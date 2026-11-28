@@ -84,10 +84,26 @@ if [[ ! -f "$HERE/deploy.config" ]]; then
   exit 1
 fi
 [[ -d "$INSTALL_DIR" ]] || { bad "INSTALL_DIR not found: $INSTALL_DIR — fix INSTALL_DIR in $HERE/deploy.config"; exit 1; }
+# What a verb under the unit needs, which only `install-service.sh` makes: the box key the unit hands
+# as its credential, and no env file systemd loads over $ENV_FILE.
+provisioned() {
+  local in_force
+  sudo test -f "$BOX_KEY" || { bad "no box key at $BOX_KEY"; return 1; }
+  grep -q '^LoadCredential=box\.key:' <<< "$(systemctl cat "$SERVICE_NAME.service" 2>/dev/null)" \
+    || { bad "the $SERVICE_NAME unit hands no box key"; return 1; }
+  in_force="$(systemctl show "$SERVICE_NAME" -p EnvironmentFiles --value)"
+  [[ -z "$in_force" ]] || { bad "systemd loads '$in_force' over $ENV_FILE"; return 1; }
+}
+if [[ -z "${UPDATE_REEXECED:-}" ]] && ! provisioned; then
+  bad "not landed: run ./install-service.sh first (README § Updating later) — nothing changed"
+  exit 1
+fi
 
 # --- app: sync → deps → webapp → restart ------------------------------------
 say "app: $INSTALL_DIR"
-self_sha() { sha256sum "$HERE/update.sh" 2>/dev/null | cut -d' ' -f1; }
+# Every script this one runs from: a checkout that changes any of them re-execs, so the landed code's
+# door (`verb.sh::as_unit`) and checks run its landing, never the copies read before the checkout.
+self_sha() { cat "$HERE"/{update,verb,hardening,health,uv,brand-env}.sh 2>/dev/null | sha256sum | cut -d' ' -f1; }
 self_before="$(self_sha)"
 # The re-exec'd copy below runs on a checkout this block already landed.
 if [[ -z "${UPDATE_REEXECED:-}" ]]; then
@@ -109,7 +125,7 @@ if [[ -z "${UPDATE_REEXECED:-}" ]]; then
   # The checkout can replace THIS script, and bash keeps reading the descriptor it already opened —
   # so the rest of the run would be the old copy. Re-exec the new copy once, guarded against a loop.
   if [[ -n "$self_before" && "$(self_sha)" != "$self_before" ]]; then
-    ok "update.sh changed in this checkout — re-running the new copy"
+    ok "the deploy scripts changed in this checkout — re-running the new copy"
     export UPDATE_REEXECED=1
     exec bash "$HERE/update.sh" "$@"
   fi
@@ -136,12 +152,19 @@ roll_back() {
   git -C "$INSTALL_DIR" reset --hard --quiet "$from" || stuck "the checkout of $from failed"
   ( cd "$INSTALL_DIR" && "$UV" sync --frozen --inexact --extra all ) || stuck "the sync of $from failed"
   if [[ -n "${WEBAPP_TOUCHED:-}" ]]; then build_webapp || stuck "the webapp build of $from failed"; fi
+  # The door of the code it puts back, which runs as ITS unit does: the landed one may hand a
+  # credential the old unit never held.
+  if [[ -f "$HERE/verb.sh" ]]; then source "$HERE/verb.sh"; fi
   verdict="$(as_unit close-admission "$from")" || stuck "close-admission on $from crashed"
   [[ "$verdict" == closed* ]] || { printf '%s\n' "$verdict"; stuck "admission stays closed to the landing"; }
   start_services || stuck "the services on $from did not start"
   ok "back on $(git -C "$INSTALL_DIR" describe --tags --always)"
   exit 1
 }
+# The landed code's own needs, which the copy run before the checkout could not know.
+if [[ -n "${UPDATE_REEXECED:-}" ]] && ! provisioned; then
+  roll_back "this code needs its own unit: run its install-service.sh first (README § Updating later)"
+fi
 # The landed code says, writing nothing, whether it can land the data root: its migrations staged,
 # every file proven as it would then stand. A refusal puts the old code back before the build.
 if ! dry_out="$(as_unit land-data --dry-run ${RESET:+--reset})"; then

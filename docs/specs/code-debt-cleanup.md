@@ -572,6 +572,20 @@ sole route for a backend tunable.
   `domain/pipeline_schema.py::PipelineSchema.sp_hash` answers `""` for a chain-less schema the archive
   now refuses (the refusal belongs at the schema's read), and `ArchiveConfig.config_key` is stored beside
   the `node_configs` it derives from.
+- **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
+  `presentation/mcp/server.py::_manager` takes `TransportSecuritySettings.allowed_hosts` from the netlocs
+  of `ALLOWED_ORIGINS`, a CORS list. The SDK checks the host by default
+  (`enable_dns_rebinding_protection=True`).
+  - The box's value reads `https://app.promptpotter.dev` while its public host is
+    `app.promptpotter.com`, live since before that day's env merge. So an MCP client at the public host
+    is likely refused (unverified).
+  - CORS is its only other reader: the webapp is same-origin, and sign-in reads `oidc.json`'s
+    `redirect_uri`. So `deploy-linux/README.md` § Tier 2's "sign-in stays broken until both move" is
+    stale for it.
+
+  Root: the install's public host is one fact that the guard and the CORS list both derive from, never
+  a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
+  `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -634,6 +648,12 @@ selection explicit.
 - **`SentSpendBound` is wider than two of its three built-ins need** (s2-models, 11-28):
   `connectors/{dbllmbench,dspy_module}.py::_sent_spend_bound` no longer read their `workload`.
   **Rides with:** N6/E2's retype of the hook. **Re-test:** the hook takes what all three read.
+- **The live Signup Intake stores `account_count` as text** (box landing, 11-28; a note: micro-services
+  owns it). The live n8n workflow `G766da6yCLuQS50T`'s Shape Web Signup and Normalize nodes write
+  `$json.body.account_count || ''`. The repo copy (`micro-services/shared/signup-intake.n8n.json`)
+  writes `Number(...) || 0`, and `infrastructure/outbound.py::forward_new_account_to_crm` sends an int.
+  The fix is a guarded PUT of the repo version, carried in micro-services' own list. **Re-test:** both
+  nodes of the live workflow read as the repo copy's.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 

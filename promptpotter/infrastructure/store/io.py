@@ -82,6 +82,9 @@ if sys.platform == "win32":
         # A held handle refuses a move of every directory above it, so only a delete parts the two.
         return held.st_nlink > 0
 
+    # A held handle refuses its file's delete; a reused NTFS file id carries a new sequence number.
+    _HOLDS_IDLE_HANDLE = False
+
     def _sync_dir(path: Path) -> None:
         """Windows opens no directory to sync; NTFS journals the rename itself."""
 
@@ -139,6 +142,9 @@ else:
         except (FileNotFoundError, NotADirectoryError):
             return False
         return (at.st_dev, at.st_ino) == (held.st_dev, held.st_ino)
+
+    # A freed inode's number is reused: a held one keeps a file remade at its path another inode.
+    _HOLDS_IDLE_HANDLE = True
 
     def _sync_dir(path: Path) -> None:
         """The replace itself made durable: the directory entry a rename wrote."""
@@ -777,8 +783,8 @@ class KeyHold:
 class KeyedLocks:
     """`take_lock` for many fixed-width keys in one file, made once: the kernel drops a key's lock
     with its holder. POSIX's record lock is the process's (a second handle takes a held byte again,
-    and its close drops every one), so a process asks its own holds first and keeps one handle,
-    open only while it holds a key. A key is appended once, under the byte before the locks."""
+    and its close drops every one), so a process asks its own holds first and keeps one handle, on
+    Windows open only while it holds a key. A key is appended once, under the byte before the locks."""
 
     _books: ClassVar[dict[str, "KeyedLocks"]] = {}
     _books_lock: ClassVar[threading.Lock] = threading.Lock()
@@ -801,12 +807,14 @@ class KeyedLocks:
         if len(name := key.encode("ascii")) != self._width or b"\n" in name:
             raise ValueError(f"{key!r} is no {self._width}-character key")
         with self._lock:
+            # A file remade at the path (its archive deleted) names none of the slots read.
+            fd, at = self._fd, long_form(self._path)
+            if fd is not None and not self._held and not _names_its_file(at, os.fstat(fd)):
+                os.close(fd)
+                self._fd, self._read_off = None, None
             if self._fd is None:
                 flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
-                self._fd = _created(
-                    self._path, lambda: os.open(long_form(self._path), flags, 0o600)
-                )
-                # A file remade at the path (its archive deleted) names none of the slots read.
+                self._fd = _created(self._path, lambda: os.open(at, flags, 0o600))
                 st = os.fstat(self._fd)
                 if (st.st_dev, st.st_ino) != self._read_off:
                     self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
@@ -825,7 +833,7 @@ class KeyedLocks:
             self._close_idle()
 
     def _close_idle(self) -> None:
-        if not self._held and self._fd is not None:
+        if not self._held and self._fd is not None and not _HOLDS_IDLE_HANDLE:
             fd, self._fd = self._fd, None
             os.close(fd)
 

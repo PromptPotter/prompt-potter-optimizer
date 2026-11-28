@@ -185,13 +185,17 @@ def webapp_bundle() -> Reading | None:
     if checkout is None or not served.is_dir():
         return None
     # The worktree's bytes as `webapp/vite.config.ts::webappTree` stamps them, in an index of its own
-    # copied from the checkout's, so only a file whose stat moved is hashed.
+    # copied from the checkout's, so only a file whose stat moved is hashed; its objects land in the
+    # scratch store over the checkout's, which the box's unit holds read-only.
     with tempfile.TemporaryDirectory() as scratch:
-        index, at = Path(scratch) / "index", ("--path-format=absolute", "--git-path", "index")
+        index = Path(scratch) / "index"
         git = partial(subprocess.run, cwd=checkout, capture_output=True, text=True, timeout=10)
+        at = ["git", "rev-parse", "--path-format=absolute", "--git-path", "index", "--git-path"]
         try:
-            shutil.copyfile(git(["git", "rev-parse", *at], check=True).stdout.strip(), index)
-            git = partial(git, env={**os.environ, "GIT_INDEX_FILE": str(index)})
+            held, store = git([*at, "objects"], check=True).stdout.splitlines()
+            shutil.copyfile(held, index)
+            own = {"GIT_INDEX_FILE": str(index), "GIT_OBJECT_DIRECTORY": scratch}
+            git = partial(git, env={**os.environ, **own, "GIT_ALTERNATE_OBJECT_DIRECTORIES": store})
             git(["git", "add", "-A", "--", "webapp"], check=True)
             tree = git(["git", "write-tree", "--prefix=webapp/"], check=True).stdout.strip()
         except subprocess.CalledProcessError as exc:

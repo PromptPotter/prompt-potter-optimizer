@@ -458,7 +458,11 @@ BASELINE = {
     # bb-splits (+15): `archive_row.py` and `cell_rows.py` each carry their own import header.
     # bb-session (−66): one run context, `Launch` and an always-bound `Session`; `run_observers.py`
     # goes, each of its concepts to its owner.
-    "package_lines": 114928,
+    # deploy-preflight (+4): `health.py::webapp_bundle` hashes into a scratch object store over the
+    # checkout's, which the box's hardened unit holds read-only, so the probe verifies there.
+    # keyed-remade (+8): on POSIX a `KeyedLocks` book holds its handle while idle, so a file remade at
+    # its path is another inode (`_HOLDS_IDLE_HANDLE`); Linux reused the freed one's number.
+    "package_lines": 114940,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

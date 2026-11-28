@@ -21,16 +21,23 @@ BOX_KEY="${BOX_KEY:-/etc/$SERVICE_NAME/box.key}"
 source "$HERE/hardening.sh"
 
 as_unit() {
-  local line props=()
+  local line props=() unit="$SERVICE_NAME-verb-$$-$RANDOM" rc=0
   while IFS= read -r line; do
     [[ -z "$line" || "$line" == \#* ]] || props+=(-p "$line")
   done < <(unit_hardening "${DATA_DIR:-$INSTALL_DIR}")
-  sudo systemd-run --quiet --wait --pipe --collect --uid="$(id -un)" "${props[@]}" \
+  sudo systemd-run --quiet --wait --pipe --collect --unit="$unit" --uid="$(id -un)" "${props[@]}" \
     -p WorkingDirectory="$INSTALL_DIR" \
     -E PROMPTPOTTER_HOME="${DATA_DIR:-$INSTALL_DIR/.promptpotter}" \
     -p LoadCredential=box.key:"$BOX_KEY" \
     /bin/sh -c 'BOX_KEY_FILE="$CREDENTIALS_DIRECTORY/box.key" exec "$0" -m promptpotter "$@"' \
-    "$INSTALL_DIR/.venv/bin/python" "$@"
+    "$INSTALL_DIR/.venv/bin/python" "$@" || rc=$?
+  # 200 and up are systemd's own exits (`systemd.exec(5)`; 243, a credential it could not load): the
+  # verb never started, and why is in the journal alone, never on the pipe.
+  if (( rc >= 200 )); then
+    printf 'xx  `%s` never ran: systemd refused its unit %s (exit %s):\n' "${1:-}" "$unit" "$rc" >&2
+    sudo journalctl --quiet --no-pager -o cat -u "$unit" >&2 || true
+  fi
+  return "$rc"
 }
 
 # Run, not sourced: the verb its arguments name.

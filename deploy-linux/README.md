@@ -188,8 +188,16 @@ app, plus the backend when `BACKEND_DIR` is set. Re-runnable, and it never stall
 box: tracked files are force-matched to that commit while `.env` and runtime survive. Worth
 knowing:
 
-- **The sync can replace the script mid-run**, so it re-execs the new copy once and says so — a fix
-  to `update.sh` itself takes effect on the deploy that ships it.
+- **The sync can replace the scripts mid-run**, so it re-execs the new copy once and says so — a fix
+  to `update.sh` or to a script it runs from (`verb.sh`, `hardening.sh`, …) takes effect on the deploy
+  that ships it.
+- **It refuses a box whose unit cannot run a verb**: no box key at `BOX_KEY`, a unit that hands none,
+  or an env file systemd loads over `.env`. Before anything moves it exits with nothing changed: run
+  `./install-service.sh`. What only the landed code needs, its copy checks right after the re-exec and
+  rolls back: run THAT code's `install-service.sh` first, from
+  `git -C "$INSTALL_DIR" archive <commit> deploy-linux | tar -x -C <dir>` with `deploy.config` copied
+  into `<dir>/deploy-linux/`, then update again. A roll-back runs its verbs as the restored code's unit
+  does, and a verb systemd refuses before it runs prints the journal's reason.
 - **A restart signals the API alone** (`KillMode=process`): a run is its own process, so one in
   flight finishes and the returning API reads it off its lock. The app's unit is rewritten only by
   `./install-service.sh`.
