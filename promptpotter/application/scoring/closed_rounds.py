@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from promptpotter.application.initialization.session import LaunchState, drawn_partition
+from promptpotter.application.session import SessionState, drawn_partition
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
@@ -135,7 +135,7 @@ class RoundFileProjection(Projection):
 
     derives = "rounds/round_NNNN.json"
 
-    def __init__(self, stores: Stores, hop: CycleHop, state: LaunchState) -> None:
+    def __init__(self, stores: Stores, hop: CycleHop, state: SessionState) -> None:
         self._stores, self._hop, self._state = stores, hop, state
         self._layout = stores.campaigns.layout(hop)
         self._ledger = stores.campaigns.ledger(hop)

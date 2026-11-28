@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping, Sequence
 
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
-from promptpotter.domain.cells import (
+from promptpotter.domain.cell_rows import (
     HardSampleCell,
     HardSampleOrder,
     HardSamples,

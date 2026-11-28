@@ -11,10 +11,10 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, the datasets/ readers
   < A2  jobs/, run_stop.py, run_phase_control.py, free_tier.py, account.py
-  < A3  initialization/session.py
+  < A3  session.py
   < A4  scoring/, intelligence/, mask/
   < A5  bench/
-  < A6  initialization/, origin.py, preflight.py, run_observers.py
+  < A6  initialization/, origin.py, preflight.py
   < A7  runner/
   < A8  doors (commands/, embedded_run.py, queued_launch.py, runner/inner/, maintenance/, the members)
         and what sits outside the backbone (views/, evidence/, served shapes, dataset editors)
@@ -24,7 +24,7 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
 A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gate.py::_MEMBER_FENCE`); a setting reaches it through the face.
 
 - **`intelligence/` imports neither `bench/` nor an optimizer**; both import it at module level. A back-import moved into a function hides the cycle, it does not fix it. Nothing outside `optimizers/` imports an optimizer package (`scripts/gate.py::_IMPORTS_OPTIMIZER`).
-- **Init writes `Session`, frozen; the runner writes only `Session.state`.** <!-- probe: git grep -cE "^\s*session\.[a-z_]+ = " -- promptpotter/application/runner == 0 --> State that survives `new` / `resume` rides the ledger.
+- **Init writes `Launch` and `Session`, frozen; the runner writes only their spans, `Launch.span` and `Session.state`.** A `Session` is a launch bound to one cycle, always (`session.py::Launch.bound`); a fork is a new one on the same `LaunchSpan`. <!-- probe: git grep -cE "^\s*session\.[a-z_]+ = " -- promptpotter/application/runner == 0 --> State that survives `new` / `resume` rides the ledger.
 
 ## Registries complete at import
 

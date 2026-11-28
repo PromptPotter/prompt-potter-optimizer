@@ -5,17 +5,21 @@ backend then resuming re-measures the origin's lost cells (`walk_round_zero`) wi
 from __future__ import annotations
 
 import asyncio
+import traceback
 from typing import NamedTuple
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.line import bench_origin, declare_line_bench
 from promptpotter.application.bench.node_context import walk_origin
 from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.origin import lock_criterion
-from promptpotter.application.run_observers import end_run_on
 from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import RUN_ENDS, origin_gate_tripped
+from promptpotter.application.run_stop import (
+    RUN_ENDS,
+    origin_gate_tripped,
+    run_stop_detail,
+    run_stop_reason,
+)
 from promptpotter.application.runner.round import (
     emit_origin_round,
     execute_round,
@@ -23,17 +27,18 @@ from promptpotter.application.runner.round import (
     run_init,
 )
 from promptpotter.application.scoring.passes import measure_noise_floor
+from promptpotter.application.session import Session
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.fork import RebaseRequest
-from promptpotter.domain.phases import StopReason
+from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import append_record
+from promptpotter.infrastructure.llm.telemetry import append_record, current_round
 from promptpotter.infrastructure.run_scope import scoped
 
 # Counted in ARMS, not rounds: a one-child optimizer gets as many proposals as a five-arm one.
@@ -50,6 +55,24 @@ class LoopEnd(NamedTuple):
     cancelled: asyncio.CancelledError | None = None
     stepped: bool = False
     detail: str = ""
+
+
+def end_run_on(exc: BaseException) -> tuple[StopReason, ErrorRecord | None, str]:
+    """Call INSIDE the ``except``: the traceback is read off the live exception, dead by finalize.
+    Answers the stop, its error record where it failed (`entry.py::declare_run_stop` files it),
+    and `run_stop_detail`."""
+    reason, detail = run_stop_reason(exc), run_stop_detail(exc)
+    info = STOP_REASON_INFO[reason]
+    if info.outcome is not StopOutcome.FAILED:
+        return reason, None, detail
+    record = ErrorRecord.raised(
+        exc,
+        kind=type(exc).__name__,
+        stop_reason=reason,
+        traceback=traceback.format_exc() if info.has_traceback else None,
+        round=current_round(),
+    )
+    return reason, record, detail
 
 
 def round_bounds(session: Session, config: CampaignConfig) -> tuple[CampaignConfig, int | None]:
@@ -85,7 +108,7 @@ async def run_round_loop(
             # Off the rounds on record, so a resume counts the arms its priors raced.
             if sum(len(rr.proposed) for rr in cycle.rounds) >= HARD_CAP_ARMS:
                 return LoopEnd(StopReason.HARD_CAP)
-            if session.state.control.pause_requested():
+            if session.span.control.pause_requested():
                 return LoopEnd(StopReason.PAUSED)
 
             if pause_at is not None and clean_rounds >= pause_at:

@@ -221,8 +221,9 @@ class ExistingCycle(LaunchRequest):
     async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
         """The cycle on disk, bound and drift-checked, in the process its run runs in."""
         async with bind_cycle_session(opening.stores, self.at) as session:
-            plan = resolve_resume(session, self.at.campaign, session.bank.samples)
-            yield OpenedCycle(plan.cycle, plan.session, plan.optimizer)
+            yield OpenedCycle.resumed(
+                resolve_resume(session, self.at.campaign, session.bank.samples)
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -292,13 +293,15 @@ class InnerSeat(LaunchRequest):
 
     @asynccontextmanager
     async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
-        plan, session = self.plan, self.plan.session
-        if self.at is None:
-            minted = await asyncio.to_thread(
+        plan = self.plan
+        opened = (
+            OpenedCycle.resumed(plan)
+            if self.at is not None
+            else await asyncio.to_thread(
                 mint, plan, campaign_id=self.campaign_id, adopting=None, opening=opening
             )
-            session = minted.session
-        yield OpenedCycle(plan.cycle, session, plan.optimizer)
+        )
+        yield OpenedCycle(plan.cycle, opened.session, plan.optimizer)
 
 
 def commit_upload_definition(

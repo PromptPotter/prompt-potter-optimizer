@@ -25,7 +25,6 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.loaders import cut_identity, definition_source
 from promptpotter.application.embedded_run import enter
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.jobs.launcher.held import HeldRun
 from promptpotter.application.jobs.launcher.launch import admit
 from promptpotter.application.jobs.launcher.mint_and_start import FreshMint, Hosted
@@ -50,6 +49,7 @@ from promptpotter.application.runner.loop import open_origin_round
 from promptpotter.application.runner.run_init import enter_cycle, open_launch
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, mean_lift
+from promptpotter.application.session import Launch
 from promptpotter.config.paths import (
     default_projects_root,
     install_datasets_root,
@@ -64,6 +64,7 @@ from promptpotter.connectors.protocol import (
 )
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
+from promptpotter.domain.archive_row import ArchiveEntry, Grading
 from promptpotter.domain.arms import (
     ArmPosition,
     ArmRole,
@@ -92,7 +93,6 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, Optimize, Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.cells import PinnedCell, Seat
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_result import CycleResult, WallClock
 from promptpotter.domain.failures import (
@@ -104,7 +104,7 @@ from promptpotter.domain.failures import (
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
-from promptpotter.domain.l4.cells import InnerCell, InnerCells
+from promptpotter.domain.l4.cells import InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState, StateSlice
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -148,7 +148,7 @@ from promptpotter.domain.ruler import (
 )
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.sample import ArchiveEntry, Bank, Grading, Sample, sample_key
+from promptpotter.domain.sample import Bank, Sample, sample_key
 from promptpotter.domain.scoring import (
     CellSheet,
     GradedCell,
@@ -620,7 +620,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
     world.llm.says = ByCallIdentity(scratch, templates)
 
 
-def declaration_of(session: Session, config: CampaignConfig, purpose: Purpose) -> RunDeclaration:
+def declaration_of(session: Launch, config: CampaignConfig, purpose: Purpose) -> RunDeclaration:
     """*config* declared under *purpose*, as a mint numbers an arm."""
     return RunDeclaration(spec=run_spec(session, config, purpose), purpose=purpose)
 
@@ -677,26 +677,22 @@ async def launched(held: HeldRun, *, round_num: int) -> AsyncIterator[RoundConte
     """Run init on a held cycle as its door opens it, through round 0's door
     (`loop.py::open_origin_round`): round *round_num*, held open inside the launch's scope."""
     running, cycle_config = held.session, held.cycle
-    observers = await asyncio.to_thread(enter_cycle, running)
+    await asyncio.to_thread(enter_cycle, running)
     try:
-        with launch_scope(running, observers, cycle_config.config):
+        with launch_scope(running, cycle_config.config):
             prep = await open_launch(
-                list(running.bank.samples),
                 cycle_config,
                 session=running,
-                observers=observers,
                 budget=held.budget,
                 optimizer=held.optimizer,
             )
-            cycle, observers = await open_line(
-                prep, session=running, observers=observers, mode=RunMode()
-            )
+            cycle = await open_line(prep, session=running, mode=RunMode())
             ended = await open_origin_round(cycle, prep.dataset, resumed_ending=None)
             assert ended is None, f"round 0's door ended the launch: {ended}"
             with scoped(round=round_num):
                 yield RoundContext(cycle, round_num)
     finally:
-        observers.release()
+        running.span.release()
 
 
 def cycle_ledger(cycle: Cycle) -> CycleEventLog:

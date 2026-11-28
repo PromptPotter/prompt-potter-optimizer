@@ -3,13 +3,14 @@ measurement plan, never the application's selection of it."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import Field, JsonValue
 
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cells import Seat
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import (
@@ -18,7 +19,54 @@ from promptpotter.domain.pipeline_schema import (
     NodeRole,
     PipelineNode,
 )
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
+
+
+class Seat(FrozenModel):
+    """One fresh inner campaign, declared off its panel. ``id`` labels it in its panel and keys
+    nothing a row files; omitted overrides inherit the panel's benchmark and model."""
+
+    # In every pin, so in every banked cell's `Sample.key`: dropping it re-keys them all.
+    kind: Literal["seat"]
+    id: str = Field(min_length=1)
+    # Graded, never elected on: where the cell sits this campaign, not what it measures.
+    held_out: bool = False
+    run_seed: int = Field(default=0, ge=0)
+    inner_dataset: str | None = None
+    inner_model: str | None = None
+    inner_provider: str | None = None
+    # A model whose price is one host's cache is another instrument on the next host.
+    inner_route_order: list[str] | None = None
+
+    def pin(self) -> dict[str, JsonValue]:
+        """What the cell IS, never its seat or its label; its depth is the instrument's
+        (`l4/cells.py::cell_key`): a default is one key spelled or not."""
+        return self.model_dump(mode="json", exclude_defaults=True, exclude={"id", "held_out"})
+
+
+_INSTRUMENT = "instrument"
+
+
+class PinnedCell(FrozenModel):
+    """A declared cell with what measures it, digested where its panel resolves
+    (`runner/inner/spawn.py`): in the pin, so its key moves with its own instrument alone."""
+
+    cell: Seat
+    instrument: str = Field(min_length=1)
+
+    def pin(self) -> dict[str, JsonValue]:
+        return self.cell.pin() | {_INSTRUMENT: self.instrument}
+
+    @classmethod
+    def from_pin(cls, pin: Mapping[str, JsonValue], seats: Iterable[Seat]) -> PinnedCell:
+        """The seat of *seats* the pin names by what it IS; RAISES where none is it."""
+        declared = {k: v for k, v in pin.items() if k != _INSTRUMENT}
+        instrument = pin.get(_INSTRUMENT)
+        seat = next((s for s in seats if s.pin() == declared), None)
+        if seat is None or not isinstance(instrument, str):
+            raise ValueError(f"no seat of this panel is the cell {declared!r}")
+        return cls(cell=seat, instrument=instrument)
 
 
 def cell_key(root_cycle_id: str, rounds: int, treatment: str, estimator: str) -> str:

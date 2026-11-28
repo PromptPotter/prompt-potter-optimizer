@@ -6117,7 +6117,7 @@ export type PassRefusal = 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign
 // promptpotter.domain.campaign::LifecycleStatus
 export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 
-// promptpotter.domain.cells::HitSpread
+// promptpotter.domain.cell_rows::HitSpread
 export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 
 // promptpotter.domain.command_kinds::ArchiveMode
@@ -6571,20 +6571,20 @@ export const LIFECYCLE_STATUS_LABELS: Record<LifecycleStatus, string> = {
   "deleted": "Deleted",
 };
 
-// Mirror of domain/cells.py::HARD_SAMPLE_ORDER_LABELS, in display order.
+// Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.
 export const HARD_SAMPLE_ORDER_LABELS: Record<'info_gain' | 'difficulty', string> = {
   "info_gain": "Info gain",
   "difficulty": "Hardness",
 };
 
-// Mirror of domain/cells.py::HEATMAP_SCOPE_LABELS, in display order.
+// Mirror of domain/cell_rows.py::HEATMAP_SCOPE_LABELS, in display order.
 export const HEATMAP_SCOPE_LABELS: Record<'cycle' | 'campaign' | 'dataset', string> = {
   "cycle": "This cycle",
   "campaign": "This campaign",
   "dataset": "All campaigns",
 };
 
-// Mirror of domain/cells.py::HIT_SPREAD_LABELS, in display order.
+// Mirror of domain/cell_rows.py::HIT_SPREAD_LABELS, in display order.
 export const HIT_SPREAD_LABELS: Record<HitSpread, string> = {
   "unmeasured": "not measured yet",
   "never": "never hit",

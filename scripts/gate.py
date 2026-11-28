@@ -87,6 +87,8 @@ class Selection:
     walk_world: Path | None = None
     # The base home `equals-main` reads the offline run against (`--against`).
     against: Path | None = None
+    # `equals-main` judges the derived files' verdict too (`--derived`), not decisions alone.
+    derived: bool = False
     # What reading the tree decided, said once the run is in its locked env (the re-exec reads it again).
     note: str = ""
 
@@ -273,14 +275,14 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
             *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "free_tier", "account")),
         ),
     ),
-    ("A3 session", (f"{_APP}initialization/session.py",)),
+    ("A3 session", (f"{_APP}session.py",)),
     ("A4 measuring", (f"{_APP}scoring/", f"{_APP}intelligence/", f"{_APP}mask/")),
     ("A5 bench", (f"{_APP}bench/",)),
     (
         "A6 INIT",
         (
             f"{_APP}initialization/",
-            *(f"{_APP}{m}.py" for m in ("origin", "preflight", "run_observers")),
+            *(f"{_APP}{m}.py" for m in ("origin", "preflight")),
         ),
     ),
     ("A7 loop", (f"{_APP}runner/",)),
@@ -362,7 +364,7 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
         "resolution binds a session",
         (f"{_APP}pipeline_resolve.py",),
-        (f"{_APP}initialization/session.py",),
+        (f"{_APP}session.py",),
     ),
     (
         "resolution prices a draft",
@@ -385,7 +387,7 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
                 "launcher/head_to_head",
             )
         ),
-        (f"{_APP}initialization/", f"{_APP}run_observers.py"),
+        (f"{_APP}initialization/",),
     ),
     (
         "a held-out pass in `scoring/`",
@@ -410,13 +412,11 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         tuple(
             f"{_APP}{m}.py"
             for m in (
-                "run_observers",
                 "runner/entry",
-                "runner/run_init",
                 "bench/resume_and_fork/fork_siblings",
             )
         ),
-        (f"{_APP}served_dashboard.py", f"{_APP}views/readout.py"),
+        (f"{_APP}served_dashboard.py",),
     ),
     (
         "the store folds money and the dashboard",
@@ -1934,8 +1934,14 @@ def _offline_leg(home: Path, *flags: str) -> Callable[[Selection], Outcome]:
 def _equals_main(sel: Selection) -> Outcome:
     argv = [sys.executable, "scripts/offline_run.py", f"--against={sel.against}"]
     code, out = run(argv, REPO, PROMPTPOTTER_HOME=str(_OFFLINE_HOME))
-    compared = [line for line in out.splitlines() if ": against " in line]
-    if code or not compared or any(not line.endswith(": UNMOVED") for line in compared):
+    # A leg's line reads `<leg>: against <home>: <decisions>; derived <files>`.
+    compared = [
+        line.rpartition(": ")[2].split("; derived ")
+        for line in out.splitlines()
+        if ": against " in line
+    ]
+    judged = [v for verdicts in compared for v in verdicts[: 1 + sel.derived]]
+    if code or not compared or any(v != "UNMOVED" for v in judged):
         return code or 1, out
     return 0, ""
 
@@ -2752,6 +2758,11 @@ def _parser() -> argparse.ArgumentParser:
         help="a landing's parity (`equals-main`): the offline run's traces against this home's",
     )
     parser.add_argument(
+        "--derived",
+        action="store_true",
+        help="under --against: `equals-main` fails on a moved derived file too",
+    )
+    parser.add_argument(
         "--walk-world",
         action="store_true",
         help="answer this tree's walk world on stdout, building it when absent (`npm run e2e` asks)",
@@ -2788,6 +2799,8 @@ def main() -> int:
         parser.error(f"no such check: {', '.join(unknown)} (have: {', '.join(_NAMED)})")
     if args.against is None and any(_NAMED[name].kind == "parity" for name in asked):
         parser.error("equals-main reads the home `--against` names")
+    if args.derived and args.against is None:
+        parser.error("--derived judges equals-main, which reads the home `--against` names")
 
     sel = Selection.build(args.staged, args.changed)
     checks = _query(args, sel)
@@ -2818,6 +2831,7 @@ def main() -> int:
         walk_world=None if world_key is None else Path(_WALK_WORLD.format(key=world_key)),
         unqueued=unqueued,
         against=args.against,
+        derived=args.derived,
     )
     started = time.monotonic()
     # CI's configuration, never the desk's: no `.env` and no workspace, or a verdict reads either.

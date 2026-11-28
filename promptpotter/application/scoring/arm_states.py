@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from promptpotter.application.scoring.search_point_scorer import SCORING_ERROR_ABORT, ScoredWalk
+from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     Broken,
     Concluded,
@@ -20,7 +21,6 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.sample import ArchiveEntry
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.validators import BrokenSignal
 from promptpotter.shared.errors import ErrorCategory

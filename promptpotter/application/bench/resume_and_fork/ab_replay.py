@@ -27,8 +27,8 @@ from promptpotter.domain.scoring import CellSheet, Scorer
 from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
     from promptpotter.application.optimizer_manifest import ManifestSelection
+    from promptpotter.application.session import Session
 
 
 @dataclass(frozen=True)

@@ -17,6 +17,7 @@ from pydantic import ConfigDict, Field, ValidationError
 
 from promptpotter import connectors
 from promptpotter.application import health
+from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.jobs.launcher.admission import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing_key import landing_key
@@ -37,8 +38,11 @@ from promptpotter.application.optimizer_manifest import (
 )
 from promptpotter.application.optimizers import builtin_members
 from promptpotter.application.runner.inner import spawn
+from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
+from promptpotter.application.session import project_every_cycle
+from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import default_projects_root, jobs_dir, user_data_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION
@@ -48,6 +52,7 @@ from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure import projections
+from promptpotter.infrastructure.store.campaign_store.store import CycleIndexProjection
 from promptpotter.infrastructure.store.data_root import (
     CHECKIN_SHADOW,
     KINDS,
@@ -108,6 +113,12 @@ def complete_registries() -> None:
     for member in NODE_MEMBERS.table.values():
         member.complete()
     STATE_KINDS.complete()
+    project_every_cycle(
+        ReadoutProjection.on_cycle,
+        lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
+        lambda s: RoundFileProjection(s.store, s.hop, s.state),
+        lambda s: ExportProjection(s.store, s.at, s.dataset),
+    )
     complete_durable(tuple(p for kind in KINDS if kind.durable for p in kind.patterns))
     walked(projections)
     LedgerIndex.readers(*health.LEDGER_FOLDS)

@@ -205,7 +205,7 @@ from promptpotter.shared.import_walk import imported_files
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
     from promptpotter.domain.cycle_result import CycleResult
     from promptpotter.infrastructure.store.stores import Stores
 
@@ -827,6 +827,7 @@ async def banked(
         decisions=decisions,
         requests={n: h for n, h in captured.items() if n not in asked},
         inner_requests={n: h for n, h in captured.items() if n in asked},
+        derived=derived_files(cycle),
     ).write(out)
     return cycle
 
@@ -854,12 +855,14 @@ def _moved(now: Any, then: Any, path: str, depth: int) -> list[str]:
 class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
     the hash of each optimizer request it sent, in the world `offline_world.py::WORLD` names; an
-    L4 outer's inner campaigns' requests apart from its own, as their decisions are."""
+    L4 outer's inner campaigns' requests apart from its own, as their decisions are; and the digest
+    of each file its cycles derive (`derived_files`), a second verdict no fingerprint reads."""
 
     world: str
     decisions: dict[str, Any]
     requests: dict[str, str]
     inner_requests: dict[str, str] = dataclasses.field(default_factory=dict)
+    derived: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
 
     @classmethod
     def read(cls, workspace: Path) -> BehaviourTrace:
@@ -881,6 +884,18 @@ class BehaviourTrace:
             *sent("requests", self.requests, earlier.requests),
             *sent("inner_requests", self.inner_requests, earlier.inner_requests),
         ]
+
+    def derived_moved(self, earlier: BehaviourTrace) -> list[str]:
+        """The derived files whose digest moved, by name; a cycle one side lacks, by its label."""
+        now, then = self.derived, earlier.derived
+        return sorted(
+            {
+                name if label in now and label in then else label
+                for label in now.keys() | then.keys()
+                for name in now.get(label, {}).keys() | then.get(label, {}).keys()
+                if now.get(label, {}).get(name) != then.get(label, {}).get(name)
+            }
+        )
 
     def inner_half(self) -> list[Any]:
         """What an L4 cell's number reads: its inner campaigns alone, never the outer that asked."""
@@ -1845,6 +1860,72 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     }
 
 
+# What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
+# § Proving parity): by its key a clock, a duration, or a ledger line index (the `flight` lines
+# before it are paced by the clock), a filed answer's address, and in the readout's prose a
+# duration, a date, a latency term or a path.
+_UNSHARED_KEYS = frozenset(
+    {
+        "at",
+        "at_offset",
+        "forked_at_offset",
+        "created_at",
+        "updated_at",
+        "started_at",
+        "finished_at",
+        "timestamp",
+        "wall_clock",
+        "worked_s",
+        "duration_s",
+        "cost_s",
+        "total_time",
+        "step_timings",
+        "latency",
+    }
+)
+_ANSWER = re.compile(r"\b[0-9a-f]{32}\.[0-9a-f]{12}\b")
+_PROSE_CLOCK = re.compile(
+    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|s|min|h)\b|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
+)
+
+
+def _prose(line: str, canon: Canon) -> str:
+    """A readout line as its sorted words: it orders a list (phases, a fitness's terms) by clocks."""
+    return " ".join(sorted(canon.s(_PROSE_CLOCK.sub("<clock>", line)).split()))
+
+
+def _shared(o: Any) -> Any:
+    """*o* less what two runs of one tree never share."""
+    if isinstance(o, dict):
+        return {k: _shared(v) for k, v in o.items() if k not in _UNSHARED_KEYS}
+    if isinstance(o, list):
+        return [_shared(v) for v in o]
+    return _ANSWER.sub("<answer>", o) if isinstance(o, str) else o
+
+
+def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
+    """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
+    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`; the
+    readout as a sorted set of `_prose` lines, as it prints walks in the order they return."""
+    forks = _fork_labels(cycle)
+    out: dict[str, dict[str, str]] = {}
+    for minted in sorted(cycle.parent.iterdir()):
+        canon = Canon(_id_map(_jsonl(minted / ".runtime" / "ledger.jsonl")), forks)
+        shapes = [minted / "index.json", minted / "dashboard.json"]
+        files: dict[str, Any] = {
+            p.relative_to(minted).as_posix(): canon(
+                _shared(json.loads(p.read_text(encoding="utf-8")))
+            )
+            for p in [*shapes, *sorted((minted / "rounds").glob("*.json"))]
+            if p.is_file()
+        }
+        if (log := minted / "readout.log").is_file():
+            lines = log.read_text(encoding="utf-8").splitlines()
+            files["readout.log"] = sorted(_prose(line, canon) for line in lines)
+        out[forks.get(minted.name, "<cycle>")] = {n: stable_hash(v) for n, v in files.items()}
+    return out
+
+
 def digests() -> dict[str, str]:
     check_every_treatment()
     out = {"estimator": BehaviourKeys.held().cell_estimator}
@@ -2270,8 +2351,8 @@ def wounded_leg(name: str, workspace: Path, leg: Future[int]) -> bool:
 
 
 def moved_against(home: Path, earlier: Path, names: Sequence[str]) -> list[str]:
-    """Per trace every leg of *names* wrote, which of its fields moved against *earlier*'s home;
-    a leg the earlier run lacks has no base."""
+    """Per trace every leg of *names* wrote, which of its fields moved against *earlier*'s home,
+    then which of its derived files did; a leg the earlier run lacks has no base."""
     said = []
     for name in names:
         legs = [home / name / TRACE, *(home / name).glob(f"*/{TRACE}")]
@@ -2280,10 +2361,12 @@ def moved_against(home: Path, earlier: Path, names: Sequence[str]) -> list[str]:
             if not (then := earlier / leg / TRACE).is_file():
                 said.append(f"{leg}: against {earlier}: no base")
                 continue
-            moved = BehaviourTrace.read(trace.parent).moved(BehaviourTrace.read(then.parent))
-            said.append(
-                f"{leg}: against {earlier}: {'MOVED ' + ', '.join(moved) if moved else 'UNMOVED'}"
-            )
+            now, base = BehaviourTrace.read(trace.parent), BehaviourTrace.read(then.parent)
+            verdicts = [
+                "MOVED " + ", ".join(moved) if moved else "UNMOVED"
+                for moved in (now.moved(base), now.derived_moved(base))
+            ]
+            said.append(f"{leg}: against {earlier}: {verdicts[0]}; derived {verdicts[1]}")
     return said
 
 

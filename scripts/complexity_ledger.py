@@ -455,7 +455,10 @@ BASELINE = {
     # `Subject.key`, goes (−6).
     # landing-owed (+45): an install's block packs migrate off the citation fields `Cited` lost
     # (`migrations/block_pack_citations.py`); a workspace's model snapshot and override are retired rows.
-    "package_lines": 114979,
+    # bb-splits (+15): `archive_row.py` and `cell_rows.py` each carry their own import header.
+    # bb-session (−66): one run context, `Launch` and an always-bound `Session`; `run_observers.py`
+    # goes, each of its concepts to its owner.
+    "package_lines": 114928,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -506,14 +509,17 @@ BASELINE = {
     # since only an entry lands.
     "deferred_imports": 7,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    # bb-fence2 (37): the contract and the members import no bench.
-    "type_cycles": 37,
+    # bb-fence2 (37): the contract and the members import no bench. bb-session (36): a launch is
+    # no session, so `jobs/mint.py` no longer types one under a guard; (25) `run_observers.py`
+    # gone, each of its concepts in its owner, the projections registered at the landing.
+    "type_cycles": 25,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
     # catalogue file, in the store's llm re-homes that N6 dissolves.
     # bb-fence2 (59): a member imports only its fence, the contract no bench and no stop.
-    "ladder_edges": 59,
+    # bb-session (55): the runner imports no view, its projections registered at the landing.
+    "ladder_edges": 55,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.

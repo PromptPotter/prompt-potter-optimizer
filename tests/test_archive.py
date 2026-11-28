@@ -81,7 +81,6 @@ from promptpotter.application.hierarchy_subtree import (
     supersede_line,
     unplaced_reason,
 )
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import opening as launch_opening
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -123,9 +122,11 @@ from promptpotter.application.scoring.measurement_log import open_cell
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.application.session import drawn_partition
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
 from promptpotter.domain.activity import ActivityFeed
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import ArmPosition, Measured
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import (
@@ -176,7 +177,7 @@ from promptpotter.domain.results import RoundResult
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
-from promptpotter.domain.sample import ArchiveEntry, Bank, FiledAnswer, Sample
+from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure import producer_lock

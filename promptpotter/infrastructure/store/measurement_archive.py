@@ -14,11 +14,11 @@ from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
+from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer, Grading
 from promptpotter.domain.l4.proxies import read_inner_report
 from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets_grade
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.sample import ArchiveConfig, ArchiveEntry, FiledAnswer, Grading
 from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
 from promptpotter.infrastructure.store.io import (
     ABSENT,

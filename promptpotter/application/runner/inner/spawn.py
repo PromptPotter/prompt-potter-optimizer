@@ -12,7 +12,6 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.jobs.launcher.held import HeldRun
@@ -39,13 +38,13 @@ from promptpotter.application.runner.inner.tasks import (
     inner_spawn_context,
     panel_cell,
 )
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector, InProcessWorkload
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cells import Seat
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_result import CycleResult
-from promptpotter.domain.l4.cells import InnerCells, cell_key
+from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
     BENCH_ROWS_KEY,
@@ -180,7 +179,7 @@ def inner_cell_hop(sample: Sample, payload: dict[str, Any]) -> CycleHop | None:
 
 
 def _continue_inner_campaign(
-    session: Session, campaign: Campaign, train_data: Sequence[Sample]
+    session: Launch, campaign: Campaign, train_data: Sequence[Sample]
 ) -> CyclePlan:
     """``stop_reason_outcome`` governs scoring, never resumption."""
     store = session.store.campaigns
@@ -218,15 +217,15 @@ def arm_layer(overrides: Overrides) -> Layer[str]:
     return Layer("arm", {"optimization": {"nodes": nodes}} if nodes else {})
 
 
-def _seat_rows(session: Session, dataset: str) -> list[Sample]:
+def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
     if not (rows := list(session.bank.samples)):
         raise ValueError(f"inner dataset {dataset!r} loaded zero samples")
     return rows
 
 
 def _laid_seat(
-    session: Session, cells: InnerCells, cell: Seat, overrides: Overrides
-) -> tuple[Session, CampaignConfig]:
+    session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides
+) -> tuple[Launch, CampaignConfig]:
     """*cell*'s instrument with the arm's edits laid last: what its seat runs, and its key reads."""
     instrument = inner_instrument_config(
         cell,
@@ -273,26 +272,25 @@ async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldRun]:
     async with init_services(
         dataset_name=cell.dataset, identity=store.identity, stores=store
     ) as session:
-        session.state.control = RunControl(
+        session.span.control = RunControl(
             commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting
         )
         train_data = _seat_rows(session, cell.dataset)
         try:
             session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.overrides)
-            plan = (
-                resolve_cycle_plan(session, config, ctx.purpose, train_data)
-                if campaign is None
-                else _continue_inner_campaign(session, campaign, train_data)
-            )
+            if campaign is None:
+                plan, at = resolve_cycle_plan(session, config, ctx.purpose, train_data), None
+            else:
+                resumed = _continue_inner_campaign(session, campaign, train_data)
+                assert isinstance(resumed.session, Session), "a resume plans on its bound cycle"
+                plan, at = resumed, resumed.session.at
         except PayloadInvalidError as refused:
             if refused.code != "optimizer_overlay":
                 raise
             # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
             raise CellUnscoreableError(str(refused), spent={}) from refused
         # Admitted BEFORE the mint, as every slotless door is: a refusal mints no seat.
-        seat = InnerSeat(
-            plan, cell.campaign_id, cell.dataset, None if campaign is None else plan.session.at
-        )
+        seat = InnerSeat(plan, cell.campaign_id, cell.dataset, at)
         admitted = await asyncio.to_thread(
             admit,
             seat,

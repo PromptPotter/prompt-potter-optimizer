@@ -115,7 +115,7 @@ from promptpotter.application.served_dashboard import (
     served_dashboard,
 )
 from promptpotter.application.views.render.export import ExportFiles
-from promptpotter.domain.cells import Cell, CellsResponse, HardSampleOrder, HeatmapScope
+from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope
 from promptpotter.domain.command_kinds import COMMAND_ID_CHARS, ReadKind
 from promptpotter.domain.cycle_paths import (
     CyclePath,

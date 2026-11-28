@@ -11,7 +11,6 @@ from typing import Any
 from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.jobs.launcher.head_to_head import (
     AdmittedHeadToHead,
     HeldArm,
@@ -24,6 +23,7 @@ from promptpotter.application.maintenance import landing
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.read_params import CycleDashboardParams, ReadParams
 from promptpotter.application.runner.entry import run_held
+from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_kinds import (

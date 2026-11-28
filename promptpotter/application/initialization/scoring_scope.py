@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 from asyncio import CancelledError
-from collections.abc import AsyncIterator, Awaitable, Iterator, Sequence
+from collections.abc import AsyncIterator, Awaitable, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from promptpotter.application.bench.task_context import campaign_framing
-from promptpotter.application.initialization.session import ScorerSetup, Session
 from promptpotter.application.initialization.wiring import bind_cycle_session
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -23,14 +22,14 @@ from promptpotter.application.runner.inner.tasks import (
 from promptpotter.application.scoring.classification import build_degradation_checks
 from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.judges.registry import build_evaluators
+from promptpotter.application.session import ScorerSetup, Session
 from promptpotter.domain.arms import PointContext
-from promptpotter.domain.bench import BankPartition, partition_bank
+from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.phases import stop_refused
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -102,11 +101,7 @@ def arm_diagnostic_scoring(session: Session, campaign_config: CampaignConfig) ->
     # A run is refused at its mint (`jobs/mint.py::refuse_unrunnable`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
-        session.state.scoring = scorer_setup(
-            session,
-            campaign_config,
-            partition=cycle_partition(session, session.bank.samples, campaign_config),
-        )
+        session.state.scoring = scorer_setup(session, campaign_config, partition=session.drawn)
         yield
 
 
@@ -134,7 +129,7 @@ async def open_diagnostic(
     async with bind_cycle_session(stores, at) as bound:
         session = bind_resolution(bound, run_resolution(bound, cycle))
         # Its cycle's pause stops the pass; the loop's skip and look-ahead are the loop's to spend.
-        session.state.control = RunControl(
+        session.span.control = RunControl(
             commands=stores.commands,
             enclosing=(stores.subject(hop),),
             acting=() if acting is None else (acting,),
@@ -144,15 +139,6 @@ async def open_diagnostic(
             yield OpenedDiagnostic(
                 session, config, campaign_framing(stores, config, session.dataset)
             )
-
-
-def cycle_partition(
-    session: Session, rows: Sequence[Sample], campaign_config: CampaignConfig
-) -> BankPartition:
-    """What the bound cycle drew (`Session.bound`); *rows* are drawn only outside a cycle."""
-    if session.drawn is not None:
-        return session.drawn
-    return partition_bank(rows, campaign_config.dataset_split, seed=campaign_config.run_seed)
 
 
 async def diagnostic_pass(scoring: Awaitable[ScoredWalk], session: Session) -> ScoredWalk:
@@ -166,7 +152,7 @@ async def diagnostic_pass(scoring: Awaitable[ScoredWalk], session: Session) -> S
         if isinstance(halt, StopLoop):
             raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
         if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (
-            session.state.control.paused(halt)
+            session.span.control.paused(halt)
         ):
             raise halt
         return scored

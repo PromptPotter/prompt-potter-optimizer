@@ -11,7 +11,7 @@ from typing import Any
 from pydantic import Field, computed_field
 
 from promptpotter.config.paths import jobs_dir
-from promptpotter.domain.sample import FiledAnswer
+from promptpotter.domain.archive_row import FiledAnswer
 from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, PipelineData
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.holders import holder_of

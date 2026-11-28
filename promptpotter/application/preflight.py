@@ -4,9 +4,9 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 
 from promptpotter.application.config_map import check_couplings
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import ManifestSelection, checkin_manifest
+from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig

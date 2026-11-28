@@ -8,7 +8,6 @@ from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import Resolution, resolved
 from promptpotter.application.run_stop import run_stop_reason
@@ -26,6 +25,7 @@ from promptpotter.application.scoring.search_point_scorer import (
     SCORING_ERROR_ABORT,
     score_search_point,
 )
+from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arms import (
     BankedSearchPointError,
     Concluded,
@@ -103,7 +103,7 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
-    from promptpotter.application.initialization.session import LaunchClock, Session
+    from promptpotter.application.session import LaunchClock, Session
 
 
 _BRACKET = PASSES[MeasurementRole.BENCH].bracket
@@ -716,7 +716,7 @@ async def bench_selection(
 
 
 def _line(session: Session) -> list[CycleHop] | None:
-    line = session.store.campaigns.line(session.bound_campaign.root_hop)
+    line = session.store.campaigns.line(session.campaign.root_hop)
     return line if line[-1] == session.hop else None
 
 
@@ -762,9 +762,9 @@ def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     """What the line has paid by now: every cycle's spend read whole, and the worked seconds of
     each ended launch and of this one to now."""
-    stores, clock = session.store, session.state.clock
+    stores, clock = session.store, session.span.clock
     assert clock is not None, "a closing round's launch is on a line"
-    campaign = session.bound_campaign
+    campaign = session.campaign
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
     return LineOutlay(
@@ -790,7 +790,7 @@ async def bench_origin(
     stores, hop = session.store, session.hop
     if _line(session) is None:
         return None
-    held = line_passes(stores, session.bound_campaign)
+    held = line_passes(stores, session.campaign)
     if held is not None and held.origin.answers(
         origin_sp.sp_hash(session.bound_resolution.chain),
         [s.key for s in session.state.scoring.partition.bench],

@@ -43,7 +43,7 @@ export type PairedReading = ReadPair | UnreadPair;
 // A partial config, as sent: every key omittable at any depth.
 export type DraftPatch = Partial<Omit<EditDraftPatch, "config">> &
   Pick<CommandPayloads["edit-draft-campaign"]["patch"], "config">;
-// served: `domain/cells.py::HeatmapScope`
+// served: `domain/cell_rows.py::HeatmapScope`
 export type HardSamplesScope = CellsResponse["scope"];
 export type HardSampleOrder = CellsResponse["order"];
 export type CellStatus = CellsResponse["cells"][number]["status"];

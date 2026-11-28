@@ -21,9 +21,9 @@ from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
     from promptpotter.application.scoring.query_loop import QueryLoopResult
     from promptpotter.application.scoring.race_protocol import Decider
+    from promptpotter.application.session import Session
 
 
 @dataclass(frozen=True)

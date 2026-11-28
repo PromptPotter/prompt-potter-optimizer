@@ -1,0 +1,127 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, fields
+
+from promptpotter.domain.judges import JudgeSpec
+from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
+from promptpotter.domain.scoring import CELL_KEYS, MeasuredCell
+from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.measurement_context import MeasurementRole
+
+
+class ArchiveConfig(FrozenModel):
+    """A configuration as its archive file holds it: nothing any dataset or answer says of it."""
+
+    # The archive's address: what its cells file under, the cell identity hashed in.
+    config_key: str
+    # ``PipelineSchema.sp_hash``, what the arm sends; never indexes entries.
+    prompt_fields_id: str
+    node_configs: NodeChain
+    pipeline_params: PipelineParams
+
+    @property
+    def individual(self) -> str:
+        """The individual measured, by what it sends: one spans an entry per cell identity, so it
+        names a row to a reader and is never the archive's address (``config_key``)."""
+        return self.prompt_fields_id
+
+
+class ArchiveEntry(ArchiveConfig):
+    """A configuration under ONE dataset; ``name`` and ``created_at`` are its first answer's."""
+
+    dataset_hash: str
+    name: str = ""
+    created_at: str = ""
+
+
+def _stated(row: Mapping[str, object], key: str) -> str:
+    value = row.get(key)
+    if type(value) is not str:
+        raise TypeError(f"a filed answer states its {key}; this row holds {value!r}")
+    return value
+
+
+def _stamp(row: Mapping[str, object], key: str) -> str | None:
+    return None if row.get(key) is None else _stated(row, key)
+
+
+def _output_keys(row: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
+    value = row.get("output_keys")
+    if not isinstance(value, dict) or not all(
+        type(node) is str and isinstance(keys, list) and all(type(k) is str for k in keys)
+        for node, keys in value.items()
+    ):
+        raise TypeError(f"a filed answer states its nodes' output_keys; this row holds {value!r}")
+    return {node: tuple(keys) for node, keys in value.items()}
+
+
+class Grading(FrozenModel):
+    """What a cell was graded under: a config's ``scoring`` and the ``judges`` its terms name."""
+
+    scoring: str | dict[str, str]
+    judges: dict[str, JudgeSpec]
+
+
+@dataclass(frozen=True, slots=True)
+class FiledAnswer:
+    """Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it,
+    ``output_keys`` each node's outputs as the pipeline that answered declared them, ``grading``
+    the scoring it was graded under: a read opens the answer by what was filed, never today's
+    declaration or a dataset's."""
+
+    cell: MeasuredCell
+    config_key: str
+    dataset_hash: str
+    role: MeasurementRole
+    provenance: str
+    created_at: str
+    output_keys: Mapping[str, tuple[str, ...]]
+    grading: Grading
+    compaction: str | None = None
+    purged: str | None = None
+
+    @classmethod
+    def from_wire(cls, row: Mapping[str, object]) -> FiledAnswer:
+        """Refuses a key it does not declare, so a retired one is named where the row drops."""
+        if undeclared := sorted(row.keys() - _FILED_KEYS):
+            raise KeyError(f"a filed answer declares no {', '.join(undeclared)}")
+        return cls(
+            MeasuredCell.from_wire(row),
+            config_key=_stated(row, "config_key"),
+            dataset_hash=_stated(row, "dataset_hash"),
+            role=MeasurementRole(_stated(row, "role")),
+            provenance=_stated(row, "provenance"),
+            created_at=_stated(row, "created_at"),
+            output_keys=_output_keys(row),
+            grading=Grading.model_validate(row.get("grading")),
+            compaction=_stamp(row, "compaction"),
+            purged=_stamp(row, "purged"),
+        )
+
+    def wire(self) -> dict[str, object]:
+        out = {
+            **self.cell.wire(),
+            "config_key": self.config_key,
+            "dataset_hash": self.dataset_hash,
+            "role": self.role.value,
+            "provenance": self.provenance,
+            "created_at": self.created_at,
+            "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
+            "grading": self.grading.model_dump(mode="json"),
+        }
+        if self.compaction is not None:
+            out["compaction"] = self.compaction
+        if self.purged is not None:
+            out["purged"] = self.purged
+        return out
+
+    @property
+    def answer(self) -> str:
+        if (address := self.cell.answer) is None:
+            raise TypeError(f"the answer to {self.cell.sample_key} carries no archive address")
+        return address
+
+
+# The cell's keys and each stamp's, by its field's name: `FiledAnswer.wire` writes no other.
+_FILED_KEYS = CELL_KEYS | {f.name for f in fields(FiledAnswer) if f.name != "cell"}

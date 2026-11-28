@@ -16,10 +16,11 @@ from typing import Any
 
 from promptpotter.application.datasets.tabular_ingest import materialize_samples, read_kept_table
 from promptpotter.connectors.protocol import PanelRecipe
+from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.dataset_source import Source, SourceKind
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.sample import ArchiveEntry, Bank, Sample
+from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import from_hub
 from promptpotter.infrastructure.store.dataset_access import (

@@ -41,7 +41,7 @@ from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
 
 
 def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:

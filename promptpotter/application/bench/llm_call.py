@@ -5,6 +5,7 @@ import contextlib
 import functools
 import time
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -25,7 +26,6 @@ from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMRe
 from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat, silence_detail
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
-from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
@@ -131,11 +131,15 @@ def _merged_config(
     # Except the call's own draw, drawn FROM the clamp's seed: it keys the call on every provider.
     if seed is not None:
         laid["seed"] = seed
-    merged = config.model_copy(update=laid)
-    # Keyed and sent as the host it gets, as a target node is (`pin_default_routes`).
-    if route := pinned_route(merged.model, merged.route_order, merged.provider, default_routes()):
-        merged = merged.model_copy(update={"route_order": route})
-    return merged
+    return config.model_copy(update=laid)
+
+
+def routed(config: NodeConfig, routes: Mapping[str, Mapping[str, list[str]]]) -> NodeConfig:
+    """Keyed and sent as the host it gets, as a target node is (`pin_default_routes`): a run's
+    calls on the routes its resolution pinned, a call outside one on the host's."""
+    if route := pinned_route(config.model, config.route_order, config.provider, routes):
+        return config.model_copy(update={"route_order": route})
+    return config
 
 
 def _sampled_at(merged: NodeConfig) -> float:

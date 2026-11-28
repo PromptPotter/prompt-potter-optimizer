@@ -35,7 +35,6 @@ from promptpotter.application.free_tier import (
     free_tier_layers,
     free_tier_overlay,
 )
-from promptpotter.application.initialization.session import Session, drawn_partition
 from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
@@ -55,8 +54,10 @@ from promptpotter.application.scoring.formula.compiler import (
 )
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
+from promptpotter.application.session import Launch, drawn_partition
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.connectors.protocol import PROBE_WORKLOAD, Connector
+from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import (
@@ -118,7 +119,7 @@ from promptpotter.domain.records.run_wiring import (
     PipelineRead,
     ScoringLockedRecord,
 )
-from promptpotter.domain.sample import Bank, Grading, Sample
+from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import Scorer, ScoringFormulaError
 from promptpotter.domain.search_point import missing_template_vars, strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
@@ -590,7 +591,7 @@ def laid_config(
     return LaidConfig(config, knob_layers)
 
 
-def laid_session(session: Session, layers: ConfigLayers) -> tuple[Session, CampaignConfig]:
+def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
     """The mint's `laid_config`: *session* records which layer set each knob, its mint writes."""
     declared = session.pipeline_read.declared_schema()
     connector = session.backend_client.connector
@@ -680,7 +681,7 @@ class Resolution:
 @dataclass(frozen=True)
 class RunResolution(Resolution):
     """Its grading, params and optimizer as the ONE fold (`ParamLayers`) lays its line over *read*:
-    its mint's record (`resolved`), a launch's own, which `Session.bound` lays the mint's layers
+    its mint's record (`resolved`), a launch's own, which `Launch.bound` lays the mint's layers
     into (`run_resolution`), or a read before any mint (`DraftPipeline`). A ledger that lost its
     read still grades: only its pipeline refuses. *reads_menu*: a launch reads today's menu; a read
     off records reads none."""
@@ -755,7 +756,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> RunResolution:
     )
 
 
-def run_resolution(session: Session, cycle: CycleConfig) -> RunResolution:
+def run_resolution(session: Launch, cycle: CycleConfig) -> RunResolution:
     """What a launch runs *cycle* by: its own read, over the bank it holds."""
     return RunResolution(
         cycle.config,
@@ -1218,7 +1219,7 @@ def _vendor_of(model: str) -> str:
     return normalize_model_id(model).partition("/")[0]
 
 
-def bind_resolution(session: Session, res: RunResolution) -> Session:
+def bind_resolution[L: Launch](session: L, res: RunResolution) -> L:
     """*session* bound to what *res* resolved, the dataset's starting prompts laid over its params:
     the definition a launch measures, which a read off records outlives."""
     dataset_name = session.measured_dataset

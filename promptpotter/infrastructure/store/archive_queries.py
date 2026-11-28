@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
 
 from pydantic import Field
 
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
-from promptpotter.domain.sample import ArchiveEntry, Bank, FiledAnswer
+from promptpotter.domain.sample import Bank
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.run_scope import run_scope

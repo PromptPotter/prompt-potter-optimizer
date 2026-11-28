@@ -12,7 +12,6 @@ from promptpotter.application.datasets.authored import (
     load_dataset_campaign_config,
 )
 from promptpotter.application.datasets.loaders import held_bank
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.intelligence.hard_sample_sorter import (
     build_hard_samples,
     rank_hard_samples,
@@ -30,9 +29,11 @@ from promptpotter.application.scoring.closed_rounds import (
     cycle_bank,
 )
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
+from promptpotter.application.session import drawn_partition
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cells import (
+from promptpotter.domain.cell_rows import (
     Cell,
     CellCandidate,
     CellRow,
@@ -51,7 +52,7 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.ruler import RulerReach, RulerScope
-from promptpotter.domain.sample import ArchiveEntry, Bank, FiledAnswer, Sample
+from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import (
     NO_CELLS,
     CellSheet,

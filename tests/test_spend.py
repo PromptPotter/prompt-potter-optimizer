@@ -90,7 +90,6 @@ from promptpotter.application.head_to_head_price import (
     priced_head_to_head,
 )
 from promptpotter.application.hierarchy import list_hierarchy
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.jobs import interlock, mint, quota
 from promptpotter.application.jobs import registry as registry_mod
@@ -160,6 +159,7 @@ from promptpotter.application.served_dashboard import (
     current_caps,
     served_dashboard,
 )
+from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root, jobs_dir
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector, InProcessWorkload
@@ -171,7 +171,6 @@ from promptpotter.domain.campaign_config import (
     CAMPAIGN_RULE,
     CampaignConfig,
 )
-from promptpotter.domain.cells import PinnedCell
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import (
@@ -200,7 +199,7 @@ from promptpotter.domain.job import (
     PaidCall,
 )
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
-from promptpotter.domain.l4.cells import InnerCells
+from promptpotter.domain.l4.cells import InnerCells, PinnedCell
 from promptpotter.domain.l4.proxies import (
     OuterSampleProxies,
     inner_cell_facts,
@@ -461,11 +460,11 @@ def _at(stores: Stores, hop: CycleHop) -> CampaignCycle:
     return stores.campaigns.campaign_cycle(hop)
 
 
-def _opened(stores: Stores, net: Router) -> tuple[Session, CampaignConfig]:
+def _opened(stores: Stores, net: Router) -> tuple[Launch, CampaignConfig]:
     """*stores*' account's `LAUNCHED_DATASET` opened as every door opens it, its config laid."""
     launched_bank(stores, net, samples(90, "TRUE"))
 
-    async def opening() -> tuple[Session, CampaignConfig]:
+    async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
             dataset_name=LAUNCHED_DATASET, identity=stores.identity, stores=stores
         ) as session:
@@ -2527,7 +2526,9 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
         )
         mode = run_scope().instrument
         assert mode is not None
-        inner.enclosed_as = mode.enclosed_as or inner.enclosed_as  # as `arm_spend_book` arms it
+        inner.enclosed_as = (
+            mode.enclosed_as or inner.enclosed_as
+        )  # as `InstrumentMode.nest` nests it
         with _billing_on(benched, inner):
             telemetry.emit_replay_usage(
                 node="cell",
@@ -5495,7 +5496,7 @@ def test_a_drafts_sends_are_charged_and_a_starts_claim_holds_off_a_discard(
 
 
 class _Framing(NamedTuple):
-    framing: Session
+    framing: Launch
     declared: RunDeclaration
     rows: list[Sample]
 

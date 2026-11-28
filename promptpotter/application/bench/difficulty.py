@@ -4,7 +4,6 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple, assert_never
 
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.intelligence.rasch import (
     Observation,
     fit_theta,
@@ -12,6 +11,7 @@ from promptpotter.application.intelligence.rasch import (
     graduate_ruler_model,
     responses_binary,
 )
+from promptpotter.application.session import Session
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import is_prior_dominated

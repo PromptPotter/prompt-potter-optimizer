@@ -11,10 +11,10 @@ from dataclasses import replace
 from statistics import fmean
 from typing import Any
 
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.classification import terminal_ranking
 from promptpotter.application.scoring.evaluators import materialize_sample_values
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector, PricedPair
 from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -231,7 +231,7 @@ async def _attempt_bound(spend: LLMSpendBound, cfg: NodeCall, priced_as: PricedP
 
 
 def _node_spends(
-    session: Session, calls: Mapping[str, NodeCall]
+    session: Launch, calls: Mapping[str, NodeCall]
 ) -> list[tuple[PipelineNode, NodeCall, NodeSpendBound | None]]:
     client = session.backend_client
     spends = []
@@ -241,7 +241,7 @@ def _node_spends(
     return spends
 
 
-async def attempt_bounds(session: Session, calls: Mapping[str, NodeCall]) -> dict[str, SendBound]:
+async def attempt_bounds(session: Launch, calls: Mapping[str, NodeCall]) -> dict[str, SendBound]:
     priced_as = session.backend_client.connector.priced_as
     return {
         node.name: await _attempt_bound(spend, cfg, priced_as(cfg))
@@ -277,12 +277,12 @@ def measured_cell_price(
     )
 
 
-async def cell_bound(session: Session, params: PipelineParams) -> SendBound | None:
+async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
     """``None`` where the backend's own sends are each admitted; a node with no served bound leaves it UNBOUNDED."""
     return await _calls_bound(session, params.nodes)
 
 
-async def _calls_bound(session: Session, calls: Mapping[str, NodeCall]) -> SendBound | None:
+async def _calls_bound(session: Launch, calls: Mapping[str, NodeCall]) -> SendBound | None:
     client = session.backend_client
     if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
         return None

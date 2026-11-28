@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from typing import assert_never
 
 from promptpotter.application.datasets.authored import ConfigLayers, effective_config
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.jobs.launcher.admission import admit_arms, refuse_unreachable
 from promptpotter.application.jobs.launcher.checkin import OpenedCheckin, open_checkin
@@ -29,6 +28,7 @@ from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import ServedPipeline
+from promptpotter.application.session import Launch
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_kinds import HeadToHeadRequest
 from promptpotter.domain.draft_edit import CampaignLayer
@@ -59,7 +59,7 @@ class DatasetArms:
     """Arms on a committed dataset: a framing it still owes is paid once, for every arm. *closing*
     closes what opened the session every arm shares, once the act ends (`launched`)."""
 
-    session: Session
+    session: Launch
     layers: ConfigLayers
     closing: AsyncExitStack
 
@@ -102,7 +102,7 @@ async def checkin_arms(
     return CheckinArms(claim, opened, closing)
 
 
-def _opened(source: ArmSource) -> tuple[Session, ConfigLayers, OpenedCheckin | None]:
+def _opened(source: ArmSource) -> tuple[Launch, ConfigLayers, OpenedCheckin | None]:
     match source:
         case DatasetArms(session=session, layers=layers):
             return session, layers, None

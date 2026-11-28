@@ -28,9 +28,9 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 RUN_PROCESS = "promptpotter.application.runner.entry"
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
     from promptpotter.application.jobs.mint import OpenedCycle
     from promptpotter.application.optimizer_manifest import ManifestSelection
+    from promptpotter.application.session import Session
 
 
 class JobSpec(LaunchedAs):

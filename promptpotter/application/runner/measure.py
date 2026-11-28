@@ -480,7 +480,7 @@ async def measure_population(
         for key, sheet in {**rows, parent.key: parent.rows}.items()
     }
     # Never in a `finally`: an unwound round did not score. Round 0's is `emit_origin_round`.
-    cycle.session.state.control.spend_sample_lookahead()
+    cycle.session.span.control.spend_sample_lookahead()
     # The shared anchor's single-draw noise is correlated across arms, so it favours none.
     session = cycle.session
     pairs = RoundPairs(

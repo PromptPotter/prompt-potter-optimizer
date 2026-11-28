@@ -1,14 +1,22 @@
+"""The run context at its two spans: a ``Launch``, what a door opened (its stores, backend client,
+read and bank) and the ``LaunchSpan`` its process moves; a ``Session``, that launch bound to one
+cycle, always, and the ``SessionState`` its runner moves. A fork is a new ``Session`` on the same
+launch span. Init writes both frozen; the runner writes only their spans."""
+
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field, replace
+from collections.abc import Callable
+from copy import copy
+from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING, Any
 
-from promptpotter.application.run_phase_control import FlightGauge, RunControl
+from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
+from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bench import BankPartition
-from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize, Purpose
+from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.paired_reading import instrument_of
@@ -16,7 +24,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
-from promptpotter.domain.sample import Bank, Grading
+from promptpotter.domain.sample import Bank
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import HeldBudget
@@ -24,6 +32,7 @@ from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
+from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import MINT_FRESH, ConflictError, FileKind, FileUnreadableError
@@ -31,7 +40,6 @@ from promptpotter.shared.identity import IdentityContext, default_identity
 
 if TYPE_CHECKING:
     from promptpotter.application.pipeline_resolve import RunResolution
-    from promptpotter.application.run_observers import RunObservers
     from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 
 
@@ -63,11 +71,44 @@ class LaunchClock:
 
 
 @dataclass
-class LaunchState:
-    """Every field a launch moves after its ``Session`` is built; observers read it, never a copy."""
+class LaunchSpan:
+    """What a launch moves across every cycle its line runs: each fork's ``Session`` shares it."""
 
     # Read once at `run_optimization`'s start; every cycle its line closes reads this one.
     clock: LaunchClock | None = None
+    control: RunControl = field(default_factory=RunControl)
+    flight: FlightGauge | None = None
+    # What admission held for this launch, set at the runner seam BEFORE the book is armed.
+    held: HeldBudget | None = None
+    # Where the launch's readout says each line, and the readout, one across the line's forks.
+    readout_sink: Callable[[str], None] | None = None
+    readout: Projection | None = None
+    # The cycle the launch holds now and the projections on its ledger: `enter_cycle` moves them
+    # onto a fork, the run's `finally` releases the last.
+    hold: ProducerHold | None = None
+    projecting: Projecting | None = None
+
+    def launch_clock(self) -> LaunchClock:
+        if self.clock is None:
+            raise RuntimeError("a launch's clock is read only inside the `run_optimization` it set")
+        return self.clock
+
+    def release(self) -> None:
+        """The run boundary, on every exit: its projections close undrained, as only a drain drains,
+        and its readout ends, so a head-to-head's next arm opens its own; a fork releases a copy."""
+        if self.hold is None or self.projecting is None:
+            raise RuntimeError("a launch releases only the cycle `enter_cycle` held")
+        self.readout = None
+        try:
+            self.projecting.close(drain=False)
+        finally:
+            self.hold.release()
+
+
+@dataclass
+class SessionState:
+    """What the runner moves on its bound cycle: a fork's starts as a copy of its parent's."""
+
     resumed_from_round: int = 1
     # Seated once, before any cell is read: by run init (`runner/run_init.py`) or a pass's opener.
     scoring: ScorerSetup = field(init=False)
@@ -76,17 +117,6 @@ class LaunchState:
     filed_basis: tuple[object, FoldBasis] | None = None
     # Seeded off the cycle's index at init; afterwards written only by `act`.
     human_intervened: bool = False
-    control: RunControl = field(default_factory=RunControl)
-    flight: FlightGauge | None = None
-    # What admission held for this launch, set at the runner seam BEFORE the book is armed.
-    held: HeldBudget | None = None
-    # The cycle lock and projections the launch holds: `enter_cycle` moves them onto a fork.
-    observers: RunObservers | None = None
-
-    def launch_clock(self) -> LaunchClock:
-        if self.clock is None:
-            raise RuntimeError("a launch's clock is read only inside the `run_optimization` it set")
-        return self.clock
 
 
 def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
@@ -103,8 +133,22 @@ def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
     return drawn
 
 
-@dataclass(frozen=True)
-class Session:
+def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
+    """THE read of the bank a cycle drew, *held* where it is that one: a bank no longer held refuses."""
+    if held is not None and drawn.dataset_hash == held.dataset_hash:
+        return held
+    bank = stores.tenant_datasets.bank(drawn.dataset_hash)
+    if bank is None:
+        raise ConflictError(
+            f"a cycle drew bank {drawn.dataset_hash}, which is no longer held",
+            code="campaign_roster_unreadable",
+            next_acts=(MINT_FRESH,),
+        )
+    return bank
+
+
+@dataclass(frozen=True, kw_only=True)
+class Launch:
     store: Stores
     backend_client: BackendClient
     # Recorded whole by `record_resolved_run`, at the mint and at every `init_cycle`.
@@ -117,24 +161,73 @@ class Session:
     answer_terms: tuple[str, ...] = ()
     identity: IdentityContext = field(default_factory=default_identity)
     dataset_name: str | None = None
-    # Where `dataset_name` resolved at init; `None` where a session measures no definition.
+    # Where `dataset_name` resolved at init; `None` where a launch measures no definition.
     dataset: ResolvedDataset | None = None
     # What `pipeline_resolve.py::bind_resolution` bound: it owns the schema; `None` until then.
     resolution: RunResolution | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
-    # The campaign its launch's door loaded, and its cycle bound: written by `bound` alone, so a
-    # fork is a new session, never a moved field.
-    campaign: Campaign | None = None
-    cycle_id: str = ""
-    # What the bound cycle's chain drew; `None` exactly where no cycle is bound.
-    drawn: BankPartition | None = None
-    state: LaunchState = field(default_factory=LaunchState)
+    span: LaunchSpan = field(default_factory=LaunchSpan)
+
+    def bound(self, at: CampaignCycle) -> Session:
+        """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
+        what its mint laid: an account leaving the tier moves no minted run. A bound session's
+        fork starts on a copy of its state; a launch's first cycle on a fresh one."""
+        hop = at.hop
+        drawn = drawn_partition(self.store.campaigns, hop)
+        bank = drawn_bank(self.store, drawn, held=self.bank)
+        minted = self.store.campaigns.read(hop, RESOLVED_RUN).read
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch)}
+        return Session(
+            **launch
+            | {
+                "bank": bank,
+                "pipeline_read": self.pipeline_read
+                if minted is None
+                else self.pipeline_read.model_copy(
+                    update={
+                        "free_tier_overlay": minted.free_tier_overlay,
+                        "knob_layers": minted.knob_layers,
+                    }
+                ),
+            },
+            campaign=at.campaign,
+            cycle_id=at.cycle_id,
+            drawn=drawn.restored(bank.samples),
+            state=copy(self.state) if isinstance(self, Session) else SessionState(),
+        )
 
     @property
-    def tenant_root(self) -> str:
-        return str(self.store.base_dir)
+    def bound_resolution(self) -> RunResolution:
+        if self.resolution is None:
+            raise RuntimeError(
+                "this session is bound to no resolution: `bind_resolution` binds one."
+            )
+        return self.resolution
+
+    @property
+    def measured_dataset(self) -> str:
+        if not self.dataset_name:
+            raise RuntimeError("session.dataset_name is unset — this session measures no dataset.")
+        return self.dataset_name
+
+    @property
+    def instrument_id(self) -> str:
+        return instrument_of(
+            self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity)
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Session(Launch):
+    """A launch bound to one cycle (`Launch.bound`): it always has its campaign, cycle and draw."""
+
+    campaign: Campaign
+    cycle_id: str
+    # What the bound cycle's chain drew.
+    drawn: BankPartition
+    state: SessionState
 
     def record_resolved_run(self) -> None:
         self.store.campaigns.write_resolved_run(
@@ -149,82 +242,22 @@ class Session:
         self.store.campaigns.act(self.hop, act)
         self.state.human_intervened |= act.babysits
 
-    def bound(self, at: CampaignCycle) -> Session:
-        """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
-        what its mint laid: an account leaving the tier moves no minted run."""
-        hop = at.hop
-        drawn = drawn_partition(self.store.campaigns, hop)
-        bank = (
-            self.bank
-            if drawn.dataset_hash == self.bank.dataset_hash
-            else self.store.tenant_datasets.bank(drawn.dataset_hash)
-        )
-        if bank is None:
-            raise ConflictError(
-                f"cycle {hop.cycle_id} drew bank {drawn.dataset_hash}, which is no longer held",
-                code="campaign_roster_unreadable",
-                next_acts=(MINT_FRESH,),
-            )
-        minted = self.store.campaigns.read(hop, RESOLVED_RUN).read
-        return replace(
-            self,
-            campaign=at.campaign,
-            cycle_id=at.cycle_id,
-            bank=bank,
-            drawn=drawn.restored(bank.samples),
-            pipeline_read=self.pipeline_read
-            if minted is None
-            else self.pipeline_read.model_copy(
-                update={
-                    "free_tier_overlay": minted.free_tier_overlay,
-                    "knob_layers": minted.knob_layers,
-                }
-            ),
-        )
-
     @property
     def campaign_id(self) -> str:
-        return "" if self.campaign is None else self.campaign.campaign_id
-
-    @property
-    def bound_campaign(self) -> Campaign:
-        if self.campaign is None:
-            raise RuntimeError("this session is bound to no campaign: `bound` binds one.")
-        return self.campaign
-
-    @property
-    def bound_resolution(self) -> RunResolution:
-        if self.resolution is None:
-            raise RuntimeError(
-                "this session is bound to no resolution: `bind_resolution` binds one."
-            )
-        return self.resolution
+        return self.campaign.campaign_id
 
     @property
     def at(self) -> CampaignCycle:
-        return CampaignCycle(self.bound_campaign, self.cycle_id)
+        return CampaignCycle(self.campaign, self.cycle_id)
 
     @property
     def purpose(self) -> Purpose:
-        """The bound campaign's declared purpose; a session binding none optimizes."""
-        return Optimize() if self.campaign is None else self.campaign.declaration.purpose
+        return self.campaign.declaration.purpose
 
     @property
     def hop(self) -> CycleHop:
         """Derived, never stored: a ``cycle_id`` repeats across sandboxes."""
         return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
-
-    @property
-    def measured_dataset(self) -> str:
-        if not self.dataset_name:
-            raise RuntimeError("session.dataset_name is unset — this session measures no dataset.")
-        return self.dataset_name
-
-    @property
-    def instrument_id(self) -> str:
-        return instrument_of(
-            self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity)
-        )
 
     def points(self, framing: TaskDecomposition) -> PointContext:
         return PointContext(
@@ -232,3 +265,19 @@ class Session:
             framing=framing,
             demo=self.state.scoring.partition.demo,
         )
+
+
+# What every cycle a run enters projects past its dashboard's checkout, in the order its line
+# reaches them: completed by registration (`maintenance/landing.py::complete_registries`), so run
+# init imports none of the layers that own them.
+_CYCLE_PROJECTIONS: list[Callable[[Session], Projection]] = []
+
+
+def project_every_cycle(*made: Callable[[Session], Projection]) -> None:
+    _CYCLE_PROJECTIONS[:] = made
+
+
+def cycle_projections() -> tuple[Callable[[Session], Projection], ...]:
+    if not _CYCLE_PROJECTIONS:
+        raise RuntimeError("a cycle's projections are read before the landing registered them")
+    return tuple(_CYCLE_PROJECTIONS)

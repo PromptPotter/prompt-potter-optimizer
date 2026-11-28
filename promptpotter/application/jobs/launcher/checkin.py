@@ -48,8 +48,8 @@ from promptpotter.infrastructure.store.stores import Stores
 
 if TYPE_CHECKING:
     from promptpotter.application.datasets.authored import ConfigLayers
-    from promptpotter.application.initialization.session import Session
     from promptpotter.application.jobs.launcher.opening import Opening
+    from promptpotter.application.session import Launch
 
 
 @dataclass(frozen=True, slots=True)
@@ -154,7 +154,7 @@ class OpenedCheckin:
     """A Start's draft past its landing, with the session and layers every arm of it declares on."""
 
     draft: DraftFile
-    session: Session
+    session: Launch
     layers: ConfigLayers
     origin_override: dict[str, NodePrompt] | None
 

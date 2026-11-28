@@ -8,7 +8,7 @@ from typing import Any, ClassVar
 from pydantic import Field, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from promptpotter.application.bench.llm_call import LLMCallContext, answer
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir
@@ -20,6 +20,7 @@ from promptpotter.domain.optimizer_template import (
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
     readable_task_context,
@@ -229,7 +230,7 @@ def draft_ledger(stores: Stores, draft_id: str) -> CycleEventLog:
 def checkin_call_context(stores: Stores) -> LLMCallContext:
     return LLMCallContext(
         node=CHECKIN_NODE,
-        config=checkin_manifest().config,
+        config=routed(checkin_manifest().config, default_routes()),
         template=checkin_template(),
         round_num=0,
         cache=stores.optimizer_reuse,

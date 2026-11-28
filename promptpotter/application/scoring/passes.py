@@ -30,7 +30,6 @@ from promptpotter.application.initialization.scoring_scope import (
     open_diagnostic,
     verb_ledger,
 )
-from promptpotter.application.initialization.session import LaunchClock, drawn_partition
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_phase_control import budget_stop
@@ -38,6 +37,7 @@ from promptpotter.application.run_stop import RUN_STOPS, run_stop_reason
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, read_pair
 from promptpotter.application.scoring.search_point_scorer import score_search_point
+from promptpotter.application.session import LaunchClock, drawn_partition
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn, BenchScore
@@ -85,7 +85,7 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import difference_interval, paired_mean_t
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
 
 
 _VERIFY_LIFT_CAP = 5
@@ -641,9 +641,9 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
                     )
                 except (KeyboardInterrupt, asyncio.CancelledError) as stop:
                     # The pass banked itself stopped, so the line's reading over it is the answer.
-                    if not session.state.control.paused(stop):
+                    if not session.span.control.paused(stop):
                         raise
-                    banked = line_passes(stores, session.bound_campaign)
+                    banked = line_passes(stores, session.campaign)
                 score = declare_line_bench(
                     session,
                     config,

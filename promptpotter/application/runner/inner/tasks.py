@@ -25,8 +25,7 @@ from promptpotter.domain.campaign_config import (
     CampaignConfig,
     OptimizationConfig,
 )
-from promptpotter.domain.cells import PinnedCell, Seat
-from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells
+from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
@@ -55,7 +54,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, PayloadInvalidError
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
 
 
 def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
@@ -363,16 +362,15 @@ def inner_instrument_config(
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
-    """``None`` is a run with no cycle to spawn under; the run scope carries it (`run_scope.py`)."""
-    cycle_id = session.cycle_id
-    if not cycle_id or session.dataset is None or not session.campaign_id:
+    """``None`` is a run measuring no definition; the run scope carries it (`run_scope.py`)."""
+    if session.dataset is None:
         return None
     client = session.backend_client
     return InnerSpawnContext(
         stores=session.store,
         inside=(*session.store.inside, session.hop),
-        enclosing=(*session.state.control.enclosing, session.store.subject(session.hop)),
-        acting=session.state.control.acting,
+        enclosing=(*session.span.control.enclosing, session.store.subject(session.hop)),
+        acting=session.span.control.acting,
         purpose=session.purpose,
         ruler=_round_zero_ruler(session),
         cells=client.workload.experiment.cells(session.store)
@@ -402,7 +400,9 @@ def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_
     # INSIDE the cell's own task, or the mode leaks to the spawner; before the cell's run binds its
     # own round, so this still reads the spawner's: the root's, as the spawner is the root.
     spawner = run_scope()
-    mode = InstrumentMode(root_round=spawner.round, enclosed_as=spawner.filed_as)
+    mode = InstrumentMode(
+        root_round=spawner.round, enclosed_as=spawner.filed_as, enclosing=spawner.book
+    )
     rescope(instrument=mode, filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler)
 
@@ -410,8 +410,7 @@ def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_
 def retarget_inner_spawn(session: Session) -> None:
     """Moves only the asker; the sandbox owner never follows a fork."""
     ctx = inner_spawn_context()
-    cycle_id = session.cycle_id
-    if ctx is None or not cycle_id:
+    if ctx is None:
         return
     asking = session.store.subject(session.hop)
     if ctx.enclosing[-1] == asking:

@@ -7,13 +7,14 @@ cycle (`onto_fork`)."""
 from __future__ import annotations
 
 import asyncio
+from copy import copy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.resume_and_fork.resume import resume_with_divergence_check
-from promptpotter.application.initialization.scoring_scope import cycle_partition, scorer_setup
-from promptpotter.application.initialization.session import LaunchClock, Session
+from promptpotter.application.initialization.scoring_scope import scorer_setup
+from promptpotter.application.initialization.wiring import declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.opening import open_spend_book
@@ -22,19 +23,19 @@ from promptpotter.application.jobs.shares import move_campaign_money, stand_held
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import CampaignOrigin, seat_campaign_origin
 from promptpotter.application.preflight import run_preflight_checks
-from promptpotter.application.run_observers import (
-    RunObservers,
-    build_run_observers,
-    declare_run_wiring,
+from promptpotter.application.run_phase_control import (
+    FlightGauge,
+    ProducerHold,
+    RunControl,
+    close_dead_bench,
 )
-from promptpotter.application.run_phase_control import FlightGauge, RunControl, close_dead_bench
 from promptpotter.application.runner.inner.tasks import retarget_inner_spawn
 from promptpotter.application.scoring.query_loop import NEXT_CELL
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
-from promptpotter.application.views.readout import StatusFn
+from promptpotter.application.session import LaunchClock, Session, cycle_projections
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
@@ -46,7 +47,8 @@ from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import filed
-from promptpotter.infrastructure.llm.telemetry import append_record
+from promptpotter.infrastructure.llm.telemetry import append_record, billing_ledger
+from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import CycleFactsFold
 from promptpotter.infrastructure.store.read_model import LedgerIndex
@@ -73,26 +75,24 @@ class PreparedRun:
 
 def start_launch(session: Session) -> None:
     """The launch's clock and control, fresh, keeping only the cycles it measures FOR."""
-    session.state.clock = LaunchClock.now()
-    session.state.control = RunControl(
+    session.span.clock = LaunchClock.now()
+    session.span.control = RunControl(
         commands=session.store.commands,
-        enclosing=session.state.control.enclosing,
-        acting=session.state.control.acting,
+        enclosing=session.span.control.enclosing,
+        acting=session.span.control.acting,
     )
 
 
 async def open_launch(
-    bank: list[Sample],
     cycle: CycleConfig,
     *,
     session: Session,
-    observers: RunObservers,
     budget: HeldBudget,
     optimizer: ManifestSelection,
 ) -> PreparedRun:
-    """*bank* is the whole bank; the launch walks the split its cycle drew."""
+    """The launch walks the search split its cycle drew."""
     campaign_config = cycle.config
-    partition = cycle_partition(session, bank, campaign_config)
+    partition = session.drawn
     dataset = list(partition.search)
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
@@ -106,7 +106,7 @@ async def open_launch(
             )
         }
     )
-    session.state.held = budget
+    session.span.held = budget
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
     declare_run_wiring(session, campaign_config, selected=optimizer)
     # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the
@@ -117,12 +117,12 @@ async def open_launch(
         asked=budget.standing,
         stores=session.store,
         job_registry=JobRegistry.attach(session.store.jobs_dir),
-        campaign=session.bound_campaign,
+        campaign=session.campaign,
     )
     stand_held_budget(session.store, session.hop, budget)
 
     # After the declaration, and before the origin pass, which spends.
-    arm_run_controls(session, observers)
+    arm_run_controls(session)
 
     session.state.scoring = scorer_setup(session, campaign_config, partition=partition)
     if (book := run_scope().book) is not None and (
@@ -148,86 +148,105 @@ async def open_launch(
     )
 
 
-def arm_run_controls(session: Session, observers: RunObservers) -> None:
+def arm_run_controls(session: Session) -> None:
     """Always armed, caps or none, before origin scoring spends; a fork arms its own cycle dir."""
-    if session.state.held is None:
+    if session.span.held is None or session.span.hold is None:
         raise RuntimeError("a run's book is armed only over what admission held for it")
-    session.state.flight = FlightGauge()
+    session.span.flight = FlightGauge()
     book = open_spend_book(
-        session.state.held,
+        session.span.held,
         stores=session.store,
         hop=session.hop,
         meters=ceiling_meter(session.purpose),
-        opened=session.state.launch_clock().monotonic,
+        opened=session.span.launch_clock().monotonic,
         live=True,
     )
-    observers.arm_spend_book(book)
+    book.ledger = billing_ledger("the run's book")
+    # A nested run (an L4 inner cell) admits each send against its own book AND its root's.
+    if (mode := run_scope().instrument) is not None:
+        mode.nest(book)
+    rescope(book=book)
     store = session.store
-    session.state.control = replace(
-        session.state.control,
+    session.span.control = replace(
+        session.span.control,
         commands=store.commands,
         cycle=store.subject(session.hop),
-        hold=observers.hold.control.hold,
+        hold=session.span.hold.control.hold,
     )
     # The rate-limit countdown polls it too — the one blocking seam that otherwise ignores a pause.
-    rescope(abort_check=session.state.control.pause_requested)
+    rescope(abort_check=session.span.control.pause_requested)
 
 
-def enter_cycle(
-    session: Session,
-    *,
-    readout_sink: StatusFn | None = None,
-    forked_from: RunObservers | None = None,
-) -> RunObservers:
-    """THE run boundary on *session*'s cycle, a launch's and a fork's: its observers bound, the
-    cycle declared running, its inbox voided and its pointer the latest."""
-    observers = build_run_observers(
-        session=session,
-        readout_sink=readout_sink,
-        forked_from=forked_from,
-    )
-    store = session.store
+def enter_cycle(session: Session) -> None:
+    """THE run boundary on *session*'s cycle, a launch's and a fork's: the launch holds it and
+    every projection of its ledger, the cycle declared running, its inbox voided and its pointer
+    the latest. A fork's parent stays held until its caller releases it (`onto_fork`)."""
+    store, span = session.store, session.span
+    # Before the ledger opens: from here a second launch of the cycle is refused, not interleaved.
+    hold = ProducerHold(store, session.hop, scoring_pass=False)
+    projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
     try:
+        dashboard = DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop)))
+        if dashboard.live.value() is None:
+            raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
+        dashboard.drain()
+        # Each joins at the line the index stands at, past what the checkout folded.
+        projecting.add(dashboard)
+        for made in cycle_projections():
+            projecting.add(made(session))
         prior = store.campaigns.last(session.hop, RunPhaseRecord)
         # Any declaration after a `terminal` one retires that ending (`ledger_scan.py::_CycleFacts`).
         store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's
         # included; the run a gate held resumes, what it was asked standing.
         if prior is None or not isinstance(prior.state, ArmsGate):
-            store.void_inbox(session.hop, sparing=observers.hold.control.hold)
+            store.void_inbox(session.hop, sparing=hold.control.hold)
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
     except BaseException:
-        observers.release()
+        try:
+            projecting.close(drain=False)
+        finally:
+            hold.release()
         raise
-    session.state.observers = observers
+    span.hold, span.projecting = hold, projecting
     close_dead_bench(store, session.hop)
-    return observers
 
 
-def _rebased_observers(session: Session, cut: ForkCut, observers: RunObservers) -> RunObservers:
+def drain_cycle(session: Session) -> None:
+    """Drains only: the release is the run's `finally` and the fork handoff's. The SSE stream is
+    no projection (it tails the on-disk ledger), so nothing drains it."""
+    assert session.span.projecting is not None, "a run drains the cycle it entered"
+    session.span.projecting.close()
+    book = run_scope().book
+    ledger = session.store.campaigns.ledger(session.hop)
+    if book is not None and book.ledger is not None and book.ledger.path == ledger:
+        rescope(book=book.enclosing)
+
+
+def _rebased(session: Session, cut: ForkCut) -> None:
     # The cut's last step: everything the fork stands on, its share included
     # (`fork_siblings.py::cut_run_fork`), landed before it supersedes its parent.
     cut.take(session.store)
-    return enter_cycle(session, forked_from=observers)
+    enter_cycle(session)
 
 
-async def onto_fork(
-    session: Session, cut: ForkCut, parent: RunObservers, *, prep: PreparedRun
-) -> tuple[Session, RunObservers]:
+async def onto_fork(session: Session, cut: ForkCut, *, prep: PreparedRun) -> Session:
     """THE in-process move onto a fork, a rebase's and a divergence's: the take, the bind, the
-    held share, the wiring and *parent*'s release. Taken and rebased off the loop: both wait
+    held share, the wiring and the parent's release. Taken and rebased off the loop: both wait
     on a gate."""
-    session = session.bound(CampaignCycle(session.bound_campaign, cut.child.cycle_id))
-    observers = await asyncio.to_thread(_rebased_observers, session, cut, parent)
-    # A fork's config is already admitted, so it is wired as its observers open.
+    # The parent's hold, which the launch's span leaves for the fork's once the fork stands.
+    parent = copy(session.span)
+    session = session.bound(CampaignCycle(session.campaign, cut.child.cycle_id))
+    await asyncio.to_thread(_rebased, session, cut)
+    # A fork's config is already admitted, so it is wired as its projections open.
     declare_run_wiring(session, prep.campaign_config, selected=prep.optimizer)
     # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
-    rescope(ledger=CycleEventLog.open(observers.cycle_dir))
-    arm_run_controls(session, observers)
+    rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
+    arm_run_controls(session)
     # Held through the fork's mint, which moves the campaign's holds off it.
     parent.release()
-    return session, observers
+    return session
 
 
 def _init_cycle(session: Session, *, resume_from_round_override: int | None) -> None:

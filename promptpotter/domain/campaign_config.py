@@ -14,7 +14,7 @@ from promptpotter.domain.campaign import (
     DeterminismClamp,
     StoppingRule,
 )
-from promptpotter.domain.cells import HardSampleOrder
+from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.layer_fold import (

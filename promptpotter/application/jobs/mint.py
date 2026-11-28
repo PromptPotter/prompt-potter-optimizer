@@ -23,7 +23,7 @@ from promptpotter.application.free_tier import (
     outside_free_tier,
     outside_free_tier_refusal,
 )
-from promptpotter.application.initialization.session import drawn_partition
+from promptpotter.application.initialization.wiring import declare_run_wiring
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import resolve_origin_opt_search_point
@@ -46,8 +46,8 @@ from promptpotter.application.preflight import (
     unpriced_refusal,
     unpriced_routes,
 )
-from promptpotter.application.run_observers import declare_run_wiring
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.session import Launch, Session, drawn_partition
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bench import BankPartition, partition_bank
@@ -96,7 +96,6 @@ from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
     from promptpotter.application.datasets.authored import ConfigLayers
-    from promptpotter.application.initialization.session import Session
     from promptpotter.application.jobs.launcher.opening import Opening
 
 
@@ -193,8 +192,8 @@ class CyclePlan:
     drawn: PartitionRecord
     # What the cycle runs under: a mint writes its start, a minted cycle's ledger holds it.
     cycle: CycleConfig
-    # Configured as the declaration runs; a mint binds it to the cycle.
-    session: Session
+    # Configured as the declaration runs; a mint binds it to the cycle, a resume plans it bound.
+    session: Launch
 
     @functools.cached_property
     def origin_hash(self) -> str:
@@ -234,9 +233,15 @@ class OpenedCycle:
     def hop(self) -> CycleHop:
         return self.session.hop
 
+    @classmethod
+    def resumed(cls, plan: CyclePlan) -> OpenedCycle:
+        """A resume's plan, configured on the bound cycle it resumes (`resolve_resume`)."""
+        assert isinstance(plan.session, Session), "a resume plans on its bound cycle"
+        return cls(plan.cycle, plan.session, plan.optimizer)
+
 
 def run_spec(
-    session: Session, campaign_config: CampaignConfig, purpose: Purpose | ArmSeat
+    session: Launch, campaign_config: CampaignConfig, purpose: Purpose | ArmSeat
 ) -> RunSpec:
     """Every door's ONE spec; a compare run (an arm, seated or numbered) searches prompts alone and
     is benched."""
@@ -261,7 +266,7 @@ def run_spec(
 
 
 def resolve_cycle_plan(
-    session: Session,
+    session: Launch,
     config: CampaignConfig,
     purpose: Purpose | ArmSeat,
     dataset: Sequence[Sample],
@@ -282,7 +287,7 @@ def resolve_cycle_plan(
 
 
 def _planned(
-    session: Session,
+    session: Launch,
     spec: RunSpec,
     purpose: Purpose | ArmSeat,
     dataset: Sequence[Sample],
@@ -541,13 +546,13 @@ def _numbered(plans: Sequence[CyclePlan], standing: Mapping[str, Campaign]) -> l
 
 
 def arm_config(
-    session: Session, layers: ConfigLayers, request: HeadToHeadRequest, arm: ArmRequest
-) -> tuple[Session, CampaignConfig]:
+    session: Launch, layers: ConfigLayers, request: HeadToHeadRequest, arm: ArmRequest
+) -> tuple[Launch, CampaignConfig]:
     return laid_session(session, layers.over(request.declared_optimization(arm)))
 
 
 async def arm_plans(
-    session: Session,
+    session: Launch,
     layers: ConfigLayers,
     request: HeadToHeadRequest,
     dataset: Sequence[Sample],
@@ -596,7 +601,7 @@ async def arm_plans(
 
 
 def _prompt_axes_only(
-    session: Session, campaign_config: CampaignConfig
+    session: Launch, campaign_config: CampaignConfig
 ) -> dict[str, NodeSearchNarrowing]:
     return {
         node.name: campaign_config.optimizer_narrowing.get(
@@ -606,7 +611,7 @@ def _prompt_axes_only(
     }
 
 
-def fresh_campaign_id(session: Session) -> str:
+def fresh_campaign_id(session: Launch) -> str:
     return session.store.campaigns.claim_campaign_id(
         session.measured_dataset, session.store.charges
     )
@@ -730,7 +735,7 @@ async def minted_off_loop(minting: Iterator[OpenedCycle]) -> AsyncIterator[Opene
 
 
 async def mint_framed_arms(
-    session: Session,
+    session: Launch,
     plans: Sequence[CyclePlan],
     *,
     task_text: str | None = None,
@@ -759,7 +764,7 @@ async def mint_framed_arms(
 
 
 def _description_to_decompose(
-    session: Session, campaign_config: CampaignConfig, task_text: str | None
+    session: Launch, campaign_config: CampaignConfig, task_text: str | None
 ) -> str | None:
     if campaign_config.task_framing == "off":
         return None
@@ -771,7 +776,7 @@ def _description_to_decompose(
 
 
 async def mint_framed_cycle(
-    session: Session,
+    session: Launch,
     config: CampaignConfig,
     dataset: Sequence[Sample],
     *,
@@ -790,7 +795,7 @@ async def mint_framed_cycle(
 
 
 async def _framed(
-    session: Session, plans: Sequence[CyclePlan], description: str, draft_id: str
+    session: Launch, plans: Sequence[CyclePlan], description: str, draft_id: str
 ) -> list[CyclePlan]:
     assert session.dataset_name, "a framing commits to the dataset the session opened"
     with scoped(ledger=draft_ledger(session.store, draft_id)):

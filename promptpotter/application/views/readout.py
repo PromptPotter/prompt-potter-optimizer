@@ -13,6 +13,7 @@ from promptpotter.application.pipeline_resolve import RunResolution
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.scoring.measurement_log import cycle_hard_samples
 from promptpotter.application.served_dashboard import lookahead_axes
+from promptpotter.application.session import Session
 from promptpotter.application.views.render.ansi import (
     render_bench_scored,
     render_pass_graded,
@@ -200,6 +201,22 @@ class ReadoutProjection(Projection):
         # The election and a race speak in keys; the narration names each arm as announced.
         self._narration = Narration()
         self._order_shown: list[int] = []
+
+    @classmethod
+    def on_cycle(cls, session: Session) -> ReadoutProjection:
+        """The launch's one readout, opened on *session*'s cycle: a fork's continues its parent's."""
+        readout = session.span.readout
+        if not isinstance(readout, cls):
+            readout = cls(
+                session.store,
+                session.bound_resolution,
+                session.dataset,
+                measured_unit=session.backend_client.connector.measured_unit,
+                sink=session.span.readout_sink,
+            )
+            session.span.readout = readout
+        readout.open_readout(session.hop)
+        return readout
 
     def open_readout(self, hop: CycleHop) -> None:
         """A fork rebinds here; the file it leaves ends on the line naming the next one."""

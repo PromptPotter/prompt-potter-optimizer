@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from promptpotter.domain.cells import HardSampleOrder, HardSamples
+from promptpotter.domain.cell_rows import HardSampleOrder, HardSamples
 
 # Graded, not binary: on a graded scorer every cell sits inside (0,1) and a split shades them alike.
 _SHADES = ("░", "▒", "▓", "█")

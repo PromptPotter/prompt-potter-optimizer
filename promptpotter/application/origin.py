@@ -6,7 +6,6 @@ from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.optimizer_contract import ReadArm
 from promptpotter.application.scoring.arm_states import (
     conclude,
@@ -22,6 +21,7 @@ from promptpotter.application.scoring.formula.compiler import (
 )
 from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.application.scoring.search_point_scorer import ScoredWalk
+from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop

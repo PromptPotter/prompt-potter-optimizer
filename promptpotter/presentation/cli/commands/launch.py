@@ -32,7 +32,6 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.head_to_head_price import ArmPrice, HeadToHeadPrice
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.jobs.launcher.head_to_head import HeadToHeadLaunched
 from promptpotter.application.jobs.launcher.held import HeldRun
 from promptpotter.application.jobs.launcher.launch import Inline, Launched
@@ -44,6 +43,7 @@ from promptpotter.application.path_patch import path_patch
 from promptpotter.application.pipeline_resolve import fork_preview
 from promptpotter.application.read_params import ReadParams
 from promptpotter.application.runner.entry import run_watched
+from promptpotter.application.session import Session
 from promptpotter.application.views.render.phase import acts_line, render_completion
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging

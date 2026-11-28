@@ -130,7 +130,6 @@ from promptpotter.application.initialization.scoring_scope import (
     scorer_setup,
     verb_ledger,
 )
-from promptpotter.application.initialization.session import LaunchClock, Session
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.intelligence.rasch import (
     responses_of,
@@ -237,6 +236,7 @@ from promptpotter.application.scoring.passes import verify_member, verify_readin
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import score_search_point
+from promptpotter.application.session import LaunchClock, Session
 from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import n8n
@@ -4959,7 +4959,7 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         ), "guard: a higher-composite arm stood beside the declared pick"
         even = fmean(s.id % 2 == 0 for s in session.state.scoring.partition.bench)
         assert selected_accuracy.value == pytest.approx(even) and origin_fitness.value == 0.0
-        session.state.clock = LaunchClock.now()
+        session.span.clock = LaunchClock.now()
         result = build_cycle_result(
             cycle,
             session,
@@ -5012,7 +5012,7 @@ async def test_a_member_whose_point_moved_banks_its_pass_refused_and_the_roster_
         async with _outside_pass(session):
             line_bench.graded(session, picked.origin_pass, subject="origin")
         banked = await _graded(picked, trigger="every_adoption")
-        folded = line_bench.line_passes(session.store, session.bound_campaign)
+        folded = line_bench.line_passes(session.store, session.campaign)
         assert folded is not None and folded.refused == banked.refused == {
             moved: "moved under it"
         }, "the moved member's refusal was not banked on its pass"

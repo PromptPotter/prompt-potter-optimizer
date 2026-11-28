@@ -62,7 +62,6 @@ from promptpotter.application.evidence.subjects import (
     scenario_said,
 )
 from promptpotter.application.hierarchy import campaign_short_label
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
@@ -72,6 +71,7 @@ from promptpotter.application.scoring.closed_rounds import (
 )
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, as_family
+from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import (

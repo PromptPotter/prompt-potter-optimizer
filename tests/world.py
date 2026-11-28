@@ -52,12 +52,12 @@ from promptpotter.application.optimizer_manifest import (
     running_prompt,
     select_optimizer,
 )
-from promptpotter.application.pipeline_resolve import bind_resolution, laid_session, run_resolution
+from promptpotter.application.pipeline_resolve import laid_session
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path, user_data_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import (
     ArmRequest,
     Door,
@@ -79,7 +79,7 @@ from promptpotter.shared.plugin_registry import Registry
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
     from promptpotter.domain.cycle_result import CycleResult
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.sample import Sample
@@ -382,9 +382,9 @@ class World:
                 DATASET, identity=self.stores.identity, stores=self.stores
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
-                bound = bind_resolution(laid, run_resolution(laid, CycleConfig.laid(config, ())))
-                with arm_diagnostic_scoring(bound, config):
-                    yield bound
+                minted = await mint_framed_cycle(laid, config, laid.bank.samples, task_text=None)
+                with arm_diagnostic_scoring(minted.session, config):
+                    yield minted.session
 
 
 def serving(mp: pytest.MonkeyPatch, *added: Connector) -> None:

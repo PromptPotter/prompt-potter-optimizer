@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from promptpotter.application.bench.line import own_level
 from promptpotter.application.bench.task_context import campaign_framing
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds
+from promptpotter.application.session import drawn_bank, drawn_partition
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.export import build_prompt_export
@@ -53,9 +53,7 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: ResolvedDataset |
     # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
     res = resolved(stores, at)
     drawn = drawn_partition(stores.campaigns, hop)
-    bank = stores.tenant_datasets.bank(drawn.dataset_hash)
-    if bank is None:
-        return
+    bank = drawn_bank(stores, drawn)
     scorer = res.scorer
     rounds = closed_rounds(stores, hop, scorer, moment=None)
     winner = declared_selection(rounds)

@@ -45,12 +45,11 @@ settle before L4 spends.
 
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   layers. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0.
-- **Names collide across layers**: two modules each named `head_to_head.py`, `hierarchy.py`,
-  `power.py` and `cells.py` (`domain/cells.py` holds L4's `Seat` and `PinnedCell` beside the served
-  cell views, a split rather than a rename); `ledger_scan.py::CycleFacts` beside
+- **Names collide across layers**: two modules each named `head_to_head.py`, `hierarchy.py` and
+  `power.py`; `ledger_scan.py::CycleFacts` beside
   `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
   describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
-  `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the four.
+  `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the three.
 - **A closed round banks its election twice**: `runner/round.py` appends an `ElectionRecord` from
   `result.election`, and the round's `RoundClosedRecord` carries the same `Election` through
   `results.py::RoundOutcome.election`; `ledger_scan.py` reads the first. Action: the ledger states the
@@ -110,10 +109,6 @@ and `landing_key.py`; what it found is a row below).
   `jobs/interlock.py`, `jobs/registry.py::close_for_landing` and `deploy-linux/update.sh` (a box change:
   that hunk asks). **Re-test:** a landing that moves no record shape refuses while a run is live; a
   deploy killed after close-admission leaves no marker the next launch refuses on.
-- **`domain/sample.py`'s name no longer describes it**: the file holds `Sample`, `Bank`, `ArchiveConfig`,
-  `ArchiveEntry` and `FiledAnswer`, the archive's filed row beside the dataset's row. Root: the archive row
-  and its config move to a module named for the archive; the file keeps the dataset's row.
-  **Re-test:** `git grep -n "class FiledAnswer" -- promptpotter/domain/sample.py` is empty.
 - **`write_json` writes with `indent=2`** (tw-q): `infrastructure/store/io.py::write_json` indents
   every file it writes, the dashboard's on every write included, and an indent forces json's
   pure-Python encoder. A run folder is a headless UI that people read (compact JSON is
@@ -175,8 +170,8 @@ runner only `Session.state`; one `RunScope`; a stop is a `StopReason` declared a
 read standing rounds off the ledger.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
-`initialization/session.py`, `bench/export.py`, `domain/activity.py`,
-`resume_and_fork/resume.py`, `origin.py`, `bench/node_context.py`, `run_observers.py`, `bench/cycle.py`,
+`session.py`, `bench/export.py`, `domain/activity.py`,
+`resume_and_fork/resume.py`, `origin.py`, `bench/node_context.py`, `bench/cycle.py`,
 `bench/line.py`
 
 - **A resume's wait is unattributed**: on the box a resume takes up to 72 s to be applied, while
@@ -229,11 +224,6 @@ read standing rounds off the ledger.
   is a keyed field the runner hands its session, never a global read below it — **Rides with:**
   `area 03's chain` — **Re-test:** `git grep -n "^from promptpotter.application.runner" --
   promptpotter/application/bench promptpotter/application/initialization` is empty.
-- **A cycle's export skips a lost bank in silence** (w11-runner census, 11-28):
-  `promptpotter/application/bench/export.py::_render_export` returns when `bank(drawn.dataset_hash)`
-  is `None`, while `initialization/session.py` raises `ConflictError` on the same fact — the root:
-  one reader of a cycle's drawn bank, which refuses — **Rides with:** `area 03's chain` —
-  **Re-test:** `git grep -n "if bank is None" -- promptpotter/application/bench/export.py` is empty.
 - **`declare_line_bench` re-derives its scorer and patches the live reading** (w11-runner census,
   11-28): `promptpotter/application/bench/line.py::declare_line_bench` builds
   `Resolution(config, …).scorer` beside the seated `session.state.scoring.scorer`, falls back from
@@ -241,12 +231,6 @@ read standing rounds off the ledger.
   the launch's word is a field of the run it reads, and the scorer is the session's — **Rides
   with:** `area 03's chain` — **Re-test:** `git grep -n "Resolution(config" --
   promptpotter/application/bench/line.py` is empty.
-- **An unbound session's address is two empty strings** (w11-runner census, 11-28):
-  `promptpotter/application/initialization/session.py::Session` defaults `cycle_id` to `""` and
-  `campaign_id` answers `""` unbound, so `hop` builds `CycleHop("", "")` where `bound_campaign`
-  raises — the root: an unbound session has no hop — **Rides with:** `area 03's chain` —
-  **Re-test:** `git grep -n 'cycle_id: str = ""' -- promptpotter/application/initialization/session.py`
-  is empty.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
   `runner/inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
@@ -364,9 +348,8 @@ bill.
   realized cache share and effective $/M beat running uncached. **Rides with:** tune 3. **Re-test:**
   the `spend by node:` block at each twin's `readout.log` stop (`render/ansi.py::render_spend_breakdown`).
 - **A nested spend book is wired beside the cell that nests it** (inner-1's report):
-  `run_observers.py::RunObservers.arm_spend_book` reads none of `self`, so a fact repeats its
-  `enclosed_as` line instead of calling it; `tests/factories.py::spend_book(enclosing=…)` nests a book a
-  second way; `spend_book.py::_ENCLOSED = "backend"` is what a nested book falls back to where its
+  `tests/factories.py::spend_book(enclosing=…)` nests a book a second way beside
+  `run_scope.py::InstrumentMode.nest`; `spend_book.py::_ENCLOSED = "backend"` is what a nested book falls back to where its
   spawner's pass names no kind. Root: `enter_inner_cell` nests the book (enclosing book and
   kind together, every spawning pass naming its kind). `_ENCLOSED` is also
   the hold tree's kind for a nested cell's hold with no resource (`SpendBook._filed`, `_out`), where
@@ -437,6 +420,10 @@ written under the gate.
   cut it: `wiring.py::init_services`, `session_bank` and `dataset_experiment` read the landed
   definition off disk). **Re-test:** one `select_optimizer` call
   between a draft's Start and its first cycle plan.
+- **A head-to-head's arms share one launch span** (bb-session's landing): `session.py::LaunchSpan` holds
+  one control, flight and held budget for every arm, as at the base, unexamined; the next arm reused
+  the first's readout until `release` ended it. Root: an arm is a launch of its own. **Rides with:** N10
+  (`jobs/launcher/head_to_head.py`). **Re-test:** pausing one arm leaves the other's control running.
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
@@ -644,13 +631,6 @@ selection explicit.
   raise in `application/jobs/reaper.py::sweep`'s earlier steps, or a `docker ps` the box refuses. **Rides with:** the
   next box read. **Re-test:** `machine-status`'s orphans step on the box names no fault, and
   `ls jobs/producers | wc -l` there falls to the live producers after one sweep.
-- **The default route is read live per call** (s2-models, 11-28): `bench/llm_call.py::_merged_config`
-  calls `registry.default_routes()` on every send, and `route_order` is in `hash_call`. So a host
-  catalogue edit mid-run moves reuse keys. Action: read the route the run pinned
-  (`schema.default_routes`, laid at `pipeline_resolve.py::_resolve_active_schema`). **Rides with:** N4:
-  a send reaches the run only through `run_scope()`, which holds no pinned route, and N4 makes that the
-  one run context. **Re-test:** a test editing the host catalogue mid-run leaves a call's reuse key
-  unmoved.
 - **`SentSpendBound` is wider than two of its three built-ins need** (s2-models, 11-28):
   `connectors/{dbllmbench,dspy_module}.py::_sent_spend_bound` no longer read their `workload`.
   **Rides with:** N6/E2's retype of the hook. **Re-test:** the hook takes what all three read.
@@ -829,9 +809,8 @@ the served contract is generated and the browser derives nothing; mobile first.
   the node list and the minted campaign through `_checkin_line` and `log_startup_summary`, a logger on
   stderr; no `readout.log` holds them and no other door says them. Root: the readout's header renders
   them, and the CLI hands only its line sink. w11-cli: the header's writer is
-  `run_observers.py::_bind_observers`, which builds the `ReadoutProjection` with no backend client and
-  opens it; the backend URL and the node list reach the readout only through that constructor, so the
-  fix rides with the chain owning `run_observers.py`. **Rides with:** area 05's chain. **Re-test:**
+  `readout.py::ReadoutProjection.on_cycle`, which builds the readout off the session and opens it;
+  the backend URL and the node list reach it there. **Rides with:** area 05's chain. **Re-test:**
   `git grep -cE "_checkin_line\(|log_startup_summary\(" -- promptpotter/presentation/cli/commands/launch.py`
   is 0 (14 now).
 - **Adapters over a flat served shape** (webb-5's): `useCandidatesModel.ts` joins about twelve sources;
@@ -984,6 +963,14 @@ budgets.
   raises its own `pytest.fail`, so the taken-cycle table cannot take the delete as one more door row.
   Root: the fixture owns an assertion instead of a door. Action: it hands the door, and the table
   asserts. **Rides with:** the next chain touching `tests/test_security.py`.
+- **A member's behaviour key moves when an import is re-sorted or split** (bb-splits' landing, which
+  cut N14's `bank.py`, `scoring_spec.py` and `money_text.py` for it): `scripts/offline_run.py::_unvouched`
+  keys a scope's imports as its statements in order, so re-pointing a name to a module that sorts
+  elsewhere, or splitting one import in two, moves a key while the names bound stay. Root: a scope's
+  imports key as the sorted set of names they bind. One re-key of every built-in. **Rides with:** the
+  next chain owning `offline_run.py`, then N14's three cut splits. **Re-test:** re-pointing
+  `optimizers/capo/members.py`'s `Sample` import to a module sorting elsewhere leaves
+  `behaviour_keys.json` unchanged.
 - **The capo offline bench turns on one seed**: lift +0.700 or none after a draw-order change. Action: it
   reads two seeds. **Rides with:** ts-score 3.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
@@ -1062,9 +1049,12 @@ budgets.
   card.
 - **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
   `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
-  `gepa/skipped` the most). So a key built from `unrun` can move on noise. Suspected root: the
-  archive's serving order across legs and thread timing in skip and resume. **Rides with:** T1, before
-  any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
+  `gepa/skipped` the most). So a key built from `unrun` can move on noise. s2-derived re-measured it:
+  28 of 57 differ, almost all in `live_dashboard.py::LiveDashboardProjection`'s debounced write
+  (`_settled`, `composed`: when the clock-timed timer fires mid-walk) and once in `query_loop.py`; the
+  derived files' bytes are unmoved, so it is not T1's cause. Root: a projection's write cadence is the
+  wall clock's, not the run's events. **Rides with:** N7 (the projections become views), before any key
+  reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
 - **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28): 101 of its
   147 tests raise no refusal. So T5's "one table per guard" over it mixes two concepts. **Rides with:**
   T5, which tables only the 6 guards measured over 3 tests (≈ −550 lines, not −1,500 to −2,500).

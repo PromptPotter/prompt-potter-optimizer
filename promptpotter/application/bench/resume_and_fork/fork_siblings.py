@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.jobs.launcher.admission import destroying
 from promptpotter.application.jobs.launcher.opening import land_job
 from promptpotter.application.jobs.registry import JobRegistry
@@ -19,6 +18,7 @@ from promptpotter.application.pipeline_resolve import (
     permitted_narrowing,
 )
 from promptpotter.application.served_dashboard import fork_remainder
+from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
@@ -46,7 +46,7 @@ from promptpotter.shared.identity import Principal, acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.application.initialization.session import Session
+    from promptpotter.application.session import Session
 
 
 def _fork_sibling_setup(
@@ -246,7 +246,7 @@ def cut_run_fork(
     landed on the child, as `ForkLaunch.stand` cuts an operator's: no set-limits between them
     re-shares the campaign without the fork. Its share is what the line has left, since
     *session*'s metered spend is the campaign's."""
-    held = session.state.held
+    held = session.span.held
     if held is None:
         raise RuntimeError("a run forks only over what admission held for it")
     stores, parent = session.store, session.hop

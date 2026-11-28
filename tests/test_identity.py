@@ -62,7 +62,7 @@ from factories import (
     spend_book,
     workspace,
 )
-from offline_run import DATASET, RAN_LINES, _unvouched, unrun
+from offline_run import DATASET, RAN_LINES, BehaviourTrace, Canon, _prose, _unvouched, unrun
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, ValidationError
 from world import Shared, World, shared_run
@@ -134,8 +134,7 @@ from promptpotter.application.datasets.tabular_ingest import IngestError, read_t
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.hierarchy import entries_version, list_hierarchy
 from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
-from promptpotter.application.initialization.session import Session
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import declare_run_wiring, init_services
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import checkin as checkin_launch
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -219,12 +218,11 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.pipeline_responses import ForkPreviewResponse
 from promptpotter.application.preflight import refuse_off_contract
-from promptpotter.application.run_observers import (
-    RunObservers,
+from promptpotter.application.runner.entry import (
+    completing,
     declare_run_stop,
-    declare_run_wiring,
+    run_optimization,
 )
-from promptpotter.application.runner.entry import completing, run_optimization
 from promptpotter.application.runner.inner import spawn
 from promptpotter.application.runner.inner.spawn import (
     CONNECTOR,
@@ -236,11 +234,12 @@ from promptpotter.application.runner.inner.tasks import (
     ResolvedInnerPanel,
     inner_instrument_config,
 )
-from promptpotter.application.runner.run_init import enter_cycle
+from promptpotter.application.runner.run_init import drain_cycle, enter_cycle
 from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.measurement_log import cells_scope, measurement_log
 from promptpotter.application.scoring.query_loop import filed_entry
+from promptpotter.application.session import Launch, Session
 from promptpotter.config import paths
 from promptpotter.config.paths import (
     PACKAGE_ROOT,
@@ -278,7 +277,6 @@ from promptpotter.domain.campaign_config import (
     OptimizerChoice,
     refuse_code_defaults,
 )
-from promptpotter.domain.cells import PinnedCell, Seat
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.command_kinds import (
     ArmRequest,
@@ -302,7 +300,7 @@ from promptpotter.domain.failures import (
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
-from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS
+from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS, PinnedCell, Seat
 from promptpotter.domain.layer_fold import (
     UNBOUNDED,
     Lay,
@@ -834,8 +832,12 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                     [{"role": "user", "content": content}],
                     context=call_mod.LLMCallContext(
                         node="checkin",
-                        config=NodeConfig.model_validate(
-                            checkin_manifest().config.model_dump(exclude_unset=True) | laid
+                        # Routed as a check-in's door routes it (`checkin_call_context`).
+                        config=call_mod.routed(
+                            NodeConfig.model_validate(
+                                checkin_manifest().config.model_dump(exclude_unset=True) | laid
+                            ),
+                            default_routes(),
                         ),
                         template=checkin_template(),
                         cache=reuse,
@@ -1699,6 +1701,31 @@ def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> Non
         for old, new in edits.items():
             source = source.replace(old, new)
         assert (key(source, ran) == key(base, ran)) is same, source
+
+
+def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
+    # A served shape moved unseen would land as "unmoved"; one moved by a clock would never prove.
+    canon = Canon({}, {})
+    base = "  wall clock: elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.500"
+    for line, same in [
+        ("  wall clock: elapsed 1.1 min · measure 0.5 min · bench 2 s  lat=0.453 fit=0.500", True),
+        ("  wall clock: elapsed 1.2 min · bench 3 s · measure 0.4 min  fit=0.500 lat=0.389", True),
+        ("  wall clock: elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.600", False),
+    ]:
+        assert (_prose(line, canon) == _prose(base, canon)) is same, line
+
+    def trace(derived: dict[str, dict[str, str]]) -> BehaviourTrace:
+        return BehaviourTrace(world="w", decisions={}, requests={}, derived=derived)
+
+    then = trace({"<cycle>": {"index.json": "a", "dashboard.json": "b"}})
+    for now, moved in [
+        ({"<cycle>": {"index.json": "a", "dashboard.json": "b"}}, []),
+        ({"<cycle>": {"index.json": "a", "dashboard.json": "c"}}, ["dashboard.json"]),
+        ({"<cycle>": {"index.json": "a"}}, ["dashboard.json"]),
+        ({**then.derived, "<cycle>/R1": {"index.json": "a"}}, ["<cycle>/R1"]),
+    ]:
+        assert trace(now).derived_moved(then) == moved, now
+    assert then.moved(trace({})) == [], "a derived file moved the decisions' verdict"
 
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
@@ -2647,7 +2674,7 @@ def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> 
 
 
 class _Declared(NamedTuple):
-    opened: Session
+    opened: Launch
     rows_30: list[Sample]
     solve: PipelineNode
     door: CampaignConfig
@@ -2665,11 +2692,11 @@ _DECL = {
 
 def _opened(
     stores: Stores, name: str, rows: Sequence[Sample] | None = None
-) -> tuple[Session, CampaignConfig]:
-    """A session on the account's *name* as every door opens one, and the config its definition
+) -> tuple[Launch, CampaignConfig]:
+    """A launch on the account's *name* as every door opens one, and the config its definition
     lays; *rows* replace its labelled bank as a host's rows do (`embedded_run.py::run_campaign`)."""
 
-    async def opening() -> tuple[Session, CampaignConfig]:
+    async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
             dataset_name=name, identity=stores.identity, stores=stores
         ) as session:
@@ -2838,7 +2865,7 @@ def test_a_scoring_block_lays_key_by_key_and_each_key_clears_its_sibling() -> No
         assert fold_layers(rule, [layers[0], Layer("p", made)]).document["scoring"] == laid
 
 
-def _arming(stores: Stores) -> tuple[Session, ConfigLayers, list[Sample]]:
+def _arming(stores: Stores) -> tuple[Launch, ConfigLayers, list[Sample]]:
     """An arm's session on 35 rows holding 5 out: an arm is judged on its bench, and capo searches 30."""
     rows = samples(35, "TRUE", query="claim ")
     _account_dataset(stores, "arms", rows)
@@ -3532,7 +3559,7 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
 
     with monkeypatch.context() as filing:
         filing.setattr(Stores, "void_inbox", void_after_a_pause)
-        observers = enter_cycle(opened)
+        enter_cycle(opened)
     assert read_active_pointer(stores.base_dir) == opened.hop, (
         "a run held its cycle, and the latest launch names another"
     )
@@ -3540,7 +3567,7 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
         "the launch voided a pause filed under its own claim or hold"
     )
     queue.cancel_queued(claiming.job_id)
-    observers.release()
+    opened.span.release()
 
 
 # One journey: each step's state is the next's input (the run's holders, then its stop and release).
@@ -3551,9 +3578,10 @@ def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_liv
     # index nor its cycle held once released.
     stores, opened, ledger_path = launch.stores, launch.opened, launch.ledger.path
     root = launch.campaign.root_hop
-    observers = enter_cycle(opened)
+    enter_cycle(opened)
     with LedgerIndex.of(ledger_path).projecting() as joiner:
-        assert joiner.add(DashboardCheckout(launch.root_dir)) is observers.dashboard, (
+        fresh = DashboardCheckout(launch.root_dir)
+        assert joiner.add(fresh) is not fresh, (
             "a second holder folded a dashboard beside the run's, each writing its own file"
         )
     # A store-door append during the run lands through the run's own `index.json` writer, at once.
@@ -3567,9 +3595,9 @@ def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_liv
     declare_run_stop(opened, StopReason.ROUNDS_BUDGET)
     late = launch.pause("late")
     # The drain, then the run's `finally`: draining alone keeps the cycle held.
-    observers.drain_all()
+    drain_cycle(opened)
     assert cycle_held(launch.root_dir), "a drain released the cycle it only drains"
-    observers.release()
+    opened.span.release()
     assert launch.let_go(), "a released run kept its ledger's projections or its cycle"
     assert launch.acked(late) == "voided", "a release took a pause no producer stopped on"
     # Outside a run, the store door holds its one-shot only while its line lands.
@@ -3583,7 +3611,7 @@ def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
     monkeypatch: pytest.MonkeyPatch, launch: _Launch
 ) -> None:
     with monkeypatch.context() as broken, pytest.raises(OSError, match="no observers"):
-        broken.setattr(RunObservers, "__init__", Mock(side_effect=OSError("no observers")))
+        broken.setattr(DashboardCheckout, "drain", Mock(side_effect=OSError("no observers")))
         enter_cycle(launch.opened)
     assert launch.let_go(), "a build that raised kept its ledger's projections or its cycle"
 
@@ -3591,7 +3619,7 @@ def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
 def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     monkeypatch: pytest.MonkeyPatch, launch: _Launch, offline: Router
 ) -> None:
-    observers = enter_cycle(launch.opened)
+    enter_cycle(launch.opened)
     # An exit on an error drains nothing: a drain's own fault would replace the error in flight.
     drained = Mock()
     monkeypatch.setattr(DashboardCheckout, "drain", drained)
@@ -3601,10 +3629,8 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     with pytest.raises(ScoringFormulaError):
         asyncio.run(
             run_optimization(
-                [],
                 CycleConfig.laid(unscored, []),
                 session=launch.opened,
-                observers=observers,
                 mode=RunMode(),
                 budget=HeldBudget(
                     admitted=Budget(),
@@ -3728,7 +3754,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     sibling = CycleHop(campaign_id=held_campaign.campaign_id, cycle_id="cycle_sibling")
     stores.campaigns.mint_cycle(sibling)
     declare_run_wiring(opened, launched, selected=select_optimizer(launched.optimization))
-    observers = enter_cycle(opened)
+    enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
     claim_cycle(stores, opened.hop, book.hold_id)
@@ -3752,8 +3778,8 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     book.set_aside(0.125, 0, paid_by="host")
     with scoped(book=book):
         declare_run_stop(opened, StopReason.PAUSED, cause=PauseCause.INTERRUPT)
-    observers.drain_all()
-    observers.release()
+    drain_cycle(opened)
+    opened.span.release()
     stop = stores.campaigns.last(opened.hop, RunPhaseRecord)
     assert stop is not None and stop.spend is not None, "vacuous — no stop record landed"
     counted = book.count()
@@ -3811,32 +3837,35 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
     address = {"campaign_id": opened.hop.campaign_id, "cycle_id": opened.hop.cycle_id}
 
-    def launch() -> tuple[str, RunObservers]:
+    def launch() -> str:
         (job,) = request_jobs(
             stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=opened.hop
         )
-        return job.job_id, enter_cycle(opened)
+        enter_cycle(opened)
+        return job.job_id
 
     def pause(key: str) -> Opened[object, Any]:
         call = CommandCall(PauseCyclePayload(**address), key, door=Door.HOST)
         return asyncio.run(CommandDispatcher(stores).open(call))
 
-    first, r0 = launch()
+    first = launch()
     late = pause("late")
     declare_run_stop(opened, StopReason.ROUNDS_BUDGET)
-    r0.drain_all()
-    r0.release()
-    _, r1 = launch()
+    drain_cycle(opened)
+    opened.span.release()
+    launch()
+    r1 = opened.span.hold
+    assert r1 is not None
     asyncio.run(late.act)
     command = late.accepted.command_id
-    assert not r1.hold.control.pause_requested(), "a run took a pause admitted against another hold"
+    assert not r1.control.pause_requested(), "a run took a pause admitted against another hold"
     queue.cancel_queued(first)
     assert stores.commands.book().status(command) == "voided", (
         "a pause whose hold released untaken reads as standing for a run forever"
     )
     own = pause("own")
     asyncio.run(own.act)
-    assert r1.hold.control.pause_requested(), "a run missed a pause admitted against its own hold"
+    assert r1.control.pause_requested(), "a run missed a pause admitted against its own hold"
     r1.release()
 
 

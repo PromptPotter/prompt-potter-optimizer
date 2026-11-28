@@ -14,7 +14,7 @@ from promptpotter.application.bench.children import (
     overlay_failures,
     placeholder_failures,
 )
-from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
 from promptpotter.application.bench.resume_and_fork.decisions import decision
 from promptpotter.application.intelligence.earned_blocks import (
     answer_space_signature,
@@ -510,7 +510,10 @@ class BenchCalls(_BenchRead, Calls):
         session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
         return LLMCallContext(
             node=node,
-            config=self._cycle.optimizer.node_config(node),
+            config=routed(
+                self._cycle.optimizer.node_config(node),
+                session.bound_resolution.schema.default_routes,
+            ),
             template=self.prompt(),
             round_num=round_num,
             candidate_idx=idx,

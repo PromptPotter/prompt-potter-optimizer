@@ -11,7 +11,6 @@ from functools import partial
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.run_phase_control import Flight, budget_stop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
@@ -27,7 +26,9 @@ from promptpotter.application.scoring.sample_measurement import (
     emit_replayed_step_tokens,
     measure_sample,
 )
+from promptpotter.application.session import Session
 from promptpotter.domain.account_words import refusal_words
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_kinds import MAX_SPEED
 from promptpotter.domain.measurement_provenance import grade_answer
@@ -50,7 +51,7 @@ from promptpotter.domain.records.sample_passes import (
     SampleStartedRecord,
 )
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
-from promptpotter.domain.sample import ArchiveEntry, FiledAnswer, Sample
+from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import (
     MAX_PASS_ROWS,
     GradedCell,
@@ -211,7 +212,7 @@ class QueryLoopState:
 def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
     """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms it."""
     ceiling = session.backend_client.connector.max_cells_in_flight
-    asked = MAX_SPEED if PASSES[kind].max_speed else session.state.control.sample_lookahead()
+    asked = MAX_SPEED if PASSES[kind].max_speed else session.span.control.sample_lookahead()
     return effective_lookahead(asked, ceiling)
 
 
@@ -271,7 +272,7 @@ async def _claim_cell(
                         detail_fn=lambda: "another run is measuring this cell",
                     )
                 )
-            if ctx.session.state.control.pause_requested():
+            if ctx.session.span.control.pause_requested():
                 raise asyncio.CancelledError("claim wait aborted by a pause")
             await asyncio.sleep(_CLAIM_POLL_S)
     finally:
@@ -815,7 +816,7 @@ class _ScoringPhase[K: Hashable]:
 
     def __post_init__(self) -> None:
         self.trigger = BATCH if self.race is None else self.race.trigger
-        self.gauge = self.session.state.flight
+        self.gauge = self.session.span.flight
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
         self.payer = self.client.cells_paid_by(
@@ -1044,8 +1045,8 @@ class _ScoringPhase[K: Hashable]:
         unstarted = 0 if settle is None else len(self.owed_catch_ups(settle))
         cut = (head is not None and head.cancelled()) or any(c.cancelled() for c in started)
         # A cancelled call is the pause's own doing: the throttle wait polls the same flag.
-        skip = session.state.control.skip_requested()
-        pause = cut or session.state.control.pause_requested()
+        skip = session.span.control.skip_requested()
+        pause = cut or session.span.control.pause_requested()
         tripped = (
             None
             if self.book is None or self.unbounded or walk.rereads_ahead(len(walk.results))
@@ -1066,7 +1067,7 @@ class _ScoringPhase[K: Hashable]:
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
             session = self.session
-            if session.state.control.spend_skip():
+            if session.span.control.spend_skip():
                 # Stamped where a searchpoint is actually cut, never at the press.
                 session.act(ArmAct.SKIP)
             return self.ends(walk, QueryLoopResult(walk.results, ended_on=WalkEnd.SKIP))

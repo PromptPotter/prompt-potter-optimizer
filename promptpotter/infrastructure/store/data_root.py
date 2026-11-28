@@ -35,6 +35,7 @@ from promptpotter.config.paths import (
     UNSWEPT_DIR,
 )
 from promptpotter.config.prompt_blocks import PACK_FILE
+from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
 from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Campaign, HeadToHeadRecord
 from promptpotter.domain.checkin_draft import DraftFile
@@ -49,7 +50,7 @@ from promptpotter.domain.prompt_block import BlockPack
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.ruler import RulerFold
-from promptpotter.domain.sample import ArchiveConfig, ArchiveEntry, Bank, FiledAnswer
+from promptpotter.domain.sample import Bank
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import (
     Blocklist,

@@ -17,7 +17,6 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.jobs.quota import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, resolved
@@ -27,6 +26,7 @@ from promptpotter.application.scoring.paired import (
     in_family,
     read_arms,
 )
+from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bench import BENCH_HEADLINE, COLUMN_GRADE, BenchColumn, BenchScore
 from promptpotter.domain.campaign import (

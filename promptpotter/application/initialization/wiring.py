@@ -16,22 +16,26 @@ from promptpotter.application.datasets.loaders import (
 )
 from promptpotter.application.datasets.prompts import pipeline_node_overlay
 from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
-from promptpotter.application.initialization.session import Session
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import (
     ServedPipeline,
+    campaign_admits,
     campaign_connector,
+    defaults_drift,
     served_pipeline,
 )
 from promptpotter.application.scoring.evaluators import (
     connector_report_owner,
     observation_key_refusals,
 )
+from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector, InProcessWorkload
 from promptpotter.domain.campaign import CampaignCycle
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
+from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead, RunWiringRecord
 from promptpotter.domain.sample import Bank
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
@@ -173,8 +177,8 @@ async def init_services(
     stores: Stores | None = None,
     program: object | None = None,
     served: ServedPipeline | None = None,
-) -> AsyncIterator[Session]:
-    """A session on what *dataset_name*'s definition names: a campaign's own is bound by
+) -> AsyncIterator[Launch]:
+    """A launch on what *dataset_name*'s definition names: a campaign's own is bound by
     `bind_cycle_session`, on the connector its mint froze. *stores* is the ONE way to relocate the
     tree: the L4 inner runner passes a sandboxed one. *served* is a check-in Start's one backend
     read, under which it landed the definition. Its backend client closes as the block exits."""
@@ -184,8 +188,8 @@ async def init_services(
     connector = runnable_definition(dataset).owner
     async with _session(
         stores, dataset, connector, identity=identity, program=program, served=served
-    ) as session:
-        yield session
+    ) as launch:
+        yield launch
 
 
 @asynccontextmanager
@@ -197,7 +201,7 @@ async def _session(
     identity: IdentityContext,
     program: object | None = None,
     served: ServedPipeline | None = None,
-) -> AsyncIterator[Session]:
+) -> AsyncIterator[Launch]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
     await ensure_model_capabilities()
     dataset_name = dataset.name
@@ -234,7 +238,7 @@ async def _session(
         )
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)
-        yield Session(
+        yield Launch(
             store=stores,
             backend_client=client,
             pipeline_read=PipelineRead(
@@ -262,5 +266,34 @@ async def bind_cycle_session(stores: Stores, at: CampaignCycle) -> AsyncIterator
         resolve_dataset(stores, at.campaign.dataset_name),
         campaign_connector(at.campaign),
         identity=stores.identity,
-    ) as session:
-        yield session.bound(at)
+    ) as launch:
+        yield launch.bound(at)
+
+
+def declare_run_wiring(
+    session: Session, campaign_config: CampaignConfig, *, selected: ManifestSelection
+) -> None:
+    """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's, a
+    launch's or a fork's."""
+    campaign = session.campaign
+    session.store.campaigns.append(
+        session.hop,
+        RunWiringRecord(
+            round_cells_ceiling=selected.round_cells_ceiling(len(session.bank.samples)),
+            display_metric=campaign_config.display_metric,
+            elects_on=selected.elects_on,
+            max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
+            measured_unit=session.backend_client.connector.measured_unit,
+            measurement_node=selected.plan.measurement,
+            budget=campaign_config.optimization.budget,
+            optimizer_limits=list(selected.limits),
+            defaults_drift=defaults_drift(
+                campaign,
+                running=selected.treatment(
+                    campaign_admits(campaign_config, session.bound_resolution.chain),
+                    session.store.block_packs,
+                ),
+            ),
+            backend_revision=session.backend_revision,
+        ),
+    )

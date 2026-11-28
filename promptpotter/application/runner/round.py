@@ -27,7 +27,6 @@ from promptpotter.application.bench.node_context import (
     reread_walk,
 )
 from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.initialization.session import Session
 from promptpotter.application.optimizer_contract import (
     OPERATOR_SEAT,
     MeasuredRound,
@@ -42,6 +41,7 @@ from promptpotter.application.runner.measure import (
 )
 from promptpotter.application.scoring.passes import verify_on_saturation
 from promptpotter.application.scoring.round_analysis import ended_on
+from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import (
     ArmState,
@@ -112,7 +112,7 @@ async def hold_for_operator[T](
     )
     try:
         while True:
-            if session.state.control.pause_requested():
+            if session.span.control.pause_requested():
                 return None
             answered = take()
             if answered is not None:
@@ -158,7 +158,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     append_record(RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
 
     def _take() -> list[Proposal] | None:
-        standing = session.state.control.standing_submission()
+        standing = session.span.control.standing_submission()
         if standing is None:
             return None
         command_id, asked = standing
@@ -169,7 +169,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
         # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer.
         session.act(ArmAct.SUBMIT_ARMS)
         bank_proposals(ctx, arms, submitted=True)
-        session.state.control.take_submission(command_id)
+        session.span.control.take_submission(command_id)
         return arms
 
     arms = await hold_for_operator(session, _take, node=OPERATOR_SEAT.name, round_num=ctx.round_num)
@@ -573,7 +573,7 @@ async def emit_origin_round(ctx: RoundContext, session: Session) -> None:
     append_record(ElectionRecord(round=0, **dict(round_result.election)))
     cycle.difficulty.fold(round_result)
     # Unspent here, a look-ahead press during the origin's scoring widens round 1 too.
-    session.state.control.spend_sample_lookahead()
+    session.span.control.spend_sample_lookahead()
     await close_round(cycle, round_result, 0, session)
 
 
