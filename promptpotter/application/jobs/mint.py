@@ -69,7 +69,7 @@ from promptpotter.domain.campaign_config import (
     CycleConfig,
     LaidSpan,
 )
-from promptpotter.domain.command_events import CommandLanded, draft_subject, subject_key
+from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
@@ -628,7 +628,7 @@ def _mint_campaign(
         drafted = draft_subject(adopting)
         log = session.store.commands
         if log.book().subject_events(drafted):
-            log.append(CommandLanded(subject=drafted, onto=subject_key(session.store.subject(hop))))
+            log.append(CommandLanded(subject=drafted, onto=session.store.subject(hop).key))
     # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
     campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))

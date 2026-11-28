@@ -17,6 +17,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from promptpotter.config.paths import env_file_path, source_checkout_root
 
+# Carries `N8N_WEBHOOK_SECRET` to every n8n webhook this app calls: one Header Auth credential.
+N8N_WEBHOOK_HEADER = "X-Webhook-Secret"
+
 
 class HostCoupon(BaseModel):
     """What each account may send on THIS box's keys over its whole life, never per day; the box's
@@ -182,10 +185,11 @@ class Settings(EnvBlock):
     ADMIN_BOT_TELEGRAM_TOKEN: SecretStr = SecretStr("")
     ADMIN_BOT_CHAT_ID: str = ""
     ADMIN_BOT_PASSPHRASE: SecretStr = SecretStr("")
-    # A webhook URL is the credential: whoever holds it fires the workflow.
+    # A webhook URL is an address, not a credential: each webhook checks `N8N_WEBHOOK_SECRET`.
     N8N_SIGNUP_WEBHOOK_URL: SecretStr = SecretStr("")
     N8N_TRAIL_WEBHOOK_URL: SecretStr = SecretStr("")
-    N8N_TRAIL_WEBHOOK_SECRET: SecretStr = SecretStr("")
+    # The one secret of every n8n webhook this app calls, sent as `N8N_WEBHOOK_HEADER`.
+    N8N_WEBHOOK_SECRET: SecretStr = SecretStr("")
 
     # A JSON object, like RATE_LIMITS; a unit left out keeps its default.
     HOST_COUPON: HostCoupon = HostCoupon()

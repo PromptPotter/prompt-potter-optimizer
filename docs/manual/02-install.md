@@ -57,4 +57,5 @@ Next: [Your first campaign](03-first-campaign.md).
 | `ANTHROPIC_API_KEY` | the `dbllmbench` connector's writer on `provider: anthropic` |
 | `TERMNORM_ENDPOINTS` | the TermNorm backends by name, as a dataset's `pipeline.endpoint` names one (unset: TermNorm is not configured; locally `{"local": "http://127.0.0.1:8000"}`) |
 | `TERMNORM_TOKEN` | a TermNorm backend that requires auth |
-| `N8N_HARNESS_ENDPOINTS` / `N8N_HARNESS_TOKEN` | the `n8n` connector: its eval-harness webhooks by name and their secret (`N8N_HARNESS_AUTH_HEADER`, default `X-Eval-Secret`) |
+| `N8N_HARNESS_ENDPOINTS` | the `n8n` connector: its eval-harness webhooks by name |
+| `N8N_WEBHOOK_SECRET` | the one secret every n8n webhook the app calls checks (the harness, the new-account forward, the trail), sent as `X-Webhook-Secret` |

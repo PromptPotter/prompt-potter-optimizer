@@ -14,7 +14,10 @@ from typing import Any, NamedTuple
 from promptpotter.config.paths import user_data_root
 from promptpotter.infrastructure.store.io import append_jsonl, rewrite_lines
 from promptpotter.infrastructure.store.read_model import parse_rows, read_rows
-from promptpotter.shared.clock import epoch_seconds
+from promptpotter.shared.clock import epoch_seconds, utcnow_iso
+
+# One row: when counting began, which `drop_before` is never asked of.
+_BEGAN = "began"
 
 
 class VisitRecord(NamedTuple):
@@ -34,7 +37,15 @@ class VisitRecordStore:
         return self._root / f"{table}.jsonl"
 
     def keep(self, table: str, record: VisitRecord) -> None:
+        self.began()
         append_jsonl(self._path(table), record._asdict())
+
+    def began(self) -> float:
+        """When this store began counting: its first ask stamps it, and no retention drops it."""
+        if stamped := read_rows(self._path(_BEGAN), visit_record):
+            return epoch_seconds(stamped[0].at) or 0.0
+        append_jsonl(self._path(_BEGAN), VisitRecord(at=utcnow_iso(), row={})._asdict())
+        return self.began()
 
     def kept(self, table: str) -> list[VisitRecord]:
         return read_rows(self._path(table), visit_record)

@@ -328,7 +328,8 @@ in `app_visits/requests.jsonl` (`presentation/api/middleware/visits.py`; the que
 nothing answered, so a served sign-in code is never written), for 90 days. The digest
 (`application/app_visits.py`) puts people first: an address counts as a person only when the
 app's page called its API, so a link preview or an unnamed bot fetching one page does not. Beside
-them stand people per day for the last week (no number before counting began), then everything
+them stand people per day for the last week (no number for a day before `app_visits/began.jsonl` says
+counting began; today always has one), then everything
 else: bots that name themselves, fetchers that never opened a page, and attack scans with what they
 were after. It is kept by date in `app_visits/digests.jsonl`, 90 days like the requests, and rings
 only when a scan's request was answered.
@@ -348,7 +349,7 @@ usage, and any other message the list of commands.
 | `/grant-delegation <sub_user_id> step,create` · `/revoke-delegation <sub_user_id>` · `/grants` | Delegate an attenuated sub-principal into your workspace, remove it, list. The id is the delegate's own account modal's (`/auth/me`). |
 | `/set-coupon <user_id> --max-usd <usd\|unbounded> --max-tokens <n\|unbounded> [--afresh]` | Set that account's coupon; `--afresh` starts its draw now, so nothing charged before counts. The bill is never moved. |
 | `/delete-account <user_id>` | Delete that account: its tree (campaigns, keys, bill), tokens, grants, sign-ins and bulletin dismissals. Refused for the host's and while it runs anything. |
-| `/trail <email>` | What that account did, oldest first, across every workspace it owns or acts in. |
+| `/trail <email>` · `/trail` | What that account did, oldest first, across every workspace it owns or acts in, with each notice about it and whether it reached you; bare, the host's own and every notice about no account (a refused sign-up, a health change, a landing), each `sent`, `refused` or `skipped` (`notices.jsonl`, `promptpotter/infrastructure/outbound.py::notify_operator`). |
 | `/spend` | Every account's spend and output. |
 | `/post-bulletin [--pops-up] "<text>"` · `/bulletins` · `/withdraw-bulletin <id>` | Post a bulletin to every account (`--pops-up` opens it on every page load until each account dismisses it), list what stands with each id, take one back. |
 
@@ -359,13 +360,16 @@ tells them apart. Changes are audited to `blocklist_audit.jsonl` / `grants_audit
 
 ### Optional outbound feeds
 
+Every n8n webhook the app calls checks one secret, `N8N_WEBHOOK_SECRET`, sent as
+`X-Webhook-Secret`: set it in the app's file only (the bot reads that file too), and give the
+webhooks one n8n Header Auth credential with that name and value.
+
 - **New accounts into your CRM** — `N8N_SIGNUP_WEBHOOK_URL`; the app POSTs the new account's
   contact fields on its first `/auth/me`, best-effort (`promptpotter/infrastructure/outbound.py::forward_new_account_to_crm`).
   Copy the path from the workflow's webhook node, not its file name; a `POST`-only webhook answers
   *"not registered"* to a browser GET, so confirm with the receiver's own API.
-- **What accounts did, into your morning briefing** — `N8N_TRAIL_WEBHOOK_URL` +
-  `N8N_TRAIL_WEBHOOK_SECRET` in the **bot's** file; every half hour the bot POSTs the last 24 h of
-  `/trail` lines plus the box's health, secret in `X-Trail-Secret`
+- **What accounts did, into your morning briefing** — `N8N_TRAIL_WEBHOOK_URL` in the **bot's**
+  file; every half hour the bot POSTs the last 24 h of `/trail` lines plus the box's health
   (`promptpotter/application/notices.py::forward_trail_to_briefing`). Each send is the whole window, so an offline box
   shows as an old `as_of`. The briefing cannot ask — that would be an inbound cross-tenant read.
 - **The box's health** — `promptpotter health` runs every probe (`application/health.py::probes`:

@@ -68,6 +68,7 @@ export const commands = {
   "set-limits": json("set-limits"),
   "cleanup-empty-cycles": json("cleanup-empty-cycles"),
   "compact-archive": json("compact-archive"),
+  "delete-account": json("delete-account"),
   "delete-campaign": json("delete-campaign"),
   "delete-cycle": json("delete-cycle"),
   "discard-draft": json("discard-draft"),

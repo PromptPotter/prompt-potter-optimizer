@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { AccountSection } from "./AccountSection";
 import { PROVIDER_LABEL, ProviderIcon } from "./providers";
 import { Badge, Button, CopyButton, Empty, FailureLine, ReadState } from "@/components/ui";
 import { useCommand } from "@/lib/hooks/useCommand";
+import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
-import { ACCOUNT, meRead, postLogout } from "@/lib/api";
+import { ACCOUNT, commands, meRead, postLogout } from "@/lib/api";
 import type { MeResponse } from "@/lib/api/types";
 
 export function AccountProfileTab() {
@@ -16,6 +18,7 @@ export function AccountProfileTab() {
           <SignInSection me={me} />
           <PermissionsSection capabilities={me.capabilities} />
           <SessionSection me={me} />
+          <DeletionSection me={me} />
         </>
       )}
     </ReadState>
@@ -160,6 +163,48 @@ function SessionSection({ me }: { me: MeResponse }) {
         </Button>
       }
     >
+      <FailureLine failure={cmd.failure} />
+    </AccountSection>
+  );
+}
+
+// Erasure on request: the account's own act, behind its address typed out; the host deletes any
+// but its own.
+function DeletionSection({ me }: { me: MeResponse }) {
+  const deletes = useFiles("account")("delete-account");
+  const cmd = useCommand<"delete">("account-deletion", ACCOUNT);
+  const [typed, setTyped] = useState("");
+  if (!me.provider || !me.deletable || !deletes) return null;
+  const confirm = me.email ?? me.user_id;
+  const busy = cmd.pending !== null;
+  const erase = () =>
+    void cmd.run(
+      "delete",
+      () => commands["delete-account"]({ user_id: me.user_id }),
+      () => {
+        window.location.href = "/login";
+      },
+    );
+  return (
+    <AccountSection
+      title="Delete account"
+      lede="Deleting erases this account for good: its campaigns, keys, bill, tokens and sign-ins. Stop its runs first."
+      aside={
+        <Button variant="danger" onClick={erase} disabled={busy || typed !== confirm}>
+          {busy ? "Deleting…" : "Delete account"}
+        </Button>
+      }
+    >
+      <input
+        className="account-key-input"
+        value={typed}
+        disabled={busy}
+        spellCheck={false}
+        autoComplete="off"
+        placeholder={confirm}
+        aria-label={`Type ${confirm} to confirm the deletion`}
+        onChange={(e) => setTyped(e.target.value)}
+      />
       <FailureLine failure={cmd.failure} />
     </AccountSection>
   );

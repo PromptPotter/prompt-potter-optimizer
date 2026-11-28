@@ -192,7 +192,6 @@ from promptpotter.domain.command_events import (
     CommandRecord,
     KeptRefusal,
     QueuedLaunch,
-    subject_key,
 )
 from promptpotter.domain.command_kinds import (
     AcceptTermsPayload,
@@ -268,7 +267,9 @@ from promptpotter.domain.prompt_block import (
     ACCOUNT_PACK,
     Authored,
     BlockPack,
+    Cited,
     PromptPart,
+    Reported,
     Snippet,
     snippet_id,
 )
@@ -314,6 +315,7 @@ from promptpotter.infrastructure.identity.oidc import (
 from promptpotter.infrastructure.identity.tokens import MAX_LIVE_TOKENS, ApiToken, mint_token
 from promptpotter.infrastructure.identity.tokens import account_tokens as account_tokens_of
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.outbound import filed_notices
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store import io as store_io
@@ -1031,6 +1033,26 @@ def test_only_a_strangers_visit_is_kept_its_query_only_where_nothing_answered_an
     )
 
 
+def test_a_visits_digest_counts_today_and_dates_counting_from_when_its_store_began() -> None:
+    now, day = 1_800_000_000.0, 86400.0
+    # (began, the week oldest first, whether it says when counting began)
+    for began, week, said in (
+        (now, "— · — · — · — · — · — · 0", True),
+        (now - 3 * day, "— · — · — · — · 0 · 0 · 0", True),
+        (now - 30 * day, "0 · 0 · 0 · 0 · 0 · 0 · 0", False),
+    ):
+        text = app_visits.visits_digest([], day="d", now=now, began=began).text
+        trend = next(line for line in text.splitlines() if line.startswith("People per day"))
+        assert trend.split(": ", 1)[1].split(" (")[0] == week, f"began {began}: {trend}"
+        assert ("counting began" in trend) is said, trend
+    # The store's first ask stamps it; neither a visit kept after nor a day's telling moves it.
+    visits = default_visit_record_store()
+    began = visits.began()
+    visits.keep(app_visits.OUTSIDE_REQUESTS, VisitRecord(at="2030-01-01T00:00:00Z", row={}))
+    app_visits.mark_told(app_visits.VisitsDigest(day="2030-01-01", text="told", ring=False))
+    assert visits.began() == began, "when counting began moved after it was stamped"
+
+
 def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_umask(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1219,8 +1241,40 @@ async def test_a_sign_up_files_whether_the_operator_was_told_on_the_trail_the_op
         )
         await after()
         lines = account.trail_by_email(sign_up.projects, f"{who}@x.com").lines
-        filed = [line.subject for line in lines if line.what == "operator_notified"]
-        assert filed == [told], f"{who}'s sign-up left {filed} for the operator's notice"
+        filed = [line.subject for line in lines if line.what == account.OPERATOR_NOTIFIED]
+        assert filed == [f"{told}: New PromptPotter account: {who}@x.com"], (
+            f"{who}'s sign-up left {filed} for the operator's notice"
+        )
+
+
+async def test_a_refused_sign_up_files_its_unheard_notice_on_the_terminals_trail(
+    sign_up: _SignUp,
+) -> None:
+    # No admin bot: the refusal at the ceiling is about no account, so the box's own read holds it.
+    for who in ("ada", "bob"):
+        await sign_up.sign_in(who)
+    flow = f"{auth.OAUTH_FLOW_COOKIE_NAME}=google.st.n".encode()
+    after = BackgroundTasks()
+    scope = {
+        "type": "http",
+        "app": app,
+        "scheme": "https",
+        "server": ("testserver", 443),
+        "path": "/auth/callback/google",
+        "query_string": b"state=st&code=eve",
+        "headers": [(b"cookie", flow)],
+    }
+    await auth.callback(Request(scope), after, "google")
+    await after()
+    lines = account.tenant_trail(account.local_stores(tenant=None)).lines
+    filed = [
+        line.subject
+        for line in lines
+        if line.what == account.OPERATOR_NOTIFIED and "Sign-up refused for eve" in line.subject
+    ]
+    assert [line.partition(": ")[0] for line in filed] == ["skipped"], (
+        f"a refused sign-up's notice left {filed} on the operator's read"
+    )
 
 
 async def test_the_ceiling_counts_accounts_on_disk_and_never_refuses_an_existing_one_or_the_host(
@@ -1401,8 +1455,11 @@ def exhibit(monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path) ->
     return _Exhibit(hop, workspace(stranger))
 
 
-async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(exhibit: _Exhibit) -> None:
-    # It draws what its follow pick named: an account with nothing launched follows the exhibit.
+async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
+    exhibit: _Exhibit, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # It draws what its follow pick named: an account with nothing launched follows the exhibit; a
+    # blocked one, one with its switch off, or one on a box naming none reads none of it.
     hop, follower = exhibit
     followed = followed_cycle(follower)
     assert followed.hop == hop and followed.said is not None, "a new account followed no exhibit"
@@ -1419,6 +1476,18 @@ async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(exhibit
         with pytest.raises(NotFoundError):
             await CommandDispatcher(follower).dispatch(CommandCall(act, door=Door.HOST))
     assert not follower.campaigns.list_campaign_ids(), "an act on the exhibit landed somewhere"
+    blocked = dataclasses.replace(
+        follower, identity=dataclasses.replace(follower.identity, access_state="blocked")
+    )
+    off = account.UserSettings(demo_mode_enabled=False)
+    await asyncio.to_thread(account.set_user_settings, follower, off)
+    for reader in (blocked, follower):
+        with pytest.raises(NotFoundError):
+            HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(reader))
+    for reader, named in ((blocked, hop.campaign_id), (follower, hop.campaign_id), (follower, "")):
+        monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", named)
+        followed = followed_cycle(reader)
+        assert followed.hop is None and followed.said is not None, "it followed no exhibit, unsaid"
 
 
 def test_a_reads_version_moves_with_the_kinds_its_reader_files(exhibit: _Exhibit) -> None:
@@ -1547,23 +1616,6 @@ async def test_a_followers_live_tail_ends_at_the_tick_its_switch_goes_off(
     await asyncio.to_thread(account.set_user_settings, follower, off)
     with pytest.raises(StopAsyncIteration):
         await asyncio.wait_for(anext(frames), timeout=5)
-
-
-def test_a_blocked_account_one_with_its_switch_off_or_a_box_naming_none_reads_no_exhibit(
-    exhibit: _Exhibit, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    hop, follower = exhibit
-    blocked = dataclasses.replace(
-        follower, identity=dataclasses.replace(follower.identity, access_state="blocked")
-    )
-    account.set_user_settings(follower, account.UserSettings(demo_mode_enabled=False))
-    for reader in (blocked, follower):
-        with pytest.raises(NotFoundError):
-            HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(reader))
-    for reader, named in ((blocked, hop.campaign_id), (follower, hop.campaign_id), (follower, "")):
-        monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", named)
-        followed = followed_cycle(reader)
-        assert followed.hop is None and followed.said is not None, "it followed no exhibit, unsaid"
 
 
 def test_a_guard_breach_shows_llm_authored_evidence_only_as_a_name_from_the_closed_vocabulary() -> (
@@ -2589,7 +2641,7 @@ def test_a_campaign_refusal_past_a_spawns_handoff_ends_the_admitted_job_refused_
 async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_full_box_queues_it(
     built_stores: Stores, held_cycle: _HeldCycle
 ) -> None:
-    hop, _, attached_alike, delete_refused = held_cycle
+    hop, _, attached_alike, _ = held_cycle
     registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
     launching = functools.partial(
         request_jobs,
@@ -2605,18 +2657,6 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
     assert (claimed.run_phase, claimed.producer.state) == (RunPhase.QUEUED, ProducerState.CLAIMED)
     assert claimed.producer.attached and not claimed.resumable
     assert not claimed.pause_refusal, "a claimed launch refused the pause its run will take"
-    await asyncio.to_thread(delete_refused, registry)
-    with pytest.raises(CycleBusyError):
-        await asyncio.to_thread(launching)
-    with pytest.raises(CycleBusyError):
-        async with paid_pass(
-            stores=built_stores,
-            pass_kind=MeasurementRole.BENCH,
-            at=built_stores.campaigns.campaign_cycle(hop),
-            declared=Budget(),
-            sends=(),
-        ):
-            pass
     assert await asyncio.to_thread(registry.cancel_queued, job.job_id), (
         "a queued launch stayed queued"
     )
@@ -2626,16 +2666,62 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_pass_registers_under_the_gate_and_the_delete_sees_it_before_it_holds_its_cycle(
+async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     built_stores: Stores, held_cycle: _HeldCycle
 ) -> None:
-    hop, _, _, delete_refused = held_cycle
-    passes = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
-    request_jobs(
-        stores=built_stores, job_registry=passes, holder=ScoringPass(MeasurementRole.BENCH), hop=hop
+    # A row is a holder and the doors it refuses: a launch a full box queued holds its cycle from the
+    # moment it is accepted; a pass holds its cycle, a stub's too, from its registration under the
+    # gate, before it holds the cycle.
+    hop, jobs = held_cycle.hop, jobs_dir(default_projects_root())
+    stub = _forked(built_stores, hop)
+    queue = JobRegistry(jobs, capacity=lambda _live: 0)
+    passes = JobRegistry(jobs, capacity=lambda _live: 1)
+    launch = functools.partial(
+        request_jobs, stores=built_stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=hop
     )
-    assert not built_stores.run_state(hop).producer.attached
-    delete_refused(passes)
+
+    def scored(on: CycleHop) -> Callable[[], list[Job]]:
+        holder = ScoringPass(MeasurementRole.BENCH)
+        return functools.partial(
+            request_jobs, stores=built_stores, job_registry=passes, holder=holder, hop=on
+        )
+
+    def destroyed(registry: JobRegistry) -> None:
+        with destroying(built_stores, registry, hop.campaign_id):
+            pass
+
+    async def paid() -> None:
+        at = built_stores.campaigns.campaign_cycle(hop)
+        async with paid_pass(
+            stores=built_stores, pass_kind=MeasurementRole.BENCH, at=at, declared=Budget(), sends=()
+        ):
+            pass
+
+    async def deleted(on: CycleHop) -> object:
+        delete = DeleteCyclePayload(campaign_id=hop.campaign_id, cycle_id=on.cycle_id)
+        return await CommandDispatcher(built_stores, passes).dispatch(
+            CommandCall(delete, door=Door.HOST)
+        )
+
+    taken: tuple[tuple[Callable[[], list[Job]], Callable[[str], object], tuple[Callable[[], object], ...]], ...] = (
+        (launch, queue.cancel_queued, (lambda: destroyed(queue), launch, paid)),
+        (scored(hop), passes.release, (lambda: destroyed(passes),)),
+        (scored(stub), passes.release, (lambda: deleted(stub),)),
+    )  # fmt: skip
+    for take, let_go, doors in taken:
+        (job,) = await asyncio.to_thread(take)
+        assert built_stores.run_state(hop).producer.attached is (take is launch), "held unread"
+        for door in doors:
+            with pytest.raises(CycleBusyError):
+                asked = await asyncio.to_thread(door)
+                if asyncio.iscoroutine(asked):
+                    await asked
+        await asyncio.to_thread(let_go, job.job_id)
+    assert built_stores.campaigns.cycle_dir(stub).is_dir(), (
+        "a stub a pass registered on was deleted"
+    )
+    await deleted(stub)
+    assert not built_stores.campaigns.cycle_dir(stub).is_dir(), "a stub no one holds survived it"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -2795,6 +2881,42 @@ def test_a_stamp_compacts_and_its_version_never_repeats() -> None:
     assert held < store_io._STAMP_COMPACTS_AT + 16, f"{writes} writes left a {held}-byte stamp"
 
 
+def test_a_subject_remade_under_a_held_stamp_moves_its_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A stamp written to its deleted predecessor serves a reader the remade subject's stale data.
+    jobs, opened = user_data_root() / "jobs", []
+    store_io.make_dirs(jobs)
+    with monkeypatch.context() as spy:
+        real = store_io._open_stamp
+
+        def counted(*args: Any, **kwargs: Any) -> int:
+            opened.append(args)
+            return real(*args, **kwargs)
+
+        spy.setattr(store_io, "_open_stamp", counted)
+        for _ in range(5):
+            store_io.stamp(jobs / "j1.json")
+        assert len(opened) <= 1, f"5 writes opened their subject's stamp {len(opened)} times"
+        store_io.rmtree_robust(jobs)
+        store_io.make_dirs(jobs)
+        held = store_io.stamp_of(jobs)
+        store_io.stamp(jobs / "j1.json")
+    assert store_io.stamp_of(jobs) != held, "a remade subject's write left its version standing"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows moves no dir under a held handle")
+def test_a_subject_another_process_moved_from_under_a_held_stamp_stamps_its_remade_root() -> None:
+    # The move takes the held handle along: a write to the remade root would stamp the moved one.
+    jobs = user_data_root() / "jobs"
+    store_io.make_dirs(jobs)
+    store_io.stamp(jobs / "j1.json")
+    os.rename(jobs, jobs.with_name("jobs-moved"))  # Through no door of this process.
+    store_io.make_dirs(jobs)
+    store_io.stamp(jobs / "j1.json")
+    assert store_io.stamp_of(jobs) is not None, "the remade root's write stamped the moved one"
+
+
 def test_a_sandbox_emptied_by_a_reset_goes_with_its_stamp() -> None:
     # A reset drops a sandbox's data and prunes it; the stamp is no data, so it never holds it up.
     sandbox = user_data_root() / ".inner" / "key" / "tenant"
@@ -2806,31 +2928,6 @@ def test_a_sandbox_emptied_by_a_reset_goes_with_its_stamp() -> None:
     store_io.prune_empty_dirs(sandbox)
     store_io.remove_bare_dir(sandbox)
     assert not sandbox.exists(), "an emptied sandbox stood on its stamp"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-async def test_a_pass_registered_on_a_stub_not_yet_holding_it_refuses_the_stubs_delete(
-    built_stores: Stores, held_cycle: _HeldCycle
-) -> None:
-    campaigns, hop = built_stores.campaigns, held_cycle.hop
-    passes = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
-    stub = _forked(built_stores, hop)
-    stub_delete = DeleteCyclePayload(campaign_id=hop.campaign_id, cycle_id=stub.cycle_id)
-    (stub_pass,) = await asyncio.to_thread(
-        request_jobs,
-        stores=built_stores,
-        job_registry=passes,
-        holder=ScoringPass(MeasurementRole.BENCH),
-        hop=stub,
-    )
-    with pytest.raises(CycleBusyError):
-        await CommandDispatcher(built_stores, passes).dispatch(
-            CommandCall(stub_delete, door=Door.HOST)
-        )
-    assert campaigns.cycle_dir(stub).is_dir(), "a stub a pass registered on was deleted"
-    await asyncio.to_thread(passes.release, stub_pass.job_id)
-    await CommandDispatcher(built_stores, passes).dispatch(CommandCall(stub_delete, door=Door.HOST))
-    assert not campaigns.cycle_dir(stub).is_dir(), "a stub no one holds survived its delete"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -3419,6 +3516,33 @@ def test_a_job_v0_8_21_wrote_with_its_cycle_as_two_strings_lands_on_its_hop_or_n
     ], "a job in flight across the landing lost its cycle, or an unlanded one gained one"
 
 
+def test_an_install_block_pack_v0_8_21_wrote_loads_past_the_landing_with_its_citations() -> None:
+    # The operator's pack is a survivor: the landing sheds only the citation fields nothing read.
+    cited = {
+        "kind": "cited", "work": "2309.16797", "locator": "App. D", "verbatim": False,
+        "via": [], "technique_family": "reasoning module", "role": "reasoning_trigger",
+        "evolved_or_authored": "authored", "evolved_on_model": None, "notes": None,
+        "reported": {
+            "task_family": None, "benchmark": None, "evaluated_on_models": [],
+            "score": 0.5, "lift": None, "baseline": None,
+        },
+    }  # fmt: skip
+    work = {"first_author": "Fernando", "year": 2023, "title": "Promptbreeder", "license": "CC"}
+    snippet = {"text": "Think.", "provenance": cited, "suits": ["thinking_style"], "tags": []}
+    path = block_packs_root() / "starter" / "pack.json"
+    write_json(path, {"works": {"2309.16797": work}, "snippets": [snippet]})
+    with pytest.raises(ValidationError):
+        BlockPack.model_validate_json(path.read_bytes())
+    (moved,) = MIGRATIONS["block pack citations"](default_projects_root(), {})
+    landed = BlockPack.model_validate_json(moved.data)
+    assert [s.provenance for s in landed.snippets] == [
+        Cited(
+            kind="cited", work="2309.16797", via=(), technique_family="reasoning module",
+            role="reasoning_trigger", reported=Reported(score=0.5, lift=None), notes=None,
+        )
+    ], "the landing changed what the operator's pack cites"  # fmt: skip
+
+
 def test_a_write_a_crash_cut_short_under_an_authored_tree_is_run_data_never_a_survivor() -> None:
     torn = PurePosixPath(PROJECTS_DIR, "u", "datasets", "d", ".x.tmp")
     found_torn = classify(torn)
@@ -3741,7 +3865,7 @@ async def test_a_command_whose_filer_died_reads_cancelled_and_its_id_stays_the_l
             idempotency_key="dead",
             act_digest=dead.payload.act_digest(),
             issued_by=acting_principal(stores.identity),
-            subject=subject_key(stores.subject(log.hop)),
+            subject=stores.subject(log.hop).key,
             filer=_GONE_FILER,
         )
     )
@@ -4926,9 +5050,12 @@ def _sent(client: TestClient, kind: CommandKind, payload: dict[str, Any]) -> Any
 def test_a_bearer_reads_as_its_account_and_commands_only_within_its_scopes(
     token_box: _TokenBox,
 ) -> None:
-    draft = {"dataset_name": "email-tagging"}
+    # A row is a door a bearer is refused as absent: past its scopes, and its account's tokens,
+    # keys, terms or preferences whatever its scopes name, those acts being the account's session's.
+    draft, preferences = {"dataset_name": "email-tagging"}, {"demo_mode_enabled": False}
     creating = _bearer(_minted(token_box.browser, "create")["secret"])
     stepping = _bearer(_minted(token_box.browser, "step")["secret"])
+    every = _bearer(_minted(token_box.browser, *CAMPAIGN_CAP_BY_NAME)["secret"])
     me = creating.get("/api/v1/auth/me")
     assert me.status_code == 200 and me.json()["user_id"] == token_box.writer.user_id, (
         "a bearer read as some other account"
@@ -4936,9 +5063,18 @@ def test_a_bearer_reads_as_its_account_and_commands_only_within_its_scopes(
     assert _sent(creating, CommandKind.OPEN_DATASET_DRAFT, draft).status_code == 200, (
         "a bearer was refused a command its scope names"
     )
-    assert _sent(stepping, CommandKind.OPEN_DATASET_DRAFT, draft).status_code == 404, (
-        "a bearer commanded past its scopes"
-    )
+    for bearer, kind, payload in (
+        (stepping, CommandKind.OPEN_DATASET_DRAFT, draft),
+        (every, CommandKind.MINT_API_TOKEN, {"name": "again", "scopes": ["step"]}),
+        (every, CommandKind.LIST_API_TOKENS, {}),
+        (every, CommandKind.REVOKE_API_TOKEN, {"token_id": "x"}),
+        (every, CommandKind.SET_API_KEY, {"provider": "openai", "secret": "sk-x"}),
+        (every, CommandKind.ACCEPT_TERMS, {"version": TERMS_VERSION}),
+        (every, CommandKind.SET_USER_SETTINGS, preferences),
+    ):
+        assert _sent(bearer, kind, payload).status_code == 404, f"a bearer pressed {kind}"
+    owned = _sent(token_box.browser, CommandKind.SET_USER_SETTINGS, preferences)
+    assert owned.status_code == 200, "the account's own session was refused its own act"
 
 
 @pytest.mark.usefixtures("offline")
@@ -4955,25 +5091,6 @@ def test_a_command_a_bearer_filed_reads_back_under_its_token(token_box: _TokenBo
         assert filed.status_code == 200, filed.text
         read.append(token_box.browser.get(f"/api/v1/commands/{command_id}").json()["token_id"])
     assert read == [minted["token"]["id"], None], "a bearer's act read as its account's own"
-
-
-def test_no_bearer_holds_its_accounts_tokens_keys_terms_or_preferences(
-    token_box: _TokenBox,
-) -> None:
-    # Whatever its scopes name: those acts are the account's own session's.
-    every = _bearer(_minted(token_box.browser, *CAMPAIGN_CAP_BY_NAME)["secret"])
-    preferences = {"demo_mode_enabled": False}
-    for kind, payload in (
-        (CommandKind.MINT_API_TOKEN, {"name": "again", "scopes": ["step"]}),
-        (CommandKind.LIST_API_TOKENS, {}),
-        (CommandKind.REVOKE_API_TOKEN, {"token_id": "x"}),
-        (CommandKind.SET_API_KEY, {"provider": "openai", "secret": "sk-x"}),
-        (CommandKind.ACCEPT_TERMS, {"version": TERMS_VERSION}),
-        (CommandKind.SET_USER_SETTINGS, preferences),
-    ):
-        assert _sent(every, kind, payload).status_code == 404, f"a bearer pressed {kind}"
-    owned = _sent(token_box.browser, CommandKind.SET_USER_SETTINGS, preferences)
-    assert owned.status_code == 200, "the account's own session was refused its own act"
 
 
 def test_a_mint_past_an_accounts_live_tokens_is_refused_naming_the_revoke(
@@ -5479,6 +5596,29 @@ async def test_an_accounts_deletion_drops_every_survivor_row_it_owns_its_dismiss
         "dismissals": bool(read_board(paths.bulletins).dismissed),
     }
     assert not any(left.values()), f"a deleted account left {left}"
+
+
+async def test_an_account_deletes_itself_at_the_api_and_no_other() -> None:
+    # Erasure on request: an account presses its own deletion, never another's.
+    ada, bo, host = _uploader("ada"), _uploader("bo"), workspace()
+    for opened in (ada, bo, host):
+        await asyncio.to_thread(account_of, opened)
+    offered = {
+        stores.identity.user_id: account.me(stores, account.account_read(stores), configured=())
+        for stores in (ada, host)
+    }
+    assert {who: read.deletable for who, read in offered.items()} == {
+        "ada": True,
+        TERMINAL_IDENTITY_ID: False,
+    }, "the host's Profile offered the deletion it is refused"
+    with pytest.raises(PayloadInvalidError) as refused:
+        await _filed(ada, DeleteAccountPayload(user_id="bo"), Door.API)
+    assert refused.value.code == "administered_by_host" and bo.base_dir.is_dir()
+    await _filed(ada, DeleteAccountPayload(user_id="ada"), Door.API)
+    assert count_accounts(default_projects_root()) == 2, "an account's own deletion left it"
+    assert not ada.base_dir.exists(), "its own deletion's filing re-made the erased tree"
+    told = [n.text for n in filed_notices() if n.about == ""]
+    assert told == ["Account ada deleted itself."], f"the operator read {told}"
 
 
 @pytest.mark.usefixtures("offline")

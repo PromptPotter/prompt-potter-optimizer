@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 from promptpotter.application import account
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
 from promptpotter.config.paths import default_projects_root
@@ -7,13 +9,19 @@ from promptpotter.domain.command_kinds import (
     BlockEmailPayload,
     CommandPayload,
     DeleteAccountPayload,
+    Door,
     GrantDelegationPayload,
     RevokeDelegationPayload,
     SetCouponPayload,
     UnblockEmailPayload,
 )
+from promptpotter.infrastructure.outbound import notify_operator
 from promptpotter.shared.errors import PayloadInvalidError
-from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, capabilities_from_names
+from promptpotter.shared.identity import (
+    CAMPAIGN_CAP_BY_NAME,
+    acting_principal,
+    capabilities_from_names,
+)
 
 
 def _host_acts[P: CommandPayload](dispatched: Dispatched[P]) -> str:
@@ -57,10 +65,22 @@ async def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> 
 
 
 async def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> Applier[object]:
-    actor, user_id = _host_acts(dispatched), dispatched.payload.user_id
-    return Applier.blocking(
-        lambda: account.delete_account(default_projects_root(), user_id, actor=actor)
-    )
+    """The host's act on any account, or an account's own at the API on itself alone."""
+    user_id = dispatched.payload.user_id
+    own = acting_principal(dispatched.dispatcher.stores.identity).id
+    if dispatched.door is not Door.API or user_id != own:
+        actor = _host_acts(dispatched)
+        return Applier.blocking(
+            lambda: account.delete_account(default_projects_root(), user_id, actor=actor)
+        )
+
+    def erased() -> object:
+        deleted = account.delete_account(default_projects_root(), user_id, actor=f"self:{own}")
+        # Its own trail went with it, so the box's log is where the erasure is read.
+        notify_operator(f"Account {user_id} deleted itself.", ring=False)
+        return deleted
+
+    return replace(Applier.blocking(erased), erases_filing=True)
 
 
 async def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> Applier[object]:

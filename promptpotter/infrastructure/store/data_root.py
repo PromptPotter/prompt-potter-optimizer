@@ -63,6 +63,7 @@ from promptpotter.infrastructure.llm.base import LLMResponse
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATALOGUE_SHAPE
 from promptpotter.infrastructure.llm.money_fold import Money, charge_book_fold
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
+from promptpotter.infrastructure.outbound import NOTICES_FILE, FiledNotice, filed_notice
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
@@ -306,6 +307,8 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         Fate.RUN,
         Parsed(visit_record, VisitRecord),
     ),
+    # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
+    Kind("operator notices", _INSTALL, NOTICES_FILE, Fate.RUN, Parsed(filed_notice, FiledNotice)),
     Kind("install block pack", _INSTALL, _BLOCK_PACK, _SURVIVOR, TypeAdapter(BlockPack)),
     Kind("environment", _INSTALL, ".env", _SURVIVOR, Opaque("dotenv lines the settings read")),
     Kind("free tier", _INSTALL, "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
@@ -605,7 +608,7 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.CONFIG: TypeAdapter(ArchiveConfig),
     ArchiveFile.CELLS: Parsed(answer_of, FiledAnswer),
     ArchiveFile.COLD: Parsed(decode_cold, list[MovedFields]),
-    ArchiveFile.CLAIM_LOCK: _HELD,
+    ArchiveFile.CLAIMS: _HELD,
     ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
@@ -664,11 +667,14 @@ RETIRED_KINDS: tuple[Kind, ...] = (
     Kind("retired run file", _WS, "campaigns/*/**", Fate.RUN, _RETIRED),
     Kind("retired draft file", _WS, f"{_DRAFT}/**", Fate.RUN, _RETIRED),
     Kind("retired diagnostic", _WS, "diagnostics/*.json", Fate.RUN, _RETIRED),
-    # A cell claim's row: its holder files the cell's answer instead (`ReplayFeed.claim`).
+    # A workspace's model snapshot and override: the install's catalogue and cache hold a model now.
+    Kind("retired model capabilities", _WS, ".cache/model_capabilities.json", Fate.RUN, _RETIRED),
+    Kind("retired model capability override", _WS, "model_capabilities.yaml", Fate.RUN, _RETIRED),
+    # A cell claim's row or its own lock: its holder files the answer, under `ArchiveFile.CLAIMS`.
     Kind(
         "retired cell claim row",
         Scope.ARCHIVE_HOME,
-        f"{MEASUREMENTS_DIR}/{ArchiveFile.CLAIM_LOCK.folder}/*.json",
+        f"{MEASUREMENTS_DIR}/claims/*",
         Fate.RUN,
         _RETIRED,
     ),

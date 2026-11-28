@@ -197,6 +197,7 @@ from promptpotter.infrastructure.store.campaign_store.ledger_scan import WALKED_
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import (
     Appended,
+    KeyedLocks,
     append_jsonl,
     append_line,
     file_stat,
@@ -330,13 +331,61 @@ def test_two_walks_never_buy_one_cell_and_a_second_release_frees_no_claim(tmp_pa
     beside = waiter.claim(archive_row("q_beside").sample_key)
     assert beside is not None, "one cell's claim held another sample of its configuration"
     filed(claims, [row])
-    held.retire()
+    held.release()
     taken = waiter.claim(row.sample_key)
     assert taken is not None and row.sample_key in waiter.advance(), "the waiter lost the answer"
-    held.retire()
+    held.release()
     assert holder.claim(row.sample_key) is None, "a second release freed the next holder's claim"
-    taken.retire()
-    beside.retire()
+    taken.release()
+    beside.release()
+    made = [p for p in claims.base_dir.rglob("*") if "claim" in p.name]
+    assert made == [claims.path(ArchiveFile.CLAIMS)], "a file per claim"
+
+
+_HOLD_KEY = """
+import sys
+from pathlib import Path
+from promptpotter.infrastructure.store.io import KeyedLocks
+assert KeyedLocks.at(Path(sys.argv[1]), 2).take(sys.argv[2]) is not None
+print("held", flush=True)
+sys.stdin.read()
+"""
+
+
+def test_a_keyed_lock_excludes_another_process_until_its_holder_dies(tmp_path: Path) -> None:
+    # Another process's claim is the one a POSIX record lock lets a second handle of its own take.
+    book = KeyedLocks.at(tmp_path / "keys.lock", 2)
+    beside = book.take("bb")
+    assert beside is not None
+    with subprocess.Popen(
+        [sys.executable, "-c", _HOLD_KEY, str(tmp_path / "keys.lock"), "aa"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as holder:
+        assert holder.stdin is not None and holder.stdout is not None
+        assert holder.stdout.readline().strip() == "held"
+        assert book.take("aa") is None, "two processes hold one key"
+        holder.stdin.close()
+    taken = book.take("aa")
+    assert taken is not None, "a dead holder's key stayed held"
+    taken.release()
+    beside.release()
+
+
+def test_a_keyed_lock_file_remade_at_its_path_reads_its_names_anew(tmp_path: Path) -> None:
+    # A slot read off the deleted file names no line of its successor, where another process reads
+    # the key at another byte: two holders of one key.
+    path = tmp_path / "keys.lock"
+    book = KeyedLocks.at(path, 2)
+    first = book.take("aa")
+    assert first is not None
+    first.release()
+    path.unlink()
+    second = book.take("bb")
+    assert second is not None
+    second.release()
+    assert path.read_bytes() == b"bb\n", "a remade file kept its predecessor's slots"
 
 
 # The `score:F` lens moves the formula alone: the fork's origin replays what its parent paid.

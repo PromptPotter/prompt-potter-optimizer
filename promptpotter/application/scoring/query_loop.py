@@ -76,7 +76,7 @@ from promptpotter.infrastructure.llm.telemetry import (
 )
 from promptpotter.infrastructure.run_scope import run_scope, scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
-from promptpotter.infrastructure.store.io import HeldLock
+from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
@@ -217,7 +217,7 @@ def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
 
 @dataclass
 class _Acquired:
-    """Carries no side effect but a claimed cell's archive row, filed before its claim retires so a
+    """Carries no side effect but a claimed cell's archive row, filed before its claim releases so a
     waiter replays it: every other append, persist and ledger write belongs to :meth:`Walk.take`.
     A claimed cell a cut discards stays filed, already paid."""
 
@@ -247,7 +247,7 @@ _CLAIM_POLL_S = 0.5
 
 async def _claim_cell(
     sample: Sample, feed: ReplayFeed, ctx: QueryLoopState
-) -> tuple[MeasuredCell | None, HeldLock | None]:
+) -> tuple[MeasuredCell | None, KeyHold | None]:
     waiting: asyncio.Task[None] | None = None
     try:
         while True:
@@ -256,11 +256,11 @@ async def _claim_cell(
                 try:
                     ctx.advance()
                 except BaseException:
-                    claim.retire()
+                    claim.release()
                     raise
                 if (row := ctx.replay(sample)) is None:
                     return None, claim
-                claim.retire()
+                claim.release()
                 return row, None
             if waiting is None:
                 waiting = asyncio.create_task(
@@ -281,7 +281,7 @@ async def _claim_cell(
 
 async def _acquire(sample: Sample, ctx: QueryLoopState, claiming: set[int]) -> _Acquired:
     cached = ctx.replay(sample)
-    claim: HeldLock | None = None
+    claim: KeyHold | None = None
     if cached is None and (feed := ctx.feed) is not None:
         claiming.add(sample.id)
         try:
@@ -299,7 +299,7 @@ async def _acquire(sample: Sample, ctx: QueryLoopState, claiming: set[int]) -> _
             graded = ctx.recorder.take(graded)
     finally:
         if claim is not None:
-            claim.retire()
+            claim.release()
     return _Acquired(
         sample=sample,
         result=graded,

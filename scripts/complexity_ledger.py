@@ -440,7 +440,22 @@ BASELINE = {
     # (formatter-split class headers); the router's, CLI's and bot's per-read tables go.
     # bb-fence2 (+261): the member face, each read a Protocol in `optimizer_contract.py` beside
     # the bench's implementation, so a member imports no bench.
-    "package_lines": 114642,
+    # s2-notices (+86): the notice log and its reads (`outbound.py::notify_operator`), the visit
+    # store's own start (`VisitRecordStore.began`), an account's own deletion; +4: `/auth/me`
+    # serves whether the account may delete itself (`MeResponse.deletable`).
+    # s2-creates (+113): an archive's cell claims are bytes of one file (`io.py::KeyedLocks`, its
+    # names and per-process holds), where each claim created and deleted a lock file of its own.
+    # (+43): a process holds one write handle per subject stamp (`io.py::_stamped`), Windows' shared
+    # for delete (`_open_stamp`), where every store write reopened it. Its landing (+32): a held
+    # stamp is used only while its name reaches it, and `move_tree` closes those under a move.
+    # n8n-secret (+7): one header carries the one webhook secret to the CRM forward, which sent none,
+    # and the trail (`outbound.py::n8n_webhook_headers`).
+    # command-log (+7): a retired subject spelling refuses on load (`SpelledSubject`), so the
+    # landing drops that log, not every reader after it (+13); `subject_key`, an alias of
+    # `Subject.key`, goes (−6).
+    # landing-owed (+45): an install's block packs migrate off the citation fields `Cited` lost
+    # (`migrations/block_pack_citations.py`); a workspace's model snapshot and override are retired rows.
+    "package_lines": 114979,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

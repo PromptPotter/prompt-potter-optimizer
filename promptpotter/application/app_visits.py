@@ -171,10 +171,11 @@ def _local(at: float) -> str:
 
 
 def _trend(days: list[list[VisitRecord]], *, now: float, began: float) -> str:
-    """People per day, oldest first; a day that ended before counting began has no number."""
+    """People per day, oldest first; a day that ended before counting began has no number, and
+    today, which is counted by the time it is read, always has one."""
     counts = [
         "—"
-        if now - back * _WINDOW_S <= began
+        if back and now - back * _WINDOW_S <= began
         else str(sum(1 for a in _addresses(days[back]) if a.kind == "person"))
         for back in reversed(range(len(days)))
     ]
@@ -197,13 +198,14 @@ def _scans(scanners: list[_Address], answered: list[str]) -> list[str]:
     return lines
 
 
-def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float) -> VisitsDigest:
-    """The last day read for its people first, beside a week of them; *records* may reach further back."""
+def visits_digest(
+    records: Iterable[VisitRecord], *, day: str, now: float, began: float
+) -> VisitsDigest:
+    """The last day read for its people first, beside a week of them; *records* may reach further
+    back. *began* is when the store began counting (`VisitRecordStore.began`), never a record's."""
     days: list[list[VisitRecord]] = [[] for _ in range(_DAYS_SHOWN)]
-    began = now
     for record in records:
         at = epoch_seconds(record.at) or 0.0
-        began = min(began, at)
         back = int((now - at) // _WINDOW_S)
         if 0 <= back < _DAYS_SHOWN:
             days[back].append(record)
@@ -259,7 +261,7 @@ def due_digest() -> VisitsDigest | None:
     store = default_visit_record_store()
     if local.hour < _DIGEST_HOUR or any(r.row["day"] == day for r in store.kept(_DIGESTS)):
         return None
-    return visits_digest(store.kept(OUTSIDE_REQUESTS), day=day, now=at)
+    return visits_digest(store.kept(OUTSIDE_REQUESTS), day=day, now=at, began=store.began())
 
 
 def mark_told(digest: VisitsDigest) -> None:

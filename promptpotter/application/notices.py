@@ -14,7 +14,7 @@ from promptpotter.application.power import PowerLevel, power_change
 from promptpotter.application.views.trail import trail_fields
 from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
-from promptpotter.infrastructure.outbound import notify_operator, post_json
+from promptpotter.infrastructure.outbound import n8n_webhook_headers, notify_operator, post_json
 from promptpotter.infrastructure.producer_lock import minted_producer
 from promptpotter.shared.clock import utcnow_iso
 
@@ -100,5 +100,5 @@ def forward_trail_to_briefing() -> bool:
             "health": health.briefing(default_projects_root()),
         },
         what="Trail forward",
-        headers={"X-Trail-Secret": settings.N8N_TRAIL_WEBHOOK_SECRET.get_secret_value().strip()},
+        headers=n8n_webhook_headers(),
     )

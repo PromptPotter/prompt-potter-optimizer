@@ -1467,29 +1467,64 @@ def test_a_draft_naming_a_held_dataset_is_told_a_free_name(tmp_path: Path, tiere
         assert taken.value.suggested == free, f"an upload over {slug} was offered a held name"
 
 
-def test_one_torn_definition_file_answers_one_way_at_every_door(
-    tmp_path: Path, tiered: Stores
+def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_every_door(
+    tmp_path: Path, tiered: Stores, built_stores: Stores, stale: _Stale
 ) -> None:
-    install_root = tmp_path / "install"
-    for read_miscarded in (
-        lambda: runnable_definition(resolve_dataset(tiered, "miscarded")),
-        lambda: dataset_campaign_block(resolve_dataset(tiered, "miscarded")),
-    ):
-        with pytest.raises(FileUnreadableError) as miscarded:
-            read_miscarded()
-        assert (miscarded.value.kind, miscarded.value.details["path"]) == (
-            FileKind.STORED_CONFIG,
-            str(install_root / "miscarded" / DEFINITION_FILE),
-        ), "a malformed card ran, or one file answered two ways"
+    # A row is a door, the file it reads torn under it: one torn file answers one way at every door,
+    # never a 422 that drops it. The install card and the stale bank stand torn by their fixtures.
+    (campaign,) = tiered.campaigns.list_campaigns("miscarded")
+    beside, beside_id = campaign.root_hop, campaign.campaign_id
+    held_bank = Bank.of([Sample(id=0, query="q", ground_truth="g")])
+    tiered.tenant_datasets.put_bank(held_bank)
+    manifest_file = CampaignLayout(tiered.campaigns.campaign_root_dir(beside_id)).manifest
+    manifest = json.loads(manifest_file.read_bytes())
+    manifest["declaration"]["spec"]["loop"]["no_such_knob"] = 1
+    card = tmp_path / "install" / "miscarded" / DEFINITION_FILE
+    config_file = tmp_path / "install" / "badconfig" / DEFINITION_FILE
+    checkin = (paths.checkin_assets_root() / "pipeline.yaml").read_text(encoding="utf-8")
+    typo = checkin.replace(
+        "{{consultation_instruction}}", "{{consultation_instruction}} {{no_such_slot}}"
+    )
+    draft_file, grants_file = tiered.drafts.draft_dir("torn") / DRAFT_FILE, tmp_path / "g.json"
+    blocklist, banked = tmp_path / "blocklist.json", Path(stale.path).read_bytes()
+    _labelled(built_stores, "stalebank", stale.bank.dataset_hash)
+    stale_scope = cells_scope(
+        built_stores, "stalebank", scope="dataset", campaign_id=None, cycle_id=None, descend=(), at=None
+    )  # fmt: skip
 
+    def beside_config() -> CycleConfig:
+        campaign = tiered.campaigns.load_campaign(beside_id)
+        assert campaign is not None
+        return declared_config(tiered, campaign)
 
-def test_a_framing_nested_past_the_yaml_depth_bound_is_a_torn_file(tmp_path: Path) -> None:
-    # The loader's composer recurses: unbounded, the deep front matter ends the read in no refusal.
-    framing = tmp_path / FRAMING_FILE
-    framing.write_text("---\n" + "[" * 5000 + "]" * 5000 + "\n---\nbody\n", encoding="utf-8")
-    with pytest.raises(FileUnreadableError) as torn:
-        read_framing_file(framing)
-    assert torn.value.kind is FileKind.STORED_CONFIG, "a deep framing file read as another fault"
+    stored, deep = (
+        ("stored_config_invalid", 500),
+        b"---\n" + b"[" * 5000 + b"]" * 5000 + b"\n---\nb\n",
+    )
+    doors: tuple[tuple[Path, bytes, Callable[[], object], tuple[str, int]], ...] = (
+        (card, card.read_bytes(), lambda: runnable_definition(resolve_dataset(tiered, "miscarded")), stored),
+        (card, card.read_bytes(), lambda: dataset_campaign_block(resolve_dataset(tiered, "miscarded")), stored),
+        # The loader's composer recurses: unbounded, deep front matter ends the read in no refusal.
+        (tmp_path / FRAMING_FILE, deep, lambda: read_framing_file(tmp_path / FRAMING_FILE), stored),
+        (config_file, b"campaign: [unclosed", lambda: campaign_file_block(config_file), stored),
+        (config_file, b"campaign: 3\n", lambda: campaign_file_block(config_file), stored),
+        (config_file, b"campaign:\n  optimization: 3\n", lambda: validated_campaign_config(campaign_file_block(config_file), path=config_file), stored),
+        (blocklist, b'{"emails": "ada@x.com"}', lambda: grants.block_email(blocklist, "eve@x.com", actor="o", audit_path=tmp_path / "audit.jsonl"), stored),
+        (grants_file, b'{"grants": 3}', lambda: grants.list_grants(grants_file), stored),
+        (paths.user_data_root() / "checkin" / "pipeline.yaml", typo.encode(), checkin_template, ("optimizer_prompt_invalid", 500)),
+        (tiered.campaigns.layout(beside).export, b"{not an export", lambda: tiered.campaigns.read_export(beside), ("export_unreadable", 409)),
+        (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), ("bank_unreadable", 409)),
+        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), ("bank_unreadable", 409)),
+        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.rows(stale.bank.dataset_hash, [35]), ("bank_unreadable", 409)),
+        (Path(stale.path), banked, lambda: measurement_log(stale_scope, limit=5, max_unmeasured=None, order=None, candidate_id=None, round=None, status=None), ("bank_unreadable", 409)),
+        (manifest_file, b"{not a manifest", lambda: tiered.campaigns.load_campaign(beside_id), ("manifest_unreadable", 409)),
+        (manifest_file, json.dumps(manifest).encode(), beside_config, ("manifest_unreadable", 409)),
+        (tiered.jobs_dir / "torn.json", b'{"job_id": 3}', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), ("job_unreadable", 409)),
+        (tiered.commands.path, b"{not a filing\n", tiered.commands.book, ("command_log_unreadable", 409)),
+        (draft_file, b"{not a draft", lambda: tiered.drafts.read_draft("torn"), ("file_unreadable", 409)),
+    )  # fmt: skip
+    for torn_file, torn, door, expected in doors:
+        _refused_as(torn_file, torn, door, expected)
 
 
 def test_the_listing_reads_each_card_and_never_the_research_tier(tiered: Stores) -> None:
@@ -1566,114 +1601,6 @@ def _refused_as(
         torn_file.unlink()
     else:
         torn_file.write_bytes(kept)
-
-
-def test_a_campaigns_bank_and_files_the_store_refuses_whole_are_refused_as_what_they_are(
-    tiered: Stores,
-) -> None:
-    # By its path, through the door that serves it: its code and its status.
-    (campaign,) = tiered.campaigns.list_campaigns("miscarded")
-    beside, beside_id = campaign.root_hop, campaign.campaign_id
-    held_bank = Bank.of([Sample(id=0, query="q", ground_truth="g")])
-    tiered.tenant_datasets.put_bank(held_bank)
-    manifest_file = CampaignLayout(tiered.campaigns.campaign_root_dir(beside_id)).manifest
-    manifest = json.loads(manifest_file.read_bytes())
-    manifest["declaration"]["spec"]["loop"]["no_such_knob"] = 1
-
-    def beside_config() -> CycleConfig:
-        campaign = tiered.campaigns.load_campaign(beside_id)
-        assert campaign is not None
-        return declared_config(tiered, campaign)
-
-    _refused_as(
-        tiered.campaigns.layout(beside).export,
-        b"{not an export",
-        lambda: tiered.campaigns.read_export(beside),
-        ("export_unreadable", 409),
-    )
-    _refused_as(
-        tiered.tenant_datasets._bank_path(held_bank.dataset_hash),
-        b'{"items": 3}',
-        lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash),
-        ("bank_unreadable", 409),
-    )
-    _refused_as(
-        manifest_file,
-        b"{not a manifest",
-        lambda: tiered.campaigns.load_campaign(beside_id),
-        ("manifest_unreadable", 409),
-    )
-    _refused_as(
-        manifest_file, json.dumps(manifest).encode(), beside_config, ("manifest_unreadable", 409)
-    )
-
-
-def test_a_template_a_job_a_command_log_and_a_draft_the_store_refuses_whole_are_refused_as_what_they_are(
-    tiered: Stores,
-) -> None:
-    shipped_checkin = (paths.checkin_assets_root() / "pipeline.yaml").read_text(encoding="utf-8")
-    typo = shipped_checkin.replace(
-        "{{consultation_instruction}}", "{{consultation_instruction}} {{no_such_slot}}"
-    )
-    _refused_as(
-        paths.user_data_root() / "checkin" / "pipeline.yaml",
-        typo.encode(),
-        checkin_template,
-        ("optimizer_prompt_invalid", 500),
-    )
-    _refused_as(
-        tiered.jobs_dir / "torn.json",
-        b'{"job_id": 3}',
-        lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"),
-        ("job_unreadable", 409),
-    )
-    _refused_as(
-        tiered.commands.path,
-        b"{not a filing\n",
-        tiered.commands.book,
-        ("command_log_unreadable", 409),
-    )
-    draft_file = tiered.drafts.draft_dir("torn") / DRAFT_FILE
-    draft_file.parent.mkdir(parents=True)
-    _refused_as(
-        draft_file,
-        b"{not a draft",
-        lambda: tiered.drafts.read_draft("torn"),
-        ("file_unreadable", 409),
-    )
-
-
-def test_a_stored_config_grant_or_blocklist_the_store_refuses_whole_is_refused_as_what_it_is(
-    tmp_path: Path, tiered: Stores
-) -> None:
-    stored_config = ("stored_config_invalid", 500)
-    config_file = tmp_path / "install" / "badconfig" / DEFINITION_FILE
-    write_yaml(config_file, _TERMNORM)
-    for torn, door in (
-        (
-            b"campaign: [unclosed",
-            lambda: dataset_campaign_block(resolve_dataset(tiered, "badconfig")),
-        ),
-        (b"campaign: [unclosed", lambda: campaign_file_block(config_file)),
-        (b"campaign: 3\n", lambda: campaign_file_block(config_file)),
-        (
-            b"campaign:\n  optimization: 3\n",
-            lambda: validated_campaign_config(campaign_file_block(config_file), path=config_file),
-        ),
-    ):
-        _refused_as(config_file, torn, door, stored_config)
-    _refused_as(
-        tmp_path / "blocklist.json",
-        b'{"emails": "ada@x.com"}',
-        lambda: grants.block_email(
-            tmp_path / "blocklist.json", "eve@x.com", actor="o", audit_path=tmp_path / "audit.jsonl"
-        ),
-        stored_config,
-    )
-    grants_file = tmp_path / "grants.json"
-    _refused_as(
-        grants_file, b'{"grants": 3}', lambda: grants.list_grants(grants_file), stored_config
-    )
 
 
 def test_a_potter_template_filling_an_undeclared_slot_is_refused_as_its_prompt() -> None:
@@ -3310,17 +3237,41 @@ def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_k
         )
 
 
-def test_a_resume_never_runs_on_another_origin_than_its_rounds_stand_on(
-    decl: _Declared, held: _Held
+def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
+    decl: _Declared, held: _Held, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rows_30 = decl.rows_30
+    # A row is what moved under the resume and the leaves its refusal names: never an origin other
+    # than its rounds stand on. The candidates a ranker reads beside the bank's answers are origin
+    # content too; the origin hashes what it sends alone, so only the drawn record sees a moved grader.
     opened, held_campaign = held
-    # A resume over an edited bank never runs on an origin other than its rounds stand on.
-    with pytest.raises(ConfigDriftError):
-        resolve_resume(replace(opened, bank=Bank.of(rows_30[:-1])), held_campaign, rows_30[:-1])
-    # The candidates a ranker reads beside the bank's answers are origin content too.
-    with pytest.raises(ConfigDriftError):
-        resolve_resume(replace(opened, answer_terms=("an unlisted label",)), held_campaign, rows_30)
+    rows_30, last = decl.rows_30, opened.pipeline_read.declared_schema().active_steps[-1]
+    real = pipeline_resolve.identity_layer
+
+    def regraded(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
+        out = real(*args, **kwargs)
+        out.setdefault(last, {})[JUDGE_INSTRUMENT_KEY] = "moved"
+        return out
+
+    def refused(at: Session, rows: list[Sample]) -> dict[str, Any]:
+        with pytest.raises(ConfigDriftError) as drift:
+            resolve_resume(at, held_campaign, rows)
+        return drift.value.details
+
+    refused(replace(opened, bank=Bank.of(rows_30[:-1])), rows_30[:-1])
+    refused(replace(opened, answer_terms=("an unlisted label",)), rows_30)
+    with monkeypatch.context() as moved:
+        moved.setattr(pipeline_resolve, "identity_layer", regraded)
+        assert refused(opened, rows_30)["identity_moved"] == [f"{last}.{JUDGE_INSTRUMENT_KEY}"], (
+            "a resume under another grader than its cells were graded by ran, or named another leaf"
+        )
+    ran = BackendRevision(expected="r1", reported="r1", unread=None)
+    running = select_optimizer(effective_config(decl.declared.spec).optimization)
+    config = effective_config(decl.declared.spec)
+    declare_run_wiring(replace(opened, backend_revision=ran), config, selected=running)
+    bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
+    assert refused(bumped, rows_30)["backend_revision_moved"], (
+        "a resume on a backend that moved its revision under an unmoved origin ran"
+    )
 
 
 async def test_a_resume_past_a_moved_catalogue_card_refuses_naming_the_model(world: World) -> None:
@@ -3335,42 +3286,6 @@ async def test_a_resume_past_a_moved_catalogue_card_refuses_naming_the_model(wor
     assert refused.value.details["capabilities_moved"] == sorted(
         f"openrouter/{m}" for m in _MODELS
     ), "a resume past a moved capability card ran, or named another route than the card moved"
-
-
-def test_a_resume_under_a_moved_cell_identity_or_backend_revision_refuses_naming_it(
-    decl: _Declared, held: _Held, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # The origin hashes what it sends alone, so only the drawn record sees a moved grader.
-    opened, held_campaign = held
-    real = pipeline_resolve.identity_layer
-
-    def regraded(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
-        out = real(*args, **kwargs)
-        out.setdefault(opened.pipeline_read.declared_schema().active_steps[-1], {})[
-            JUDGE_INSTRUMENT_KEY
-        ] = "moved"
-        return out
-
-    with monkeypatch.context() as moved:
-        moved.setattr(pipeline_resolve, "identity_layer", regraded)
-        with pytest.raises(ConfigDriftError) as refused:
-            resolve_resume(opened, held_campaign, decl.rows_30)
-    assert refused.value.details["identity_moved"] == [
-        f"{opened.pipeline_read.declared_schema().active_steps[-1]}.{JUDGE_INSTRUMENT_KEY}"
-    ], "a resume under another grader than its cells were graded by ran, or named another leaf"
-    ran = BackendRevision(expected="r1", reported="r1", unread=None)
-    running = select_optimizer(effective_config(decl.declared.spec).optimization)
-    declare_run_wiring(
-        replace(opened, backend_revision=ran),
-        effective_config(decl.declared.spec),
-        selected=running,
-    )
-    bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
-    with pytest.raises(ConfigDriftError) as refused:
-        resolve_resume(bumped, held_campaign, decl.rows_30)
-    assert refused.value.details["backend_revision_moved"], (
-        "a resume on a backend that moved its revision under an unmoved origin ran"
-    )
 
 
 def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(held: _Held) -> None:
@@ -3436,40 +3351,34 @@ def _unprobed(offline: Router, moved: _Moved) -> None:
     )
 
 
-def test_the_terminals_resume_refuses_a_campaign_whose_connector_moved(
+def test_every_resume_door_refuses_a_campaign_whose_connector_moved(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    built_stores: Stores,
     offline: Router,
     moved: _Moved,
 ) -> None:
-    with monkeypatch.context() as cli:
-        cli.setattr(
-            sys,
-            "argv",
-            ["promptpotter", "--json", "resume", "--campaign", moved.campaign.campaign_id],
-        )
-        capsys.readouterr()
-        with pytest.raises(SystemExit):
-            cli_main.main()
-    assert json.loads(capsys.readouterr().out)["code"] == "connector_moved", (
-        "the terminal's resume ran a campaign on a connector its dataset no longer names"
-    )
-    _unprobed(offline, moved)
+    # A row is a resume door and the code it serves.
+    def terminal() -> object:
+        with monkeypatch.context() as cli:
+            resume = ["promptpotter", "--json", "resume", "--campaign", moved.campaign.campaign_id]
+            cli.setattr(sys, "argv", resume)
+            capsys.readouterr()
+            with pytest.raises(SystemExit):
+                cli_main.main()
+        return json.loads(capsys.readouterr().out)["code"]
 
+    def embedded() -> object:
+        hop, nothing = moved.campaign.root_hop, Budget()
+        with pytest.raises(CampaignRefusedError) as refused:
+            asyncio.run(run_campaign(hop, stores=built_stores, budget=nothing, mode=RunMode()))
+        return refused.value.code
 
-def test_the_embedded_resume_refuses_a_campaign_whose_connector_moved(
-    built_stores: Stores, offline: Router, moved: _Moved
-) -> None:
-    with pytest.raises(CampaignRefusedError) as embedded:
-        asyncio.run(
-            run_campaign(
-                moved.campaign.root_hop, stores=built_stores, budget=Budget(), mode=RunMode()
-            )
+    for door in (terminal, embedded):
+        assert door() == CampaignRefusal.CONNECTOR_MOVED.value, (
+            f"the {door.__name__} resume ran a campaign on a connector its dataset no longer names"
         )
-    assert embedded.value.refusal is CampaignRefusal.CONNECTOR_MOVED, (
-        "the embedded resume ran a campaign on a connector its dataset no longer names"
-    )
-    _unprobed(offline, moved)
+        _unprobed(offline, moved)
 
 
 def test_the_inner_door_refuses_a_continuing_seat_whose_connector_moved_as_the_cells_fault(
@@ -4646,20 +4555,6 @@ def _labelled(stores: Stores, name: str, held_hash: str) -> None:
     stores.tenant_datasets.relabel(name, held_hash)
 
 
-def test_a_bank_whose_rows_declare_another_field_is_refused_by_its_path(
-    built_stores: Stores, stale: _Stale
-) -> None:
-    for read in (
-        lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash),
-        lambda: built_stores.tenant_datasets.rows(stale.bank.dataset_hash, [35]),
-    ):
-        with pytest.raises(FileUnreadableError) as unread:
-            read()
-        assert (unread.value.kind, unread.value.details["path"]) == (FileKind.BANK, stale.path), (
-            "a stale bank was refused unnamed"
-        )
-
-
 def test_the_listing_lists_a_stale_bank_and_a_broken_panel_unreadable_beside_the_rest(
     built_stores: Stores, stale: _Stale
 ) -> None:
@@ -4682,36 +4577,6 @@ def test_the_listing_lists_a_stale_bank_and_a_broken_panel_unreadable_beside_the
     assert (listed["goodbank"].n_samples, listed["goodbank"].start_block) == (41, None), (
         "an unreadable dataset beside it hid a readable one"
     )
-
-
-def test_the_dataset_scope_leaderboard_answers_a_stale_bank_as_its_refusal_by_its_path(
-    built_stores: Stores, stale: _Stale
-) -> None:
-    # Every other door answers the refusal as itself, by its path: never a 422 that drops it.
-    _labelled(built_stores, "stalebank", stale.bank.dataset_hash)
-    stale_scope = cells_scope(
-        built_stores,
-        "stalebank",
-        scope="dataset",
-        campaign_id=None,
-        cycle_id=None,
-        descend=(),
-        at=None,
-    )
-    with pytest.raises(FileUnreadableError) as unread_log:
-        measurement_log(
-            stale_scope,
-            limit=5,
-            max_unmeasured=None,
-            order=None,
-            candidate_id=None,
-            round=None,
-            status=None,
-        )
-    assert (unread_log.value.code, unread_log.value.details["path"]) == (
-        "bank_unreadable",
-        stale.path,
-    ), "the dataset-scope leaderboard answered a stale bank as another refusal"
 
 
 def test_no_held_out_row_reaches_the_index_the_optimizers_panels_read() -> None:

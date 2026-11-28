@@ -26,7 +26,7 @@ from promptpotter.infrastructure.identity.oidc import (
     load_provider_config,
 )
 from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, token_of
-from promptpotter.infrastructure.store.io import held_lock
+from promptpotter.infrastructure.store.io import held_lock, move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
 from promptpotter.shared.errors import NextAct, UnauthorizedError
@@ -74,7 +74,10 @@ def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> st
         bulletin_board.rekey(
             IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id
         )
-        default_dir.rename(user_dir)
+        try:
+            move_tree(default_dir, user_dir)
+        except PermissionError as refused:
+            return f"{default_dir} did not move ({refused.strerror}): close what holds it, then sign in"
         logger.info("Claimed default tenant: %s → %s", default_dir, user_dir)
     return None
 

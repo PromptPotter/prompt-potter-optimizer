@@ -22,7 +22,6 @@ from promptpotter.domain.command_events import (
     CommandLogRow,
     CommandRecord,
     CommandStatus,
-    subject_key,
 )
 from promptpotter.domain.command_kinds import (
     UNARMED,
@@ -402,7 +401,7 @@ class CommandBook:
                 yield self._spelled(record.subject), record
 
     def _spelled(self, subject: Subject | str) -> str:
-        spelled = subject if isinstance(subject, str) else subject_key(subject)
+        spelled = subject if isinstance(subject, str) else subject.key
         onto = self._state.landed.get(spelled)
         return spelled if onto is None or onto[0] > self._line else onto[1]
 

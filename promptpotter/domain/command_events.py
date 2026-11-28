@@ -8,6 +8,7 @@ from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
 
 from pydantic import (
+    AfterValidator,
     Field,
     SerializeAsAny,
     TypeAdapter,
@@ -47,10 +48,6 @@ WORKSPACE_SUBJECT = ""
 _DRAFT = "draft:"
 
 
-def subject_key(subject: Subject) -> str:
-    return subject.key
-
-
 def draft_subject(draft_id: str) -> str:
     return f"{_DRAFT}{draft_id}"
 
@@ -64,6 +61,18 @@ def subject_of(spelled: str) -> Subject | None:
     if spelled == WORKSPACE_SUBJECT or draft_of(spelled) is not None:
         return None
     return Subject.parse(spelled)
+
+
+def _reads_back(spelled: str) -> str:
+    """A retired spelling refuses on load, so the landing drops a log every reader would refuse."""
+    try:
+        subject_of(spelled)
+    except PotterError as refused:
+        raise ValueError(refused.message) from refused
+    return spelled
+
+
+SpelledSubject = Annotated[str, AfterValidator(_reads_back)]
 
 
 @cache
@@ -95,7 +104,7 @@ class CommandRecord(FrozenModel):
     issued_by: Principal
     # The API token it was filed through; ``None`` for a session or the terminal.
     token_id: str | None = None
-    subject: str
+    subject: SpelledSubject
     # The producer that files and acts it: gone with no end, the act died with it (`producer_alive`).
     filer: str
     timestamp: str = Field(default_factory=utcnow_iso)
@@ -172,8 +181,8 @@ class CommandLanded(FrozenModel):
     reads as ``onto``'s, ahead of the cycle's own."""
 
     record_type: Literal["command_landed"] = "command_landed"
-    subject: str
-    onto: str
+    subject: SpelledSubject
+    onto: SpelledSubject
     timestamp: str = Field(default_factory=utcnow_iso)
 
 

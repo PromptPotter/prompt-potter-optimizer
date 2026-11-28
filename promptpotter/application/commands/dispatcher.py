@@ -25,7 +25,6 @@ from promptpotter.domain.command_events import (
     CommandRecord,
     KeptRefusal,
     draft_subject,
-    subject_key,
 )
 from promptpotter.domain.command_kinds import (
     COMMAND_ID_CHARS,
@@ -145,6 +144,9 @@ class Applier[R]:
     # raises after `run` answered it. A draft command's claim is otherwise the dispatcher's until
     # the act ends, and released on every raise.
     rides: Callable[[R, BaseException], Awaitable[None]] | None = None
+    # Set where `run` erases the log the command was filed in (an account's own deletion): its end
+    # is filed nowhere, as nothing of the account may stay.
+    erases_filing: bool = False
 
     @staticmethod
     def silent(run: Callable[[], Awaitable[object]]) -> Applier[object]:
@@ -467,18 +469,18 @@ class CommandDispatcher:
             case CyclePayload(descend=descend) if descend:
                 *_, leaf = decode_cycle_path(descend)
                 below = Subject.below(payload.campaign_id, payload.cycle_id, descend)
-                return _at_leaf(payload, leaf), subject_key(below)
+                return _at_leaf(payload, leaf), below.key
             case CyclePayload():
                 hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
-                return payload, subject_key(self.stores.subject(hop))
+                return payload, self.stores.subject(hop).key
             case LiveCyclePayload():
                 campaign = self.stores.campaigns.load_campaign(payload.campaign_id)
                 if campaign is None:
                     return payload, None
                 holder = self.stores.campaigns.live_cycle(campaign.root_hop)
-                return payload, subject_key(self.stores.subject(holder))
+                return payload, self.stores.subject(holder).key
             case CampaignPayload():
-                return payload, subject_key(Subject(payload.campaign_id))
+                return payload, Subject(payload.campaign_id).key
             case DraftPayload():
                 return payload, draft_subject(payload.draft_id)
         return payload, WORKSPACE_SUBJECT
@@ -490,7 +492,7 @@ class CommandDispatcher:
         applier = await self._applier(
             Dispatched(self, call.payload, call.command_id, door=call.door)
         )
-        subject = subject_key(Subject(call.payload.campaign_id))
+        subject = Subject(call.payload.campaign_id).key
         return await self._filed(subject, call, applier, recorded)
 
     async def _on_live_cycle(
@@ -501,7 +503,7 @@ class CommandDispatcher:
         applier = await self._applier(
             DispatchedToCycle(self, call.payload, call.command_id, at, door=call.door)
         )
-        subject = subject_key(self.stores.subject(at.hop))
+        subject = self.stores.subject(at.hop).key
         return await self._filed(subject, call, applier, recorded)
 
     async def _on_cycle(
@@ -524,7 +526,7 @@ class CommandDispatcher:
         applier = await self._applier(
             DispatchedToCycle(self, payload, call.command_id, at, door=call.door)
         )
-        subject = subject_key(self.stores.subject(hop))
+        subject = self.stores.subject(hop).key
         return await self._filed(subject, call, applier, recorded)
 
     async def _on_draft(
@@ -610,10 +612,11 @@ class CommandDispatcher:
                 else None
             )
             ended = True
-            ack = CommandAckRecord(
-                command_id=command_id, status=applier.ack, effect=effect, answer=kept
-            )
-            await asyncio.to_thread(log.append, ack)
+            if not applier.erases_filing:
+                ack = CommandAckRecord(
+                    command_id=command_id, status=applier.ack, effect=effect, answer=kept
+                )
+                await asyncio.to_thread(log.append, ack)
         except BaseException as exc:
             # Admitted and never handed on: what the answer holds is given back in this scope.
             if applied and applier.rides is not None:

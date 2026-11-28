@@ -66,13 +66,17 @@ from promptpotter.shared.identity import (
 from promptpotter.shared.named_rows import require_own_docstring
 from promptpotter.shared.worded import Worded
 
+_HOST_ADMINISTERS = "the host administers from its terminal or its bot"
+
 
 class Press(NamedTuple):
-    """Who may press a kind: the terminal verb, whether a host assistant may, and why the browser does not."""
+    """Who may press a kind: the terminal verb, whether a host assistant may, why the browser does
+    not, and whether the box's host administers it for any account (its terminal and its bot)."""
 
     cli_verb: str
     host: bool
     no_browser: str = ""
+    administered: bool = False
 
 
 def anyone(verb: str, *, no_browser: str = "") -> Press:
@@ -83,6 +87,12 @@ def anyone(verb: str, *, no_browser: str = "") -> Press:
 def person(verb: str) -> Press:
     """A person's own act at the browser or a terminal by *verb*; a host never presses it for them."""
     return Press(verb, host=False)
+
+
+def administered(verb: str, *, no_browser: str = _HOST_ADMINISTERS) -> Press:
+    """The box's host's act from its terminal or its bot by *verb* (decisions § 0004); the browser
+    presses it only where *no_browser* is blank, and then on its own account alone."""
+    return Press(verb, host=False, no_browser=no_browser, administered=True)
 
 
 # The browser alone: no terminal verb and no host tool.
@@ -100,7 +110,6 @@ class Door(StrEnum):
 
 
 _MINTS_THROUGH_CHECKIN = "the browser mints through a check-in"
-_HOST_ADMINISTERS = "the host administers from its terminal or its bot"
 
 # How a door answers a kind: inline with its applied answer, or as a task its door tracks.
 type Answering = Literal["inline", "task"]
@@ -163,8 +172,8 @@ class CommandKind(StrEnum):
 
     @property
     def host_administered(self) -> bool:
-        """Pressed at the host's own terminal alone, so its admin bot relays the verb."""
-        return self.cli_verb is not None and not self.host and not self.browser
+        """Pressed by the host for any account at its terminal, so its admin bot relays the verb."""
+        return self.press is not None and self.press.administered
 
     def pressed_at(self, door: Door) -> bool:
         match door:
@@ -423,19 +432,15 @@ class CommandKind(StrEnum):
         "post-bulletin",
         "bulletin_acts:post_bulletin",
         ACCOUNT_SELF_CAP,
-        Press(
-            "post-bulletin", host=False, no_browser="the host posts from its terminal or its bot"
-        ),
+        administered("post-bulletin", no_browser="the host posts from its terminal or its bot"),
     )
     # The host's word taken back, from the doors that posted it; its dismissals go with it.
     WITHDRAW_BULLETIN = Row(
         "withdraw-bulletin",
         "bulletin_acts:withdraw_bulletin",
         ACCOUNT_SELF_CAP,
-        Press(
-            "withdraw-bulletin",
-            host=False,
-            no_browser="the host withdraws from its terminal or its bot",
+        administered(
+            "withdraw-bulletin", no_browser="the host withdraws from its terminal or its bot"
         ),
     )
     # Its account's own act: a host never dismisses one for its person.
@@ -451,38 +456,40 @@ class CommandKind(StrEnum):
         "block-email",
         "operator_acts:block_email",
         ACCOUNT_SELF_CAP,
-        Press("block-email", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("block-email"),
     )
     UNBLOCK_EMAIL = Row(
         "unblock-email",
         "operator_acts:unblock_email",
         ACCOUNT_SELF_CAP,
-        Press("unblock-email", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("unblock-email"),
     )
     GRANT_DELEGATION = Row(
         "grant-delegation",
         "operator_acts:grant_delegation",
         ACCOUNT_SELF_CAP,
-        Press("grant-delegation", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("grant-delegation"),
     )
     REVOKE_DELEGATION = Row(
         "revoke-delegation",
         "operator_acts:revoke_delegation",
         ACCOUNT_SELF_CAP,
-        Press("revoke-delegation", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("revoke-delegation"),
         True,
     )
     SET_COUPON = Row(
         "set-coupon",
         "operator_acts:set_coupon",
         ACCOUNT_SELF_CAP,
-        Press("set-coupon", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("set-coupon"),
     )
+    # The host deletes any account; an account deletes itself at the browser, behind its typed
+    # confirmation (Profile), as erasure on request is its right.
     DELETE_ACCOUNT = Row(
         "delete-account",
         "operator_acts:delete_account",
         ACCOUNT_SELF_CAP,
-        Press("delete-account", host=False, no_browser=_HOST_ADMINISTERS),
+        administered("delete-account", no_browser=""),
         True,
     )
     # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the

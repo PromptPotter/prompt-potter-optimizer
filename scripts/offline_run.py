@@ -140,7 +140,7 @@ from promptpotter.domain.arms import candidate_label
 from promptpotter.domain.bench import BenchScore, BenchTrigger
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord, subject_key
+from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
 from promptpotter.domain.command_kinds import (
     ArmRequest,
     CommandKind,
@@ -1193,7 +1193,7 @@ def left(stores: Stores) -> dict[str, Any]:
     jobs = [json.loads(p.read_text(encoding="utf-8")) for p in stores.jobs_dir.glob("*.json")]
     (mint,) = _commands(stores, WORKSPACE_SUBJECT)[CommandKind.MINT_CAMPAIGN]
     assert isinstance(mint, MintCampaignPayload)
-    started = _commands(stores, subject_key(stores.subject(hop))).get(CommandKind.START_RUN, [])
+    started = _commands(stores, stores.subject(hop).key).get(CommandKind.START_RUN, [])
     return {
         "state": str(state),
         "phase": state.run_phase,

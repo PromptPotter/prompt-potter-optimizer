@@ -848,11 +848,11 @@
         "type": "object"
       }
     },
-    "archive claim_lock": {
+    "archive claims": {
       "fate": "CACHE",
       "patterns": [
-        "projects/*/measurements/claims/*.lock",
-        ".archives/*/measurements/claims/*.lock"
+        "projects/*/measurements/claims.lock",
+        ".archives/*/measurements/claims.lock"
       ],
       "shape": null
     },

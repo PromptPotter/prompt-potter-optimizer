@@ -157,20 +157,15 @@ and `landing_key.py`; what it found is a row below).
   does (`ledger_scan.py:484`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
   round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
   **Re-test:** `ActivityFeed` members differ on 0 cycles.
-- **An archive claim is a file create per cell** (s2-measure, 11-28):
-  `store/measurement_archive.py::ReplayFeed.claim` locks a fresh `claims/<cell>.lock` per cell and
-  deletes it after. That is 11,804 creates in one offline run, 44% of all creates. On the desk's NTFS
-  each create costs 12–45× ext4, so it is the desk factor's largest kind. Action: one lock per archive
-  (or per node config) holding a byte range per cell, or the claim held by the process that files the
-  cell. **Re-test:** the `claim_lock` row of s2-measure's `probes/creates_table.py` falls from 11,804
-  to ≤ 57, one per root.
-- **The subject stamp is reopened once per write** (s2-measure, 11-28): `store/io.py::stamp` opens
-  `.stamp` to append one byte on every store write. That is 626,008 write-opens in one run, against 662
-  creates. **Re-test:** the stamp's reopens in `probes/creates_table.py` fall from 626,008 to one open
-  per process.
 - **The dashboard is rewritten ≈63 times a cycle** (s2-measure, 11-28): 5,257 creates over 84 cycles,
   and `index.json` ≈16 times a cycle, against ≈5 round boundaries. **Rides with:** N7, then T8's
   second candidate. **Re-test:** `dashboard.json` creates per cycle ≤ its rounds + 1.
+- **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
+  makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
+  so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
+  steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
+  an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
+  `NotFoundError` and leaves no directory.
 
 ## 03 · Runner, round, bench
 
@@ -949,28 +944,11 @@ survivor.
 **Unexamined:** none (w10-identity read `application/account.py`, `app_visits.py` and
 `infrastructure/identity/` against the Target).
 
-- **An operator notice with no account behind it leaves no readable outcome** (w11-access): a sign-up's
-  notice files its outcome on the new account's trail (`account.py::record_operator_notice`), but
-  `browser_sign_in.py::ring`'s refusal lines (a sign-up refused at the ceiling, a sign-in that could
-  not be recorded) and `notices.py`'s health and landing notices drop what `notify_operator` returns,
-  so a skipped or refused one is a log line alone. Root: a box-level notice log (one row per notice:
-  its text, outcome and time) that the admin bot's `/trail` or `health` reads, every caller filing
-  through it. **Rides with:** area 13's next chain. **Re-test:** with no admin bot configured, a
-  sign-up refused `accounts_full` leaves a `skipped` outcome an operator read serves.
-- **An account cannot find how to delete itself** (w11-walk2, 11-28): on an auth-on world, signed in
-  as a non-host account, Account → Profile offers Sign out and nothing else. `delete-account` is
-  `promptpotter/domain/command_kinds.py::_HOST_ADMINISTERS` ("the host administers from its terminal
-  or its bot"), and no surface tells the account so. Expected: Profile says who deletes an account and
-  how to ask, from the served press's reason. Erasure on request is a user's right (GDPR/FADP). Seen:
-  silence. **Held:** whether an account may file its own deletion is an operator decision. Until it
-  is made, the served reason renders. **Re-test:** Profile names the door to deletion.
-- **An empty visits digest says counting began at its own minute** (w11-walk2, 11-28): with no
-  outside request kept, `promptpotter/application/app_visits.py::visits_digest` takes `began` from the
-  records it is handed, so with none, `began` = `now`. It reads "People per day, oldest to today: — ·
-  — · — · — · — · — · — (counting began Sat 28 Nov 02:56)", where today reads "—" (unknown), not 0.
-  Expected: today reads 0, and "counting began" is the store's first day. Root: the digest reads when
-  the visit store began counting, never the earliest record. **Rides with:** `area 13's chain`.
-  **Re-test:** `visits_digest([], day=…, now=…)` reads today as 0.
+- **`operator_notified` has no writer** (s2-notices, 11-28): `domain/records/workspace.py::AccountEvent`
+  keeps `"operator_notified"` only so old workspace ledgers still read; `outbound.py::notify_operator`'s
+  notice log replaced its writer. **Rides with:** W's wipe, which drops the value from the literal.
+  **Re-test:** `git grep -c operator_notified -- promptpotter/domain` is 0.
+
 
 ## 14 · Gate, offline world, tests
 
@@ -1001,10 +979,11 @@ budgets.
   budget-cut table's walk is in **A rule the suite reaches only through a round…**). Action: a round costs what its cells cost, found in the
   run's write path, never by the test. **Rides with:** the chain owning `application/runner/`.
   **Re-test:** `pytest --durations=10` lists no peer fact over 2 s.
-- **One guard is tested once per door**: tests grew +2.3k lines in three days, mostly security and
-  identity, a test per door of one guard; the test-shape split (landing 43) kept every assert. Action:
-  a guard living at one choke point is tested once, over the table of its doors; a guard spelled at
-  more than one door is a row for the chain owning it. **Rides with:** tests-w's successor.
+- **`held_cycle.delete_refused` asserts inside itself** (s2-guards' landing, which tabled each guard
+  whose tests repeat one setup): `tests/test_security.py::held_cycle` hands its callers a check that
+  raises its own `pytest.fail`, so the taken-cycle table cannot take the delete as one more door row.
+  Root: the fixture owns an assertion instead of a door. Action: it hands the door, and the table
+  asserts. **Rides with:** the next chain touching `tests/test_security.py`.
 - **The capo offline bench turns on one seed**: lift +0.700 or none after a draw-order change. Action: it
   reads two seeds. **Rides with:** ts-score 3.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs

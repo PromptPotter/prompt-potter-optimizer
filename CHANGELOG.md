@@ -6,6 +6,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **One secret for every n8n webhook the app calls**: in `.env`, `N8N_HARNESS_TOKEN` and `N8N_TRAIL_WEBHOOK_SECRET` become `N8N_WEBHOOK_SECRET`, and `N8N_HARNESS_AUTH_HEADER` / `N8N_HARNESS_AUTH_PREFIX` go. The eval harness, the new-account forward (which sent no secret before) and the trail all send it as `X-Webhook-Secret`, so one n8n Header Auth credential guards all three. It goes in the app's file only, which the admin bot reads too.
+
+### Fixed
+
+- **The admin bot's activity feed no longer stops on a command filed before an upgrade**: a command log holding a line in a retired spelling is dropped when the data root lands, instead of failing every half-hourly send after it.
+
 ## [0.8.21] — 2026-11-26
 
 > Rounds ask only the questions that can still change the winner, and every refusal says what to do next. Underneath, the tests were rebuilt on one offline world and a layer of indirection came out. Upgrading wipes run data and saved answers and renames two `.env` keys; accounts, API keys and the install's settings survive. 203 commits since `v0.8.20`; the commits carry the detail.

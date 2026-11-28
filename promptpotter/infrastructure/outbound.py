@@ -1,18 +1,30 @@
 """Notices this box sends out. A refusal is a non-2xx body, not an exception: ``post_json`` is the
-one place that reads it, so an unheard notice is never reported as heard."""
+one place that reads it, so an unheard notice is never reported as heard. Every operator notice is
+filed with its outcome in the notice log, whoever it is about, so a skipped or refused one reads
+back, never a log line alone."""
 
 from __future__ import annotations
 
+import json
 import logging
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import httpx
 
-from promptpotter.config.settings import settings
+from promptpotter.config.paths import user_data_root
+from promptpotter.config.settings import N8N_WEBHOOK_HEADER, settings
 from promptpotter.domain.visit_device import Device
+from promptpotter.infrastructure.store.io import append_jsonl
+from promptpotter.infrastructure.store.read_model import read_rows
+from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)
+
+
+def n8n_webhook_headers() -> dict[str, str]:
+    """What every n8n webhook this box posts to checks: the CRM forward's and the trail's."""
+    return {N8N_WEBHOOK_HEADER: settings.N8N_WEBHOOK_SECRET.get_secret_value().strip()}
 
 
 def post_json(
@@ -30,27 +42,49 @@ def post_json(
     return resp.is_success
 
 
-# What became of an operator notice: its caller files it where the operator reads it, never a log alone.
 NoticeOutcome = Literal["sent", "refused", "skipped"]
 
+# The install's notice log: run data (`store/data_root.py`), neither who an account is nor what the
+# host told the accounts.
+NOTICES_FILE = "notices.jsonl"
 
-def notify_operator(text: str, *, ring: bool) -> NoticeOutcome:
-    """Best-effort, never a raise, so a notice cannot fail the request behind it; ``skipped`` where
-    no admin bot is configured, ``refused`` where Telegram did not take it.
+
+class FiledNotice(NamedTuple):
+    at: str
+    text: str
+    ring: bool
+    outcome: NoticeOutcome
+    # The account it is about; blank for the box's own (a health change, a landing, a refusal).
+    about: str
+
+
+def filed_notice(line: bytes) -> FiledNotice:
+    return FiledNotice(**json.loads(line))
+
+
+def notify_operator(text: str, *, ring: bool, about: str = "") -> NoticeOutcome:
+    """Posted best-effort, never a raise, so a notice cannot fail the request behind it; ``skipped``
+    where no admin bot is configured, ``refused`` where Telegram did not take it; filed either way.
 
     ``ring`` is the sender's call: an alert sounds, a notice for the record arrives silently.
     """
     token = settings.ADMIN_BOT_TELEGRAM_TOKEN.get_secret_value().strip()
     chat_id = settings.ADMIN_BOT_CHAT_ID.strip()
-    if not token or not chat_id:
-        logger.info("Operator notice skipped (admin bot not configured): %s", text)
-        return "skipped"
-    sent = post_json(
-        f"https://api.telegram.org/bot{token}/sendMessage",
-        {"chat_id": chat_id, "text": text, "disable_notification": not ring},
-        what="Operator notice",
-    )
-    return "sent" if sent else "refused"
+    outcome: NoticeOutcome = "skipped"
+    if token and chat_id:
+        sent = post_json(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            {"chat_id": chat_id, "text": text, "disable_notification": not ring},
+            what="Operator notice",
+        )
+        outcome = "sent" if sent else "refused"
+    notice = FiledNotice(utcnow_iso(), text, ring, outcome, about)
+    append_jsonl(user_data_root() / NOTICES_FILE, notice._asdict())
+    return outcome
+
+
+def filed_notices() -> list[FiledNotice]:
+    return read_rows(user_data_root() / NOTICES_FILE, filed_notice)
 
 
 def forward_new_account_to_crm(
@@ -71,4 +105,5 @@ def forward_new_account_to_crm(
             "device": device or "",
         },
         what=f"CRM forward for {email or user_id}",
+        headers=n8n_webhook_headers(),
     )

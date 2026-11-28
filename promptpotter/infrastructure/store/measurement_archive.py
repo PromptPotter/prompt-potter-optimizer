@@ -23,7 +23,8 @@ from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, MeasuredCell, Pipe
 from promptpotter.infrastructure.store.io import (
     ABSENT,
     FileMark,
-    HeldLock,
+    KeyedLocks,
+    KeyHold,
     PairWrite,
     append_jsonl,
     appending,
@@ -32,7 +33,6 @@ from promptpotter.infrastructure.store.io import (
     read_lines,
     replace_lines,
     rewrite_pair,
-    take_lock,
     write_json,
 )
 from promptpotter.infrastructure.store.read_model import (
@@ -67,8 +67,8 @@ class ArchiveFile(Enum):
     CONFIG = ("configs", ".json", True)
     CELLS = ("cells", ".jsonl", True)
     COLD = ("cold", ".jsonl.gz", True)
-    # One walk's claim on a cell: held until its holder filed the cell's answer, or gave it up.
-    CLAIM_LOCK = ("claims", ".lock", True)
+    # Every walk's claims, one per cell: held until its holder filed the cell's answer, or gave it up.
+    CLAIMS = ("", "claims.lock", False)
     SAMPLE_FOLD = ("sample_folds", ".jsonl", True)
 
     def __init__(self, folder: str, suffix: str, keyed: bool) -> None:
@@ -633,12 +633,11 @@ class ReplayFeed:
                 fresh[key] = answer
         return fresh
 
-    def claim(self, sample_key: str) -> HeldLock | None:
+    def claim(self, sample_key: str) -> KeyHold | None:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
-        holder files the cell's answer before it retires the lock, which a waiter then replays."""
-        return take_lock(
-            self._archive.path(ArchiveFile.CLAIM_LOCK, self.cell_key(sample_key)), wait_s=0
-        )
+        holder files the cell's answer before it releases the lock, which a waiter then replays."""
+        claims = KeyedLocks.at(self._archive.path(ArchiveFile.CLAIMS), ADDRESS_HEX)
+        return claims.take(self.cell_key(sample_key))
 
     def cell_key(self, sample_key: str) -> str:
         return _cell_key(self._node_configs, sample_key)

@@ -10713,6 +10713,11 @@
             "title": "Connected Accounts",
             "type": "array"
           },
+          "deletable": {
+            "description": "Whether this account may delete itself: an opened account, never the host's (`delete_account`).",
+            "title": "Deletable",
+            "type": "boolean"
+          },
           "email": {
             "anyOf": [
               {
@@ -10790,7 +10795,8 @@
           "filable",
           "access_state",
           "terms_version",
-          "terms_accepted_version"
+          "terms_accepted_version",
+          "deletable"
         ],
         "title": "MeResponse",
         "type": "object"

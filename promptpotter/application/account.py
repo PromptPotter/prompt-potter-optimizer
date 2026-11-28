@@ -8,7 +8,7 @@ consent line alone (`user_store.py::UserStore.accepted_terms`).
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -36,7 +36,7 @@ from promptpotter.infrastructure.identity.grants import (
 from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
-from promptpotter.infrastructure.outbound import NoticeOutcome
+from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
 from promptpotter.infrastructure.store.account_trail import (
     TrailLine,
     in_time_order,
@@ -247,6 +247,10 @@ class MeResponse(StrictModel):
     access_state: AccessState
     terms_version: str
     terms_accepted_version: str | None
+    deletable: bool = Field(
+        description="Whether this account may delete itself: an opened account, never the host's "
+        "(`delete_account`)."
+    )
 
 
 def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeResponse:
@@ -269,6 +273,7 @@ def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeRes
         access_state=identity.access_state,
         terms_version=TERMS_VERSION,
         terms_accepted_version=accepted,
+        deletable=user is not None and not identity.host,
     )
 
 
@@ -315,11 +320,6 @@ def record_refusal(stores: Stores, *, subject: str) -> None:
     _record(stores, "request_refused", subject=subject)
 
 
-def record_operator_notice(stores: Stores, outcome: NoticeOutcome) -> None:
-    """Whether the operator was told of this account's opening, on the trail the operator's `/trail` reads."""
-    _record(stores, "operator_notified", subject=outcome)
-
-
 def record_upload(stores: Stores, *, filename: str, kept: Path) -> None:
     """Names the kept bytes beside the refusal that may follow, so the trail leads to the file."""
     _record(stores, "uploaded", subject=f"{filename} -> uploads/{kept.name}")
@@ -333,12 +333,24 @@ class Trail(NamedTuple):
     unreadable: list[str]
 
 
+OPERATOR_NOTIFIED = "operator_notified"
+
+
+def _notice_lines(notices: Iterable[FiledNotice], about: Collection[str]) -> list[TrailLine]:
+    """Each notice about one of *about*, read as its outcome and then its first line."""
+    return [
+        TrailLine(n.at, OPERATOR_NOTIFIED, f"{n.outcome}: {n.text.partition(chr(10))[0]}", "", "")
+        for n in notices
+        if n.about in about
+    ]
+
+
 def tenant_trail(stores: Stores) -> Trail:
-    return Trail(
-        frozenset({acting_principal(stores.identity).id}),
-        in_time_order(workspace_lines(stores)),
-        [],
-    )
+    """The terminal's own trail. Whoever holds the terminal runs the box, so the box's own notices
+    (blank ``about``) are on it too."""
+    own = acting_principal(stores.identity).id
+    lines = [*workspace_lines(stores), *_notice_lines(filed_notices(), {own, ""})]
+    return Trail(frozenset({own}), in_time_order(lines), [])
 
 
 def _scanned(
@@ -391,6 +403,7 @@ def trail_by_email(projects_root: Path, email: str) -> Trail:
                 for line in found
                 if line.actor in own
             ]
+    lines += _notice_lines(filed_notices(), own)
     return Trail(own, in_time_order(lines), unreadable)
 
 
@@ -419,9 +432,13 @@ def trails_since(projects_root: Path, since: float) -> tuple[list[AccountTrail],
     accounts = read_accounts(projects_root)
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     trails: list[AccountTrail] = []
+    notices = filed_notices()
     for account, found in _scanned(projects_root, accounts, unreadable):
+        if isinstance(account.user, Torn):
+            continue
+        found += _notice_lines(notices, {account.user.user_id})
         recent = [line for line in found if (epoch_seconds(line.at) or 0.0) >= since]
-        if recent and not isinstance(account.user, Torn):
+        if recent:
             store = CampaignStore(account.workspace, jobs_dir(projects_root))
             trails.append(
                 AccountTrail(

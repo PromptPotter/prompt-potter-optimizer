@@ -9,11 +9,12 @@ import shutil
 import stat
 import sys
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterable, Iterator
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import IO, Any, NamedTuple
+from typing import IO, Any, ClassVar, NamedTuple
 
 import yaml
 
@@ -23,6 +24,7 @@ from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
 
 if sys.platform == "win32":
+    import ctypes
     import msvcrt
 
     def _try_lock(fd: int) -> bool:
@@ -34,6 +36,14 @@ if sys.platform == "win32":
 
     def _unlock(fd: int) -> None:
         msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+
+    def _try_lock_at(fd: int, at: int) -> bool:
+        os.lseek(fd, at, os.SEEK_SET)
+        return _try_lock(fd)
+
+    def _unlock_at(fd: int, at: int) -> None:
+        os.lseek(fd, at, os.SEEK_SET)
+        _unlock(fd)
 
     def _excluded(fd: int) -> bool:
         # The holder's byte-0 lock refuses a read of it, and a read takes no lock.
@@ -49,6 +59,28 @@ if sys.platform == "win32":
         # Refused while another taker has it open, which keeps it for that taker.
         with contextlib.suppress(OSError):
             os.unlink(name)
+
+    _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _kernel32.CreateFileW.restype = ctypes.c_void_p
+    _kernel32.CreateFileW.argtypes = (
+        *(ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
+        *(ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
+    )
+
+    def _open_stamp(name: str) -> int:
+        """Shared for delete, so a stamp held open never blocks a delete of its subject (NTFS
+        unlinks it at once); append-only, so each byte lands at the end however it was truncated."""
+        append_and_stat, share_all, open_always, normal = 0x0004 | 0x0080, 0x7, 4, 0x80
+        handle = _kernel32.CreateFileW(
+            name, append_and_stat, share_all, None, open_always, normal, None
+        )
+        if handle is None or handle == ctypes.c_void_p(-1).value:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return msvcrt.open_osfhandle(handle, os.O_APPEND)
+
+    def _names_its_file(_name: str, held: os.stat_result) -> bool:
+        # A held handle refuses a move of every directory above it, so only a delete parts the two.
+        return held.st_nlink > 0
 
     def _sync_dir(path: Path) -> None:
         """Windows opens no directory to sync; NTFS journals the rename itself."""
@@ -71,6 +103,17 @@ else:
     def _unlock(fd: int) -> None:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
+    # A byte's lock is a POSIX record lock, the process's: `KeyedLocks` keeps one handle a process.
+    def _try_lock_at(fd: int, at: int) -> bool:
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
+        except (BlockingIOError, PermissionError):
+            return False
+        return True
+
+    def _unlock_at(fd: int, at: int) -> None:
+        fcntl.lockf(fd, fcntl.LOCK_UN, 1, at)
+
     def _excluded(fd: int) -> bool:
         # Shared, so probes never exclude each other; it lasts until the probe closes the file.
         try:
@@ -85,6 +128,17 @@ else:
             os.unlink(name)
         _unlock(fd)
         os.close(fd)
+
+    def _open_stamp(name: str) -> int:
+        return os.open(name, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+
+    def _names_its_file(name: str, held: os.stat_result) -> bool:
+        # Another process's move of the subject takes a held handle along; a delete unlinks it.
+        try:
+            at = os.stat(name)
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        return (at.st_dev, at.st_ino) == (held.st_dev, held.st_ino)
 
     def _sync_dir(path: Path) -> None:
         """The replace itself made durable: the directory entry a rename wrote."""
@@ -136,10 +190,43 @@ def stamp(path: Path | str) -> None:
         return
     for subject_root in subjects:
         root = os.path.join(placed[0], subject_root)
-        with _gone_with_root(), _appended(os.path.join(root, STAMP_FILE)) as f:
-            f.write(b".")
-            if f.tell() >= _STAMP_COMPACTS_AT:
+        with _gone_with_root():
+            if _stamped(long_form(os.path.join(root, STAMP_FILE))) >= _STAMP_COMPACTS_AT:
                 _compact_stamp(root)
+
+
+# Name → this process's one write handle on that stamp, the oldest closed past `_STAMPS_HELD`. A
+# handle its name no longer reaches (its subject deleted, or another process moved it) is closed,
+# and its byte written again on a fresh open; this process's own move closes them first.
+_STAMPS: dict[str, int] = {}
+_STAMPS_HELD = 64
+_STAMPS_LOCK = threading.Lock()
+
+
+def _stamped(name: str) -> int:
+    """The stamp's length after this write's byte."""
+    with _STAMPS_LOCK:
+        for _ in range(2):
+            if (fd := _STAMPS.get(name)) is None:
+                fd = _STAMPS[name] = _open_stamp(name)
+                if len(_STAMPS) > _STAMPS_HELD:
+                    os.close(_STAMPS.pop(next(iter(_STAMPS))))
+            os.write(fd, b".")
+            if _names_its_file(name, st := os.fstat(fd)):
+                break
+            os.close(_STAMPS.pop(name))
+        return st.st_size
+
+
+def move_tree(src: Path, dst: Path) -> None:
+    """THE move of a directory a subject root may sit in: this process's stamps under it close
+    first, since Windows moves no directory a handle is open below (another process's refuses it,
+    a `PermissionError`)."""
+    under = _spelled(src) + os.sep
+    with _STAMPS_LOCK:
+        for name in [held for held in _STAMPS if _spelled(held).startswith(under)]:
+            os.close(_STAMPS.pop(name))
+        os.rename(long_form(src), long_form(dst))
 
 
 # The stamp truncates at this length, its epoch one byte longer before and after (odd between), so
@@ -667,6 +754,105 @@ def _poll_lock(path: Path, wait_s: float) -> HeldLock | None:
         if time.monotonic() >= deadline:
             return None
         time.sleep(_LOCK_POLL_S)
+
+
+# Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
+# every line: no two keys share a byte, and Windows' mandatory lock never refuses a read of a name.
+_KEYED_AT = 1 << 30
+
+
+class KeyHold:
+    """A `KeyedLocks` key's lock; a second release frees nothing."""
+
+    def __init__(self, book: "KeyedLocks", slot: int) -> None:
+        self._book: KeyedLocks | None = book
+        self._slot = slot
+
+    def release(self) -> None:
+        if self._book is not None:
+            book, self._book = self._book, None
+            book.free(self._slot)
+
+
+class KeyedLocks:
+    """`take_lock` for many fixed-width keys in one file, made once: the kernel drops a key's lock
+    with its holder. POSIX's record lock is the process's (a second handle takes a held byte again,
+    and its close drops every one), so a process asks its own holds first and keeps one handle,
+    open only while it holds a key. A key is appended once, under the byte before the locks."""
+
+    _books: ClassVar[dict[str, "KeyedLocks"]] = {}
+    _books_lock: ClassVar[threading.Lock] = threading.Lock()
+
+    @classmethod
+    def at(cls, path: Path, width: int) -> "KeyedLocks":
+        with cls._books_lock:
+            return cls._books.setdefault(long_form(path), cls(path, width))
+
+    def __init__(self, path: Path, width: int) -> None:
+        self._path, self._width = path, width
+        self._lock = threading.Lock()
+        self._fd: int | None = None
+        self._slots: dict[bytes, int] = {}
+        self._read_off: tuple[int, int] | None = None
+        self._held: set[int] = set()
+
+    def take(self, key: str) -> KeyHold | None:
+        """One try; ``None`` is another holder's, this process's included."""
+        if len(name := key.encode("ascii")) != self._width or b"\n" in name:
+            raise ValueError(f"{key!r} is no {self._width}-character key")
+        with self._lock:
+            if self._fd is None:
+                flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
+                self._fd = _created(
+                    self._path, lambda: os.open(long_form(self._path), flags, 0o600)
+                )
+                # A file remade at the path (its archive deleted) names none of the slots read.
+                st = os.fstat(self._fd)
+                if (st.st_dev, st.st_ino) != self._read_off:
+                    self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
+            slot = self._slot(self._fd, name)
+            if slot not in self._held and _try_lock_at(self._fd, _KEYED_AT + slot):
+                self._held.add(slot)
+                return KeyHold(self, slot)
+            self._close_idle()
+            return None
+
+    def free(self, slot: int) -> None:
+        with self._lock:
+            assert self._fd is not None, "a key held on no handle"
+            _unlock_at(self._fd, _KEYED_AT + slot)
+            self._held.discard(slot)
+            self._close_idle()
+
+    def _close_idle(self) -> None:
+        if not self._held and self._fd is not None:
+            fd, self._fd = self._fd, None
+            os.close(fd)
+
+    def _slot(self, fd: int, name: bytes) -> int:
+        """Under the byte before the locks: a key read off the lines (each named once), else
+        appended at the last whole one, so a crashed append's torn tail is written over."""
+        deadline, line = time.monotonic() + LOCK_TIMEOUT, self._width + 1
+        while not _try_lock_at(fd, _KEYED_AT - 1):
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"{self._path} stayed locked past {LOCK_TIMEOUT} s")
+            time.sleep(_LOCK_POLL_S)
+        try:
+            os.lseek(fd, len(self._slots) * line, os.SEEK_SET)
+            tail = b""
+            while chunk := os.read(fd, 1 << 16):
+                tail += chunk
+            for at in range(0, len(tail) - line + 1, line):
+                self._slots[tail[at : at + line - 1]] = len(self._slots)
+            if (slot := self._slots.get(name)) is None:
+                if (slot := len(self._slots)) * line + line >= _KEYED_AT - 1:
+                    raise RuntimeError(f"{self._path} holds no room for another key")
+                os.lseek(fd, slot * line, os.SEEK_SET)
+                os.write(fd, name + b"\n")
+                self._slots[name] = slot
+            return slot
+        finally:
+            _unlock_at(fd, _KEYED_AT - 1)
 
 
 @contextlib.contextmanager
