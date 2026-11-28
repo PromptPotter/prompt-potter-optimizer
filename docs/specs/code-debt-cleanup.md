@@ -123,7 +123,8 @@ and `landing_key.py`; what it found is a row below).
   campaign with a corrupt manifest appears in the listing as unreadable.
 - **A line's walks are a flat list every reader re-scans per individual** (w11-reads, 11-28):
   `read_model.py::line_walks` returns `list[IndividualWalk]`. `closed_rounds.py::LineCells` keys it
-  once for the reads, but `passes.py:220` and `domain/results.py:329` still filter it per individual.
+  once for the reads, but `bench/held_out.py::read_verify` and `domain/results.py:329` still filter it
+  per individual.
   Root: `line_walks` serves the walks keyed by individual. **Rides with:** area 02's chain (with 01's
   `results.py`). **Re-test:** `git grep -n "individual_id ==" -- promptpotter/application/scoring
   promptpotter/domain/results.py` is empty.
@@ -248,25 +249,28 @@ read standing rounds off the ledger.
   of one cycle. Root: one `CycleState` fold in `domain`, each written file its view (N7 step b).
   **Rides with:** bb-cycle. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
   promptpotter` is 0.
-- **A flight record's place on the ledger is set by a timer** (bb-folds, 11-28): `run_phase_control.py::FlightGauge.touch`
-  publishes `FlightRecord` on a `call_later`, so a ledger's length and order depend on timing. Its count
-  moved between two offline runs of one tree in 20 ledgers, and only 24 of 63 paired ledgers shared a
-  record sequence. No derived file is byte-stable across runs, so a byte gate can only re-derive from one
-  ledger. Root: a flight fact is filed at the act it reports. bb-stop re-pointed it: the timer bounds
-  a reading that sweeps every walk's order (`query_loop.py::_ScoringPhase.reading`), so filing at the
-  act means filing from `_ScoringPhase.step`/`land`, the turn loop of N8's one pass driver; a run's end
-  is not involved. **Rides with:** N8. **Re-test:** two offline runs of one tree give equal record
-  sequences per ledger.
-- **A call's span leaks outside its phase bracket on some runs** (B6's parity proof, 11-28): the
-  readout's `calls outside every phase:` line (`views/render/phase.py`, from
-  `cycle_state.py::_unbracketed_call_seconds`) lists `llm_only` (bench) on one run of a tree and not
-  on the other, and on some legs the line prints on one run only. Decisions and requests are equal,
-  so the sliver is a clock race; not yet traced is which edge of the bracket the call outruns. The
-  offline judge drops the line (`offline_run.py::_MISSED_CALLS`). Root: a pass's bracket encloses
-  every call it sends, opened before the first dispatch and closed after the last await, at N8's one
-  pass driver.
-  **Rides with:** N8. **Re-test:** in a loaded offline run, no leg's readout prints the line for a
-  bench or measure call, and `_MISSED_CALLS` goes.
+- **The offline judge still drops a ledger line's index** (bb-pass, 11-28):
+  `scripts/offline_run.py::_UNSHARED_KEYS` names it because flights were filed on a timer; they are
+  now filed at each read (`query_loop.py::_ScoringPhase.read`), and two runs of one tree gave equal
+  record sequences in 80 of 80 ledgers. Root: an index two runs share is compared. **Rides with:**
+  bb-walk. **Re-test:** the index leaves `_UNSHARED_KEYS` and `equals-main --derived` stays green.
+- **A call's span starts at its landing less the duration its backend reported** (B6's parity proof,
+  11-28; traced by bb-pass): the readout's `calls outside every phase:` line (`views/render/phase.py`,
+  from `cycle_state.py::_unbracketed_call_seconds`) prints on one run of a tree and not the other. The
+  edge outrun is the bracket's LEADING one: every pass is bracketed by
+  `scoring/search_point_scorer.py::pass_bracket` before its first dispatch, but
+  `spend_book.py::Admission._write` files `Billed.duration_s` as the call's length (the offline host
+  reports 1.0 s, a replay 10 ms rounded in `reuse_cache.py::LLMReuseCache.answer`), so the
+  reconstructed start precedes the enter (0.95 s on the origin's first call). The offline judge drops
+  the line (`offline_run.py::_MISSED_CALLS`). Root: a call's span is the dispatch it measured, stamped
+  at send, never re-derived from a reported length. **Rides with:** bb-walk (W if the stamp needs a
+  record field). **Re-test:** `_MISSED_CALLS` goes and no leg's readout prints the line.
+- **A flight is filed at every read that moved it** (bb-pass's landing, 11-28): with the timer gone,
+  `query_loop.py::_ScoringPhase.read` and `land` file a `FlightRecord` whenever the reading moved:
+  441 → 18,323 records on the offline run, +23% ledger lines. If the in-flight reading derives from the
+  call records' spans, the record kind is a stored derivation. Root: its readers fold the spans, and
+  the kind goes. **Rides with:** bb-walk decides; deleting the kind is a reshape, so W. **Re-test:**
+  `git grep -c "FlightRecord(" -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -277,7 +281,7 @@ optimizer node.
 
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/potter/row_policy.py`,
-`domain/fitness_fold.py`, `scoring/query_loop.py`, `domain/scoring.py`, `scoring/measurement_log.py`
+`domain/fitness_fold.py`, `scoring/query_loop.py`, `domain/scoring.py`, `views/measurement_log.py`
 
 - **A walk ended outside `land` names nothing it bought**: `query_loop.py::_ScoringPhase.discard` (a
   cancel) and a crash write no `UntakenBoughtRecord` (only the land path, `query_loop.py:1271`), so those
@@ -292,7 +296,7 @@ optimizer node.
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
   `accepted` ack is owed: that status is a loop's standing command. Between the slot's START and the
-  phase's `enter`, `scoring/passes.py::verify_candidate` opens the session (`open_diagnostic`), scans
+  phase's `enter`, `bench/held_out.py::verify_candidate` opens the session (`open_diagnostic`), scans
   the archive (`measurements_for_config`) and fits the ruler (`judging_ruler`); a warm verify entered
   in 1 s. Action: time those three on a cold verify, then cut the one that holds it. **Held:** a live
   verify on a paused cycle. **Re-test:** time `command` → the `verify` phase's `enter` in the ledger.
@@ -321,7 +325,7 @@ optimizer node.
   `bench/line.py`. **Re-test:** `git grep -n "BenchScope" -- promptpotter` is empty.
 - **A hard-sample page resolves its own config** (tw-q; narrowed by w11-scoring2, 11-28): the round
   close now hands `cycle_hard_samples` its config. The one `cycle_config` call left in
-  `scoring/measurement_log.py` is the page's own resolve. Root: the view is handed what its caller
+  `views/measurement_log.py` is the page's own resolve. Root: the view is handed what its caller
   resolved. **Rides with:** area 04's chain. **Re-test:** the hard-sample view resolves nothing.
 - **An L4 panel averages θ over its cells' own rulers** (w11-scoring2, 11-28):
   `evidence/metric_catalogue.py::merge_cells` and the `promptpotter` connector's θ terms
@@ -334,10 +338,11 @@ optimizer node.
   `intelligence/indexes/sample.py::SampleIndex._derive` still writes it after the stale-data ladder
   went. Root: the element leaves `SampleFoldRow.cells`, which wipes the persisted fold. **Rides with:**
   area 04's chain. **Re-test:** `git grep -n "_degraded" -- promptpotter` is empty.
-- **An estimator spec every caller fixes** (w11-scoring2, 11-28): `ROUND_LIFT_SPEC` is passed at 12
-  sites and no other spec exists. `read_arms` now owns its own, and the other sites still pass it in.
-  Root: each reading owns its estimator. **Rides with:** area 04's chain. **Re-test:**
-  `git grep -c "ROUND_LIFT_SPEC" -- promptpotter` names only its definition and its readers' own use.
+- **An unread pair is built by hand beside `read_pair`** (w11-scoring2, 11-28; narrowed by bb-pass):
+  `read_pair` and `mean_lift` own `ROUND_LIFT_SPEC` now, but three builders still construct an
+  `UnreadPair` themselves and stamp the spec (`runner/measure.py::_OriginPanelPairs`,
+  `bench/line.py::read_bench`, `domain/paired_reading.py::UnreadPair.of`). Root: an unread pair is `read_pair`'s answer, never a second builder.
+  **Rides with:** area 04's chain. **Re-test:** `git grep -c "spec=ROUND_LIFT_SPEC" -- promptpotter` is 0.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The PoBB false-cut rate (RM592) needs an A/A leg beside capo-pobb, with identical arms and the
     cut rate read against ε.

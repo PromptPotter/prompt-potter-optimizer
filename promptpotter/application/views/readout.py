@@ -11,9 +11,9 @@ from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_s
 from promptpotter.application.optimizer_contract import ReviewReading
 from promptpotter.application.pipeline_resolve import RunResolution
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
-from promptpotter.application.scoring.measurement_log import cycle_hard_samples
 from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
+from promptpotter.application.views.measurement_log import cycle_hard_samples
 from promptpotter.application.views.render.ansi import (
     render_bench_scored,
     render_pass_graded,

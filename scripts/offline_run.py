@@ -119,8 +119,8 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_package_dir
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.runner.entry import run_watched
-from promptpotter.application.scoring.measurement_log import cells_scope, measurement_log
 from promptpotter.application.served_dashboard import ServedDashboard
+from promptpotter.application.views.measurement_log import cells_scope, measurement_log
 from promptpotter.config.paths import (
     MEASUREMENTS_DIR,
     PACKAGE_ROOT,

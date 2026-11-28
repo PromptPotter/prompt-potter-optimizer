@@ -41,13 +41,12 @@ class Flight:
 
 
 class FlightGauge:
-    """Read at most once per ``every`` seconds: a full horizon is a bounds sweep, too dear per launch."""
+    """Filed at the act it reports, a phase's read or landing (`_ScoringPhase.read` / `land`), and
+    only where the reading moved: its place on the ledger is the run's order, never a clock's."""
 
-    def __init__(self, *, every: float = 0.5) -> None:
-        self._every = every
+    def __init__(self) -> None:
         self._reader: Callable[[], Flight] | None = None
         self._published = Flight()
-        self._due: asyncio.TimerHandle | None = None
 
     def open(self, reader: Callable[[], Flight]) -> None:
         if self._reader is not None:
@@ -57,16 +56,9 @@ class FlightGauge:
 
     def close(self) -> None:
         self._reader = None
-        self._publish()
+        self.touch()
 
     def touch(self) -> None:
-        if self._due is None and self._reader is not None:
-            self._due = asyncio.get_running_loop().call_later(self._every, self._publish)
-
-    def _publish(self) -> None:
-        if self._due is not None:
-            self._due.cancel()
-            self._due = None
         reading = self._reader() if self._reader is not None else Flight()
         if reading != self._published:
             self._published = reading

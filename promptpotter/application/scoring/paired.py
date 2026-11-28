@@ -130,7 +130,6 @@ class RoundPairs(FrozenModel):
             masked=False,
             dataset_hash=self.dataset_hash,
             measurands=measurands,
-            spec=ROUND_LIFT_SPEC,
             scope=RoleScope.DECISION,
             instrument_id=self.instrument_id,
         )
@@ -159,10 +158,11 @@ def read_pair(
     masked: bool,
     dataset_hash: str | None,
     measurands: Sequence[Measurand],
-    spec: EstimatorSpec,
     scope: RoleScope,
     instrument_id: str,
 ) -> PairedReading:
+    """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`)."""
+    spec = ROUND_LIFT_SPEC
     if not measurands:
         raise ValueError("a pair is read on one measurand or more")
     readers = [_Reader(m) for m in measurands]
@@ -332,7 +332,7 @@ def read_arms(
     pairs = [(x, y) for xs, ys in zip(*by_cell, strict=True) for x in xs for y in ys]
     return ArmsReading(
         differences,
-        mean_lift(measurand, means[0], means[1], ROUND_LIFT_SPEC, pooled=len(a) > 1 or len(b) > 1),
+        mean_lift(measurand, means[0], means[1], pooled=len(a) > 1 or len(b) > 1),
         paired_diff_posterior(means[1], means[0])[1],
         paired_diff_posterior([y for _, y in pairs], [x for x, _ in pairs])[1],
     )
@@ -427,7 +427,6 @@ def mean_lift(
     measurand: Measurand,
     a_values: list[float],
     b_values: list[float],
-    spec: EstimatorSpec = ROUND_LIFT_SPEC,
     *,
     pooled: bool,
 ) -> MeasuredLift:
@@ -435,7 +434,7 @@ def mean_lift(
     where every mean is a single cell it IS that cell, and the measurand's declaration stands."""
     if pooled:
         measurand = measurand.model_copy(update={"binary": False})
-    return _lift(measurand, a_values, b_values, spec)
+    return _lift(measurand, a_values, b_values, ROUND_LIFT_SPEC)
 
 
 def _lift(

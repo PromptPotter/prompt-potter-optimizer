@@ -581,7 +581,7 @@ type _CatchUp = tuple[asyncio.Future[Any], Callable[[], Sequence[GradedCell]], C
 def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) -> _CatchUp:
     # The PRIOR's own pass, never the triggering arm's. No stop rule: it recurses into the eliminator.
     sp, role = catch.passes[prior]
-    walk = open_walk(sp, [sample], session, kind=role, measured=prior)
+    walk = open_walk(WalkOpening(sp, [sample], prior), session, kind=role)
     walk.release()
     _, cell = walk.launch(0, LookaheadWindow(1, 1))
 
@@ -647,19 +647,20 @@ def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
     )
 
 
-def open_walk(
-    search_point: JobSearchPoint,
-    dataset: list[Sample],
-    session: Session,
-    *,
-    kind: MeasurementRole,
-    checks: Sequence[StopRule] = (),
-    measured: str | None,
-    skip_at: int | None = None,
-    budget: int | None = None,
-) -> Walk:
+class WalkOpening(NamedTuple):
+    """One walk of a pass: *rows* of *search_point*, *budget* of them taken (all, unset)."""
+
+    search_point: JobSearchPoint
+    rows: list[Sample]
+    measured: str | None
+    skip_at: int | None = None
+    budget: int | None = None
+
+
+def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
     """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
-    It takes *budget* of *dataset*'s rows (all, unset), in the order its race chooses."""
+    Its rows are taken in the order its race chooses."""
+    search_point, dataset, measured, skip_at, budget = opening
     store = session.store
     entry = filed_entry(search_point, session)
     row = PASSES[kind]
@@ -681,7 +682,7 @@ def open_walk(
         order=dataset,
         budget=len(dataset) if budget is None else budget,
         ctx=ctx,
-        checks=[*session.state.scoring.degradation_checks, *checks] if row.checks else checks,
+        checks=[*session.state.scoring.degradation_checks] if row.checks else [],
         context=scope_context(measured=measuring),
         skip_at=skip_at,
     )
@@ -695,7 +696,7 @@ async def run_walks[K: Hashable](
     catch_ups: CatchUps | None = None,
     race: Decider[K] | None = None,
     on_turn: Callable[[K, Turn], None] | None = None,
-    on_decided: Callable[[K, Sequence[Sample] | None], None] | None = None,
+    on_decided: Callable[[K, Walk | None], None] | None = None,
 ) -> PhaseEnd:
     """Rows, cuts and events land where a SERIAL phase lands them: one walk's turn at a time, the
     calls its race's decisions sent read in the order its trigger names, a prior's catch-up on a
@@ -770,7 +771,7 @@ class _ScoringPhase[K: Hashable]:
     # ``None``: no race, so one decision sends every walk its budget.
     race: Decider[K] | None
     on_turn: Callable[[K, Turn], None] | None
-    on_decided: Callable[[K, Sequence[Sample] | None], None] | None
+    on_decided: Callable[[K, Walk | None], None] | None
     cell: SendBound | None = None
     turn: int = -1
     # The decisions its race made past its first: a block's number where they close blocks.
@@ -915,8 +916,7 @@ class _ScoringPhase[K: Hashable]:
     def conclude(self, i: int) -> None:
         self.decided.add(i)
         if self.on_decided is not None:
-            walk = self.walks[i]
-            self.on_decided(self.keys[i], None if walk is None else walk.order[: walk.budget])
+            self.on_decided(self.keys[i], self.walks[i])
 
     def first_turn(self) -> bool:
         self.unwalked = [i for i, w in enumerate(self.walks) if w is None or not w.budget]
@@ -987,6 +987,9 @@ class _ScoringPhase[K: Hashable]:
             self.returned.remove(call)
         if self.replaying and self.replaying[0] == call:
             self.replaying.pop(0)
+        # The flight is filed at each read, the act that moves it in the run's own order.
+        if self.gauge is not None:
+            self.gauge.touch()
 
     async def step(self) -> bool:
         if (
@@ -997,8 +1000,6 @@ class _ScoringPhase[K: Hashable]:
             self.arrive()
         walk = self.walks[self.turn]
         assert walk is not None
-        if self.gauge is not None:
-            self.gauge.touch()
         armed = _armed(self.session, walk.ctx.kind)
         if walk.skip_at is not None and len(walk.results) >= walk.skip_at:
             return self.ends(walk, QueryLoopResult(walk.results, ended_on=WalkEnd.SKIP))

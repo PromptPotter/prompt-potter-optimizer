@@ -382,14 +382,9 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (f"{_APP}initialization/",),
     ),
     (
-        "a held-out pass in `scoring/`",
-        (f"{_APP}scoring/passes.py",),
-        (f"{_APP}bench/", f"{_APP}initialization/scoring_scope.py", f"{_APP}views/readout.py"),
-    ),
-    (
-        "the measurement log reads difficulty",
-        (f"{_APP}scoring/measurement_log.py",),
-        (f"{_APP}bench/difficulty.py",),
+        "a held-out pass opens its own diagnostic",
+        (f"{_APP}bench/held_out.py",),
+        (f"{_APP}initialization/scoring_scope.py",),
     ),
     (
         "L4 is no door",

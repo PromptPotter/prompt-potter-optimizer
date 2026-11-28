@@ -82,6 +82,7 @@ from promptpotter.application.commands.dispatcher import (
     DispatchedToCycle,
 )
 from promptpotter.application.commands.limits_and_queue import change_run_limits
+from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.datasets.authored import ConfigLayers, effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.datasets.startability import offered_dataset
@@ -141,7 +142,6 @@ from promptpotter.application.runner.loop import round_bounds
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.judges import call as judge_call
 from promptpotter.application.scoring.judges.registry import build_evaluators
-from promptpotter.application.scoring.passes import grade_line_bench
 from promptpotter.application.scoring.sample_measurement import (
     cell_billing,
     emit_replayed_step_tokens,

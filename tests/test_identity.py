@@ -245,9 +245,9 @@ from promptpotter.application.runner.inner.tasks import (
 from promptpotter.application.runner.run_init import drain_cycle, enter_cycle
 from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits
-from promptpotter.application.scoring.measurement_log import cells_scope, measurement_log
 from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.application.session import Launch, Session
+from promptpotter.application.views.measurement_log import cells_scope, measurement_log
 from promptpotter.config import paths
 from promptpotter.config.paths import (
     PACKAGE_ROOT,

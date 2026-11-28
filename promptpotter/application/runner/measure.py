@@ -37,13 +37,13 @@ from promptpotter.application.scoring.query_loop import (
     CatchUps,
     Turn,
     Walk,
+    WalkOpening,
     filed_entry,
-    open_walk,
-    run_walks,
 )
 from promptpotter.application.scoring.search_point_scorer import (
     SCORING_ERROR_ABORT,
     close_walk,
+    drive_pass,
     reread_cells,
     score_search_points,
 )
@@ -319,7 +319,6 @@ class _OriginPanelPairs:
             masked=False,
             dataset_hash=self._dataset,
             measurands=grade_measurands(self._scorer),
-            spec=ROUND_LIFT_SPEC,
             scope=RoleScope.REPORT,
             instrument_id=self._instrument,
         )
@@ -393,11 +392,7 @@ async def _measure_gaps(
         return {}
     raced = await score_search_points(
         {
-            ArmKey(member): (
-                cycle.points.job(step.opt_sp),
-                samples,
-                step.opt_sp.id,
-            )
+            ArmKey(member): WalkOpening(cycle.points.job(step.opt_sp), samples, step.opt_sp.id)
             for member, (step, samples) in gaps.items()
         },
         cycle.session,
@@ -635,9 +630,10 @@ async def _walk_population(
     }
     session = cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    walks: dict[ArmKey, Walk | None] = {}
-    for key, arm in proposed.items():
-        walks[key] = _open_arm(ctx, arm, sps[key], panel, standing.skipped.get((round_num, key)))
+    openings = {
+        key: _arm_opening(arm, sps[key], panel, standing.skipped.get((round_num, key)))
+        for key, arm in proposed.items()
+    }
 
     def on_turn(key: ArmKey, turn: Turn) -> None:
         states[key] = states[key].model_copy(
@@ -657,25 +653,27 @@ async def _walk_population(
         )
         append_record(ArmRecord(round=round_num, arm=key, state=states[key]))
 
-    def on_decided(key: ArmKey, walked: Sequence[Sample] | None) -> None:
-        if walked is not None:
-            asked[key] = ctx.asked(key, walked)
-        walk = walks[key]
+    def on_decided(key: ArmKey, walk: Walk | None) -> None:
+        if walk is not None:
+            asked[key] = ctx.asked(key, walk.order[: walk.budget])
         arm, results = _conclude_arm(ctx, states[key], walk, key, race, labels)
         rows[key] = results
         concluded[key] = arm
         ctx.walked(ReadArm(key, arm, results), asked[key])
         append_record(ArmRecord(round=round_num, arm=key, state=arm))
 
-    cut, caught = await run_walks(
-        walks,
-        cycle.session,
-        keep_cut=keep_cut,
-        catch_ups=catch_ups,
-        race=race,
-        on_turn=on_turn,
-        on_decided=on_decided,
-    )
+    cut, caught = (
+        await drive_pass(
+            openings,
+            session,
+            kind=MeasurementRole.PANEL,
+            keep_cut=keep_cut,
+            catch_ups=catch_ups,
+            race=race,
+            on_turn=on_turn,
+            on_decided=on_decided,
+        )
+    ).end
     # A prior's caught-up cells are its round reading's rows, so the race and the election read one
     # sheet; the parent's are handed on to its read, which continues its arm.
     for key, cells in caught.items():
@@ -687,25 +685,13 @@ async def _walk_population(
     return {key: concluded[key] for key in ranked}, {key: rows[key] for key in ranked}, cut, caught
 
 
-def _open_arm(
-    ctx: RoundContext,
-    arm: Proposed,
-    sp: JobSearchPoint,
-    panel: RoundSamples,
-    skip_at: int | None,
-) -> Walk | None:
+def _arm_opening(
+    arm: Proposed, sp: JobSearchPoint, panel: RoundSamples, skip_at: int | None
+) -> WalkOpening | None:
     if arm.invalid:
         return None
-    return open_walk(
-        sp,
-        panel.walked,
-        ctx.cycle.session,
-        kind=MeasurementRole.PANEL,
-        # Handed to the gateway rather than bound here, so no re-entrant asker inherits it.
-        measured=arm.individual.id,
-        skip_at=skip_at,
-        budget=len(panel.order),
-    )
+    # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
+    return WalkOpening(sp, panel.walked, arm.individual.id, skip_at, len(panel.order))
 
 
 def _conclude_arm(

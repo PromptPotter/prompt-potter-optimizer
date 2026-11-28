@@ -1,7 +1,7 @@
 """A wrong score or a wrong decision.
 
 Owns `application/scoring/`, `shared/statistics.py`, `optimizers/potter/pobb.py` and
-`optimizers/potter/escalation.py`, the runner's election, `scoring/passes.py` and `evidence/`.
+`optimizers/potter/escalation.py`, the runner's election, `bench/held_out.py` and `evidence/`.
 The run completes, the dashboard looks fine, and a different candidate should have won.
 """
 
@@ -83,14 +83,15 @@ from world import Shared, World, serving, shared_run
 
 from promptpotter import connectors
 from promptpotter.application import optimizer_contract as node_contract
+from promptpotter.application.bench import held_out, node_context
 from promptpotter.application.bench import line as line_bench
-from promptpotter.application.bench import node_context
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import (
     JudgingRuler,
     ruler_clock,
     session_ruler_scope,
 )
+from promptpotter.application.bench.held_out import verify_member, verify_reading
 from promptpotter.application.bench.line import (
     LineSpan,
     bench_selection,
@@ -210,7 +211,6 @@ from promptpotter.application.runner.round import (
     post_round,
 )
 from promptpotter.application.scoring import closed_rounds, evaluators, query_loop
-from promptpotter.application.scoring import passes as held_out
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.formula import compiler
@@ -232,7 +232,6 @@ from promptpotter.application.scoring.paired import (
     read_arms,
     read_pair,
 )
-from promptpotter.application.scoring.passes import verify_member, verify_reading
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import score_search_point
@@ -317,14 +316,12 @@ from promptpotter.domain.origin_panel import (
     round_advance,
 )
 from promptpotter.domain.paired_reading import (
-    ROUND_LIFT_SPEC,
     ArmKey,
     ArmName,
     CellSet,
     CellSetBasis,
     CellSetName,
     CoverageState,
-    EstimatorSpec,
     Measurand,
     MeasurandKind,
     MeasuredLift,
@@ -440,7 +437,6 @@ def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) 
         "masked": False,
         "dataset_hash": "d",
         "measurands": [hit],
-        "spec": EstimatorSpec(alpha=0.05),
         "scope": RoleScope.DECISION,
         "instrument_id": "i",
     }
@@ -2698,7 +2694,6 @@ def _line_read(
             measurands=grade_measurands(
                 dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
             ),
-            spec=ROUND_LIFT_SPEC,
         )
 
     origin = ("C0", c0)
@@ -4696,7 +4691,7 @@ async def _bench_cycle(world: World, line: Shared) -> AsyncIterator[_Bench]:
 @asynccontextmanager
 async def _outside_pass(session: Session) -> AsyncIterator[SpendBook]:
     """A bench pass on *session*'s cycle outside its loop, admitted and filed as one is: under
-    the round an `at_end` launch grades, its last (`passes.py::grade_line_bench`)."""
+    the round an `at_end` launch grades, its last (`commands/measuring.py::grade_line_bench`)."""
     stores = session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None).rounds
     async with paid_pass(

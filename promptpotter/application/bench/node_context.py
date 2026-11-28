@@ -47,7 +47,7 @@ from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
-from promptpotter.application.scoring.search_point_scorer import score_search_point
+from promptpotter.application.scoring.search_point_scorer import pass_bracket, score_search_point
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LivesConfig
@@ -184,8 +184,7 @@ async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
 async def walk_origin(round_: RoundContext, cells: list[Sample]) -> ReadArm:
     """Round 0's ONE walk of the origin over *cells*; the archive never replays a hole (`MeasuredCell.hole`)."""
     cycle = round_.cycle
-    append_record(PhaseRecord(phase=CampaignPhase.ORIGIN, step="enter", round=0))
-    try:
+    with pass_bracket(PhaseRecord(phase=CampaignPhase.ORIGIN, step="enter", round=0)):
         return await measure_as_parent(
             round_,
             cycle.parent,
@@ -193,8 +192,6 @@ async def walk_origin(round_: RoundContext, cells: list[Sample]) -> ReadArm:
             cells,
             role=MeasurementRole.ORIGIN,
         )
-    finally:
-        append_record(PhaseRecord(phase=CampaignPhase.ORIGIN, step="exit", round=0))
 
 
 async def measure_as_parent(

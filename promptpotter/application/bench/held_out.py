@@ -1,11 +1,11 @@
-"""Held-out passes: verify, round 0's noise floor and the line bench, each filed on its cycle's ledger."""
+"""The held-out passes that read a line: verify and round 0's noise floor, each filed on its cycle's
+ledger; the line bench's own pass is `line.py::score_on_bench`, its verb `commands/measuring.py`."""
 
 from __future__ import annotations
 
-import asyncio
 import random
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from contextlib import contextmanager
+from collections.abc import Iterable, Mapping, Sequence
+from contextlib import AbstractContextManager
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import (
@@ -13,41 +13,29 @@ from promptpotter.application.bench.difficulty import (
     ruler_clock,
     session_ruler_scope,
 )
-from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.bench.line import (
-    bank_campaign_result,
-    bench_origin,
-    bench_selection,
     cycle_verify,
-    declare_line_bench,
-    line_passes,
-    live_cycle_run,
     own_level,
-    read_cycle_bench,
 )
 from promptpotter.application.initialization.scoring_scope import (
     diagnostic_pass,
     open_diagnostic,
     verb_ledger,
 )
-from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition
-from promptpotter.application.run_stop import RUN_STOPS, budget_stop, run_end
+from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, read_pair
-from promptpotter.application.scoring.search_point_scorer import score_search_point
-from promptpotter.application.session import LaunchClock
-from promptpotter.application.views.readout import ReadoutProjection
+from promptpotter.application.scoring.search_point_scorer import pass_bracket, score_search_point
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn, BenchScore
+from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import VERIFY_LEDGER
 from promptpotter.domain.paired_reading import (
-    ROUND_LIFT_SPEC,
     ArmKey,
     ArmName,
     CellSetName,
@@ -58,15 +46,12 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
-from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.held_out import PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import (
-    BenchPasses,
     NoiseBand,
     NoiseFloorPass,
     VerifyPass,
@@ -75,12 +60,10 @@ from promptpotter.domain.verification import (
 )
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.read_model import LedgerIndex, line_walks
+from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, DiagnosticError, NextAct
+from promptpotter.shared.errors import DiagnosticError, NextAct
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import difference_interval, paired_mean_t
 
@@ -103,15 +86,10 @@ def rounds_since_verified(verified_rounds: Iterable[int], *, round_num: int) -> 
     return round_num - max(verified_rounds, default=0)
 
 
-@contextmanager
-def _bracketed(enter: PassOpened) -> Iterator[None]:
-    """A pass on its cycle's ledger: entered here, graded by the caller, exited whatever ends it."""
-    phase = PASSES[enter.verification].bracket
-    append_record(PhaseRecord(phase=phase, step="enter", act=enter))
-    try:
-        yield
-    finally:
-        append_record(PhaseRecord(phase=phase, step="exit"))
+def _bracketed(enter: PassOpened) -> AbstractContextManager[None]:
+    return pass_bracket(
+        PhaseRecord(phase=PASSES[enter.verification].bracket, step="enter", act=enter)
+    )
 
 
 def pick_fresh(
@@ -208,7 +186,6 @@ def verify_reading(
             masked=False,
             dataset_hash=None,
             measurands=grade_measurands(scorer),
-            spec=ROUND_LIFT_SPEC,
             scope=RoleScope.REPORT,
             instrument_id=measured.instrument_id,
         ),
@@ -570,96 +547,3 @@ def refuse_unverifiable(stores: Stores, at: CampaignCycle) -> None:
     runs under the loop's hold and asks nothing."""
     if (refusal := cycle_verify(stores, at).refusal) is not None:
         raise DiagnosticError(PASS_REFUSAL_INFO[refusal])
-
-
-class BenchTriggerError(ConflictError):
-    """The bench pass cannot be sent for this cycle as it stands on disk."""
-
-
-async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    """Admitted exactly where the served status says so (``BenchStatus.can_run``)."""
-    async with paid_pass(
-        stores=stores,
-        pass_kind=MeasurementRole.BENCH,
-        at=at,
-        declared=Budget(),
-        sends=campaign_sends(stores, at),
-        acting=acting,
-    ):
-        status = read_cycle_bench(stores, at).status
-        if status.refusal is not None:
-            held = "" if status.held_by is None else f" Holder: {status.held_by}."
-            raise BenchTriggerError(PASS_REFUSAL_INFO[status.refusal] + held)
-        return await _grade(stores, at, acting)
-
-
-async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    hop = at.hop
-    standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    rounds = [standing[n].close for n in sorted(standing)]
-    async with open_diagnostic(stores, at, acting=acting) as opened:
-        session, config = opened.session, opened.config
-        origin_sp = opened.points.measured(rounds[0].origin)
-        clock = LaunchClock.now()
-        optimizer = select_optimizer(config.optimization)
-        cycle_dir = CycleDir(stores.campaigns.cycle_dir(hop))
-        dashboard = DashboardCheckout(cycle_dir)
-        assert dashboard.live.value() is not None, "a launched cycle with rounds is declared"
-        dashboard.drain()
-        readout = ReadoutProjection(
-            stores,
-            session.bound_resolution,
-            session.dataset,
-            measured_unit=session.backend_client.connector.measured_unit,
-            sink=None,
-        )
-        banked: BenchPasses | None = None
-        # The round an `at_end` launch grades under: its last.
-        with (
-            verb_ledger(stores, hop) as ledger,
-            scoped(round=rounds[-1].round),
-            LedgerIndex.of(ledger.path).projecting() as projecting,
-        ):
-            dashboard = projecting.add(dashboard)
-            readout.open_readout(hop)
-            projecting.add(readout)
-            projecting.add(ExportProjection(stores, at, session.dataset))
-            try:
-                try:
-                    banked = await bench_origin(
-                        session,
-                        origin_sp,
-                        origin_id=rounds[0].origin.individual.id,
-                    )
-                    assert banked is not None, "the line holder holds its origin's pass"
-                    banked = await bench_selection(
-                        session,
-                        rounds,
-                        points=opened.points,
-                        banked=banked,
-                        trigger=config.bench_trigger,
-                    )
-                except (KeyboardInterrupt, asyncio.CancelledError) as stop:
-                    # The pass banked itself stopped, so the line's reading over it is the answer.
-                    if not session.span.control.paused(stop):
-                        raise
-                    banked = line_passes(stores, session.campaign)
-                score = declare_line_bench(
-                    session,
-                    config,
-                    passes=banked,
-                    selecting=False,
-                    ending=live_cycle_run(stores, hop).ending,
-                )
-            except RUN_STOPS as stop:
-                raise stop_refused(run_end(stop).reason) from None
-            finally:
-                # The verb's own clock and cost; each pass it sent banked itself as it was graded.
-                if banked is not None:
-                    bank_campaign_result(
-                        session,
-                        clock=clock,
-                        finished_at=utcnow_iso(),
-                        optimizer_phases=optimizer.phases,
-                    )
-        return score

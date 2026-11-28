@@ -101,16 +101,16 @@ from promptpotter.application.pipeline_responses import (
     resolve_pipeline_for_dataset,
 )
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.measurement_log import (
-    CellsScope,
-    cells_scope,
-    measurement_log,
-    open_cell,
-)
 from promptpotter.application.served_dashboard import (
     ServedDashboard,
     WarmingDashboard,
     served_dashboard,
+)
+from promptpotter.application.views.measurement_log import (
+    CellsScope,
+    cells_scope,
+    measurement_log,
+    open_cell,
 )
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope

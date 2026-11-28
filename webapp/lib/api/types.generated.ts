@@ -4822,7 +4822,7 @@ export interface CellsResponse {
   /** The ONE δ ruler every `delta` and `pick_score` below is read on: the ruler of
    * the cycle the scope reads, whose walks `cells` are — the requested cycle
    * in cycle scope, the one campaign scope names
-   * (`application/scoring/measurement_log.py::campaign_scope_cycle`); in
+   * (`application/views/measurement_log.py::campaign_scope_cycle`); in
    * dataset scope one anchored per request on the dataset's archived cells,
    * which no θ was read on. */
   ruler: RulerStanding;
@@ -5834,7 +5834,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "323cf001a14ffa24";
+export const SERVED_CONTRACT = "584d9998028d9078";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

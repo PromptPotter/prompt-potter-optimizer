@@ -21,7 +21,6 @@ from promptpotter.application.scoring.paired import (
     read_pair,
 )
 from promptpotter.domain.paired_reading import (
-    ROUND_LIFT_SPEC,
     CellSetName,
     Measurand,
     MeasurandKind,
@@ -58,7 +57,6 @@ def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> P
         masked=a.masked or b.masked,
         dataset_hash=None,
         measurands=[measurand],
-        spec=ROUND_LIFT_SPEC,
         scope=RoleScope.REPORT,
         instrument_id=a.rows.instrument_id,
     )

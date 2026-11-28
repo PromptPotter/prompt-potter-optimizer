@@ -118,10 +118,10 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
-from promptpotter.application.scoring.measurement_log import open_cell
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
 from promptpotter.domain.activity import ActivityFeed

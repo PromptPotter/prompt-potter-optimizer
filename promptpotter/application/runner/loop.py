@@ -5,6 +5,7 @@ backend then resuming re-measures the origin's lost cells (`walk_round_zero`) wi
 from __future__ import annotations
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
+from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import bench_origin, declare_line_bench
 from promptpotter.application.bench.node_context import walk_origin
 from promptpotter.application.bench.resume_and_fork.decisions import decision
@@ -16,7 +17,6 @@ from promptpotter.application.runner.round import (
     post_round,
     run_init,
 )
-from promptpotter.application.scoring.passes import measure_noise_floor
 from promptpotter.application.session import Session
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig

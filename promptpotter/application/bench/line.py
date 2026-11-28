@@ -23,6 +23,7 @@ from promptpotter.application.scoring.paired import (
 )
 from promptpotter.application.scoring.search_point_scorer import (
     SCORING_ERROR_ABORT,
+    pass_bracket,
     score_search_point,
 )
 from promptpotter.domain.arms import (
@@ -349,7 +350,6 @@ def pair_on_bench(
         masked=False,
         dataset_hash=None,
         measurands=grade_measurands(scorer),
-        spec=ROUND_LIFT_SPEC,
         scope=RoleScope.BENCH,
         instrument_id=instrument_id,
     )
@@ -527,23 +527,17 @@ async def _send_on_bench(
 ) -> tuple[BenchPass, BaseException | None]:
     """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
     # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
-    append_record(
-        PhaseRecord(
-            phase=_BRACKET,
-            step="enter",
-            act=PassOpened(
-                verification=MeasurementRole.BENCH,
-                subject=subject,
-                arm=arm,
-                sp_hash=search_point.sp_hash(session.bound_resolution.chain),
-                rows=len(session.state.scoring.partition.bench),
-                strategy=None,
-            ),
-        )
+    enter = PassOpened(
+        verification=MeasurementRole.BENCH,
+        subject=subject,
+        arm=arm,
+        sp_hash=search_point.sp_hash(session.bound_resolution.chain),
+        rows=len(session.state.scoring.partition.bench),
+        strategy=None,
     )
-    # Counted before the send, so the pass is never one of its own readers.
-    reads_before = _reads_before(session)
-    try:
+    with pass_bracket(PhaseRecord(phase=_BRACKET, step="enter", act=enter)):
+        # Counted before the send, so the pass is never one of its own readers.
+        reads_before = _reads_before(session)
         scored = await score_search_point(
             search_point,
             list(session.state.scoring.partition.bench),
@@ -565,13 +559,10 @@ async def _send_on_bench(
                 else None,
             )
         )
-        sp_hash = search_point.sp_hash(session.bound_resolution.chain)
-        taken = _bench_pass(session, sp_hash, arm, scored.cells, stop, reads_before)
+        taken = _bench_pass(session, enter.sp_hash, arm, scored.cells, stop, reads_before)
         if scored.halt is not None:
             graded(session, taken, subject=subject)
         return taken, scored.halt
-    finally:
-        append_record(PhaseRecord(phase=_BRACKET, step="exit"))
 
 
 def _bench_pass(

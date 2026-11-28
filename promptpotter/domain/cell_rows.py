@@ -297,7 +297,7 @@ class CellsResponse(StrictModel):
         description="The ONE δ ruler every `delta` and `pick_score` below is read on: "
         "the ruler of the cycle the scope reads, whose walks `cells` are — the requested cycle in "
         "cycle scope, the one campaign scope names "
-        "(`application/scoring/measurement_log.py::campaign_scope_cycle`); in dataset scope one "
+        "(`application/views/measurement_log.py::campaign_scope_cycle`); in dataset scope one "
         "anchored per request on the dataset's archived cells, which no θ was read on."
     )
     samples: list[DatasetItem]

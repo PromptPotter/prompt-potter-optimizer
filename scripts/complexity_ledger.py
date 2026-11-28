@@ -474,7 +474,9 @@ BASELINE = {
     # blocks split between the store and `authored.py`, where a definition binds its backend.
     # bb-fold (−14): a cycle's folds move to `domain` whole; the dashboard's timer and
     # `audit_trail.py` go.
-    "package_lines": 114916,
+    # bb-pass (+15): one pass driver (`search_point_scorer.py::drive_pass`, `pass_bracket`); the line
+    # bench's verb leaves `scoring/` for `commands/measuring.py` with the imports its A8 rank carries.
+    "package_lines": 114931,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -545,7 +547,9 @@ BASELINE = {
     # bb-connectors (−4): infrastructure names no connector: the cell client and the wallet type
     # against `CellConnector`, and a definition binds its backend in `authored.py`.
     # bb-fold (−4): the store folds money off `domain`, never `llm/`, and strips no keepsake.
-    "ladder_edges": 40,
+    # bb-pass (−5): the held-out passes leave `scoring/` for `bench/held_out.py`, the line bench's
+    # verb for `commands/`, and the measurement log for `views/`.
+    "ladder_edges": 35,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.

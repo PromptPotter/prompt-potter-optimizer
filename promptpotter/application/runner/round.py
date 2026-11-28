@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import ruler_clock
+from promptpotter.application.bench.held_out import verify_on_saturation
 from promptpotter.application.bench.line import (
     line_outlay,
     reserve_selection_pass,
@@ -39,7 +40,6 @@ from promptpotter.application.runner.measure import (
     measure_overlap,
     measure_population,
 )
-from promptpotter.application.scoring.passes import verify_on_saturation
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
