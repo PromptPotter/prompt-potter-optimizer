@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import ArmKey
@@ -15,18 +15,7 @@ from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.shared.clock import SUSPEND_GRACE_S, sleep_measuring_suspend
 from promptpotter.shared.errors import FileUnreadableError
 
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
-
 logger = logging.getLogger(__name__)
-
-
-def silence_detail(client: OpenAICompatibleClient, model: str | None, *, role: str) -> str:
-    name = model or "(unnamed)"
-    held = client.pushback(model) if model else None
-    if held is not None and held.since is not None:
-        return f"{role} {name} is held by a rate limit: {held.detail}"
-    return f"{role} {name} has not answered"
 
 
 HEARTBEAT_INTERVAL_S = 10.0

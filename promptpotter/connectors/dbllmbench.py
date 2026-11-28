@@ -159,7 +159,7 @@ def dbllmbench_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> 
 
 
 def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, _workload: InProcessWorkload
+    node: str, cfg: NodeCall, pair: PricedPair, _experiment: object
 ) -> LLMSpendBound | None:
     if node != WRITER_NODE:
         return None

@@ -52,8 +52,7 @@ from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure import projections
-from promptpotter.infrastructure.store.campaign_store.store import CycleIndexProjection
-from promptpotter.infrastructure.store.data_root import (
+from promptpotter.infrastructure.data_root import (
     CHECKIN_SHADOW,
     KINDS,
     LANDED_SCHEMA_FILE,
@@ -70,6 +69,7 @@ from promptpotter.infrastructure.store.data_root import (
     unloadable_rows,
     unloadable_why,
 )
+from promptpotter.infrastructure.store.campaign_store.store import CycleIndexProjection
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
     check_shipped_framings,

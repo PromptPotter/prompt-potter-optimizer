@@ -5,17 +5,15 @@ import types
 import typing
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob, CouplingSeverity
 from promptpotter.domain.campaign import RunDeclaration
-from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob, knob_label
-from promptpotter.domain.pipeline_schema import KnobLayer, KnobLayers
+from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
-from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
@@ -67,14 +65,14 @@ def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[Knob
 
 KNOBS: dict[tuple[str, ...], KnobDecl] = {d.path: d for d in _walk(CampaignConfig)}
 
-_NODES_PATH = ("optimization", "nodes")
+NODES_PATH = ("optimization", "nodes")
 
 
 def _node_prefix(node: str) -> tuple[str, ...]:
-    return (*_NODES_PATH, node, "config")
+    return (*NODES_PATH, node, "config")
 
 
-def _node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
+def node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
         for decl in _walk(NODE_MEMBERS.get(node).knobs, _node_prefix(node)):
@@ -247,159 +245,6 @@ def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
 
 def check_couplings(config: CampaignConfig, selected: ManifestSelection) -> list[Coupling]:
     return [c for c in declared_couplings(selected) if c.predicate(config)]
-
-
-# A set optimizer-node knob names the layer that set it last; a set bench knob is `campaign`.
-KnobSource = Literal["default", KnobLayer, "manifest"]
-
-# How a changed knob names the layer that set it; null where no layer did.
-KNOB_SOURCE_SET_BY: Worded[KnobSource, str | None] = Worded(
-    {
-        "default": None,
-        "dataset": "by the dataset",
-        "campaign": "by this campaign",
-        "free_tier": "by the free tier",
-        "start": "by a steer",
-        "manifest": None,
-    }
-)
-
-
-class ConfigKnob(StrictModel):
-    path: str = Field(
-        description="Dotted CampaignConfig path (or const.<NAME> for a hardcoded floor)"
-    )
-    label: str = Field(description="Short display name (prefix-stripped)")
-    value: Any = Field(description="Effective value in this campaign's frozen config")
-    source: KnobSource = Field(
-        description="Where the value came from: default (`defaults.yaml`) | manifest (an optimizer "
-        "node's knob, as its manifest declares it) | the layer that set it: campaign (the "
-        "operator's edit; any set bench knob), and on an optimizer node's knob dataset, "
-        "free_tier or seed"
-    )
-
-
-class ConfigEstimandGroup(StrictModel):
-    key: str = Field(description="Estimand key (selection, difficulty, ability, …)")
-    label: str = Field(description="Human-readable estimand name")
-    knobs: list[ConfigKnob] = Field(description="Knobs that move this estimand, in declared order")
-
-
-class ConfigCoupling(StrictModel):
-    name: str = Field(description="Coupling id")
-    labels: list[str] = Field(description="Short display names for those knobs")
-    relation: str = Field(description="The relationship rule, plain language")
-    consequence: str = Field(description="What goes wrong when the combination is violated")
-    severity: CouplingSeverity = Field(
-        description="refused (no run may take it) | collision (soundness) | inert (wasted knob)"
-    )
-    active: bool = Field(
-        description="True when this campaign's config is in the violating combination"
-    )
-
-
-class ConfigMapResponse(StrictModel):
-    """Built off the couplings the pre-run preflight warning reads, so no surface disagrees with
-    the engine on which knobs collide."""
-
-    groups: list[ConfigEstimandGroup] = Field(description="Estimand groups, in declared order")
-    couplings: list[ConfigCoupling] = Field(
-        description="Declared couplings in reading order: the ones this config violates first, "
-        "then gravest severity first, declaration order within a severity"
-    )
-
-
-class ConfigNodeKnobs(StrictModel):
-    node: str = Field(description="The manifest node that owns these knobs")
-    kind: str = Field(description="The node's type: sampler | eliminator | selector | …")
-    keys: list[str] = Field(
-        description="Its knobs' keys, in declared order, each a row of `node_config_schema[node]`"
-    )
-
-
-def node_knobs(selected: ManifestSelection) -> list[ConfigNodeKnobs]:
-    initializers = {initializer.name for initializer in selected.plan.initializers}
-    return [
-        ConfigNodeKnobs(node=node, kind=str(selected.node(node).kind), keys=list(keys))
-        for node in selected.member_nodes
-        if node not in initializers and (keys := NODE_MEMBERS.get(node).knobs.model_fields)
-    ]
-
-
-_MISSING = object()
-
-
-def _at(data: Any, path: tuple[str, ...]) -> Any:
-    cur: Any = data
-    for part in path:
-        if not isinstance(cur, dict) or part not in cur:
-            return _MISSING
-        cur = cur[part]
-    return cur
-
-
-def _knob_rows(
-    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
-) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
-    """``value`` is ``None`` where an opt-in submodel is off, not merely unset; *laid_by* names
-    the layer behind each ``optimization.nodes`` key *config* sets (`CycleConfig.knob_layers`); a
-    bench knob holding `defaults.yaml`'s value, or an unset opt-in's, is the default."""
-    dumped = config.model_dump(mode="json")
-    defaults = campaign_defaults()
-    authored = config.model_dump(mode="json", exclude_defaults=True)
-    nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
-    dumped["optimization"]["nodes"] = {n: {"config": v} for n, v in nodes.items()}
-    rows: list[tuple[ConfigKnob, frozenset[Estimand]]] = []
-    bench = {p: d for p, d in KNOBS.items() if p != _NODES_PATH}
-    for path, decl in {**bench, **_node_decls(selected)}.items():
-        value = _at(dumped, path)
-        set_by_operator = _at(authored, path) is not _MISSING
-        source: KnobSource
-        if path[: len(_NODES_PATH)] == _NODES_PATH:
-            node, _, key = path[len(_NODES_PATH) : len(_NODES_PATH) + 3]
-            source = laid_by[node][key] if set_by_operator else "manifest"
-        else:
-            stated = set_by_operator and value != _at(defaults, path)
-            source = "campaign" if stated else "default"
-        knob = ConfigKnob(
-            path=decl.dotted,
-            label=knob_label(decl.dotted),
-            value=None if value is _MISSING else value,
-            source=source,
-        )
-        rows.append((knob, frozenset(decl.knob.estimands)))
-    return rows
-
-
-def config_map(
-    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
-) -> ConfigMapResponse:
-    rows = _knob_rows(config, selected, laid_by)
-    groups = [
-        ConfigEstimandGroup(
-            key=estimand.value,
-            label=estimand.value.replace("_", " ").title(),
-            knobs=[knob for knob, estimands in rows if estimand in estimands],
-        )
-        for estimand in Estimand
-    ]
-    active = {c.name for c in check_couplings(config, selected)}
-    couplings = [
-        ConfigCoupling(
-            name=c.name,
-            labels=[knob_label(k) for k in c.knobs],
-            relation=c.relation,
-            consequence=c.consequence,
-            severity=c.severity,
-            active=c.name in active,
-        )
-        for c in declared_couplings(selected)
-    ]
-    severities = typing.get_args(CouplingSeverity)
-    return ConfigMapResponse(
-        groups=[g for g in groups if g.knobs],
-        couplings=sorted(couplings, key=lambda c: (not c.active, severities.index(c.severity))),
-    )
 
 
 # A coupling naming a knob that does not exist points the operator at one they cannot set.

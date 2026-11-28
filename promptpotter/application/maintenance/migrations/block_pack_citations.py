@@ -10,7 +10,7 @@ from pathlib import Path
 
 from promptpotter.config.paths import BLOCK_PACKS_DIR
 from promptpotter.config.prompt_blocks import PACK_FILE
-from promptpotter.infrastructure.store.data_root import Staged, read_as_staged
+from promptpotter.infrastructure.data_root import Staged, read_as_staged
 
 CITED_FIELDS = ("locator", "verbatim", "evolved_or_authored", "evolved_on_model")
 REPORTED_FIELDS = ("task_family", "benchmark", "evaluated_on_models", "baseline")

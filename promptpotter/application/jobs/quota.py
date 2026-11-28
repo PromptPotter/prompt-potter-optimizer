@@ -317,7 +317,7 @@ def read_account_wallet(
     history = (
         ZERO_SPEND
         if excluding_campaign is None
-        else campaign_spend(stores.campaigns, stores.charges, excluding_campaign).host
+        else campaign_spend(stores.base_dir, stores.charges, excluding_campaign).host
     )
     held = _live_holds(
         stores, job_registry, user_id=user.user_id, excluding_job_id=excluding_job_id

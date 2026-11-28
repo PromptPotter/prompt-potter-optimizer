@@ -12,7 +12,6 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     inner_sandboxes_dir,
@@ -46,9 +45,9 @@ def reclaim_orphan_sandboxes(projects_root: Path) -> list[str]:
         if owner is None:
             # Not provably an orphan, so KEPT.
             continue
-        owner_store = CampaignStore(
-            tenant_workspace(projects_root, owner.tenant_id), jobs_dir(projects_root)
-        )
+        owner_store = tenant_stores(
+            projects_root, tenant_workspace(projects_root, owner.tenant_id)
+        ).campaigns
         if owner_store.load(owner.hop, moment=None) is not None:
             continue
         try:
@@ -65,7 +64,7 @@ def _reap(stores: Stores) -> list[str]:
     for campaign_id in stores.campaigns.list_campaign_ids():
         for hop in stores.campaigns.campaign_cycle_hops(campaign_id):
             try:
-                stores.mark_producer_vanished(hop)
+                stores.campaigns.mark_producer_vanished(hop)
             except FileUnreadableError as refusal:
                 unread.append(fault_said(refusal)[0])
             except NotFoundError:

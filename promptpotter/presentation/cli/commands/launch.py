@@ -40,7 +40,7 @@ from promptpotter.application.jobs.machine_status import served_machine_status
 from promptpotter.application.jobs.mint import ConfigDriftError
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import path_patch
-from promptpotter.application.pipeline_resolve import fork_preview
+from promptpotter.application.pipeline_responses import fork_preview
 from promptpotter.application.read_params import ReadParams
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.session import Session
@@ -636,7 +636,7 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
     with ctrl_c_pauses(dispatcher, pauses):
         await asyncio.gather(*launched.exits)
     ended = [
-        f"  {arm_key}: {hop.campaign_id} — {dispatcher.stores.run_state(hop).run_phase.value}"
+        f"  {arm_key}: {hop.campaign_id} — {dispatcher.stores.campaigns.run_state(hop).run_phase.value}"
         for arm_key, hop in arms
     ]
     subjects = " ".join(f"--subject campaign:{hop.campaign_id}" for _, hop in arms)

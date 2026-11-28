@@ -15,10 +15,10 @@ from promptpotter.application.jobs.shares import cycle_share, stand_held_budget
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     declared_config,
+    drawn_partition,
     permitted_narrowing,
 )
 from promptpotter.application.served_dashboard import fork_remainder
-from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
@@ -171,7 +171,7 @@ class ForkCut:
     def take(self, stores: Stores) -> str:
         # An offshoot's parent keeps running, hence the DIRECTION.
         if self.direction is ForkDirection.SUPERSEDE:
-            stores.mark_superseded(self.parent, self.child.cycle_id)
+            stores.campaigns.mark_superseded(self.parent, self.child.cycle_id)
         return self.child.cycle_id
 
     def withdraw(self, stores: Stores, job_registry: JobRegistry, refusal: BaseException) -> None:

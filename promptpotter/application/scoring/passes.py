@@ -32,12 +32,12 @@ from promptpotter.application.initialization.scoring_scope import (
 )
 from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import RUN_STOPS, run_stop_reason
+from promptpotter.application.pipeline_resolve import drawn_partition
+from promptpotter.application.run_stop import RUN_STOPS, budget_stop, run_end
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, read_pair
 from promptpotter.application.scoring.search_point_scorer import score_search_point
-from promptpotter.application.session import LaunchClock, drawn_partition
+from promptpotter.application.session import LaunchClock
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn, BenchScore
@@ -72,8 +72,8 @@ from promptpotter.domain.verification import (
     VerifyReading,
     VerifyStrategy,
 )
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import VERIFY_LEDGER, line_walks
@@ -652,7 +652,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
                     ending=live_cycle_run(stores, hop).ending,
                 )
             except RUN_STOPS as stop:
-                raise stop_refused(run_stop_reason(stop)) from None
+                raise stop_refused(run_end(stop).reason) from None
             finally:
                 # The verb's own clock and cost; each pass it sent banked itself as it was graded.
                 if banked is not None:

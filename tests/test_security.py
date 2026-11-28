@@ -281,6 +281,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
 from promptpotter.infrastructure import docker_host
+from promptpotter.infrastructure.data_root import Fate, classify
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
@@ -323,7 +324,6 @@ from promptpotter.infrastructure.store.account_spend import campaign_spend, work
 from promptpotter.infrastructure.store.account_trail import RUN_STOPPED, TrailLine
 from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
-from promptpotter.infrastructure.store.data_root import Fate, classify
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import (
     append_jsonl,
@@ -356,6 +356,7 @@ from promptpotter.infrastructure.store.stores import (
     Stores,
     build_stores,
     descend_store,
+    sandbox_store,
     tenant_stores,
 )
 from promptpotter.infrastructure.store.user_store import (
@@ -1529,7 +1530,7 @@ def test_a_reader_is_offered_only_the_acts_its_capabilities_file(exhibit: _Exhib
             definition = host.tenant_datasets.dataset_dir(campaign.dataset_name) / DEFINITION_FILE
             write_yaml(definition, {"pipeline": {"connector": "moved"}})
         phase = RunPhase.RUNNING if stand == "held" else RunPhase.DETACHED
-        assert host.run_state(hop).run_phase is phase
+        assert host.campaigns.run_state(hop).run_phase is phase
         for reader, kinds in ((follower, []), (host, list(CommandKind))):
             tree = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(reader))
             listed = HierarchyParams(campaign=hop.campaign_id).answer(Caller(reader)).entries
@@ -1591,8 +1592,8 @@ def test_a_follower_descends_only_into_the_exhibits_own_inner_runs(
     private = asyncio.run(_mint(host, offline, tmp_path / "private"))
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
     for outer in (hop, private):
-        sandbox = inner_sandbox(host, outer.campaign_id, outer.cycle_id)
-        CampaignStore(WorkspaceDir(sandbox / "host-1"), host.jobs_dir).mint_cycle(inner)
+        inner_sandbox(host, outer.campaign_id, outer.cycle_id)
+        sandbox_store(host, outer).campaigns.mint_cycle(inner)
 
     def viewed(*descend: CycleHop) -> object:
         return CycleDashboardParams(
@@ -1879,7 +1880,7 @@ def test_a_queued_start_moves_the_read_its_start_control_gates_on(
     assert queued.queued, "guard: the machine is full"
     after = cycle_reads.feed_versions(built_stores, registry, gated)[gated]
     assert after.n > before.n, "a queued launch left the store its Start control reads unmoved"
-    assert built_stores.run_state(hop).run_phase is RunPhase.QUEUED, (
+    assert built_stores.campaigns.run_state(hop).run_phase is RunPhase.QUEUED, (
         "the read past a queued launch still reads the run as startable"
     )
 
@@ -2317,13 +2318,13 @@ async def test_an_accounts_trail_holds_its_sign_in_consent_and_commands_in_time_
         _command(
             StartRunPayload(campaign_id=trail_hop.campaign_id, cycle_id=trail_hop.cycle_id),
             "2000-01-01T00:00:00Z",
-            stores.subject(trail_hop).key,
+            stores.campaigns.subject(trail_hop).key,
         ),
         _command(MintCampaignPayload(dataset_name="d"), "2999-01-01T00:00:00Z", WORKSPACE_SUBJECT),
     )
     # A third subject, off the workspace tree: a cycle of the campaign's inner sandbox.
     sandbox = inner_sandbox(stores, trail_hop.campaign_id, trail_hop.cycle_id)
-    (inner_hop,) = stores.campaigns.in_sandbox(sandbox).cycle_hops()
+    (inner_hop,) = sandbox_store(stores, trail_hop).campaigns.cycle_hops()
     inner_subject = Subject.of((trail_hop, inner_hop)).key
     inner_run = StartRunPayload(campaign_id=inner_hop.campaign_id, cycle_id=inner_hop.cycle_id)
     stores.commands.append(_command(inner_run, "1999-01-01T00:00:00Z", inner_subject))
@@ -2366,7 +2367,7 @@ async def test_a_deleted_sandboxs_run_stop_is_banked_at_its_cycles_address_in_it
     stores = built_stores
     owner = await _mint(stores, offline, tmp_path)
     sandbox = inner_sandbox(stores, owner.campaign_id, owner.cycle_id)
-    inner = stores.campaigns.in_sandbox(sandbox)
+    inner = sandbox_store(stores, owner).campaigns
     (inner_hop,) = inner.cycle_hops()
     inner.append(
         inner_hop,
@@ -2430,7 +2431,9 @@ def test_an_unreadable_file_costs_the_trail_survey_only_what_it_holds(
     bob_consent.write_bytes(bob_consent.read_bytes() + b"{not a row\n")
     for hop in hops:
         run = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
-        stores.commands.append(_command(run, "2001-01-01T00:00:00Z", stores.subject(hop).key))
+        stores.commands.append(
+            _command(run, "2001-01-01T00:00:00Z", stores.campaigns.subject(hop).key)
+        )
     torn, whole = hops
     CampaignLayout(stores.campaigns.campaign_root_dir(torn.campaign_id)).manifest.write_bytes(
         b"{not a manifest"
@@ -2511,7 +2514,7 @@ def held_cycle(built_stores: Stores, world: World, one_round: Shared) -> _HeldCy
         # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
         asker = acting_principal(built_stores.identity)
         asked = Controls(pauses=(PauseAsk("pause", asker, "now", "job"),))
-        held = built_stores.run_state(hop).producer.attached
+        held = built_stores.campaigns.run_state(hop).producer.attached
         jobs = built_stores.jobs_dir
         assert (
             derive_run_state(cycle_dir, Controls(), jobs).producer.attached
@@ -2652,7 +2655,7 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
     )
     (job,) = await asyncio.to_thread(launching)
     assert job.queued
-    claimed = built_stores.run_state(hop)
+    claimed = built_stores.campaigns.run_state(hop)
     attached_alike()
     assert (claimed.run_phase, claimed.producer.state) == (RunPhase.QUEUED, ProducerState.CLAIMED)
     assert claimed.producer.attached and not claimed.resumable
@@ -2660,7 +2663,9 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
     assert await asyncio.to_thread(registry.cancel_queued, job.job_id), (
         "a queued launch stayed queued"
     )
-    assert not built_stores.run_state(hop).producer.attached, "a withdrawn launch held its cycle"
+    assert not built_stores.campaigns.run_state(hop).producer.attached, (
+        "a withdrawn launch held its cycle"
+    )
     attached_alike()
     refuse_taken_cycle(built_stores, hop)
 
@@ -2710,7 +2715,9 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     )  # fmt: skip
     for take, let_go, doors in taken:
         (job,) = await asyncio.to_thread(take)
-        assert built_stores.run_state(hop).producer.attached is (take is launch), "held unread"
+        assert built_stores.campaigns.run_state(hop).producer.attached is (take is launch), (
+            "held unread"
+        )
         for door in doors:
             with pytest.raises(CycleBusyError):
                 asked = await asyncio.to_thread(door)
@@ -2731,7 +2738,7 @@ async def test_a_silent_producer_holding_its_cycle_reads_wedged_and_only_the_das
     hop, cycle_dir, attached_alike, _ = held_cycle
     ledger = await asyncio.to_thread(_running, cycle_dir)
     os.utime(ledger, (0, 0))
-    quiet = built_stores.run_state(hop).producer
+    quiet = built_stores.campaigns.run_state(hop).producer
     attached_alike()
     assert (quiet.state, quiet.attached) == (ProducerState.WEDGED, True)
     # A wedge is read against the clock: the dashboard pins it, the listing a 304 answers never does.
@@ -2984,7 +2991,7 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     quiet = campaigns.load(hop, moment=None)
     assert quiet is not None and quiet.stop_reason is None, "a quiet held producer was reaped"
-    assert built_stores.mark_producer_vanished(hop) is False
+    assert built_stores.campaigns.mark_producer_vanished(hop) is False
     with pytest.raises(ConflictError):
         await asyncio.to_thread(hold_cycle, cycle_dir)
     await asyncio.to_thread(delete_refused, registry)
@@ -2994,10 +3001,10 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
     pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
     await CommandDispatcher(built_stores).dispatch(CommandCall(pause, door=Door.HOST))
-    assert built_stores.inbox(hop).pause is not None
+    assert built_stores.campaigns.inbox(hop).pause is not None
     release_cycle(cycle_dir)
     os.utime(ledger)
-    gone = built_stores.run_state(hop)
+    gone = built_stores.campaigns.run_state(hop)
     assert (gone.run_phase, gone.producer.state, gone.producer.attached) == (
         RunPhase.DETACHED,
         ProducerState.SILENT,
@@ -3005,9 +3012,9 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     ), "a dead producer's accepted pause read as a clean pause"
     # A pause its producer declares between the reaper's read and its lock leaves the cycle paused.
     with monkeypatch.context() as patched:
-        patched.setattr(Stores, "run_state", lambda _stores, _hop: gone)
+        patched.setattr(CampaignStore, "run_state", lambda _campaigns, _hop: gone)
         campaigns.append(hop, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.COMMAND))
-        assert built_stores.mark_producer_vanished(hop) is False
+        assert built_stores.campaigns.mark_producer_vanished(hop) is False
     raced = campaigns.last(hop, RunPhaseRecord)
     assert raced is not None and isinstance(raced.state, Paused), (
         "a pause landed after the reaper's read was ended vanished"
@@ -3016,17 +3023,17 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     swept = campaigns.load(hop, moment=None)
     assert swept is not None and swept.stop_reason is StopReason.PRODUCER_VANISHED
-    assert built_stores.inbox(hop).pause is None, "a reaped cycle's pause still stood"
+    assert built_stores.campaigns.inbox(hop).pause is None, "a reaped cycle's pause still stood"
     ended_ledger = campaigns.ledger(hop).read_bytes()
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     assert campaigns.ledger(hop).read_bytes() == ended_ledger, "one dead producer was swept twice"
     # A finished run still writing its last files holds the cycle against a delete.
     await asyncio.to_thread(hold_cycle, cycle_dir)
-    finishing = built_stores.run_state(hop)
+    finishing = built_stores.campaigns.run_state(hop)
     assert (finishing.run_phase, finishing.producer.attached) == (RunPhase.TERMINAL, True)
     await asyncio.to_thread(delete_refused, registry)
     release_cycle(cycle_dir)
-    ended = built_stores.run_state(hop)
+    ended = built_stores.campaigns.run_state(hop)
     assert (ended.run_phase, ended.producer.state) == (RunPhase.TERMINAL, ProducerState.ABSENT)
 
 
@@ -3642,7 +3649,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     assert [one.path for one in minting.unloadable] == [torn_dir]
     holders.release(holding.job_id)
     release_cycle(campaigns.cycle_dir(kept_hop))
-    spent = campaign_spend(campaigns, built_stores.charges, torn_hop.campaign_id)
+    spent = campaign_spend(campaigns.workspace, built_stores.charges, torn_hop.campaign_id)
     assert spent != NOTHING_PAID
     # A real mint torn before its manifest, whose manifest then lands as the mint writes it.
     late_hop = asyncio.run(_mint(built_stores, offline, tmp_path))
@@ -3671,7 +3678,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     assert unlanded is not None and unlanded.key is None and unlanded.said == applied.said
     assert (
         not torn_dir.exists()
-        and campaign_spend(campaigns, built_stores.charges, torn_hop.campaign_id) == spent
+        and campaign_spend(campaigns.workspace, built_stores.charges, torn_hop.campaign_id) == spent
     ), "a torn mint was kept, or its spend left the account's bill with it"
 
 
@@ -3828,7 +3835,9 @@ async def test_a_passs_cancel_is_its_pause_read_by_that_pass_alone(command_log: 
     log = command_log
     stopped = log.verify("stopped")
     row = f"{log.hop.cycle_id}, its pass cancelled"
-    log.acts["stopped"] = log.walking(stopped, log.stores.subject(log.hop), row, cancel=True)
+    log.acts["stopped"] = log.walking(
+        stopped, log.stores.campaigns.subject(log.hop), row, cancel=True
+    )
     await log.sender.dispatch(stopped)
     assert await log.reading("stopped", log.verify("stopped")) == _DONE
     assert log.controls == {row: "stopping"}, "the pass did not read its cancel as its pause"
@@ -3865,16 +3874,18 @@ async def test_a_command_whose_filer_died_reads_cancelled_and_its_id_stays_the_l
             idempotency_key="dead",
             act_digest=dead.payload.act_digest(),
             issued_by=acting_principal(stores.identity),
-            subject=stores.subject(log.hop).key,
+            subject=stores.campaigns.subject(log.hop).key,
             filer=_GONE_FILER,
         )
     )
     cancelled = ("cancelled", "cancelled", "cancelled", "-", 0)
     assert await log.reading("dead", None) == cancelled
-    stores.void_inbox(log.hop)
+    stores.campaigns.void_inbox(log.hop)
     after_dead = log.verify("after-dead")
     row = "the next pass on a dead pass's cycle"
-    log.acts["after-dead"] = log.walking(after_dead, stores.subject(log.hop), row, cancel=False)
+    log.acts["after-dead"] = log.walking(
+        after_dead, stores.campaigns.subject(log.hop), row, cancel=False
+    )
     await log.sender.dispatch(after_dead)
     assert log.controls == {row: "running"}, "the next pass read a dead pass's cancel"
     # An id is the log's own: a call under one already filed is refused inside the filing.
@@ -4026,7 +4037,7 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
     # A Start's answer lost after its mint: its retry answers that launch, its draft gone.
     assert (*log.folded("start"), await log.retried("start", start)) == ("accepted", 1, "replayed")
     assert log.standing("moved") == before, "its draft's mint moved its command"
-    adopted = stores.subject(CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id))
+    adopted = stores.campaigns.subject(CycleHop(campaign_id=campaign_id, cycle_id=plan.cycle_id))
     assert log.first("moved") in {
         e.command_id for e in stores.commands.book().subject_events(adopted)
     }, "a minted draft's command does not read as its cycle's"
@@ -4052,7 +4063,7 @@ async def test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addres
     into_leaf = Subject.of((log.hop, leaf)).command_fields
     CycleEventLog.open(CycleDir(leaf_dir)).append(RunPhaseRecord(state=Running()))
     await asyncio.to_thread(hold_cycle, leaf_dir)
-    running = admitted(inner, inner.campaigns.campaign_cycle(leaf), inner.run_state(leaf))
+    running = admitted(inner, inner.campaigns.campaign_cycle(leaf), inner.campaigns.run_state(leaf))
     assert _refusal_said(running) == INNER_PAUSE_REFUSAL, "its own loop's run took a pause"
     unfiled = ("-", "-", "-", "PayloadInvalidError", 0)
     paused = CommandCall(PauseCyclePayload(**into_leaf, reason="stop"), "inner-run", door=Door.HOST)
@@ -4066,7 +4077,9 @@ async def test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addres
         door=Door.HOST,
     )
     row = f"{leaf.cycle_id}, its pass cancelled"
-    log.acts["inner-stopped"] = log.walking(stopped, inner.subject(leaf), row, cancel=True)
+    log.acts["inner-stopped"] = log.walking(
+        stopped, inner.campaigns.subject(leaf), row, cancel=True
+    )
     await log.sender.dispatch(stopped)
     assert await log.reading("inner-stopped", stopped) == _DONE
     assert log.controls == {row: "stopping"} and not log.cancel_outlived("inner-stopped")
@@ -4096,7 +4109,7 @@ async def test_a_pause_sent_under_a_pass_parks_its_outer_cycle(
             )
             await command_log.sender.dispatch(CommandCall(pause, door=Door.HOST))
             seat = stores.campaigns.campaign_cycle(held)
-            said.append(_refusal_said(admitted(stores, seat, stores.run_state(held))))
+            said.append(_refusal_said(admitted(stores, seat, stores.campaigns.run_state(held))))
             raise asyncio.CancelledError("aborted")
     parked = RUN_PHASE_INFO[RunPhase.PAUSED].refusal
     assert parked is not None and said == [parked.message], "a pause under a pass left it startable"
@@ -4127,9 +4140,9 @@ async def test_a_loop_command_accepted_by_its_act_is_taken_by_its_loop_or_voided
     await log.sender.dispatch(asked)
     standing = ("accepted", "working", "TaskUncancellableError", "replayed", 1)
     assert await log.reading("loop-pause", asked) == standing
-    assert RunControl(commands=stores.commands, cycle=stores.subject(looped)).take_pause(), (
-        "its loop never took a standing pause"
-    )
+    assert RunControl(
+        commands=stores.commands, cycle=stores.campaigns.subject(looped)
+    ).take_pause(), "its loop never took a standing pause"
     taken = ("applied", "completed", "completed", "replayed", 2)
     assert await log.reading("loop-pause", asked) == taken
     skipped = SkipSearchpointPayload(campaign_id=looped.campaign_id, cycle_id=looped.cycle_id)
@@ -4583,7 +4596,7 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
         (waiting, RuntimeError("its wait raised"), "cancelled"),
         (slotted, PotterError("its probe failed"), "failed"),
     ):
-        assert registry.release(job.job_id, thrown) is None, "a launch that never ran read a stop"
+        assert not registry.release(job.job_id, thrown), "a launch that never ran read a run's stop"
         assert read(job) == status, f"a launch whose {thrown} ended it read {read(job)}"
     assert registry.refusal(slotted.job_id) is not None, "a refused launch kept no refusal"
     spent = launch()
@@ -4651,7 +4664,7 @@ async def test_a_reaped_queued_launchs_retry_replays_it_and_its_task_reads_the_j
             assert await asyncio.to_thread(queuing.cancel_queued, launched.job_id)
         else:
             stop = RunPhaseRecord.stop(ending[0], cause=ending[1])
-            await asyncio.to_thread(caller.stores.declare_stop, step_hop, stop)
+            await asyncio.to_thread(caller.stores.campaigns.declare_stop, step_hop, stop)
             await asyncio.to_thread(queuing.release, launched.job_id)
         with pytest.MonkeyPatch.context() as later:
             later.setattr(registry_module, "utcnow_iso", lambda: "2999-01-01T00:00:00Z")
@@ -4782,7 +4795,7 @@ async def test_a_task_held_at_its_arms_gate_asks_its_host_and_its_answer_acts_on
         await asyncio.to_thread(release_cycle, cycle_dir)
         stop = RunPhaseRecord.stop(StopReason.TARGET_HIT)
         assert job.hop is not None, "the held job names no cycle"
-        await asyncio.to_thread(stores.declare_stop, job.hop, stop)
+        await asyncio.to_thread(stores.campaigns.declare_stop, job.hop, stop)
         await asyncio.to_thread(queuing.release, job.job_id)
 
     async with Client(host_server(session), mode="legacy", elicitation_callback=answer) as host:

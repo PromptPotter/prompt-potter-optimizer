@@ -8,14 +8,8 @@ from promptpotter.application.bench.line import cycle_bench, cycle_curve, cycle_
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import (
-    LineConfig,
-    RootRunsWith,
-    campaign_connector,
-    campaign_runs_with,
-    line_config,
-    resolved,
-)
+from promptpotter.application.pipeline_resolve import campaign_connector, resolved
+from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.application.served_dashboard import binding_run_limits, run_said
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
 from promptpotter.domain.bench import BenchCurve, BenchScore
@@ -28,6 +22,7 @@ from promptpotter.domain.campaign import (
     LifecycleFilter,
     ceiling_meter,
 )
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_index import STATUS_MARK_INFO, CycleIndex, RunStatus
@@ -223,12 +218,12 @@ def _cycle_figures(
     return rows
 
 
-def _unresolved_lines(root: RootRunsWith) -> list[Said]:
+def _unresolved_lines(root: Unread[CampaignRunsWith]) -> list[Said]:
     """A root's refusal is served as it was raised: which data broke is what the reader acts on."""
     return [] if root.unread is None else [caveat_row("unresolved", root.unread)]
 
 
-def _cycle_said_lines(root: RootRunsWith, line: LineConfig) -> list[Said]:
+def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
     if root.unread is not None:
         return _unresolved_lines(root)
     if line.unread is not None:
@@ -275,17 +270,17 @@ def cycle_entry(
     head: CycleIndex,
     holder: CycleHop,
     moment: Moment | None,
-    root: RootRunsWith,
-    line: LineConfig,
+    root: Unread[CampaignRunsWith],
+    line: Unread[CampaignConfig],
     bench: BenchScore | None,
     curve: BenchCurve | None,
 ) -> HierarchyCycle:
     at = CampaignCycle(campaign, cycle_dir.name)
     hop = at.hop
-    runs_with = root.runs_with
+    runs_with = root.value
     # The producer as it is now: a moment replays the record, never a process.
-    run = stores.run_state(hop)
-    limits = binding_run_limits(stores, at, line.config, run)
+    run = stores.campaigns.run_state(hop)
+    limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
     cap = (
         (None if runs_with is None else runs_with.budget_rounds)
@@ -298,7 +293,7 @@ def cycle_entry(
     )
     mint: CycleMint = index.minted_as
     # Inner by where it lives: a rebase pair in the sandbox has no `spawned_by`.
-    if mint == "root" and (index.spawned_by is not None or stores.inner):
+    if mint == "root" and (index.spawned_by is not None or stores.campaigns.inner):
         mint = "inner"
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
@@ -436,18 +431,18 @@ def campaign_entry(
     holder = stores.campaigns.live_cycle(campaign.root_hop, moment=moment)
     live_at = CampaignCycle(campaign, holder.cycle_id)
     root = campaign_runs_with(stores, campaign)
-    runs_with = root.runs_with
+    runs_with = root.value
     held_line = line_config(stores, live_at)
     bench: BenchScore | None = None
     curve: BenchCurve | None = None
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
-    if moment is None and held_line.config is not None:
+    if moment is None and held_line.value is not None:
         try:
             under = resolved(stores, live_at)
             bench = cycle_bench(stores, live_at, under)
             curve = cycle_curve(stores, live_at, under)
         except ScoringFormulaError as exc:
-            held_line = LineConfig(None, str(exc))
+            held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
     for hop, index, now in held.cycles:
         if depth == 0 and hop != holder:
@@ -470,7 +465,7 @@ def campaign_entry(
         )
     live = cycles.get(holder.cycle_id)
     if live is None:
-        held_run = stores.run_state(holder)
+        held_run = stores.campaigns.run_state(holder)
         state = HierarchyState.of(
             held_run,
             None,
@@ -479,7 +474,7 @@ def campaign_entry(
         )
     else:
         state = live.state
-    spent = campaign_spend(stores.campaigns, stores.charges, campaign.campaign_id)
+    spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = spent.total
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,

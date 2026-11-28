@@ -82,8 +82,8 @@ from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat
-from promptpotter.infrastructure.llm.telemetry import append_record
+from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
 if TYPE_CHECKING:

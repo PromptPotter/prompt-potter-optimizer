@@ -20,6 +20,7 @@ from promptpotter.domain.pipeline_schema import NodeSpendBound, PipelineNode
 from promptpotter.domain.records.provider import BackendWarningRecord
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import KeySource
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import KEEPALIVE_OPTIONS
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
@@ -42,7 +43,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     replied,
     reserved,
 )
-from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.llm.wallet import cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import HeldLock, take_lock
@@ -227,7 +227,7 @@ class BackendClient:
 
     def node_spend_bound(self, node: PipelineNode, cfg: NodeCall) -> NodeSpendBound | None:
         if (sent := self._connector.sent_spend_bound) is not None:
-            return sent(node.name, cfg, self._connector.priced_as(cfg), self.workload)
+            return sent(node.name, cfg, self._connector.priced_as(cfg), self.workload.experiment)
         return node.spend_bound
 
     def cells_paid_by(self, *params: PipelineParams) -> KeySource:

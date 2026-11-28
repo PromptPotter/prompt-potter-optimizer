@@ -103,9 +103,9 @@ class Endpoint:
     read: Callable[[], Mapping[str, str]]
 
 
-# `(node name, node config, its priced pair, the run's workload) -> what one run of that node can
+# `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
 # bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
-SentSpendBound = Callable[[str, NodeCall, PricedPair, InProcessWorkload], NodeSpendBound | None]
+SentSpendBound = Callable[[str, NodeCall, PricedPair, Any], NodeSpendBound | None]
 
 # `pipeline_params -> Delivery`, resolved from the params a run hashes.
 PromptDelivery = Callable[["PipelineParams"], Delivery]

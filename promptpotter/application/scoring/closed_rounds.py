@@ -3,7 +3,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import replace
 
-from promptpotter.application.session import SessionState, drawn_partition
+from promptpotter.application.pipeline_resolve import drawn_partition
+from promptpotter.application.session import SessionState
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord

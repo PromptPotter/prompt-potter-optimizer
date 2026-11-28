@@ -472,13 +472,13 @@ class CommandDispatcher:
                 return _at_leaf(payload, leaf), below.key
             case CyclePayload():
                 hop = CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id)
-                return payload, self.stores.subject(hop).key
+                return payload, self.stores.campaigns.subject(hop).key
             case LiveCyclePayload():
                 campaign = self.stores.campaigns.load_campaign(payload.campaign_id)
                 if campaign is None:
                     return payload, None
                 holder = self.stores.campaigns.live_cycle(campaign.root_hop)
-                return payload, self.stores.subject(holder).key
+                return payload, self.stores.campaigns.subject(holder).key
             case CampaignPayload():
                 return payload, Subject(payload.campaign_id).key
             case DraftPayload():
@@ -503,7 +503,7 @@ class CommandDispatcher:
         applier = await self._applier(
             DispatchedToCycle(self, call.payload, call.command_id, at, door=call.door)
         )
-        subject = self.stores.subject(at.hop).key
+        subject = self.stores.campaigns.subject(at.hop).key
         return await self._filed(subject, call, applier, recorded)
 
     async def _on_cycle(
@@ -526,7 +526,7 @@ class CommandDispatcher:
         applier = await self._applier(
             DispatchedToCycle(self, payload, call.command_id, at, door=call.door)
         )
-        subject = self.stores.subject(hop).key
+        subject = self.stores.campaigns.subject(hop).key
         return await self._filed(subject, call, applier, recorded)
 
     async def _on_draft(

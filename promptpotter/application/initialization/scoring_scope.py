@@ -7,13 +7,8 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
 from promptpotter.application.bench.task_context import campaign_framing
-from promptpotter.application.initialization.wiring import bind_cycle_session
-from promptpotter.application.pipeline_resolve import (
-    Resolution,
-    bind_resolution,
-    cycle_config,
-    run_resolution,
-)
+from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
+from promptpotter.application.pipeline_resolve import Resolution, cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.inner.tasks import (
@@ -127,11 +122,11 @@ async def open_diagnostic(
     cycle = cycle_config(stores, at)
     config = cycle.config
     async with bind_cycle_session(stores, at) as bound:
-        session = bind_resolution(bound, run_resolution(bound, cycle))
+        session = bind_resolution(bound, cycle)
         # Its cycle's pause stops the pass; the loop's skip and look-ahead are the loop's to spend.
         session.span.control = RunControl(
             commands=stores.commands,
-            enclosing=(stores.subject(hop),),
+            enclosing=(stores.campaigns.subject(hop),),
             acting=() if acting is None else (acting,),
         )
         # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.

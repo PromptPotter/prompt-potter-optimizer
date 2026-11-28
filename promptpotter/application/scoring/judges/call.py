@@ -8,15 +8,15 @@ from contextlib import suppress
 
 from promptpotter.domain.judges import JudgeStage, JudgeVerdict
 from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
+from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat, silence_detail
+from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import run_scope, scoped
-from promptpotter.infrastructure.store.llm_reuse_cache import hash_call
 from promptpotter.shared.errors import (
     CellSendRefusedError,
     SendRefusedError,
@@ -127,7 +127,7 @@ async def _sample(stage: JudgeStage, prompt: str, *, judge: str, started: float)
             CallBeat(uuid.uuid4().hex, label),
             round_num=current_round(),
             start_monotonic=started,
-            detail_fn=lambda: silence_detail(client, stage.model, role="grader"),
+            detail_fn=lambda: client.silence_detail(stage.model, role="grader"),
         )
     )
     try:

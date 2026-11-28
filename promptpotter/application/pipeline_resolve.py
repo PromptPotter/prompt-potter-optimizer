@@ -9,7 +9,7 @@ from typing import Any, NamedTuple, Self, assert_never, get_args
 from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
-from promptpotter.application.config_map import ConfigMapResponse, bench_defaults_pin, config_map
+from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     dataset_campaign_block,
@@ -23,29 +23,17 @@ from promptpotter.application.datasets.draft_campaign import (
     upload_pipeline_json,
 )
 from promptpotter.application.datasets.prompts import (
-    declared_origin_prompts,
-    has_dataset_prompts,
     pipeline_node_overlay,
 )
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import (
-    FreeFence,
     free_fence,
-    free_task_models,
     free_tier_layers,
     free_tier_overlay,
 )
 from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.pipeline_responses import (
-    CampaignPipelineResponse,
-    DatasetPipelineResponse,
-    ForkPreviewResponse,
-    NestedPipeline,
-    SteerVerdict,
-    optimizer_setup,
-)
 from promptpotter.application.scoring.evaluators import NameOwner, refuse_unowned_terms
 from promptpotter.application.scoring.formula.compiler import (
     campaign_terms,
@@ -54,18 +42,12 @@ from promptpotter.application.scoring.formula.compiler import (
 )
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
-from promptpotter.application.session import Launch, drawn_partition
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.connectors.protocol import PROBE_WORKLOAD, Connector
 from promptpotter.domain.archive_row import Grading
-from promptpotter.domain.arms import Concluded
-from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
-    CampaignRunsWith,
-    RunsWithParam,
-    VendorModels,
 )
 from promptpotter.domain.campaign_config import (
     CAMPAIGN_RULE,
@@ -75,15 +57,11 @@ from promptpotter.domain.campaign_config import (
     node_config_stamps,
 )
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
-from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.judges import JudgeSpec
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.opt_search_point import render_prompt
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_overlay import (
+    SteerVerdict,
     fold_output_contract,
-    normalize_model_id,
-    permitted_models_from_narrowing,
     steers_disallowed_model,
 )
 from promptpotter.domain.pipeline_params import (
@@ -102,17 +80,15 @@ from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     SCHEMA_TOGGLE_PARAM,
     KnobLayer,
-    NestedPipelineRef,
-    NodeConfigParam,
     NodeOutputSchema,
     NodeSearchNarrowing,
     ParamLayer,
     ParamSource,
     PipelineSchema,
-    reach_map,
     running_only,
 )
 from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
     DefaultsDrift,
     DefaultsPin,
@@ -120,20 +96,18 @@ from promptpotter.domain.records.run_wiring import (
     ScoringLockedRecord,
 )
 from promptpotter.domain.sample import Bank, Sample
-from promptpotter.domain.scoring import Scorer, ScoringFormulaError
-from promptpotter.domain.search_point import missing_template_vars, strip_rendered_prompt
+from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
-from promptpotter.infrastructure.llm.pricing import remembered_priced
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
     RESOLVED_RUN,
     ResolvedRun,
 )
+from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
-    DEFINITION_READ_ERRORS,
     ResolvedDataset,
     campaign_defaults,
     dataset_connector,
@@ -144,23 +118,13 @@ from promptpotter.infrastructure.store.dataset_access import (
     with_node_templates,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout
-from promptpotter.infrastructure.store.read_model import derived
-from promptpotter.infrastructure.store.stores import Stores, descend_store
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
-    BadRequestError,
     FileKind,
     FileUnreadableError,
-    PayloadInvalidError,
-    PotterError,
     validation_reason,
 )
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
-
-JUDGE_INSTRUMENT_KEY = "judge_instrument"
-"""The node-config key the judges' fingerprint rides into measurement identity — ONE key over the
-whole term → judge mapping: which grader read the answer, identity beside what a connector's
-`identity_config` lays, never a tunable — nothing may put it in `param_keys`."""
 
 PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)
 
@@ -413,28 +377,6 @@ def experiment_outside_run(stores: Stores, dataset: ResolvedDataset | None) -> B
     return None if read is None else read.experiment
 
 
-def identity_layer(
-    stores: Stores | None,
-    connector: Connector | None,
-    experiment: BaseModel | None,
-    judges: Mapping[str, JudgeSpec] | None,
-    chain: Sequence[str],
-    *,
-    base_url: str,
-) -> dict[str, dict[str, Any]]:
-    """The connector's and the judges' ONE channel into the archive key; *base_url* is the
-    address its cells were sent to."""
-    out: dict[str, dict[str, Any]] = {}
-    if connector is not None and connector.identity_config is not None:
-        if stores is None:
-            raise ValueError(f"{connector.name}: its identity needs the stores")
-        out.update(connector.identity_config(stores, experiment, base_url))
-    if judges and chain:
-        # The TERMINAL step: a judge grades the answer that node emits.
-        out.setdefault(chain[-1], {})[JUDGE_INSTRUMENT_KEY] = judge_instrument(judges)
-    return out
-
-
 def _resolve_active_schema(
     pipeline_schema: PipelineSchema,
     *,
@@ -451,100 +393,6 @@ def _resolve_active_schema(
     if reads_menu:
         filtered = filtered.model_copy(update={"model_capabilities": resolve_schema_menu(filtered)})
     return filtered
-
-
-def _apply_starting_prompts(
-    pipeline_params: PipelineParams,
-    *,
-    filtered: PipelineSchema,
-    dataset: ResolvedDataset,
-    dataset_name: str,
-) -> PipelineParams:
-    """Assumes the caller checked ``has_dataset_prompts``."""
-    prompt_nodes = filtered.prompt_nodes()
-    authored = declared_origin_prompts(dataset, prompt_nodes)
-    for pnode in prompt_nodes:
-        if pnode.name not in authored:
-            continue
-        assert pnode.prompt_info is not None
-        rendered = render_prompt(authored[pnode.name].fields, pnode.prompt_fields)
-        declared = pnode.prompt_info.template_variables
-        missing = missing_template_vars(rendered, declared, fields=pnode.prompt_fields)
-        if missing:
-            raise PayloadInvalidError(
-                f"Dataset {dataset_name!r} prompt for node {pnode.name!r} is missing required "
-                f"template variables {missing} — the backend injects these by literal "
-                f"{{{{name}}}} substitution, so without them the query / research / output "
-                f"schema never reach the model. Add the placeholders to "
-                f"{dataset_name}'s origin.yaml under `{pnode.name}` "
-                f"(node declares: {declared}).",
-                code="pipeline_config_invalid",
-            )
-        laid = {**pipeline_params.node(pnode.name).laid_keys(), "prompt": rendered}
-        pipeline_params = pipeline_params.with_nodes({**pipeline_params.nodes, pnode.name: laid})
-    return pipeline_params
-
-
-def _validate_prompt_reach(
-    *,
-    filtered: PipelineSchema,
-    has_starting_prompts: bool,
-    dataset_name: str,
-) -> None:
-    if filtered.prompt_nodes():
-        return
-    running = list(filtered.running)
-    if has_starting_prompts:
-        raise PayloadInvalidError(
-            f"dataset {dataset_name!r} ships starting prompts but no running node in {running} "
-            f"declares `prompt_info`, so the rendered prompt is dropped before the wire and "
-            f"every cell runs with an empty system prompt. An LLM node must declare it, in "
-            f"GET /pipeline or in the dataset's `dataset.yaml::pipeline`.",
-            code="pipeline_config_invalid",
-        )
-    raise PayloadInvalidError(
-        f"dataset {dataset_name!r}: no running node in {running} declares `prompt_info`, and "
-        f"this backend sends a node only its prompt, so every candidate scores as the same "
-        f"no-skill call and the round reports a tie it never measured. Declare `prompt_info` "
-        f"with its `fields` on the node the prompt is meant for.",
-        code="pipeline_config_invalid",
-    )
-
-
-def _validate_model_ownership(
-    pipeline_params: PipelineParams,
-    *,
-    filtered: PipelineSchema,
-    dataset_name: str,
-) -> None:
-    for node in filtered.running_nodes:
-        if node.is_llm and not pipeline_params.node(node.name).model:
-            raise PayloadInvalidError(
-                f"dataset {dataset_name!r}: LLM node {node.name!r} has no owned model. "
-                f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
-                f"— the dataset owns its task model, never the backend default.",
-                code="pipeline_config_invalid",
-            )
-
-
-def _evolved_overlay(stores: Stores, at: Subject) -> dict[str, Any]:
-    """The sparse delta: the complete config read as one would stamp every param ``evolved``."""
-    if at.kind != "candidate" or at.round is None:
-        return {}
-    hop = CycleHop(campaign_id=at.campaign_id, cycle_id=at.cycle_id)
-    held = stores.campaigns.standing_rounds(hop, moment=None).rounds.get(at.round)
-    arm = None if held is None else held.close.arms.get(ArmKey(at.candidate_id))
-    return dict(arm.overlay) if isinstance(arm, Concluded) else {}
-
-
-def _nests(schema: PipelineSchema) -> list[NestedPipelineRef]:
-    """One per dataset a gateway's measurement runs, as the served declaration names it."""
-    refs = [
-        NestedPipelineRef(node=node.name, dataset=dataset)
-        for node in schema.declared_nodes
-        for dataset in node.nested_datasets
-    ]
-    return sorted(refs, key=lambda ref: (ref.dataset, ref.node))
 
 
 def resolved_output_schemas(
@@ -589,21 +437,6 @@ def laid_config(
     for node, key, layer in node_config_stamps(folded):
         knob_layers.setdefault(node, {})[key] = layer
     return LaidConfig(config, knob_layers)
-
-
-def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
-    """The mint's `laid_config`: *session* records which layer set each knob, its mint writes."""
-    declared = session.pipeline_read.declared_schema()
-    connector = session.backend_client.connector
-    laid = laid_config(session.store, layers, connector=connector, schema=declared)
-    fence = free_fence(session.store, connector)
-    read = session.pipeline_read.model_copy(
-        update={
-            "knob_layers": laid.knob_layers,
-            "free_tier_overlay": free_tier_overlay(laid.config, declared, fence),
-        }
-    )
-    return replace(session, pipeline_read=read), laid.config
 
 
 def _source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
@@ -682,7 +515,7 @@ class Resolution:
 class RunResolution(Resolution):
     """Its grading, params and optimizer as the ONE fold (`ParamLayers`) lays its line over *read*:
     its mint's record (`resolved`), a launch's own, which `Launch.bound` lays the mint's layers
-    into (`run_resolution`), or a read before any mint (`DraftPipeline`). A ledger that lost its
+    into (`wiring.py::bind_resolution`), or a read before any mint (`DraftPipeline`). A ledger that lost its
     read still grades: only its pipeline refuses. *reads_menu*: a launch reads today's menu; a read
     off records reads none."""
 
@@ -743,6 +576,20 @@ class RunResolution(Resolution):
         return self.cycle.knob_layers(self.read.knob_layers)
 
 
+def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
+    """THE read of what *hop*'s chain drew: its mint draws one and a fork stands on its parent's.
+    Never tolerant: the mint appends the draw before it writes the campaign, so a cycle a reader
+    can address has drawn, and one without its draw is a torn mint, refused as unreadable."""
+    drawn = campaigns.last(hop, PartitionRecord)
+    if drawn is None:
+        raise FileUnreadableError(
+            FileKind.LEDGER,
+            path=f"campaigns/{hop.campaign_id}/cycles/{hop.cycle_id}",
+            reason="it holds no bank partition, which its mint appends",
+        )
+    return drawn
+
+
 def resolved(stores: Stores, at: CampaignCycle) -> RunResolution:
     """*at*'s resolution off its records alone: its line, the bank its mint drew and its read."""
     hop = at.hop
@@ -753,17 +600,6 @@ def resolved(stores: Stores, at: CampaignCycle) -> RunResolution:
         recorded=_recorded_read(stores.campaigns.read(hop, RESOLVED_RUN), hop),
         cycle=cycle,
         reads_menu=False,
-    )
-
-
-def run_resolution(session: Launch, cycle: CycleConfig) -> RunResolution:
-    """What a launch runs *cycle* by: its own read, over the bank it holds."""
-    return RunResolution(
-        cycle.config,
-        session.bank.verifier_graded,
-        recorded=session.pipeline_read,
-        cycle=cycle,
-        reads_menu=True,
     )
 
 
@@ -790,20 +626,17 @@ def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
 @dataclass(frozen=True, kw_only=True)
 class DraftPipeline(RunResolution):
     """A resolution before a Start commits any of it, as its mint would lay it (a draft's, or a
-    head-to-head arm's): what its nodes run with, their rows, the chain they run in as its mint holds
-    it (`schema_as_run`: each node on its laid provider and model), the layers its mint lays, the
-    definition an upload's Start writes (`local`), and the backend that serves it."""
+    head-to-head arm's): what its nodes run with, the chain they run in as its mint holds it
+    (`schema_as_run`: each node on its laid provider and model), the layers its mint lays, the
+    definition an upload's Start writes (`local`), the backend that serves it and the bank its
+    Start draws (``None`` before one is held)."""
 
     config_layers: ConfigLayers
     local: dict[str, Any]
     connector: Connector
     # The free tier fences the target's nodes: it is offered only the tier's task models.
     free: bool
-
-    @functools.cached_property
-    def rows(self) -> dict[str, list[NodeConfigParam]]:
-        # A draft sets what it permits, so no steer binds its reader.
-        return _rows(self, self.folded, self.chain, free=self.free, steer_bound=False)
+    bank: Bank | None
 
     @functools.cached_property
     def criterion(self) -> DraftCriterion:
@@ -817,10 +650,10 @@ def merge_outside_run(
     config_layers: ConfigLayers,
     served: ServedPipeline,
     *,
-    verifier_graded: bool,
+    bank: Bank | None,
 ) -> DraftPipeline:
-    """*config_layers* over *local* as a mint would lay them, graded under *verifier_graded*,
-    opening no session."""
+    """*config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no
+    bank yet, so labelled), opening no session."""
     templated = with_node_templates(local)
     declaration = served.over(templated)
     declared = parse_pipeline_response(declaration)
@@ -834,36 +667,22 @@ def merge_outside_run(
     )
     return DraftPipeline(
         laid.config,
-        verifier_graded,
+        bank is not None and bank.verifier_graded,
         recorded=read,
         reads_menu=False,
         cycle=CycleConfig.laid(laid.config, ()),
         config_layers=config_layers,
         local=local,
         connector=served.connector,
-        free=_task_fenced(fence),
-    )
-
-
-def _source_pipeline(
-    stores: Stores, source: DraftSource, served: ServedPipeline, bank: Bank | None
-) -> DraftPipeline:
-    return merge_outside_run(
-        stores,
-        source.local,
-        source.layers,
-        served,
-        verifier_graded=bank is not None and bank.verifier_graded,
+        free=fence is not None and fence.task,
+        bank=bank,
     )
 
 
 def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftPipeline:
     source = draft_source(stores, draft)
-    return _source_pipeline(stores, source, served, draft_bank(stores, draft, source.dataset))
-
-
-def _task_fenced(fence: FreeFence | None) -> bool:
-    return fence is not None and fence.task
+    bank = draft_bank(stores, draft, source.dataset)
+    return merge_outside_run(stores, source.local, source.layers, served, bank=bank)
 
 
 def _recorded_read(resolved: ResolvedRun, hop: CycleHop) -> PipelineRead | FileUnreadableError:
@@ -888,165 +707,6 @@ def mint_facts(
     return MintFacts(demo, campaign_admits(cfg, schema), shelf)
 
 
-def _draft_mint(stores: Stores, res: RunResolution, bank: Bank | None) -> MintFacts | None:
-    """The demo split the draft's Start will draw, so its pool offers the keys before Start."""
-    if bank is None:
-        return None
-    cfg = res.config
-    demo = partition_bank(bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
-    return mint_facts(cfg, demo, res.schema, stores.block_packs)
-
-
-def _cycle_mint(stores: Stores, hop: CycleHop, res: RunResolution) -> MintFacts | None:
-    """``None`` where the bank the cycle drew is no longer held."""
-    drawn = drawn_partition(stores.campaigns, hop)
-    if (bank := stores.tenant_datasets.bank(drawn.dataset_hash)) is None:
-        return None
-    return mint_facts(res.config, drawn.restored(bank.samples).demo, res.schema, stores.block_packs)
-
-
-def _rows(
-    res: RunResolution, folded: FoldedParams, ran: PipelineSchema, *, free: bool, steer_bound: bool
-) -> dict[str, list[NodeConfigParam]]:
-    """*steer_bound*: whether a steer binds the reader to what `pickable` leaves it, a campaign
-    read by an account without `campaign.babysit`."""
-    return res.schema.node_config_schema(
-        steer_bound=steer_bound,
-        values=folded.params.laid_nodes,
-        sources=folded.provenance,
-        model_menu=_admitted_menu(res, ran, free=free),
-        declared=res.declared,
-    )
-
-
-def _admitted_menu(res: RunResolution, ran: PipelineSchema, *, free: bool) -> list[str]:
-    """Offers no model the Start would refuse: one no rate prices under a dollar ceiling, or one
-    the free tier does not list for a free account. A model is priced on the provider *ran* lays
-    its node on, never the one the backend declares. A served read never fetches a price list: a
-    route's answer is the last any process's fetch gave (`pricing.remembered_priced`), kept fresh by
-    the API's sweep, and a route none answered stays offered, as through an outage."""
-    models = res.schema.selectable_models()
-    if free:
-        models = [model for model in models if model in free_task_models()]
-    providers = {n.provider for n in ran.declared_nodes if n.provider}
-    if not providers or res.config.optimization.budget.usd is None:
-        return models
-    return [
-        model
-        for model in models
-        if any(remembered_priced(model, p) is not False for p in providers)
-    ]
-
-
-def _response(
-    stores: Stores,
-    res: RunResolution,
-    folded: FoldedParams,
-    *,
-    steer_bound: bool,
-    campaign_id: str,
-    cycle_id: str,
-    dataset_name: str,
-    connector: Connector,
-    mint: MintFacts | None,
-) -> CampaignPipelineResponse:
-    filtered = res.schema
-    ran = schema_as_run(filtered, folded.params)
-    rows = _rows(
-        res,
-        folded,
-        ran,
-        free=_task_fenced(free_fence(stores, connector)),
-        steer_bound=steer_bound,
-    )
-    return CampaignPipelineResponse(
-        campaign_id=campaign_id,
-        cycle_id=cycle_id,
-        dataset_name=dataset_name,
-        connector=connector.name,
-        self_optimization=connector.self_optimization,
-        cell_terms=list(connector.cell_terms),
-        optimizer=res.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.knob_layers),
-        params=folded.params.dump(),
-        node_config_schema=rows,
-        view=filtered.view,
-        node_output_schema=resolved_output_schemas(filtered, folded.params),
-        model_capabilities=resolve_schema_menu(ran),
-        reach=reach_map(rows),
-        nests=_nests(res.declared),
-        is_single_node=filtered.is_single_node,
-    )
-
-
-def resolve_pipeline_for_draft(
-    stores: Stores, draft: DraftFile, served: ServedPipeline
-) -> CampaignPipelineResponse:
-    source = draft_source(stores, draft)
-    bank = draft_bank(stores, draft, source.dataset)
-    pipeline = _source_pipeline(stores, source, served, bank)
-    return _response(
-        stores,
-        pipeline,
-        pipeline.folded,
-        steer_bound=False,
-        # A draft is no campaign and runs no cycle until its Start mints both.
-        campaign_id=draft.draft_id,
-        cycle_id="",
-        dataset_name=draft.slug,
-        connector=served.connector,
-        mint=_draft_mint(stores, pipeline, bank),
-    )
-
-
-def resolve_pipeline_for_campaign(
-    stores: Stores,
-    campaign: Campaign,
-    *,
-    at: Subject,
-) -> CampaignPipelineResponse:
-    """``stores`` is already the store *campaign* lives in: the caller descends ``at.inside`` first.
-    Off its mint's records alone, so a campaign outlives its dataset dir."""
-    on = CampaignCycle(campaign, at.cycle_id or campaign.root_cycle_id)
-    res = resolved(stores, on)
-    folded = replace(res.layers, evolved=_evolved_overlay(stores, at)).fold()
-    return _response(
-        stores,
-        res,
-        folded,
-        steer_bound=not has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP),
-        campaign_id=campaign.campaign_id,
-        cycle_id=on.cycle_id,
-        dataset_name=campaign.dataset_name,
-        connector=campaign_connector(campaign),
-        mint=_cycle_mint(stores, on.hop, res),
-    )
-
-
-def pipeline_subject(at: str, campaign_id: str) -> Subject:
-    if not at:
-        return Subject(campaign_id)
-    spec = Subject.parse(at)
-    if spec.lens or spec.samples:
-        raise BadRequestError(
-            f"Subject {at!r} carries a scoring mask, and a mask cannot change what config a "
-            "point RAN. Drop `lens=` / `samples=` — this read is configuration, not scoring."
-        )
-    if spec.campaign_id != campaign_id:
-        raise BadRequestError(
-            f"Subject {at!r} addresses campaign {spec.campaign_id!r} but the path names "
-            f"{campaign_id!r} — one request, one subject."
-        )
-    return spec
-
-
-def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPipelineResponse:
-    spec = pipeline_subject(at, campaign_id)
-    # An inner searchpoint lives in the sandbox `;in=` names; the tenant tree answers for the OUTER.
-    leaf = descend_store(stores, spec.inside)
-    return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(campaign_id), at=spec)
-
-
 def permitted_narrowing(stores: Stores, at: CampaignCycle) -> dict[str, NodeSearchNarrowing]:
     """What each node permits *at* a cycle: its recorded schema's value spaces narrowed by its line,
     never the root's nor the campaign's own layer alone, which holds none of the dataset's optimizer
@@ -1065,201 +725,3 @@ def steer_verdict(
     if not steers_disallowed_model(narrowing, overlay):
         return "clean"
     return "babysat" if has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP) else "refused"
-
-
-def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """The verdict a fork cut at *hop* would meet, asked without forking."""
-    at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
-    narrowing = permitted_narrowing(stores, at)
-    return ForkPreviewResponse(
-        steer=steer_verdict(stores, narrowing, overlay),
-        permitted=permitted_models_from_narrowing(narrowing),
-    )
-
-
-def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:
-    res = resolved(stores, stores.campaigns.campaign(campaign_id).root_cycle)
-    return config_map(res.config, res.optimizer, res.knob_layers)
-
-
-async def resolve_pipeline_for_dataset(
-    stores: Stores, dataset_name: str, *, above: frozenset[str] = frozenset()
-) -> DatasetPipelineResponse:
-    """A reused dataset's draft before any edit, as its check-in would resolve it; *above*: the
-    datasets enclosing this one on its branch, which it may not nest."""
-    source = basis_source(stores, DatasetBasis(dataset=dataset_name), {})
-    served = await source_served(stores, source)
-    res = _source_pipeline(stores, source, served, bank=None)
-    # Declared, valueless: nothing steers it.
-    rows = res.schema.node_config_schema(steer_bound=False)
-    return DatasetPipelineResponse(
-        connector=source.connector.name,
-        view=res.schema.view,
-        node_config_schema=rows,
-        reach=reach_map(rows),
-        nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
-    )
-
-
-async def _nested(stores: Stores, ref: NestedPipelineRef, above: frozenset[str]) -> NestedPipeline:
-    if ref.dataset in above:
-        return NestedPipeline(**dict(ref), pipeline=None, unread=f"{ref.dataset} nests itself")
-    try:
-        nested = await resolve_pipeline_for_dataset(stores, ref.dataset, above=above)
-    except PotterError as exc:
-        return NestedPipeline(**dict(ref), pipeline=None, unread=str(exc))
-    return NestedPipeline(**dict(ref), pipeline=nested, unread=None)
-
-
-# A prompt, a description and a nested value are no setting one line can print.
-_RUNS_WITH_KINDS = frozenset({"model", "enum", "number", "bool", "string"})
-# The typed refusals a root's own data raises; any other exception is a defect and propagates.
-_ROOT_UNRESOLVED = (*DEFINITION_READ_ERRORS, ScoringFormulaError)
-
-
-class RootRunsWith(NamedTuple):
-    """``runs_with`` ``None`` is a root whose pipeline did not resolve: a broken dataset drops its
-    own row only, and the row serves the refusal it raised."""
-
-    runs_with: CampaignRunsWith | None
-    # The root's typed refusal, as raised; ``None`` where it resolved.
-    unread: str | None
-
-
-def campaign_runs_with(stores: Stores, campaign: Campaign) -> RootRunsWith:
-    try:
-        key = _root_key(stores, campaign)
-    except _ROOT_UNRESOLVED as exc:
-        return RootRunsWith(None, str(exc))
-
-    def resolved() -> RootRunsWith:
-        try:
-            return RootRunsWith(_runs_with(stores, campaign), None)
-        except _ROOT_UNRESOLVED as exc:
-            return RootRunsWith(None, str(exc))
-
-    held = derived(
-        ("runs_with", stores.campaigns.cycle_dir(campaign.root_hop)), sig=key, compute=resolved
-    )
-    assert held is not None, "a keyed derivation always answers"
-    return held
-
-
-class LineConfig(NamedTuple):
-    """``config`` ``None`` serves a row's config-bound readings null, never a failed list."""
-
-    config: CampaignConfig | None
-    # Why it did not resolve; ``None`` where it did, or names no formula and so grades nothing.
-    unread: str | None
-
-
-def line_config(stores: Stores, at: CampaignCycle) -> LineConfig:
-    """Compiles no scorer: a formula's own refusal is the bench's, the one reading that grades."""
-    try:
-        config = cycle_config(stores, at).config
-        if not split_scoring_block(config.scoring, judge_instrument=None).per_sample:
-            return LineConfig(None, None)
-    except _ROOT_UNRESOLVED as exc:
-        return LineConfig(None, str(exc))
-    return LineConfig(config, None)
-
-
-def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
-    # VALUES, never the ledger's stat: a running root appends there on every sample.
-    cycle = cycle_config(stores, campaign.root_cycle)
-    read = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN).read
-    return (
-        stable_hash(cycle.config.model_dump(mode="json")),
-        stable_hash(cycle.start_overlay),
-        campaign.root_cycle_id,
-        stable_hash(
-            None
-            if read is None
-            else [
-                read.declaration,
-                laid_calls(read.dataset_overlay),
-                read.free_tier_overlay,
-            ]
-        ),
-    )
-
-
-def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
-    res = resolved(stores, campaign.root_cycle)
-    folded = res.folded
-    stripped = strip_rendered_prompt(folded.params)
-    nodes = {n.name: n for n in res.schema.declared_nodes}
-    out: list[RunsWithParam] = []
-    by_vendor: dict[str, list[str]] = {}
-    for name in res.schema.running:
-        if (cfg := stripped.laid_nodes.get(name)) is None:
-            continue
-        for key in sorted(set(cfg) - {OUTPUT_SCHEMA_KEY}):
-            kind = nodes[name].param_kind(key)
-            if kind not in _RUNS_WITH_KINDS:
-                continue
-            out.append(
-                RunsWithParam(
-                    node=name, key=key, value=cfg[key], source=folded.provenance[name][key]
-                )
-            )
-            if kind == "model" and cfg[key] is not None:
-                models = by_vendor.setdefault(_vendor_of(cfg[key]), [])
-                if cfg[key] not in models:
-                    models.append(cfg[key])
-    return CampaignRunsWith(
-        params=out,
-        vendors=[VendorModels(vendor=v, models=ms) for v, ms in by_vendor.items()],
-        optimizer=res.config.optimization.optimizer,
-        budget_rounds=res.config.optimization.budget.rounds,
-    )
-
-
-def _vendor_of(model: str) -> str:
-    return normalize_model_id(model).partition("/")[0]
-
-
-def bind_resolution[L: Launch](session: L, res: RunResolution) -> L:
-    """*session* bound to what *res* resolved, the dataset's starting prompts laid over its params:
-    the definition a launch measures, which a read off records outlives."""
-    dataset_name = session.measured_dataset
-    dataset = session.dataset
-    filtered = res.schema
-    pipeline_params = res.params
-
-    ships_prompts = dataset is not None and has_dataset_prompts(dataset)
-    _validate_prompt_reach(
-        filtered=filtered,
-        has_starting_prompts=ships_prompts,
-        dataset_name=dataset_name,
-    )
-
-    if dataset is not None and ships_prompts:
-        pipeline_params = _apply_starting_prompts(
-            pipeline_params,
-            filtered=filtered,
-            dataset=dataset,
-            dataset_name=dataset_name,
-        )
-
-    _validate_model_ownership(pipeline_params, filtered=filtered, dataset_name=dataset_name)
-    # Asked here so a channel the connector cannot run stops init, not every cell of the origin.
-    session.backend_client.connector.prompt_delivery(pipeline_params)
-
-    return replace(
-        session,
-        resolution=res,
-        pipeline_params=pipeline_params,
-        cell_identity={
-            node: keys
-            for node, keys in identity_layer(
-                session.store,
-                session.backend_client.connector,
-                session.backend_client.workload.experiment,
-                res.config.judges,
-                filtered.active_steps,
-                base_url=session.backend_client.base_url,
-            ).items()
-            if node in filtered.running
-        },
-    )

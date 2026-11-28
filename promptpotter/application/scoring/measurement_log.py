@@ -20,6 +20,7 @@ from promptpotter.application.intelligence.rasch import Observation, build_obser
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     cycle_config,
+    drawn_partition,
     graded_scorer,
     resolved,
 )
@@ -29,7 +30,6 @@ from promptpotter.application.scoring.closed_rounds import (
     cycle_bank,
 )
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
-from promptpotter.application.session import drawn_partition
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -336,10 +336,9 @@ def cycle_hard_samples(
     )
 
 
-def _dataset_view(stores: Stores, name: str, bank: Bank) -> HardSamples:
-    config = _dataset_campaign_config(stores, name)
-    scorer = Resolution(config, bank.verifier_graded).scorer
-    n_min = config.optimization.elimination_n_min
+def _dataset_view(stores: Stores, name: str, bank: Bank, graded: Resolution) -> HardSamples:
+    scorer = graded.scorer
+    n_min = graded.config.optimization.elimination_n_min
 
     scope = RulerScope(scorer=scorer.id, dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
@@ -417,13 +416,13 @@ def _leaderboard_page(
     art_store, hop = cells.art_store, cells.hop
     if hop is None:
         bank = _dataset_bank(cells.stores, resolve_dataset(cells.stores, cells.name))
-        view = _dataset_view(art_store, cells.name, bank)
+        config = load_dataset_campaign_config(resolve_dataset(art_store, cells.name))
+        graded = Resolution(config, bank.verifier_graded)
+        view = _dataset_view(art_store, cells.name, bank, graded)
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        config = _dataset_campaign_config(art_store, cells.name)
-        graded_under = Resolution(config, bank.verifier_graded).scorer
-        candidates, rows, headline = _dataset_cells(art_store, graded_under, bank, wanted)
+        candidates, rows, headline = _dataset_cells(art_store, graded.scorer, bank, wanted)
     else:
         drawn = drawn_partition(art_store.campaigns, hop)
         at = art_store.campaigns.campaign_cycle(hop)
@@ -536,10 +535,6 @@ def _dataset_cells(
                 if cell.key in wanted
             )
     return candidates, cells, None
-
-
-def _dataset_campaign_config(stores: Stores, name: str) -> CampaignConfig:
-    return load_dataset_campaign_config(resolve_dataset(stores, name))
 
 
 def _level(cells: list[ScopeCell], scorer: Scorer) -> tuple[float | None, int]:

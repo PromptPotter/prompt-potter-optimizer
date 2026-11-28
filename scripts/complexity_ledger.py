@@ -462,7 +462,13 @@ BASELINE = {
     # checkout's, which the box's hardened unit holds read-only, so the probe verifies there.
     # keyed-remade (+8): on POSIX a `KeyedLocks` book holds its handle while idle, so a file remade at
     # its path is another inode (`_HOLDS_IDLE_HANDLE`); Linux reused the freed one's number.
-    "package_lines": 114940,
+    # bb-stop (−89): the end of a run is one value (`domain/stop.py::RunEnd`), decided by
+    # `run_stop.py::run_end` alone.
+    # bb-store (+29): the stop doors and the run state move whole onto the campaign store, which
+    # imports what they read; the one append door takes a named cycle and its projections.
+    # bb-resolve (−10): one launch resolution, the served shapes off the resolver, a draft resolved
+    # once.
+    "package_lines": 114870,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -516,14 +522,20 @@ BASELINE = {
     # bb-fence2 (37): the contract and the members import no bench. bb-session (36): a launch is
     # no session, so `jobs/mint.py` no longer types one under a guard; (25) `run_observers.py`
     # gone, each of its concepts in its owner, the projections registered at the landing.
-    "type_cycles": 25,
+    # bb-store (24): heartbeat no longer types the client (+1 from `run_scope` typing the ledger
+    # its door reads); a campaign's spend is read off its workspace, not its store.
+    # bb-resolve (−1): the resolver binds no session, so `session.py` imports it untyped.
+    "type_cycles": 23,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
     # catalogue file, in the store's llm re-homes that N6 dissolves.
     # bb-fence2 (59): a member imports only its fence, the contract no bench and no stop.
     # bb-session (55): the runner imports no view, its projections registered at the landing.
-    "ladder_edges": 55,
+    # bb-store (50): `data_root.py` ranks after the readers it names; the reuse cache is llm's.
+    # bb-resolve (−2): a session's binding is INIT's (`wiring.py::bind_resolution`), and the
+    # served shapes are built off a resolution in `pipeline_responses.py`, never inside it.
+    "ladder_edges": 48,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -873,7 +885,7 @@ def _recorded_models() -> list[object]:
     from pydantic import TypeAdapter
 
     from promptpotter.domain.kinds import KindTable
-    from promptpotter.infrastructure.store.data_root import KINDS, FoldedLines, Parsed
+    from promptpotter.infrastructure.data_root import KINDS, FoldedLines, Parsed
 
     models: list[object] = []
     for kind in KINDS:

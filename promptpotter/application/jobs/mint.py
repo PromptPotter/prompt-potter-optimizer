@@ -23,18 +23,20 @@ from promptpotter.application.free_tier import (
     outside_free_tier,
     outside_free_tier_refusal,
 )
-from promptpotter.application.initialization.wiring import declare_run_wiring
+from promptpotter.application.initialization.wiring import (
+    bind_resolution,
+    declare_run_wiring,
+    laid_session,
+)
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
-    bind_resolution,
     campaign_admits,
     cycle_config,
     defaults_drift,
-    laid_session,
+    drawn_partition,
     mint_facts,
-    run_resolution,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
@@ -47,7 +49,7 @@ from promptpotter.application.preflight import (
     unpriced_routes,
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
-from promptpotter.application.session import Launch, Session, drawn_partition
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bench import BankPartition, partition_bank
@@ -294,9 +296,9 @@ def _planned(
     cycle: CycleConfig,
 ) -> CyclePlan:
     """What *cycle* RUNS, as the configure lays it."""
-    res = run_resolution(session, cycle)
+    configured = bind_resolution(session, cycle)
+    res = configured.bound_resolution
     schema = res.declared
-    configured = bind_resolution(session, res)
     pipeline_params = configured.pipeline_params
     selected = res.optimizer
     partition = refuse_unrunnable(
@@ -633,7 +635,9 @@ def _mint_campaign(
         drafted = draft_subject(adopting)
         log = session.store.commands
         if log.book().subject_events(drafted):
-            log.append(CommandLanded(subject=drafted, onto=session.store.subject(hop).key))
+            log.append(
+                CommandLanded(subject=drafted, onto=session.store.campaigns.subject(hop).key)
+            )
     # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
     campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
@@ -657,7 +661,7 @@ def _mint_campaign(
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; a sandbox's datasets are the account's.
-    if not session.store.inner:
+    if not session.store.campaigns.inner:
         session.store.tenant_datasets.relabel(
             session.measured_dataset, declaration.spec.dataset_hash
         )

@@ -133,14 +133,6 @@ and `landing_key.py`; what it found is a row below).
   disk stand under no surface. Root: an unreadable owner is a typed row the storage report lists —
   **Rides with:** `area 02's chain` — **Re-test:** a sandbox with a corrupt owner file appears in
   `storage_report.py`'s report.
-- **The `Stores` hub holds a cycle's stop machine** (w11-store, 11-28):
-  `promptpotter/infrastructure/store/stores.py::Stores.declare_ended` (with `declare_stop`,
-  `mark_superseded`, `mark_producer_vanished`) runs the producer-lock ending on the hub every
-  bench import reaches; the ending belongs to the campaign store's append door, which cannot void
-  the inbox yet: a `CampaignStore` carries no subject chain (`CampaignStore.in_sandbox` builds one
-  off a sandbox whose `store/layout.py::SandboxOwner` names one hop). Root: the campaign store carries its
-  `inside` and the account's `CommandLog` — **Rides with:** `area 02's chain` — **Re-test:**
-  `git grep -cE "def declare_ended" -- promptpotter/infrastructure/store/stores.py` is 0.
 - **A round's audit closes only at the next settle with content** (bb-folds, 11-28):
   `RoundAudits._settle` (`audit_trail.py:121`) returns early when nothing is buffered, so a round's
   close lands without `finished_at`. A round resumed with no fresh call reads as interrupted
@@ -161,6 +153,20 @@ and `landing_key.py`; what it found is a row below).
   steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
+- **The campaign store imports the data-root table to strip a keepsake** (bb-store, 11-28):
+  `store/campaign_store/store.py::_keepsake` reads `data_root.py::campaign_row`, so the store imports the
+  table that names every reader. That one edge closes five type cycles and is a `ladder_edges` row.
+  Root: the strip is the table's act, called by the delete's owner. **Rides with:** N7. **Re-test:**
+  `git grep -n "data_root import" -- promptpotter/infrastructure/store` is empty.
+- **A sandbox's campaign store names one hop at any depth** (bb-store, 11-28):
+  `CampaignStore.in_sandbox(sandbox, owner)` builds `inside` as `(*self.inside, owner.hop)` while the
+  account trail walks every sandbox from the account's own store, so a depth-2 sandbox's subject lacks
+  its outer hop. Root: the owner file names its chain, or the walk descends (`stores.py::descend_store`).
+  **Rides with:** N11. **Re-test:** a depth-2 sandbox's trail line names both hops.
+- **`run_scope.py` types six handles that import it back** (bb-store, 11-28): `RunScope`'s `ledger`,
+  `account`, `book`, `send_budget`, `judge_cache` and `memory` are `TYPE_CHECKING` imports on cycles (6
+  of the 24). **Rides with:** N11, the scope cut to its seven fields. **Re-test:** `type_cycles` names no
+  row from `run_scope.py`.
 
 ## 03 · Runner, round, bench
 
@@ -206,9 +212,10 @@ read standing rounds off the ledger.
   `promptpotter/application/run_stop.py::panel_gate_tripped` — spells SERVER to `BACKEND_HOLE`
   beside `domain/phases.py::ERROR_CATEGORY_INFO`, whose `stops` says `None` for SERVER — the root:
   `stops` carries two meanings (a refused send's stop, a banked hole's stop); split them so one
-  table owns each — **Rides with:** `area 03's chain` — **Re-test:** `git grep -n "BACKEND_HOLE" --
-  promptpotter/application` names `panel_gate_tripped` alone, and `stops` for SERVER agrees.
-  (Item 522.)
+  table owns each. bb-stop (N5) left it: the two meanings agree on every category `stops` names, and a
+  split without W's field split would only add a duplicate column. **Rides with:** W. **Re-test:**
+  `git grep -n "BACKEND_HOLE" -- promptpotter/application` names `panel_gate_tripped` alone, and
+  `stops` for SERVER agrees. (Item 522.)
 - **A resume's divergence check and its cut are one off-loop function** (w8-fork, 11-27):
   `promptpotter/application/bench/resume_and_fork/resume.py::resume_with_divergence_check` — runs
   whole under `asyncio.to_thread` (`runner/run_init.py`) only because its cut takes the gate —
@@ -221,27 +228,32 @@ read standing rounds off the ledger.
   finds a cell's sandbox through `run_scope().spawn`, answering `(None, None)` off an
   `InnerSpawnContext`, and `initialization/scoring_scope.py::session_scope` builds `inner_spawn_of`
   itself; `scoring_scope.py::run_memory` likewise prefers the ambient `ArmOf` — the root: the spawn
-  is a keyed field the runner hands its session, never a global read below it — **Rides with:**
-  `area 03's chain` — **Re-test:** `git grep -n "^from promptpotter.application.runner" --
+  is a keyed field the runner hands its session, never a global read below it (bb-store's retype hands
+  the hook the experiment, not the session, so it stays) — **Rides with:** N11 — **Re-test:**
+  `git grep -n "^from promptpotter.application.runner" --
   promptpotter/application/bench promptpotter/application/initialization` is empty.
 - **`declare_line_bench` re-derives its scorer and patches the live reading** (w11-runner census,
   11-28): `promptpotter/application/bench/line.py::declare_line_bench` builds
   `Resolution(config, …).scorer` beside the seated `session.state.scoring.scorer`, falls back from
   `passes` to `line_passes`, and `_replace`s `live_cycle_run`'s `selecting` / `ending` — the root:
-  the launch's word is a field of the run it reads, and the scorer is the session's — **Rides
-  with:** `area 03's chain` — **Re-test:** `git grep -n "Resolution(config" --
-  promptpotter/application/bench/line.py` is empty.
+  the launch's word is a field of the run it reads, and the scorer is the session's. bb-resolve (N9)
+  found that `scorer_setup` builds the same beside `bound_resolution`, for the config the criterion lock
+  moved, so `Session` must carry the locked config — **Rides with:** W — **Re-test:**
+  `git grep -n "Resolution(config" -- promptpotter/application` is empty.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
   `runner/inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **A flight record's place on the ledger is set by a timer** (bb-folds, 11-28): `run_phase_control.py:70`
+- **A flight record's place on the ledger is set by a timer** (bb-folds, 11-28): `run_phase_control.py::FlightGauge.touch`
   publishes `FlightRecord` on a `call_later`, so a ledger's length and order depend on timing. Its count
   moved between two offline runs of one tree in 20 ledgers, and only 24 of 63 paired ledgers shared a
   record sequence. No derived file is byte-stable across runs, so a byte gate can only re-derive from one
-  ledger. Root: a flight fact is filed at the act it reports. **Rides with:** N5. **Re-test:** two
-  offline runs of one tree give equal record sequences per ledger.
+  ledger. Root: a flight fact is filed at the act it reports. bb-stop re-pointed it: the timer bounds
+  a reading that sweeps every walk's order (`query_loop.py::_ScoringPhase.reading`), so filing at the
+  act means filing from `_ScoringPhase.step`/`land`, the turn loop of N8's one pass driver; a run's end
+  is not involved. **Rides with:** N8. **Re-test:** two offline runs of one tree give equal record
+  sequences per ledger.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -359,7 +371,7 @@ bill.
   production nesting.
 - **A landing that drops other accounts' run data refunds nobody** (w11-spend, 11-28). On 11-26 a
   deploy wiped a stranger's campaign, and the operator granted their coupon again by hand. The landing's
-  run-data wipe (`store/data_root.py`) folds the dropped campaigns' charges nowhere. **Operator,
+  run-data wipe (`data_root.py`) folds the dropped campaigns' charges nowhere. **Operator,
   2026-11-28: refund and notify at the landing.** Release each dropped account's charges for those
   campaigns and post the notice through `outbound.py`. Run data stays wiped, not a SURVIVOR.
   **Rides with:** before the backbone's wipe landing W (roadmap § The backbone overhaul). **Re-test:** a
@@ -518,8 +530,8 @@ runs, the second consuming the first. Params are one fold (`ParamLayers`); an op
 dataset file is a partial laid on its chain (`dataset_access.py::definition_chain`), and the overlay is the
 sole route for a backend tunable.
 
-- **Params are not one fold** (w10-survey): `pipeline_resolve.py::bind_resolution` lays starting prompts
-  through `pipeline_resolve.py::_apply_starting_prompts` after `ParamLayers.fold`, and
+- **Params are not one fold** (w10-survey): `wiring.py::bind_resolution` lays starting prompts
+  through `wiring.py::_starting_prompts` after `ParamLayers.fold`, and
   `fold_output_contract` is a second post-fold at `pipeline_resolve.py::resolved_output_schemas`,
   `application/preflight.py` and `domain/opt_search_point.py`. Root: starting prompts and the output
   contract are `ParamLayer`s, so params are final once folded. **Rides with:** area 07's chain.
@@ -534,14 +546,14 @@ sole route for a backend tunable.
   the seam's answer (`ResolvedDataset` holding its read definition, `DraftSource`) is handed down, never a
   name. **Rides with:** area 07's chain, with area 02's (`dataset_access.py::ResolvedDataset`). **Re-test:**
   `git grep -c "definition_source(dataset)" -- promptpotter/application/datasets/loaders.py` is 0 (5 now).
-- **A knob's provenance is diffed, not read off the fold** (w11-config): `config_map.py::_knob_rows` calls a
+- **A knob's provenance is diffed, not read off the fold** (w11-config): `pipeline_responses.py::_knob_rows` calls a
   bench knob `default` where its value equals `defaults.yaml`'s, so a campaign that states the default reads as
   unstated. Root: the fold stamps each key's layer (`layer_fold.py::Laid`) and the map reads the stamp,
   which needs the definition chain to stamp its `defaults.yaml` layer apart (`authored.py::_campaign_block`
   lays every file as `dataset`) and the mint to record a bench key's stamp as it does a node key's
   (`pipeline_resolve.py::LaidConfig`), a new mint field and so a wipe. **Rides with:** area 07's chain, with
   area 02's (`application/datasets/authored.py`, `store/dataset_access.py::DatasetDefinition`).
-  **Re-test:** `git grep -c "campaign_defaults()" -- promptpotter/application/config_map.py` is 0 (2 now).
+  **Re-test:** `_knob_rows` reads no `campaign_defaults()` (1 now).
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
   whose evidence is empty or that names an absent header, and serves none of them, while a finding
@@ -645,9 +657,6 @@ selection explicit.
   raise in `application/jobs/reaper.py::sweep`'s earlier steps, or a `docker ps` the box refuses. **Rides with:** the
   next box read. **Re-test:** `machine-status`'s orphans step on the box names no fault, and
   `ls jobs/producers | wc -l` there falls to the live producers after one sweep.
-- **`SentSpendBound` is wider than two of its three built-ins need** (s2-models, 11-28):
-  `connectors/{dbllmbench,dspy_module}.py::_sent_spend_bound` no longer read their `workload`.
-  **Rides with:** N6/E2's retype of the hook. **Re-test:** the hook takes what all three read.
 - **The live Signup Intake stores `account_count` as text** (box landing, 11-28; a note: micro-services
   owns it). The live n8n workflow `G766da6yCLuQS50T`'s Shape Web Signup and Normalize nodes write
   `$json.body.account_count || ''`. The repo copy (`micro-services/shared/signup-intake.n8n.json`)
@@ -958,9 +967,10 @@ budgets.
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
-  pins `promptpotter==0.8.20` while the ledger fixes it against the current API. Action: the
-  harness names the release it runs against, and a fix to it targets that release. **Rides with:** the
-  next chain touching `paper/bbeh-comparison/`.
+  pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
+  imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names
+  the release it runs against, and a fix to it targets that release. **Rides with:** the next chain
+  touching `paper/bbeh-comparison/`.
 - **Two wounded legs move under load** (narr-3's landing): `offline_run.py --against` read
   gepa/wounded and levi/wounded MOVED on `decisions.ledger.round_warnings` while `gate.py --changed`
   ran its pytest beside it on 16 cores, and 20/20 UNMOVED alone on the same tree. A round warning in

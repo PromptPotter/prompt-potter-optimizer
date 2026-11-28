@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -11,19 +11,12 @@ from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import (
     CycleHop,
     CyclePath,
-    Subject,
     WorkspaceDir,
     validate_path_component,
 )
-from promptpotter.domain.phases import ProducerState, RunState, StopReason
-from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.lineage import CycleSupersededRecord
-from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.run_state import derive_run_state
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import CycleFactsFold
+from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
-from promptpotter.infrastructure.store.command_log import CommandLog, Controls
+from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace, stamp_of
 from promptpotter.infrastructure.store.layout import (
@@ -35,9 +28,7 @@ from promptpotter.infrastructure.store.layout import (
     inner_sandbox_dir,
     tenant_workspace,
 )
-from promptpotter.infrastructure.store.llm_reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
-from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.user_store import UserStore
@@ -73,8 +64,6 @@ class Stores:
     charges: ChargeBook
     # The account's, shared by every sandbox under it: what was asked, of every subject.
     commands: CommandLog
-    # The L4 sandbox chain this store sits in, outermost first: ``()`` is the account's own.
-    inside: CyclePath = ()
 
     @property
     def tenant_id(self) -> TenantId:
@@ -118,75 +107,6 @@ class Stores:
     def jobs_dir(self) -> Path:
         return paths.jobs_dir(self.shared_root)
 
-    @property
-    def inner(self) -> bool:
-        """An L4 inner run's sandbox: every cycle under it answers every run verb for itself."""
-        return bool(self.inside)
-
-    def subject(self, hop: CycleHop) -> Subject:
-        return Subject.of((*self.inside, hop))
-
-    def inbox(self, hop: CycleHop) -> Controls:
-        return self.commands.book().controls(self.subject(hop))
-
-    def run_state(self, hop: CycleHop) -> RunState:
-        state = derive_run_state(self.campaigns.cycle_dir(hop), self.inbox(hop), self.jobs_dir)
-        return state._replace(inner=self.inner, runs_on=self.campaigns.successor(hop))
-
-    def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
-        """A run boundary: what the cycle's loop was asked and never took stands no more, less
-        what stands for the hold *sparing* names (a launch's own)."""
-        detail = "run boundary" if sparing is None else "the launch"
-        self.commands.void(self.subject(hop), f"{detail} of {hop.cycle_id}", sparing=sparing)
-
-    def declare_stop(
-        self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None
-    ) -> None:
-        """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
-        # Error first, so no reader finds the ending without it.
-        self.campaigns.append(hop, *([] if error is None else [error]), stop)
-        self.void_inbox(hop)
-
-    def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
-        """Ends a minted cycle no producer holds on *reason*, where it has not ended; a vanished
-        producer's only where its run is still owed, read under the lock (a pause since stands)."""
-        layout = self.campaigns.layout(hop)
-        lock = layout.producer_lock
-
-        def ends(*, own_hold: bool) -> bool:
-            facts = LedgerIndex.of(layout.ledger).view(CycleFactsFold)
-            if facts.minted is None or facts.ended is not None:
-                return False
-            if reason is not StopReason.PRODUCER_VANISHED:
-                return True
-            run = derive_run_state(layout.cycle_dir, Controls(), self.jobs_dir, own_hold=own_hold)
-            return run.producer.state is ProducerState.SILENT
-
-        # A held cycle's producer declares its own stop; asked first, so no caller waits out a live
-        # hold, and the whole scan is read before the lock, so a resume never waits it out.
-        if producer_lock.held(lock) or not ends(own_hold=False) or not producer_lock.take(lock):
-            return False
-        try:
-            # Asked again off the index the first read built: only the lines since are parsed.
-            if not ends(own_hold=True):
-                return False
-            self.declare_stop(hop, RunPhaseRecord.stop(reason))
-            return True
-        finally:
-            producer_lock.release(lock)
-
-    def mark_superseded(self, hop: CycleHop, successor_cycle_id: str) -> bool:
-        # The relation always lands; the ending only where none stands, or it replaces why it ended.
-        self.campaigns.append(hop, CycleSupersededRecord(successor_cycle_id=successor_cycle_id))
-        return self.declare_ended(hop, StopReason.REBASED)
-
-    def mark_producer_vanished(self, hop: CycleHop) -> bool:
-        """A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends
-        PRODUCER_VANISHED, at its run boundary."""
-        return self.run_state(hop).producer.state is ProducerState.SILENT and self.declare_ended(
-            hop, StopReason.PRODUCER_VANISHED
-        )
-
 
 def build_stores(
     identity: IdentityContext,
@@ -195,6 +115,7 @@ def build_stores(
     install_datasets_root: Path | None = None,
     research_datasets_root: Path | None | Literal["checkout"] = "checkout",
     shared_root: Path | None = None,
+    inside: CyclePath = (),
 ) -> Stores:
     """``projects_root`` takes no default (one would address the real workspace from a sandbox), and
     a workspace io places no write in is refused (`io.py::refuse_off_workspace`). A fresh build
@@ -203,6 +124,7 @@ def build_stores(
     shared = shared_root if shared_root is not None else projects_root
     home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
     account = tenant_workspace(shared, identity.tenant_id)
+    commands = CommandLog(account, paths.jobs_dir(shared))
     return Stores(
         base_dir=tenant_dir,
         projects_root=projects_root,
@@ -219,7 +141,7 @@ def build_stores(
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(account),
         ruler=RulerStore(account),
-        campaigns=CampaignStore(tenant_dir, paths.jobs_dir(shared)),
+        campaigns=CampaignStore(tenant_dir, paths.jobs_dir(shared), commands, inside),
         drafts=DraftStore(tenant_dir),
         archive=MeasurementArchive.at(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
@@ -229,7 +151,7 @@ def build_stores(
         grant=GrantStore(account),
         api_keys=TenantApiKeyStore(account),
         charges=ChargeBook(account),
-        commands=CommandLog(account, paths.jobs_dir(shared)),
+        commands=commands,
     )
 
 
@@ -241,14 +163,14 @@ def tenant_stores(projects_root: Path, workspace: WorkspaceDir) -> Stores:
 def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:
     """THE build of *outer*'s L4 sandbox under *stores*: anchored on ``shared_root``, invariant
     across depth. Only campaign STATE is sandboxed; the caches stay on the real tenant tree."""
-    built = build_stores(
+    return build_stores(
         stores.identity,
         projects_root=inner_sandbox_dir(stores.shared_root, str(stores.tenant_id), outer),
         install_datasets_root=stores.install_datasets_root,
         research_datasets_root=stores.research_datasets_root,
         shared_root=stores.shared_root,
+        inside=(*stores.campaigns.inside, outer),
     )
-    return replace(built, inside=(*stores.inside, outer))
 
 
 def inner_sandbox_store(stores: Stores, outer: CycleHop) -> Stores | None:

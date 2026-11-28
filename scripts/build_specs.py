@@ -14,7 +14,7 @@ sys.path.insert(0, str(_REPO))
 
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.infrastructure.store.data_root import pinned_schemas
+from promptpotter.infrastructure.data_root import pinned_schemas
 from promptpotter.main import app
 
 _SPECS = _REPO / "docs" / "specs"
@@ -45,7 +45,7 @@ is `docs/developer/stable-api.md` § The event stream.
 _DATA_ROOT_DESCRIPTION = f"""\
 {_REGENERATE}
 
-Every SURVIVOR and CACHE row of `promptpotter/infrastructure/store/data_root.py`, by its patterns
+Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
 under the data root: a diff in a SURVIVOR's shape owes a migration
 (`promptpotter/application/maintenance/migrate.py::MIGRATIONS`) the landing runs before the code
 that reads it does; a CACHE file that stops loading is dropped by the landing, which says so.

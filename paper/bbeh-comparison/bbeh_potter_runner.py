@@ -17,11 +17,10 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.embedded_run import enter, run_campaign
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import bind_resolution, init_services
 from promptpotter.application.jobs.launcher.admission import paid_pass
 from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import bind_resolution, run_resolution
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.application.scoring.sample_measurement import (
@@ -118,7 +117,7 @@ async def run_bbeh_campaign(
     )
     # Read only: the session the run answers, configured under the campaign as the mint did.
     cycle = CycleConfig.laid(campaign_config, [])
-    configured = bind_resolution(session, run_resolution(session, cycle))
+    configured = bind_resolution(session, cycle)
     pipeline_params = configured.pipeline_params
     # The model this run actually reaches, resolved from `bbeh/dataset.yaml::pipeline` — never
     # shared_config's MODEL_ID, which describes the route the Colab peers take. Raise rather

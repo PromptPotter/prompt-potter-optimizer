@@ -6165,7 +6165,7 @@ export type CapAxis = 'usd' | 'tokens' | 'rounds' | 'wall_clock_s';
 // promptpotter.domain.spend::TokenUsageKind
 export type TokenUsageKind = 'optimizer' | 'backend' | 'judge' | 'diagnostic' | 'bench';
 
-// promptpotter.infrastructure.store.data_root::Leaf
+// promptpotter.infrastructure.data_root::Leaf
 export type Leaf = 'connector' | 'state' | 'trace' | 'history' | 'reports' | 'unclassified';
 
 export interface SignInRefusalInfo {
@@ -6362,16 +6362,6 @@ export const COUPLING_SEVERITY_INFO: Record<'refused' | 'collision' | 'inert', C
   "inert": { tone: "attention" },
 };
 
-// Mirror of application/config_map.py::KNOB_SOURCE_SET_BY, in display order.
-export const KNOB_SOURCE_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'manifest', string | null> = {
-  "default": null,
-  "dataset": "by the dataset",
-  "campaign": "by this campaign",
-  "free_tier": "by the free tier",
-  "start": "by a steer",
-  "manifest": null,
-};
-
 // Mirror of application/datasets/origin_readiness.py::SETUP_STEP_TITLES, in display order.
 export const SETUP_STEP_TITLES: Record<SetupStep, string> = {
   "optimizer": "Optimizer",
@@ -6441,6 +6431,16 @@ export const SCORE_LENS_LABELS: Record<string, string> = {
 // Mirror of application/optimizers/potter/pobb.py::ABORT_LENS_LABELS, in display order.
 export const ABORT_LENS_LABELS: Record<string, string> = {
   "abort:all_off": "No early abort",
+};
+
+// Mirror of application/pipeline_responses.py::KNOB_SOURCE_SET_BY, in display order.
+export const KNOB_SOURCE_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'manifest', string | null> = {
+  "default": null,
+  "dataset": "by the dataset",
+  "campaign": "by this campaign",
+  "free_tier": "by the free tier",
+  "start": "by a steer",
+  "manifest": null,
 };
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
@@ -6928,7 +6928,7 @@ export const VERIFY_STRATEGY_LABELS: Record<'random' | 'hard', string> = {
   "hard": "hardest first",
 };
 
-// Mirror of infrastructure/store/data_root.py::LEAF_INFO, in display order.
+// Mirror of infrastructure/data_root.py::LEAF_INFO, in display order.
 export const LEAF_INFO: Record<Leaf, LeafInfo> = {
   "connector": { label: "Connector", description: "What the backend produced: node-I/O cache and per-sample arrays.", loop: false },
   "state": { label: "State", description: "Round checkouts, less their per-sample rows.", loop: true },
@@ -6943,7 +6943,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full"]],
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
   [COUPLING_SEVERITY_INFO, ["refused", "collision", "inert"]],
-  [KNOB_SOURCE_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "manifest"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "head_to_head", "run"]],
   [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "scorer_id", "models", "origin", "budget", "defaults", "optimizer_models", "human_intervened", "origin_reading"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],
@@ -6953,6 +6952,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
   [SCORE_LENS_LABELS, ["score:fitness"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
+  [KNOB_SOURCE_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "manifest"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
   [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
@@ -7011,7 +7011,7 @@ export const RATE_PRICED_LABEL = "priced at our rate";
 // How wide a row's slot is printed (domain/sample.py::sample_tag).
 export const SAMPLE_TAG_DIGITS = 3;
 
-// How often an open call beats (infrastructure/llm/heartbeat.py::HEARTBEAT_INTERVAL_S).
+// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).
 export const HEARTBEAT_INTERVAL_S = 10;
 // The shortest silence between two ray steps worth marking. Mirror of
 // infrastructure/run_state.py::RECENT_STEP_S, the window a producer reads `live` in.

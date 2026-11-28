@@ -7,13 +7,13 @@ from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.application.jobs.quota import overrun
-from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import face_of
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.stores import tenant_stores
 from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.errors import FileUnreadableError
@@ -54,7 +54,7 @@ def read_install_spend(projects_root: Path) -> InstallSpend:
             rows.append(_unreadable_row(account.workspace, account.user.why))
             continue
         try:
-            campaigns = CampaignStore(account.workspace, jobs_dir(projects_root))
+            campaigns = tenant_stores(projects_root, account.workspace).campaigns
             rows.append(_account_row(account.user, campaigns))
         except (OSError, FileUnreadableError) as exc:
             # A ledger that will not scan is the same row as a `user.json` that will not load.

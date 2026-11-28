@@ -10,7 +10,7 @@ from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.store.data_root import LIVE_LOCKS, Fate, Kind, classify
+from promptpotter.infrastructure.data_root import LIVE_LOCKS, Fate, Kind, classify
 from promptpotter.infrastructure.store.draft_store import DraftStore
 from promptpotter.infrastructure.store.io import (
     iter_files,

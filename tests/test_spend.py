@@ -90,7 +90,7 @@ from promptpotter.application.head_to_head_price import (
     priced_head_to_head,
 )
 from promptpotter.application.hierarchy import list_hierarchy
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.jobs import interlock, mint, quota
 from promptpotter.application.jobs import registry as registry_mod
 from promptpotter.application.jobs.launcher import held as held_mod
@@ -131,14 +131,8 @@ from promptpotter.application.maintenance.archive_maintenance import purge_cold_
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import (
-    Resolution,
-    cycle_config,
-    laid_config,
-    laid_session,
-)
-from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import panel_gate_tripped, run_stop_reason
+from promptpotter.application.pipeline_resolve import Resolution, cycle_config, laid_config
+from promptpotter.application.run_stop import budget_stop, panel_gate_tripped, run_end
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
 from promptpotter.application.runner.inner import spawn
@@ -247,7 +241,7 @@ from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure import docker_host, holders
 from promptpotter.infrastructure.backend import BackendClient
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record
 from promptpotter.infrastructure.llm import base, pricing, telemetry
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
 from promptpotter.infrastructure.llm.capabilities import (
@@ -265,6 +259,7 @@ from promptpotter.infrastructure.llm.pricing import (
     RateCeiling,
 )
 from promptpotter.infrastructure.llm.registry import default_routes
+from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
@@ -328,7 +323,6 @@ from promptpotter.infrastructure.store.layout import (
     dataset_id_prefix,
     draft_dirs,
 )
-from promptpotter.infrastructure.store.llm_reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.read_model import (
     CYCLE,
     LedgerIndex,
@@ -1346,6 +1340,27 @@ def _unreported_sends(ledger: CycleEventLog) -> int:
     return sum(hold.ledger == on for hold in (*whole, *unpriced))
 
 
+def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_cancel() -> None:
+    cancel, abort = (
+        asyncio.CancelledError(),
+        StopLoop(StopReason.OPTIMIZER_ABORT, detail="l2: gone"),
+    )
+    crash = RuntimeError("boom")
+    # raise, admitted → its stop, a fault filed, its pause's cause, the cancel owed its asker
+    for exc, ran, reason, faulted, cause, owed in (
+        (crash, True, StopReason.CRASHED, True, PauseCause.INTERRUPT, None),
+        (crash, False, StopReason.NOT_ADMITTED, True, PauseCause.INTERRUPT, None),
+        (cancel, True, StopReason.PAUSED, False, PauseCause.CANCELLED, cancel),
+        (KeyboardInterrupt(), True, StopReason.PAUSED, False, PauseCause.INTERRUPT, None),
+        (abort, True, StopReason.OPTIMIZER_ABORT, False, PauseCause.INTERRUPT, None),
+    ):
+        end = run_end(exc, admitted=ran)
+        said = (end.reason, end.error is not None, end.cause, end.owed)
+        assert said == (reason, faulted, cause, owed), f"{exc!r} ended its run as {said}"
+    assert run_end(abort).detail == abort.detail, "a layer's stop lost its own words"
+    assert run_end(crash, admitted=False).detail, "a launch that never ran ended unsaid"
+
+
 def _stopped_on(book: SpendBook) -> StopReason | None:
     return None if (stop := budget_stop(book)) is None else stop.reason
 
@@ -2283,7 +2298,7 @@ def test_a_price_list_that_could_not_be_fetched_is_an_outage_never_an_unpriced_c
         patched.setattr(urllib.request, "urlopen", down)
         outage = asyncio.run(held_twice())
     assert len(fetches) == 1, f"{len(fetches)} fetches — one per send, each a full timeout"
-    assert run_stop_reason(outage) is StopReason.PRICE_LIST_UNREACHABLE, "an outage read as no rate"
+    assert run_end(outage).reason is StopReason.PRICE_LIST_UNREACHABLE, "an outage read as no rate"
     held_back = subprocess.run(
         offline_world.child(_ASK_INSIDE_AN_OUTAGE, "vendor/model-x"),
         cwd=Path(__file__).resolve().parents[1],
@@ -2488,8 +2503,8 @@ def test_a_settled_call_leaves_the_money_fold_at_the_next_line(tmp_path: Path) -
 def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Stores) -> None:
     outer = CycleHop(campaign_id="outer__000001", cycle_id="c0")
     root = CycleEventLog(built_stores.campaigns.ledger(outer))
-    sandbox = inner_sandbox(built_stores, outer.campaign_id, outer.cycle_id)
-    inner_ledgers = built_stores.campaigns.in_sandbox(sandbox)
+    inner_sandbox(built_stores, outer.campaign_id, outer.cycle_id)
+    inner_ledgers = sandbox_store(built_stores, outer).campaigns
     hops = [
         CycleHop(campaign_id="innerds__20260101-000000", cycle_id=f"inner-cycle-{n}")
         for n in (0, 1)
@@ -3631,7 +3646,7 @@ def test_a_price_off_our_rate_table_is_recorded_beside_spend_never_as_spend(
         cost_usd=None,
         recorded=None,
     )
-    telemetry.append_record(
+    append_record(
         billed_call(
             price.cost_usd,
             rate_priced_usd=price.rate_priced_usd,
@@ -3946,7 +3961,7 @@ def test_a_reserve_its_ceiling_sized_halts_the_run_on_that_ceiling_never_the_all
         book.hold(send, _BENCH, what="b", paid_by="host", ledger="b")
         with pytest.raises(SendRefusedError) as past:
             book.hold(send, _BENCH, what="b", paid_by="host", ledger="b")
-        assert run_stop_reason(past.value) is stop, (
+        assert run_end(past.value).reason is stop, (
             f"a run past a ${reserve} reserve of a $0.03 ceiling halted as another stop"
         )
 
@@ -3960,7 +3975,7 @@ def test_in_flight_the_reserve_binds_only_a_send_on_the_boxs_key() -> None:
     book.hold(send, _OPTIMIZER, what="o", paid_by="host", ledger="o")
     with pytest.raises(HostAllowanceExhaustedError) as past:
         book.hold(send, _OPTIMIZER, what="o", paid_by="host", ledger="o")
-    assert run_stop_reason(past.value) is StopReason.HOST_ALLOWANCE, (
+    assert run_end(past.value).reason is StopReason.HOST_ALLOWANCE, (
         "a run stopped past the coupon read as another stop"
     )
     book.hold(send, _OPTIMIZER, what="o", paid_by="user", ledger="o")
@@ -5275,7 +5290,7 @@ def test_a_crash_retried_between_bank_and_delete_counts_the_fork_once(
         bank_spend(
             workspace=stores.campaigns.workspace,
             ledgers=[stores.campaigns.ledger(retried_hop)],
-            subject=stores.subject(retried_hop),
+            subject=stores.campaigns.subject(retried_hop),
             metered={
                 meter: stores.campaigns.cycle_metered(retried_hop, meter)
                 for meter in get_args(CeilingMeter)
@@ -5323,12 +5338,12 @@ def test_a_delete_torn_at_its_tree_commits_at_its_tombstone(
     root_hop, _, _, _, _, _, _, ceiling_counts_now, _ = spent_campaign
     camp = root_hop.campaign_id
     ceiling_counts = ceiling_counts_now()
-    spent_before = campaign_spend(stores.campaigns, stores.charges, camp)
+    spent_before = campaign_spend(stores.base_dir, stores.charges, camp)
     camp_dir, owned_sandbox = _tear_delete(stores, monkeypatch, root_hop)
     assert camp_dir.is_dir() and not owned_sandbox.exists(), (
         "a delete torn at its tree stranded the campaign's inner sandbox, which no retry reaches"
     )
-    assert campaign_spend(stores.campaigns, stores.charges, camp) == spent_before, (
+    assert campaign_spend(stores.base_dir, stores.charges, camp) == spent_before, (
         "a torn delete's rows counted beside its tombstone: the campaign's spend read twice"
     )
     torn_read = stores.campaigns.load_campaign(camp)
@@ -5408,7 +5423,11 @@ def test_a_reclaimed_orphan_sandbox_banks_its_inner_cycles_spend_once(
     sandbox = inner_sandbox(stores, SANDBOX_CAMPAIGN, "orphaned-outer-cycle")
     inner_hop = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
     inner_ledger = CycleEventLog.open(
-        CycleDir(stores.campaigns.in_sandbox(sandbox).cycle_dir(inner_hop))
+        CycleDir(
+            sandbox_store(
+                stores, CycleHop(campaign_id=SANDBOX_CAMPAIGN, cycle_id="orphaned-outer-cycle")
+            ).campaigns.cycle_dir(inner_hop)
+        )
     )
     # Two calls the inner cycle filed: each is the sandbox's to bank, once.
     for input_tokens, cost_usd in ((400, 0.10), (600, 0.15)):

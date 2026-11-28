@@ -22,10 +22,12 @@ from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.spend import TokenAccount
+from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat, silence_detail
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
+from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache, hash_call
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
@@ -33,10 +35,8 @@ from promptpotter.infrastructure.llm.send_pacing import (
     throttle_stall_given_to,
 )
 from promptpotter.infrastructure.llm.spend_book import CallLabel
-from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import run_scope, scoped
-from promptpotter.infrastructure.store.llm_reuse_cache import Answered, LLMReuseCache, hash_call
 from promptpotter.shared.errors import OptimizerTimeoutError
 
 
@@ -169,7 +169,7 @@ async def _provider_reply(call: _Call) -> LLMResponse:
             CallBeat(call.call_id, label),
             round_num=context.round_num,
             start_monotonic=call.started,
-            detail_fn=lambda: silence_detail(call.client, merged.model, role="provider"),
+            detail_fn=lambda: call.client.silence_detail(merged.model, role="provider"),
         )
     )
     try:

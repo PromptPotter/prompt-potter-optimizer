@@ -607,7 +607,7 @@ def _addresser(stores: Stores, hop: CycleHop) -> _Addresser:
         hop = CycleHop(campaign_id=hop.campaign_id, cycle_id=up)
     chain.append((0, hop))
     return lambda r, arm: (
-        stores.subject(next(h for cut, h in chain if r >= cut))
+        stores.campaigns.subject(next(h for cut, h in chain if r >= cut))
         ._replace(round=r, candidate_id=arm)
         .address
     )
@@ -737,7 +737,7 @@ def spend_counts(
 def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     """`armed_caps` read whole off the stores: what `set-limits` answers once it applied."""
     at = stores.campaigns.campaign_cycle(hop)
-    run = stores.run_state(hop)
+    run = stores.campaigns.run_state(hop)
     config = cycle_config(stores, at).config
     # Unwired yet, it stands under what its operator armed, as its first launch will.
     wired = stores.campaigns.run_limits(at) or RunLimits(budget=stores.campaigns.armed_budget(at))
@@ -764,7 +764,9 @@ def _remainder(stores: Stores, hop: CycleHop, limits: RunLimits | None) -> ForkR
 def fork_remainder(stores: Stores, hop: CycleHop) -> ForkRemainder:
     at = stores.campaigns.campaign_cycle(hop)
     config = cycle_config(stores, at).config
-    return _remainder(stores, hop, binding_run_limits(stores, at, config, stores.run_state(hop)))
+    return _remainder(
+        stores, hop, binding_run_limits(stores, at, config, stores.campaigns.run_state(hop))
+    )
 
 
 def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbreastStep:
@@ -1028,7 +1030,7 @@ def served_dashboard(
     """``at`` replays to that ledger offset: live ``run_phase`` and ``producer``, nothing armed;
     ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`)."""
     cycle_path = cycle_dir_for(stores.base_dir, hop)
-    run = stores.run_state(hop)
+    run = stores.campaigns.run_state(hop)
     seat = stores.campaigns.campaign_cycle(hop)
     campaign = seat.campaign
     meter = ceiling_meter(campaign.declaration.purpose)
@@ -1083,7 +1085,7 @@ def served_dashboard(
         run_limits=limits,
         standing=_Present(
             allotment=_allotment(stores, hop, run),
-            lookahead=stores.commands.book().lookahead(stores.subject(hop)),
+            lookahead=stores.commands.book().lookahead(stores.campaigns.subject(hop)),
             verify=read_line(cycle_path, VERIFY_LEDGER),
             orphaned=any(mark.state == "running" for mark in state.verification)
             and stores.campaigns.holder(hop) is None,

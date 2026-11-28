@@ -368,8 +368,8 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
     client = session.backend_client
     return InnerSpawnContext(
         stores=session.store,
-        inside=(*session.store.inside, session.hop),
-        enclosing=(*session.span.control.enclosing, session.store.subject(session.hop)),
+        inside=(*session.store.campaigns.inside, session.hop),
+        enclosing=(*session.span.control.enclosing, session.store.campaigns.subject(session.hop)),
         acting=session.span.control.acting,
         purpose=session.purpose,
         ruler=_round_zero_ruler(session),
@@ -412,7 +412,7 @@ def retarget_inner_spawn(session: Session) -> None:
     ctx = inner_spawn_context()
     if ctx is None:
         return
-    asking = session.store.subject(session.hop)
+    asking = session.store.campaigns.subject(session.hop)
     if ctx.enclosing[-1] == asking:
         return
     rescope(spawn=replace(ctx, enclosing=(*ctx.enclosing[:-1], asking)))

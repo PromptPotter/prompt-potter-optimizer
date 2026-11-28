@@ -14,7 +14,11 @@ from promptpotter.application.bench.resume_and_fork.fork_siblings import (
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
-from promptpotter.application.initialization.wiring import bind_cycle_session, init_services
+from promptpotter.application.initialization.wiring import (
+    bind_cycle_session,
+    init_services,
+    laid_session,
+)
 from promptpotter.application.jobs.launcher.admission import campaign_sends
 from promptpotter.application.jobs.mint import (
     CyclePlan,
@@ -24,12 +28,7 @@ from promptpotter.application.jobs.mint import (
     resolve_resume,
 )
 from promptpotter.application.jobs.quota import sends_on
-from promptpotter.application.pipeline_resolve import (
-    campaign_connector,
-    cycle_config,
-    laid_config,
-    laid_session,
-)
+from promptpotter.application.pipeline_resolve import campaign_connector, cycle_config, laid_config
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig

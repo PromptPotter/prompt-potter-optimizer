@@ -4,22 +4,12 @@ backend then resuming re-measures the origin's lost cells (`walk_round_zero`) wi
 
 from __future__ import annotations
 
-import asyncio
-import traceback
-from typing import NamedTuple
-
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.line import bench_origin, declare_line_bench
 from promptpotter.application.bench.node_context import walk_origin
 from promptpotter.application.bench.resume_and_fork.decisions import decision
 from promptpotter.application.origin import lock_criterion
-from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import (
-    RUN_ENDS,
-    origin_gate_tripped,
-    run_stop_detail,
-    run_stop_reason,
-)
+from promptpotter.application.run_stop import RUN_ENDS, budget_stop, origin_gate_tripped, run_end
 from promptpotter.application.runner.round import (
     emit_origin_round,
     execute_round,
@@ -30,49 +20,17 @@ from promptpotter.application.scoring.passes import measure_noise_floor
 from promptpotter.application.session import Session
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import repairable_holes
-from promptpotter.domain.fork import RebaseRequest
-from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
+from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.decision import OriginGatePass
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.sample import Sample
-from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.stop import RunEnd
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import append_record, current_round
 from promptpotter.infrastructure.run_scope import scoped
 
 # Counted in ARMS, not rounds: a one-child optimizer gets as many proposals as a five-arm one.
 HARD_CAP_ARMS: int = 500
-
-
-class LoopEnd(NamedTuple):
-    """``interrupted_round`` is ``None`` when the stop landed at a boundary; ``cancelled`` is still owed to its asker."""
-
-    stop_reason: StopReason
-    error: ErrorRecord | None = None
-    fork: RebaseRequest | None = None
-    interrupted_round: int | None = None
-    cancelled: asyncio.CancelledError | None = None
-    stepped: bool = False
-    detail: str = ""
-
-
-def end_run_on(exc: BaseException) -> tuple[StopReason, ErrorRecord | None, str]:
-    """Call INSIDE the ``except``: the traceback is read off the live exception, dead by finalize.
-    Answers the stop, its error record where it failed (`entry.py::declare_run_stop` files it),
-    and `run_stop_detail`."""
-    reason, detail = run_stop_reason(exc), run_stop_detail(exc)
-    info = STOP_REASON_INFO[reason]
-    if info.outcome is not StopOutcome.FAILED:
-        return reason, None, detail
-    record = ErrorRecord.raised(
-        exc,
-        kind=type(exc).__name__,
-        stop_reason=reason,
-        traceback=traceback.format_exc() if info.has_traceback else None,
-        round=current_round(),
-    )
-    return reason, record, detail
 
 
 def round_bounds(session: Session, config: CampaignConfig) -> tuple[CampaignConfig, int | None]:
@@ -90,7 +48,7 @@ async def run_round_loop(
     cycle: Cycle,
     config: CampaignConfig,
     session: Session,
-) -> LoopEnd:
+) -> RunEnd:
     """Round 1 on, past round 0's door."""
     round_num = session.state.resumed_from_round
     clean_rounds = max(session.state.resumed_from_round - 1, 0)
@@ -104,15 +62,15 @@ async def run_round_loop(
                 config = cycle.config = bounded
             cap = config.optimization.budget.rounds
             if cap is not None and clean_rounds >= cap:
-                return LoopEnd(StopReason.ROUNDS_BUDGET)
+                return RunEnd(StopReason.ROUNDS_BUDGET)
             # Off the rounds on record, so a resume counts the arms its priors raced.
             if sum(len(rr.proposed) for rr in cycle.rounds) >= HARD_CAP_ARMS:
-                return LoopEnd(StopReason.HARD_CAP)
+                return RunEnd(StopReason.HARD_CAP)
             if session.span.control.pause_requested():
-                return LoopEnd(StopReason.PAUSED)
+                return RunEnd(StopReason.PAUSED)
 
             if pause_at is not None and clean_rounds >= pause_at:
-                return LoopEnd(StopReason.PAUSED, stepped=True)
+                return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
 
             with scoped(round=round_num):
                 open_round = round_num
@@ -134,27 +92,19 @@ async def run_round_loop(
                 # A hold refusal cuts a round while the ceiling still reads clear, so the cut speaks first.
                 tripped = cut or budget_stop(require_spend_book("a round boundary"))
                 if tripped is not None:
-                    return LoopEnd(tripped.reason, detail=tripped.detail)
+                    return run_end(tripped)
             round_num += 1
 
     except RUN_ENDS as exc:
         return loop_end_on(exc, cycle, open_round=open_round)
 
 
-def loop_end_on(exc: BaseException, cycle: Cycle, *, open_round: int | None) -> LoopEnd:
-    """A run end raised inside a round, round 0's door's included, read as the loop's end."""
-    stop_reason, error, detail = end_run_on(exc)
+def loop_end_on(exc: BaseException, cycle: Cycle, *, open_round: int | None) -> RunEnd:
+    """A run end raised inside a round, round 0's door's included: its cancel is handed back,
+    never swallowed, for `runner/entry.py` to re-raise past the close."""
     # Before the finalize reads a selection or banks a decision: the stop may sit inside a round.
     cycle.unwind_unclosed()
-    return LoopEnd(
-        stop_reason,
-        error,
-        fork=exc.fork if isinstance(exc, StopLoop) else None,
-        interrupted_round=open_round,
-        # Handed back, never swallowed: `runner/entry.py` re-raises it past the finalize.
-        cancelled=exc if isinstance(exc, asyncio.CancelledError) else None,
-        detail=detail,
-    )
+    return run_end(exc, open_round=open_round)
 
 
 async def open_origin_round(
@@ -162,7 +112,7 @@ async def open_origin_round(
     dataset: list[Sample],
     *,
     resumed_ending: StopReason | None,
-) -> LoopEnd | None:
+) -> RunEnd | None:
     """Round 0's one door: the members initialize, the origin is walked (`walk_round_zero`), and
     until an L1 round closes every launch asks the gate, unless round 0 banked a pass. A tripped
     gate halts the launch, holding nothing; a launch resuming the gate's halt (*resumed_ending*)
@@ -199,7 +149,7 @@ async def open_origin_round(
         if resumed_ending is not StopReason.ORIGIN_GATE:
             health = cycle.origin_round.health
             said = health.last_error or "no error recorded"
-            return LoopEnd(
+            return RunEnd(
                 StopReason.ORIGIN_GATE, detail=f"{mode}: round 0 is {health.grade} ({said})"
             )
         # Resuming an origin the gate halted, still unhealthy, is the operator's override.

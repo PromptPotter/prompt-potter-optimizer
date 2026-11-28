@@ -20,12 +20,26 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop, Subject, WorkspaceDir
+from promptpotter.domain.cycle_paths import (
+    CycleAt,
+    CycleDir,
+    CycleHop,
+    CyclePath,
+    Subject,
+    WorkspaceDir,
+)
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
+from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.pipeline_schema import CapabilityMenu
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord
+from promptpotter.domain.records.error import ErrorRecord
+from promptpotter.domain.records.lineage import (
+    ArmAct,
+    ArmActRecord,
+    CycleMintedRecord,
+    CycleSupersededRecord,
+)
 from promptpotter.domain.records.money import CampaignCeilingRecord, StandingBudgetRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -36,15 +50,17 @@ from promptpotter.domain.records.run_wiring import (
 )
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
+from promptpotter.infrastructure import producer_lock
+from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.projections.live_dashboard import (
     DashboardCheckout,
     run_limits_at,
 )
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
@@ -62,7 +78,7 @@ from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
     StandingRounds,
     moves_index,
 )
-from promptpotter.infrastructure.store.data_root import campaign_row
+from promptpotter.infrastructure.store.command_log import CommandLog, Controls
 from promptpotter.infrastructure.store.io import (
     claim_dir,
     iter_files,
@@ -152,18 +168,102 @@ class CycleIndexProjection(Projection):
 
 
 class CampaignStore:
-    def __init__(self, base_dir: WorkspaceDir, jobs_dir: Path):
+    def __init__(
+        self,
+        base_dir: WorkspaceDir,
+        jobs_dir: Path,
+        commands: CommandLog,
+        inside: CyclePath = (),
+    ):
         self._base_dir = base_dir
         # The machine's: a cycle's holder is one of its jobs.
         self._jobs_dir = jobs_dir
+        # The account's, shared by every sandbox under it: what was asked, of every subject.
+        self._commands = commands
+        # The L4 sandbox chain this store sits in, outermost first: ``()`` is the account's own.
+        self.inside = inside
 
     @property
     def workspace(self) -> WorkspaceDir:
         return self._base_dir
 
-    def in_sandbox(self, sandbox: Path) -> CampaignStore:
-        """This account's store inside an inner *sandbox*, a sibling of the tenant tree."""
-        return CampaignStore(WorkspaceDir(sandbox / self._base_dir.name), self._jobs_dir)
+    @property
+    def inner(self) -> bool:
+        """An L4 inner run's sandbox: every cycle under it answers every run verb for itself."""
+        return bool(self.inside)
+
+    def in_sandbox(self, sandbox: Path, owner: SandboxOwner) -> CampaignStore:
+        """This account's store inside *owner*'s inner *sandbox*, a sibling of the tenant tree."""
+        return CampaignStore(
+            WorkspaceDir(sandbox / self._base_dir.name),
+            self._jobs_dir,
+            self._commands,
+            (*self.inside, owner.hop),
+        )
+
+    def subject(self, hop: CycleHop) -> Subject:
+        return Subject.of((*self.inside, hop))
+
+    def inbox(self, hop: CycleHop) -> Controls:
+        return self._commands.book().controls(self.subject(hop))
+
+    def run_state(self, hop: CycleHop) -> RunState:
+        state = derive_run_state(self.cycle_dir(hop), self.inbox(hop), self._jobs_dir)
+        return state._replace(inner=self.inner, runs_on=self.successor(hop))
+
+    def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
+        """A run boundary: what the cycle's loop was asked and never took stands no more, less
+        what stands for the hold *sparing* names (a launch's own)."""
+        detail = "run boundary" if sparing is None else "the launch"
+        self._commands.void(self.subject(hop), f"{detail} of {hop.cycle_id}", sparing=sparing)
+
+    def declare_stop(
+        self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None
+    ) -> None:
+        """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
+        # Error first, so no reader finds the ending without it.
+        self.append(hop, *([] if error is None else [error]), stop)
+        self.void_inbox(hop)
+
+    def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
+        """Ends a minted cycle no producer holds on *reason*, where it has not ended; a vanished
+        producer's only where its run is still owed, read under the lock (a pause since stands)."""
+        layout = self.layout(hop)
+        lock = layout.producer_lock
+
+        def ends(*, own_hold: bool) -> bool:
+            facts = LedgerIndex.of(layout.ledger).view(CycleFactsFold)
+            if facts.minted is None or facts.ended is not None:
+                return False
+            if reason is not StopReason.PRODUCER_VANISHED:
+                return True
+            run = derive_run_state(layout.cycle_dir, Controls(), self._jobs_dir, own_hold=own_hold)
+            return run.producer.state is ProducerState.SILENT
+
+        # A held cycle's producer declares its own stop; asked first, so no caller waits out a live
+        # hold, and the whole scan is read before the lock, so a resume never waits it out.
+        if producer_lock.held(lock) or not ends(own_hold=False) or not producer_lock.take(lock):
+            return False
+        try:
+            # Asked again off the index the first read built: only the lines since are parsed.
+            if not ends(own_hold=True):
+                return False
+            self.declare_stop(hop, RunPhaseRecord.stop(reason))
+            return True
+        finally:
+            producer_lock.release(lock)
+
+    def mark_superseded(self, hop: CycleHop, successor_cycle_id: str) -> bool:
+        # The relation always lands; the ending only where none stands, or it replaces why it ended.
+        self.append(hop, CycleSupersededRecord(successor_cycle_id=successor_cycle_id))
+        return self.declare_ended(hop, StopReason.REBASED)
+
+    def mark_producer_vanished(self, hop: CycleHop) -> bool:
+        """A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends
+        PRODUCER_VANISHED, at its run boundary."""
+        return self.run_state(hop).producer.state is ProducerState.SILENT and self.declare_ended(
+            hop, StopReason.PRODUCER_VANISHED
+        )
 
     def campaign_root_dir(self, campaign_id: str) -> Path:
         return campaign_root_dir_for(self._base_dir, campaign_id)
@@ -210,23 +310,19 @@ class CampaignStore:
         return read_line(at, line, moment=moment)
 
     def append(self, hop: CycleHop, *records: CycleRecord) -> int | None:
-        """THE append door of a named cycle, a run's own declarations included; ``None``: a muted
-        run scope muted it. Each record lands under a one-shot hold of the cycle's `index.json`
-        (and, for a run phase, its `dashboard.json`), joining a run's in this process, through the
-        scope's own handle where it is bound on *hop*'s ledger: a second is a second appender."""
-        if (bound := run_scope().ledger) is None:
-            return None
+        """*hop*'s, a run's own declarations included, through `ledger.py::append_record`: each
+        record lands under a one-shot hold of the cycle's `index.json` (and, for a run phase, its
+        `dashboard.json`), joining a run's in this process."""
         cycle_dir = CycleDir(self.cycle_dir(hop))
-        ledger = (
-            bound
-            if isinstance(bound, CycleEventLog) and bound.path == self.ledger(hop)
-            else CycleEventLog.open(cycle_dir)
+        phase = any(isinstance(record, RunPhaseRecord) for record in records)
+        return append_record(
+            *records,
+            on=cycle_dir,
+            projecting=(
+                CycleIndexProjection(self, hop),
+                *((DashboardCheckout(cycle_dir),) if phase else ()),
+            ),
         )
-        with LedgerIndex.of(ledger.path).projecting() as projecting:
-            projecting.add(CycleIndexProjection(self, hop))
-            if any(isinstance(record, RunPhaseRecord) for record in records):
-                projecting.add(DashboardCheckout(cycle_dir))
-            return ledger.append(*records)
 
     def _read_declared[M: (Campaign, HeadToHeadRecord)](
         self, path: Path, model: type[M]
@@ -479,7 +575,7 @@ class CampaignStore:
         outer's metered line folded every inner call, and its delete banked it."""
         if not sandbox.exists():
             return
-        inner = self.in_sandbox(sandbox)
+        inner = self.in_sandbox(sandbox, owner)
         for campaign_id, hops in groupby(inner.cycle_hops(), key=lambda hop: hop.campaign_id):
             self._bank(
                 inner,

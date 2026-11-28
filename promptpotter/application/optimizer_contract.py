@@ -438,7 +438,7 @@ class NodeContext(Protocol):
         """Bank what this node now holds of *kinds* onto the closed round: a write landing after its close."""
 
     def record(self, *records: CycleRecord) -> None:
-        """Onto the run's ledger (`infrastructure/llm/telemetry.py::append_record`)."""
+        """Onto the run's ledger (`infrastructure/ledger.py::append_record`)."""
 
     def access(self, kind: type[Pool]) -> Access:
         """Its own draw's, else the ONE consulted drawer's (`ManifestSelection.draw_owner`)."""

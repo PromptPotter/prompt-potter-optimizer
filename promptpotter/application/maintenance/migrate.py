@@ -15,7 +15,7 @@ from promptpotter.application.maintenance.migrations import (
     job_workspaces,
     sealed_api_keys,
 )
-from promptpotter.infrastructure.store.data_root import Staged
+from promptpotter.infrastructure.data_root import Staged
 
 MIGRATIONS: dict[str, Callable[[Path, Mapping[Path, bytes]], list[Staged]]] = {
     "block pack citations": block_pack_citations.staged,

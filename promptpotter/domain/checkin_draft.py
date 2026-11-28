@@ -1,4 +1,4 @@
-"""A check-in draft's `draft.json`, as its reader and its `store/data_root.py::KINDS` row take it."""
+"""A check-in draft's `draft.json`, as its reader and its `data_root.py::KINDS` row take it."""
 
 from __future__ import annotations
 

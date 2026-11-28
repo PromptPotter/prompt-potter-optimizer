@@ -36,7 +36,7 @@ from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
-from promptpotter.infrastructure.llm.telemetry import append_record
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.shared.errors import PayloadInvalidError

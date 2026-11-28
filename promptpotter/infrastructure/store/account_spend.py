@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.records.money import Bill, Hold
@@ -23,6 +23,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.money_fold import bill_paid, money_on, still_held
+from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.read_model import (
     CAMPAIGN,
     CYCLE,
@@ -31,9 +32,6 @@ from promptpotter.infrastructure.store.read_model import (
     enclosing,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 
 
 class _Tombstones:
@@ -140,11 +138,11 @@ def cycle_unreported(charges: ChargeBook, cycle_dir: Path) -> UserSpend:
     return spent.total
 
 
-def campaign_spend(campaigns: CampaignStore, charges: ChargeBook, campaign_id: str) -> PaidSpend:
+def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: str) -> PaidSpend:
     """What the campaign cost, its cycles' L4 inner runs included (`enclosing`); the account's
     bill is :func:`account_bill`'s."""
-    bank = workspace_bank(campaigns.workspace)
-    root = campaigns.campaign_root_dir(campaign_id)
+    bank = workspace_bank(workspace)
+    root = campaign_root_dir_for(workspace, campaign_id)
     spent = bank.spent.get(campaign_id, NOTHING_PAID).plus(unreported_under(charges, root))
     if bank.deleted(campaign_id):
         return spent

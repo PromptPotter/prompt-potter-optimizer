@@ -11,7 +11,8 @@ from functools import partial
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
-from promptpotter.application.run_phase_control import Flight, budget_stop
+from promptpotter.application.run_phase_control import Flight
+from promptpotter.application.run_stop import budget_cut, budget_stop, is_budget_stop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
     Decider,
@@ -27,7 +28,6 @@ from promptpotter.application.scoring.sample_measurement import (
     measure_sample,
 )
 from promptpotter.application.session import Session
-from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_kinds import MAX_SPEED
@@ -36,9 +36,6 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
-    STOP_REASON_INFO,
-    StopCategory,
-    StopReason,
     WalkEnd,
 )
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
@@ -63,14 +60,14 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import StopRule, StopSignal
 from promptpotter.infrastructure.backend import CELL
-from promptpotter.infrastructure.llm.heartbeat import CellBeat, heartbeat
+from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
 from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     filed,
 )
 from promptpotter.infrastructure.llm.telemetry import (
-    append_record,
     bound_round,
     claim_campaign_price,
     current_round,
@@ -86,24 +83,6 @@ from promptpotter.shared.errors import (
     SendRefusedError,
 )
 from promptpotter.shared.measurement_context import MeasuredPass, MeasurementRole
-
-_BUDGET_STOPS = frozenset(
-    reason for reason, info in STOP_REASON_INFO.items() if info.category is StopCategory.BUDGET
-)
-
-
-def _budget_refusal(category: ErrorCategory | None) -> StopReason | None:
-    stop = ERROR_CATEGORY_INFO[category].stops if category is not None else None
-    return stop if stop in _BUDGET_STOPS else None
-
-
-def _budget_stop(stop: BaseException) -> StopLoop | None:
-    """A budget stop as it travels on: a walk's own, or a refused send's, in its sentence."""
-    if isinstance(stop, StopLoop) and stop.reason in _BUDGET_STOPS:
-        return stop
-    if isinstance(stop, SendRefusedError) and (reason := _budget_refusal(stop.category)):
-        return StopLoop(reason, detail=refusal_words(stop))
-    return None
 
 
 def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
@@ -436,7 +415,7 @@ class Walk:
         # Asked of every row, replays included: a replay carries the stop its measurement named.
         category = taken.facts.error_category
         stop = ERROR_CATEGORY_INFO[category].stops if category is not None else None
-        if stop in _BUDGET_STOPS:
+        if stop is not None and is_budget_stop(stop):
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
             raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
         self.results.append(taken)
@@ -750,7 +729,7 @@ async def run_walks[K: Hashable](
                 await phase.land()
             return PhaseEnd(None, phase.caught)
         except BaseException as stop:
-            budget = _budget_stop(stop)
+            budget = budget_cut(stop)
             # A pause or a spent ceiling first waits out the calls already sent, which bill anyway.
             if not phase.cancels and (isinstance(stop, KeyboardInterrupt) or budget is not None):
                 await phase.land()

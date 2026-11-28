@@ -13,7 +13,7 @@ from promptpotter.config.paths import SHARED_CACHE_DIRS
 from promptpotter.domain.campaign import LifecycleStatus
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.data_root import LEAF_INFO, Leaf, campaign_row
+from promptpotter.infrastructure.data_root import LEAF_INFO, Leaf, campaign_row
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
 from promptpotter.infrastructure.store.layout import ArchiveHomeOwner
 from promptpotter.infrastructure.store.stores import Stores

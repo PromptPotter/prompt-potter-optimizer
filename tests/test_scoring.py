@@ -382,7 +382,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -1860,7 +1860,7 @@ async def _held_pass(
         # What the walk and every wait inside a pass do once its cancel stands.
         walk = RunControl(
             commands=stores.commands,
-            enclosing=(stores.subject(filed.hop),),
+            enclosing=(stores.campaigns.subject(filed.hop),),
             acting=() if acting is None else (acting,),
         )
         if walk.pause_requested() and (abort := run_scope().abort_check) is not None and abort():
@@ -3206,7 +3206,9 @@ def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_drop
     commanded, command_hop = world.stores, asyncio.run(world.minted())
     command_dir = walking_cycle(commanded, command_hop)
     commands = CycleEventLog.open(CycleDir(command_dir))
-    control = RunControl(commands=commanded.commands, cycle=commanded.subject(command_hop))
+    control = RunControl(
+        commands=commanded.commands, cycle=commanded.campaigns.subject(command_hop)
+    )
     address = {"campaign_id": command_hop.campaign_id, "cycle_id": command_hop.cycle_id}
 
     def press(payload: CommandPayload, key: str) -> str:
@@ -3218,7 +3220,9 @@ def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_drop
     def acks(command_id: str) -> list[str]:
         return [
             record.status
-            for record in commanded.commands.book().subject_events(commanded.subject(command_hop))
+            for record in commanded.commands.book().subject_events(
+                commanded.campaigns.subject(command_hop)
+            )
             if isinstance(record, CommandAckRecord) and record.command_id == command_id
         ]
 
@@ -3229,8 +3233,8 @@ def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_drop
         assert not _human_intervened(commanded, command_hop), "the press alone marked it babysat"
         # A second RUNNING record is a new launch: the press the last one never reached is not its.
         commands.append(RunPhaseRecord(state=Running()))
-        commanded.void_inbox(command_hop)
-        assert commanded.inbox(command_hop).skips == ()
+        commanded.campaigns.void_inbox(command_hop)
+        assert commanded.campaigns.inbox(command_hop).skips == ()
         with scoped(ledger=commands):
             assert not control.spend_skip(), "a skip no walk took cut the next launch's arm"
             taken = press(skip, "skip-2")
@@ -3239,7 +3243,7 @@ def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_drop
             assert (acks(taken), acks(untaken)) == (["accepted", "applied"], ["accepted", "voided"])
             press(PauseCyclePayload(**address), "pause-1")
             assert control.pause_requested()
-            waiting = commanded.run_state(command_hop).stop
+            waiting = commanded.campaigns.run_state(command_hop).stop
             assert waiting is not None and waiting.stop_reason is None, (
                 "a pause the loop has not reached read as a run already stopped"
             )
@@ -3250,13 +3254,13 @@ def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_drop
             )
     finally:
         release_cycle(command_dir)
-    paused = commanded.run_state(command_hop)
+    paused = commanded.campaigns.run_state(command_hop)
     assert paused.run_phase is RunPhase.PAUSED
     assert paused.stop is not None and paused.stop.cause is PauseCause.COMMAND
     for late, key in ((skip, "skip-3"), (PauseCyclePayload(**address), "pause-2")):
         with pytest.raises(ConflictError):
             press(late, key)
-    assert commanded.inbox(command_hop).skips == ()
+    assert commanded.campaigns.inbox(command_hop).skips == ()
     assert not control.pause_requested(), "a pause with no run to stop was left standing"
 
 
@@ -4740,11 +4744,11 @@ async def _pause_mid_pass(
     async def _stopped_mid_pass(sample: Sample, at: Any, pipeline_params: Any) -> MeasuredCell:
         walked.append(sample.id)
         if len(walked) == 2:
-            phases.append(stores.run_state(hop).run_phase)
+            phases.append(stores.campaigns.run_state(hop).run_phase)
             acks.append(
                 (await CommandDispatcher(stores).dispatch(CommandCall(pause, door=Door.HOST))).ack
             )
-            phases.append(stores.run_state(hop).run_phase)
+            phases.append(stores.campaigns.run_state(hop).run_phase)
         cell: MeasuredCell = await measure(sample, at, pipeline_params)
         return cell
 
@@ -4800,7 +4804,7 @@ async def test_a_pause_reaches_a_bench_pass_in_flight_and_it_banks_as_stopped_on
         assert paused_pass.stop.cause is StopReason.PAUSED and 0 < walked < _BENCH_ROWS, (
             "a paused pass banked no record of the cells it walked, or never stopped"
         )
-        assert stores.inbox(hop).pause is None and not cycle_held(cycle_dir), (
+        assert stores.campaigns.inbox(hop).pause is None and not cycle_held(cycle_dir), (
             "the pass left its pause unapplied, or kept the cycle after it stopped"
         )
 
@@ -4963,8 +4967,7 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         result = build_cycle_result(
             cycle,
             session,
-            stop_reason=StopReason.ROUNDS_BUDGET,
-            cycle_error=None,
+            end=RunEnd(StopReason.ROUNDS_BUDGET),
             finished_at="",
             spend=None,
             bench=bench,
@@ -5118,7 +5121,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
 
         async def answer() -> None:
             await held.wait()
-            assert authored.run_state(hop).run_phase is RunPhase.GATE, (
+            assert authored.campaigns.run_state(hop).run_phase is RunPhase.GATE, (
                 "the hold never reached the ledger"
             )
             await submit(hop, "arms-at-the-hold")

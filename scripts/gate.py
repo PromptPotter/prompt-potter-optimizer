@@ -225,6 +225,8 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("store", ("infrastructure/",)),
     ("llm", ("infrastructure/llm/",)),
     ("projections", ("infrastructure/projections/", "infrastructure/backend.py")),
+    # The table of every file under the data root names each file's reader, llm's included.
+    ("data root", ("infrastructure/data_root.py",)),
     # `infrastructure/` reads the connector table, so a connector importing `application/` is a cycle.
     ("connectors", ("connectors/",)),
     # Grading: what a grade, a race and a round's statistics are, no run needed.
@@ -362,19 +364,9 @@ _MEMBER_BARRED = ("config/settings.py",)
 # --edges` prints each edge under its row, so a move sees which it cut and deletes a row it emptied.
 _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
-        "resolution binds a session",
-        (f"{_APP}pipeline_resolve.py",),
-        (f"{_APP}session.py",),
-    ),
-    (
         "resolution prices a draft",
         (f"{_APP}pipeline_resolve.py",),
         (f"{_APP}jobs/quota.py", f"{_APP}free_tier.py"),
-    ),
-    (
-        "resolution builds served shapes",
-        (f"{_APP}pipeline_resolve.py",),
-        (f"{_APP}pipeline_responses.py",),
     ),
     (
         "INIT code in `jobs/`",
@@ -422,14 +414,6 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         "the store folds money and the dashboard",
         ("infrastructure/store/",),
         ("infrastructure/llm/money_fold.py", "infrastructure/projections/live_dashboard.py"),
-    ),
-    (
-        "the store's llm re-homes",
-        tuple(
-            f"infrastructure/{m}.py"
-            for m in ("store/data_root", "store/llm_reuse_cache", "run_state")
-        ),
-        ("infrastructure/llm/",),
     ),
     (
         "the store hub reads the connectors",

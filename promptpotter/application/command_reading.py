@@ -117,7 +117,7 @@ def _on_cycle(stores: Stores, job: Job) -> _OnCycle:
     """Its cycle's hold, while the run waits on an answer; its stop, once it ended there."""
     if job.hop is None:
         return _OnCycle()
-    state = stores.run_state(job.hop)
+    state = stores.campaigns.run_state(job.hop)
     if job.released:
         stop = state.stop
         return _OnCycle(stop=stop if stop is not None and stop.at >= job.created_at else None)

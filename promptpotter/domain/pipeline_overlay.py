@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping, Sequence
-from typing import Any
+from typing import Any, Literal
 
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
@@ -15,6 +15,10 @@ from promptpotter.domain.pipeline_schema import (
     description_path,
     pickable,
 )
+
+# What a steer outside its permitted set meets (decisions.md § 0005): `campaign.babysit` grades it C.
+SteerOutside = Literal["babysat", "refused"]
+SteerVerdict = Literal["clean", SteerOutside]
 
 
 def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:

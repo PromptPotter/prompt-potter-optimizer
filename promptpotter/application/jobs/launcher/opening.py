@@ -12,13 +12,13 @@ from typing import TYPE_CHECKING, Self
 
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.jobs.shares import hold_moved, release_run
+from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job, LaunchMove
-from promptpotter.domain.phases import PauseCause, StopOutcome, StopReason, stop_reason_outcome
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
+from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -73,14 +73,14 @@ class Opening:
         held = self.job_registry.get(self.job_id)
         if held is not None and held.admitted and not held.released:
             release_run(self.stores, self.job_id)
-        stop_reason = self.job_registry.release(self.job_id, exc)
+        admitted = self.job_registry.release(self.job_id, exc)
         # An interrupt past the boundary is the pause flag's SYNTHETIC one, its pause declared.
         if (
             exc is not None
             and self._stamps is not None
             and not (self._running and launch_interrupted(exc))
         ):
-            self._stamp(stop_reason or StopReason.NOT_ADMITTED, exc, self._stamps)
+            self._stamp(run_end(exc, admitted=admitted), self._stamps)
         if exc is not None and self.cut is not None:
             self.cut.withdraw(self.stores, self.job_registry, exc)
 
@@ -133,25 +133,13 @@ class Opening:
         """The run's own process holds the job: it releases it there."""
         self._handed = True
 
-    def _stamp(self, stop_reason: StopReason, exc: BaseException, stamps: CycleHop) -> None:
-        # Best-effort — it must never mask *exc*.
+    def _stamp(self, end: RunEnd, stamps: CycleHop) -> None:
+        # Best-effort — it must never mask the raise.
         try:  # noqa: SIM105
-            self.stores.declare_stop(
+            self.stores.campaigns.declare_stop(
                 stamps,
-                RunPhaseRecord.stop(
-                    stop_reason,
-                    cause=(
-                        PauseCause.CANCELLED
-                        if isinstance(exc, asyncio.CancelledError)
-                        else PauseCause.INTERRUPT
-                    ),
-                    detail="the launch was interrupted before it held a run",
-                ),
-                error=(
-                    None
-                    if stop_reason_outcome(stop_reason) is StopOutcome.PAUSED
-                    else ErrorRecord.raised(exc, kind="launch_failed", stop_reason=stop_reason)
-                ),
+                RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail),
+                error=end.error,
             )
         except Exception:  # noqa: BLE001
             pass

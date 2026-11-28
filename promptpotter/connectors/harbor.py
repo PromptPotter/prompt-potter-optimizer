@@ -471,13 +471,13 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
 
 
 def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, workload: InProcessWorkload
+    node: str, cfg: NodeCall, pair: PricedPair, experiment: HarborPanel
 ) -> LLMSpendBound | None:
     if node != AGENT_NODE:
         return None
     # What the adapter SENDS, retries excluded: each of those is admitted at its own bound.
     backend = cfg.model_extra or {}
-    _refuse_send_faults(workload.experiment.agent["name"], cfg)
+    _refuse_send_faults(experiment.agent["name"], cfg)
     if not cfg.model:  # an agent with no model seam sends nothing of ours
         return None
     where = f"harbor connector: `nodes.{AGENT_NODE}.config`"

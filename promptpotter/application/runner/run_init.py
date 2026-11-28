@@ -44,10 +44,10 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import filed
-from promptpotter.infrastructure.llm.telemetry import append_record, billing_ledger
+from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import CycleFactsFold
@@ -170,7 +170,7 @@ def arm_run_controls(session: Session) -> None:
     session.span.control = replace(
         session.span.control,
         commands=store.commands,
-        cycle=store.subject(session.hop),
+        cycle=store.campaigns.subject(session.hop),
         hold=session.span.hold.control.hold,
     )
     # The rate-limit countdown polls it too — the one blocking seam that otherwise ignores a pause.
@@ -200,7 +200,7 @@ def enter_cycle(session: Session) -> None:
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's
         # included; the run a gate held resumes, what it was asked standing.
         if prior is None or not isinstance(prior.state, ArmsGate):
-            store.void_inbox(session.hop, sparing=hold.control.hold)
+            store.campaigns.void_inbox(session.hop, sparing=hold.control.hold)
         # The latest launch is the latest run held: a mint, a fork or a resume, from every door.
         save_active_pointer(store.base_dir, session.hop)
     except BaseException:

@@ -113,16 +113,15 @@ from promptpotter.application.optimizers.potter.row_policy import (
 )
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
+    drawn_partition,
     permitted_narrowing,
 )
 from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
-from promptpotter.application.run_stop import run_stop_detail, run_stop_reason
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.scoring.measurement_log import open_cell
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
-from promptpotter.application.session import drawn_partition
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
 from promptpotter.domain.activity import ActivityFeed
@@ -179,7 +178,6 @@ from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
-from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
@@ -2616,16 +2614,10 @@ def test_a_halts_own_words_are_the_stop_its_run_serves_and_its_chat_says(gated: 
     # close every launch takes (`entry.py::close_cycle`).
     hop = gated.made
     with gated.reading() as stores:
-        served = stores.run_state(hop).stop
+        served = stores.campaigns.run_state(hop).stop
         ledger = stores.campaigns.layout(hop).ledger
         notices = LedgerIndex.of(ledger).view(ActivityFeed).notices
     assert served is not None and served.stop_reason is StopReason.ORIGIN_GATE and served.detail, (
         "the halt served no words of its own"
     )
     assert any(said.detail == served.detail for said in notices), "the chat lost the halt's words"
-    # A layer's terminate stops in its own words.
-    aborted = StopLoop(StopReason.OPTIMIZER_ABORT, detail="l2: the backend's index is gone")
-    assert (run_stop_reason(aborted), run_stop_detail(aborted)) == (
-        StopReason.OPTIMIZER_ABORT,
-        aborted.detail,
-    ), "an abort's stop lost the words its layer gave"

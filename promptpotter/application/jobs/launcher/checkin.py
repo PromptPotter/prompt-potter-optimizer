@@ -11,7 +11,7 @@ from pydantic import JsonValue
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.loaders import cut_bank, definition_source
 from promptpotter.application.datasets.startability import upload_source
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.jobs.launcher.mint_and_start import (
     LaunchRequest,
     commit_upload_definition,
@@ -32,7 +32,6 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_sends,
     laid_config,
-    laid_session,
 )
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize

@@ -300,7 +300,7 @@ class StampedFeedFrame(FeedFrame, FrameStamp):
 def _store_stats(stores: Stores, named: str) -> Iterator[tuple[str, tuple[object, ...]]]:
     """Each store subject *named* covers, at its stats; one deleted under the walk is gone, never a
     raise: the command whose ack walks it was already filed."""
-    subject = f"{_STORE}{encode_cycle_path(stores.inside)}"
+    subject = f"{_STORE}{encode_cycle_path(stores.campaigns.inside)}"
     try:
         stats = store_version(stores) if subject.startswith(named) else None
         hops = stores.campaigns.cycle_hops()

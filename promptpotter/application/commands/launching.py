@@ -52,10 +52,10 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_served,
     permitted_narrowing,
-    resolve_pipeline_for_campaign,
     resolved,
     steer_verdict,
 )
+from promptpotter.application.pipeline_responses import resolve_pipeline_for_campaign
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
@@ -180,7 +180,7 @@ def _launch_applier(
 
     async def _run() -> Launched:
         if refused_on is not None and (
-            refusal := dispatcher.stores.run_state(refused_on).start_refusal
+            refusal := dispatcher.stores.campaigns.run_state(refused_on).start_refusal
         ):
             raise RejectedError(refusal)
         return await run()
@@ -272,7 +272,7 @@ def launch_cancels(
             raise TaskUncancellableError(
                 f"{job.what} runs in a workspace this caller does not hold"
             )
-        if refusal := stores.run_state(job.hop).pause_refusal:
+        if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
             raise TaskUncancellableError(f"{job.what}: {refusal}")
         pause = PauseCyclePayload(
             campaign_id=job.hop.campaign_id, cycle_id=job.hop.cycle_id, reason=_CANCELLED

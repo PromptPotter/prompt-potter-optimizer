@@ -310,7 +310,7 @@ def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
     status = (
         RunPhase.SCORING.value
         if holder is not None and isinstance(holder.holder, ScoringPass)
-        else stores.run_state(hop).run_phase.value
+        else stores.campaigns.run_state(hop).run_phase.value
     )
     raise CycleBusyError(
         job_id="unregistered" if holder is None else holder.job_id,
@@ -680,7 +680,7 @@ def _open_pass(
             )
             refused.callback(holding.release)
             # What a producer gone since was asked stands no more, as a launch's RUNNING record voids it.
-            stores.void_inbox(at.hop)
+            stores.campaigns.void_inbox(at.hop)
             # The cycle's own file, never a bound ledger: the bracket is scanned there alone.
             close_dead_bench(stores, at.hop)
             config = cycle_config(stores, at).config

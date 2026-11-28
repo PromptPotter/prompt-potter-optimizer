@@ -17,9 +17,8 @@ import httpx
 
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
 from promptpotter.infrastructure.llm.spend_book import bound_account
-from promptpotter.infrastructure.llm.telemetry import bound_ledger
 from promptpotter.infrastructure.run_scope import RunScope, run_scope, scoped
 from promptpotter.shared.errors import (
     ContextOverflowError,

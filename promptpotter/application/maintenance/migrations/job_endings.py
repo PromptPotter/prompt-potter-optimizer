@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from promptpotter.config.paths import jobs_dir
-from promptpotter.infrastructure.store.data_root import Staged, read_as_staged
+from promptpotter.infrastructure.data_root import Staged, read_as_staged
 
 RUN_FIELDS = ("ending", "stepped", "lapse", "refusal")
 

@@ -13,7 +13,7 @@ from pathlib import Path
 import pydantic
 
 from promptpotter.config.paths import LANDING_KEYS_DIR, user_data_root
-from promptpotter.infrastructure.store.data_root import KINDS, row_schema
+from promptpotter.infrastructure.data_root import KINDS, row_schema
 from promptpotter.infrastructure.store.io import read_text_optional, write_text
 from promptpotter.shared.hashing import stable_hash
 

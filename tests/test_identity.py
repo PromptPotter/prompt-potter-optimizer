@@ -67,7 +67,6 @@ from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, ValidationError
 from world import Shared, World, shared_run
 
-from promptpotter.application import pipeline_resolve
 from promptpotter.application.bench import llm_call as call_mod
 from promptpotter.application.bench.children import (
     admission_failures,
@@ -133,8 +132,16 @@ from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.hierarchy import entries_version, list_hierarchy
+from promptpotter.application.initialization import wiring
 from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
-from promptpotter.application.initialization.wiring import declare_run_wiring, init_services
+from promptpotter.application.initialization.wiring import (
+    JUDGE_INSTRUMENT_KEY,
+    bind_resolution,
+    declare_run_wiring,
+    identity_layer,
+    init_services,
+    laid_session,
+)
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import checkin as checkin_launch
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -191,14 +198,11 @@ from promptpotter.application.optimizers.potter.validators import l1_shots_in_de
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.origin_listing import list_datasets, list_origins
 from promptpotter.application.pipeline_resolve import (
-    JUDGE_INSTRUMENT_KEY,
     DraftPipeline,
     ParamLayers,
     Resolution,
     ServedPipeline,
-    bind_resolution,
     campaign_admits,
-    campaign_config_map,
     cycle_config,
     declared_config,
     defaults_drift,
@@ -206,17 +210,18 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_served,
     experiment_outside_run,
-    fork_preview,
-    identity_layer,
     laid_config,
-    laid_session,
     permitted_narrowing,
-    resolve_pipeline_at,
     resolved_output_schemas,
-    run_resolution,
     served_pipeline,
 )
-from promptpotter.application.pipeline_responses import ForkPreviewResponse
+from promptpotter.application.pipeline_responses import (
+    ForkPreviewResponse,
+    campaign_config_map,
+    draft_rows,
+    fork_preview,
+    resolve_pipeline_at,
+)
 from promptpotter.application.preflight import refuse_off_contract
 from promptpotter.application.runner.entry import (
     completing,
@@ -359,12 +364,14 @@ from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
 from promptpotter.domain.search_point import NodeConfig, TaskDecomposition
 from promptpotter.domain.spend import Budget, HeldBudget, usd_text
+from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
 from promptpotter.infrastructure.llm.registry import default_routes
+from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache, hash_call
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.projections.live_dashboard import (
     DashboardCheckout,
@@ -373,6 +380,7 @@ from promptpotter.infrastructure.projections.live_dashboard import (
 from promptpotter.infrastructure.run_scope import InnerSpawnContext, scoped
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
+from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FRAMING_FILE,
@@ -400,7 +408,6 @@ from promptpotter.infrastructure.store.layout import (
     CycleLayout,
     inner_sandboxes_dir,
 )
-from promptpotter.infrastructure.store.llm_reuse_cache import LLMReuseCache, hash_call
 from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Projection,
@@ -2167,7 +2174,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     assert "pipeline_overlay" not in upload_laid.config.model_dump(exclude_defaults=True), (
         "an upload's check-in declares its definition's half into the campaign"
     )
-    temperature = next(r for r in upload_laid.rows["llm_only"] if r.key == "temperature")
+    temperature = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "temperature")
     assert (temperature.value, temperature.source) == (0.3, "dataset"), (
         "an upload's node edit reads as another layer than the definition its Start writes"
     )
@@ -2191,7 +2198,7 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
 ) -> None:
     # The proposal is the one edit at its node's config path, applied as any edit.
     _, _, knobbed, upload_laid = knobbed_upload
-    menu = next(r for r in upload_laid.rows["llm_only"] if r.key == "model").options
+    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -2230,11 +2237,11 @@ def test_a_menu_offers_no_model_its_start_refuses_until_a_host_prices_it(
 ) -> None:
     # The API's sweep re-asks an unpriced route, whichever process answered it.
     _, knob_plan, knobbed, upload_laid = knobbed_upload
-    menu = next(r for r in upload_laid.rows["llm_only"] if r.key == "model").options
+    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
 
     def menu_now() -> list[str]:
         laid = draft_pipeline(built_stores, knobbed, knob_plan.served)
-        return next(r for r in laid.rows["llm_only"] if r.key == "model").options
+        return next(r for r in draft_rows(laid)["llm_only"] if r.key == "model").options
 
     unhosted = menu[-1]
     with monkeypatch.context() as aged:
@@ -2275,7 +2282,7 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
     # from the browser's empty Send or from a `new <file>` naming no task, and only the operator's
     # re-run buys one over it.
     draft_id, _, _, upload_laid = knobbed_upload
-    menu = next(r for r in upload_laid.rows["llm_only"] if r.key == "model").options
+    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -3149,9 +3156,7 @@ def held(built_stores: Stores, decl: _Declared) -> _Held:
     campaign = built_stores.campaigns.load_campaign(minted.hop.campaign_id)
     assert campaign is not None, "the mint stored no campaign"
     root = opened.bound(campaign.root_cycle)
-    bound = bind_resolution(
-        root, run_resolution(root, cycle_config(built_stores, campaign.root_cycle))
-    )
+    bound = bind_resolution(root, cycle_config(built_stores, campaign.root_cycle))
     assert bound.drawn is not None, "the mint drew no partition"
     bound.state.scoring = scorer_setup(bound, door, partition=bound.drawn)
     return _Held(bound, campaign)
@@ -3272,7 +3277,7 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
     # content too; the origin hashes what it sends alone, so only the drawn record sees a moved grader.
     opened, held_campaign = held
     rows_30, last = decl.rows_30, opened.pipeline_read.declared_schema().active_steps[-1]
-    real = pipeline_resolve.identity_layer
+    real = wiring.identity_layer
 
     def regraded(*args: Any, **kwargs: Any) -> dict[str, dict[str, Any]]:
         out = real(*args, **kwargs)
@@ -3287,7 +3292,7 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
     refused(replace(opened, bank=Bank.of(rows_30[:-1])), rows_30[:-1])
     refused(replace(opened, answer_terms=("an unlisted label",)), rows_30)
     with monkeypatch.context() as moved:
-        moved.setattr(pipeline_resolve, "identity_layer", regraded)
+        moved.setattr(wiring, "identity_layer", regraded)
         assert refused(opened, rows_30)["identity_moved"] == [f"{last}.{JUDGE_INSTRUMENT_KEY}"], (
             "a resume under another grader than its cells were graded by ran, or named another leaf"
         )
@@ -3494,7 +3499,7 @@ def test_a_steering_seed_is_its_forks_declared_delta_never_a_waiver_of_drift(
     opened, _ = _opened(stores, campaign.dataset_name)
     at = CampaignCycle(campaign, cycle_id)
     bound = opened.bound(at)
-    steered_fork = bind_resolution(bound, run_resolution(bound, cycle_config(stores, at)))
+    steered_fork = bind_resolution(bound, cycle_config(stores, at))
     steered_fork.record_resolved_run()
     rows = opened.bank.samples
     resolve_resume(steered_fork, campaign, rows)
@@ -3551,14 +3556,16 @@ def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_
     )
     claimed = launch.pause("claimed")
     folding: list[str] = []
-    voids = Stores.void_inbox
+    voids = CampaignStore.void_inbox
 
-    def void_after_a_pause(held: Stores, hop: CycleHop, *, sparing: str | None = None) -> None:
+    def void_after_a_pause(
+        held: CampaignStore, hop: CycleHop, *, sparing: str | None = None
+    ) -> None:
         folding.append(launch.pause("fold"))
         voids(held, hop, sparing=sparing)
 
     with monkeypatch.context() as filing:
-        filing.setattr(Stores, "void_inbox", void_after_a_pause)
+        filing.setattr(CampaignStore, "void_inbox", void_after_a_pause)
         enter_cycle(opened)
     assert read_active_pointer(stores.base_dir) == opened.hop, (
         "a run held its cycle, and the latest launch names another"
@@ -3592,7 +3599,7 @@ def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_liv
     )
     # A pause filed between the stop's declaration and the drain dies at the release (B16): only a
     # producer that stops on a pause takes it, so none reads "answered" on a run that never paused.
-    declare_run_stop(opened, StopReason.ROUNDS_BUDGET)
+    declare_run_stop(opened, RunEnd(StopReason.ROUNDS_BUDGET))
     late = launch.pause("late")
     # The drain, then the run's `finally`: draining alone keeps the cycle held.
     drain_cycle(opened)
@@ -3695,7 +3702,7 @@ def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
     declare_run_wiring(opened, launched, selected=selected)
     root_dir = CycleDir(stores.campaigns.cycle_dir(hop))
     with scoped(ledger=CycleEventLog.open(root_dir)):
-        stores.declare_stop(hop, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
+        stores.campaigns.declare_stop(hop, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
     dashboard = json.loads(CycleLayout(root_dir).dashboard.read_text())
     assert dashboard["stop_reason"] == StopReason.ROUNDS_BUDGET, (
         "a stop declared inside its run scope left dashboard.json without it"
@@ -3777,7 +3784,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
         )
     book.set_aside(0.125, 0, paid_by="host")
     with scoped(book=book):
-        declare_run_stop(opened, StopReason.PAUSED, cause=PauseCause.INTERRUPT)
+        declare_run_stop(opened, RunEnd(StopReason.PAUSED, cause=PauseCause.INTERRUPT))
     drain_cycle(opened)
     opened.span.release()
     stop = stores.campaigns.last(opened.hop, RunPhaseRecord)
@@ -3850,7 +3857,7 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
 
     first = launch()
     late = pause("late")
-    declare_run_stop(opened, StopReason.ROUNDS_BUDGET)
+    declare_run_stop(opened, RunEnd(StopReason.ROUNDS_BUDGET))
     drain_cycle(opened)
     opened.span.release()
     launch()

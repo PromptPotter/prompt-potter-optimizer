@@ -16,7 +16,6 @@ from typing import Any
 from promptpotter.application.jobs import spawning
 from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.interlock import AdmissionGate
-from promptpotter.application.run_stop import run_stop_reason
 from promptpotter.config.paths import (
     ENDED_JOBS_DIR,
     LIVE_JOBS_INDEX,
@@ -39,7 +38,7 @@ from promptpotter.domain.job import (
     LaunchMoveError,
     SlotHolder,
 )
-from promptpotter.domain.phases import LaunchStage, RunPhase, StopReason
+from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.holders import in_flight, job_path, queued_path, read_job
 from promptpotter.infrastructure.producer_lock import this_producer
@@ -294,18 +293,18 @@ class JobRegistry:
                 self._gate.close_for(target)
             return held
 
-    def release(self, job_id: str, ended: BaseException | None = None) -> StopReason | None:
-        """Ends the job, answering the stop its raise *ended* reads as, which the cycle's declared
-        stop takes (`opening.py::Opening`'s exit; a run declares its own): an interrupt, or a raise
-        once admitted, is the stop it reads as (`run_stop_reason`); ``None`` where it was withdrawn
-        from the queue, refused (before its run started, or by its campaign at any point), or
-        returned. How it ended is its cycle's stop, never the job's (`command_reading.py`); a
+    def release(self, job_id: str, ended: BaseException | None = None) -> bool:
+        """Ends the job, answering whether its raise *ended* ends an admitted run, which the
+        cycle's declared stop reads (`opening.py::Opening`'s exit, `run_stop.py::run_end`): an
+        interrupt, or a raise once admitted, does; never where it was withdrawn from the queue,
+        refused (before its run started, or by its campaign at any point), or returned. How it
+        ended is its cycle's stop, never the job's (`command_reading.py`); a
         refusal is filed beside it, before its release, so no reader finds it released unsaid. The
         slot it frees promotes the queue's head."""
         with self.admission_gate():
             job = self.get(job_id)
             if job is None or job.released:
-                return None
+                return False
             refused = ended is not None and (
                 isinstance(ended, CampaignRefusedError)
                 or (job.started_at is None and not launch_interrupted(ended))
@@ -315,7 +314,7 @@ class JobRegistry:
                 write_json(self._refused_path(job_id), Refusal.of(said).model_dump(mode="json"))
             self.move(job_id, LaunchMove.END)
         self.promote()
-        return None if ended is None or refused or job.queued else run_stop_reason(ended)
+        return ended is not None and not refused and not job.queued
 
     def refusal(self, job_id: str) -> Refusal | None:
         """What *job_id* was refused with, where its release refused it."""

@@ -93,8 +93,8 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import Delivery
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.run_scope import InnerSpawnContext, run_scope
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store
 from promptpotter.shared.errors import SendRefusedError

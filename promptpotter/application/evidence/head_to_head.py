@@ -19,14 +19,13 @@ from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.jobs.quota import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import cycle_config, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import (
     MemberRows,
     grade_measurands,
     in_family,
     read_arms,
 )
-from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bench import BENCH_HEADLINE, COLUMN_GRADE, BenchColumn, BenchScore
 from promptpotter.domain.campaign import (
@@ -555,7 +554,7 @@ def _read_alike(a: _Entry, b: _Entry, scorer: Scorer) -> bool:
 def _status(stores: Stores, campaign: Campaign) -> RunStatus:
     holder = stores.campaigns.live_cycle(campaign.root_hop)
     index = stores.campaigns.load(holder, moment=None)
-    run = stores.run_state(holder)
+    run = stores.campaigns.run_state(holder)
     return RunStatus.of(
         run.run_phase,
         None if index is None else index.stop_reason,

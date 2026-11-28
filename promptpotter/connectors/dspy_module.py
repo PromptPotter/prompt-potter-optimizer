@@ -305,7 +305,7 @@ def _metered(lm: Any, sends: _ProgramCalls, changed: dict[str, Any]) -> Any:
 
 
 def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, _workload: InProcessWorkload
+    node: str, cfg: NodeCall, pair: PricedPair, _experiment: object
 ) -> LLMSpendBound | None:
     # `max_calls` is the program's opt-in ceiling: without it each call is admitted on its own.
     if node != PROGRAM_NODE or (calls := (cfg.model_extra or {}).get("max_calls")) is None:

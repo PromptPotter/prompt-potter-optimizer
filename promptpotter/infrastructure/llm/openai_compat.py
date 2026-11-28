@@ -384,6 +384,13 @@ class OpenAICompatibleClient:
         held = self._backpressure.get(model)
         return None if held is None else held.reading()
 
+    def silence_detail(self, model: str | None, *, role: str) -> str:
+        name = model or "(unnamed)"
+        held = self.pushback(model) if model else None
+        if held is not None and held.since is not None:
+            return f"{role} {name} is held by a rate limit: {held.detail}"
+        return f"{role} {name} has not answered"
+
     async def chat(self, request: ChatRequest, *, label: CallLabel) -> LLMResponse:
         # A field that silently reaches no wire still scores, crediting a mutation nothing carried.
         if unsent := sorted(request.asked() - self.SENDS):

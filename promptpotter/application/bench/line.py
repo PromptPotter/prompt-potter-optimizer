@@ -9,8 +9,8 @@ from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
-from promptpotter.application.pipeline_resolve import Resolution, resolved
-from promptpotter.application.run_stop import run_stop_reason
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, resolved
+from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import (
     closed_rounds,
     walked_rows,
@@ -25,7 +25,6 @@ from promptpotter.application.scoring.search_point_scorer import (
     SCORING_ERROR_ABORT,
     score_search_point,
 )
-from promptpotter.application.session import drawn_partition
 from promptpotter.domain.arms import (
     BankedSearchPointError,
     Concluded,
@@ -83,8 +82,8 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.verification import BenchPass, BenchPasses
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.producer_lock import pass_held
 from promptpotter.infrastructure.store.archive_queries import bench_reads
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
@@ -555,7 +554,7 @@ async def _send_on_bench(
         signal = scored.signal
         stop = (
             # Every run stop banks the pass as stopped, on the cells its walk took before it (bl3.B4).
-            PassStop(cause=run_stop_reason(scored.halt), warning=None)
+            PassStop(cause=run_end(scored.halt).reason, warning=None)
             if scored.halt is not None
             else None
             if scored.stopped is None
@@ -707,7 +706,7 @@ async def bench_selection(
         taken, stop = await _send_on_bench(session, sp, arm=arm, subject="selected")
         if stop is None:
             graded(session, taken, subject="selected")
-        elif STOP_REASON_INFO[run_stop_reason(stop)].outcome is StopOutcome.PAUSED:
+        elif STOP_REASON_INFO[run_end(stop).reason].outcome is StopOutcome.PAUSED:
             raise stop
         banked = banked.with_selection(taken, None)
         if stop is not None:
@@ -834,7 +833,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop) -> LiveCycleRun:
     standing = None if index is None else index.standing
     # A pass holds the cycle too: only the loop's hold is a run still selecting. Its own lock says
     # so, as its phase cannot: a pass with a pause asked reads PAUSED.
-    run = stores.run_state(hop) if named else None
+    run = stores.campaigns.run_state(hop) if named else None
     attached = run is not None and run.producer.attached
     passing = attached and pass_held(stores.campaigns.cycle_dir(hop))
     return LiveCycleRun(
@@ -887,7 +886,7 @@ def bench_line(
     return BenchLine(
         hop=hop,
         on_live_cycle=holder == hop,
-        inner=stores.inner,
+        inner=stores.campaigns.inner,
         refused=_refused(stores, campaign),
         held_by=None if holder == hop else holder.cycle_id,
         trigger=config.bench_trigger,
@@ -902,7 +901,7 @@ def bench_line(
 def cycle_verify(stores: Stores, at: CampaignCycle) -> PassAdmission:
     """What `verify-candidate` on *at* is admitted under, as every door serves it to its reader."""
     return verify_admission(
-        inner=stores.inner,
+        inner=stores.campaigns.inner,
         refused=_refused(stores, at.campaign),
         run=live_cycle_run(stores, at.hop),
         files=CommandKind.VERIFY_CANDIDATE in filable(stores.identity),

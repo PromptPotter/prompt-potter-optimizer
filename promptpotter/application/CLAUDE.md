@@ -5,7 +5,7 @@
 **The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gate.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is a `ladder_edges` row in `scripts/complexity_ledger.py` that no change may raise (`--edges` lists them by knot):
 
 ```
-shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < connectors/
+shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
   < G   grading: scoring/{formula,judges}/, scoring/{evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
@@ -34,7 +34,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 
 - **A check-in's config is `pipeline_resolve.py::DraftPipeline`'s `config`, an optimizer resolves through `optimizer_manifest.py::select_optimizer`**: never derive beside them.
 - Optimizer LLM calls go through `bench/llm_call.py::llm_call`, never `chat()`. <!-- probe: git grep -cE "\.chat\(" -- promptpotter/application/optimizers/*.py == 0 --> A stop rule's verdict flows by return value (`QueryLoopResult.stop_signal`), never an exception.
-- **An await that can outlast `RUN_FRESH_S` and writes nothing heartbeats** (`infrastructure/llm/heartbeat.py`), or it is served `wedged`.
+- **An await that can outlast `RUN_FRESH_S` and writes nothing heartbeats** (`infrastructure/heartbeat.py`), or it is served `wedged`.
 - **A run's ambient state is ONE frozen `infrastructure/run_scope.py::RunScope`**, bound once; a verb scoring outside a run takes it through `scoring_scope.py::arm_diagnostic_scoring`, and a move inside a run goes through `rescope`, and a task's own through `scope_context`, never a second ContextVar. <!-- probe: git grep -cE "ContextVar\(" -- promptpotter/*.py == 1 -->
 - **A served read is a `ReadKind` row plus its `read_params.py::ReadParams` model, which holds every per-read fact** (route, method, HTTP framing and input stamp, terminal renderer, the bot's relay); `api/routers/reads.py` mounts it, so no route is written, and no surface keeps a per-read table. Address it by the id of the entity it is a fact ABOUT, resolve it here, never in the router, serve the provenance a client would otherwise diff, and give it its row in [`webapp/lib/CLAUDE.md`](../../webapp/lib/CLAUDE.md) § Display-data sources.
 - **`commands/dispatcher.py` is the sole filer of a `CommandRecord`** <!-- probe: git grep -cE "CommandRecord\(" -- promptpotter/application/*.py == 1 --> **and imports no handler** <!-- probe: git grep -cE "^from promptpotter\.application\.commands\." -- promptpotter/application/commands/dispatcher.py == 0 -->: a `CommandKind` row names its `module:handler`, imported at dispatch.

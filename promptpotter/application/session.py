@@ -9,8 +9,9 @@ import time
 from collections.abc import Callable
 from copy import copy
 from dataclasses import dataclass, field, fields
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from promptpotter.application.pipeline_resolve import RunResolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.domain.archive_row import Grading
@@ -35,12 +36,8 @@ from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import MINT_FRESH, ConflictError, FileKind, FileUnreadableError
+from promptpotter.shared.errors import MINT_FRESH, ConflictError
 from promptpotter.shared.identity import IdentityContext, default_identity
-
-if TYPE_CHECKING:
-    from promptpotter.application.pipeline_resolve import RunResolution
-    from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
 
 
 @dataclass(frozen=True)
@@ -119,20 +116,6 @@ class SessionState:
     human_intervened: bool = False
 
 
-def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
-    """THE read of what *hop*'s chain drew: its mint draws one and a fork stands on its parent's.
-    Never tolerant: the mint appends the draw before it writes the campaign, so a cycle a reader
-    can address has drawn, and one without its draw is a torn mint, refused as unreadable."""
-    drawn = campaigns.last(hop, PartitionRecord)
-    if drawn is None:
-        raise FileUnreadableError(
-            FileKind.LEDGER,
-            path=f"campaigns/{hop.campaign_id}/cycles/{hop.cycle_id}",
-            reason="it holds no bank partition, which its mint appends",
-        )
-    return drawn
-
-
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
     """THE read of the bank a cycle drew, *held* where it is that one: a bank no longer held refuses."""
     if held is not None and drawn.dataset_hash == held.dataset_hash:
@@ -163,7 +146,7 @@ class Launch:
     dataset_name: str | None = None
     # Where `dataset_name` resolved at init; `None` where a launch measures no definition.
     dataset: ResolvedDataset | None = None
-    # What `pipeline_resolve.py::bind_resolution` bound: it owns the schema; `None` until then.
+    # What `wiring.py::bind_resolution` bound: it owns the schema; `None` until then.
     resolution: RunResolution | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).

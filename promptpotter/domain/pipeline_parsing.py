@@ -6,7 +6,7 @@ from typing import Any, NoReturn
 from pydantic import BaseModel, ValidationError
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
-from promptpotter.domain.pipeline_params import resolved_key
+from promptpotter.domain.pipeline_params import PipelineParams, resolved_key
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
@@ -30,6 +30,7 @@ from promptpotter.domain.pipeline_schema import (
     description_key,
     description_paths,
 )
+from promptpotter.domain.search_point import missing_template_vars
 from promptpotter.shared.errors import PayloadInvalidError
 
 WELL_KNOWN_PARAM_TYPES: dict[str, str] = {
@@ -527,3 +528,50 @@ def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
     view = derive_pipeline_view(parsed, pipelines, descriptions) if parsed else None
 
     return schema.model_copy(update={"view": view})
+
+
+def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dataset: str) -> None:
+    """A chain no running node of which declares `prompt_info` sends no prompt anywhere."""
+    if schema.prompt_nodes():
+        return
+    running = list(schema.running)
+    raise PayloadInvalidError(
+        f"dataset {dataset!r} ships starting prompts but no running node in {running} "
+        f"declares `prompt_info`, so the rendered prompt is dropped before the wire and "
+        f"every cell runs with an empty system prompt. An LLM node must declare it, in "
+        f"GET /pipeline or in the dataset's `dataset.yaml::pipeline`."
+        if ships_prompts
+        else f"dataset {dataset!r}: no running node in {running} declares `prompt_info`, and "
+        f"this backend sends a node only its prompt, so every candidate scores as the same "
+        f"no-skill call and the round reports a tie it never measured. Declare `prompt_info` "
+        f"with its `fields` on the node the prompt is meant for.",
+        code="pipeline_config_invalid",
+    )
+
+
+def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str) -> None:
+    """A starting prompt holds a `{{name}}` for each variable its node declares."""
+    assert node.prompt_info is not None
+    declared = node.prompt_info.template_variables
+    if missing := missing_template_vars(rendered, declared, fields=node.prompt_fields):
+        raise PayloadInvalidError(
+            f"Dataset {dataset!r} prompt for node {node.name!r} is missing required "
+            f"template variables {missing} — the backend injects these by literal "
+            f"{{{{name}}}} substitution, so without them the query / research / output "
+            f"schema never reach the model. Add the placeholders to "
+            f"{dataset}'s origin.yaml under `{node.name}` "
+            f"(node declares: {declared}).",
+            code="pipeline_config_invalid",
+        )
+
+
+def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, dataset: str) -> None:
+    """The dataset owns its task model, never the backend default."""
+    for node in schema.running_nodes:
+        if node.is_llm and not params.node(node.name).model:
+            raise PayloadInvalidError(
+                f"dataset {dataset!r}: LLM node {node.name!r} has no owned model. "
+                f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
+                f"— the dataset owns its task model, never the backend default.",
+                code="pipeline_config_invalid",
+            )

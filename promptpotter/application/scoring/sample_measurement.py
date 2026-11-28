@@ -36,8 +36,8 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.spend import CellPrice, StepUsage, TokenAccount
 from promptpotter.infrastructure.backend import CellBilling
+from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
-from promptpotter.infrastructure.llm.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import (
     FRAMING_TOKENS,

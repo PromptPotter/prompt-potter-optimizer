@@ -5,7 +5,7 @@ import time
 from datetime import UTC, datetime
 
 SUSPEND_GRACE_S = 60.0
-"""Well above `infrastructure/llm/heartbeat.py::HEARTBEAT_INTERVAL_S`, so a tick that merely ran
+"""Well above `infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S`, so a tick that merely ran
 late never reads as a suspend."""
 
 

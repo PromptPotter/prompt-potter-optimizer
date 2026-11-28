@@ -156,7 +156,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
             definition.pipeline,
             layers.over(head.head_to_head.declared_optimization(arm)),
             served,
-            verifier_graded=bank.verifier_graded,
+            bank=bank,
         )
         for head in heads
         for arm in head.head_to_head.arms

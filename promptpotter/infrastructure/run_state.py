@@ -17,8 +17,8 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
+from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.holders import holder_of
-from promptpotter.infrastructure.llm.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat

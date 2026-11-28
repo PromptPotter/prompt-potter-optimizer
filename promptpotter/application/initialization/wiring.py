@@ -3,37 +3,56 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import replace
+from typing import Any
 
 import httpx
 from pydantic import BaseModel
 
+from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.loaders import (
     build_panel,
     resolve_bank,
     samples_from_dicts,
 )
-from promptpotter.application.datasets.prompts import pipeline_node_overlay
+from promptpotter.application.datasets.prompts import (
+    declared_origin_prompts,
+    has_dataset_prompts,
+    pipeline_node_overlay,
+)
 from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
+from promptpotter.application.free_tier import free_fence, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import (
+    RunResolution,
     ServedPipeline,
     campaign_admits,
     campaign_connector,
     defaults_drift,
+    laid_config,
     served_pipeline,
 )
 from promptpotter.application.scoring.evaluators import (
     connector_report_owner,
     observation_key_refusals,
 )
+from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector, InProcessWorkload
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
+from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
+from promptpotter.domain.judges import JudgeSpec
+from promptpotter.domain.opt_search_point import render_prompt
+from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_parsing import (
+    parse_pipeline_response,
+    refuse_unowned_models,
+    refuse_unplaced_variables,
+    refuse_unreached_prompts,
+)
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead, RunWiringRecord
 from promptpotter.domain.sample import Bank
@@ -296,4 +315,102 @@ def declare_run_wiring(
             ),
             backend_revision=session.backend_revision,
         ),
+    )
+
+
+def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
+    """The mint's `laid_config`: *session* records which layer set each knob, its mint writes."""
+    declared = session.pipeline_read.declared_schema()
+    connector = session.backend_client.connector
+    laid = laid_config(session.store, layers, connector=connector, schema=declared)
+    fence = free_fence(session.store, connector)
+    read = session.pipeline_read.model_copy(
+        update={
+            "knob_layers": laid.knob_layers,
+            "free_tier_overlay": free_tier_overlay(laid.config, declared, fence),
+        }
+    )
+    return replace(session, pipeline_read=read), laid.config
+
+
+JUDGE_INSTRUMENT_KEY = "judge_instrument"
+"""The node-config key the judges' fingerprint rides into measurement identity — ONE key over the
+whole term → judge mapping: which grader read the answer, identity beside what a connector's
+`identity_config` lays, never a tunable — nothing may put it in `param_keys`."""
+
+
+def identity_layer(
+    stores: Stores | None,
+    connector: Connector | None,
+    experiment: BaseModel | None,
+    judges: Mapping[str, JudgeSpec] | None,
+    chain: Sequence[str],
+    *,
+    base_url: str,
+) -> dict[str, dict[str, Any]]:
+    """The connector's and the judges' ONE channel into the archive key; *base_url* is the
+    address its cells were sent to."""
+    out: dict[str, dict[str, Any]] = {}
+    if connector is not None and connector.identity_config is not None:
+        if stores is None:
+            raise ValueError(f"{connector.name}: its identity needs the stores")
+        out.update(connector.identity_config(stores, experiment, base_url))
+    if judges and chain:
+        # The TERMINAL step: a judge grades the answer that node emits.
+        out.setdefault(chain[-1], {})[JUDGE_INSTRUMENT_KEY] = judge_instrument(judges)
+    return out
+
+
+def _starting_prompts(
+    params: PipelineParams, schema: PipelineSchema, dataset: ResolvedDataset, *, named: str
+) -> PipelineParams:
+    """The dataset's starting prompts, rendered over each prompt node's laid params."""
+    prompt_nodes = schema.prompt_nodes()
+    authored = declared_origin_prompts(dataset, prompt_nodes)
+    for node in prompt_nodes:
+        if node.name not in authored:
+            continue
+        rendered = render_prompt(authored[node.name].fields, node.prompt_fields)
+        refuse_unplaced_variables(node, rendered, dataset=named)
+        laid = {**params.node(node.name).laid_keys(), "prompt": rendered}
+        params = params.with_nodes({**params.nodes, node.name: laid})
+    return params
+
+
+def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
+    """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank
+    (a read off records, `pipeline_resolve.py::resolved`, outlives it), the dataset's starting
+    prompts laid over its params."""
+    res = RunResolution(
+        cycle.config,
+        session.bank.verifier_graded,
+        recorded=session.pipeline_read,
+        cycle=cycle,
+        reads_menu=True,
+    )
+    dataset_name = session.measured_dataset
+    dataset = session.dataset
+    schema = res.schema
+    params = res.params
+    ships_prompts = dataset is not None and has_dataset_prompts(dataset)
+    refuse_unreached_prompts(schema, ships_prompts=ships_prompts, dataset=dataset_name)
+    if dataset is not None and ships_prompts:
+        params = _starting_prompts(params, schema, dataset, named=dataset_name)
+    refuse_unowned_models(params, schema, dataset=dataset_name)
+    client = session.backend_client
+    # Asked here so a channel the connector cannot run stops init, not every cell of the origin.
+    client.connector.prompt_delivery(params)
+    identity = identity_layer(
+        session.store,
+        client.connector,
+        client.workload.experiment,
+        res.config.judges,
+        schema.active_steps,
+        base_url=client.base_url,
+    )
+    return replace(
+        session,
+        resolution=res,
+        pipeline_params=params,
+        cell_identity={node: keys for node, keys in identity.items() if node in schema.running},
     )

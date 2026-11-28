@@ -43,7 +43,7 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.jobs.launcher.launch import Inline, Launched
 from promptpotter.application.jobs.mint import mint_framed_cycle
 from promptpotter.application.maintenance.landing import complete_registries
@@ -52,7 +52,6 @@ from promptpotter.application.optimizer_manifest import (
     running_prompt,
     select_optimizer,
 )
-from promptpotter.application.pipeline_resolve import laid_session
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path, user_data_root
 from promptpotter.config.settings import settings

@@ -175,7 +175,7 @@ from promptpotter.infrastructure.store.io import read_yaml, write_json, write_ya
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive, config_key
 from promptpotter.infrastructure.store.read_model import ledger_line
-from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.shared.identity import IdentityContext, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
@@ -828,8 +828,10 @@ def inner_sandbox(stores: Stores, owner_campaign_id: str, owner_cycle_id: str) -
             "cycle_id": owner_cycle_id,
         },
     )
-    inner = stores.campaigns.in_sandbox(sandbox)
-    inner.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
+    inner = sandbox_store(stores, CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id))
+    inner.campaigns.mint_cycle(
+        CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
+    )
     return sandbox
 
 

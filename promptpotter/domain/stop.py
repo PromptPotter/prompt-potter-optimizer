@@ -1,13 +1,16 @@
-"""The signal a raised stop ends a run on; the gates that trip one are `application/run_stop.py`'s."""
+"""The end of a run as ONE value (`RunEnd`), and the signal a raised stop carries to it (`StopLoop`).
+Which stop an end is, is decided once: `application/run_stop.py::run_end`."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from promptpotter.domain.phases import StopReason
+from promptpotter.domain.phases import PauseCause, StopReason
 
 if TYPE_CHECKING:
     from promptpotter.domain.fork import RebaseRequest
+    from promptpotter.domain.records.error import ErrorRecord
 
 
 class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
@@ -28,3 +31,18 @@ class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
         self.unmeasured = unmeasured
         self.fork = fork
         super().__init__(reason.value)
+
+
+@dataclass(frozen=True)
+class RunEnd:
+    """How a run ended, as every door that closes it reads it. ``cause`` is a pause's, where no
+    ledger asked it; ``open_round`` the round it cut, ``None`` at a boundary; ``owed`` the cancel
+    still owed to its asker, re-raised past the close."""
+
+    reason: StopReason
+    detail: str = ""
+    error: ErrorRecord | None = None
+    fork: RebaseRequest | None = None
+    cause: PauseCause = PauseCause.INTERRUPT
+    open_round: int | None = None
+    owed: BaseException | None = field(default=None, compare=False)

@@ -26,9 +26,11 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_sends,
     draft_served,
+)
+from promptpotter.application.pipeline_responses import (
+    CampaignPipelineResponse,
     resolve_pipeline_for_draft,
 )
-from promptpotter.application.pipeline_responses import CampaignPipelineResponse
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
@@ -287,7 +289,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         scoring_matchers=sorted(MATCHERS),
         criterion=pipeline.criterion,
         config=pipeline.config,
-        pipeline=resolve_pipeline_for_draft(stores, draft, served),
+        pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         raw_task_description=draft.raw_task_description,
         headers=list(draft.headers),
         column_query=draft.column_query,

@@ -22,6 +22,7 @@ from promptpotter.application.pipeline_resolve import (
     draft_served,
     resolved_output_schemas,
 )
+from promptpotter.application.pipeline_responses import draft_rows
 from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
@@ -127,9 +128,10 @@ async def plan_draft_patch(
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
+        rows = draft_rows(was)
         for node, intents in patch.node_narrowing.items():
             try:
-                narrowed[node] = narrowing_of(was.rows.get(node, []), intents).model_dump()
+                narrowed[node] = narrowing_of(rows.get(node, []), intents).model_dump()
             except ValueError as exc:
                 raise PayloadInvalidError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed

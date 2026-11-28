@@ -1204,11 +1204,11 @@ def left(stores: Stores) -> dict[str, Any]:
     (campaign_id,) = stores.campaigns.list_campaign_ids()
     (cycle,) = stores.campaigns.campaign_cycle_dirs(campaign_id)
     hop = CycleHop(campaign_id=campaign_id, cycle_id=cycle.name)
-    state = stores.run_state(hop)
+    state = stores.campaigns.run_state(hop)
     jobs = [json.loads(p.read_text(encoding="utf-8")) for p in stores.jobs_dir.glob("*.json")]
     (mint,) = _commands(stores, WORKSPACE_SUBJECT)[CommandKind.MINT_CAMPAIGN]
     assert isinstance(mint, MintCampaignPayload)
-    started = _commands(stores, stores.subject(hop).key).get(CommandKind.START_RUN, [])
+    started = _commands(stores, stores.campaigns.subject(hop).key).get(CommandKind.START_RUN, [])
     return {
         "state": str(state),
         "phase": state.run_phase,

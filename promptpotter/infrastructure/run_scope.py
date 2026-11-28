@@ -17,14 +17,14 @@ from promptpotter.domain.campaign import DeterminismClamp, Purpose
 from promptpotter.domain.cycle_paths import CyclePath, Subject
 from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.shared.measurement_context import MeasuredPass
 
 if TYPE_CHECKING:
+    from promptpotter.infrastructure.ledger import CycleEventLog
+    from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
     from promptpotter.infrastructure.llm.send_pacing import SendBudget
     from promptpotter.infrastructure.llm.spend_book import SpendBook
     from promptpotter.infrastructure.store.archive_queries import MemoryScope
-    from promptpotter.infrastructure.store.llm_reuse_cache import LLMReuseCache
     from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -77,8 +77,8 @@ class InstrumentMode:
 
 @dataclass(frozen=True)
 class RunScope:
-    # The ledger every `append_record` lands on, lent to its cycle's store door; a bound ``None`` is
-    # the declared mute of a probe render, every door's.
+    # The ledger `ledger.py::append_record` lands on, lent to it on its own cycle; a bound ``None``
+    # is the declared mute of a probe render, every cycle's.
     ledger: CycleEventLog | None | Literal[Unbound.UNBOUND] = UNBOUND
     # The round a record is measured in: a run binds 0 for its whole span, each round its own inside it.
     round: int | None = None

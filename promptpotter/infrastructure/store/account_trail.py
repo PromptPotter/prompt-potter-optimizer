@@ -141,11 +141,10 @@ def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
     for sandbox in sorted(inner.iterdir()) if inner.is_dir() else ():
         owner = read_sandbox_owner(sandbox) if sandbox.is_dir() else None
         if owner is not None and owner.tenant_id == campaigns.workspace.name:
-            inner_store = campaigns.in_sandbox(sandbox)
-            inside = (owner.hop,)
+            inner_store = campaigns.in_sandbox(sandbox, owner)
             for hop in inner_store.cycle_hops():
                 stops = _cycle_stops(hop, inner_store.ledger(hop))
-                yield from (_stop_line(inside, stop) for stop in stops)
+                yield from (_stop_line(inner_store.inside, stop) for stop in stops)
 
 
 def bank_before_removal(

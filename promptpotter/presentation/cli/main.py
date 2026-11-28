@@ -504,7 +504,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
         help="Drop the selected tenant's run data and every file no row of "
-        "`infrastructure/store/data_root.py` names; keep survivors (who an account is, what it "
+        "`infrastructure/data_root.py` names; keep survivors (who an account is, what it "
         "holds and was charged) and the caches, so the next `new` hits cache. Refused, exit 3, "
         "while a run in reach is live or a draft is held. The escape hatch after a reshape of "
         "run data.",
@@ -846,7 +846,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         lands_at_entry=False,
         help="A landing's one write to the data root, under THIS code: stage each survivor "
         "migration (`application/maintenance/migrate.py::MIGRATIONS`), load every file under the "
-        "data root as its row of `infrastructure/store/data_root.py` shapes it would then stand, and "
+        "data root as its row of `infrastructure/data_root.py` shapes it would then stand, and "
         "write the migrations and drop each cache file that no longer loads only if nothing refuses. "
         "A file no row names, or a survivor or run file that does not load, refuses: exit 3, "
         "nothing written. Zero spend.",

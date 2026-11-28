@@ -44,7 +44,7 @@ def post_json(
 
 NoticeOutcome = Literal["sent", "refused", "skipped"]
 
-# The install's notice log: run data (`store/data_root.py`), neither who an account is nor what the
+# The install's notice log: run data (`data_root.py`), neither who an account is nor what the
 # host told the accounts.
 NOTICES_FILE = "notices.jsonl"
 

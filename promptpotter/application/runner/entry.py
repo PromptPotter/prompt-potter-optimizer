@@ -31,8 +31,8 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.shares import declare_round_allowance
 from promptpotter.application.jobs.spawning import tell_spawner
 from promptpotter.application.optimizer_manifest import ManifestSelection
-from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS
-from promptpotter.application.runner.loop import end_run_on, open_origin_round, run_round_loop
+from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
+from promptpotter.application.runner.loop import open_origin_round, run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.runner.run_init import (
     PreparedRun,
@@ -59,12 +59,10 @@ from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import (
     SELF_PAUSE_CAUSE,
     STOP_REASON_INFO,
-    PauseCause,
     StopOutcome,
     StopReason,
     stop_reason_outcome,
 )
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
 from promptpotter.domain.records.money import CycleShareRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -72,6 +70,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import SpendRollup, StopSpend
+from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
@@ -85,17 +84,10 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.shared.clock import utcnow_iso
 
 
-def declare_run_stop(
-    session: Session,
-    stop_reason: StopReason,
-    *,
-    cause: PauseCause | None = None,
-    detail: str = "",
-    error: ErrorRecord | None = None,
-) -> None:
+def declare_run_stop(session: Session, end: RunEnd) -> None:
     """THE door of a run's stop, declared where the run ENDS, never at the checkpoint that raised
-    it: its reason, its words (*detail*) and its error (`loop.py::end_run_on`). A pause a ledger
-    asked names its own cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else *cause*."""
+    it: its end as `run_stop.py::run_end` read it. A pause a ledger asked names its own cause and
+    words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's."""
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     budget = limits.budget
@@ -111,22 +103,22 @@ def declare_run_stop(
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
         share=Budget() if held is None else held.allotment.only(MONEY_AXES),
     )
-    if stop_reason_outcome(stop_reason) is StopOutcome.PAUSED:
+    cause, detail = end.cause, end.detail
+    if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = session.span.control.take_pause()
         if asked is None:
-            cause = SELF_PAUSE_CAUSE.get(stop_reason, cause)
+            cause = SELF_PAUSE_CAUSE.get(end.reason, cause)
         else:
             cause, detail = asked
-    stop = RunPhaseRecord.stop(stop_reason, cause=cause, detail=detail, spend=spend)
-    session.store.declare_stop(session.hop, stop, error=error)
+    stop = RunPhaseRecord.stop(end.reason, cause=cause, detail=detail, spend=spend)
+    session.store.campaigns.declare_stop(session.hop, stop, error=end.error)
 
 
 def build_cycle_result(
     cycle: Cycle | None,
     session: Session,
     *,
-    stop_reason: StopReason,
-    cycle_error: ErrorRecord | None,
+    end: RunEnd,
     finished_at: str,
     spend: SpendRollup | None,
     bench: BenchScore,
@@ -161,7 +153,7 @@ def build_cycle_result(
         round_budget=round_budget,
         result_prompt_fields=picked_sp.prompt_fields if picked_sp else {},
         result_pipeline_params=picked_sp.pipeline_params if picked_sp else None,
-        stop_reason=stop_reason,
+        stop_reason=end.reason,
         started_at=started_at,
         finished_at=finished_at,
         wall_clock=wall_clock_of(
@@ -176,7 +168,7 @@ def build_cycle_result(
         cycle_id=session.cycle_id,
         resumed_from_round=session.state.resumed_from_round,
         spend=spend,
-        error=cycle_error,
+        error=end.error,
         bench=bench,
         curve=curve,
     )
@@ -185,15 +177,11 @@ def build_cycle_result(
 def close_cycle(
     cycle: Cycle | None,
     session: Session,
+    end: RunEnd,
     *,
-    stop_reason: StopReason,
-    cycle_error: ErrorRecord | None,
-    open_round: int | None,
     config: CampaignConfig,
-    pause_cause: PauseCause,
     rebasing: bool,
     selected: ManifestSelection,
-    detail: str,
 ) -> CycleResult:
     """*rebasing*: the line continues onto a fork, whose close banks the launch's clock."""
     finished_at = utcnow_iso()
@@ -201,27 +189,18 @@ def close_cycle(
     try:
         banked = None if cycle is None else cycle.bench_passes
         bench = declare_line_bench(
-            session, config, passes=banked, selecting=False, ending=stop_reason
+            session, config, passes=banked, selecting=False, ending=end.reason
         )
         cycle_result = build_cycle_result(
             cycle,
             session,
-            stop_reason=stop_reason,
-            cycle_error=cycle_error,
+            end=end,
             finished_at=finished_at,
             spend=session.store.campaigns.read(session.hop, LEDGER_SPEND).spend,
             bench=bench,
             selected=selected,
         )
-        _finalize_run(
-            session,
-            cycle_result,
-            selected=selected,
-            open_round=open_round,
-            pause_cause=pause_cause,
-            rebasing=rebasing,
-            detail=detail,
-        )
+        _finalize_run(session, cycle_result, end, selected=selected, rebasing=rebasing)
     finally:
         drain_cycle(session)
     return cycle_result
@@ -230,18 +209,15 @@ def close_cycle(
 def _finalize_run(
     session: Session,
     cycle_result: CycleResult,
+    end: RunEnd,
     *,
     selected: ManifestSelection,
-    open_round: int | None,
-    pause_cause: PauseCause,
     rebasing: bool,
-    detail: str,
 ) -> None:
-    stop_reason = cycle_result.stop_reason
-    info = STOP_REASON_INFO[stop_reason]
+    info = STOP_REASON_INFO[end.reason]
     is_paused = info.outcome is StopOutcome.PAUSED
     # Both needed: the table says the reason leaves a partial round, the loop whether one was open.
-    interrupted_round = open_round if info.halts_mid_round else None
+    interrupted_round = end.open_round if info.halts_mid_round else None
     if not rebasing:
         # Before either declaration: a reader seeing the run stopped finds its clock banked.
         bank_campaign_result(
@@ -258,13 +234,7 @@ def _finalize_run(
         )
     # Where every exit converges, rather than trusting each raise site: after what it banked, and
     # before the drain renders the artifacts that name the stop.
-    declare_run_stop(
-        session,
-        stop_reason,
-        cause=pause_cause,
-        detail=detail,
-        error=cycle_result.error,
-    )
+    declare_run_stop(session, end)
 
 
 @contextmanager
@@ -289,11 +259,7 @@ async def open_line(prep: PreparedRun, *, session: Session, mode: RunMode) -> Cy
     cycle, cut = await open_cycle(prep, session=session, mode=mode)
     if cut is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
-        declare_run_stop(
-            session,
-            StopReason.REBASED,
-            detail=cut.said(session.store),
-        )
+        declare_run_stop(session, RunEnd(StopReason.REBASED, detail=cut.said(session.store)))
         drain_cycle(session)
         cycle.session = await onto_fork(session, cut, prep=prep)
     close_init(cycle)
@@ -309,7 +275,7 @@ class _CycleOutcome:
     # The fork the line continues onto, cut before the stop naming it; ``None`` where it ends here.
     onto: tuple[PreparedRun, ForkCut] | None
     # Re-raised at the launch's exit, past its clock: it must reach the canceller.
-    cancelled: asyncio.CancelledError | None
+    cancelled: BaseException | None
 
 
 async def _run_single_cycle(
@@ -322,12 +288,7 @@ async def _run_single_cycle(
     dataset, campaign_config = prep.dataset, prep.campaign_config
 
     cycle: Cycle | None = None
-    cancel_exc: asyncio.CancelledError | None = None
     book: SpendBook | None = None
-    fork: RebaseRequest | None = None
-    open_round: int | None = None
-    pause_cause = PauseCause.INTERRUPT
-    detail = ""
     try:
         cycle = await open_line(prep, session=session, mode=mode)
         session = cycle.session
@@ -338,16 +299,11 @@ async def _run_single_cycle(
             step_rounds=step_rounds,
         )
         book = require_spend_book("the bench's set-aside")
-        ended = await open_origin_round(
+        end = await open_origin_round(
             cycle, dataset, resumed_ending=prep.resumed_ending
         ) or await run_round_loop(cycle, cycle.config, session)
-        stop_reason, cycle_error, fork, open_round, cancel_exc, stepped, detail = ended
-        if stepped:
-            pause_cause = PauseCause.STEP
     except RUN_ENDS as exc:
-        stop_reason, cycle_error, detail = end_run_on(exc)
-        if isinstance(exc, asyncio.CancelledError):
-            cancel_exc = exc
+        end = run_end(exc)
 
     onto: tuple[PreparedRun, ForkCut] | None = None
     try:
@@ -359,7 +315,7 @@ async def _run_single_cycle(
             cycle is not None
             and book is not None
             and cycle.bench_passes is not None
-            and STOP_REASON_INFO[stop_reason].grades_selection
+            and STOP_REASON_INFO[end.reason].grades_selection
         ):
             book.release_aside()
             # Under the last round, as the `held-out` verb grades it (`scoring/passes.py::grade_line_bench`).
@@ -371,30 +327,24 @@ async def _run_single_cycle(
                     banked=cycle.bench_passes,
                     trigger=cycle.config.bench_trigger,
                 )
-        elif fork is not None and cancel_exc is None and stop_reason == StopReason.REBASED:
+        elif end.fork is not None and end.owed is None:
             # Before the stop, which names the fork; off the loop: its reads wait on the line. A
             # cancel waits the cut out, so the stop names every child it minted.
-            cut, cancel_exc = await completing(
-                asyncio.to_thread(_cut_rebase_fork, prep, session, fork)
+            cut, owed = await completing(
+                asyncio.to_thread(_cut_rebase_fork, prep, session, end.fork)
             )
-            onto, detail = cut, cut[1].said(session.store)
+            onto, end = cut, replace(end, detail=cut[1].said(session.store), owed=owed)
     except RUN_ENDS as exc:
         # A pause leaves the pass owed, which the resume takes again; anything else that ends it
         # is the stop the cycle closes on, never an escape past `close_cycle`.
-        stop_reason, cycle_error, detail = end_run_on(exc)
-        if isinstance(exc, asyncio.CancelledError):
-            cancel_exc = exc
+        end = run_end(exc, open_round=end.open_round)
     cycle_result = close_cycle(
         cycle,
         session,
-        stop_reason=stop_reason,
-        cycle_error=cycle_error,
-        open_round=open_round,
+        end,
         config=campaign_config,
-        pause_cause=PauseCause.CANCELLED if cancel_exc is not None else pause_cause,
-        rebasing=onto is not None and cancel_exc is None,
+        rebasing=onto is not None and end.owed is None,
         selected=prep.optimizer,
-        detail=detail,
     )
     if book is not None:
         # Past the stop record, which names what is left of it: no later run's book holds it.
@@ -403,8 +353,8 @@ async def _run_single_cycle(
         session=session,
         cycle_result=cycle_result,
         # A cancelled line ends on the stop naming its fork, which a resume runs.
-        onto=onto if cancel_exc is None else None,
-        cancelled=cancel_exc,
+        onto=onto if end.owed is None else None,
+        cancelled=end.owed,
     )
 
 
@@ -506,35 +456,22 @@ async def run_optimization(
                     optimizer=optimizer,
                 )
             except RUN_STOPS as stop:
-                stop_reason, cycle_error, detail = end_run_on(stop)
                 outcome = _CycleOutcome(
                     session=session,
                     cycle_result=close_cycle(
                         None,
                         session,
-                        stop_reason=stop_reason,
-                        cycle_error=cycle_error,
-                        open_round=None,
+                        run_end(stop),
                         config=campaign_config,
-                        pause_cause=PauseCause.INTERRUPT,
                         rebasing=False,
                         selected=optimizer,
-                        detail=detail,
                     ),
                     onto=None,
                     cancelled=None,
                 )
             except (KeyboardInterrupt, asyncio.CancelledError) as exc:
                 # Prep sits outside `_run_single_cycle`'s try: undeclared, it leaves a dead run `running`.
-                declare_run_stop(
-                    session,
-                    StopReason.PAUSED,
-                    cause=(
-                        PauseCause.CANCELLED
-                        if isinstance(exc, asyncio.CancelledError)
-                        else PauseCause.INTERRUPT
-                    ),
-                )
+                declare_run_stop(session, run_end(exc))
                 drain_cycle(session)
                 raise
             else:

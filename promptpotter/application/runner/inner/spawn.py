@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.jobs.launcher.held import HeldRun
 from promptpotter.application.jobs.launcher.launch import admit
@@ -27,7 +27,6 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     resolved_overrides,
 )
-from promptpotter.application.pipeline_resolve import laid_session
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.entry import run_held
 from promptpotter.application.runner.inner.tasks import (
@@ -185,7 +184,7 @@ def _continue_inner_campaign(
     store = session.store.campaigns
     # A rebase retires the root under `superseded_by`; the banked trajectory is its successor's.
     hop = store.live_cycle(campaign.root_hop)
-    run = session.store.run_state(hop)
+    run = session.store.campaigns.run_state(hop)
     if store.load(hop, moment=None) is None:
         raise CellUnscoreableError(
             f"its campaign {campaign.campaign_id} names successor {hop.cycle_id}, which has no "

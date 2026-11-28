@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleDir, WorkspaceDir
 from promptpotter.domain.records import CycleRecord
+from promptpotter.infrastructure.run_scope import UNBOUND, run_scope
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, append_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
 
 
 class CycleEventLog:
@@ -50,3 +52,35 @@ class CycleEventLog:
         """Complete lines alone, as every reader counts them: a torn tail is no offset, and the next
         append cuts it away before it lands (`io.py::append_line`)."""
         return LedgerIndex.of(self._path).line_count()
+
+
+def bound_ledger(what: str) -> CycleEventLog | None:
+    """The run scope's ledger; ``None`` where a probe render mutes it."""
+    if (ledger := run_scope().ledger) is UNBOUND:
+        raise RuntimeError(
+            f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
+            "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
+        )
+    return ledger
+
+
+def append_record(
+    *records: CycleRecord, on: CycleDir | None = None, projecting: Iterable[Projection] = ()
+) -> int | None:
+    """THE append door: onto the run scope's ledger, or *on*'s, a named cycle's, through the scope's
+    own handle where it is bound there (a second is a second appender), with *projecting* held for
+    the append. ``None``: the scope is muted, every cycle's. A failed append raises to the call site."""
+    if on is None:
+        ledger = bound_ledger(type(records[0]).__name__)
+    elif (bound := run_scope().ledger) is None:
+        ledger = None
+    else:
+        ledger = CycleEventLog.open(on)
+        if isinstance(bound, CycleEventLog) and bound.path == ledger.path:
+            ledger = bound
+    if ledger is None:
+        return None
+    with LedgerIndex.of(ledger.path).projecting() as held:
+        for projection in projecting:
+            held.add(projection)
+        return ledger.append(*records)

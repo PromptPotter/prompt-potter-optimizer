@@ -6,17 +6,11 @@ from dataclasses import dataclass
 
 from promptpotter.domain.command_kinds import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.phases import (
-    ERROR_CATEGORY_INFO,
-    CampaignPhase,
-    PauseCause,
-    StopReason,
-)
+from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.llm.spend_book import SpendBook
-from promptpotter.infrastructure.llm.telemetry import append_record, bound_round
+from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.producer_lock import (
     hold_cycle,
     hold_pass,
@@ -211,21 +205,13 @@ class ProducerHold:
         held = stores.campaigns.holder(hop)
         self.control = RunControl(
             commands=stores.commands,
-            cycle=stores.subject(hop),
+            cycle=stores.campaigns.subject(hop),
             acting=acting,
             hold=None if held is None or held.job is None else held.job.job_id,
         )
 
     def release(self) -> None:
         try:
-            self._stores.void_inbox(self._hop)
+            self._stores.campaigns.void_inbox(self._hop)
         finally:
             (release_pass if self._pass else release_cycle)(self._dir)
-
-
-def budget_stop(book: SpendBook) -> StopLoop | None:
-    """Read between samples and at a round boundary, in the book's count; a SEND is the book's."""
-    refused = book.exhausted()
-    if refused is None or (reason := ERROR_CATEGORY_INFO[refused].stops) is None:
-        return None
-    return StopLoop(reason, detail="" if reason is StopReason.WALL_CLOCK else book.counted_words())

@@ -1,25 +1,14 @@
 from __future__ import annotations
 
-from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import Bill, CallPrice, PricedKeyRecord, TokenUsageRecord
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd
-from promptpotter.infrastructure.run_scope import UNBOUND, run_scope
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.campaign_store.ledger_scan import PRICED_KEYS
 from promptpotter.infrastructure.store.io import write_lock
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import read_line
-
-
-def bound_ledger(what: str) -> CycleEventLog | None:
-    """The run scope's ledger; ``None`` where a probe render mutes it."""
-    if (ledger := run_scope().ledger) is UNBOUND:
-        raise RuntimeError(
-            f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
-            "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
-        )
-    return ledger
 
 
 def billing_ledger(what: str) -> CycleEventLog:
@@ -45,13 +34,6 @@ def bound_round() -> int:
             "the entry driving this walk scopes one first (`scoped(round=…)`)"
         )
     return round_num
-
-
-def append_record(*records: CycleRecord) -> int | None:
-    """The one way onto the run's ledger, the scope's; ``None``: it is muted. A failed append
-    raises to the call site."""
-    ledger = bound_ledger(type(records[0]).__name__)
-    return None if ledger is None else ledger.append(*records)
 
 
 def rate_priced_usd(
@@ -106,9 +88,7 @@ def emit_replay_usage(
     served_by: str | None,
 ) -> None:
     """A muted ledger files nothing."""
-    if (ledger := bound_ledger(node)) is None:
-        return
-    ledger.append(
+    append_record(
         token_usage_record(
             node=node, usage=usage, duration_s=duration_s, money=price, served_by=served_by
         )

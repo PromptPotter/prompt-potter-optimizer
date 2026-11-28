@@ -93,7 +93,7 @@ from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.llm.telemetry import append_record
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:

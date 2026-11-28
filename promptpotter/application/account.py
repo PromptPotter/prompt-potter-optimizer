@@ -439,7 +439,7 @@ def trails_since(projects_root: Path, since: float) -> tuple[list[AccountTrail],
         found += _notice_lines(notices, {account.user.user_id})
         recent = [line for line in found if (epoch_seconds(line.at) or 0.0) >= since]
         if recent:
-            store = CampaignStore(account.workspace, jobs_dir(projects_root))
+            store = tenant_stores(projects_root, account.workspace).campaigns
             trails.append(
                 AccountTrail(
                     _who(account),

@@ -10,8 +10,8 @@ from pathlib import Path
 
 from pydantic import SecretStr
 
+from promptpotter.infrastructure.data_root import Staged, read_as_staged
 from promptpotter.infrastructure.identity import sealing
-from promptpotter.infrastructure.store.data_root import Staged, read_as_staged
 from promptpotter.infrastructure.store.wallet_store import API_KEYS_FILE, HeldKey, sealed_keys
 
 

@@ -25,7 +25,7 @@ def exhibit_stores(stores: Stores) -> Stores | None:
     if (
         host is None
         or host == stores.tenant_id
-        or stores.inside
+        or stores.campaigns.inside
         or stores.identity.access_state == "blocked"
         or not account_or_opening(stores).demo_mode_enabled
     ):
