@@ -6,6 +6,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import ConfigDict, Field
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchScore, OwnLevel
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import PairedReading
@@ -14,7 +15,6 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results import RoundOutcome, RoundResult
 from promptpotter.domain.ruler import AbilityReading
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.strict_model import FrozenModel

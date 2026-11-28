@@ -5,8 +5,8 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable, Sequence
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.ruler import PROBIT_SCALE
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import ROW_GRADES, GradedCell
 from promptpotter.shared.statistics import logistic
 

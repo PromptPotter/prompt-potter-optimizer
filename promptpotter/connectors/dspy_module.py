@@ -8,15 +8,11 @@ from collections.abc import Awaitable, Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from typing import Any
 
-from promptpotter.connectors.protocol import (
-    Connector,
-    InProcessWorkload,
-    PricedPair,
-    cell_envelope_of,
-)
+from promptpotter.connectors.protocol import Connector, cell_envelope_of
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, LLMSpendBound
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing

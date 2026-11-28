@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+from pydantic import Field
+
+from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.spend import (
+    Budget,
+    CeilingMeter,
+    SpendCount,
+    UserSpend,
+    bill_is_floor,
+    calls_rate_priced,
+)
+from promptpotter.domain.strict_model import StrictModel
+from promptpotter.shared.worded import Worded
+
+RATE_PRICED_LABEL = "priced at our rate"
+
+CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
+    {
+        "bill": f"billed + {RATE_PRICED_LABEL}",
+        "search_incurred": "search incurred",
+    }
+)
+
+
+def usd_text(usd: float) -> str:
+    """A sum of money as a person reads it: the ``usd`` measurand's level (`money_places`)."""
+    return level_text(usd, "usd")
+
+
+def bill_text(usd: float, *, floor: bool) -> str:
+    """A bill as a person reads it: `≥` where it understates (`bill_is_floor`)."""
+    return f"{'≥' if floor else ''}{usd_text(usd)}"
+
+
+def rate_priced_text(usd: float, *, priced: bool) -> str | None:
+    """What our rate prices, said beside a bill and never inside it; null where no call was."""
+    return f"{usd_text(usd)} {RATE_PRICED_LABEL}" if priced else None
+
+
+def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
+    """THE cycle's spend in its campaign's meter, said on every run, capped or not, a replay
+    included: *count* is this cycle's, by part, *share* its part of the caps; tokens where they bind."""
+    label, counted = CEILING_METER_LABELS[meter], count.counted
+    usd = "" if share.usd is None else f" of its {usd_text(share.usd)} share"
+    said = f"this cycle {usd_text(counted.usd_amount)}{usd}"
+    if cap.tokens is not None:
+        tokens = "" if share.tokens is None else f" of its {share.tokens:,} share"
+        said += f", {counted.token_amount:,} tokens{tokens}"
+    return f"{said} ({count_text(count, label) or label})"
+
+
+def money_text(budget: Budget, *, on: Budget | None = None) -> str:
+    """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
+    face = budget if on is None else on
+    said = [
+        *([usd_text(budget.usd)] if budget.usd is not None and face.usd is not None else []),
+        *(
+            [f"{budget.tokens:,} tokens"]
+            if budget.tokens is not None and face.tokens is not None
+            else []
+        ),
+    ]
+    return " / ".join(said) or "unbounded"
+
+
+def count_text(count: SpendCount, billed: str) -> str:
+    """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts."""
+    parts = (
+        (count.billed, billed),
+        (count.unreported, "unreported"),
+        (count.set_aside, "set aside for the bench"),
+    )
+    return ", ".join(f"{usd_text(part.usd_amount)} {name}" for part, name in parts if part.usd)
+
+
+def replay_text(share: float) -> str:
+    return f"{level_text(share, 'rate')} of the search replayed"
+
+
+class LifetimeSpend(StrictModel):
+    """What an account, or one campaign's share of it, was billed over its whole life."""
+
+    bill: str = Field(
+        description="What the providers REPORTED they billed, over every cycle, fork and "
+        "forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where "
+        "a token no rate prices makes it a floor. Never an estimate: a call priced off our rate "
+        "table and a send whose bill never came are `caveats`."
+    )
+    billed_tokens: int = Field(
+        description="Every token the sends billed, priced or not: what a token allowance counts."
+    )
+    caveats: list[str] = Field(
+        description="What the allowance draws beyond the bill, a line each: the unpriced tokens, "
+        "the rate-priced calls, the unreported sends; empty where the bill is the whole story."
+    )
+
+    @classmethod
+    def of(cls, spent: UserSpend) -> LifetimeSpend:
+        floor, priced = (
+            bill_is_floor(spent.unpriced_tokens),
+            calls_rate_priced(spent.rate_priced_usd),
+        )
+        rate_priced = rate_priced_text(spent.rate_priced_usd, priced=priced)
+        return cls(
+            billed_tokens=spent.used_tokens,
+            bill=bill_text(spent.used_usd, floor=floor),
+            caveats=[
+                said
+                for shown, said in (
+                    (
+                        floor,
+                        f"{level_text(spent.unpriced_tokens, 'tokens')} billed by a model with no "
+                        "known price: the dollar figure undercounts, so the token unit binds.",
+                    ),
+                    (
+                        priced,
+                        f"{rate_priced}: calls no provider reported a bill for, drawn at our rate.",
+                    ),
+                    (
+                        spent.sends_unreported,
+                        f"Up to {usd_text(spent.unreported_usd)} unreported: sends that ended "
+                        "with no bill (cancelled, timed out, killed), drawn at the most they may "
+                        "have cost.",
+                    ),
+                )
+                if shown
+            ],
+        )

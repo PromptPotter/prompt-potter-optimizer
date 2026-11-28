@@ -46,12 +46,6 @@ from typing import (
     get_origin,
 )
 
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    STANDING_ROUNDS,
-    WALKED_ANSWERS,
-)
-from promptpotter.infrastructure.store.read_model import read_line
-
 # Its own tree, never the venv's editable one: a child's cwd is its workspace, so a relative
 # PYTHONPATH falls through to whichever tree installed the venv.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -90,7 +84,10 @@ from promptpotter.application.bench.resume_and_fork.fork_siblings import cut_ope
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.measuring import held_out
-from promptpotter.application.datasets.authored import dataset_campaign_block
+from promptpotter.application.datasets.authored import (
+    dataset_campaign_block,
+    read_dataset_definition,
+)
 from promptpotter.application.datasets.loaders import cut_identity, definition_source
 from promptpotter.application.embedded_run import (
     CycleDashboardParams,
@@ -137,6 +134,7 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import candidate_label
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BenchScore, BenchTrigger
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -158,6 +156,12 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import (
+    CYCLE_INDEX,
+    LEDGER_SPEND,
+    STANDING_ROUNDS,
+    WALKED_ANSWERS,
+)
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
@@ -170,7 +174,6 @@ from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.results import RoundOutcome
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
@@ -182,11 +185,9 @@ from promptpotter.infrastructure.store.archive_queries import (
     list_populations,
     load_population,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import CYCLE_INDEX, LEDGER_SPEND
 from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL_FILE,
     install_dataset,
-    read_dataset_definition,
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import rmtree_robust, write_yaml
@@ -196,6 +197,7 @@ from promptpotter.infrastructure.store.layout import (
     inner_sandboxes_dir,
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.read_model import read_line
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.hashing import stable_hash
@@ -1863,10 +1865,12 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
 # What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
 # § Proving parity): by its key a clock, a duration, or a ledger line index (the `flight` lines
 # before it are paced by the clock), a filed answer's address, and in the readout's prose a
-# duration, a date, a latency term or a path.
+# duration, a date, a latency term, a path, a rule's width (it pads a duration) and which calls a
+# phase bracket missed (their clock spans decide it).
 _UNSHARED_KEYS = frozenset(
     {
         "at",
+        "ts",
         "at_offset",
         "forked_at_offset",
         "created_at",
@@ -1885,13 +1889,16 @@ _UNSHARED_KEYS = frozenset(
 )
 _ANSWER = re.compile(r"\b[0-9a-f]{32}\.[0-9a-f]{12}\b")
 _PROSE_CLOCK = re.compile(
-    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|s|min|h)\b|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
+    r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
 )
+_RULE = re.compile("─{2,}")
+_MISSED_CALLS = "calls outside every phase:"
 
 
 def _prose(line: str, canon: Canon) -> str:
     """A readout line as its sorted words: it orders a list (phases, a fitness's terms) by clocks."""
-    return " ".join(sorted(canon.s(_PROSE_CLOCK.sub("<clock>", line)).split()))
+    unclocked = _RULE.sub("─", _PROSE_CLOCK.sub("<clock>", line))
+    return " ".join(sorted(canon.s(unclocked).split()))
 
 
 def _shared(o: Any) -> Any:
@@ -1921,7 +1928,10 @@ def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
         }
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
-            files["readout.log"] = sorted(_prose(line, canon) for line in lines)
+            # Which calls a phase bracket missed, and so whether the line prints, is a clock reading.
+            files["readout.log"] = sorted(
+                _prose(line, canon) for line in lines if _MISSED_CALLS not in line
+            )
         out[forks.get(minted.name, "<cycle>")] = {n: stable_hash(v) for n, v in files.items()}
     return out
 
@@ -2008,8 +2018,10 @@ def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> l
     nesting path, its bodies walked apart: every statement outside a function body, which runs at
     import whatever the run reached, and each one inside that the run never reached. A def keys
     its decorators and defaults, never its name or parameters: its body's behaviour is the trace.
-    An import keys only the names it binds (`_bound`), so renaming a module it names re-keys nothing."""
+    A scope's imports key as one sorted set of the names they bind (`_bound`), never their modules
+    or order, so re-pointing, re-sorting or splitting an import re-keys nothing."""
     keyed: list[str] = []
+    bound: set[str] = set()
     for node in nodes:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             args = node.args
@@ -2020,25 +2032,28 @@ def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> l
         bodies = [f for f in _BODIES if isinstance(getattr(node, f, None), list)]
         first = getattr(node, "lineno", None) or node.pattern.lineno
         last = getattr(node, "end_lineno", None) or node.body[-1].end_lineno
-        if not inside or not any(at in ran for at in range(first, last + 1)):
+        vouched = inside and any(at in ran for at in range(first, last + 1))
+        if not vouched and isinstance(node, ast.Import | ast.ImportFrom):
+            bound.update(_bound(node))
+        elif not vouched:
             head = copy.copy(node)
             for field in bodies:
                 setattr(head, field, [])
-            imports = isinstance(node, ast.Import | ast.ImportFrom)
-            keyed.append(path + (f"import {_bound(node)}" if imports else ast.dump(head)))
+            keyed.append(path + ast.dump(head))
         for field in bodies:
             keyed += _unvouched(
                 getattr(node, field), ran, f"{path}{type(node).__name__}.{field}/", inside=inside
             )
-    return keyed
+    return [f"{path}import {','.join(sorted(bound))}"] * bool(bound) + keyed
 
 
-def _bound(node: ast.Import | ast.ImportFrom) -> str:
-    """The names an import binds: a from-import each alias's name and asname, never its module or
-    level; a plain import each alias's asname, else its dotted name's first component."""
+def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
+    """Each name an import binds with what it binds: a from-import its alias's name and asname,
+    never its module or level; a plain import its alias's asname, else its dotted name's first
+    component."""
     if isinstance(node, ast.ImportFrom):
-        return ",".join(f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names)
-    return ",".join(a.asname or a.name.split(".")[0] for a in node.names)
+        return [f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names]
+    return [a.asname or a.name.split(".")[0] for a in node.names]
 
 
 def traced(out: Path) -> None:

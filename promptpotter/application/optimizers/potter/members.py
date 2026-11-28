@@ -115,6 +115,7 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
 from promptpotter.domain.fork import ForkDecline, RebaseRequest
@@ -135,7 +136,6 @@ from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel

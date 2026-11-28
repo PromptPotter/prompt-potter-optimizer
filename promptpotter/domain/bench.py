@@ -7,6 +7,7 @@ from typing import Literal, NamedTuple, Self
 
 from pydantic import Field, model_validator
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -20,7 +21,6 @@ from promptpotter.domain.paired_reading import (
     ReadingStateKind,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash

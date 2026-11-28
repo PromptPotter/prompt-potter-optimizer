@@ -10,7 +10,11 @@ from collections.abc import Iterable, Mapping, Sequence
 from pydantic import Field
 
 from promptpotter.application.bench.line import line_launches
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    dataset_experiment,
+    runnable_definition,
+)
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -23,14 +27,10 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MintHeadToHeadPayload
+from promptpotter.domain.cycle_state import LINE_SPEND_BY_ROUND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import LINE_SPEND_BY_ROUND
-from promptpotter.infrastructure.store.dataset_access import (
-    dataset_experiment,
-    runnable_definition,
-)
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NextAct, PayloadInvalidError
 

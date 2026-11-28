@@ -8,10 +8,10 @@ from pydantic import Field
 
 from promptpotter.domain.bench import BenchSubject
 from promptpotter.domain.cell_fold import CellFold
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, MeasurandUnit
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import Scorer
-from promptpotter.domain.spend import usd_text
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.composite import to_short_formula

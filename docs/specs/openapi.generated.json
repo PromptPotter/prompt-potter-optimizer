@@ -16413,7 +16413,7 @@
             "type": "string"
           },
           "metered_line": {
-            "description": "This cycle's spend in the campaign's meter, capped or not, a replay included — `domain/spend.py::metered_line`, the CLI's stop line.",
+            "description": "This cycle's spend in the campaign's meter, capped or not, a replay included — `domain/money_text.py::metered_line`, the CLI's stop line.",
             "title": "Metered Line",
             "type": "string"
           },

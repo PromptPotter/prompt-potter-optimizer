@@ -56,6 +56,15 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
+from promptpotter.domain.cycle_state import (
+    BENCH_PASSES,
+    CYCLE_SPEND,
+    LAUNCH_CLOCKS,
+    LINE_SPEND,
+    TIMELINES,
+    BenchOpenFold,
+    wall_clock_of,
+)
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
 from promptpotter.domain.paired_reading import (
     ROUND_LIFT_SPEC,
@@ -86,15 +95,6 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.producer_lock import pass_held
 from promptpotter.infrastructure.store.archive_queries import bench_reads
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    BENCH_PASSES,
-    CYCLE_SPEND,
-    LAUNCH_CLOCKS,
-    LINE_SPEND,
-    TIMELINES,
-    BenchOpenFold,
-    wall_clock_of,
-)
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso

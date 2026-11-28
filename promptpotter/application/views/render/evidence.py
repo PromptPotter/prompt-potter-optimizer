@@ -25,6 +25,7 @@ from promptpotter.domain.bench import (
     DatasetSplit,
 )
 from promptpotter.domain.campaign import BenchSet
+from promptpotter.domain.money_text import RATE_PRICED_LABEL
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     CellSet,
@@ -34,7 +35,7 @@ from promptpotter.domain.paired_reading import (
     level_text,
     lift_text,
 )
-from promptpotter.domain.spend import RATE_PRICED_LABEL, SPEND_KIND_LABELS
+from promptpotter.domain.spend import SPEND_KIND_LABELS
 
 _ABSENT = "—"
 

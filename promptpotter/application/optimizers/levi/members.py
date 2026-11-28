@@ -37,6 +37,7 @@ from promptpotter.application.optimizers.fence import fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown, task_description
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Proposal
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
@@ -44,7 +45,6 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset, logistic

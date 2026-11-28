@@ -118,7 +118,7 @@ block line, no `block` on the arm). Each decision hands calls by the same arg-ma
 many calls a rolling decision sends derives, the calls out keeping their seats. `pobb.read_order`
 says which returned row a decision reads next. `launch` reads them in the order they were sent, so
 the record is the press's invariant. `arrival` reads them as they come, files that order on the
-ledger (`ledger_scan.py::StandingRounds.reads`), and a resume reads the order filed
+ledger (`cycle_state.py::StandingRounds.reads`), and a resume reads the order filed
 (`query_loop.py::run_walks`).
 
 **The press sends ahead only under `batch`** (`Trigger.ahead`): there a call past the decided ones

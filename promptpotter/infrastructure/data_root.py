@@ -36,6 +36,7 @@ from promptpotter.config.paths import (
 )
 from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Campaign, HeadToHeadRecord
 from promptpotter.domain.checkin_draft import DraftFile
@@ -45,12 +46,12 @@ from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.job import JOB_ADAPTER, LIVE_JOB_IDS, UNSWEPT_FAULTS
 from promptpotter.domain.kinds import KindTable
+from promptpotter.domain.money_fold import Money
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.prompt_block import BlockPack
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.ruler import RulerFold
-from promptpotter.domain.sample import Bank
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import (
     Blocklist,
@@ -62,7 +63,6 @@ from promptpotter.infrastructure.identity.tokens import TokensFile
 from promptpotter.infrastructure.llm import capabilities as caps
 from promptpotter.infrastructure.llm.base import LLMResponse
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATALOGUE_SHAPE
-from promptpotter.infrastructure.llm.money_fold import Money, charge_book_fold
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
 from promptpotter.infrastructure.outbound import NOTICES_FILE, FiledNotice, filed_notice
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
@@ -90,10 +90,13 @@ from promptpotter.infrastructure.store.io import (
     WORKSPACE_STATE_DIR,
     complete_lines,
     globbed,
+    iter_files,
     parse_yaml,
+    prune_empty_dirs,
     read_bytes_optional,
     read_lines,
     rewrite_lines,
+    unlink_robust,
     write_lock_name,
 )
 from promptpotter.infrastructure.store.layout import (
@@ -102,6 +105,7 @@ from promptpotter.infrastructure.store.layout import (
     CampaignLayout,
     CycleLayout,
     SandboxOwner,
+    campaign_cycles_dir,
     declared_files,
     sandbox_owner_path,
 )
@@ -112,7 +116,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
     decode_cold,
     index_row,
 )
-from promptpotter.infrastructure.store.read_model import ledger_line
+from promptpotter.infrastructure.store.read_model import charge_book_fold, ledger_line
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
     BANKS_DIR,
@@ -539,6 +543,22 @@ assert all(
 def campaign_row(rel: PurePosixPath) -> CampaignRow | None:
     """``rel`` is from a campaign directory."""
     return next((r for r in CAMPAIGN_ROWS if _compiled((r.glob,)).match(rel.as_posix())), None)
+
+
+def strip_to_keepsake(campaign_dir: Path) -> None:
+    """A keepsake delete's strip, called by its owner after `CampaignStore.delete_campaign`: each
+    cycle file no `CampaignRow.keepsake` row keeps goes."""
+    cycles_dir = campaign_cycles_dir(campaign_dir)
+    if not cycles_dir.is_dir():
+        return
+    for cdir in [c for c in cycles_dir.iterdir() if c.is_dir()]:
+        rows = [
+            (f, campaign_row(PurePosixPath(f.relative_to(campaign_dir).as_posix())))
+            for f, _ in iter_files(cdir)
+        ]
+        for path in [f for f, row in rows if row is None or not row.keepsake]:
+            unlink_robust(path)
+        prune_empty_dirs(cdir)
 
 
 def _run_rows(owner: str, rows: tuple[CampaignRow, ...]) -> tuple[Kind, ...]:

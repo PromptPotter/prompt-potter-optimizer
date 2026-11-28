@@ -17,7 +17,7 @@ from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.errors import FileUnreadableError
 
 if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+    from promptpotter.infrastructure.store.campaign_store import CampaignStore
 
 logger = logging.getLogger(__name__)
 

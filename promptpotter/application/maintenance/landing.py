@@ -69,7 +69,7 @@ from promptpotter.infrastructure.data_root import (
     unloadable_rows,
     unloadable_why,
 )
-from promptpotter.infrastructure.store.campaign_store.store import CycleIndexProjection
+from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
     check_shipped_framings,

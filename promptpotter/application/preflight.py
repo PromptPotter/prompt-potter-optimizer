@@ -8,8 +8,10 @@ from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import ManifestSelection, checkin_manifest
 from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
     CouplingActive,
@@ -26,9 +28,7 @@ from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_overlay import fold_output_contract
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import usd_text
 from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
 from promptpotter.shared.errors import MINT_FRESH, PayloadInvalidError

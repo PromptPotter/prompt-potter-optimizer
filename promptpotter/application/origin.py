@@ -23,6 +23,7 @@ from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.application.scoring.search_point_scorer import ScoredWalk
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import compute_composite_fitness
@@ -33,7 +34,6 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleStart, OriginSource
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.infrastructure.ledger import append_record

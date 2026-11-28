@@ -468,7 +468,13 @@ BASELINE = {
     # imports what they read; the one append door takes a named cycle and its projections.
     # bb-resolve (−10): one launch resolution, the served shapes off the resolver, a draft resolved
     # once.
-    "package_lines": 114870,
+    # bb-keyset (+4): `scoring_spec.py` and `money_text.py` each carry their own import header.
+    # bb-connectors (+56): `domain/connector.py::CellConnector` (+47), what sends a cell reads of
+    # a connector, typed below the store so infrastructure names no connector; the rest is import
+    # blocks split between the store and `authored.py`, where a definition binds its backend.
+    # bb-fold (−14): a cycle's folds move to `domain` whole; the dashboard's timer and
+    # `audit_trail.py` go.
+    "package_lines": 114916,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -525,7 +531,8 @@ BASELINE = {
     # bb-store (24): heartbeat no longer types the client (+1 from `run_scope` typing the ledger
     # its door reads); a campaign's spend is read off its workspace, not its store.
     # bb-resolve (−1): the resolver binds no session, so `session.py` imports it untyped.
-    "type_cycles": 23,
+    # bb-connectors (−1): the store imports no connector, so the protocol's `Stores` is no knot.
+    "type_cycles": 22,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
@@ -535,7 +542,10 @@ BASELINE = {
     # bb-store (50): `data_root.py` ranks after the readers it names; the reuse cache is llm's.
     # bb-resolve (−2): a session's binding is INIT's (`wiring.py::bind_resolution`), and the
     # served shapes are built off a resolution in `pipeline_responses.py`, never inside it.
-    "ladder_edges": 48,
+    # bb-connectors (−4): infrastructure names no connector: the cell client and the wallet type
+    # against `CellConnector`, and a definition binds its backend in `authored.py`.
+    # bb-fold (−4): the store folds money off `domain`, never `llm/`, and strips no keepsake.
+    "ladder_edges": 40,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.

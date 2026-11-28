@@ -11,6 +11,7 @@ from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
+from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import (
     OverlapReading,
@@ -29,13 +30,11 @@ from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
     CAP_CLAMP_WORDS,
-    CEILING_METER_LABELS,
     Budget,
     CapAxis,
     CapClamp,
     CeilingMeter,
     SpendCount,
-    usd_text,
 )
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.verification import VerifyReading
@@ -312,7 +311,9 @@ class CapReading(FrozenModel):
         used = [] if self.used is None else [f"{_cap_words(self.axis, self.used)} {info.used}"]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]
-            parts = None if self.count is None or self.axis != "usd" else self.count.words(label)
+            parts = (
+                None if self.count is None or self.axis != "usd" else count_text(self.count, label)
+            )
             book.append(parts or label)
         if self.clamped_by is None:
             return [head + " · ".join([cap, *used, *book])]

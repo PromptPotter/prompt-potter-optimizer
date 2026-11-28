@@ -49,6 +49,7 @@ from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
 from promptpotter.application.scoring.search_point_scorer import score_search_point
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
@@ -88,7 +89,6 @@ from promptpotter.domain.records.sample_passes import RaceStandingRecord
 from promptpotter.domain.results import Reelection, RoundResult, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import LineOutlay, RunStanding, walked_position
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import StrictModel

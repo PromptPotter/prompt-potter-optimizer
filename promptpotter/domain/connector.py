@@ -1,10 +1,14 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Protocol, get_args
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_schema import NodeSpendBound
 from promptpotter.domain.said import Tone
 from promptpotter.shared.errors import PotterError
 from promptpotter.shared.extras import MissingExtraError
@@ -12,8 +16,6 @@ from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
     import httpx
-
-    from promptpotter.domain.sample import Sample
 
 
 ConnectorExecution = Literal["remote_http", "in_process"]
@@ -138,3 +140,65 @@ class SessionProtocol(Protocol):
     ) -> bool: ...
 
     def resend_refused(self, reply: httpx.Response, /) -> str | None: ...
+
+
+PricedPair = tuple[str | None, str | None]
+"""The ``(model, provider)`` one node's sends are priced as (``CellConnector.priced_as``)."""
+
+
+@dataclass(frozen=True)
+class InProcessWorkload:
+    # The connector's `experiment_model`, parsed once (`Connector.experiment`).
+    experiment: Any
+    # Where `experiment` was read: a local path a panel names resolves against it.
+    experiment_dir: Path | None
+    program: object | None
+
+
+PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program=None)
+
+# `(workload, sample, payload, the cell's pairs by node) -> {"data": {…}}`, a `/matches` body.
+InProcessRun = Callable[
+    [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]],
+    Awaitable[dict[str, Any]],
+]
+
+# `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
+# bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
+SentSpendBound = Callable[[str, NodeCall, PricedPair, Any], NodeSpendBound | None]
+
+
+class CellConnector(Protocol):
+    """What sends a connector's cells reads of it, below the connectors: the cell client
+    (`infrastructure/backend.py::BackendClient`) and the payer rule (`wallet.py::cells_paid_by`).
+    Each member is the `connectors/protocol.py::Connector` declaration of its name."""
+
+    @property
+    def name(self) -> str: ...
+    @property
+    def execution(self) -> ConnectorExecution: ...
+    @property
+    def wire_adapter(self) -> WireAdapter: ...
+    @property
+    def read_reply(self) -> ReplyReader: ...
+    @property
+    def cell_path(self) -> str: ...
+    @property
+    def round_trip_is_latency(self) -> bool: ...
+    @property
+    def session_factory(self) -> Callable[[], SessionProtocol]: ...
+    @property
+    def in_process_run(self) -> InProcessRun | None: ...
+    @property
+    def sent_spend_bound(self) -> SentSpendBound | None: ...
+    @property
+    def holds_own_sends(self) -> bool: ...
+    @property
+    def max_cells_in_flight(self) -> int: ...
+    @property
+    def cells_hold_the_machine(self) -> bool: ...
+    def priced_as(self, cfg: NodeCall, /) -> PricedPair: ...
+    def base_url(self, endpoint: str | None, /) -> str: ...
+    def unconfigured(self, endpoint: str | None, /) -> str | None: ...
+    def credential_header(self) -> dict[str, str]: ...
+    async def unreachable(self, endpoint: str | None, /) -> str | None: ...

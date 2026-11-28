@@ -20,24 +20,22 @@ from factories import (
 )
 from offline_world import Router
 
+from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.sample_measurement import cell_billing
 from promptpotter.connectors import dbllmbench, dspy_module, harbor, n8n
-from promptpotter.connectors.protocol import InProcessWorkload
 from promptpotter.connectors.termnorm import TermNormSession
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.records.money import TokenUsageRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import (
-    install_dataset,
-    read_dataset_definition,
-)
+from promptpotter.infrastructure.store.dataset_access import install_dataset
 from promptpotter.shared.errors import CellInfrastructureError
 
 _TESTS = Path(__file__).resolve().parent

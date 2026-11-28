@@ -28,21 +28,13 @@ from promptpotter.domain.cell_fold import measured_cells
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import Lens
+from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
 from promptpotter.domain.fitness_fold import fold_cells
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.results import RoundResult
-from promptpotter.domain.scoring import (
-    NO_CELLS,
-    CellSheet,
-    GradedCell,
-    Scorer,
-    anchored_criterion_dials,
-)
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    OWN_ROUNDS,
-    StandingRounds,
-)
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, Scorer
+from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.infrastructure.store.stores import Stores
 
 if TYPE_CHECKING:

@@ -37,16 +37,12 @@ from pydantic import BaseModel, ConfigDict
 
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import non_utf8_encoding
-from promptpotter.connectors.protocol import (
-    Connector,
-    InProcessWorkload,
-    PricedPair,
-    cell_envelope_of,
-)
+from promptpotter.connectors.protocol import Connector, cell_envelope_of
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import CellSends

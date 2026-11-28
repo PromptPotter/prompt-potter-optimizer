@@ -4,15 +4,11 @@ ledger's own lines, which every spend book and spend read folds."""
 from __future__ import annotations
 
 from collections.abc import Iterable
-from io import BytesIO
-from pathlib import Path
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
-from pydantic import TypeAdapter
-
+from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
 from promptpotter.domain.records.money import (
     Bill,
-    ChargeLine,
     Hold,
     Lapse,
     Release,
@@ -31,13 +27,6 @@ from promptpotter.domain.spend import (
     spend_slot,
 )
 from promptpotter.domain.spend_rollup import SpendRollup, metered
-from promptpotter.infrastructure.store.io import complete_lines
-from promptpotter.infrastructure.store.read_model import (
-    LedgerIndex,
-    LedgerSpan,
-    RecordClasses,
-    enclosed_spans,
-)
 
 
 def bill_paid(bill: Bill) -> PaidSpend:
@@ -375,60 +364,8 @@ class MoneyFold:
 NO_MONEY = MoneyFold().value()
 
 
-def filed(own: Money, span: LedgerSpan) -> Money:
+def filed(own: Money, span: NamedSpan) -> Money:
     """*span*'s money as the line reading it files it: an L4 inner ledger's as its root does."""
     if not span.enclosed:
         return own
     return NO_MONEY if own.enclosed is None else own.enclosed
-
-
-class CycleMoney(NamedTuple):
-    """A cycle's ledger and its L4 inner cycles', as the cycle files them."""
-
-    spent: PaidSpend
-    metered: dict[CeilingMeter, Budget]
-    ledgers: tuple[Path, ...]
-
-
-def cycle_money(ledger: Path) -> CycleMoney:
-    spans = [LedgerSpan(ledger), *enclosed_spans(LedgerSpan(ledger))]
-    spent, metered_by = NOTHING_PAID, NO_MONEY.metered
-    for span in spans:
-        own = filed(money_on(span.path), span)
-        spent = spent.plus(own.spent)
-        metered_by = {meter: held.plus(own.metered[meter]) for meter, held in metered_by.items()}
-    return CycleMoney(spent, metered_by, tuple(span.path for span in spans))
-
-
-LedgerIndex.readers(MoneyFold)
-
-
-def money_on(subject: Path, until: int | None = None) -> Money:
-    """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
-    return LedgerIndex.of(subject).view(MoneyFold, until)
-
-
-_CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)
-
-
-def charge_book_fold(raw: bytes) -> Money:
-    """A charge book's bytes, folded as `money_on` folds the file: what proves one at a landing
-    (`data_root.py::Folded`). A settle another writer's line split refuses, which a book written
-    before each fact landed in one append can hold: folded on, its late Bill draws nothing and its
-    late Lapse raises."""
-    fold = MoneyFold()
-    seen: set[str] = set()
-    for line in complete_lines(BytesIO(raw)):
-        if not line.strip():
-            continue
-        record = _CHARGE_LINE.validate_json(line)
-        if isinstance(record, Hold):
-            seen.add(record.hold_id)
-        elif (
-            isinstance(record, Bill | Lapse)
-            and record.hold_id in seen
-            and record.hold_id not in fold._holds
-        ):
-            raise ValueError(f"hold {record.hold_id}'s settle is split by another line")
-        fold.feed(record)
-    return fold.value()

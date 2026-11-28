@@ -20,7 +20,7 @@ from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, PipelineSchema
-from promptpotter.domain.scoring import anchored_criterion_dials
+from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines
 from promptpotter.infrastructure.store.stores import Stores

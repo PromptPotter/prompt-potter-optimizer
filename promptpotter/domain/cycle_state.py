@@ -1,21 +1,38 @@
+"""The folds of a cycle's ledger lines and the lines over them: pure, read through
+`read_model.py::read_line`, which resolves each line's scope by its name."""
+
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
-from pathlib import Path
-from typing import Any, ClassVar, NamedTuple, assert_never, get_args
+from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound, Intervention
-from promptpotter.domain.cycle_paths import sibling_cycle_id
+from promptpotter.domain.cycle_line import (
+    CAMPAIGN,
+    CAMPAIGN_WALKS,
+    CHAIN,
+    CYCLE,
+    OWN_RECORD,
+    SUPERSEDE_LINE,
+    LastOf,
+    Line,
+    NamedSpan,
+    RecordClasses,
+    enclosing,
+    last,
+    line_concat,
+    line_union,
+)
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_rows import RoundHealth
 from promptpotter.domain.fork import ForkSpec
+from promptpotter.domain.money_fold import Money, MoneyFold, filed
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.phase_acts import InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import CapabilityMenu
@@ -66,7 +83,6 @@ from promptpotter.domain.records.run_wiring import (
     ScoringLockedRecord,
 )
 from promptpotter.domain.records.sample_passes import RaceCatchUpRecord, SampleScoredRecord
-from promptpotter.domain.results import round_walks
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import WalkedCell
@@ -77,26 +93,6 @@ from promptpotter.domain.verification import (
     BenchPasses,
     VerificationPass,
     VerifyReading,
-)
-from promptpotter.infrastructure.llm.money_fold import Money, MoneyFold, filed
-from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import (
-    CAMPAIGN,
-    CAMPAIGN_WALKS,
-    CHAIN,
-    CYCLE,
-    LastOf,
-    LedgerIndex,
-    LedgerSpan,
-    Line,
-    LineScope,
-    Moment,
-    RecordClasses,
-    enclosing,
-    last,
-    line_concat,
-    line_union,
-    read_line,
 )
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -737,44 +733,12 @@ class _Timeline:
         )
 
 
-LedgerIndex.readers(
-    LastOf(CampaignCeilingRecord),
-    LastOf(CycleMintedRecord),
-    LastOf(CycleShareRecord),
-    LastOf(PartitionRecord),
-    LastOf(RunPhaseRecord),
-    LastOf(RunWiringRecord),
-    LastOf(ScoringLockedRecord),
-    _ResolvedRun,
-    _ArmActs,
-    _LaunchClocks,
-    StandingBudgetFold,
-    CycleFactsFold,
-    _StandingFold,
-    _Answers,
-    _Verification,
-    BenchOpenFold,
-    _PricedKeys,
-    _Timeline,
-)
-
-
-def _resolved_then(held: ResolvedRun, own: ResolvedRun, span: LedgerSpan) -> ResolvedRun:
+def _resolved_then(held: ResolvedRun, own: ResolvedRun, span: NamedSpan) -> ResolvedRun:
     if own.experiment is not None:
-        own = replace(own, experiment_cycle_id=CycleLayout.of_ledger(span.path).cycle_dir.name)
+        own = replace(own, experiment_cycle_id=span.cycle_id)
     return held.then(own)
 
 
-def _supersede_line(cycle_dir: Path) -> list[LedgerSpan]:
-    """Each ledger of the line from *cycle_dir*, read whole: what a superseded cycle did past its
-    cut is the line's too."""
-    line = [LedgerSpan(CycleLayout(cycle_dir).ledger)]
-    while successor := LedgerIndex.of(line[-1].path).view(CycleFactsFold).superseded_by:
-        line.append(LedgerSpan(CycleLayout(cycle_dir.parent / successor).ledger))
-    return line
-
-
-SUPERSEDE_LINE = LineScope(_supersede_line)
 RESOLVED_RUN = Line(_ResolvedRun, ResolvedRun, _resolved_then, CHAIN)
 # Every act that ran the campaign's arm off its declared comparison, oldest first.
 ARM_ACTS = line_concat(_ArmActs, CAMPAIGN)
@@ -791,7 +755,7 @@ GRADED_PASSES = line_concat(_Verification, CHAIN)
 
 
 def _bench_then(
-    held: BenchPasses | None, own: list[PassGradedRecord], _: LedgerSpan
+    held: BenchPasses | None, own: list[PassGradedRecord], _: NamedSpan
 ) -> BenchPasses | None:
     for view in own:
         taken = view.verification
@@ -818,17 +782,6 @@ BENCH_PASSES: Line[list[PassGradedRecord], BenchPasses | None] = Line(
 )
 
 
-def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
-    """A sibling fork's lifted rounds are its parent's, so it reads its own ledger; a cycle cut from
-    ANOTHER tree has no parent cycle here, and its prefix is its own record."""
-    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(CycleFactsFold).minted
-    parent = None if minted is None else minted.parent
-    lifted = parent is not None and sibling_cycle_id(parent) is None
-    return (CHAIN if lifted else CYCLE).spans(cycle_dir)
-
-
-# A cycle's own record, as the lineage tree reads it.
-OWN_RECORD = LineScope(_own_record)
 BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReading]] = Line(
     _Verification,
     dict,
@@ -857,11 +810,43 @@ class _IndexHeld(NamedTuple):
     cycle: CycleIndex | None
 
 
-def _index_then(held: _IndexHeld, facts: CycleFacts, span: LedgerSpan) -> _IndexHeld:
+class _IndexFold:
+    """A span's own facts with the rounds it stands on, folded off one feed."""
+
+    records: ClassVar[RecordClasses] = tuple(
+        dict.fromkeys((*CycleFactsFold.records, *_StandingFold.records))
+    )
+
+    def __init__(self) -> None:
+        self._facts = CycleFactsFold()
+        self._standing = _StandingFold()
+
+    @property
+    def at_offset(self) -> int:
+        return self._standing.at_offset
+
+    @at_offset.setter
+    def at_offset(self, at: int) -> None:
+        self._standing.at_offset = at
+
+    def feed(self, record: _CycleFact | _RoundStep) -> None:
+        if isinstance(record, CycleFactsFold.records):
+            self._facts.feed(cast("_CycleFact", record))
+        if isinstance(record, _StandingFold.records):
+            self._standing.feed(cast("_RoundStep", record))
+
+    def value(self) -> tuple[CycleFacts, StandingRounds]:
+        return self._facts.value(), self._standing.value()
+
+
+def _index_then(
+    held: _IndexHeld, own: tuple[CycleFacts, StandingRounds], span: NamedSpan
+) -> _IndexHeld:
     """A cycle's own facts are its own ledger's, the chain's last span; its rounds stand over the
     whole chain."""
+    facts, own_standing = own
     formula = facts.formula or held.formula
-    standing = held.standing.then(LedgerIndex.of(span.path).view(_StandingFold, span.until))
+    standing = held.standing.then(own_standing)
     minted = facts.minted
     if minted is None:
         return _IndexHeld(formula, standing, None)
@@ -870,7 +855,7 @@ def _index_then(held: _IndexHeld, facts: CycleFacts, span: LedgerSpan) -> _Index
         formula,
         standing,
         CycleIndex(
-            cycle_id=CycleLayout.of_ledger(span.path).cycle_dir.name,
+            cycle_id=span.cycle_id,
             created_at=minted.timestamp,
             updated_at=facts.updated_at,
             parent=minted.parent,
@@ -903,40 +888,16 @@ def _index_then(held: _IndexHeld, facts: CycleFacts, span: LedgerSpan) -> _Index
 
 
 # A cycle's `index.json`: ``cycle`` is ``None`` before its own mint.
-CYCLE_INDEX: Line[CycleFacts, _IndexHeld] = Line(
-    CycleFactsFold, lambda: _IndexHeld(None, StandingRounds.none(), None), _index_then, CHAIN
+CYCLE_INDEX: Line[tuple[CycleFacts, StandingRounds], _IndexHeld] = Line(
+    _IndexFold, lambda: _IndexHeld(None, StandingRounds.none(), None), _index_then, CHAIN
 )
-
-
-def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk[WalkedCell]]:
-    standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
-    closed = standing.rounds
-    walks = [walk for held in closed.values() for walk in held.close.walks()]
-    # Per round: one individual walked in two open rounds is two walks.
-    open_rounds: dict[int, dict[ArmKey, list[WalkedCell]]] = {}
-    for (round_num, key), fold in standing.arms.items():
-        if round_num not in closed and fold.cells:
-            open_rounds.setdefault(round_num, {})[key] = list(fold.cells.values())
-    walks += [walk for arms in open_rounds.values() for walk in round_walks(arms, {})]
-    walks += [
-        IndividualWalk(individual_id, frozenset({role}), list(taken.values()))
-        for (round_num, individual_id, role), taken in standing.passes.items()
-        if round_num not in closed
-    ]
-    # The whole chain: a fork inherits its parent's verify CELLS, though not its assurance.
-    walks += [
-        view.verification.walk()
-        for view in read_line(cycle_dir, GRADED_PASSES, moment=moment)
-        if view.verification.kind == MeasurementRole.VERIFY
-    ]
-    return walks
 
 
 _Span = tuple[float, float]
 _CallSpan = tuple[str, str, float, float]
 
 
-def _verify_then(held: VerifyLedger, own: list[PassGradedRecord], _: LedgerSpan) -> VerifyLedger:
+def _verify_then(held: VerifyLedger, own: list[PassGradedRecord], _: NamedSpan) -> VerifyLedger:
     for view in own:
         # A refused pass sent nothing: it verified no round.
         if view.verification.kind == MeasurementRole.VERIFY and isinstance(
@@ -1066,7 +1027,7 @@ WALKED_ANSWERS = line_union(_Answers, CAMPAIGN_WALKS)
 PRICED_KEYS = line_union(_PricedKeys, CAMPAIGN)
 
 
-def _spend_then(held: LedgerSpend, own: Money, span: LedgerSpan) -> LedgerSpend:
+def _spend_then(held: LedgerSpend, own: Money, span: NamedSpan) -> LedgerSpend:
     own = filed(own, span)
     for rollup in own.by_round.values():
         held.spend.absorb(rollup)
@@ -1084,7 +1045,7 @@ CYCLE_SPEND = replace(LEDGER_SPEND, over=enclosing(CYCLE))
 
 
 def _metered_then(
-    held: dict[CeilingMeter, Budget], own: Money, span: LedgerSpan
+    held: dict[CeilingMeter, Budget], own: Money, span: NamedSpan
 ) -> dict[CeilingMeter, Budget]:
     own = filed(own, span)
     return {meter: counted.plus(own.metered[meter]) for meter, counted in held.items()}
@@ -1101,7 +1062,7 @@ CYCLE_METERED = replace(CAMPAIGN_METERED, over=enclosing(CYCLE))
 
 
 def _by_round_then(
-    held: dict[int, SpendRollup], own: Money, span: LedgerSpan
+    held: dict[int, SpendRollup], own: Money, span: NamedSpan
 ) -> dict[int, SpendRollup]:
     for n, rollup in filed(own, span).by_round.items():
         spend_slot(held, n, SpendRollup).absorb(rollup)
@@ -1156,3 +1117,27 @@ def wall_clock_of(
         unattributed_s=None if elapsed is None else max(0.0, elapsed - held),
         unworked_s=_unworked_seconds(_launched(timelines, lambda t: t.unworked, opened)),
     )
+
+
+# Every screened fold of a cycle: `read_model.py` declares them on the ledger index roster.
+SCREENED = (
+    LastOf(CampaignCeilingRecord),
+    LastOf(CycleMintedRecord),
+    LastOf(CycleShareRecord),
+    LastOf(PartitionRecord),
+    LastOf(RunPhaseRecord),
+    LastOf(RunWiringRecord),
+    LastOf(ScoringLockedRecord),
+    _ResolvedRun,
+    _ArmActs,
+    _LaunchClocks,
+    StandingBudgetFold,
+    CycleFactsFold,
+    _StandingFold,
+    _Answers,
+    _Verification,
+    BenchOpenFold,
+    _PricedKeys,
+    _Timeline,
+    _IndexFold,
+)

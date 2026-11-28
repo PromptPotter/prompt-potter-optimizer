@@ -15,7 +15,9 @@ from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.classification import terminal_ranking
 from promptpotter.application.scoring.evaluators import materialize_sample_values
 from promptpotter.application.session import Launch, Session
-from promptpotter.connectors.protocol import Connector, PricedPair
+from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
@@ -25,7 +27,6 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
     WebSpendBound,
 )
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import (
     NO_RESULT,
     PIPELINE_KEYS,

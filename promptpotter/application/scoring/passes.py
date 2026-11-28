@@ -40,10 +40,12 @@ from promptpotter.application.scoring.search_point_scorer import score_search_po
 from promptpotter.application.session import LaunchClock
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_state import VERIFY_LEDGER
 from promptpotter.domain.paired_reading import (
     ROUND_LIFT_SPEC,
     ArmKey,
@@ -60,7 +62,6 @@ from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.held_out import PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
@@ -76,8 +77,7 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import VERIFY_LEDGER, line_walks
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import LedgerIndex, line_walks
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, DiagnosticError, NextAct

@@ -24,7 +24,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
-    from promptpotter.domain.sample import Sample
+    from promptpotter.domain.bank import Sample
 
 
 def candidate_label(round_num: int, idx: int) -> str:

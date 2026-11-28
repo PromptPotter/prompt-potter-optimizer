@@ -58,6 +58,7 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.scoring.paired import grade_measurands
 from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.fitness_fold import compute_composite_fitness
@@ -85,7 +86,6 @@ from promptpotter.domain.ruler import (
     flat_ruler_id,
     theta_caveat,
 )
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.errors import CellUnscoreableError

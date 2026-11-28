@@ -71,9 +71,11 @@ from promptpotter.domain.arms import (
     Proposed,
     arm_elimination,
 )
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import served_rounds
 from promptpotter.domain.narration import NarratedRecord, Narration
 from promptpotter.domain.paired_reading import level_text, lift_text
@@ -129,17 +131,10 @@ from promptpotter.domain.results import RoundResult
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.said import GLYPH
-from promptpotter.domain.sample import sample_tag
-from promptpotter.infrastructure.projections.audit_trail import round_audits
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    LEDGER_SPEND,
-    RESOLVED_RUN,
-    STANDING_ROUNDS,
-)
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import Projection
+from promptpotter.infrastructure.store.read_model import Projection, round_audits
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError

@@ -14,24 +14,25 @@ from typing import Any
 from promptpotter.application.pipeline_resolve import RunResolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
+from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arms import PointContext
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
-from promptpotter.domain.sample import Bank
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
@@ -133,7 +134,7 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
 @dataclass(frozen=True, kw_only=True)
 class Launch:
     store: Stores
-    backend_client: BackendClient
+    backend_client: BackendClient[Connector]
     # Recorded whole by `record_resolved_run`, at the mint and at every `init_cycle`.
     pipeline_read: PipelineRead
     # What init read of the backend's revision; `None` where its connector checks none.

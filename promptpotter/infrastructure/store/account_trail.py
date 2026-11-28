@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 
 from promptpotter.domain.command_events import draft_of, subject_of
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
@@ -24,7 +25,7 @@ from promptpotter.infrastructure.store.layout import (
     inner_sandboxes_dir,
     read_sandbox_owner,
 )
-from promptpotter.infrastructure.store.read_model import LedgerIndex, RecordClasses
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import epoch_seconds
 

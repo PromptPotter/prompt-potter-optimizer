@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.money_fold import Money, still_held
+from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, money_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.money import (
     Bill,
@@ -22,7 +24,6 @@ from promptpotter.domain.records.money import (
     RootFiling,
 )
 from promptpotter.domain.spend import (
-    CEILING_METER_LABELS,
     CYCLE_AXES,
     METER_KINDS,
     METER_PRICES_REPLAYS,
@@ -38,11 +39,8 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
     UserSpend,
     draws_coupon,
-    money_text,
-    usd_text,
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.money_fold import Money, cycle_money, money_on, still_held
 from promptpotter.infrastructure.llm.telemetry import (
     billing_ledger,
     call_price,
@@ -52,6 +50,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     token_usage_record,
 )
 from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.store.read_model import cycle_money, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import (
     ErrorCategory,
@@ -62,7 +61,7 @@ from promptpotter.shared.errors import (
 )
 
 if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+    from promptpotter.infrastructure.store.campaign_store import CampaignStore
     from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -197,7 +196,7 @@ def _admits(left: float, each: float | None, reserve: bool) -> int:
 def _said(count: SpendCount, billed: str) -> str:
     """`counted`'s parts and the calls still out: the room a send and the stop both read."""
     out = [f"{usd_text(count.out.usd_amount)} in calls still out"] if count.out.usd else []
-    return ", ".join(part for part in (count.words(billed), *out) if part)
+    return ", ".join(part for part in (count_text(count, billed), *out) if part)
 
 
 class LiveCycle(NamedTuple):

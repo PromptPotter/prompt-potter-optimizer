@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -23,7 +24,7 @@ from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import CYCLE, LineIndex, last, read_line
+from promptpotter.infrastructure.store.read_model import LineIndex, read_line
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import FileKind
 

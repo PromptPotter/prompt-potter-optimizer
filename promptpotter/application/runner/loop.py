@@ -18,12 +18,12 @@ from promptpotter.application.runner.round import (
 )
 from promptpotter.application.scoring.passes import measure_noise_floor
 from promptpotter.application.session import Session
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.rounds import RoundEnteredRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book

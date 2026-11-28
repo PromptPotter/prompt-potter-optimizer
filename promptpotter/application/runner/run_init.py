@@ -33,15 +33,16 @@ from promptpotter.application.runner.inner.tasks import retarget_inner_spawn
 from promptpotter.application.scoring.query_loop import NEXT_CELL
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.session import LaunchClock, Session, cycle_projections
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_state import CycleFactsFold
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
@@ -50,7 +51,6 @@ from promptpotter.infrastructure.llm.spend_book import filed
 from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import rescope, run_scope
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import CycleFactsFold
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
@@ -195,7 +195,7 @@ def enter_cycle(session: Session) -> None:
         for made in cycle_projections():
             projecting.add(made(session))
         prior = store.campaigns.last(session.hop, RunPhaseRecord)
-        # Any declaration after a `terminal` one retires that ending (`ledger_scan.py::_CycleFacts`).
+        # Any declaration after a `terminal` one retires that ending (`cycle_state.py::CycleFacts`).
         store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's
         # included; the run a gate held resumes, what it was asked standing.

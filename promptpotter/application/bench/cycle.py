@@ -17,6 +17,7 @@ from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.scoring.round_analysis import head_health
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -33,7 +34,6 @@ from promptpotter.domain.records.rounds import RoundProposedRecord
 from promptpotter.domain.results import Election, InRunCells, RoundOutcome, RoundResult
 from promptpotter.domain.ruler import RulerStamp, withheld
 from promptpotter.domain.run_standing import RunStanding, declared_selection, measured_arm
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, Scorer
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.verification import BenchPasses

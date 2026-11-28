@@ -38,9 +38,11 @@ from promptpotter.application.runner.inner.tasks import (
     panel_cell,
 )
 from promptpotter.application.session import Launch, Session
-from promptpotter.connectors.protocol import Connector, InProcessWorkload
+from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
@@ -61,7 +63,6 @@ from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import (
@@ -70,7 +71,7 @@ from promptpotter.infrastructure.run_scope import (
     scope_context,
     scoped,
 )
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import (
     SandboxOwner,

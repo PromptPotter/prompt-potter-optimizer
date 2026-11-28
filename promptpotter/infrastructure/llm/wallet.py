@@ -12,9 +12,11 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from enum import StrEnum
-from typing import TYPE_CHECKING, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.config.settings import settings
+from promptpotter.domain.connector import CellConnector
+from promptpotter.domain.money_text import money_text, usd_text
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
     NOTHING_METERED,
@@ -25,8 +27,6 @@ from promptpotter.domain.spend import (
     UserSpend,
     bill_is_floor,
     draws_coupon,
-    money_text,
-    usd_text,
 )
 from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
@@ -40,9 +40,6 @@ from promptpotter.shared.errors import (
     LaunchRefusalReason,
     NoApiKeyError,
 )
-
-if TYPE_CHECKING:
-    from promptpotter.connectors.protocol import Connector
 
 
 def face_of(grant: CouponGrant | None, *, host: bool) -> Budget:
@@ -126,7 +123,7 @@ def provider_send(keys: Mapping[str, HeldKey], provider: str) -> ProviderSend:
 
 
 def cells_paid_by(
-    stores: Stores, connector: Connector, providers: Iterable[str | None]
+    stores: Stores, connector: CellConnector, providers: Iterable[str | None]
 ) -> KeySource:
     """THE payer of *connector*'s cells sending on *providers*, by `sending_key`'s rule: a cell that
     is one send goes out on the box's keys; one keying its own sends pays each per `paying_key`,

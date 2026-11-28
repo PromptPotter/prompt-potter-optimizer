@@ -35,7 +35,7 @@ settle before L4 spends.
   type-only import is hoisted, keeping only the two that keep `promptpotter --help` off httpx and
   rich, the layer crossings and the Harbor extras. The knots left:
   - the store hub and its parts: `stores` ↔ `session_pointer`, `account_spend`, `account_trail`,
-    `archive_queries`, `dataset_access`, `spend_book`, `run_scope`, `connectors/protocol`. A
+    `archive_queries`, `dataset_access`, `spend_book`, `run_scope`. A
     narrower parameter cannot close these, so each part needs the protocol it reads in a module of
     its own;
   - the domain: `pipeline_params` and `search_point` ↔ `pipeline_schema` (area 07's files);
@@ -46,13 +46,13 @@ settle before L4 spends.
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   layers. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0.
 - **Names collide across layers**: two modules each named `head_to_head.py`, `hierarchy.py` and
-  `power.py`; `ledger_scan.py::CycleFacts` beside
+  `power.py`; `cycle_state.py::CycleFacts` beside
   `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
   describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
   `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the three.
 - **A closed round banks its election twice**: `runner/round.py` appends an `ElectionRecord` from
   `result.election`, and the round's `RoundClosedRecord` carries the same `Election` through
-  `results.py::RoundOutcome.election`; `ledger_scan.py` reads the first. Action: the ledger states the
+  `results.py::RoundOutcome.election`; `cycle_state.py` reads the first. Action: the ledger states the
   election once, the other reader reads that record. **Rides with:** area 01's chain. **Re-test:**
   `git grep -c "ElectionRecord(" -- promptpotter` is 0, or `RoundOutcome` holds no `election`.
 - **What a child moved over its parent is computed twice**: `candidate_diff.py::candidate_delta` diffs
@@ -117,12 +117,12 @@ and `landing_key.py`; what it found is a row below).
   with:** wave 6. **Re-test:** a cProfile of one world run ranks `json.encoder` below tw-q's
   frame list, or the format is a decision with its reason.
 - **`list_campaigns` drops an unreadable manifest into a log** (hubs-2, 11-18):
-  `promptpotter/infrastructure/store/campaign_store/store.py::CampaignStore.list_campaigns` —
+  `promptpotter/infrastructure/store/campaign_store.py::CampaignStore.list_campaigns` —
   `logger.warning` then `continue`: the account holds a campaign no surface reports — the
   survey has a typed unreadable row — **Rides with:** `area 02's chain` — **Re-test:** a
   campaign with a corrupt manifest appears in the listing as unreadable.
 - **A line's walks are a flat list every reader re-scans per individual** (w11-reads, 11-28):
-  `campaign_store/ledger_scan.py::line_walks` returns `list[IndividualWalk]`. `closed_rounds.py::LineCells` keys it
+  `read_model.py::line_walks` returns `list[IndividualWalk]`. `closed_rounds.py::LineCells` keys it
   once for the reads, but `passes.py:220` and `domain/results.py:329` still filter it per individual.
   Root: `line_walks` serves the walks keyed by individual. **Rides with:** area 02's chain (with 01's
   `results.py`). **Re-test:** `git grep -n "individual_id ==" -- promptpotter/application/scoring
@@ -134,14 +134,14 @@ and `landing_key.py`; what it found is a row below).
   **Rides with:** `area 02's chain` — **Re-test:** a sandbox with a corrupt owner file appears in
   `storage_report.py`'s report.
 - **A round's audit closes only at the next settle with content** (bb-folds, 11-28):
-  `RoundAudits._settle` (`audit_trail.py:121`) returns early when nothing is buffered, so a round's
+  `round_audit.py::RoundAudits._settle` returned early when nothing is buffered, so a round's
   close lands without `finished_at`. A round resumed with no fresh call reads as interrupted
   (`round_audit.py:89`), and `cycle_reads.py:97` serves that. It shows on 14 offline cycles
   (capo/interrupted r1). Root: the audit's round end is its close. **Rides with:** N7. **Re-test:**
   bb-folds' `probes/fold_rounds.py` reads `RoundAudits` status differing on 0 cycles.
 - **A restated close seats no arms in the narration folds** (bb-folds, 11-28): `Narration.read` on a
   restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `_StandingFold`
-  does (`ledger_scan.py:484`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
+  does (`cycle_state.py::_StandingFold`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
   round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
   **Re-test:** `ActivityFeed` members differ on 0 cycles.
 - **The dashboard is rewritten ≈63 times a cycle** (s2-measure, 11-28): 5,257 creates over 84 cycles,
@@ -153,11 +153,6 @@ and `landing_key.py`; what it found is a row below).
   steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
-- **The campaign store imports the data-root table to strip a keepsake** (bb-store, 11-28):
-  `store/campaign_store/store.py::_keepsake` reads `data_root.py::campaign_row`, so the store imports the
-  table that names every reader. That one edge closes five type cycles and is a `ladder_edges` row.
-  Root: the strip is the table's act, called by the delete's owner. **Rides with:** N7. **Re-test:**
-  `git grep -n "data_root import" -- promptpotter/infrastructure/store` is empty.
 - **A sandbox's campaign store names one hop at any depth** (bb-store, 11-28):
   `CampaignStore.in_sandbox(sandbox, owner)` builds `inside` as `(*self.inside, owner.hop)` while the
   account trail walks every sandbox from the account's own store, so a depth-2 sandbox's subject lacks
@@ -245,6 +240,14 @@ read standing rounds off the ledger.
   `runner/inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
+- **A cycle's dashboard folds rounds beside the standing fold** (bb-fold, 11-28):
+  `projections/live_dashboard.py::LiveDashboardProjection` (≈400 lines of `_handle_*`) rebuilds round
+  summaries, arms and the election off records `domain/cycle_state.py::_StandingFold` and
+  `domain/narration.py::Narration` already fold, and `cycle_state.py::_IndexFold` feeds a second
+  `_StandingFold` for `index.json`: `dashboard.json`, `index.json` and the round file read three folds
+  of one cycle. Root: one `CycleState` fold in `domain`, each written file its view (N7 step b).
+  **Rides with:** bb-cycle. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
+  promptpotter` is 0.
 - **A flight record's place on the ledger is set by a timer** (bb-folds, 11-28): `run_phase_control.py::FlightGauge.touch`
   publishes `FlightRecord` on a `call_later`, so a ledger's length and order depend on timing. Its count
   moved between two offline runs of one tree in 20 ledgers, and only 24 of 63 paired ledgers shared a
@@ -254,6 +257,16 @@ read standing rounds off the ledger.
   act means filing from `_ScoringPhase.step`/`land`, the turn loop of N8's one pass driver; a run's end
   is not involved. **Rides with:** N8. **Re-test:** two offline runs of one tree give equal record
   sequences per ledger.
+- **A call's span leaks outside its phase bracket on some runs** (B6's parity proof, 11-28): the
+  readout's `calls outside every phase:` line (`views/render/phase.py`, from
+  `cycle_state.py::_unbracketed_call_seconds`) lists `llm_only` (bench) on one run of a tree and not
+  on the other, and on some legs the line prints on one run only. Decisions and requests are equal,
+  so the sliver is a clock race; not yet traced is which edge of the bracket the call outruns. The
+  offline judge drops the line (`offline_run.py::_MISSED_CALLS`). Root: a pass's bracket encloses
+  every call it sends, opened before the first dispatch and closed after the last await, at N8's one
+  pass driver.
+  **Rides with:** N8. **Re-test:** in a loaded offline run, no leg's readout prints the line for a
+  bench or measure call, and `_MISSED_CALLS` goes.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -400,7 +413,7 @@ bill.
   off-tier pick reads one capitalised sentence per refusal, and both doors render as links.
 - **A provider hold is filed twice under a nested run** (w11-spend2, 11-28):
   `infrastructure/llm/send_pacing.py`'s `_announce` appends a `ProviderHoldRecord` onto the sending ledger
-  and again onto the root's. Now that the outer folds its inner ledgers (`read_model.py::enclosing`), the
+  and again onto the root's. Now that the outer folds its inner ledgers (`cycle_line.py::enclosing`), the
   root's copy is a second filing of one fact. Root: it is filed once, on the sender, and the outer reads
   it through the fold. **Rides with:** area 05's chain. **Re-test:** one `ProviderHoldRecord` per hold
   across the L4 leg's ledgers.
@@ -552,7 +565,7 @@ sole route for a backend tunable.
   which needs the definition chain to stamp its `defaults.yaml` layer apart (`authored.py::_campaign_block`
   lays every file as `dataset`) and the mint to record a bench key's stamp as it does a node key's
   (`pipeline_resolve.py::LaidConfig`), a new mint field and so a wipe. **Rides with:** area 07's chain, with
-  area 02's (`application/datasets/authored.py`, `store/dataset_access.py::DatasetDefinition`).
+  area 02's (`application/datasets/authored.py`, `authored.py::DatasetDefinition`).
   **Re-test:** `_knob_rows` reads no `campaign_defaults()` (1 now).
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
@@ -993,14 +1006,6 @@ budgets.
   raises its own `pytest.fail`, so the taken-cycle table cannot take the delete as one more door row.
   Root: the fixture owns an assertion instead of a door. Action: it hands the door, and the table
   asserts. **Rides with:** the next chain touching `tests/test_security.py`.
-- **A member's behaviour key moves when an import is re-sorted or split** (bb-splits' landing, which
-  cut N14's `bank.py`, `scoring_spec.py` and `money_text.py` for it): `scripts/offline_run.py::_unvouched`
-  keys a scope's imports as its statements in order, so re-pointing a name to a module that sorts
-  elsewhere, or splitting one import in two, moves a key while the names bound stay. Root: a scope's
-  imports key as the sorted set of names they bind. One re-key of every built-in. **Rides with:** the
-  next chain owning `offline_run.py`, then N14's three cut splits. **Re-test:** re-pointing
-  `optimizers/capo/members.py`'s `Sample` import to a module sorting elsewhere leaves
-  `behaviour_keys.json` unchanged.
 - **The capo offline bench turns on one seed**: lift +0.700 or none after a draw-order change. Action: it
   reads two seeds. **Rides with:** ts-score 3.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
@@ -1056,12 +1061,12 @@ budgets.
   queues behind the clone's lock (`scripts/queue_then.py`) rather than sharing its hard-coded 90 s
   worker start; five looping builders plus one full gate reaped none on a 4-core Linux box (127
   runs). **Re-test:** five looping builders plus one gate on the Windows desk reap none.
-- **A vitest test's 5 s budget pays a fresh module graph** (group M's full gate, 2026-11-28):
-  `stale-build.test.ts`'s stream test calls `vi.resetModules()` and re-imports `lib/api/client` and
-  `lib/live-stream` inside the test, so its time is the graph's transform under the gate's load. It
-  timed out at 5.10 s at 0.37 cpu/wall; the same tree's vitest alone ran green in 103 s at 0.93. The
-  stale flag is module state that a test can only reset by importing the module again. **Re-test:** the
-  file's slowest test stays under 1 s inside a full gate.
+- **A vitest test's 5 s budget pays a fresh module graph** (group M's full gate, then B6's, 2026-11-28;
+  built, re-test owed): `stale-build.test.ts`'s stream test calls `vi.resetModules()` and re-imports
+  `lib/api/client` and `lib/live-stream` inside the test. It timed out at 5.10 s and 5.14 s under the
+  gate's load. `lib/diagnostics.ts` imported the whole `@/lib/api` barrel for two of `client.ts`'s
+  names, so the re-import evaluated every API module; it imports `client` now (alone: 268 → 61–73 ms).
+  **Re-test:** the file's slowest test stays under 1 s inside a full gate.
 - **A playwright spec went red once in a cloud gate and green on rerun** (bb-commands, 11-28, Linux):
   the chain's first full gate had one red check, `playwright`, and the rerun passed with the other 30
   cached. Which spec failed was not kept. A green rerun is a gate defect, never a pass. Root unknown:
@@ -1079,12 +1084,11 @@ budgets.
   card.
 - **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
   `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
-  `gepa/skipped` the most). So a key built from `unrun` can move on noise. s2-derived re-measured it:
-  28 of 57 differ, almost all in `live_dashboard.py::LiveDashboardProjection`'s debounced write
-  (`_settled`, `composed`: when the clock-timed timer fires mid-walk) and once in `query_loop.py`; the
-  derived files' bytes are unmoved, so it is not T1's cause. Root: a projection's write cadence is the
-  wall clock's, not the run's events. **Rides with:** N7 (the projections become views), before any key
-  reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
+  `gepa/skipped` the most). So a key built from `unrun` can move on noise. bb-fold wrote the dashboard
+  on the run's boundaries, not a timer: 3 of 57 now differ (`levi/every-adoption`, `levi/skipped`,
+  `capo-pobb/resumed`), in `query_loop.py` and where a `FlightRecord` lands (`run_phase_control.py`,
+  the flight record row above). Root: what a walk runs waits on the wall clock. **Rides with:** N8,
+  before any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
 - **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28): 101 of its
   147 tests raise no refusal. So T5's "one table per guard" over it mixes two concepts. **Rides with:**
   T5, which tables only the 6 guards measured over 3 tests (≈ −550 lines, not −1,500 to −2,500).

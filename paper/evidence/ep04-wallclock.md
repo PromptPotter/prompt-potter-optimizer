@@ -4,7 +4,7 @@ Source: `.promptpotter/projects/197ee2cf2aea7b14/campaigns/justlogic-d234__{4d70
 each cycle's `.runtime/ledger.jsonl` (full physical scan, all launches — NOT `index.json::final.wall_clock`,
 which per `docs/operations/observability.md` is only the LAST launch's clock and undercounts a resumed
 cycle badly: e.g. 4d70b3's index reports 12.4s elapsed when the ledger shows 1588s). Phase brackets
-computed with the same enter/exit pairing algorithm as `ledger_scan.py::_phase_seconds` /
+computed with the same enter/exit pairing algorithm as `cycle_state.py::_phase_seconds` /
 `_gate_seconds`, over the whole ledger. Method verified: recomputed average concurrency independently
 matches the known-serial run (4d70b3) to 1.08x.
 

@@ -15,7 +15,7 @@ from promptpotter.domain.cycle_paths import (
     validate_path_component,
 )
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, refuse_off_workspace, stamp_of

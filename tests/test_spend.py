@@ -156,9 +156,10 @@ from promptpotter.application.served_dashboard import (
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root, jobs_dir
 from promptpotter.config.settings import settings
-from promptpotter.connectors.protocol import Connector, InProcessWorkload
+from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.arms import CutKind
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignCycle, Optimize, RunDeclaration, ceiling_meter
 from promptpotter.domain.campaign_config import (
@@ -178,8 +179,11 @@ from promptpotter.domain.command_kinds import (
     MintHeadToHeadPayload,
     StartCheckinPayload,
 )
+from promptpotter.domain.connector import InProcessWorkload
+from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleResult
+from promptpotter.domain.cycle_state import LEDGER_SPEND, SPEND_BY_ROUND, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.fitness_fold import cell_channels_of
@@ -200,6 +204,7 @@ from promptpotter.domain.l4.proxies import (
     inner_cell_report,
 )
 from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import CampaignPhase, PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -222,7 +227,6 @@ from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, Ro
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.records.workspace import SpendTombstoneRecord
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import (
     CYCLE_AXES,
@@ -235,7 +239,6 @@ from promptpotter.domain.spend import (
     StepUsage,
     TokenAccount,
     TokenUsageKind,
-    usd_text,
 )
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import StopLoop
@@ -251,7 +254,6 @@ from promptpotter.infrastructure.llm.capabilities import (
     sent_llm_bound,
 )
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
-from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.llm.openai_compat import ChatReply, ReportedUsage
 from promptpotter.infrastructure.llm.pricing import (
     PriceTier,
@@ -294,6 +296,7 @@ from promptpotter.infrastructure.run_scope import (
     run_scope,
     scoped,
 )
+from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store.account_spend import (
     account_bill,
     bank_spend,
@@ -301,12 +304,6 @@ from promptpotter.infrastructure.store.account_spend import (
     campaign_spend,
     unreported_under,
     workspace_bank,
-)
-from promptpotter.infrastructure.store.campaign_store import store as campaign_store_module
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    LEDGER_SPEND,
-    SPEND_BY_ROUND,
-    STANDING_ROUNDS,
 )
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import (
@@ -324,10 +321,9 @@ from promptpotter.infrastructure.store.layout import (
     draft_dirs,
 )
 from promptpotter.infrastructure.store.read_model import (
-    CYCLE,
     LedgerIndex,
     Projection,
-    last,
+    money_on,
     read_line,
 )
 from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty

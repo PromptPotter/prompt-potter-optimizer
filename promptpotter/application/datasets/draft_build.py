@@ -38,6 +38,7 @@ from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, Setup
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.money_text import money_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import (
@@ -48,7 +49,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis, money_text
+from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 

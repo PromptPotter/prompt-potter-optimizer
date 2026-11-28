@@ -32,6 +32,7 @@ from promptpotter.application.scoring.closed_rounds import (
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_rows import (
     Cell,
@@ -46,13 +47,13 @@ from promptpotter.domain.cell_rows import (
     hit_spread,
 )
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
+from promptpotter.domain.cycle_state import STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.fitness_fold import pooled_band
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.ruler import RulerReach, RulerScope
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import (
     NO_CELLS,
     CellSheet,
@@ -70,14 +71,13 @@ from promptpotter.infrastructure.store.archive_queries import (
     list_populations,
     load_population,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import STANDING_ROUNDS, line_walks
 from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
     definition_version,
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, derived, read_line
+from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, NotFoundError, PayloadInvalidError
 

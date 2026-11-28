@@ -127,6 +127,7 @@ from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
 from promptpotter.domain.activity import ActivityFeed
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import ArmPosition, Measured
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import (
     CycleConfig,
@@ -144,6 +145,7 @@ from promptpotter.domain.cycle_paths import (
     CycleHop,
     Subject,
 )
+from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
@@ -176,7 +178,6 @@ from promptpotter.domain.results import RoundResult
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -192,7 +193,6 @@ from promptpotter.infrastructure.store.archive_queries import (
     load_population,
     sample_fold_rows,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import WALKED_ANSWERS
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import (
     Appended,

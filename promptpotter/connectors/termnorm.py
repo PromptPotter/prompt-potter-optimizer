@@ -15,8 +15,8 @@ from promptpotter.connectors.protocol import (
     UploadDefaults,
     cell_envelope_of,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import STEPS_KEY, PipelineParams
-from promptpotter.domain.sample import Sample
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)

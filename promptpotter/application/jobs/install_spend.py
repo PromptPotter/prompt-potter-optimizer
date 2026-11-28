@@ -12,7 +12,7 @@ from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpen
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import face_of
 from promptpotter.infrastructure.store.account_spend import account_bill
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import tenant_stores
 from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore

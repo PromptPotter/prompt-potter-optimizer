@@ -23,17 +23,15 @@ from promptpotter.domain.scoring import (
     DEFAULT_SCORER_ID,
     PIPELINE_KEYS,
     TURN_SCALAR_KEYS,
-    Dial,
     Grade,
     GradedCell,
     MeasuredCell,
     RowGrade,
     Scorer,
     ScoringFormulaError,
-    ScoringSpec,
     ScoringTermMissingError,
-    anchored_criterion,
 )
+from promptpotter.domain.scoring_spec import Dial, ScoringSpec, anchored_criterion
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash

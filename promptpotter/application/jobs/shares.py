@@ -16,6 +16,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.campaign import Campaign, CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import InnerRun, Job
+from promptpotter.domain.money_text import CEILING_METER_LABELS, money_text
 from promptpotter.domain.records.money import (
     CampaignCeilingRecord,
     CycleShareRecord,
@@ -24,17 +25,15 @@ from promptpotter.domain.records.money import (
     StandingBudgetRecord,
 )
 from promptpotter.domain.spend import (
-    CEILING_METER_LABELS,
     CYCLE_AXES,
     MONEY_AXES,
     NOTHING_METERED,
     Budget,
     CeilingMeter,
     HeldBudget,
-    money_text,
 )
-from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.llm.wallet import Send
+from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores, tenant_stores
 from promptpotter.shared.errors import NextAct
 

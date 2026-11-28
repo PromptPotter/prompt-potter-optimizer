@@ -16,6 +16,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.application.scoring.formula.matchers import MATCHERS
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
@@ -26,7 +27,6 @@ from promptpotter.domain.pipeline_schema import (
     described_field,
 )
 from promptpotter.domain.pool import Access
-from promptpotter.domain.sample import sample_tag
 
 
 def _schema_description_block(

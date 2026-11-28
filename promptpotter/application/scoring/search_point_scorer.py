@@ -8,10 +8,10 @@ from typing import TYPE_CHECKING
 
 from promptpotter.application.scoring.query_loop import Walk, open_walk, run_walks
 from promptpotter.domain.arms import degradation_reading
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop

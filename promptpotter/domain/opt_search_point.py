@@ -22,7 +22,7 @@ from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
-    from promptpotter.domain.sample import Sample
+    from promptpotter.domain.bank import Sample
 
 
 FEW_SHOT_BLOCK: str = "few_shot_block"

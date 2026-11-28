@@ -16,7 +16,11 @@ from promptpotter.application.bench.task_context import (
     draft_ledger,
 )
 from promptpotter.application.config_map import bench_defaults_pin, measured_address
-from promptpotter.application.datasets.authored import declare_run, effective_config
+from promptpotter.application.datasets.authored import (
+    declare_run,
+    effective_config,
+    runnable_definition,
+)
 from promptpotter.application.datasets.draft_campaign import mint_draft_id
 from promptpotter.application.free_tier import (
     free_fence,
@@ -52,6 +56,7 @@ from promptpotter.application.scoring.sample_measurement import cell_bound, meas
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
     Arm,
@@ -74,6 +79,7 @@ from promptpotter.domain.campaign_config import (
 from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
+from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
 from promptpotter.domain.pipeline_schema import CapabilityMenu, NodeSearchNarrowing, PipelineSchema
@@ -81,15 +87,10 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart, OriginSource
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
-from promptpotter.infrastructure.store.dataset_access import (
-    read_dataset_framing,
-    runnable_definition,
-)
+from promptpotter.infrastructure.store.dataset_access import read_dataset_framing
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso

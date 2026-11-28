@@ -10,6 +10,7 @@ from typing import ClassVar, NamedTuple, assert_never
 from pydantic import ValidationError
 
 from promptpotter.config.paths import QUEUED_JOBS_DIR
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.job import JOB_ADAPTER, Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
@@ -18,7 +19,7 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import open_text_robust
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LedgerIndex, RecordClasses
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,

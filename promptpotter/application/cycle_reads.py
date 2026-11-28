@@ -39,7 +39,6 @@ from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.results import Election, RoundResult
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.infrastructure.projections.audit_trail import round_audits
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
 from promptpotter.infrastructure.projections.live_dashboard import fold_at
 from promptpotter.infrastructure.store.family_ray_queries import (
@@ -54,7 +53,7 @@ from promptpotter.infrastructure.store.lineage_queries import (
     FamilyCycle,
     iter_family_cycles,
 )
-from promptpotter.infrastructure.store.read_model import Moment
+from promptpotter.infrastructure.store.read_model import Moment, round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 

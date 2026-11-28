@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 from promptpotter.domain.command_kinds import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import BenchOpenFold
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
@@ -17,7 +18,6 @@ from promptpotter.infrastructure.producer_lock import (
     release_cycle,
     release_pass,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import BenchOpenFold
 from promptpotter.infrastructure.store.command_log import (
     CommandLog,
     Controls,

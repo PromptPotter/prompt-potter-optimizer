@@ -47,6 +47,7 @@ from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
 from promptpotter.application.scoring.row_diagnostics import judge_readings
 from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import (
     IDEA_MATCH_MARK,
     candidate_delta,
@@ -58,6 +59,7 @@ from promptpotter.domain.candidate_diff import (
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import Locus, NodePrompt
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, overlap_line, triggered_rates
 from promptpotter.domain.paired_reading import (
@@ -71,9 +73,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, detectable
-from promptpotter.domain.sample import sample_tag
 from promptpotter.domain.scoring import (
-    CRITERION_BASE,
     CellSheet,
     GradedCell,
     all_verifier_graded,
@@ -82,8 +82,9 @@ from promptpotter.domain.scoring import (
     graded_answer,
     is_hit,
 )
+from promptpotter.domain.scoring_spec import CRITERION_BASE
 from promptpotter.domain.search_point import SHOTS_KEY
-from promptpotter.domain.spend import TokenAccount, usd_text
+from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.answer_text import tail
 from promptpotter.shared.composite import render_composite_fitness_block
 

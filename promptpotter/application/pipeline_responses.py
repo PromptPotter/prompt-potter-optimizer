@@ -60,6 +60,7 @@ from promptpotter.domain.campaign_config import CampaignConfig, Estimand, knob_l
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_overlay import (
@@ -90,7 +91,6 @@ from promptpotter.domain.search_point import SHOTS_KEY, strip_rendered_prompt
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     campaign_defaults,

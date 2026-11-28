@@ -9,7 +9,11 @@ from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import assert_never
 
-from promptpotter.application.datasets.authored import ConfigLayers, effective_config
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    effective_config,
+    runnable_definition,
+)
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.jobs.launcher.admission import admit_arms, refuse_unreachable
 from promptpotter.application.jobs.launcher.checkin import OpenedCheckin, open_checkin
@@ -36,7 +40,7 @@ from promptpotter.domain.job import CampaignLaunch, EmbeddedRun
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, runnable_definition
+from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 

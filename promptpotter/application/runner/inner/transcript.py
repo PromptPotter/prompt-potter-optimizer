@@ -15,7 +15,7 @@ from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.records.rounds import RoundStatement
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.ruler import LevelSeries, withheld
-from promptpotter.infrastructure.projections.audit_trail import round_audits
+from promptpotter.infrastructure.store.read_model import round_audits
 from promptpotter.infrastructure.store.stores import Stores
 
 # One line's clip: a round shows every arm and cluster, each in a line.

@@ -8,6 +8,7 @@ from functools import cmp_to_key
 from typing import TYPE_CHECKING, NamedTuple, NoReturn, assert_never
 
 from promptpotter.application.account import account_of
+from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
     claim_cycle,
@@ -75,10 +76,8 @@ from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
-    RunnableDefinition,
     definition_version,
     resolve_dataset,
-    runnable_definition,
 )
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores

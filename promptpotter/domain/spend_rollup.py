@@ -11,12 +11,20 @@ from pydantic import (
     field_validator,
 )
 
+from promptpotter.domain.money_text import (
+    CEILING_METER_LABELS,
+    RATE_PRICED_LABEL,
+    bill_text,
+    count_text,
+    metered_line,
+    rate_priced_text,
+    replay_text,
+    usd_text,
+)
 from promptpotter.domain.records.money import TokenUsageRecord
 from promptpotter.domain.spend import (
-    CEILING_METER_LABELS,
     METER_KINDS,
     NESTED_NODE_PREFIX,
-    RATE_PRICED_LABEL,
     SEARCH_KINDS,
     SPEND_KIND_LABELS,
     Budget,
@@ -26,15 +34,10 @@ from promptpotter.domain.spend import (
     TokenAccount,
     TokenUsageKind,
     bill_is_floor,
-    bill_text,
     calls_rate_priced,
     meter_usd,
-    metered_line,
     prefix_reading,
-    rate_priced_text,
-    replay_text,
     spend_slot,
-    usd_text,
 )
 from promptpotter.domain.strict_model import (
     FrozenModel,
@@ -384,7 +387,7 @@ class StopSpend(FrozenModel):
         label, counted = CEILING_METER_LABELS[meter], self.campaign.counted
         lines = [metered_line(meter, count=self.cycle, cap=cap, share=self.share)]
         if cap.usd is not None:
-            said = self.campaign.words(label) or label
+            said = count_text(self.campaign, label) or label
             lines.append(
                 f"campaign cap {usd_text(counted.usd_amount)} of {usd_text(cap.usd)} ({said})"
             )

@@ -227,7 +227,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("projections", ("infrastructure/projections/", "infrastructure/backend.py")),
     # The table of every file under the data root names each file's reader, llm's included.
     ("data root", ("infrastructure/data_root.py",)),
-    # `infrastructure/` reads the connector table, so a connector importing `application/` is a cycle.
+    # A connector implements `domain/connector.py::CellConnector`, so nothing below names it.
     ("connectors", ("connectors/",)),
     # Grading: what a grade, a race and a round's statistics are, no run needed.
     (
@@ -411,14 +411,9 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         (f"{_APP}served_dashboard.py",),
     ),
     (
-        "the store folds money and the dashboard",
+        "the store writes the dashboard",
         ("infrastructure/store/",),
-        ("infrastructure/llm/money_fold.py", "infrastructure/projections/live_dashboard.py"),
-    ),
-    (
-        "the store hub reads the connectors",
-        ("infrastructure/store/dataset_access.py", "infrastructure/backend.py"),
-        ("connectors/protocol.py",),
+        ("infrastructure/projections/live_dashboard.py",),
     ),
     ("`datasets/` on two ranks", (f"{_APP}datasets/",), ("",)),
 )
@@ -587,7 +582,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "domain/pipeline_parsing.py::_node_kind::ValueError": (
         "a string no NodeKind names is refused below it, as a non-string is"
     ),
-    "domain/scoring.py::anchored_criterion_dials::SyntaxError": (
+    "domain/scoring_spec.py::anchored_criterion_dials::SyntaxError": (
         "a formula that does not parse is no anchored criterion, by contract"
     ),
 }

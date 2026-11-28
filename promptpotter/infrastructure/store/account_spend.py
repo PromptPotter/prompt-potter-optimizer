@@ -8,7 +8,9 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import ClassVar, NamedTuple
 
+from promptpotter.domain.cycle_line import CAMPAIGN, CYCLE, RecordClasses, enclosing
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
+from promptpotter.domain.money_fold import bill_paid, still_held
 from promptpotter.domain.records.money import Bill, Hold
 from promptpotter.domain.records.workspace import BankedSpend, SpendTombstoneRecord
 from promptpotter.domain.spend import (
@@ -22,15 +24,8 @@ from promptpotter.domain.spend import (
     UserSpend,
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.money_fold import bill_paid, money_on, still_held
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
-from promptpotter.infrastructure.store.read_model import (
-    CAMPAIGN,
-    CYCLE,
-    LedgerIndex,
-    RecordClasses,
-    enclosing,
-)
+from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on, scope_spans
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
@@ -133,7 +128,7 @@ def unreported_under(charges: ChargeBook, root: Path) -> PaidSpend:
 def cycle_unreported(charges: ChargeBook, cycle_dir: Path) -> UserSpend:
     """What a cycle's sends left unreported, its L4 inner cycles' too (`enclosing`)."""
     spent = NOTHING_PAID
-    for span in enclosing(CYCLE).spans(cycle_dir):
+    for span in scope_spans(enclosing(CYCLE), cycle_dir):
         spent = spent.plus(unreported_under(charges, span.path))
     return spent.total
 
@@ -146,7 +141,7 @@ def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: st
     spent = bank.spent.get(campaign_id, NOTHING_PAID).plus(unreported_under(charges, root))
     if bank.deleted(campaign_id):
         return spent
-    spans = enclosing(CAMPAIGN).spans(root)
+    spans = scope_spans(enclosing(CAMPAIGN), root)
     for span in spans:
         if span.enclosed:
             spent = spent.plus(unreported_under(charges, span.path))

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from promptpotter.domain.arms import DegradationContext
-from promptpotter.domain.sample import Sample
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.scoring import GradedCell
 
 

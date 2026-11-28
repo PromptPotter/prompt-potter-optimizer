@@ -1790,7 +1790,7 @@ export interface ServedDashboard {
   spend_metered: MeteredSpend;
   spend_by_round: SpendByRound;
   /** This cycle's spend in the campaign's meter, capped or not, a replay included —
-   * `domain/spend.py::metered_line`, the CLI's stop line. */
+   * `domain/money_text.py::metered_line`, the CLI's stop line. */
   metered_line: string;
   /** Beside `metered_line`: the rows of `caps` a money cap bounds, its book's count
    * by part; empty where nothing is capped and on a replay. */
@@ -5834,7 +5834,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "99500eab31631d7d";
+export const SERVED_CONTRACT = "323cf001a14ffa24";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6671,6 +6671,12 @@ export const EXPORT_TIER_INFO: Record<ExportTier, ExportTierInfo> = {
   "package": { label: "Package — a skill folder for another agent", pasted: false },
 };
 
+// Mirror of domain/money_text.py::CEILING_METER_LABELS, in display order.
+export const CEILING_METER_LABELS: Record<'bill' | 'search_incurred', string> = {
+  "bill": "billed + priced at our rate",
+  "search_incurred": "search incurred",
+};
+
 // Mirror of domain/origin_panel.py::ROUND_ADVANCE_INFO, in display order.
 export const ROUND_ADVANCE_INFO: Record<RoundAdvance, RoundAdvanceInfo> = {
   "origin": { label: "origin", sentence: "Round 0 measured the origin every later pick is read against." },
@@ -6893,12 +6899,6 @@ export const CAP_CLAMP_WORDS: Record<'allowance', string> = {
   "allowance": "allowance",
 };
 
-// Mirror of domain/spend.py::CEILING_METER_LABELS, in display order.
-export const CEILING_METER_LABELS: Record<'bill' | 'search_incurred', string> = {
-  "bill": "billed + priced at our rate",
-  "search_incurred": "search incurred",
-};
-
 // Mirror of domain/spend.py::KEY_SOURCE_LABELS, in display order.
 export const KEY_SOURCE_LABELS: Record<'host' | 'user', string> = {
   "host": "host key",
@@ -6976,6 +6976,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SAMPLE_MOVEMENT_TONE, ["new", "readded", "gained", "lost", "kept"]],
   [START_BLOCK_WORDS, ["verifier_graded", "empty", "missing_extra", "unreadable", "backend_unreachable", "source_unreachable"]],
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
+  [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
@@ -6996,7 +6997,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [CAP_AXIS_INFO, ["usd", "tokens", "rounds", "wall_clock_s"]],
   [CAP_BOOK_WORDS, ["campaign", "cycle", "launch"]],
   [CAP_CLAMP_WORDS, ["allowance"]],
-  [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [KEY_SOURCE_LABELS, ["host", "user"]],
   [PREFIX_STATE_TITLES, ["discounted", "cold", "unreported", "replayed"]],
   [SPEND_KIND_LABELS, ["backend", "optimizer", "judge", "diagnostic", "bench"]],
@@ -7006,9 +7006,9 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
 
 // domain/pipeline_schema.py::SCHEMA_DESCRIPTION_PREFIX.
 export const SCHEMA_DESCRIPTION_PREFIX = "output_schema_descriptions.";
-// The word beside a figure our rate table priced (domain/spend.py::RATE_PRICED_LABEL).
+// The word beside a figure our rate table priced (domain/money_text.py::RATE_PRICED_LABEL).
 export const RATE_PRICED_LABEL = "priced at our rate";
-// How wide a row's slot is printed (domain/sample.py::sample_tag).
+// How wide a row's slot is printed (domain/bank.py::sample_tag).
 export const SAMPLE_TAG_DIGITS = 3;
 
 // How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).

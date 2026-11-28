@@ -107,7 +107,10 @@ from promptpotter.application.datasets.authored import (
     declare_run,
     effective_config,
     load_dataset_campaign_config,
+    read_dataset_definition,
+    runnable_definition,
     validated_campaign_config,
+    with_node_templates,
 )
 from promptpotter.application.datasets.draft_campaign import (
     DraftCriterion,
@@ -256,6 +259,7 @@ from promptpotter.connectors import CONNECTORS, termnorm, upload_connector
 from promptpotter.connectors import harbor as harbor_connector
 from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.arms import PointContext
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     BankPartition,
     CampaignRefusal,
@@ -296,6 +300,7 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
+from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, OptimizationOverrides
@@ -314,6 +319,7 @@ from promptpotter.domain.layer_fold import (
     patch_between,
     rules_of,
 )
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import (
     IndividualLineage,
     Locus,
@@ -360,10 +366,9 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, ScoringLockedRecord
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
 from promptpotter.domain.search_point import NodeConfig, TaskDecomposition
-from promptpotter.domain.spend import Budget, HeldBudget, usd_text
+from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -379,8 +384,7 @@ from promptpotter.infrastructure.projections.live_dashboard import (
 )
 from promptpotter.infrastructure.run_scope import InnerSpawnContext, scoped
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import RESOLVED_RUN
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FRAMING_FILE,
@@ -389,11 +393,8 @@ from promptpotter.infrastructure.store.dataset_access import (
     campaign_defaults,
     install_dataset,
     list_readable_datasets,
-    read_dataset_definition,
     read_framing_file,
     resolve_dataset,
-    runnable_definition,
-    with_node_templates,
     write_own_definition,
 )
 from promptpotter.infrastructure.store.draft_store import DRAFT_FILE
@@ -408,12 +409,7 @@ from promptpotter.infrastructure.store.layout import (
     CycleLayout,
     inner_sandboxes_dir,
 )
-from promptpotter.infrastructure.store.read_model import (
-    LedgerIndex,
-    Projection,
-    derived,
-    file_sig,
-)
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, derived, file_sig
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.presentation.cli import main as cli_main
@@ -1700,6 +1696,8 @@ def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> Non
     for edits, ran, same in [
         ({"a.b": "c.d", "p.q": "p.w", "r.s": "u.v", " m ": " k "}, set(), True),  # paths re-pointed
         ({"a.b": ".b", "p.q": "p"}, set(), True),  # level and the dotted tail
+        ({"from a.b": "import p.q\nfrom z", "\nimport p.q\n": "\n"}, set(), True),  # re-sorted
+        ({", z\n": "\nfrom a.c import z\n"}, set(), True),  # one import split in two
         ({"x as y": "x"}, set(), False),  # a bound name
         ({"import n": "import o"}, set(), False),  # in a body the run never reached
         ({"import n": "import o"}, {5}, True),  # in a body the run reached: its trace keys it
@@ -1713,11 +1711,14 @@ def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> Non
 def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
     # A served shape moved unseen would land as "unmoved"; one moved by a clock would never prove.
     canon = Canon({}, {})
-    base = "  wall clock: elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.500"
-    for line, same in [
-        ("  wall clock: elapsed 1.1 min · measure 0.5 min · bench 2 s  lat=0.453 fit=0.500", True),
-        ("  wall clock: elapsed 1.2 min · bench 3 s · measure 0.4 min  fit=0.500 lat=0.389", True),
-        ("  wall clock: elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.600", False),
+    wall = "elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.500"
+    rule = "├─ ROUND 1 SUMMARY — 6s ──────────┤"
+    for base, line, same in [
+        (wall, "elapsed 1.1 min · measure 0.5 min · bench 2 s  lat=0.453 fit=0.500", True),
+        (wall, "elapsed 1.2 min · bench 3 s · measure 0.4 min  fit=0.500 lat=0.389", True),
+        (wall, "elapsed 1.2 min · measure 0.4 min · bench 3 s  lat=0.389 fit=0.600", False),
+        (rule, "├─ ROUND 1 SUMMARY — 1m 3s ───────┤", True),  # a rule pads a duration to its width
+        (rule, "├─ ROUND 2 SUMMARY — 6s ──────────┤", False),
     ]:
         assert (_prose(line, canon) == _prose(base, canon)) is same, line
 

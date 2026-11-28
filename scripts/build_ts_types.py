@@ -24,16 +24,17 @@ from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSI
 from promptpotter.application.maintenance.landing import check_every_treatment
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
+from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
 from promptpotter.domain.campaign import LifecycleFilter
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_SEP
 from promptpotter.domain.layer_fold import UNBOUNDED
+from promptpotter.domain.money_text import RATE_PRICED_LABEL
 from promptpotter.domain.paired_reading import UNIT_FORMATS, Estimate, EstimateForm
 from promptpotter.domain.phases import DashboardState, ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.said import TONES
-from promptpotter.domain.sample import SAMPLE_TAG_DIGITS
-from promptpotter.domain.spend import RATE_PRICED_LABEL, LiftWord
+from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.run_state import RECENT_STEP_S
 from promptpotter.main import API_ROUTERS, app
@@ -460,9 +461,9 @@ def _emit_served_words() -> str:
     return (
         "// domain/pipeline_schema.py::SCHEMA_DESCRIPTION_PREFIX.\n"
         f"export const SCHEMA_DESCRIPTION_PREFIX = {json.dumps(SCHEMA_DESCRIPTION_PREFIX)};\n"
-        "// The word beside a figure our rate table priced (domain/spend.py::RATE_PRICED_LABEL).\n"
+        "// The word beside a figure our rate table priced (domain/money_text.py::RATE_PRICED_LABEL).\n"
         f"export const RATE_PRICED_LABEL = {json.dumps(RATE_PRICED_LABEL)};\n"
-        "// How wide a row's slot is printed (domain/sample.py::sample_tag).\n"
+        "// How wide a row's slot is printed (domain/bank.py::sample_tag).\n"
         f"export const SAMPLE_TAG_DIGITS = {SAMPLE_TAG_DIGITS};"
     )
 

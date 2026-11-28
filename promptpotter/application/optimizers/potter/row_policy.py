@@ -24,10 +24,10 @@ from promptpotter.application.scoring.race_protocol import (
     WalkView,
     survivors,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.ruler import DeltaRuler, RulerEntry
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.validators import StopSignal
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from promptpotter.domain.scoring import DialKind
+from promptpotter.domain.scoring_spec import DialKind
 from promptpotter.domain.strict_model import FrozenModel
 
 

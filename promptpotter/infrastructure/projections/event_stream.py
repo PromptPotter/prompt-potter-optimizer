@@ -36,7 +36,7 @@ class CycleLedgerTail:
         return LedgerIndex.of(self._ledger_path)
 
     def snapshot_frame(self, body: dict[str, Any]) -> ProjectionEnvelope:
-        """Picks up one PAST ``at_offset``, not at EOF: records land after the debounced dashboard fold."""
+        """Picks up one PAST ``at_offset``, not at EOF: records land after the dashboard fold it serves."""
         folded = body.get("at_offset")
         offset = self._park(
             folded + 1

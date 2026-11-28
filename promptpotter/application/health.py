@@ -32,6 +32,7 @@ from promptpotter.config.paths import (
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.records.workspace import HealthReader, HealthRecord, HealthState
 from promptpotter.domain.said import Said
@@ -41,7 +42,7 @@ from promptpotter.infrastructure.identity.oidc import CodeExchangeError
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.openai_compat import ProviderSpec
 from promptpotter.infrastructure.llm.registry import keyed_specs
-from promptpotter.infrastructure.store.read_model import LedgerIndex, RecordClasses
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.tls import tls_context
 

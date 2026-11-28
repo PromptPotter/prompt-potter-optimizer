@@ -29,6 +29,7 @@ from promptpotter.application.scoring.sample_measurement import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_kinds import MAX_SPEED
 from promptpotter.domain.measurement_provenance import grade_answer
@@ -48,7 +49,6 @@ from promptpotter.domain.records.sample_passes import (
     SampleStartedRecord,
 )
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import (
     MAX_PASS_ROWS,
     GradedCell,

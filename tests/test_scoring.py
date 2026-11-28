@@ -254,6 +254,7 @@ from promptpotter.domain.arms import (
     Refused,
     is_leader_eligible,
 )
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     COST_ABSENCE_WORDS,
     BenchTrigger,
@@ -362,9 +363,7 @@ from promptpotter.domain.run_standing import (
     rounds_without_advance,
     stalls_left,
 )
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import (
-    CRITERION_BASE,
     NO_CELLS,
     NO_RESULT,
     ROW_GRADES,
@@ -376,10 +375,10 @@ from promptpotter.domain.scoring import (
     ScoringFormulaError,
     UngradedCellError,
     WalkedCell,
-    anchored_criterion_dials,
     is_answer_collapsed,
     turn_scalars,
 )
+from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd, StopLoop
@@ -401,9 +400,9 @@ from promptpotter.infrastructure.projections.live_dashboard import (
 )
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import line_walks
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_yaml
+from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
 from promptpotter.shared.answer_text import extract_gsm8k_number

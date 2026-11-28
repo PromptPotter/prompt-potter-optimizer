@@ -5,28 +5,42 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
+from promptpotter import connectors
 from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.config.paths import install_datasets_root
+from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Environment, RunSpec
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.draft_edit import CampaignLayer
-from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Layer, fold_layers, patch_between
+from promptpotter.domain.layer_fold import (
+    UNBOUNDED,
+    Folded,
+    Layer,
+    fold_layers,
+    patch_between,
+    untyped_rule,
+)
+from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import KnobLayer
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
     DEFINITION_FILE,
-    DatasetDefinition,
+    MATERIALIZED_PANEL,
+    MATERIALIZED_PANEL_FILE,
     ResolvedDataset,
     campaign_defaults,
-    read_dataset_definition,
+    definition_layers,
+    definition_section,
+    is_dataset_dir,
     read_dataset_framing,
 )
 from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
@@ -219,3 +233,149 @@ def read_authored_dataset(dataset: ResolvedDataset) -> AuthoredDataset:
         task_description=read_dataset_framing(dataset).description,
         answer_terms=read_answer_terms_file(dataset.directory),
     )
+
+
+@dataclass(frozen=True)
+class DatasetDefinition:
+    directory: Path
+    pipeline: dict[str, Any]
+    # Root first; application folds them by `campaign_config.py::CAMPAIGN_RULE`.
+    campaign_layers: tuple[dict[str, Any], ...]
+    source: dict[str, Any]
+    panel: dict[str, Any] | None
+    # The deepest layer declaring a panel key: a local path the panel names resolves against it.
+    panel_dir: Path | None
+    # What ``pipeline.connector`` names (`connector_of`), read once where the definition is.
+    owner: Connector | None
+
+    @property
+    def connector(self) -> str:
+        """The owner's name, ``""`` where none is declared."""
+        return "" if self.owner is None else self.owner.name
+
+    @property
+    def endpoint(self) -> str | None:
+        """``pipeline.endpoint``: which of its connector's named addresses it runs on (`Endpoint`)."""
+        return named if isinstance(named := self.pipeline.get("endpoint"), str) else None
+
+
+def connector_of(pipeline: Mapping[str, Any]) -> Connector | None:
+    """The connector *pipeline* names, ``None`` where it names none; one this PROCESS lacks raises,
+    since its panel and identity are unreadable, never empty."""
+    named = pipeline.get("connector")
+    return connectors.CONNECTORS.get(str(named)) if named else None
+
+
+def with_node_templates(pipeline: Mapping[str, Any]) -> dict[str, Any]:
+    """*pipeline* with its connector's template under each node it declares."""
+    connector = connector_of(pipeline)
+    nodes = pipeline.get("nodes") or {}
+    if connector is None or not nodes:
+        return dict(pipeline)
+    templates = connector.node_templates
+    return {
+        **pipeline,
+        "nodes": {
+            n: merge_node_blocks({n: dict(templates[n])}, {n: block})[n]
+            if n in templates
+            else block
+            for n, block in nodes.items()
+        },
+    }
+
+
+def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | None:
+    """Per section, root first: ``pipeline`` replaces its top-level keys and merges its nodes,
+    ``campaign`` layers depth-first, ``source`` folds untyped, ``panel`` by ``panel_rule`` (the
+    ``card`` is the listing's, `dataset_card`); its connector's node templates lie under the nodes (`with_node_templates`).
+    A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
+    if not is_dataset_dir(dataset.directory):
+        return None
+    top: dict[str, Any] = {}
+    nodes: dict[str, Any] = {}
+    campaign: list[dict[str, Any]] = []
+    sources: list[Layer[str]] = []
+    panels: list[Layer[str]] = []
+    panel_dir: Path | None = None
+    for path, layer in definition_layers(dataset):
+        pipeline = definition_section(layer, "pipeline")
+        nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})
+        top |= {k: v for k, v in pipeline.items() if k != "nodes"}
+        campaign.append(definition_section(layer, "campaign"))
+        sources.append(Layer("source", definition_section(layer, "source")))
+        if "panel" in layer:
+            panels.append(Layer("panel", definition_section(layer, "panel")))
+            panel_dir = path.parent
+    if nodes:
+        top["nodes"] = nodes
+    owner = connector_of(top)
+    panel = fold_layers(owner.panel_rule, panels).document if owner and owner.owns_panel else None
+    return DatasetDefinition(
+        dataset.directory,
+        with_node_templates(top),
+        tuple(campaign),
+        fold_layers(untyped_rule, sources).document,
+        panel or None,
+        panel_dir,
+        owner,
+    )
+
+
+@dataclass(frozen=True)
+class RunnableDefinition(DatasetDefinition):
+    owner: Connector
+
+
+def runnable_definition(dataset: ResolvedDataset) -> RunnableDefinition:
+    """One naming its backend; raises typed: a bare ``ValueError`` becomes a 500 the webapp retries forever."""
+    path = dataset.directory / DEFINITION_FILE
+    definition = read_dataset_definition(dataset)
+    if definition is None or definition.owner is None:
+        raise PayloadInvalidError(
+            f"pipeline.connector missing or empty in {path}",
+            code="pipeline_config_invalid",
+            details={"dataset_dir": str(dataset.directory)},
+        )
+    return RunnableDefinition(**vars(definition))
+
+
+@dataclass(frozen=True)
+class PanelRead:
+    # The connector's `experiment_model`.
+    experiment: BaseModel
+    # Where the panel was read: a local path it names resolves against it.
+    directory: Path
+
+
+def _declared_panel(stores: Stores, dataset: ResolvedDataset) -> tuple[dict[str, Any], Path] | None:
+    materialized = stores.tenant_datasets.materialized_panel_dir(dataset.name)
+    held = read_file(
+        materialized / MATERIALIZED_PANEL_FILE,
+        lambda raw: MATERIALIZED_PANEL.validate_python(parse_yaml(raw)),
+    )
+    if held is not None:
+        return held, materialized
+    definition = read_dataset_definition(dataset)
+    if definition is None or definition.panel is None or definition.panel_dir is None:
+        return None
+    return definition.panel, definition.panel_dir
+
+
+def dataset_experiment(
+    stores: Stores, dataset: ResolvedDataset, connector: Connector
+) -> PanelRead | None:
+    """A panel a source recipe materialized into the tenant tier, else the definition's own. One
+    materialized on no machine yet is ``None``, not an error; a malformed one is."""
+    if not connector.owns_panel:
+        return None
+    if (declared := _declared_panel(stores, dataset)) is None:
+        return None
+    panel, directory = declared
+    return PanelRead(connector.experiment(stores, panel), directory)
+
+
+def dataset_connector(dataset: ResolvedDataset) -> Connector | None:
+    """``None`` where the definition names no backend (`connector_of`); an unreadable layer
+    refuses by its path, as every read of the definition does."""
+    definition = read_dataset_definition(dataset)
+    return None if definition is None else definition.owner

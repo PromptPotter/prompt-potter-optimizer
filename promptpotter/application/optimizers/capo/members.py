@@ -39,6 +39,7 @@ from promptpotter.application.optimizers.variation.members import Survival, Surv
 from promptpotter.application.scoring.race_protocol import BlockRace, View
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Elimination, Proposal
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
@@ -47,7 +48,6 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel

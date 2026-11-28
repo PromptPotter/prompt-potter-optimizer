@@ -21,8 +21,8 @@ from typing import IO, Any, Literal
 from xml.etree import ElementTree
 
 from promptpotter.config.settings import settings
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
-from promptpotter.domain.sample import Sample
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.extras import Extra, require_extra
 

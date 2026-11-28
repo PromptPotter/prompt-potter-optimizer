@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
-from promptpotter.application.datasets.authored import dataset_campaign_block
+from promptpotter.application.datasets.authored import dataset_campaign_block, runnable_definition
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -20,6 +20,7 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import (
     ArmGateMode,
     CampaignConfig,
@@ -34,7 +35,6 @@ from promptpotter.domain.pipeline_schema import (
     NodeSearchNarrowing,
     PipelineNode,
 )
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.run_scope import (
@@ -45,11 +45,8 @@ from promptpotter.infrastructure.run_scope import (
     run_scope,
 )
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import (
-    resolve_dataset,
-    runnable_definition,
-)
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, PayloadInvalidError
 

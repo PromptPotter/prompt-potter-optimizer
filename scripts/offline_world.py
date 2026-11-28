@@ -65,8 +65,8 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 
     from promptpotter.application.optimizer_manifest import ManifestSelection
+    from promptpotter.domain.bank import Sample
     from promptpotter.domain.cycle_paths import CycleHop
-    from promptpotter.domain.sample import Sample
     from promptpotter.infrastructure.store.stores import Stores
 
 # What the world answers, by version: an edit to any edge's answer bumps it, so a trace names its world.

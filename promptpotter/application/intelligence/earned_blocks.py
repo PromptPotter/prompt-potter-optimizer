@@ -8,6 +8,7 @@ from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.candidate_diff import candidate_delta
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
@@ -20,8 +21,7 @@ from promptpotter.infrastructure.store.archive_queries import (
     memory_scope,
     walked_answers,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import StandingRounds
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileUnreadableError
 

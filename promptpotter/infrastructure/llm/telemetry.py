@@ -1,11 +1,11 @@
 from __future__ import annotations
 
+from promptpotter.domain.cycle_state import PRICED_KEYS
 from promptpotter.domain.records.money import Bill, CallPrice, PricedKeyRecord, TokenUsageRecord
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import PRICED_KEYS
 from promptpotter.infrastructure.store.io import write_lock
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import read_line

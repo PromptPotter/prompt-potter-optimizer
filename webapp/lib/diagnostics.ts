@@ -1,7 +1,7 @@
 // Ids, codes, URLs and counts only — never measurements, prompt text or payloads.
 
 import { useSyncExternalStore } from "react";
-import { ApiError, failureKind, type FailureKind } from "@/lib/api";
+import { ApiError, failureKind, type FailureKind } from "@/lib/api/client";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { PLACEHOLDER } from "@/lib/format";
 

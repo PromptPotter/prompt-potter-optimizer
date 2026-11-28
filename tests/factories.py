@@ -56,12 +56,7 @@ from promptpotter.config.paths import (
     research_datasets_root,
     user_data_root,
 )
-from promptpotter.connectors.protocol import (
-    PROBE_WORKLOAD,
-    Connector,
-    Endpoint,
-    cell_envelope_of,
-)
+from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.connectors.termnorm import termnorm_wire_adapter
 from promptpotter.domain.archive_row import ArchiveEntry, Grading
@@ -81,6 +76,7 @@ from promptpotter.domain.arms import (
     arm_end,
     degradation_reading,
 )
+from promptpotter.domain.bank import Bank, Sample, sample_key
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
     BenchCurve,
@@ -93,6 +89,7 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, Optimize, Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_result import CycleResult, WallClock
 from promptpotter.domain.failures import (
@@ -148,7 +145,6 @@ from promptpotter.domain.ruler import (
 )
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.sample import Bank, Sample, sample_key
 from promptpotter.domain.scoring import (
     CellSheet,
     GradedCell,
@@ -164,7 +160,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account, draws_on
 from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import InnerSpawnContext, scoped
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FAMILY_FILE,
@@ -433,7 +429,7 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
     )
 
 
-def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient:
+def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient[Connector]:
     return BackendClient(
         fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir
     )

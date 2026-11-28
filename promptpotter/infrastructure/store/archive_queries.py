@@ -10,27 +10,20 @@ from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
 from pydantic import Field
 
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
+from promptpotter.domain.bank import Bank
+from promptpotter.domain.cycle_line import CAMPAIGN_WALKS, Line, RecordClasses, line_union
+from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
-from promptpotter.domain.sample import Bank
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import WALKED_ANSWERS
 from promptpotter.infrastructure.store.io import write_jsonl
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, file_keys, standing
-from promptpotter.infrastructure.store.read_model import (
-    CAMPAIGN_WALKS,
-    LedgerIndex,
-    Line,
-    RecordClasses,
-    line_union,
-    read_line,
-    read_rows,
-)
+from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, read_rows
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+    from promptpotter.infrastructure.store.campaign_store import CampaignStore
     from promptpotter.infrastructure.store.stores import Stores
 
 

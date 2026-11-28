@@ -9,12 +9,9 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.campaign import CampaignCycle
+from promptpotter.domain.cycle_state import LEDGER_SPEND, ClosedBenchFold
 from promptpotter.domain.export import build_prompt_export
 from promptpotter.domain.run_standing import declared_selection
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    LEDGER_SPEND,
-    ClosedBenchFold,
-)
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
 from promptpotter.infrastructure.store.stores import Stores

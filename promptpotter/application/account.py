@@ -42,7 +42,7 @@ from promptpotter.infrastructure.store.account_trail import (
     in_time_order,
     workspace_lines,
 )
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores, tenant_stores

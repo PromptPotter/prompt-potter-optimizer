@@ -13,8 +13,12 @@ from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     dataset_campaign_block,
+    dataset_connector,
+    dataset_experiment,
     effective_config,
+    runnable_definition,
     selected_config,
+    with_node_templates,
 )
 from promptpotter.application.datasets.draft_campaign import (
     UPLOAD_DEFINITION_KEYS,
@@ -43,8 +47,9 @@ from promptpotter.application.scoring.formula.compiler import (
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.connectors.protocol import PROBE_WORKLOAD, Connector
+from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
@@ -57,7 +62,9 @@ from promptpotter.domain.campaign_config import (
     node_config_stamps,
 )
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
+from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import RESOLVED_RUN, ResolvedRun
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
@@ -95,27 +102,18 @@ from promptpotter.domain.records.run_wiring import (
     PipelineRead,
     ScoringLockedRecord,
 )
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    RESOLVED_RUN,
-    ResolvedRun,
-)
-from promptpotter.infrastructure.store.campaign_store.store import CampaignStore
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
     campaign_defaults,
-    dataset_connector,
-    dataset_experiment,
     declared_pipelines,
     resolve_dataset,
-    runnable_definition,
-    with_node_templates,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.stores import Stores
@@ -486,7 +484,7 @@ def graded_scorer(grading: Grading, *, verifier_graded: bool) -> Scorer:
 @dataclass(frozen=True)
 class Resolution:
     """What a run grades by: its config's grading and its bank's recorded answer to whether it
-    carries no label (`sample.py::Bank.verifier_graded`)."""
+    carries no label (`bank.py::Bank.verifier_graded`)."""
 
     config: CampaignConfig
     verifier_graded: bool

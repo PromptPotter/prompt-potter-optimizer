@@ -6,14 +6,9 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.domain.money_text import bill_text, rate_priced_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import (
-    KEY_SOURCE_LABELS,
-    bill_is_floor,
-    bill_text,
-    calls_rate_priced,
-    rate_priced_text,
-)
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, bill_is_floor, calls_rate_priced
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores

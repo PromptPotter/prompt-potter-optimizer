@@ -52,6 +52,7 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.optimizers.variation.members import Cross, crossable
 from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.crowning_bar import CROWNING_RULE
 from promptpotter.domain.failures import RuntimeFailure, ValidationReason
@@ -72,7 +73,6 @@ from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import rounds_without_advance
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.value_tree import Delivery

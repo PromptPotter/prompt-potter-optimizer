@@ -15,6 +15,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
 
+from promptpotter.application.datasets.authored import runnable_definition
 from promptpotter.application.datasets.loaders import (
     builds_bank,
     cut_bank,
@@ -26,10 +27,10 @@ from promptpotter.application.datasets.origin_readiness import columns_confirmed
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
-from promptpotter.domain.sample import Bank, Sample
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     ResolvedDataset,
@@ -38,7 +39,6 @@ from promptpotter.infrastructure.store.dataset_access import (
     is_dataset_dir,
     own_definition,
     resolve_dataset,
-    runnable_definition,
 )
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (

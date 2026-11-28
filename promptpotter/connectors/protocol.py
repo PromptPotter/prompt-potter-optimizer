@@ -8,14 +8,18 @@ from typing import TYPE_CHECKING, Any
 import httpx
 from pydantic import BaseModel
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.connector import (
     AuthScheme,
     CellEnvelopeSeconds,
     CellHop,
     ConnectorExecution,
+    InProcessRun,
     MeasuredUnit,
+    PricedPair,
     ReplyReader,
+    SentSpendBound,
     SessionProtocol,
     WireAdapter,
     bearer,
@@ -24,8 +28,6 @@ from promptpotter.domain.connector import (
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import NodeSpendBound
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
@@ -33,18 +35,6 @@ from promptpotter.shared.extras import Extra
 
 if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
-
-
-@dataclass(frozen=True)
-class InProcessWorkload:
-    # The connector's `experiment_model`, parsed once (`Connector.experiment`).
-    experiment: Any
-    # Where `experiment` was read: a local path a panel names resolves against it.
-    experiment_dir: Path | None
-    program: object | None
-
-
-PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program=None)
 
 
 class NoopSession:
@@ -67,15 +57,6 @@ class NoopSession:
     def resend_refused(self, _reply: httpx.Response) -> str | None:
         return None
 
-
-PricedPair = tuple[str | None, str | None]
-"""The ``(model, provider)`` one node's sends are priced as (``Connector.priced_as``)."""
-
-# `(workload, sample, payload, the cell's pairs by node) -> {"data": {…}}`, a `/matches` body.
-InProcessRun = Callable[
-    [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]],
-    Awaitable[dict[str, Any]],
-]
 
 ExperimentResolver = Callable[["Stores", Mapping[str, Any]], BaseModel]
 
@@ -102,10 +83,6 @@ class Endpoint:
 
     read: Callable[[], Mapping[str, str]]
 
-
-# `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can
-# bill`; an LLM node's is `capabilities.py::sent_llm_bound`'s.
-SentSpendBound = Callable[[str, NodeCall, PricedPair, Any], NodeSpendBound | None]
 
 # `pipeline_params -> Delivery`, resolved from the params a run hashes.
 PromptDelivery = Callable[["PipelineParams"], Delivery]
@@ -188,7 +165,7 @@ class Connector:
         return rules_of(model)
 
     resolve_experiment: ExperimentResolver | None = None
-    """Applied by ``dataset_access.py::dataset_experiment`` to every read of the panel, in place
+    """Applied by ``authored.py::dataset_experiment`` to every read of the panel, in place
     of ``experiment_model``'s parse."""
 
     panel_recipes: Mapping[str, PanelRecipe] = field(default_factory=dict)

@@ -6,11 +6,11 @@ from typing import Literal
 
 from pydantic import Field
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, DatasetSplit
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.shared.clock import utcnow_iso
 
 
@@ -19,7 +19,7 @@ class PartitionRecord(CycleRecord):
 
     record_type: Literal["bank_partition"] = "bank_partition"
     dataset_hash: str
-    # `sample.py::Bank.verifier_graded` at the draw: what every reader compiles its scorer under.
+    # `bank.py::Bank.verifier_graded` at the draw: what every reader compiles its scorer under.
     verifier_graded: bool
     # `paired_reading.py::instrument_of` at the draw: its cells' identity is filed, never a point's.
     instrument_id: str

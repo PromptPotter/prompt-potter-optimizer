@@ -35,6 +35,7 @@ from promptpotter.application.scoring.race_protocol import BlockRace, View
 from promptpotter.application.scoring.row_diagnostics import cell_feedback
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Elimination, Measured
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
@@ -42,7 +43,6 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs, ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal

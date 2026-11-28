@@ -7,6 +7,7 @@ from pydantic import Field
 
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.origin_panel import RoundAdvance, StallEffect
 from promptpotter.domain.paired_reading import (
@@ -22,7 +23,6 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.results import RoundOutcome, RoundResult
-from promptpotter.domain.spend import usd_text
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded

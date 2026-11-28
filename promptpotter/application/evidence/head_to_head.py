@@ -43,6 +43,7 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_index import RunStatus
+from promptpotter.domain.cycle_state import LINE_SPEND
 from promptpotter.domain.paired_reading import (
     Measurand,
     MeasuredLift,
@@ -53,7 +54,6 @@ from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import LINE_SPEND
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import BadRequestError

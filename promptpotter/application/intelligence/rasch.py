@@ -8,6 +8,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from numpy.typing import NDArray
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.ruler import (
     CalibrationModel,
@@ -16,7 +17,6 @@ from promptpotter.domain.ruler import (
     anchor_id_of,
     ruler_entry,
 )
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_hit
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import logistic

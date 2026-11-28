@@ -24,6 +24,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.command_kinds import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, parent_address
+from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -33,7 +34,6 @@ from promptpotter.domain.records.decision import ForkCutFrom
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.run_standing import line_reference
 from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import StandingRounds
 from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (

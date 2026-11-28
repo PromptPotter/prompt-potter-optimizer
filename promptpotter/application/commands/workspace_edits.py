@@ -41,6 +41,7 @@ from promptpotter.domain.command_kinds import (
     SetUserSettingsPayload,
     UnarchiveCampaignPayload,
 )
+from promptpotter.infrastructure.data_root import strip_to_keepsake
 from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
 
 
@@ -62,6 +63,8 @@ async def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> Applie
                 keep_results=payload.keep_results,
                 inner_sandbox_root=inner_sandboxes_dir(stores.shared_root),
             )
+            if payload.keep_results:
+                strip_to_keepsake(stores.campaigns.campaign_root_dir(campaign_id))
 
     return Applier.blocking(_apply)
 

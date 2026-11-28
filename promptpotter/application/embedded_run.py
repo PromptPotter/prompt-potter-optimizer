@@ -26,6 +26,7 @@ from promptpotter.application.runner.entry import run_held
 from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import (
     Door,
     HeadToHeadRequest,
@@ -37,7 +38,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import write_own_definition

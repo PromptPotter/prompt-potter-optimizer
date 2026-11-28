@@ -79,9 +79,9 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from promptpotter.application.session import Session
+    from promptpotter.domain.bank import Sample
     from promptpotter.domain.cycle_result import CycleResult
     from promptpotter.domain.records import CycleRecord
-    from promptpotter.domain.sample import Sample
     from promptpotter.infrastructure.store.stores import Stores
 
 

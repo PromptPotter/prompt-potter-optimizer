@@ -11,6 +11,7 @@ from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.quota import next_launch_budget
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.domain.backend import ServedBackpressure
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import (
@@ -21,6 +22,13 @@ from promptpotter.domain.command_kinds import (
     filable,
 )
 from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
+from promptpotter.domain.cycle_state import (
+    LEDGER_SPEND,
+    SPEND_BY_ROUND,
+    VERIFY_LEDGER,
+    LedgerSpend,
+    VerifyLedger,
+)
 from promptpotter.domain.dashboard_rows import (
     ArmedCaps,
     CapReading,
@@ -33,6 +41,7 @@ from promptpotter.domain.dashboard_rows import (
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
+from promptpotter.domain.money_text import metered_line, usd_text
 from promptpotter.domain.origin_panel import overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
@@ -50,8 +59,7 @@ from promptpotter.domain.records.money import CycleShareRecord
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said, pinned
-from promptpotter.domain.sample import sample_tag
-from promptpotter.domain.scoring import anchored_criterion_dials
+from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
@@ -64,13 +72,10 @@ from promptpotter.domain.spend import (
     Overshoot,
     SpendCount,
     TokenUsageKind,
-    metered_line,
-    usd_text,
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.holders import claim_on
-from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.llm.spend_book import SpendMeter
 from promptpotter.infrastructure.projections.live_dashboard import (
     ActiveNode,
@@ -79,16 +84,9 @@ from promptpotter.infrastructure.projections.live_dashboard import (
     WaitingOn,
     fold_at,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    LEDGER_SPEND,
-    SPEND_BY_ROUND,
-    VERIFY_LEDGER,
-    LedgerSpend,
-    VerifyLedger,
-)
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, read_line
+from promptpotter.infrastructure.store.read_model import Moment, money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
@@ -473,7 +471,7 @@ class ServedDashboard(DashboardFacts):
     spend_by_round: SpendByRound
     metered_line: str = Field(
         description="This cycle's spend in the campaign's meter, capped or not, a replay included "
-        "— `domain/spend.py::metered_line`, the CLI's stop line."
+        "— `domain/money_text.py::metered_line`, the CLI's stop line."
     )
     cap_lines: list[str] = Field(
         description="Beside `metered_line`: the rows of `caps` a money cap bounds, its book's "

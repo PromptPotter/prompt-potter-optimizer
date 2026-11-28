@@ -31,6 +31,7 @@ from promptpotter.domain.cycle_paths import (
     CyclePath,
     Subject,
 )
+from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
     CampaignFacts,
@@ -49,6 +50,7 @@ from promptpotter.domain.hierarchy import (
     ListingLifecycle,
     UnstartedCampaign,
 )
+from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     PairedReading,
@@ -60,13 +62,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
-from promptpotter.domain.spend import (
-    LifetimeSpend,
-    UserSpend,
-    calls_rate_priced,
-    rate_priced_text,
-    usd_text,
-)
+from promptpotter.domain.spend import UserSpend, calls_rate_priced
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import (
@@ -75,7 +71,6 @@ from promptpotter.infrastructure.store.account_spend import (
     cycle_unreported,
     unreported_under,
 )
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import LEDGER_SPEND
 from promptpotter.infrastructure.store.dataset_access import definition_version
 from promptpotter.infrastructure.store.io import stamp_of
 from promptpotter.infrastructure.store.read_model import Moment

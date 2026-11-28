@@ -19,15 +19,11 @@ import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 from promptpotter.config.settings import EnvBlock, settings
-from promptpotter.connectors.protocol import (
-    Connector,
-    InProcessWorkload,
-    PricedPair,
-    cell_envelope_of,
-)
+from promptpotter.connectors.protocol import Connector, cell_envelope_of
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import LLMSpendBound
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import TurnRecord
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import StepUsage, TokenAccount

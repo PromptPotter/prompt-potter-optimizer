@@ -59,6 +59,7 @@ from promptpotter.domain.arms import (
     is_leader_eligible,
     walked_short,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import measured_cells
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import (
@@ -89,7 +90,6 @@ from promptpotter.domain.run_standing import (
     best_line,
     walked_position,
 )
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop

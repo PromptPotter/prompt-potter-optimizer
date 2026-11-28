@@ -29,12 +29,12 @@ from promptpotter.application.scoring.sample_measurement import (
     cell_bound,
     priced_pairs,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, resolve_dataset
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -123,7 +123,8 @@ async def run_bbeh_campaign(
     # shared_config's MODEL_ID, which describes the route the Colab peers take. Raise rather
     # than default: a results file naming the wrong model is worse than no results file.
     models = {
-        pipeline_params.node(node.name).model for node in configured.bound_resolution.chain.prompt_nodes()
+        pipeline_params.node(node.name).model
+        for node in configured.bound_resolution.chain.prompt_nodes()
     }
     if len(models) != 1 or None in models:
         raise RuntimeError(

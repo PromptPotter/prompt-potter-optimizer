@@ -13,12 +13,19 @@ from typing import Any, Protocol
 import httpx
 
 from promptpotter.config.paths import MACHINE_DIR
-from promptpotter.connectors.protocol import Connector, InProcessRun, InProcessWorkload, PricedPair
-from promptpotter.domain.connector import BackendUnreachableError, ReplyReader, data_envelope
+from promptpotter.domain.bank import Sample
+from promptpotter.domain.connector import (
+    BackendUnreachableError,
+    CellConnector,
+    InProcessRun,
+    InProcessWorkload,
+    PricedPair,
+    ReplyReader,
+    data_envelope,
+)
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeSpendBound, PipelineNode
 from promptpotter.domain.records.provider import BackendWarningRecord
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.spend import KeySource
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm import send_pacing
@@ -162,10 +169,10 @@ class CellsOut(Protocol):
 _SENDING: dict[tuple[str, str], set[CellsOut]] = {}
 
 
-class BackendClient:
+class BackendClient[C: CellConnector]:
     def __init__(
         self,
-        connector: Connector,
+        connector: C,
         *,
         endpoint: str | None,
         workload: InProcessWorkload,
@@ -201,7 +208,7 @@ class BackendClient:
         )
 
     @property
-    def connector(self) -> Connector:
+    def connector(self) -> C:
         return self._connector
 
     @contextlib.contextmanager

@@ -13,8 +13,8 @@ from abc import ABC, abstractmethod
 from bisect import bisect_right
 from collections import OrderedDict, deque
 from collections.abc import Callable, Hashable, Iterable, Sequence
-from dataclasses import dataclass
 from functools import cache, partial
+from io import BytesIO
 from itertools import islice
 from pathlib import Path
 from typing import (
@@ -26,13 +26,44 @@ from typing import (
     runtime_checkable,
 )
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from promptpotter.config.paths import LEDGER_FOLDS_DIR, short_form, user_data_root
+from promptpotter.domain.cycle_line import (
+    CAMPAIGN,
+    CAMPAIGN_WALKS,
+    CHAIN,
+    CYCLE,
+    OWN_RECORD,
+    SUPERSEDE_LINE,
+    LastOf,
+    LedgerFold,
+    Line,
+    LineScope,
+    NamedSpan,
+    RecordClasses,
+    last,
+)
+from promptpotter.domain.cycle_paths import sibling_cycle_id
+from promptpotter.domain.cycle_state import (
+    GRADED_PASSES,
+    OWN_ROUNDS,
+    SCREENED,
+    STANDING_ROUNDS,
+    CycleFactsFold,
+)
+from promptpotter.domain.money_fold import NO_MONEY, Money, MoneyFold, filed
+from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
+from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse
 from promptpotter.domain.records.rounds import stale_file_warning
+from promptpotter.domain.results import round_walks
+from promptpotter.domain.round_audit import RoundAudit, RoundAudits
+from promptpotter.domain.scoring import WalkedCell
+from promptpotter.domain.spend import NOTHING_PAID, Budget, CeilingMeter, PaidSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -58,6 +89,7 @@ from promptpotter.shared.errors import (
     NotFoundError,
     validation_reason,
 )
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class LedgerSpan(NamedTuple):
@@ -65,6 +97,11 @@ class LedgerSpan(NamedTuple):
     until: int | None = None
     # An L4 inner cycle's ledger, read as the cycle whose run spawned it files its sends.
     enclosed: bool = False
+
+    @property
+    def named(self) -> NamedSpan:
+        """This span as a line's composition reads it: by its cycle's name."""
+        return NamedSpan(CycleLayout.of_ledger(self.path).cycle_dir.name, self.enclosed)
 
 
 # Every `CycleRecord` arm: a fold of all of them reads every line, so a line no arm names refuses it.
@@ -141,20 +178,6 @@ def file_sig(path: Path) -> Signature | None:
     except FileNotFoundError:
         return None
     return st.st_ino, st.st_size, st.st_mtime_ns
-
-
-RecordClasses = tuple[type[StrictModel], ...]
-
-
-class LedgerFold[R: StrictModel, V](Protocol):
-    """`feed` takes a line VALIDATED as one of `records`; `value` is a snapshot."""
-
-    @property
-    def records(self) -> RecordClasses: ...
-
-    def feed(self, record: R) -> None: ...
-
-    def value(self) -> V: ...
 
 
 class LineFold[V](Protocol):
@@ -732,101 +755,15 @@ def _stash(snapshot: Path, joined: _Joined) -> None:
         logger.warning("fold snapshot %s not written: %s", snapshot, exc)
 
 
-class _Last:
-    def __init__(self, records: RecordClasses) -> None:
-        self.records = records
-        self._found: StrictModel | None = None
-
-    def feed(self, record: StrictModel) -> None:
-        self._found = record
-
-    def value(self) -> StrictModel | None:
-        return self._found
-
-
-@dataclass(frozen=True)
-class LastOf:
-    """Makes the fold holding a ledger's last *record*: a value, so a fold snapshot pickles it by
-    its record and the key it loads equals the one asked."""
-
-    record: type[StrictModel]
-
-    @property
-    def records(self) -> RecordClasses:
-        return (self.record,)
-
-    def __call__(self) -> _Last:
-        return _Last(self.records)
-
-
-@dataclass(frozen=True)
-class LineScope:
-    """Which ledgers answer for a subject, the earliest first: a cycle directory's, or, where
-    *of_campaign*, a campaign root's."""
-
-    spans: Callable[[Path], list[LedgerSpan]]
-    of_campaign: bool = False
-
-
-@dataclass(frozen=True)
-class Line[V, L]:
-    """A fold read over the ledgers its *over* names, its composition stated once: *fold* folds
-    each span, *then* lays a span's value onto what the spans before it held, from *start*."""
-
-    fold: Callable[[], LedgerFold[Any, V]]
-    start: Callable[[], L]
-    then: Callable[[L, V, LedgerSpan], L]
-    over: LineScope
-
-
 def read_line[V, L](at: Path, line: Line[V, L], *, moment: Moment | None = None) -> L:
     """THE read of a line: *at* is its scope's subject, cut at *moment*."""
-    spans = line.over.spans(at)
+    spans = scope_spans(line.over, at)
     if moment is not None:
         spans = moment.spans(spans)
     held = line.start()
     for span in spans:
-        held = line.then(held, LedgerIndex.of(span.path).view(line.fold, span.until), span)
+        held = line.then(held, LedgerIndex.of(span.path).view(line.fold, span.until), span.named)
     return held
-
-
-def last[R: StrictModel](record: type[R], over: LineScope) -> Line[R | None, R | None]:
-    """The last *record* the spans hold, a later span's over an earlier one's."""
-    return Line(
-        cast("Callable[[], LedgerFold[Any, R | None]]", LastOf(record)),
-        lambda: None,
-        lambda held, own, _: held if own is None else own,
-        over,
-    )
-
-
-def each_last[R: StrictModel](record: type[R], over: LineScope) -> Line[R | None, list[R | None]]:
-    """Each span's own last *record*, ``None`` where it holds none, the earliest span's first."""
-    return Line(
-        cast("Callable[[], LedgerFold[Any, R | None]]", LastOf(record)),
-        lambda: list[R | None](),
-        lambda held, own, _: [*held, own],
-        over,
-    )
-
-
-def line_concat[T](
-    fold: Callable[[], LedgerFold[Any, list[T]]], over: LineScope
-) -> Line[list[T], list[T]]:
-    """Every span's values, oldest first."""
-    return Line(fold, lambda: list[T](), lambda held, own, _: [*held, *own], over)
-
-
-def line_union[T](
-    fold: Callable[[], LedgerFold[Any, frozenset[T]]], over: LineScope
-) -> Line[frozenset[T], frozenset[T]]:
-    return Line(
-        fold, lambda: frozenset[T](), lambda held, own, _: held | own if held else own, over
-    )
-
-
-# A cycle's own ledger: what a fork never inherits.
-CYCLE = LineScope(lambda cycle: [LedgerSpan(CycleLayout(cycle).ledger)])
 
 
 def _fork_prefix(cycle_dir: Path) -> list[LedgerSpan]:
@@ -856,6 +793,10 @@ def fork_chain(cycle_dir: Path) -> list[LedgerSpan]:
     return [*_fork_prefix(cycle_dir), LedgerSpan(CycleLayout(cycle_dir).ledger)]
 
 
+def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
+    return [LedgerSpan(CycleLayout(cycle_dir).ledger)]
+
+
 def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     widest: dict[Path, int | None] = {}
     for cycle_dir in campaign_cycle_dirs(campaign_root):
@@ -864,6 +805,31 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
                 held = widest.get(path, 0)
                 widest[path] = None if until is None or held is None else max(held, until)
     return [LedgerSpan(path, until) for path, until in widest.items()]
+
+
+def _supersede_line(cycle_dir: Path) -> list[LedgerSpan]:
+    line = _own_ledger(cycle_dir)
+    while successor := LedgerIndex.of(line[-1].path).view(CycleFactsFold).superseded_by:
+        line.append(LedgerSpan(CycleLayout(cycle_dir.parent / successor).ledger))
+    return line
+
+
+def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
+    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(CycleFactsFold).minted
+    parent = None if minted is None else minted.parent
+    lifted = parent is not None and sibling_cycle_id(parent) is None
+    return fork_chain(cycle_dir) if lifted else _own_ledger(cycle_dir)
+
+
+# Each scope's resolver, by the name a line carries.
+_SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
+    CYCLE.name: _own_ledger,
+    CHAIN.name: fork_chain,
+    CAMPAIGN.name: lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)],
+    CAMPAIGN_WALKS.name: _widest_walks,
+    SUPERSEDE_LINE.name: _supersede_line,
+    OWN_RECORD.name: _own_record,
+}
 
 
 def enclosed_spans(span: LedgerSpan) -> list[LedgerSpan]:
@@ -877,23 +843,88 @@ def enclosed_spans(span: LedgerSpan) -> list[LedgerSpan]:
     return [cut.span(ledger)._replace(enclosed=True) for ledger in inner]
 
 
-def enclosing(scope: LineScope) -> LineScope:
-    """*scope*'s ledgers, each followed by its L4 inner cycles': an outer's spend is a fold of
-    what its inner runs filed, once each, on their own ledgers."""
-
-    def spans(at: Path) -> list[LedgerSpan]:
-        return [one for span in scope.spans(at) for one in (span, *enclosed_spans(span))]
-
-    return LineScope(spans, of_campaign=scope.of_campaign)
+def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
+    """The ledgers *scope* names for its subject *at*, each followed by its L4 inner cycles' where it encloses."""
+    spans = _SCOPES[scope.name](at)
+    if not scope.enclosing:
+        return spans
+    return [one for span in spans for one in (span, *enclosed_spans(span))]
 
 
-# A cycle's chain: a fork reads its parent's ledger to its cut.
-CHAIN = LineScope(fork_chain)
-# Every cycle ledger of a campaign, each read whole, so each cycle's own appends count once.
-CAMPAIGN = LineScope(lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)], of_campaign=True)
-# Each cycle's whole chain, widest per ledger: a cycle lifted from another tree remembers its prefix.
-CAMPAIGN_WALKS = LineScope(_widest_walks, of_campaign=True)
 _MINT = last(CycleMintedRecord, CYCLE)
+
+
+def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk[WalkedCell]]:
+    standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
+    closed = standing.rounds
+    walks = [walk for held in closed.values() for walk in held.close.walks()]
+    # Per round: one individual walked in two open rounds is two walks.
+    open_rounds: dict[int, dict[ArmKey, list[WalkedCell]]] = {}
+    for (round_num, key), fold in standing.arms.items():
+        if round_num not in closed and fold.cells:
+            open_rounds.setdefault(round_num, {})[key] = list(fold.cells.values())
+    walks += [walk for arms in open_rounds.values() for walk in round_walks(arms, {})]
+    walks += [
+        IndividualWalk(individual_id, frozenset({role}), list(taken.values()))
+        for (round_num, individual_id, role), taken in standing.passes.items()
+        if round_num not in closed
+    ]
+    # The whole chain: a fork inherits its parent's verify CELLS, though not its assurance.
+    walks += [
+        view.verification.walk()
+        for view in read_line(cycle_dir, GRADED_PASSES, moment=moment)
+        if view.verification.kind == MeasurementRole.VERIFY
+    ]
+    return walks
+
+
+class CycleMoney(NamedTuple):
+    """A cycle's ledger and its L4 inner cycles', as the cycle files them."""
+
+    spent: PaidSpend
+    metered: dict[CeilingMeter, Budget]
+    ledgers: tuple[Path, ...]
+
+
+def money_on(subject: Path, until: int | None = None) -> Money:
+    """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
+    return LedgerIndex.of(subject).view(MoneyFold, until)
+
+
+def cycle_money(ledger: Path) -> CycleMoney:
+    spans = [LedgerSpan(ledger), *enclosed_spans(LedgerSpan(ledger))]
+    spent, metered_by = NOTHING_PAID, NO_MONEY.metered
+    for span in spans:
+        own = filed(money_on(span.path), span.named)
+        spent = spent.plus(own.spent)
+        metered_by = {meter: held.plus(own.metered[meter]) for meter, held in metered_by.items()}
+    return CycleMoney(spent, metered_by, tuple(span.path for span in spans))
+
+
+_CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)
+
+
+def charge_book_fold(raw: bytes) -> Money:
+    """A charge book's bytes, folded as `money_on` folds the file: what proves one at a landing
+    (`data_root.py::Folded`). A settle another writer's line split refuses, which a book written
+    before each fact landed in one append can hold: folded on, its late Bill draws nothing and its
+    late Lapse raises."""
+    fold = MoneyFold()
+    seen: set[str] = set()
+    for line in complete_lines(BytesIO(raw)):
+        if not line.strip():
+            continue
+        record = _CHARGE_LINE.validate_json(line)
+        if isinstance(record, Hold):
+            seen.add(record.hold_id)
+        elif (
+            isinstance(record, Bill | Lapse)
+            and record.hold_id in seen
+            and record.hold_id not in fold._holds
+        ):
+            raise ValueError(f"hold {record.hold_id}'s settle is split by another line")
+        fold.feed(record)
+    return fold.value()
 
 
 class LineIndex(_LedgerTail):
@@ -1010,3 +1041,22 @@ def derived[T](key: Hashable, *, sig: Hashable, compute: Callable[[], T]) -> T:
         while len(_DERIVED) > DERIVED_MAX:
             _DERIVED.popitem(last=False)
     return value
+
+
+LedgerIndex.readers(*SCREENED, MoneyFold)
+
+
+def _ran_by(cycle_dir: Path, round_num: int) -> Path:
+    """The ledger of the cycle that RAN *round_num*: a fork's rounds below its cut are its parent's."""
+    while True:
+        ledger = CycleLayout(cycle_dir).ledger
+        minted = LedgerIndex.of(ledger).view(CycleFactsFold).minted
+        entered = read_line(cycle_dir, OWN_ROUNDS).entered
+        parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
+        if parent is None or (entered is not None and round_num >= entered):
+            return ledger
+        cycle_dir = parent
+
+
+def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
+    return [LedgerIndex.of(_ran_by(cycle_dir, n)).view(RoundAudits).get(n) for n in round_nums]

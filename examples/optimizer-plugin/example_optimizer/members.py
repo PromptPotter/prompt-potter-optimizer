@@ -37,8 +37,8 @@ if TYPE_CHECKING:
         SelectedOptimizer,
     )
     from promptpotter.domain.arm_reading import DisplayMetric
+    from promptpotter.domain.bank import Sample
     from promptpotter.domain.opt_search_point import VariationMode
-    from promptpotter.domain.sample import Sample
 
 MANIFEST = ManifestDir("example", Path(__file__).parent)
 

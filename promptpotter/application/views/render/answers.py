@@ -28,8 +28,8 @@ from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
+from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.phases import RUN_PHASE_INFO
-from promptpotter.domain.spend import RATE_PRICED_LABEL, usd_text
 from promptpotter.shared.command_result import CommandResult
 
 

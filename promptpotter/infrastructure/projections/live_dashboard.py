@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import threading
-import time
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
@@ -18,6 +17,7 @@ from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit
+from promptpotter.domain.cycle_line import LedgerFold
 from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
 from promptpotter.domain.dashboard_rows import (
     DashboardSample,
@@ -72,7 +72,7 @@ from promptpotter.domain.records.sample_passes import (
     SampleStartedRecord,
 )
 from promptpotter.domain.results import Election
-from promptpotter.domain.round_audit import NodeBlock
+from promptpotter.domain.round_audit import NodeBlock, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import (
@@ -87,11 +87,9 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.verification import NoiseBand, VerifyReading
-from promptpotter.infrastructure.projections.audit_trail import build_node_block
 from promptpotter.infrastructure.store.io import write_json
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import (
-    LedgerFold,
     LedgerIndex,
     LedgerSpan,
     Projection,
@@ -354,11 +352,7 @@ class WalkedSample(NamedTuple):
     grade: Grade
 
 
-_DASHBOARD_DEBOUNCE_S = 0.25
-# The write holds the lock every ledger append takes, so the next one rests this many times its cost.
-_PERSIST_REST_FACTOR = 9.0
-
-# Every other record the fold routes settles within the debounce.
+# The run's boundaries: the checkout is written at each, and at its drain, never on a clock.
 _AT_ONCE: frozenset[type[CycleRecord]] = frozenset(
     {
         RunWiringRecord,
@@ -467,7 +461,7 @@ class LiveDashboardProjection(Projection):
             self.state.stop_reason = record.state.stop_reason
             self._set_state(DashboardState.STOPPED)
         else:
-            # A run declared again is past its failed stop, as `ledger_scan.py::CycleFacts` folds it.
+            # A run declared again is past its failed stop, as `cycle_state.py::CycleFacts` folds it.
             self.state.error = None
 
     def _handle_backend_warning(self, record: BackendWarningRecord) -> None:
@@ -799,8 +793,9 @@ class LiveDashboardProjection(Projection):
 
 
 class DashboardCheckout(Projection):
-    """`dashboard.json`: its ledger index's `LiveDashboardProjection`, written out at a boundary or
-    settled; a write that cannot land is its ledger's warning (`LedgerIndex.shielded`). It routes no
+    """`dashboard.json`: its ledger index's `LiveDashboardProjection`, written out at each of the
+    run's boundaries (`_AT_ONCE`) and at its drain, so two runs of one tree write it at the same
+    lines; a write that cannot land is its ledger's warning (`LedgerIndex.shielded`). It routes no
     arm: every line it is fed only times the write."""
 
     derives: ClassVar[str] = "dashboard.json"
@@ -810,9 +805,6 @@ class DashboardCheckout(Projection):
         self._index = LedgerIndex.of(own.path)
         self._path = CycleLayout(Path(cycle_dir)).dashboard
         self._lock = threading.Lock()
-        self._timer: threading.Timer | None = None
-        self._dirty = False
-        self._cost_s = 0.0
 
     @property
     def live(self) -> LiveDashboardProjection:
@@ -822,29 +814,8 @@ class DashboardCheckout(Projection):
         )
 
     def feed(self, record: CycleRecord) -> None:
-        with self._lock:
-            if type(record) in _AT_ONCE:
-                self._write()
-            else:
-                self._settle()
-
-    def _settle(self) -> None:
-        self._dirty = True
-        # An armed timer is never replaced: staleness is bounded from the FIRST mutation.
-        if self._timer is not None:
-            return
-        rest = max(_DASHBOARD_DEBOUNCE_S, self._cost_s * _PERSIST_REST_FACTOR)
-        timer = threading.Timer(rest, self._index.shielded, (self, self._settled))
-        timer.daemon = True
-        self._timer = timer
-        timer.start()
-
-    def _settled(self) -> None:
-        with self._lock:
-            # Before the dirty test: left set on the not-dirty path, it disarms the debounce.
-            self._timer = None
-            if self._dirty:
-                self._write()
+        if type(record) in _AT_ONCE:
+            self._drained()
 
     def drain(self) -> None:
         """Writes it now, through its index's guard."""
@@ -855,18 +826,11 @@ class DashboardCheckout(Projection):
             self._write()
 
     def _write(self) -> None:
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
-        self._dirty = False
         state = self._index.view(
             LiveDashboardProjection, start=_start(LiveDashboardProjection, self._prefix)
         )
-        if state is None:
-            return
-        started = time.perf_counter()
-        write_json(self._path, state.model_dump(), default=str)
-        self._cost_s = time.perf_counter() - started
+        if state is not None:
+            write_json(self._path, state.model_dump(), default=str)
 
 
 class RunLimitsProjection(Projection):

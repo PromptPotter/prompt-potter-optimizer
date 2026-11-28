@@ -15,7 +15,7 @@ type LiftSide = MeasuredLift["side"];
 
 export const PLACEHOLDER = "—";
 
-// A row's slot as every surface prints it (`domain/sample.py::sample_tag`): `#007`.
+// A row's slot as every surface prints it (`domain/bank.py::sample_tag`): `#007`.
 export function fmtSampleTag(position: number): string {
   return `#${String(position).padStart(SAMPLE_TAG_DIGITS, "0")}`;
 }
@@ -74,7 +74,7 @@ function moneyPlaces(v: number): number {
   return Math.abs(Number(fixed(v, places))) < 1 ? places : 2;
 }
 
-// A sum of money as `domain/spend.py::usd_text` prints it: the `usd` measurand's level.
+// A sum of money as `domain/money_text.py::usd_text` prints it: the `usd` measurand's level.
 export function fmtUsd(n: number): string {
   return fmtUnit("usd", n);
 }

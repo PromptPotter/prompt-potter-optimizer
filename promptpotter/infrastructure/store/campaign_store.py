@@ -20,6 +20,7 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_index import CycleIndex
+from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import (
     CycleAt,
     CycleDir,
@@ -27,6 +28,21 @@ from promptpotter.domain.cycle_paths import (
     CyclePath,
     Subject,
     WorkspaceDir,
+)
+from promptpotter.domain.cycle_state import (
+    ARM_ACTS,
+    CAMPAIGN_CEILING,
+    CAMPAIGN_METERED,
+    CYCLE_INDEX,
+    CYCLE_METERED,
+    OWN_ROUNDS,
+    RESOLVED_RUN,
+    STANDING_ROUNDS,
+    CycleFactsFold,
+    ResolvedRun,
+    StandingBudgetFold,
+    StandingRounds,
+    moves_index,
 )
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
@@ -51,10 +67,8 @@ from promptpotter.domain.records.run_wiring import (
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.projections.live_dashboard import (
     DashboardCheckout,
@@ -63,30 +77,12 @@ from promptpotter.infrastructure.projections.live_dashboard import (
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
-from promptpotter.infrastructure.store.campaign_store.ledger_scan import (
-    ARM_ACTS,
-    CAMPAIGN_CEILING,
-    CAMPAIGN_METERED,
-    CYCLE_INDEX,
-    CYCLE_METERED,
-    OWN_ROUNDS,
-    RESOLVED_RUN,
-    STANDING_ROUNDS,
-    CycleFactsFold,
-    ResolvedRun,
-    StandingBudgetFold,
-    StandingRounds,
-    moves_index,
-)
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls
 from promptpotter.infrastructure.store.io import (
     claim_dir,
-    iter_files,
     make_dirs,
-    prune_empty_dirs,
     rmtree_robust,
     take_lock,
-    unlink_robust,
     write_json,
     write_lock,
     write_lock_name,
@@ -97,7 +93,6 @@ from promptpotter.infrastructure.store.layout import (
     CycleLayout,
     SandboxOwner,
     campaign_cycle_dirs,
-    campaign_cycles_dir,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     cycle_dir_for,
@@ -108,14 +103,10 @@ from promptpotter.infrastructure.store.layout import (
     read_sandbox_owner,
 )
 from promptpotter.infrastructure.store.read_model import (
-    CHAIN,
-    CYCLE,
     LedgerIndex,
-    Line,
     Moment,
     Projection,
-    each_last,
-    last,
+    money_on,
     read_file,
     read_line,
 )
@@ -134,22 +125,6 @@ from promptpotter.shared.errors import (
 )
 
 logger = logging.getLogger(__name__)
-
-
-def _keepsake(path: Path, campaign_dir: Path) -> bool:
-    row = campaign_row(PurePosixPath(path.relative_to(campaign_dir).as_posix()))
-    return row is not None and row.keepsake
-
-
-def _strip_to_keepsake(campaign_dir: Path) -> None:
-    cycles_dir = campaign_cycles_dir(campaign_dir)
-    if cycles_dir.is_dir():
-        for cdir in cycles_dir.iterdir():
-            if not cdir.is_dir():
-                continue
-            for p in [f for f, _st in iter_files(cdir) if not _keepsake(f, campaign_dir)]:
-                unlink_robust(p)
-            prune_empty_dirs(cdir)
 
 
 class CycleIndexProjection(Projection):
@@ -546,6 +521,8 @@ class CampaignStore:
         keep_results: bool,
         inner_sandbox_root: Path | None = None,
     ) -> bool:
+        """Its spend banked, its pointer and sandboxes gone, then its tree; a keepsake's tree stays
+        for its owner to strip (`data_root.py::strip_to_keepsake`)."""
         campaign_dir = self.campaign_root_dir(campaign_id)
         if not campaign_dir.is_dir():
             return False
@@ -563,9 +540,7 @@ class CampaignStore:
                     campaign_id,
                 ):
                     self.delete_inner_sandbox(sandbox, owner=owner)
-        if keepsake:
-            _strip_to_keepsake(campaign_dir)
-        else:
+        if not keepsake:
             rmtree_robust(campaign_dir)
         return True
 

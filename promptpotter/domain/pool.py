@@ -12,9 +12,9 @@ from typing import ClassVar, Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.prompt_block import AUTHORED_SOURCE, snippet_id
-from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded

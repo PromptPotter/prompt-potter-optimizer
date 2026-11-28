@@ -18,10 +18,10 @@ from pydantic import Field
 
 from promptpotter.config.settings import N8N_WEBHOOK_HEADER, EnvBlock, settings
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import AuthScheme
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import OUTPUT_CONTRACT_KEYS
-from promptpotter.domain.sample import Sample
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.tls import tls_context

@@ -11,7 +11,11 @@ from typing import Any
 import httpx
 from pydantic import BaseModel
 
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    dataset_experiment,
+    runnable_definition,
+)
 from promptpotter.application.datasets.loaders import (
     build_panel,
     resolve_bank,
@@ -41,9 +45,11 @@ from promptpotter.application.scoring.evaluators import (
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root
-from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector, InProcessWorkload
+from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
+from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.opt_search_point import render_prompt
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -55,23 +61,17 @@ from promptpotter.domain.pipeline_parsing import (
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead, RunWiringRecord
-from promptpotter.domain.sample import Bank
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
-from promptpotter.infrastructure.store.dataset_access import (
-    ResolvedDataset,
-    dataset_experiment,
-    resolve_dataset,
-    runnable_definition,
-)
+from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext
 
 
 async def _read_backend_revision(
-    client: BackendClient, connector: Connector
+    client: BackendClient[Connector], connector: Connector
 ) -> BackendRevision | None:
     """Each launch's wiring records it, and a drift is served (the dashboard, the readout), never
     refused: every contract a wrong number rides is checked on its own and raises — the schema,

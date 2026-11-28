@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import ClassVar, NamedTuple
 
 from promptpotter.domain import activity, narration
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CyclePath, Subject
 from promptpotter.domain.hierarchy import MAX_STEP_LIMIT, HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.domain.narration import Narrated
@@ -20,13 +21,7 @@ from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
-from promptpotter.infrastructure.store.read_model import (
-    EVERY_ARM,
-    LedgerIndex,
-    RecordClasses,
-    file_sig,
-    folded,
-)
+from promptpotter.infrastructure.store.read_model import EVERY_ARM, LedgerIndex, file_sig, folded
 from promptpotter.shared.clock import epoch_seconds
 
 # `encoded_path`, not the walk's rank: a rank is request-relative, so cursors would not compare.
