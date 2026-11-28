@@ -33,10 +33,10 @@ Inside a built-in's package, its own modules are allowed too. Anything else is a
 ladder. Code only one built-in reads lives in that built-in's package. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
 ranks A1), `backbone.md` wins.
 
-**BASE:** `origin/release/next` at `68d5cf3f57dc39c1355899a7f7351c1133fc8eae` (main plus N0, N1 and N12). Report
+**BASE:** `origin/release/next` at `e5f67a579e6115675fdff1135dc1158d3fd2fbbe` (main plus N0–N3, N12, R1, E1 and E4). Report
 `git log -1 origin/release/next`. `briefs/common.md`'s BASE FIRST ancestor check is against
 `origin/release/next`, not `origin/main`. The design docs cite `file:line` at `ff429d376`, before N0, N1
-and N12 landed, so re-find each citation at `68d5cf3f57dc39c1355899a7f7351c1133fc8eae` by its symbol.
+and N12 landed, so re-find each citation at `e5f67a579e6115675fdff1135dc1158d3fd2fbbe` by its symbol.
 
 **Whole file set, across areas.** Your move's file set in § 4 is yours, whatever area a file sits in. A
 file outside it is touched only as a minimal re-point (an import, a call site of a symbol you moved, a
@@ -44,13 +44,14 @@ comment naming it), and each one is named in the commit body. If the root needs 
 chain owns, cut that link and file one line; never cut the root in half.
 
 **Running at the same time:**
-- `bb-fence2` (N3, on bb-fence's link 1);
-- `s2-notices` (E4, `briefs/stage2-edges.md`);
 - `s2-creates` (the store's per-write file costs s2-measure found);
-- `s2-guards` (T5, `briefs/stage2-inner.md`).
+- `s2-guards` (T5, `briefs/stage2-inner.md`);
+- `bb-session` (N4, one run context);
+- `bb-splits` (N14, domain splits);
+- `s2-derived` (T1, the judge sees derived files).
 
-N0, N1, N12, R1 (`s2-reads1`) and E1 (`s2-models`) have landed on the base, and T0 (`s2-measure`) has
-reported. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
+N0, N1, N2+N3 (`bb-fence2`), N12, R1 (`s2-reads1`), E1 (`s2-models`) and E4 (`s2-notices`) have landed
+on the base, and T0 (`s2-measure`) has reported. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
 the backbone, with the same rules. Their file sets are disjoint, except that each edits its own
 `BASELINE` lines in `scripts/complexity_ledger.py` and its own rows in the debt doc. The orchestrator
 resolves those at landing.
