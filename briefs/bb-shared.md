@@ -33,11 +33,11 @@ Inside a built-in's package, its own modules are allowed too. Anything else is a
 ladder. Code only one built-in reads lives in that built-in's package. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
 ranks A1), `backbone.md` wins.
 
-**BASE:** `origin/release/next` at `8a083c6f9` (main plus N0–N4, N12, N14's first half, R1, E1, E4, T1,
-T5 and the store's per-write costs). Report
+**BASE:** `origin/release/next` at `4b209a8fc` (main plus N0–N6, N9, N12, N14, R1, E1, E4, T1, T5, the
+store's per-write costs and the key re-key). Report
 `git log -1 origin/release/next`. `briefs/common.md`'s BASE FIRST ancestor check is against
 `origin/release/next`, not `origin/main`. The design docs cite `file:line` at `ff429d376`, before N0, N1
-and N12 landed, so re-find each citation at `8a083c6f9` by its symbol.
+and N12 landed, so re-find each citation at `4b209a8fc` by its symbol.
 
 **Whole file set, across areas.** Your move's file set in § 4 is yours, whatever area a file sits in. A
 file outside it is touched only as a minimal re-point (an import, a call site of a symbol you moved, a
@@ -45,14 +45,20 @@ comment naming it), and each one is named in the commit body. If the root needs 
 chain owns, cut that link and file one line; never cut the root in half.
 
 **Running at the same time:**
-- `bb-stop` (N5, the end of a run is one value);
-- `bb-store` (N6, one store root and one append door);
-- `bb-resolve` (N9, one resolved run);
-- `bb-keyset` (a member's imports key as the names they bind, then N14's three cut splits).
+- `bb-fold` (N7, one fold of a cycle, everything else a view);
+- `bb-pass` (N8, one pass driver);
+- `bb-launch` (N10, a launch is request, admission and opening; INIT is one package).
 
-N0, N1, N2+N3 (`bb-fence2`), N4 (`bb-session`), N12, N14's first half (`bb-splits`), R1 (`s2-reads1`),
+N0, N1, N2+N3 (`bb-fence2`), N4 (`bb-session`), N12, N14 (`bb-splits`, `bb-keyset`), R1 (`s2-reads1`),
 E1 (`s2-models`), E4 (`s2-notices`), T1 (`s2-derived`), T5 (`s2-guards`) and `s2-creates` have landed
-on the base. `gate.py --against X --derived` now judges a cycle's written files too: run it, and name
+on the base. So have these:
+- N5 `bb-stop`: `domain/stop.py::RunEnd`, decided by `run_stop.py::run_end` alone.
+- N6 `bb-store`: the append door is `infrastructure/ledger.py::append_record`, and the stop doors and
+  run state are `stores.campaigns.…`.
+- N9 `bb-resolve`: `initialization/wiring.py::bind_resolution`, with served shapes in
+  `pipeline_responses.py`.
+- `bb-keyset`: a scope's imports key as the names they bind, so a re-sort or split moves no key;
+  `domain/sample.py` is `domain/bank.py`, with `scoring_spec.py` and `money_text.py` split off. `gate.py --against X --derived` now judges a cycle's written files too: run it, and name
 every derived MOVED. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
 the backbone, with the same rules. Their file sets are disjoint, except that each edits its own
 `BASELINE` lines in `scripts/complexity_ledger.py` and its own rows in the debt doc. The orchestrator

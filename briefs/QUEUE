@@ -12,3 +12,6 @@ bb-stop
 bb-store
 bb-resolve
 bb-keyset
+bb-fold
+bb-pass
+bb-launch
