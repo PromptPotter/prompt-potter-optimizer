@@ -434,7 +434,8 @@ BASELINE = {
     # `_REPLAYS`, `LOOP_KINDS`, `RUN_VERB_KIND`, `_NAMED`, the bot's `_FILED`) and the payloads'
     # three dataset-name validators (`DatasetName` instead) go. bb-prune (-34): what had no reader
     # goes (`CampaignConfig.identity`, `WalkRecorder`, `read_json_optional`, `draft_budget`, …).
-    "package_lines": 114337,
+    # s2-models (+7): one model catalogue, the host's file laid over the shipped rows.
+    "package_lines": 114344,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -486,8 +487,9 @@ BASELINE = {
     "type_cycles": 51,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
-    # 68 of them members' past the fence.
-    "ladder_edges": 131,
+    # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
+    # catalogue file, in the store's llm re-homes that N6 dissolves.
+    "ladder_edges": 132,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.

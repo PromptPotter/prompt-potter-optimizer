@@ -29,8 +29,8 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.sample import Bank, Sample
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import usd_text
+from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
-from promptpotter.infrastructure.llm.registry import model_profile
 from promptpotter.shared.errors import MINT_FRESH, PayloadInvalidError
 
 
@@ -260,8 +260,7 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
     for node, cfg in node_configs:
         if not (model := cfg.model):
             continue
-        profile = model_profile(model)
-        if profile is None:
+        if (row := model_row(model)) is None or (profile := row.profile) is None:
             continue
         if (effort := cfg.reasoning_effort) in profile.refuses_efforts:
             refused.append(

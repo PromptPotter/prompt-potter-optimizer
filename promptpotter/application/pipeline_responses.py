@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections import Counter
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import Field
@@ -407,7 +406,6 @@ def optimizer_setup(
     selected: SelectedOptimizer,
     mint: MintFacts | None,
     target: PipelineSchema,
-    workspace: Path,
     knob_layers: KnobLayers,
 ) -> OptimizerSetup:
     opened = _opened_parts(target)
@@ -418,8 +416,7 @@ def optimizer_setup(
         view=schema.view,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
-        # Per tenant: a hand-authored catalogue override lives in their workspace.
-        model_capabilities=resolve_schema_menu(schema, workspace=workspace),
+        model_capabilities=resolve_schema_menu(schema),
         main=[
             KnobRef(node=node, knob=knob)
             for node, _, knob in (ref.partition(".") for ref in selected.manifest.main)

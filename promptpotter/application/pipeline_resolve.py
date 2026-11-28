@@ -4,7 +4,6 @@ import functools
 from collections.abc import Mapping, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
-from pathlib import Path
 from typing import Any, NamedTuple, Self, assert_never, get_args
 
 from pydantic import BaseModel, ValidationError
@@ -178,7 +177,6 @@ class ParamLayers:
     set is laid, the chain's steps ride the wire; the floors are read off the params laid before them."""
 
     schema: PipelineSchema
-    workspace: Path | None
     dataset: Mapping[str, NodeCall] = field(default_factory=dict)
     campaign: Mapping[str, NodeCall] = field(default_factory=dict)
     free_tier: Mapping[str, Any] = field(default_factory=dict)
@@ -221,7 +219,7 @@ class ParamLayers:
                 assert_never(source)
 
     def _floors(self, params: PipelineParams) -> dict[str, dict[str, Any]]:
-        answering = schema_as_run(self.schema, params, self.workspace)
+        answering = schema_as_run(self.schema, params)
         floors: dict[str, dict[str, Any]] = {}
         for name in self.schema.running:
             node = answering.get_node(name)
@@ -267,7 +265,6 @@ def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> P
 def schema_as_run(
     schema: PipelineSchema,
     pipeline_params: PipelineParams,
-    workspace: Path | None,
 ) -> PipelineSchema:
     routed = _routed_as_run(schema, pipeline_params)
     answered = schema.model_capabilities
@@ -277,8 +274,7 @@ def schema_as_run(
             for n in routed.running_nodes
             if (model := n.current_config.model) is not None
             and model not in answered.get(n.provider, {})
-        ),
-        workspace=workspace,
+        )
     )
     if not fresh:
         return routed
@@ -443,18 +439,16 @@ def _resolve_active_schema(
     *,
     exclude: list[str],
     narrowing: dict[str, NodeSearchNarrowing],
-    workspace: Path | None = None,
+    reads_menu: bool,
 ) -> PipelineSchema:
     filtered = running_only(pipeline_schema, exclude=exclude)
     if narrowing:
         filtered = filtered.narrow(narrowing)
-    # Every run keys its cells with the pins, workspace or not.
+    # Every run keys its cells with the pins, menu or not.
     filtered = filtered.model_copy(update={"default_routes": default_routes()})
     # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
-    if workspace is not None:
-        filtered = filtered.model_copy(
-            update={"model_capabilities": resolve_schema_menu(filtered, workspace=workspace)}
-        )
+    if reads_menu:
+        filtered = filtered.model_copy(update={"model_capabilities": resolve_schema_menu(filtered)})
     return filtered
 
 
@@ -688,13 +682,12 @@ class RunResolution(Resolution):
     """Its grading, params and optimizer as the ONE fold (`ParamLayers`) lays its line over *read*:
     its mint's record (`resolved`), a launch's own, which `Session.bound` lays the mint's layers
     into (`run_resolution`), or a read before any mint (`DraftPipeline`). A ledger that lost its
-    read still grades: only its pipeline refuses. *menu_at*: where it reads today's menu; a read
+    read still grades: only its pipeline refuses. *reads_menu*: a launch reads today's menu; a read
     off records reads none."""
 
     recorded: PipelineRead | FileUnreadableError
-    menu_at: Path | None
+    reads_menu: bool
     cycle: CycleConfig
-    workspace: Path
 
     @property
     def read(self) -> PipelineRead:
@@ -713,14 +706,13 @@ class RunResolution(Resolution):
             self.declared,
             exclude=list(self.config.exclude_nodes),
             narrowing=self.config.optimizer_narrowing,
-            workspace=self.menu_at,
+            reads_menu=self.reads_menu,
         )
 
     @functools.cached_property
     def layers(self) -> ParamLayers:
         return ParamLayers(
             schema=self.schema,
-            workspace=self.workspace,
             dataset=self.read.dataset_overlay,
             campaign=self.config.pipeline_overlay,
             free_tier=self.read.free_tier_overlay,
@@ -739,7 +731,7 @@ class RunResolution(Resolution):
     def chain(self) -> PipelineSchema:
         """The chain as run (`schema_as_run`): each node on its laid provider and model. A
         launch's starting prompts lay no route, so its chain is this one."""
-        return schema_as_run(self.schema, self.params, self.workspace)
+        return schema_as_run(self.schema, self.params)
 
     @functools.cached_property
     def optimizer(self) -> SelectedOptimizer:
@@ -759,21 +751,18 @@ def resolved(stores: Stores, at: CampaignCycle) -> RunResolution:
         drawn_partition(stores.campaigns, hop).verifier_graded,
         recorded=_recorded_read(stores.campaigns.read(hop, RESOLVED_RUN), hop),
         cycle=cycle,
-        workspace=stores.base_dir,
-        menu_at=None,
+        reads_menu=False,
     )
 
 
 def run_resolution(session: Session, cycle: CycleConfig) -> RunResolution:
     """What a launch runs *cycle* by: its own read, over the bank it holds."""
-    workspace = session.store.base_dir
     return RunResolution(
         cycle.config,
         session.bank.verifier_graded,
         recorded=session.pipeline_read,
         cycle=cycle,
-        workspace=workspace,
-        menu_at=workspace,
+        reads_menu=True,
     )
 
 
@@ -846,9 +835,8 @@ def merge_outside_run(
         laid.config,
         verifier_graded,
         recorded=read,
-        menu_at=None,
+        reads_menu=False,
         cycle=CycleConfig.laid(laid.config, ()),
-        workspace=stores.base_dir,
         config_layers=config_layers,
         local=local,
         connector=served.connector,
@@ -961,9 +949,8 @@ def _response(
     connector: Connector,
     mint: MintFacts | None,
 ) -> CampaignPipelineResponse:
-    workspace = stores.base_dir
     filtered = res.schema
-    ran = schema_as_run(filtered, folded.params, workspace)
+    ran = schema_as_run(filtered, folded.params)
     rows = _rows(
         res,
         folded,
@@ -979,12 +966,12 @@ def _response(
         self_optimization=connector.self_optimization,
         cell_terms=list(connector.cell_terms),
         optimizer=res.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, workspace, res.knob_layers),
+        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.knob_layers),
         params=folded.params.dump(),
         node_config_schema=rows,
         view=filtered.view,
         node_output_schema=resolved_output_schemas(filtered, folded.params),
-        model_capabilities=resolve_schema_menu(ran, workspace=workspace),
+        model_capabilities=resolve_schema_menu(ran),
         reach=reach_map(rows),
         nests=_nests(res.declared),
         is_single_node=filtered.is_single_node,

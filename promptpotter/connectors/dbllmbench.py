@@ -159,7 +159,7 @@ def dbllmbench_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> 
 
 
 def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, workload: InProcessWorkload
+    node: str, cfg: NodeCall, pair: PricedPair, _workload: InProcessWorkload
 ) -> LLMSpendBound | None:
     if node != WRITER_NODE:
         return None
@@ -172,7 +172,6 @@ def _sent_spend_bound(
         where,
         pair,
         cfg.max_tokens,
-        workspace=workload.workspace,
         attempts=repetitions(cfg) * (max(retry_levels(cfg)) + 1),
         hosts=tuple(cfg.route_order) if cfg.route_order else None,
     )

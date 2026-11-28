@@ -72,9 +72,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
     client = BackendClient(
         dspy_module.CONNECTOR,
         endpoint=None,
-        workload=InProcessWorkload(
-            experiment=None, experiment_dir=None, program=program, workspace=None
-        ),
+        workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
         jobs_dir=ledger.parent,
     )
     config = {

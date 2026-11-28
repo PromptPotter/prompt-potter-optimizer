@@ -487,7 +487,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         ]
     )
 
-    sent = ParamLayers(schema=schema, workspace=None).fold().params
+    sent = ParamLayers(schema=schema).fold().params
 
     def identity(judges: dict[str, JudgeSpec]) -> dict[str, dict[str, Any]]:
         return identity_layer(None, None, None, judges, schema.active_steps, base_url="")
@@ -3292,11 +3292,11 @@ def test_a_resume_never_runs_on_another_origin_than_its_rounds_stand_on(
 
 
 async def test_a_resume_past_a_moved_catalogue_card_refuses_naming_the_model(world: World) -> None:
-    # The capability menu the origin ran under is on record: the workspace's snapshot refreshed
+    # The capability menu the origin ran under is on record: the install's snapshot refreshed
     # off a catalogue that moved one model's card refuses the resume, naming that model.
     root = await world.campaign(rounds=0)
     world.net.catalogue = [{"id": _MODELS[1], "context_length": 4096}]
-    assert await refresh_model_capabilities(world.stores.base_dir) == 1, "no snapshot refreshed"
+    assert await refresh_model_capabilities() == 1, "no snapshot refreshed"
     with pytest.raises(ConfigDriftError) as refused:
         await world.resume(root.hop)
     # The card is the model's, so its `:nitro` route moves with it.

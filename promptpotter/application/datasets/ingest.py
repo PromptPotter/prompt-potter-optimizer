@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Any
 
 from promptpotter.application.account import record_upload
@@ -45,14 +44,10 @@ from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import CAMPAIGN_CREATE_CAP, require_capability
 
 
-async def refresh_capabilities(stores: Stores) -> None:
-    await refresh_model_capabilities(Path(stores.base_dir))
-
-
 async def _open_checkin(stores: Stores) -> None:
     """Every check-in ingress starts here: the gate is asked before anything is kept or fetched."""
     require_capability(stores.identity, CAMPAIGN_CREATE_CAP, subject="check-in mint")
-    await refresh_capabilities(stores)
+    await refresh_model_capabilities()
 
 
 def _column_label_sets(

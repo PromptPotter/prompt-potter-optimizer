@@ -29,7 +29,7 @@ function settle() {
 }
 
 const wrapOf = (triggerText: string) => screen.getByText(triggerText).parentElement!;
-const hover = (el: Element) => fireEvent.pointerEnter(el, { pointerType: "mouse" });
+const hover = (el: Element) => fireEvent.pointerMove(el, { pointerType: "mouse" });
 const unhover = (el: Element) => fireEvent.pointerLeave(el, { pointerType: "mouse" });
 const focus = (el: HTMLElement) => fireEvent.focus(el);
 
@@ -48,6 +48,21 @@ describe("HoverCard", () => {
     unhover(wrapOf("row"));
     settle();
     expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  // A pick that moves the page under a resting pointer (a menu closing over a new tab) is no hover:
+  // Chrome fires `pointerenter` there and no `pointermove`.
+  it("opens nothing when content moves under a resting mouse", () => {
+    render(
+      <HoverCard content={<span>on disk</span>}>
+        <button type="button">row</button>
+      </HoverCard>,
+    );
+    fireEvent.pointerEnter(wrapOf("row"), { pointerType: "mouse" });
+    expect(screen.queryByRole("note")).toBeNull();
+
+    hover(wrapOf("row"));
+    expect(screen.getByRole("note").textContent).toContain("on disk");
   });
 
   it("also opens on keyboard focus", () => {

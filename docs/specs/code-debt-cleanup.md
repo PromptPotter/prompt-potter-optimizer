@@ -157,6 +157,20 @@ and `landing_key.py`; what it found is a row below).
   does (`ledger_scan.py:484`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
   round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
   **Re-test:** `ActivityFeed` members differ on 0 cycles.
+- **An archive claim is a file create per cell** (s2-measure, 11-28):
+  `store/measurement_archive.py::ReplayFeed.claim` locks a fresh `claims/<cell>.lock` per cell and
+  deletes it after. That is 11,804 creates in one offline run, 44% of all creates. On the desk's NTFS
+  each create costs 12–45× ext4, so it is the desk factor's largest kind. Action: one lock per archive
+  (or per node config) holding a byte range per cell, or the claim held by the process that files the
+  cell. **Re-test:** the `claim_lock` row of s2-measure's `probes/creates_table.py` falls from 11,804
+  to ≤ 57, one per root.
+- **The subject stamp is reopened once per write** (s2-measure, 11-28): `store/io.py::stamp` opens
+  `.stamp` to append one byte on every store write. That is 626,008 write-opens in one run, against 662
+  creates. **Re-test:** the stamp's reopens in `probes/creates_table.py` fall from 626,008 to one open
+  per process.
+- **The dashboard is rewritten ≈63 times a cycle** (s2-measure, 11-28): 5,257 creates over 84 cycles,
+  and `index.json` ≈16 times a cycle, against ≈5 round boundaries. **Rides with:** N7, then T8's
+  second candidate. **Re-test:** `dashboard.json` creates per cycle ≤ its rounds + 1.
 
 ## 03 · Runner, round, bench
 
@@ -635,6 +649,14 @@ selection explicit.
   raise in `application/jobs/reaper.py::sweep`'s earlier steps, or a `docker ps` the box refuses. **Rides with:** the
   next box read. **Re-test:** `machine-status`'s orphans step on the box names no fault, and
   `ls jobs/producers | wc -l` there falls to the live producers after one sweep.
+- **The default route is read live per call** (s2-models, 11-28): `bench/llm_call.py:238` calls
+  `registry.default_routes()` on every send, and `route_order` is in `hash_call`. So a host catalogue
+  edit mid-run moves reuse keys. Action: read the route the run pinned (`schema.default_routes`, laid
+  at `pipeline_resolve.py::_resolve_active_schema`). **Rides with:** bb-fence2's landing (N3 owns the
+  file). **Re-test:** a test editing the host catalogue mid-run leaves a call's reuse key unmoved.
+- **`SentSpendBound` is wider than two of its three built-ins need** (s2-models, 11-28):
+  `connectors/{dbllmbench,dspy_module}.py::_sent_spend_bound` no longer read their `workload`.
+  **Rides with:** N6/E2's retype of the hook. **Re-test:** the hook takes what all three read.
 
 ## 09 · Optimizers (potter, capo, gepa, levi)
 
@@ -920,6 +942,11 @@ the served contract is generated and the browser derives nothing; mobile first.
   derives `nodeLocked`; `NodeSurface.tsx:245` counts tunables; `L1Variants.tsx:62` casts an untyped
   value to a hand-declared `Variant[]`. Action: `/pipeline?at=` serves each flag and count, and the
   variant shape is generated. **Rides with:** area 11's chain. **Re-test:** `git grep -cE "axisMenu|as Variant" -- webapp/components` is 0.
+- **A read verb is still written beside its row** (s2-reads1, 11-28): `cli/main.py::_read_verb` rows
+  repeat each read's name, help and args, since the lazy `--help` imports no `application/` module.
+  Action: the grammar (help from the docstring, args from the fields) moves into a domain-level table,
+  as `CommandKind`'s did, and the verb derives whole. **Re-test:** a read declared by its row alone
+  answers `--help` with its args.
 
 ## 13 · Identity, accounts, access
 
@@ -1052,6 +1079,24 @@ budgets.
   cached. Which spec failed was not kept. A green rerun is a gate defect, never a pass. Root unknown:
   the gate keeps no failing spec's name across a rerun. **Re-test:** the gate's summary names the red
   spec, and a rerun of it alone reproduces or clears it.
+  A second sighting has a name. Main's push CI 46139335701 at 89e4cd808 went red on
+  `[touch] walk/account.spec.ts:49` on its retry too, while the PR run of the same tree was green: a
+  `HoverCard` covered the ⋯ "Account tabs" fold for 60 s. Its root is fixed: content that moves under
+  a resting mouse fires `pointerenter` and no `pointermove` (probed in Chromium), so a card now opens
+  on a mouse that moved. Whether bb-commands' red was this spec is not known.
+- **The touch walk drives a phone with a mouse** (found at main's red, 11-28): Playwright's `click()`
+  sends `pointerType: "mouse"` under `hasTouch` + `isMobile`. So the `touch` project runs the mouse
+  paths, never a tap's: `HoverCard`'s tap-to-open and `press.ts::ownPress` go unwalked on the
+  operator's phone surface. **Re-test:** a touch walk spec opens a `Term` by `tap()` and reads its
+  card.
+- **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
+  `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
+  `gepa/skipped` the most). So a key built from `unrun` can move on noise. Suspected root: the
+  archive's serving order across legs and thread timing in skip and resume. **Rides with:** T1, before
+  any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
+- **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28): 101 of its
+  147 tests raise no refusal. So T5's "one table per guard" over it mixes two concepts. **Rides with:**
+  T5, which tables only the 6 guards measured over 3 tests (≈ −550 lines, not −1,500 to −2,500).
 - **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27): the full gate
   on 6b3f691b3 read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip,
   decisions and cells MOVED" with every count equal; `--only offline-run` on the same tree was green.

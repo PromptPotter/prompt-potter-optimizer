@@ -251,11 +251,12 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import base, pricing, telemetry
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
 from promptpotter.infrastructure.llm.capabilities import (
-    CAPABILITY_FILE,
     ensure_model_capabilities,
     resolve_model_capabilities,
     resolve_schema_menu,
+    sent_llm_bound,
 )
+from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
 from promptpotter.infrastructure.llm.money_fold import money_on
 from promptpotter.infrastructure.llm.openai_compat import ChatReply, ReportedUsage
 from promptpotter.infrastructure.llm.pricing import (
@@ -263,6 +264,7 @@ from promptpotter.infrastructure.llm.pricing import (
     Rate,
     RateCeiling,
 )
+from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
@@ -2564,13 +2566,47 @@ def test_a_key_two_cycles_of_one_campaign_read_is_priced_once(tmp_path: Path) ->
     assert claims == [True, False], "a second cycle of the campaign priced a key again"
 
 
-def test_a_malformed_capability_override_is_refused_never_read_past(tmp_path: Path) -> None:
-    (tmp_path / CAPABILITY_FILE).write_text("gpt-x:\n  reasoning_effort: [low]\n", encoding="utf-8")
+def test_a_malformed_host_catalogue_row_is_refused_never_read_past() -> None:
+    _host_catalogue("models:\n  gpt-x:\n    accepts: {reasoning_effort: [low]}\n")
     with pytest.raises(FileUnreadableError):
-        resolve_model_capabilities("gpt-x", "openai", workspace=tmp_path)
+        resolve_model_capabilities("gpt-x", "openai")
 
 
-def test_a_schema_serves_each_model_once_per_provider_its_nodes_send_on(tmp_path: Path) -> None:
+def _host_catalogue(text: str) -> None:
+    host_catalogue().parent.mkdir(parents=True, exist_ok=True)
+    host_catalogue().write_text(text, encoding="utf-8")
+
+
+def test_a_host_catalogue_row_lies_over_the_shipped_row_and_adds_a_model() -> None:
+    # A host section replaces the shipped one whole; the sections it names no other stay shipped.
+    _host_catalogue(
+        "models:\n"
+        "  openai/gpt-oss-20b:\n    profile: {min_max_tokens: 4000, default_route: [Fireworks]}\n"
+        "  org/model-c:\n"
+        "    profile: {refuses_efforts: [none], default_route: [Together]}\n"
+        "    accepts: {reasoning_efforts: [none, low, high], context_length: 200000}\n"
+        "    rate: {openrouter: {input_usd_per_mtok: 0.2, output_usd_per_mtok: 0.8}}\n"
+    )
+    routes = default_routes()["openrouter"]
+    assert (routes["openai/gpt-oss-20b"], routes["openai/gpt-oss-120b"]) == (
+        ["Fireworks"],
+        ["Cerebras"],
+    ), "a host row did not move its route, or moved a row it does not name"
+    overridden = resolve_model_capabilities("openai/gpt-oss-20b", "openrouter")
+    assert overridden.refused_efforts == [], "the shipped profile outlived the host's"
+    added = resolve_model_capabilities("org/model-c", "openrouter")
+    assert (added.reasoning_efforts, added.context_length) == (["low", "high"], 200000), (
+        f"{added}: a host-only model is not offered as its row claims, measured narrowing"
+    )
+    assert (added.input_usd_per_mtok, added.output_usd_per_mtok) == (0.2, 0.8), (
+        "a host-typed rate does not price a model no list holds"
+    )
+    assert sent_llm_bound("node", ("org/model-c", "openrouter"), 100, attempts=1).input_tokens == (
+        200000
+    ), "a host-only model's sends have no bound"
+
+
+def test_a_schema_serves_each_model_once_per_provider_its_nodes_send_on() -> None:
     # An optimizer's pool or election node names no provider: it sends on none.
     sends, pools = (
         PipelineNode(
@@ -2584,20 +2620,17 @@ def test_a_schema_serves_each_model_once_per_provider_its_nodes_send_on(tmp_path
             ("pool", NodeKind.TOOL, None, None),
         )
     )
-    menu = resolve_schema_menu(pipeline_schema([sends, pools]), workspace=tmp_path)
+    menu = resolve_schema_menu(pipeline_schema([sends, pools]))
     assert {p: sorted(models) for p, models in menu.items()} == {"openrouter": ["gpt-x"]}, (
         f"{sorted(menu)}: a model is served under a provider no node sends on"
     )
 
 
-async def test_a_fresh_workspaces_first_catalogue_fetch_lands_its_snapshot(
-    offline: Router, tmp_path: Path
-) -> None:
+async def test_a_fresh_installs_first_catalogue_fetch_lands_its_snapshot(offline: Router) -> None:
     offline.catalogue = [{"id": "openai/gpt-x"}]
-    fresh = tmp_path / "projects" / "fresh"
-    assert await ensure_model_capabilities(fresh) == 1, "a fetched catalogue wrote no snapshot"
-    assert await ensure_model_capabilities(fresh) == 0, (
-        "a fresh workspace's snapshot never landed, so every run refetches the catalogue"
+    assert await ensure_model_capabilities() == 1, "a fetched catalogue wrote no snapshot"
+    assert await ensure_model_capabilities() == 0, (
+        "a fresh install's snapshot never landed, so every run refetches the catalogue"
     )
 
 
@@ -2981,7 +3014,6 @@ def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
                     ),
                     experiment_dir=tmp_path,
                     program=None,
-                    workspace=None,
                 ),
                 Sample(id=0, query="task", ground_truth=None, source_pin={}),
                 {"config": {harbor.SKILL_DELIVERY_KEY: "agent_skill"}},
@@ -3050,7 +3082,6 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
             ),
             experiment_dir=tmp_path,
             program=None,
-            workspace=None,
         ),
         jobs_dir=tmp_path / "jobs",
     )
@@ -3158,9 +3189,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         client = BackendClient(
             dspy_module.CONNECTOR,
             endpoint=None,
-            workload=InProcessWorkload(
-                experiment=None, experiment_dir=None, program=program, workspace=None
-            ),
+            workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
             jobs_dir=jobs,
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}

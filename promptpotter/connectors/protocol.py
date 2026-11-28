@@ -42,13 +42,9 @@ class InProcessWorkload:
     # Where `experiment` was read: a local path a panel names resolves against it.
     experiment_dir: Path | None
     program: object | None
-    # The tenant tree whose catalogue snapshot holds each model's card.
-    workspace: Path | None
 
 
-PROBE_WORKLOAD = InProcessWorkload(
-    experiment=None, experiment_dir=None, program=None, workspace=None
-)
+PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program=None)
 
 
 class NoopSession:

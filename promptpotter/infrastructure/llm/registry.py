@@ -2,59 +2,13 @@ from __future__ import annotations
 
 import functools
 import hashlib
-from dataclasses import dataclass
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.spend import KeySource, draws_coupon
 from promptpotter.infrastructure.llm.base import ProviderKey, SendPacing
+from promptpotter.infrastructure.llm.model_catalogue import catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
 from promptpotter.infrastructure.llm.send_pacing import build_rate_limiter
-
-
-@dataclass(frozen=True)
-class ModelProfile:
-    """A row IS the claim that this model reasons: an unprofiled model is never assumed to."""
-
-    # Below this a reasoning model spends its whole output budget thinking and emits nothing.
-    min_max_tokens: int = 0
-    refuses_efforts: frozenset[str] = frozenset()
-    # Never subtracted, only reported. `None` is unprobed; `frozenset()` is probed, all distinct.
-    indistinct_efforts: frozenset[str] | None = None
-    # The hosts a gateway tries for a node naming none: hosts of one model disagree systematically.
-    default_route: tuple[str, ...] = ()
-
-
-# Keyed by the normalized ``org/model`` id; a row is read off a round whose arms differ in `reasoning_effort`.
-_MODEL_PROFILES: dict[str, ModelProfile] = {
-    "deepseek/deepseek-v4-flash": ModelProfile(min_max_tokens=8000),
-    # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
-    "minimax/minimax-m3.1-flash": ModelProfile(default_route=("Together",)),
-    "openai/gpt-6-luna": ModelProfile(min_max_tokens=8000, default_route=("OpenAI",)),
-    "openai/gpt-oss-20b": ModelProfile(
-        min_max_tokens=8000,
-        refuses_efforts=frozenset({"none"}),
-        indistinct_efforts=frozenset(),
-        default_route=("Groq",),
-    ),
-    "openai/gpt-oss-120b": ModelProfile(
-        min_max_tokens=8000,
-        refuses_efforts=frozenset({"none"}),
-        indistinct_efforts=frozenset(),
-        default_route=("Cerebras",),
-    ),
-    "qwen/qwen3.7-flash": ModelProfile(
-        indistinct_efforts=frozenset({"minimal", "low", "medium", "high"})
-    ),
-    "inclusionai/ling-3.0-flash": ModelProfile(
-        indistinct_efforts=frozenset({"minimal", "low", "medium", "high"})
-    ),
-}
-
-
-def model_profile(model: str) -> ModelProfile | None:
-    return _MODEL_PROFILES.get(normalize_model_id(model))
-
 
 _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
     "groq": ProviderSpec(
@@ -114,7 +68,11 @@ def keyed_specs() -> dict[str, tuple[ProviderSpec, str]]:
 
 def default_routes() -> dict[str, dict[str, list[str]]]:
     """Per gateway: a route names a gateway's hosts, so a direct provider takes none."""
-    pins = {m: list(p.default_route) for m, p in _MODEL_PROFILES.items() if p.default_route}
+    pins = {
+        m: list(route)
+        for m, r in catalogue().items()
+        if r.profile is not None and (route := r.profile.default_route)
+    }
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
 

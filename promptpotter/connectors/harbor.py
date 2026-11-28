@@ -487,7 +487,7 @@ def _sent_spend_bound(
     # Our client holds each send at the dearest host: its gateway route falls back, capped.
     return sent_llm_bound(
         where, pair, cfg.max_tokens,
-        workspace=workload.workspace, attempts=int(turns) * (1 + summarized),
+        attempts=int(turns) * (1 + summarized),
     )  # fmt: skip
 
 
@@ -1096,7 +1096,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
         call=call,
-        window=context_window(call.model, call.provider, workspace=workload.workspace),
+        window=context_window(call.model, call.provider),
         declared=declared,
         environment=agent_cfg["environment"],
         cached=panel.package_cache in PACKAGE_CACHE_SCOPES,

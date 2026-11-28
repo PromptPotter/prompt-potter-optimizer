@@ -19,6 +19,7 @@ from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import user_data_root
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
 from promptpotter.infrastructure.store.io import (
     read_bytes_optional,
     unlink_robust,
@@ -196,18 +197,30 @@ def load_rates() -> RateTable:
     every reader's next send. The shipped floor refuses, the bug it is, and the fetch lies OVER
     it: a row upstream never listed keeps the price the bundle gave it. A home is held as the rows
     it prices apart from the floor, so a home listing nothing new prices off the floor's one table,
-    and a process opening many homes holds that table once."""
+    and a process opening many homes holds that table once. A catalogue row's `rate` lies over
+    both: the host typed it for a model no list prices as it is served."""
     home = cache_path()
     listed = derived(
         ("rates", home),
-        sig=(file_sig(home), file_sig(BUNDLED_PATH)),
-        compute=lambda: _apart_from(_floor(), _cached().models),
+        sig=(file_sig(home), file_sig(BUNDLED_PATH), catalogue_sig()),
+        compute=lambda: _apart_from(_floor(), _cached().models | _catalogued()),
     )
     return derived(
         ("rates", BUNDLED_PATH, home if listed else None),
-        sig=(file_sig(BUNDLED_PATH), file_sig(home) if listed else None),
+        sig=(file_sig(BUNDLED_PATH), (file_sig(home), catalogue_sig()) if listed else None),
         compute=lambda: _models_to_rates(_floor() | listed),
     )
+
+
+def _catalogued() -> dict[str, RateBody]:
+    return {
+        f"{provider}/{model}": RateBody(
+            input_cost_per_token=rate.input_usd_per_mtok / 1_000_000,
+            output_cost_per_token=rate.output_usd_per_mtok / 1_000_000,
+        )
+        for model, row in catalogue().items()
+        for provider, rate in row.rate.items()
+    }
 
 
 def _floor() -> dict[str, RateBody]:

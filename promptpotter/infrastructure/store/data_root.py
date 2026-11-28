@@ -60,6 +60,7 @@ from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, Sess
 from promptpotter.infrastructure.identity.tokens import TokensFile
 from promptpotter.infrastructure.llm import capabilities as caps
 from promptpotter.infrastructure.llm.base import LLMResponse
+from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATALOGUE_SHAPE
 from promptpotter.infrastructure.llm.money_fold import Money, charge_book_fold
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
@@ -310,7 +311,9 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     Kind("free tier", _INSTALL, "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
     OPTIMIZER_SHADOW,
     CHECKIN_SHADOW,
+    Kind("model catalogue", _INSTALL, CATALOGUE_FILE, _SURVIVOR, CATALOGUE_SHAPE),
     Kind("model rates", _INSTALL, "rates.json", Fate.CACHE, TypeAdapter(RatesFile)),
+    Kind("model capabilities", _INSTALL, caps.CAPABILITIES_CACHE, Fate.CACHE, caps.CACHE_SHAPE),
     Kind("route ceilings", _INSTALL, f"{ROUTE_ANSWERS_DIR}/*.json", Fate.CACHE, ROUTE_ANSWER),
     # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
     Kind("dataset fetch cache", _INSTALL, f"{INSTALL_CACHE_DIR}/huggingface/**", Fate.CACHE, _TREE),
@@ -409,7 +412,6 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         "bank labels", Scope.WORKSPACE, f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)
     ),
     Kind("account block pack", Scope.WORKSPACE, _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
-    Kind("model capability override", _WS, caps.CAPABILITY_FILE, _RUN, caps.OVERRIDE_SHAPE),
 )
 
 
@@ -584,7 +586,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
     ),
     Kind("materialized dataset", _WS, f"{MATERIALIZED_DIR}/**", Fate.RUN, _TREE),
     Kind("bank cuts", _WS, f"{BANKS_DIR}/{CUTS_FILE}", Fate.RUN, TypeAdapter(BankCut)),
-    Kind("model capabilities", _WS, caps.CAPABILITIES_CACHE, Fate.RUN, caps.CACHE_SHAPE),
 )
 
 # `io.py` names every atomic write's temporary `.<random>.tmp`, beside the file it replaces, and

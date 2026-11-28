@@ -3114,6 +3114,300 @@
         "type": "array"
       }
     },
+    "model capabilities": {
+      "fate": "CACHE",
+      "patterns": [
+        "model_capabilities.json"
+      ],
+      "shape": {
+        "$defs": {
+          "Architecture": {
+            "additionalProperties": false,
+            "properties": {
+              "modality": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Modality"
+              }
+            },
+            "title": "Architecture",
+            "type": "object"
+          },
+          "CatalogueEntry": {
+            "additionalProperties": false,
+            "description": "One model's OpenRouter listing, the fields the fetch keeps; an absent parameter list is UNKNOWN.",
+            "properties": {
+              "architecture": {
+                "$ref": "#/$defs/Architecture",
+                "default": {
+                  "modality": null
+                }
+              },
+              "context_length": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Context Length"
+              },
+              "id": {
+                "title": "Id",
+                "type": "string"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Name"
+              },
+              "supported_parameters": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Supported Parameters"
+              },
+              "top_provider": {
+                "$ref": "#/$defs/TopProvider",
+                "default": {
+                  "max_completion_tokens": null
+                }
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "title": "CatalogueEntry",
+            "type": "object"
+          },
+          "TopProvider": {
+            "additionalProperties": false,
+            "properties": {
+              "max_completion_tokens": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Max Completion Tokens"
+              }
+            },
+            "title": "TopProvider",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "fetched_at": {
+            "format": "date-time",
+            "title": "Fetched At",
+            "type": "string"
+          },
+          "models": {
+            "additionalProperties": {
+              "$ref": "#/$defs/CatalogueEntry"
+            },
+            "title": "Models",
+            "type": "object"
+          }
+        },
+        "required": [
+          "fetched_at",
+          "models"
+        ],
+        "title": "CapabilitiesCache",
+        "type": "object"
+      }
+    },
+    "model catalogue": {
+      "fate": "SURVIVOR",
+      "patterns": [
+        "model_catalogue.yaml"
+      ],
+      "shape": {
+        "$defs": {
+          "Accepts": {
+            "additionalProperties": false,
+            "description": "Claimed, laid over the fetched card field by field; `None` leaves the card's answer.",
+            "properties": {
+              "context_length": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Context Length"
+              },
+              "reasoning_efforts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Reasoning Efforts"
+              }
+            },
+            "title": "Accepts",
+            "type": "object"
+          },
+          "CatalogueRow": {
+            "additionalProperties": false,
+            "properties": {
+              "accepts": {
+                "$ref": "#/$defs/Accepts",
+                "default": {
+                  "context_length": null,
+                  "reasoning_efforts": null
+                }
+              },
+              "note": {
+                "default": "",
+                "title": "Note",
+                "type": "string"
+              },
+              "profile": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Profile"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "rate": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/RowRate"
+                },
+                "title": "Rate",
+                "type": "object"
+              }
+            },
+            "title": "CatalogueRow",
+            "type": "object"
+          },
+          "Profile": {
+            "additionalProperties": false,
+            "description": "Measured, so it only narrows. A profile IS the claim that this model reasons: an\nunprofiled model is never assumed to.",
+            "properties": {
+              "default_route": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Default Route",
+                "type": "array"
+              },
+              "indistinct_efforts": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Indistinct Efforts"
+              },
+              "min_max_tokens": {
+                "default": 0,
+                "title": "Min Max Tokens",
+                "type": "integer"
+              },
+              "refuses_efforts": {
+                "default": [],
+                "items": {
+                  "type": "string"
+                },
+                "title": "Refuses Efforts",
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "title": "Profile",
+            "type": "object"
+          },
+          "RowRate": {
+            "additionalProperties": false,
+            "properties": {
+              "input_usd_per_mtok": {
+                "title": "Input Usd Per Mtok",
+                "type": "number"
+              },
+              "output_usd_per_mtok": {
+                "title": "Output Usd Per Mtok",
+                "type": "number"
+              }
+            },
+            "required": [
+              "input_usd_per_mtok",
+              "output_usd_per_mtok"
+            ],
+            "title": "RowRate",
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "models": {
+            "additionalProperties": {
+              "$ref": "#/$defs/CatalogueRow"
+            },
+            "title": "Models",
+            "type": "object"
+          }
+        },
+        "title": "CatalogueFile",
+        "type": "object"
+      }
+    },
     "model rates": {
       "fate": "CACHE",
       "patterns": [

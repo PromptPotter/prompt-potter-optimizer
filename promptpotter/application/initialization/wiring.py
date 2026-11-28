@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 import httpx
 from pydantic import BaseModel
@@ -200,7 +199,7 @@ async def _session(
     served: ServedPipeline | None = None,
 ) -> AsyncIterator[Session]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
-    await ensure_model_capabilities(Path(stores.base_dir))
+    await ensure_model_capabilities()
     dataset_name = dataset.name
     definition = runnable_definition(dataset)
     panel = dataset_experiment(stores, dataset, connector)
@@ -217,7 +216,6 @@ async def _session(
             experiment=experiment,
             experiment_dir=None if panel is None else panel.directory,
             program=program,
-            workspace=Path(stores.base_dir),
         ),
         jobs_dir=stores.jobs_dir,
     )

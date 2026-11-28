@@ -60,6 +60,14 @@ export function HoverCard({
     place();
   }, [place]);
 
+  // Hover is a mouse that MOVED over a half: content shifting under a resting pointer fires
+  // `pointerenter` and no `pointermove`, and a card opened then covers what the pointer rests on.
+  const moved = (e: { pointerType: string }) => {
+    if (e.pointerType !== "mouse") return;
+    if (open) window.clearTimeout(timer.current);
+    else show();
+  };
+
   // Never immediate: a pointer crossing the GAP is over neither half for a moment.
   const hide = useCallback(() => {
     timer.current = window.setTimeout(close, HOVER_CLOSE_GRACE_MS);
@@ -97,10 +105,8 @@ export function HoverCard({
       ref={setTrigger}
       className={s[layout]}
       tabIndex={focusable ? 0 : undefined}
-      // Hover is a mouse's: a touch browser's compat mouseenter after a tap opens nothing.
-      onPointerEnter={(e) => {
-        if (e.pointerType === "mouse") show();
-      }}
+      // Hover is a mouse's: a touch browser's compat mouse events after a tap open nothing.
+      onPointerMove={moved}
       onPointerLeave={(e) => {
         if (e.pointerType === "mouse") leave(e);
       }}
@@ -134,9 +140,7 @@ export function HoverCard({
             className={cx(s.card, className)}
             role="note"
             style={at}
-            onPointerEnter={(e) => {
-              if (e.pointerType === "mouse") show();
-            }}
+            onPointerMove={moved}
             onPointerLeave={(e) => {
               if (e.pointerType === "mouse") leave(e);
             }}

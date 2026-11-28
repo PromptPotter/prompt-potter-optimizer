@@ -1,0 +1,29 @@
+# The shipped model catalogue (`infrastructure/llm/model_catalogue.py`). The host's
+# `<data root>/model_catalogue.yaml` lies over it, per model and per section: a row there adds a
+# model or moves one of these with no release. A `profile` is MEASURED, read off a round whose
+# arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim where no fetched card
+# says; `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
+models:
+  deepseek/deepseek-v4-flash:
+    profile: {min_max_tokens: 8000}
+  # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
+  minimax/minimax-m3.1-flash:
+    profile: {default_route: [Together]}
+  openai/gpt-6-luna:
+    profile: {min_max_tokens: 8000, default_route: [OpenAI]}
+  openai/gpt-oss-20b:
+    profile:
+      min_max_tokens: 8000
+      refuses_efforts: [none]
+      indistinct_efforts: []
+      default_route: [Groq]
+  openai/gpt-oss-120b:
+    profile:
+      min_max_tokens: 8000
+      refuses_efforts: [none]
+      indistinct_efforts: []
+      default_route: [Cerebras]
+  qwen/qwen3.7-flash:
+    profile: {indistinct_efforts: [minimal, low, medium, high]}
+  inclusionai/ling-3.0-flash:
+    profile: {indistinct_efforts: [minimal, low, medium, high]}
