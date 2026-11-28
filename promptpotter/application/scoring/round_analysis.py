@@ -38,7 +38,7 @@ def ended_on(
 ) -> RoundResult:
     """A round ending on *election*: what it reads off that arm (election, health, panel) stated
     once, for its selector at the close and for a layer that re-elects it
-    (`node_context.py::Lineage.reelected`)."""
+    (`node_context.py::BenchLineage.reelected`)."""
     head = arms[election.ended_on]
     assert isinstance(head, Concluded), "a round ends on an arm it concluded"
     picked = election.selected is not None

@@ -115,7 +115,7 @@ nodes:
       shape: per_round
       dispatch: rolling
       read_order: launch
-  # The next parent: the arm `crown` ranks first of those it crowns (`selection.py::crowned`), else
+  # The next parent: the arm `crown` ranks first of those it crowns (`election.py::crowned`), else
   # the round's leader where its parent did not beat it.
   paired_election:
     type: selector

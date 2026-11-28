@@ -64,7 +64,7 @@ from promptpotter.infrastructure.run_scope import InnerSpawnContext, run_scope
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    from promptpotter.application.optimizer_manifest import ManifestSelection
     from promptpotter.domain.cycle_paths import CycleHop
     from promptpotter.domain.sample import Sample
     from promptpotter.infrastructure.store.stores import Stores
@@ -669,7 +669,7 @@ class ByCallIdentity:
         return v
 
 
-def rendered(selected: SelectedOptimizer) -> dict[str, str]:
+def rendered(selected: ManifestSelection) -> dict[str, str]:
     """Each of *selected*'s llm nodes by its rendered template: how `ByCallIdentity` names a text call."""
     return {
         node: running_prompt(node, selected.node_config(node), selected.manifest).render()

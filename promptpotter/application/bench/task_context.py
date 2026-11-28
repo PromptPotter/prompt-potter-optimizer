@@ -8,17 +8,14 @@ from typing import Any, ClassVar
 from pydantic import Field, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from promptpotter.application.bench.llm_call import (
-    FilledPrompt,
-    LLMCallContext,
-    OptimizerResponseModel,
-    answer,
-)
+from promptpotter.application.bench.llm_call import LLMCallContext, answer
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.optimizer_template import (
     PROMPT_FIELDS,
+    FilledPrompt,
+    OptimizerResponseModel,
 )
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition

@@ -260,7 +260,7 @@ def _round_plan(
 
 
 @dataclass(frozen=True)
-class SelectedOptimizer:
+class ManifestSelection:
     """``manifest`` is as resolved, a switch laid onto what it extends; ``schema`` is it parsed with the overlay applied."""
 
     name: str
@@ -314,12 +314,16 @@ class SelectedOptimizer:
         return node
 
     @property
+    def selector(self) -> Selector:
+        return self.plan.selector
+
+    @property
     def elects_on(self) -> DisplayMetric:
-        return self.plan.selector.elects_on
+        return self.selector.elects_on
 
     @property
     def admission(self) -> float | None:
-        return self.plan.selector.admission(self)
+        return self.selector.admission(self)
 
     @property
     def sampler(self) -> Sampler:
@@ -349,7 +353,7 @@ class SelectedOptimizer:
 
     def _walk_ceiling(self, search: int, pipeline: str, walk: tuple[Proposer, ...]) -> int:
         panel = self.round_panel(search, pipeline)
-        read = self.plan.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
+        read = self.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
         # The selector's and proposers' parent reads are a union inside one panel, not a sum.
         return self.walk_arms(walk) * panel.cells + min(read, panel.cells)
 
@@ -627,7 +631,7 @@ def running_prompt(
     return manifest.resolved_prompts[key].model_copy(update=config.prompt_edits())
 
 
-def _refuse_unknown_main(selected: SelectedOptimizer) -> None:
+def _refuse_unknown_main(selected: ManifestSelection) -> None:
     initializers = {initializer.name for initializer in selected.plan.initializers}
     for ref in selected.manifest.main:
         node, _, knob = ref.partition(".")
@@ -643,7 +647,7 @@ def _refuse_unknown_main(selected: SelectedOptimizer) -> None:
             )
 
 
-def _refuse_layout_out_of_schema_order(selected: SelectedOptimizer) -> None:
+def _refuse_layout_out_of_schema_order(selected: ManifestSelection) -> None:
     """A reply layout a prompt shows opens each object's keys in the order its schema sends them:
     the model writes the layout it reads, and an id list it opens first runs on to `max_tokens`."""
     for node, config in selected.node_configs.items():
@@ -662,7 +666,7 @@ def _refuse_layout_out_of_schema_order(selected: SelectedOptimizer) -> None:
                 )
 
 
-def _refuse_unnamed_arms(selected: SelectedOptimizer) -> None:
+def _refuse_unnamed_arms(selected: ManifestSelection) -> None:
     # At load, so a setup surface never meets a proposer it cannot name.
     for proposer in selected.plan.proposers:
         selected.makes(proposer)
@@ -676,7 +680,7 @@ def _refuse_unnamed_arms(selected: SelectedOptimizer) -> None:
         )
 
 
-def _refuse_unknown_slots(selected: SelectedOptimizer) -> None:
+def _refuse_unknown_slots(selected: ManifestSelection) -> None:
     # Refused by the config address holding it: dispatch would render the slot empty.
     for node, member in llm_nodes().items():
         if node not in selected.node_configs:
@@ -694,7 +698,7 @@ def _refuse_unknown_slots(selected: SelectedOptimizer) -> None:
             )
 
 
-def _refuse_couplings(selected: SelectedOptimizer) -> None:
+def _refuse_couplings(selected: ManifestSelection) -> None:
     """A ``refused`` coupling is a pairing no run takes, never one it falls back from: asked of
     every selection, so a resume's or a steer's overlay meets it as the mint's does."""
     refused = [
@@ -711,7 +715,7 @@ def _refuse_couplings(selected: SelectedOptimizer) -> None:
         raise PayloadInvalidError("; ".join(refused), code="coupling_refused")
 
 
-def _refuse_unheld_steers(selected: SelectedOptimizer) -> None:
+def _refuse_unheld_steers(selected: ManifestSelection) -> None:
     for target, keys in selected.steered_axes.items():
         held = selected.node_config(target).model_fields_set
         if (knobs := selected.node_knobs.get(target)) is not None:
@@ -832,7 +836,7 @@ def _select(
     target: CallTarget,
     overlay_json: str,
     gate: ArmGateMode,
-) -> SelectedOptimizer:
+) -> ManifestSelection:
     declared, schemas = _resolved(name)
     manifest = declared.calling(target.model_dump())
     called = {
@@ -890,7 +894,7 @@ def _select(
         for n in schema.declared_nodes
         if n.kind in MEMBER_KINDS or n.name in table
     }
-    selected = SelectedOptimizer(
+    selected = ManifestSelection(
         name=name,
         manifest=manifest,
         overlay=overlay,
@@ -957,7 +961,7 @@ def fired_on(schema: PipelineSchema) -> dict[str, list[str]]:
     return {n: sorted(walks) for n, walks in _reach(schema).items() if n not in listed}
 
 
-def _walk(selected: SelectedOptimizer) -> tuple[NodeMember, ...]:
+def _walk(selected: ManifestSelection) -> tuple[NodeMember, ...]:
     """Every member in the order the first rounds walk it, then the members only a walked one reaches."""
     plan = selected.plan
     named = {n for walk in _WALKS for n in selected.schema.pipelines.get(walk, ())}
@@ -969,7 +973,7 @@ def _walk(selected: SelectedOptimizer) -> tuple[NodeMember, ...]:
     )
 
 
-def _open_edges(selected: SelectedOptimizer) -> list[str]:
+def _open_edges(selected: ManifestSelection) -> list[str]:
     members = {node: NODE_MEMBERS.get(node) for node in selected.member_nodes}
     table = NODE_MEMBERS.table
     open_ = [
@@ -1030,7 +1034,7 @@ def bench_choice(optimizer: str) -> OptimizerChoice:
     )
 
 
-def select_optimizer(choice: OptimizerChoice) -> SelectedOptimizer:
+def select_optimizer(choice: OptimizerChoice) -> ManifestSelection:
     """The ONE selection: the roster must close as ``arm_gate`` walks it, under ``author`` the
     seat in its proposers' place."""
     name = choice.optimizer
@@ -1061,8 +1065,8 @@ def _files_hash(roots: Iterable[Path]) -> str:
 
 def behaviour_key(name: str, members: Sequence[NodeMember], manifests: Sequence[Path]) -> str:
     """L4 identity (architecture §0.5): a built-in's fingerprint on the offline world and the
-    world's version, so a rename on a line the world ran re-keys nothing, an edit to one it never
-    ran does. A manifest outside the package has no trace, so it keys by all it can run: its
+    world's version, so a rename on a line the world ran, or of a module an import names (an
+    import keys the names it binds), re-keys nothing; an edit to a line it never ran does. A manifest outside the package has no trace, so it keys by all it can run: its
     plugin members' top packages and its manifest directories as they stand, and the package code
     their imports and this module's reach (the run every optimizer takes), so an edit to code a
     plugin can reach re-keys it and an edit to a built-in it never imports never does. A built-in
@@ -1140,7 +1144,7 @@ def resolved_overrides(overrides: Mapping[str, Mapping[str, Any]]) -> dict[str, 
     return nodes
 
 
-def base_optimizer_template(inner: SelectedOptimizer, name: str) -> OptimizerPromptTemplate:
+def base_optimizer_template(inner: ManifestSelection, name: str) -> OptimizerPromptTemplate:
     """L4-override-free: the bench's check-in where it declares *name*, else *inner*'s under its overlay's edits."""
     checkin = checkin_manifest()
     if checkin.schema.get_node(name) is not None:

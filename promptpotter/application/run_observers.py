@@ -8,7 +8,7 @@ from pathlib import Path
 
 from promptpotter.application.bench.export import ExportProjection
 from promptpotter.application.initialization.session import Session
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import campaign_admits, defaults_drift
 from promptpotter.application.run_phase_control import ProducerHold
 from promptpotter.application.run_stop import run_stop_detail, run_stop_reason
@@ -100,7 +100,7 @@ def declare_run_wiring(
     session: Session,
     campaign_config: CampaignConfig,
     *,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
 ) -> None:
     """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's, a
     launch's or a fork's."""

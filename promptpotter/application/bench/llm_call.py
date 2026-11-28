@@ -5,23 +5,25 @@ import contextlib
 import functools
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, ValidationError, model_validator
+from pydantic import BaseModel, ValidationError
 
-from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
+from promptpotter.domain.failures import OptimizerPromptParseError
+from promptpotter.domain.optimizer_template import (
+    NO_INJECTIONS,
+    FilledPrompt,
+    InjectionBreakdown,
+    OptimizerPromptTemplate,
+)
 from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.spend import TokenAccount
-from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat, silence_detail
-from promptpotter.infrastructure.llm.json_parse import (
-    OptimizerPromptParseError,
-    try_parse_json,
-)
+from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
@@ -36,110 +38,6 @@ from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.llm_reuse_cache import Answered, LLMReuseCache, hash_call
 from promptpotter.shared.errors import OptimizerTimeoutError
-
-
-def _drop_class_description(schema: dict[str, Any], _model: type[BaseModel]) -> None:
-    schema.pop("description", None)
-
-
-# The response model holds these after the call; a decoder held to them pads or cuts to fit.
-_HELD_AFTER = frozenset({"minLength", "minProperties"})
-_TYPED = frozenset({"type", "enum", "const", "anyOf", "oneOf", "allOf", "$ref"})
-
-
-def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
-    if any(s.get("type") == "null" for s in (schema, *schema.get("anyOf", ()))):
-        return {k: v for k, v in schema.items() if k != "default"}
-    named = {k: schema[k] for k in ("description", "title") if k in schema}
-    inner = {k: v for k, v in schema.items() if k not in ("description", "title", "default")}
-    return {"anyOf": [inner, {"type": "null"}], **named}
-
-
-def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
-    """The one wire rule a strict host enforces: every object closed, every property required, one
-    the model may leave unsaid nullable. An open map or an untyped value cannot be stated, so it raises."""
-    out = {k: v for k, v in schema.items() if k not in _HELD_AFTER}
-    if not _TYPED & out.keys():
-        raise ValueError(f"an untyped value cannot ride a strict wire: {out!r:.200}")
-    for key in ("anyOf", "oneOf", "allOf"):
-        if key in out:
-            out[key] = [wire_closed(s) for s in out[key]]
-    if "items" in out:
-        out["items"] = wire_closed(out["items"])
-    if "$defs" in out:
-        out["$defs"] = {name: wire_closed(s) for name, s in out["$defs"].items()}
-    if out.get("type") != "object":
-        return out
-    if out.get("additionalProperties", False) is not False:
-        raise ValueError(f"an open map cannot ride a strict wire: {out!r:.200}")
-    said = set(out.get("required", ()))
-    props = {name: wire_closed(s) for name, s in out.get("properties", {}).items()}
-    out["properties"] = {n: s if n in said else _nullable(s) for n, s in props.items()}
-    out["required"] = list(props)
-    out["additionalProperties"] = False
-    return out
-
-
-def _unsaid(value: object) -> object:
-    if not isinstance(value, dict):
-        return value
-    kept = {k: _unsaid(v) for k, v in value.items() if v is not None}
-    return {k: v for k, v in kept.items() if v != {} or value[k] == {}}
-
-
-class OptimizerResponseModel(StrictModel):
-    """Every model whose JSON Schema goes on the wire; class descriptions are dropped from it."""
-
-    model_config = ConfigDict(json_schema_extra=_drop_class_description)
-
-    @classmethod
-    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
-        # Generation order is field order: a model says what a list of ids holds before the list
-        # opens, or the list runs on to `max_tokens` (two banked minimax replies, healed at a price).
-        super().__pydantic_init_subclass__(**kwargs)
-        named = list(cls.model_fields)
-        if (ids := [n for n in named if n.endswith("_ids")]) and named[-len(ids) :] != ids:
-            raise TypeError(f"{cls.__name__}: its id lists {ids} must close it, after {named}")
-
-    @classmethod
-    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
-        return wire_closed(super().model_json_schema(*args, **kwargs))
-
-    # A null is a key left unsaid, and a map it empties is unsaid too: the field keeps its default.
-    @model_validator(mode="before")
-    @classmethod
-    def _null_is_unsaid(cls, data: object) -> object:
-        return _unsaid(data)
-
-
-@dataclass(frozen=True)
-class InjectionBreakdown:
-    chars: dict[str, int] = field(default_factory=dict)
-    dropped: dict[str, int] = field(default_factory=dict)
-
-
-_NO_INJECTIONS = InjectionBreakdown()
-
-
-@dataclass(frozen=True)
-class FilledPrompt:
-    """``rendered`` is what the node was SHOWN, after selection, so the ledger's breakdown and the prompt agree."""
-
-    # Each region's placed panel text, joined behind the region's own text once its slots fill.
-    panels: dict[str, str]
-    prompt_vars: dict[str, str]
-    rendered: dict[str, str] = field(default_factory=dict)
-    injections: InjectionBreakdown = _NO_INJECTIONS
-
-    def compose(self, template: OptimizerPromptTemplate) -> OptimizerPromptTemplate:
-        """Injected text is data: no slot inside a panel or a slot's value is ever filled."""
-        own = template.filled(self.prompt_vars)
-        return own.model_copy(
-            update={
-                region: "\n\n".join(t for t in (getattr(own, region), text) if t)
-                for region, text in self.panels.items()
-            }
-        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -338,7 +236,7 @@ async def llm_call(
     messages: list[ChatMessage],
     *,
     context: LLMCallContext,
-    injections: InjectionBreakdown = _NO_INJECTIONS,
+    injections: InjectionBreakdown = NO_INJECTIONS,
     trace_meta: dict[str, Any] | None = None,
     response_model: type[BaseModel] | None = None,
     response_schema: dict[str, Any] | None = None,

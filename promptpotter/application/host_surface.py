@@ -110,9 +110,9 @@ class HostTool:
 
     @property
     def model(self) -> type[CommandPayload] | type[ReadParams]:
-        if isinstance(self.kind, ReadKind):
-            return PARAMS_FOR_READ[self.kind]
-        return self.kind.payload_model
+        if isinstance(self.kind, CommandKind):
+            return self.kind.payload_model
+        return PARAMS_FOR_READ[self.kind]
 
     @property
     def description(self) -> str:
@@ -123,7 +123,7 @@ class HostTool:
 
     @property
     def read_only(self) -> bool:
-        return isinstance(self.kind, ReadKind)
+        return not isinstance(self.kind, CommandKind)
 
     @property
     def destructive(self) -> bool:
@@ -147,9 +147,9 @@ class HostTool:
     def answers(self) -> object | None:
         """A read's answer, or a command's modelled applied answer (`command_answer`); ``None``
         where the command answers its record."""
-        if isinstance(self.kind, ReadKind):
-            return returned(PARAMS_FOR_READ[self.kind].answer)
-        return command_answer(self.kind)
+        if isinstance(self.kind, CommandKind):
+            return command_answer(self.kind)
+        return returned(PARAMS_FOR_READ[self.kind].answer)
 
     def output_schema(self) -> dict[str, Any] | None:
         """The answer's JSON Schema, an object at its root as MCP requires: a non-object answer is
@@ -197,7 +197,7 @@ def _answers_once(read: ReadKind) -> bool:
 # Each described by its model's own docstring, which the model refuses to be declared without.
 HOST_TOOLS: dict[str, HostTool] = {
     **{k.value: HostTool(k) for k in CommandKind if k.host},
-    **{r.value: HostTool(r) for r in ReadKind if _answers_once(r)},
+    **{r.value: HostTool(r) for r in PARAMS_FOR_READ if _answers_once(r)},
 }
 
 

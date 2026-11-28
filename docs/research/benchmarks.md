@@ -141,7 +141,7 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
   `legalbench-fods__985e9c` (label-definition arm) **40% vs 30%** on search (θ +1.376 ± 0.458,
   selected) but **49% vs 49%** on 100 held-out rows (`held-out`): 10 rows won exactly where aimed
   (Decree/Conclusion 5, Facts/Procedural History 3), 10 lost elsewhere. The draw was blind
-  (`selection.py::crowning_cells` is empty under an origin parent); the search split read harder
+  (`election.py::crowning_cells` is empty under an origin parent); the search split read harder
   (origin 39% on 164 rows, 30% on the arm's 100) than the bench (49%). The edit won ~20% of the
   parent's misses on both splits and lost 10% of its hits on search, 20% on the bench: pooled over
   200 paired rows 23 wins / 13 losses, ≈ +5 ± 3 pts. Each probe is one arm (a lower bound on

@@ -590,10 +590,6 @@ def entries_version(
     )
 
 
-def hierarchy_version(stores: Stores, *, inside: CyclePath) -> tuple[object, ...]:
-    return entries_version([descend_store(stores, inside)])
-
-
 def list_hierarchy(
     stores: Stores,
     *,

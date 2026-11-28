@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from promptpotter.application.account import local_stores
+from promptpotter.application.caller import Caller
 from promptpotter.application.commands import (
     draft_editing,
     launching,
@@ -30,6 +31,7 @@ from promptpotter.application.datasets.authored import (
     campaign_file_block,
 )
 from promptpotter.application.datasets.origin_readiness import checklist_field
+from promptpotter.application.head_to_head_price import ArmPrice, HeadToHeadPrice
 from promptpotter.application.initialization.session import Session
 from promptpotter.application.jobs.launcher.head_to_head import HeadToHeadLaunched
 from promptpotter.application.jobs.launcher.held import HeldRun
@@ -40,8 +42,10 @@ from promptpotter.application.jobs.mint import ConfigDriftError
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import path_patch
 from promptpotter.application.pipeline_resolve import fork_preview
+from promptpotter.application.read_params import ReadParams
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.views.render.phase import acts_line, render_completion
+from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.account_words import refusal_words
@@ -72,6 +76,7 @@ from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.phases import stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.spend import usd_text
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import (
@@ -81,7 +86,6 @@ from promptpotter.presentation.cli.main import (
     budget_from_args,
     build_parser,
     lookahead_from_args,
-    said_text,
 )
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import (
@@ -542,6 +546,59 @@ def head_to_head_command(mint: MintHeadToHeadPayload) -> str:
     if mint.campaign_config is not None or declared(back) != declared(request):
         raise PotterError(f"no `head-to-head` command line spells {mint.model_dump()}")
     return shlex.join(["python", "-m", "promptpotter", *words])
+
+
+def _clock(seconds: float | None) -> str:
+    if seconds is None:
+        return "--"
+    return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
+
+
+def _arm_line(arm: ArmPrice) -> str:
+    address = f"{arm.head_to_head_id}:{arm.arm_key}"
+    refused = "" if arm.refused is None else f"  REFUSED: {arm.refused}"
+    return (
+        f"  {address:<34} {arm.optimizer:<8} {arm.rounds:>3} rounds"
+        f"  {arm.search_cells:>5} + {arm.bench_cells:<4} calls  {usd_text(arm.usd):>8}"
+        f"  {_clock(arm.wall_clock_s):>7} ({_clock(arm.serial_s)} serial){refused}"
+    )
+
+
+def _human(price: HeadToHeadPrice) -> str:
+    cell = price.cell
+    timed = "untimed" if cell.seconds is None else f"{cell.seconds:.1f}s"
+    head = (
+        f"bank {price.dataset_hash[:12]} · {price.search_rows} search rows, {price.bench_rows} "
+        f"held out · a cell {usd_text(cell.usd)} and {timed}, over the archive's {cell.cells} newest "
+        f"rows · {price.cells_in_flight} cells in flight"
+    )
+    optimizers = [
+        f"  {name:<8} unpriced: no campaign here called it in a round, so its arms leave its "
+        "own calls out"
+        if held is None
+        else f"  {name:<8} {usd_text(held.usd)} and {held.seconds:.0f}s a round, over {held.rounds} "
+        f"rounds of {held.campaigns} campaign(s)"
+        for name, held in price.optimizers.items()
+    ]
+    mints = " && \\\n  ".join(head_to_head_command(head) for head in price.heads)
+    return "\n".join(
+        [
+            head,
+            "Optimizer calls, as measured here:",
+            *optimizers,
+            "Arms (calls = search + held-out cells; a point's arms are held equal on search):",
+            *map(_arm_line, price.arms),
+            f"Total {usd_text(price.usd)} · {_clock(price.wall_clock_s)} "
+            f"({_clock(price.serial_s)} serial), every arm minted after the last.",
+            "Mint them, one head-to-head per budget point:",
+            f"  {mints}",
+        ]
+    )
+
+
+def price_said(_params: ReadParams, price: HeadToHeadPrice, _caller: Caller) -> CommandResult:
+    """The price read's text: its mint lines are this verb's own grammar."""
+    return CommandResult(data=price.model_dump(mode="json"), human=_human(price))
 
 
 def cmd_head_to_head(args: argparse.Namespace) -> Coroutine[Any, Any, CommandResult]:

@@ -3,23 +3,22 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.intelligence.rasch import (
+    fit_theta,
+    responses_binary,
+    responses_of,
+)
+from promptpotter.application.optimizer_contract import (
     Bounds,
     Lineage,
     NodeContext,
     Parent,
     Progress,
     Replay,
+    RoundSamples,
     Ruler,
     Target,
 )
-from promptpotter.application.bench.resume_and_fork.replayers import ReplayContext, Replayed
-from promptpotter.application.intelligence.rasch import (
-    fit_theta,
-    responses_binary,
-    responses_of,
-)
-from promptpotter.application.optimizer_contract import RoundSamples
 from promptpotter.application.optimizers.potter.knobs import PoBBKnobs
 from promptpotter.application.optimizers.potter.pobb import (
     EliminationContext,
@@ -27,6 +26,7 @@ from promptpotter.application.optimizers.potter.pobb import (
     PoBBStop,
     field_p_best,
 )
+from promptpotter.application.optimizers.potter.row_policy import RowGround, send_rows
 from promptpotter.application.scoring.race_protocol import (
     Decision,
     Race,
@@ -34,10 +34,10 @@ from promptpotter.application.scoring.race_protocol import (
     View,
     WalkView,
 )
-from promptpotter.application.scoring.row_policy import RowGround, send_rows
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import RowsRan
+from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.validators import StopSignal
 
@@ -104,7 +104,7 @@ class PoBBRace(Race):
         parent = ArmKey(lineage.parent.id)
         self._progress, self._replay = ctx.read(Progress), ctx.read(Replay)
         knobs = ctx.knobs(PoBBKnobs)
-        ruler = ctx.read(Ruler).difficulty.ruler
+        ruler = ctx.read(Ruler).delta_ruler
         self._check = PoBBCheck(
             knobs,
             n_min=ctx.read(Bounds).elimination_n_min,

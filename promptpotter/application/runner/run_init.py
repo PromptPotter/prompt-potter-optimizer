@@ -19,7 +19,7 @@ from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.shares import move_campaign_money, stand_held_budget
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import CampaignOrigin, seat_campaign_origin
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_observers import (
@@ -68,7 +68,7 @@ class PreparedRun:
     dataset: list[Sample]
     resumed_ending: StopReason | None
     # The launch's one selection, which every cycle of its line runs.
-    optimizer: SelectedOptimizer
+    optimizer: ManifestSelection
 
 
 def start_launch(session: Session) -> None:
@@ -88,7 +88,7 @@ async def open_launch(
     session: Session,
     observers: RunObservers,
     budget: HeldBudget,
-    optimizer: SelectedOptimizer,
+    optimizer: ManifestSelection,
 ) -> PreparedRun:
     """*bank* is the whole bank; the launch walks the split its cycle drew."""
     campaign_config = cycle.config
@@ -288,7 +288,7 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
 
 async def _enter_init(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     dataset: list[Sample],
     session: Session,
     origin: CampaignOrigin,

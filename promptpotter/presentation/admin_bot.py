@@ -8,7 +8,7 @@ import logging
 import shlex
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 import httpx
@@ -16,26 +16,37 @@ import httpx
 from promptpotter.application import health, notices
 from promptpotter.application.account import blocked_emails, grants
 from promptpotter.application.jobs.install_spend import read_install_spend
-from promptpotter.application.jobs.quota import overrun
 from promptpotter.application.maintenance.landing import land_at_entry
 from promptpotter.application.power import PowerLevel
+from promptpotter.application.read_params import PARAMS_FOR_READ
+from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.spend import RATE_PRICED_LABEL, usd_text
 from promptpotter.infrastructure.outbound import notify_operator
-from promptpotter.presentation.cli.main import VERBS, build_parser, verb_handler
+from promptpotter.presentation.cli.main import VERBS, Verb, build_parser, verb_handler
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)
 
 _POLL_TIMEOUT_S = 50
 _RETRY_BACKOFF_S = 5
-# The host-admin acts the bot files, each its CLI verb, spelled and answered as the terminal's is.
-_RELAYED = frozenset(
-    {*(str(k.cli_verb) for k in CommandKind if k.host_administered), "trail", "bulletins"}
-)
+
+
+def relayed(verbs: Iterable[Verb]) -> frozenset[str]:
+    """The verbs the bot relays, each spelled and answered as the terminal's is: the host-admin
+    acts, the reads whose row relays them, and the trail, the host's own cross-account read."""
+    return frozenset(
+        {
+            *(str(k.cli_verb) for k in CommandKind if k.host_administered),
+            *(v.name for v in verbs if v.read is not None and PARAMS_FOR_READ[v.read].relayed),
+            "trail",
+        }
+    )
+
+
+_RELAYED = relayed(VERBS)
 _PARSER = build_parser(verb for verb in VERBS if verb.name in _RELAYED)
 _TELEGRAM_MAX_CHARS = 4096
 _HEALTH_EVERY_S = 1800
@@ -63,7 +74,7 @@ def handle_command(command: str, argument: str) -> str:
     reads: dict[str, Callable[[], str]] = {
         "blocked": _blocked,
         "grants": _grants,
-        "spend": _render_install_spend,
+        "spend": lambda: install_spend(read_install_spend(default_projects_root())),
     }
     if (read := reads.get(command)) is not None:
         return read()
@@ -113,43 +124,6 @@ def _grants() -> str:
         for sub, g in sorted(held.items())
     ]
     return "Delegations:\n" + "\n".join(lines)
-
-
-def _render_install_spend() -> str:
-    rows = read_install_spend(default_projects_root())
-    if not rows:
-        return "No accounts on this install."
-    torn = sum(1 for r in rows if r.unreadable)
-    lines = [
-        f"{len(rows)} account{'' if len(rows) == 1 else 's'}, "
-        f"{usd_text(sum(r.spent.total.used_usd for r in rows))} billed + "
-        f"{usd_text(sum(r.spent.total.rate_priced_usd for r in rows))} {RATE_PRICED_LABEL} / "
-        f"{sum(r.spent.total.used_tokens for r in rows):,} tokens"
-        + (f" (excludes {torn} unreadable)" if torn else "")
-    ]
-    for r in rows:
-        who = r.email or r.user_id
-        if r.unreadable:
-            lines.append(f"{who}: unreadable — {r.unreadable}")
-            continue
-        over = overrun(r.face, r.spent.host)
-        spent = r.spent.total
-        flags = []
-        if r.face.usd is None:
-            flags.append("host, unmetered")
-        if spent.unpriced_tokens:
-            flags.append(f"{spent.unpriced_tokens:,} unpriced")
-        if r.spent.user.used_tokens:
-            flags.append(f"{usd_text(r.spent.user.sent_usd)} on its own keys")
-        if over.usd_amount or over.token_amount:
-            flags.append(f"⚠ {usd_text(over.usd_amount)}/{over.token_amount:,} past its coupon")
-        lines.append(
-            f"{who}: {usd_text(spent.used_usd)} billed + {usd_text(spent.rate_priced_usd)} "
-            f"{RATE_PRICED_LABEL} / {spent.used_tokens:,} tok · "
-            f"{r.campaigns} campaigns / {r.cycles} cycles"
-            + (f" · {'; '.join(flags)}" if flags else "")
-        )
-    return "\n".join(lines)
 
 
 class _Duties:

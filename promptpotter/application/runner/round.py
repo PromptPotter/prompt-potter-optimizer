@@ -19,15 +19,14 @@ from promptpotter.application.bench.line import (
     reserve_selection_pass,
 )
 from promptpotter.application.bench.node_context import (
-    Children,
-    NodeContext,
+    BenchChildren,
+    BenchContext,
     bank_proposals,
     closed_round,
     line_series,
     reread_walk,
 )
 from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.bench.round_analysis import ended_on
 from promptpotter.application.initialization.session import Session
 from promptpotter.application.optimizer_contract import (
     OPERATOR_SEAT,
@@ -36,12 +35,13 @@ from promptpotter.application.optimizer_contract import (
     RoundOpening,
     RoundWalk,
 )
-from promptpotter.application.run_stop import StopLoop, panel_gate_tripped, standing_tripped
+from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.measure import (
     measure_overlap,
     measure_population,
 )
 from promptpotter.application.scoring.passes import verify_on_saturation
+from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import (
     ArmState,
@@ -81,6 +81,7 @@ from promptpotter.domain.run_standing import (
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.llm.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.shared.errors import SendRefusedError, fault_said
@@ -137,7 +138,7 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
         for locus, keys in shots.items()
         if len(keys) > cap
     ]
-    return Children(ctx, OPERATOR_SEAT).child(
+    return BenchChildren(ctx, OPERATOR_SEAT).child(
         [parent],
         overlay=arm.pipeline_overlay,
         failures=over,
@@ -187,7 +188,7 @@ def run_init(ctx: RoundContext) -> None:
     if ctx.cycle.origin_round.optimizer_state is not None:
         return
     for initializer in ctx.cycle.optimizer.plan.initializers:
-        initializer.initialize(NodeContext(ctx, initializer))
+        initializer.initialize(BenchContext(ctx, initializer))
 
 
 async def settle_owed_outputs(ctx: RoundContext) -> None:
@@ -209,7 +210,7 @@ async def settle_owed_outputs(ctx: RoundContext) -> None:
         last: Exception | None = None
         for _ in range(OWED_WRITE_ATTEMPTS):
             try:
-                await adapter.adapt(NodeContext(at_prior, adapter))
+                await adapter.adapt(BenchContext(at_prior, adapter))
                 break
             # A refused send is decided: swallowed, it halts as a PAUSE that `resume` re-enters forever.
             except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
@@ -306,7 +307,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
         arms=None if walk.pipeline == INITIAL_POPULATION else cycle.optimizer.arms_per_round,
         replayed=cycle.banked_walk(ctx.round_num) is not None,
     )
-    opening = walk.lead.opening(NodeContext(ctx, walk.lead), bench)
+    opening = walk.lead.opening(BenchContext(ctx, walk.lead), bench)
     node = walk.proposer
     append_record(
         PhaseRecord(
@@ -345,7 +346,7 @@ def announce_population(ctx: RoundContext, opening: RoundOpening, population: Pr
 async def _walk(ctx: RoundContext, proposers: Sequence[Proposer]) -> Proposals:
     proposals = Proposals([])
     for proposer in proposers:
-        proposals = await proposer.propose(NodeContext(ctx, proposer), proposals)
+        proposals = await proposer.propose(BenchContext(ctx, proposer), proposals)
     return proposals
 
 
@@ -410,7 +411,7 @@ async def _adapt(ctx: RoundContext, plan: RoundPlan) -> None:
     for adapter in plan.adapters:
         # Survived here: the next walk re-runs it first (`settle_owed_outputs`).
         try:
-            await adapter.adapt(NodeContext(ctx, adapter))
+            await adapter.adapt(BenchContext(ctx, adapter))
         except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
             raise
         except Exception as fault:  # noqa: BLE001 -- any fault of an adapter is its round's warning
@@ -448,7 +449,7 @@ async def _proposed(ctx: RoundContext) -> Proposals:
 async def _measured(ctx: RoundContext, population: Proposals, pool: list[Sample]) -> MeasuredRound:
     plan = ctx.cycle.optimizer.plan
     eliminator = plan.eliminator
-    race = None if eliminator is None else eliminator.race(NodeContext(ctx, eliminator), ctx.panel)
+    race = None if eliminator is None else eliminator.race(BenchContext(ctx, eliminator), ctx.panel)
     append_record(
         PhaseRecord(
             phase=CampaignPhase.MEASURE,
@@ -470,7 +471,7 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
     survivor = ctx.cycle.optimizer.plan.survivor
     if survivor is None:
         return list(selection.ranked)
-    return list(survivor.survive(NodeContext(ctx, survivor), selection.ranked))
+    return list(survivor.survive(BenchContext(ctx, survivor), selection.ranked))
 
 
 def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> RoundResult:
@@ -529,7 +530,7 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = cycle.optimizer.plan.sampler
-    ctx.drew = sampler.draw(NodeContext(ctx, sampler), pool)
+    ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
     return ctx, pool, await _proposed(ctx)
 
 
@@ -544,7 +545,7 @@ async def execute_round(
     plan = cycle.optimizer.plan
     measured = await _measured(ctx, population, pool)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="enter", round=round_num))
-    selection = plan.selector.select(NodeContext(ctx, plan.selector), measured)
+    selection = plan.selector.select(BenchContext(ctx, plan.selector), measured)
     cycle.population = _survivors(ctx, selection)
     result = _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
@@ -555,7 +556,7 @@ async def execute_round(
     )
     act = None
     if (controller := plan.controller) is not None and (
-        rule := controller.bank_round(NodeContext(ctx, controller), result)
+        rule := controller.bank_round(BenchContext(ctx, controller), result)
     ) is not None:
         act = ControllerAct(controller, rule)
     return RoundWalked(ctx, result, measured.cut, act)
@@ -640,4 +641,4 @@ async def post_round(
     if (stop := standing_tripped(cycle.standing, cycle.config.optimization)) is not None:
         raise StopLoop(stop)
     if (act := walked.act) is not None and not is_final_round:
-        await act.controller.act(NodeContext(walked.ctx, act.controller), act.rule)
+        await act.controller.act(BenchContext(walked.ctx, act.controller), act.rule)

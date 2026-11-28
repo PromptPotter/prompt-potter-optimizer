@@ -30,7 +30,7 @@ RUN_PROCESS = "promptpotter.application.runner.entry"
 if TYPE_CHECKING:
     from promptpotter.application.initialization.session import Session
     from promptpotter.application.jobs.mint import OpenedCycle
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
 class JobSpec(LaunchedAs):
@@ -150,7 +150,7 @@ class HeldRun(HeldLaunch):
 
     session: Session
     cycle: CycleConfig
-    optimizer: SelectedOptimizer
+    optimizer: ManifestSelection
 
     @classmethod
     def of(

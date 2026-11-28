@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+import abc
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import Field, SerializeAsAny, model_validator
 
@@ -12,9 +13,32 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
 from promptpotter.shared.clock import utcnow_iso
 
+if TYPE_CHECKING:
+    from promptpotter.domain.results import RoundResult
+
 
 class DecisionInputs(StatePart, kind=None):
     """One kind of decision, declared in the package taking it: everything its writer banks and its replay reads."""
+
+
+class ReplayContext(NamedTuple):
+    """ONE round and no history, so a decision needing the cycle's is archived; the anchor rides the decision."""
+
+    round_data: RoundResult
+    decisions: list[DecisionRecord]
+
+
+class Replayed(DecisionInputs, kind=None):
+    """A kind a resume re-derives off the round's rows, by the rule its live call ran: PURE over
+    ``ReplayContext``; a kind whose inputs are no ``Replayed`` is archived and never compared."""
+
+    @abc.abstractmethod
+    def replay(self, ctx: ReplayContext) -> Any: ...
+
+    def stands_on(self, outcome: object) -> str | None:  # noqa: ARG002 -- a kind deciding an arm reads it
+        """The arm the round ends on where *outcome* decides it; a kind deciding no such arm
+        names none."""
+        return None
 
 
 class DecisionRecord(CycleRecord):

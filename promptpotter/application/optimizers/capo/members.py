@@ -8,28 +8,25 @@ from typing import Annotated, Any, ClassVar
 from pydantic import Field
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
-    Lineage,
-    NodeContext,
-    Progress,
-    Replay,
-    Target,
-)
-from promptpotter.application.bench.resume_and_fork.replayers import ReplayContext, Replayed
-from promptpotter.application.optimizer_contract import (
     CycleRead,
     Draw,
+    Lineage,
     MeasuredRound,
+    NodeContext,
+    Progress,
     PromptArity,
     Proposals,
     Proposing,
     Ranking,
+    Replay,
     RewriteKnobs,
     RoundSamples,
+    SelectedOptimizer,
+    Target,
 )
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
 from promptpotter.application.optimizers.descriptors import prompt_chars, shared_cells
 from promptpotter.application.optimizers.paper_templates import (
     rewrite,
@@ -48,13 +45,14 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
+from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.validators import StopSignal
-from promptpotter.infrastructure.store.io import parse_bounded
+from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.statistics import paired_mean_t
 
 

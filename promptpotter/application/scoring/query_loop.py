@@ -13,7 +13,6 @@ from typing import Any, NamedTuple
 from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.initialization.session import Session
 from promptpotter.application.run_phase_control import Flight, budget_stop
-from promptpotter.application.run_stop import StopLoop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
     Decider,
@@ -60,6 +59,7 @@ from promptpotter.domain.scoring import (
     WalkedCell,
 )
 from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import StopRule, StopSignal
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.llm.heartbeat import CellBeat, heartbeat

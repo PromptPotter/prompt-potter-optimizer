@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, cast
 
-from promptpotter.application.bench.llm_call import wire_closed
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     BLOCK_ID_INSTRUCTION,
     LAYOUT_SCHEMA_INSTRUCTION,
@@ -26,6 +25,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     recombinations_schema,
 )
 from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.optimizer_template import wire_closed
 from promptpotter.domain.pipeline_schema import (
     NESTED_PARAM_TYPES,
     SCHEMA_RENAME_PARAM,

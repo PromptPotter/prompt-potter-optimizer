@@ -9,20 +9,18 @@ from typing import Annotated, ClassVar, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
     Children,
+    CycleRead,
     Lineage,
     NodeContext,
-    Replay,
-    Target,
-)
-from promptpotter.application.optimizer_contract import (
-    CycleRead,
     PromptArity,
     Proposals,
     Proposing,
+    Replay,
+    SelectedOptimizer,
+    Target,
 )
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema

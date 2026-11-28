@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.bench.cycle import ReadArm
 from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.initialization.session import Session
+from promptpotter.application.optimizer_contract import ReadArm
 from promptpotter.application.scoring.arm_states import (
     conclude,
     measuring,

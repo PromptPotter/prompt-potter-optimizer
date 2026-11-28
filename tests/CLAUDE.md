@@ -17,7 +17,7 @@
 | **Journeys** | the loop's invariants over the REAL optimizers | `scripts/offline_run.py` legs, run by the gate's `offline-run` check | a leg compares records: press 1 against `PRESS`, straight against paused-and-resumed, interrupted, wounded, healed, forked, rebased, L4 |
 | **Edges** | store, archive, landing, reclaim, security, tenancy, the REST/CLI/MCP doors, served shapes | `tests/test_<area>.py` on the `world` fixture | through the production door, on what the world ran |
 
-- **A rule a test reaches only through a walk is a rule left unexposed**: expose it in production as its own function, never a test seam. `scoring/row_policy.py::send_rows` is the model: pure, so its facts are a table.
+- **A rule a test reaches only through a walk is a rule left unexposed**: expose it in production as its own function, never a test seam. `optimizers/potter/row_policy.py::send_rows` is the model: pure, so its facts are a table.
 - **A journey is never replayed by hand in pytest.** No fake race, no hand-driven `run_walks`, no hand-seated cycle: an invariant of the walk is a leg, every optimizer at once. A fact a leg cannot carry yet is a leg added (`run_one`'s knobs), never a pytest stand-in.
 - **An edge reads what the world ran.** A cycle a fact walks opens through run init's door, `factories.py::opened_round`, the backend answering what the fact declares (`FakeBackend.answers`) on the graph it declares (`FakeBackend.nodes`), an L4 outer's on its inner campaigns (`factories.py::l4_panel`); no fact seats a cycle by hand; `factories.py` keeps only builders of values no door produces.
 

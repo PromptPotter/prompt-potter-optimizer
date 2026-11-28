@@ -18,14 +18,14 @@ from promptpotter.shared.identity import SYSTEM_PRINCIPAL
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
 def _stale_generation(
     standing: StandingRounds,
     prior: list[RoundResult],
     resumed_from_round: int,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
 ) -> ReplayMismatch | None:
     """No recorded digest is a divergence, not a shrug; nor is a walk banked by another optimizer
     or another prompt of its nodes, which its replay would carry in unseen."""

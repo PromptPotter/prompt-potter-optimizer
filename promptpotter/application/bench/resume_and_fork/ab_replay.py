@@ -28,7 +28,7 @@ from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
     from promptpotter.application.initialization.session import Session
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ def _identity(rd: RoundResult, current: Mapping[str, str]) -> list[ReplayMismatc
 
 def replay_verdict(
     session: Session,
-    optimizer: SelectedOptimizer,
+    optimizer: ManifestSelection,
     sink: list[ReplayMismatch],
 ) -> Verdict:
     """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that
@@ -142,7 +142,7 @@ def replay_verdict(
 
 def line_divergence(
     session: Session,
-    optimizer: SelectedOptimizer,
+    optimizer: ManifestSelection,
     rounds: Sequence[RoundResult],
     decisions: Mapping[int, list[DecisionRecord]],
 ) -> ReplayMismatch | None:

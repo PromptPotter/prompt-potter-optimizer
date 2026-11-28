@@ -6,7 +6,8 @@
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < connectors/
-  < G   grading: scoring/{formula,judges}/, scoring/{evaluators,paired,race_protocol}.py
+  < G   grading: scoring/{formula,judges}/, scoring/{evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
+        intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, the datasets/ readers
   < A2  jobs/, run_stop.py, run_phase_control.py, free_tier.py, account.py
@@ -20,7 +21,7 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < presentation/
 ```
 
-A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, grading, the contract and its own package (`scripts/gate.py::_MEMBER_FENCE`).
+A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gate.py::_MEMBER_FENCE`); a setting reaches it through the face.
 
 - **`intelligence/` imports neither `bench/` nor an optimizer**; both import it at module level. A back-import moved into a function hides the cycle, it does not fix it. Nothing outside `optimizers/` imports an optimizer package (`scripts/gate.py::_IMPORTS_OPTIMIZER`).
 - **Init writes `Session`, frozen; the runner writes only `Session.state`.** <!-- probe: git grep -cE "^\s*session\.[a-z_]+ = " -- promptpotter/application/runner == 0 --> State that survives `new` / `resume` rides the ledger.
@@ -35,7 +36,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 - Optimizer LLM calls go through `bench/llm_call.py::llm_call`, never `chat()`. <!-- probe: git grep -cE "\.chat\(" -- promptpotter/application/optimizers/*.py == 0 --> A stop rule's verdict flows by return value (`QueryLoopResult.stop_signal`), never an exception.
 - **An await that can outlast `RUN_FRESH_S` and writes nothing heartbeats** (`infrastructure/llm/heartbeat.py`), or it is served `wedged`.
 - **A run's ambient state is ONE frozen `infrastructure/run_scope.py::RunScope`**, bound once; a verb scoring outside a run takes it through `scoring_scope.py::arm_diagnostic_scoring`, and a move inside a run goes through `rescope`, and a task's own through `scope_context`, never a second ContextVar. <!-- probe: git grep -cE "ContextVar\(" -- promptpotter/*.py == 1 -->
-- **A served read is a `ReadKind` row plus its `read_params.py::ReadParams` model**, a GET unless the model names `method="POST"`; `api/routers/reads.py` mounts it, so no route is written. Address it by the id of the entity it is a fact ABOUT, resolve it here, never in the router, serve the provenance a client would otherwise diff, and give it its row in [`webapp/lib/CLAUDE.md`](../../webapp/lib/CLAUDE.md) § Display-data sources.
+- **A served read is a `ReadKind` row plus its `read_params.py::ReadParams` model, which holds every per-read fact** (route, method, HTTP framing and input stamp, terminal renderer, the bot's relay); `api/routers/reads.py` mounts it, so no route is written, and no surface keeps a per-read table. Address it by the id of the entity it is a fact ABOUT, resolve it here, never in the router, serve the provenance a client would otherwise diff, and give it its row in [`webapp/lib/CLAUDE.md`](../../webapp/lib/CLAUDE.md) § Display-data sources.
 - **`commands/dispatcher.py` is the sole filer of a `CommandRecord`** <!-- probe: git grep -cE "CommandRecord\(" -- promptpotter/application/*.py == 1 --> **and imports no handler** <!-- probe: git grep -cE "^from promptpotter\.application\.commands\." -- promptpotter/application/commands/dispatcher.py == 0 -->: a `CommandKind` row names its `module:handler`, imported at dispatch.
 - **Every ingress edits an origin through an `EditDraftPatch`, applied in `datasets/draft_patch.py`**, never in `api/routers/`. A projection reading the draft's connector or criterion lives in `datasets/draft_campaign.py`, never in `jobs/launcher/` (an import cycle through `pipeline_resolve`). A draft is kept only once its response is built.
 - **A schemaless pipeline (no `connector`, no nodes) is a typed 422**, never a 500, which reads as `transient` and the webapp retries.

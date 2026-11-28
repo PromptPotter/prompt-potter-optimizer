@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 from typing import NamedTuple
 
+from promptpotter.application.jobs.quota import overrun
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
-from promptpotter.domain.spend import NOTHING_PAID, Budget, PaidSpend
+from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import face_of
 from promptpotter.infrastructure.store.account_spend import account_bill
@@ -22,13 +24,30 @@ class AccountUsage(NamedTuple):
     email: str | None
     spent: PaidSpend
     face: Budget
+    # What the host's key drew past its face (`quota.py::overrun`).
+    over: Budget
     campaigns: int
     cycles: int
     # Set means the row could not be summed and every other field is a placeholder.
     unreadable: str = ""
 
 
-def read_install_spend(projects_root: Path) -> list[AccountUsage]:
+class InstallSpend(NamedTuple):
+    """Every account on the install, the heaviest first, and what they total (an unreadable one
+    adds nothing)."""
+
+    accounts: list[AccountUsage]
+
+    @property
+    def total(self) -> UserSpend:
+        return functools.reduce(UserSpend.plus, (r.spent.total for r in self.accounts), ZERO_SPEND)
+
+    @property
+    def unreadable(self) -> int:
+        return sum(1 for r in self.accounts if r.unreadable)
+
+
+def read_install_spend(projects_root: Path) -> InstallSpend:
     rows: list[AccountUsage] = []
     for account in read_accounts(projects_root):
         if isinstance(account.user, Torn):
@@ -41,7 +60,7 @@ def read_install_spend(projects_root: Path) -> list[AccountUsage]:
             # A ledger that will not scan is the same row as a `user.json` that will not load.
             rows.append(_unreadable_row(account.workspace, f"{type(exc).__name__}: {exc}"))
     rows.sort(key=lambda r: (r.spent.total.sent_usd, r.spent.total.used_tokens), reverse=True)
-    return rows
+    return InstallSpend(rows)
 
 
 def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
@@ -51,6 +70,7 @@ def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
         email=None,
         spent=NOTHING_PAID,
         face=Budget(),
+        over=Budget(),
         campaigns=0,
         cycles=0,
         unreadable=why,
@@ -59,14 +79,14 @@ def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
 
 def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
     tenant_dir = campaigns.workspace
+    spent = account_bill(ChargeBook(tenant_dir))
+    face = face_of(GrantStore(tenant_dir).load(), host=is_host_account(user.user_id, user.email))
     return AccountUsage(
         user_id=user.user_id,
         email=user.email,
-        spent=account_bill(ChargeBook(tenant_dir)),
-        face=face_of(
-            GrantStore(tenant_dir).load(),
-            host=is_host_account(user.user_id, user.email),
-        ),
+        spent=spent,
+        face=face,
+        over=overrun(face, spent.host),
         campaigns=len(campaigns.iter_campaign_dirs()),
         cycles=len(campaigns.iter_cycle_ledgers()),
     )

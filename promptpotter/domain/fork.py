@@ -33,6 +33,17 @@ class ForkDirection(enum.StrEnum):
     SUPERSEDE = "supersede"
 
 
+class ForkDecline(enum.Enum):
+    """Why a fork the layer proposed stands on no node, worded: the step's record says it."""
+
+    NO_PICK = "the round it was proposed in holds no pick on the line's spine"
+    NO_THETA = "no pick on the line's spine holds a θ to rank it by"
+    NOTHING_NEW = (
+        "every pick holding a θ is the origin or the one the line stands on, and the fork "
+        "changes nothing, so it would replay what it left"
+    )
+
+
 # Derived from the trigger, never stored. Exhaustiveness is checked at import below.
 FORK_DIRECTION: dict[ForkTrigger, ForkDirection] = {
     ForkTrigger.OPERATOR_STEERED: ForkDirection.OFFSHOOT,

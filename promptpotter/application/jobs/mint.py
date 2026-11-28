@@ -25,7 +25,7 @@ from promptpotter.application.free_tier import (
 )
 from promptpotter.application.initialization.session import drawn_partition
 from promptpotter.application.jobs.launcher.admission import paid_call
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     bind_resolution,
@@ -120,7 +120,7 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
 
 def refuse_unrunnable(
     campaign_config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     dataset: Sequence[Sample],
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
@@ -154,7 +154,7 @@ def refuse_unrunnable(
 
 def route_refusal(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
     *,
@@ -185,7 +185,7 @@ class CyclePlan:
     framing: TaskDecomposition
     # The one selection every refusal was asked of: the mint hashes it into `Campaign.treatment`,
     # declares its wiring under it, and the launch scopes it (`runner/entry.py::run_optimization`).
-    optimizer: SelectedOptimizer
+    optimizer: ManifestSelection
     # What the cycle's chain and scorer admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
     partition: BankPartition
@@ -228,7 +228,7 @@ class OpenedCycle:
 
     cycle: CycleConfig
     session: Session
-    optimizer: SelectedOptimizer
+    optimizer: ManifestSelection
 
     @property
     def hop(self) -> CycleHop:

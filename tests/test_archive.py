@@ -61,10 +61,11 @@ from promptpotter.application.bench.resume_and_fork.fork_siblings import (
     fork_edge,
 )
 from promptpotter.application.bench.resume_and_fork.replayers import replay_all_mismatches
+from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
-from promptpotter.application.hierarchy import hierarchy_version, list_hierarchy
+from promptpotter.application.hierarchy import list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
     LineOwners,
     Reach,
@@ -77,7 +78,6 @@ from promptpotter.application.hierarchy_subtree import (
     main_line,
     retired_by,
     subtree_cycle,
-    subtree_version,
     supersede_line,
     unplaced_reason,
 )
@@ -106,16 +106,22 @@ from promptpotter.application.optimizers.gepa.members import MinibatchTested
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.pobb import PoBBCheck
 from promptpotter.application.optimizers.potter.race import EliminationCut
+from promptpotter.application.optimizers.potter.row_policy import (
+    FieldRead,
+    RowGround,
+    RowKnobs,
+    send_rows,
+)
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     permitted_narrowing,
 )
-from promptpotter.application.run_stop import StopLoop, run_stop_detail, run_stop_reason
+from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
+from promptpotter.application.run_stop import run_stop_detail, run_stop_reason
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.scoring.measurement_log import open_cell
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.race_protocol import View, WalkView
-from promptpotter.application.scoring.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
@@ -172,6 +178,7 @@ from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.sample import ArchiveEntry, Bank, FiledAnswer, Sample
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
@@ -2156,7 +2163,7 @@ def test_an_archive_write_moves_the_subtrees_validator_and_the_feeds_store_versi
 ) -> None:
     stores = world.adopt(displaced).stores
     address = _listed(stores, displaced.made.fork.campaign_id).address
-    validator = subtree_version(stores, address)
+    validator = HierarchySubtreeParams(address=address).validated(Caller(stores)).version
     feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
     fed = feed_versions(stores, feed_jobs)["store:"]
     filed(
@@ -2164,7 +2171,7 @@ def test_an_archive_write_moves_the_subtrees_validator_and_the_feeds_store_versi
         [archive_row("q_regraded", predicted="p")],
         filed_under(dataset_hash="regradeds"),
     )
-    assert subtree_version(stores, address) != validator, (
+    assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version != validator, (
         "an archive write left the subtree's validator standing: its BENCH chip goes stale behind a 304"
     )
     moved = feed_versions(stores, feed_jobs)["store:"]
@@ -2183,14 +2190,16 @@ def test_a_subtrees_validator_stands_while_another_campaign_of_its_store_appends
     address = _listed(stores, mounted.campaign_id).address
     family = {mounted.campaign_id, parent.campaign_id}
     other = next(c for c in stores.campaigns.list_campaign_ids() if c not in family)
-    validator = subtree_version(stores, address)
+    validator = HierarchySubtreeParams(address=address).validated(Caller(stores)).version
     elsewhere = stores.campaigns.campaign(other).root_hop
     stores.campaigns.append(elsewhere, PricedKeyRecord(priced_key="elsewhere"))
-    assert subtree_version(stores, address) == validator, (
+    assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version == validator, (
         "another campaign's append moved the mounted subtree's validator"
     )
     stores.campaigns.append(mounted, PricedKeyRecord(priced_key="here"))
-    assert subtree_version(stores, address) != validator, "its own append left it standing"
+    assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version != validator, (
+        "its own append left it standing"
+    )
 
 
 def test_a_hand_edit_to_an_authored_definition_moves_the_hierarchy_and_the_feed(
@@ -2202,10 +2211,13 @@ def test_a_hand_edit_to_an_authored_definition_moves_the_hierarchy_and_the_feed(
     assert campaign is not None
     definition = resolve_dataset(stores, campaign.dataset_name).directory / DEFINITION_FILE
     feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
-    etag, fed = hierarchy_version(stores, inside=()), feed_versions(stores, feed_jobs)["store:"]
+    etag, fed = (
+        HierarchyParams().validated(Caller(stores)).version,
+        feed_versions(stores, feed_jobs)["store:"],
+    )
     with definition.open("a", encoding="utf-8") as hand:
         hand.write("\n# an operator's hand edit\n")
-    assert hierarchy_version(stores, inside=()) != etag, (
+    assert HierarchyParams().validated(Caller(stores)).version != etag, (
         "a hand edit to the definition left the hierarchy's ETag standing: a 304 serves its old card"
     )
     assert feed_versions(stores, feed_jobs)["store:"].n > fed.n, (

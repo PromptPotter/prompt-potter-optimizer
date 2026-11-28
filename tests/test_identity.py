@@ -8,6 +8,7 @@ scored on text it was never meant to carry.
 
 from __future__ import annotations
 
+import ast
 import asyncio
 import contextlib
 import copy
@@ -61,7 +62,7 @@ from factories import (
     spend_book,
     workspace,
 )
-from offline_run import DATASET
+from offline_run import DATASET, RAN_LINES, _unvouched, unrun
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, ValidationError
 from world import Shared, World, shared_run
@@ -76,7 +77,7 @@ from promptpotter.application.bench.children import (
 )
 from promptpotter.application.bench.cycle import RoundContext
 from promptpotter.application.bench.line import cycle_bench
-from promptpotter.application.bench.node_context import Calls, Children, NodeContext
+from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.resume_and_fork.fork_siblings import (
     cut_operator_fork,
     declare_steered_values,
@@ -158,13 +159,15 @@ from promptpotter.application.jobs.mint import (
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
+    Calls,
+    Children,
     MintFacts,
     Proposals,
     RoundSamples,
     unfit_pipeline,
 )
 from promptpotter.application.optimizer_manifest import (
-    SelectedOptimizer,
+    ManifestSelection,
     base_optimizer_template,
     bench_choice,
     checkin_manifest,
@@ -240,6 +243,7 @@ from promptpotter.application.scoring.measurement_log import cells_scope, measur
 from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.config import paths
 from promptpotter.config.paths import (
+    PACKAGE_ROOT,
     block_packs_root,
     default_projects_root,
     install_datasets_root,
@@ -536,7 +540,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
 
 def _armed(
     optimizer: str, arm: dict[str, dict[str, Any]], drafted: dict[str, Any] | None = None
-) -> SelectedOptimizer:
+) -> ManifestSelection:
     """*optimizer* as an L4 cell's seat selects it: the arm's edit laid last
     (`spawn.py::arm_layer`) over the cell's config, which a draft's node edits may already carry."""
     laid = {"optimizer": optimizer, "degradation_threshold": 0.0, "nodes": drafted or {}}
@@ -551,7 +555,7 @@ def test_an_l4_override_moves_the_prompt_and_the_hash_of_every_preset(
     values = {"task_description": "sort the list", "instruction": "Sort it."}
     every = frozenset(Presumption)
 
-    def runs(selected: SelectedOptimizer) -> str:
+    def runs(selected: ManifestSelection) -> str:
         config = selected.node_config("capo_mutate")
         return running_prompt("capo_mutate", config, selected.manifest).compile_prompt(**values)
 
@@ -717,7 +721,7 @@ class _Packs:
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(BlockPack(works={}, snippets=snippets).model_dump_json(), "utf-8")
 
-    def drawing(self, names: list[str], active: list[str]) -> SelectedOptimizer:
+    def drawing(self, names: list[str], active: list[str]) -> ManifestSelection:
         overlay = ManifestNodeOverlay(config={"packs": names, "active": active})
         return select_optimizer(
             OptimizerChoice(
@@ -1751,7 +1755,35 @@ def test_a_derived_read_is_keyed_by_its_files_signature(tmp_path: Path) -> None:
     )
 
 
-# 2. The config a campaign runs
+def test_a_members_import_keys_the_names_it_binds_never_its_module_path() -> None:
+    # A key that moved on a module rename would void every built-in's banked origins.
+    def key(source: str, ran: set[int]) -> list[str]:
+        return _unvouched(ast.parse(source).body, ran, "", inside=False)
+
+    base = "from a.b import x as y, z\nimport p.q\nimport r.s as t\ndef f():\n    from m import n\n"
+    for edits, ran, same in [
+        ({"a.b": "c.d", "p.q": "p.w", "r.s": "u.v", " m ": " k "}, set(), True),  # paths re-pointed
+        ({"a.b": ".b", "p.q": "p"}, set(), True),  # level and the dotted tail
+        ({"x as y": "x"}, set(), False),  # a bound name
+        ({"import n": "import o"}, set(), False),  # in a body the run never reached
+        ({"import n": "import o"}, {5}, True),  # in a body the run reached: its trace keys it
+    ]:
+        source = base
+        for old, new in edits.items():
+            source = source.replace(old, new)
+        assert (key(source, ran) == key(base, ran)) is same, source
+
+
+def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
+    # A toolkit edit keyed by no built-in would reuse the origins banked before it.
+    toolkit = "application/optimizers/paper_templates.py"
+    ran = {"application/optimizers/levi/members.py": [1]}
+    (tmp_path / "levi").mkdir()
+    (tmp_path / "levi" / f"{RAN_LINES}-1.json").write_text(json.dumps(ran), encoding="utf-8")
+    keyed = unrun("levi", tmp_path)
+    source = (PACKAGE_ROOT / toolkit).read_text(encoding="utf-8")
+    assert keyed[toolkit] == _unvouched(ast.parse(source).body, set(), "", inside=False)
+
 
 _PINNED = {
     "per_sample": "label_match(predicted, ground_truth)",
@@ -4904,7 +4936,7 @@ async def _reflected(
     offline.llm.says = lambda _body: f"```\nRewritten in round {len(population)}.\n```"
     no_cells = RoundSamples(cells=[], order=[], block_size=0)
     drawn = RoundContext(reflected_on.cycle, reflected_on.round_num, no_cells)
-    reflecting = NodeContext(drawn, NODE_MEMBERS.get("gepa_reflect"))
+    reflecting = BenchContext(drawn, NODE_MEMBERS.get("gepa_reflect"))
     (child,) = (await GepaReflect().propose(reflecting, Proposals([]))).proposals
     population.append(child.individual)
     set_cycle(
@@ -4939,7 +4971,7 @@ def _view(outer: RoundContext, parent: OptSearchPoint, node: str = "l1_generate"
     """What *node*'s prompt renders from, round 1 having elected *parent*."""
     latest = round_result(1, arms=[arm_state("parent", individual=parent)], selected=parent.id)
     set_cycle(outer.cycle, line=[outer.cycle.origin_round, latest])
-    view = PotterView(NodeContext(outer, NODE_MEMBERS.get(node)), Ladder())
+    view = PotterView(BenchContext(outer, NODE_MEMBERS.get(node)), Ladder())
     assert view.parent.id == parent.id, "vacuous — the subject is not the parent elected"
     return view
 
@@ -4982,7 +5014,7 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
             panel_rows={PARENT: sheet([ran(4, grades[4])])},
         )
         set_cycle(seated.cycle, line=[seated.cycle.origin_round, latest])
-        view = PotterView(NodeContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
+        view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
         assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
         spans = sorted(clustered_sample_ids(view))
         assert spans == sorted(view.position_of[bank[sid].key] for sid in grades), (
@@ -5024,7 +5056,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
     ) as seated:
         latest = round_result(1, arms=[arm_state("parent")], cells={PARENT: sheet(own)})
         set_cycle(seated.cycle, line=[seated.cycle.origin_round, latest])
-        view = PotterView(NodeContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
+        view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
         assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
         tally = DispatchHub.render("answer_distribution", view)
         assert "TRUE 3 (75%)" in tally and "TRUE 7" not in tally, (
@@ -5120,7 +5152,7 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
     assert severed_potter, "vacuous — no potter field the outer edits carries a placeholder"
     async with _l4_round(world.adopt(l4_outer)) as outer:
         parent, schema = outer.cycle.parent, outer.cycle.session.bound_resolution.chain
-        proposing = NodeContext(outer, NODE_MEMBERS.get("l1_generate")).read(Children)
+        proposing = BenchContext(outer, NODE_MEMBERS.get("l1_generate")).read(Children)
         children = [
             proposing.child([parent], prompt_loci=loci) for loci in (edit, severed, severed_potter)
         ]
@@ -5149,7 +5181,7 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
         payload["optimizer_prompt_overrides"],
     )
     sent = (
-        NodeContext(capo_seat, NODE_MEMBERS.get("capo_mutate"))
+        BenchContext(capo_seat, NODE_MEMBERS.get("capo_mutate"))
         .read(Calls)
         .prompt()
         .compile_prompt(task_description="sort the list", instruction="Sort it.")

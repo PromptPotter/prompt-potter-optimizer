@@ -11,7 +11,6 @@ from dataclasses import InitVar, dataclass, field
 from datetime import UTC, datetime
 from difflib import SequenceMatcher
 from functools import cached_property, lru_cache
-from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 from promptpotter.application.hierarchy import (
@@ -21,7 +20,6 @@ from promptpotter.application.hierarchy import (
     candidate_figures,
     candidate_lines,
     caveat_row,
-    entries_version,
     superseded_tag,
 )
 from promptpotter.application.jobs.launcher.admission import deletable_stubs
@@ -63,7 +61,6 @@ from promptpotter.infrastructure.store.lineage_queries import (
     MAX_CYCLE_DEPTH,
     CycleArm,
     CycleRoundsRead,
-    iter_family_cycles,
     read_cycle,
 )
 from promptpotter.infrastructure.store.read_model import Moment
@@ -784,18 +781,6 @@ def subtree_moment(
     if not layout.cycle_dir.is_dir():
         raise NotFoundError(f"Cycle '{leaf.campaign_id}/{leaf.cycle_id}' not found")
     return Moment(layout.ledger, at)
-
-
-def subtree_version(stores: Stores, address: str) -> tuple[object, ...]:
-    """Every store the TOP campaign's family spans: the body is built from all of them, a scoring
-    pass on one among its live jobs (`store_version`)."""
-    top = (stores.campaigns.campaign(Subject.parse_address(address).root_campaign_id).root_hop,)
-    family = iter_family_cycles(stores, top)
-    campaigns: dict[Path, frozenset[str]] = {}
-    for cycle in family:
-        held = campaigns.get(cycle.store.base_dir, frozenset())
-        campaigns[cycle.store.base_dir] = held | {cycle.path[-1].campaign_id}
-    return entries_version([c.store for c in family], campaigns)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> SubtreeCycle:

@@ -38,6 +38,7 @@ from promptpotter.infrastructure.llm.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.run_state import RECENT_STEP_S
 from promptpotter.main import API_ROUTERS, app
 from promptpotter.presentation.api.routers.commands import commands_router
+from promptpotter.shared.named_rows import returned
 from promptpotter.shared.worded import Worded, registered
 
 
@@ -238,6 +239,32 @@ def _emit_read_routes() -> str:
         "// The API shape this bundle is built against, which every answer names\n"
         "// (presentation/api/served_contract.py::SERVED_CONTRACT).\n"
         f"export const SERVED_CONTRACT = {json.dumps(_served_contract())};"
+    )
+
+
+def _emit_read_answers() -> str:
+    """Each JSON read's answer by its kind, and the reads an ETag revalidates; a stream's frames
+    and a file's bytes are no JSON answer. Exports what it names, so it runs before the blocks
+    are collected."""
+    rows = sorted(PARAMS_FOR_READ.items(), key=lambda kv: kv[0].value)
+    answers = [
+        f"  {json.dumps(kind.value)}: {_emit_type(returned(model.answer))};"
+        for kind, model in rows
+        if model.frame is None and model.framing != "file"
+    ]
+    validated = [
+        json.dumps(kind.value)
+        for kind, model in rows
+        if model.framing == "hashed" or model.validates()
+    ]
+    return (
+        "// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.\n"
+        "export interface ReadAnswers {\n" + "\n".join(answers) + "\n}\n"
+        "// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client\n"
+        "// keeps the tag of these alone.\n"
+        "export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([\n"
+        + "".join(f"  {kind},\n" for kind in validated)
+        + "]);"
     )
 
 
@@ -595,6 +622,7 @@ def main() -> int:
     for root in _served_roots():
         _emit_type(root)
     command_contract = _emit_command_contract()
+    read_answers = _emit_read_answers()
     emitted = {owner.__name__ for owner in _EXPORTED} | {
         "RunPhase",
         "ProducerState",
@@ -629,6 +657,7 @@ def main() -> int:
     blocks.append(command_contract)
     blocks.append(_emit_read_routes())
     blocks.append(_emit_read_queries())
+    blocks.append(read_answers)
     blocks.append(word_tables)
     blocks.append(_emit_served_words())
     blocks.append(_emit_live_windows())

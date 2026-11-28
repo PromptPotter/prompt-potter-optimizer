@@ -10,8 +10,15 @@ from pydantic import Field
 
 from example_optimizer import prompts
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import Calls, Children, Lineage, Replay, Target
-from promptpotter.application.optimizer_contract import ManifestDir, RewriteKnobs
+from promptpotter.application.optimizer_contract import (
+    Calls,
+    Children,
+    Lineage,
+    ManifestDir,
+    Replay,
+    RewriteKnobs,
+    Target,
+)
 from promptpotter.application.optimizers.paper_templates import child, shown
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.paired_reading import ArmKey
@@ -20,15 +27,15 @@ from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.strict_model import StrictModel
 
 if TYPE_CHECKING:
-    from promptpotter.application.bench.node_context import NodeContext
     from promptpotter.application.optimizer_contract import (
         MeasuredRound,
+        NodeContext,
         PromptArity,
         Proposals,
         Ranking,
         RoundSamples,
+        SelectedOptimizer,
     )
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
     from promptpotter.domain.arm_reading import DisplayMetric
     from promptpotter.domain.opt_search_point import VariationMode
     from promptpotter.domain.sample import Sample

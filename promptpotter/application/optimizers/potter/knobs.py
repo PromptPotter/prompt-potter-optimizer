@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from promptpotter.application.optimizer_contract import LengthKnobs
-from promptpotter.application.scoring.row_policy import RowKnobs
+from promptpotter.application.optimizers.potter.row_policy import RowKnobs
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent, Vote
 from promptpotter.domain.layer_fold import Unbounded

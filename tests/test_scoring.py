@@ -85,7 +85,7 @@ from promptpotter import connectors
 from promptpotter.application import optimizer_contract as node_contract
 from promptpotter.application.bench import line as line_bench
 from promptpotter.application.bench import node_context
-from promptpotter.application.bench.cycle import Cycle, ReadArm, RoundContext
+from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import (
     JudgingRuler,
     ruler_clock,
@@ -100,7 +100,7 @@ from promptpotter.application.bench.line import (
     read_curve,
     score_on_bench,
 )
-from promptpotter.application.bench.node_context import NodeContext, own_rows
+from promptpotter.application.bench.node_context import BenchContext, own_rows
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import (
@@ -140,9 +140,13 @@ from promptpotter.application.jobs.launcher.admission import (
     PassStoppedError,
     paid_pass,
 )
-from promptpotter.application.mask.backprop import ForkDecline, select_branch_round
+from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.record import SpineCycle
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, RoundSamples
+from promptpotter.application.optimizer_contract import (
+    NODE_MEMBERS,
+    ReadArm,
+    RoundSamples,
+)
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.capo.members import (
     seed_instructions,
@@ -161,6 +165,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.election import (
     RoundDecision,
     RoundWinner,
+    crowning_cells,
     seated,
 )
 from promptpotter.application.optimizers.potter.escalation import (
@@ -194,7 +199,7 @@ from promptpotter.application.optimizers.variation.members import (
     most_donated,
 )
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.run_stop import StopLoop, panel_gate_tripped, standing_tripped
+from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.entry import build_cycle_result
 from promptpotter.application.runner.measure import ReferencePairs
 from promptpotter.application.runner.round import (
@@ -232,9 +237,6 @@ from promptpotter.application.scoring.passes import verify_member, verify_readin
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import score_search_point
-from promptpotter.application.scoring.selection import (
-    crowning_cells,
-)
 from promptpotter.config.paths import optimizers_root
 from promptpotter.connectors import n8n
 from promptpotter.connectors.protocol import Connector
@@ -295,7 +297,7 @@ from promptpotter.domain.fitness_fold import (
     fold_cells,
     level_band,
 )
-from promptpotter.domain.fork import RebaseRequest
+from promptpotter.domain.fork import ForkDecline, RebaseRequest
 from promptpotter.domain.judges import JudgeSpec, JudgeStage, JudgeVerdict
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -379,6 +381,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -5087,7 +5090,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
     ) as ctx:
         cycle, hop = ctx.cycle, ctx.cycle.session.hop
         at_origin = RoundContext(cycle=cycle, round_num=0)
-        origin_read = PotterView(NodeContext(at_origin, NODE_MEMBERS.get("l1_critique")), Ladder())
+        origin_read = PotterView(BenchContext(at_origin, NODE_MEMBERS.get("l1_critique")), Ladder())
         assert [b.text for b in origin_read.block_window().get("persona", ())[:1]] == [
             "Answer tersely."
         ], "round 0's critique composed before the block pool was seeded"
@@ -5095,7 +5098,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         seed = cast("node_contract.Proposer", NODE_MEMBERS.get("mating"))
         seeded = node_contract.RoundWalk("default", (seed,), (l1,), "author")
         blank = node_contract.RoundOpening({}, None, replayed=False)
-        stated = l1.opening(NodeContext(at_origin, l1), blank)
+        stated = l1.opening(BenchContext(at_origin, l1), blank)
         assert announce_opening(at_origin, seeded) == stated != blank, (
             "a seed walking ahead of L1 stated the round's standing and arms in L1's place"
         )
@@ -5140,7 +5143,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         set_cycle(cycle, slices=[BlockPool(entries=())])
         cycle.replay_priors([banked])
         resumed = PotterView(
-            NodeContext(
+            BenchContext(
                 dataclasses.replace(at_origin, round_num=2),
                 NODE_MEMBERS.get("l1_generate"),
             ),
@@ -5150,7 +5153,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
             "Answer tersely."
         ], "a resumed run handed its proposer a pool its banked round does not name"
         l3: Any = NODE_MEMBERS.get("l3_plan")
-        replanning = NodeContext(at_origin, l3)
+        replanning = BenchContext(at_origin, l3)
         set_cycle(cycle, slices=[L3Memory(plan="attack the default label")])
         l3.land(replanning, l3.parse(replanning, L3PlanOutput(plan="")))
         assert cycle.slices.get(L3Memory).plan == "", (
@@ -5183,7 +5186,7 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
     ) as gated:
         gated.cycle.emit(bars, gated.round_num)
         race = gate.race(
-            NodeContext(gated, gate), RoundSamples(cells=minibatch, order=minibatch, block_size=2)
+            BenchContext(gated, gate), RoundSamples(cells=minibatch, order=minibatch, block_size=2)
         )
     assert race.priors == {}, "the gate paired a prior, so the bench would catch it up"
     level = [measurement(i, 1.0, objective=0.5) for i in range(2)]
@@ -5240,7 +5243,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
             round_result(0, arms=[origin_arm], cells={}),
             round_result(1, candidates_scored=3, optimizer_state=optimizer_state(), cells=unwalked),
         ]
-        forking = NodeContext(
+        forking = BenchContext(
             RoundContext(cycle=cycle, round_num=2),
             NODE_MEMBERS.get("l2_context"),
         )
@@ -5257,7 +5260,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         set_cycle(cycle, line=[*line, stall])
         with scoped(round=2):
             await close_round(cycle, stall, 2, session)
-        forking = NodeContext(
+        forking = BenchContext(
             RoundContext(cycle=cycle, round_num=3),
             NODE_MEMBERS.get("l2_context"),
         )

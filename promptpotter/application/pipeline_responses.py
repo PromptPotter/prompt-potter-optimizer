@@ -8,7 +8,7 @@ from pydantic import Field
 from promptpotter.application.config_map import ConfigNodeKnobs, node_knobs
 from promptpotter.application.optimizer_contract import MANIFESTS, KnobDraw, MintFacts
 from promptpotter.application.optimizer_manifest import (
-    SelectedOptimizer,
+    ManifestSelection,
     bench_choice,
     running_prompt,
     select_optimizer,
@@ -310,7 +310,7 @@ class OptimizerRoster(StrictModel):
     optimizers: list[OptimizerEntry] = Field(description="The roster, the default first")
 
 
-def _pool_draws(selected: SelectedOptimizer, pool: type[Pool]) -> list[PoolDraw]:
+def _pool_draws(selected: ManifestSelection, pool: type[Pool]) -> list[PoolDraw]:
     grouped: dict[tuple[str, str], PoolDraw] = {}
     for member in selected.members:
         if not isinstance(draw := member.draws.get(pool), KnobDraw):
@@ -325,7 +325,7 @@ def _pool_draws(selected: SelectedOptimizer, pool: type[Pool]) -> list[PoolDraw]
 
 
 def _pool_fills(
-    selected: SelectedOptimizer, initializer: Initializer, held: list[PoolEntry], opened: list[str]
+    selected: ManifestSelection, initializer: Initializer, held: list[PoolEntry], opened: list[str]
 ) -> list[PoolFill]:
     in_play = set(kept(initializer.active(selected), ((e.id, e.group) for e in held)))
     landed = Counter(initializer.pool.part(e) for e in held if e.id in in_play)
@@ -341,7 +341,7 @@ def _pool_fills(
 
 
 def _pack_offers(
-    selected: SelectedOptimizer, initializer: Initializer, mint: MintFacts | None
+    selected: ManifestSelection, initializer: Initializer, mint: MintFacts | None
 ) -> tuple[list[PackOffer], list[Refusal]]:
     if (named := initializer.packs(selected)) is None or mint is None:
         return [], []
@@ -363,7 +363,7 @@ def _opened_parts(target: PipelineSchema) -> list[str]:
     return list(dict.fromkeys([*fields, *([SHOTS_KEY] if nodes else [])]))
 
 
-def _node_prompts(selected: SelectedOptimizer) -> dict[str, OptimizerNodePrompt]:
+def _node_prompts(selected: ManifestSelection) -> dict[str, OptimizerNodePrompt]:
     out: dict[str, OptimizerNodePrompt] = {}
     declared = list(selected.manifest.resolved_prompts)
     for node in selected.llm_nodes:
@@ -381,7 +381,7 @@ def _node_prompts(selected: SelectedOptimizer) -> dict[str, OptimizerNodePrompt]
 
 
 def _pool_row(
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     initializer: Initializer,
     mint: MintFacts | None,
     opened: list[str],
@@ -403,7 +403,7 @@ def _pool_row(
 
 
 def optimizer_setup(
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     mint: MintFacts | None,
     target: PipelineSchema,
     knob_layers: KnobLayers,

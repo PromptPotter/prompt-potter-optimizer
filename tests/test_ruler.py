@@ -43,8 +43,7 @@ from promptpotter.application.bench.difficulty import (
     session_ruler_scope,
 )
 from promptpotter.application.bench.line import LineSpan, own_level
-from promptpotter.application.bench.node_context import NodeContext
-from promptpotter.application.bench.round_analysis import compute_round_diagnostics
+from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.intelligence.adaptive_queue_mechanism import (
     covered_prefix,
     stratum_shares,
@@ -58,6 +57,7 @@ from promptpotter.application.intelligence.rasch import (
     graduate_ruler_model,
 )
 from promptpotter.application.scoring.paired import grade_measurands
+from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
 from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.fitness_fold import compute_composite_fitness
@@ -355,13 +355,13 @@ class _Warm(NamedTuple):
     def drawn_on(self, round_num: int) -> list[int]:
         at = replace(self.drawing, round_num=round_num)
         return [
-            int(s.id) for s in self.sampler.draw(NodeContext(at, self.sampler), self.search).cells
+            int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).cells
         ]
 
     def ordered(self, round_num: int) -> list[int]:
         at = replace(self.drawing, round_num=round_num)
         return [
-            int(s.id) for s in self.sampler.draw(NodeContext(at, self.sampler), self.search).order
+            int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).order
         ]
 
     def folded(self, arms: str, grade: Callable[[Any], float]) -> None:

@@ -6,20 +6,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal, cast
 
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
     Calls,
+    CheckResult,
     Children,
     Lineage,
     NodeContext,
     Parent,
-    Ruler,
-    Target,
-)
-from promptpotter.application.optimizer_contract import (
-    CheckResult,
     Proposals,
     ReviewReading,
     ReviewStat,
+    Ruler,
+    Target,
 )
 from promptpotter.application.optimizers.potter.behavior_checks import (
     CHECK_REGISTRY,
@@ -79,6 +77,7 @@ from promptpotter.domain.arms import Proposal
 from promptpotter.domain.candidate_diff import candidate_delta
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
+    OptimizerPromptParseError,
     RuntimeFailure,
     ValidationFailure,
     ValidationReason,
@@ -98,7 +97,6 @@ from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.search_point import SHOTS_KEY
-from promptpotter.infrastructure.llm.json_parse import OptimizerPromptParseError
 
 
 @dataclass(frozen=True)

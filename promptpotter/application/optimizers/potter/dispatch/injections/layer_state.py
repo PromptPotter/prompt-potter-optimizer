@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Sequence
 
-from promptpotter.application.bench.node_context import Calls
+from promptpotter.application.optimizer_contract import Calls
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,

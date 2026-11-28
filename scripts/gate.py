@@ -225,12 +225,23 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("projections", ("infrastructure/projections/", "infrastructure/backend.py")),
     # `infrastructure/` reads the connector table, so a connector importing `application/` is a cycle.
     ("connectors", ("connectors/",)),
-    # Grading: what a grade and a race are, no run needed.
+    # Grading: what a grade, a race and a round's statistics are, no run needed.
     (
         "G",
-        tuple(
-            f"{_APP}scoring/{m}"
-            for m in ("formula/", "judges/", "evaluators.py", "paired.py", "race_protocol.py")
+        (
+            *(
+                f"{_APP}scoring/{m}"
+                for m in (
+                    "formula/",
+                    "judges/",
+                    "evaluators.py",
+                    "paired.py",
+                    "race_protocol.py",
+                    "row_diagnostics.py",
+                    "round_analysis.py",
+                )
+            ),
+            *(f"{_APP}intelligence/{m}.py" for m in ("rasch", "adaptive_queue_mechanism")),
         ),
     ),
     ("A0 contract", (f"{_APP}optimizer_contract.py",)),
@@ -331,20 +342,23 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
 # The rank each layer opens at: `shared/`, `domain/`, `config/`, `infrastructure/` with the
 # connectors, `application/`, presentation.
 _LAYER_HEADS = ("shared", "domain", "config", "store", "G", "presentation")
-# What a member (`optimizers/**`, and the example plugin) may import: `shared` and `domain` (a
-# setting reaches it through the face, so `config` is no exception), the grading rank, the contract,
-# and its own built-in's package. Each other import is a `ladder_edges` edge.
+_MEMBERS = f"{_APP}optimizers/"
+# What a member (`optimizers/**`, and the example plugin) may import: `shared`, `domain`, `config`'s
+# types (a setting reaches it through the face, so never `_MEMBER_BARRED`), the grading rank, the
+# contract, the toolkit (`optimizers/`' top-level modules and `variation/`) and its own built-in's
+# package. Each other import is a `ladder_edges` edge.
 _MEMBER_FENCE = (
     "shared/",
     "domain/",
+    "config/",
     *dict(_LADDER)["G"],
-    *(f"{_APP}{m}.py" for m in ("optimizer_contract", "optimizer_knobs", "optimizer_identity")),
+    f"{_APP}optimizer_contract.py",
+    f"{_MEMBERS}variation/",
 )
-_MEMBERS = f"{_APP}optimizers/"
+_MEMBER_BARRED = ("config/settings.py",)
 # The knots the backbone's moves cut, one row each by the files on its two ends: `ladder_edges
 # --edges` prints each edge under its row, so a move sees which it cut and deletes a row it emptied.
 _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    ("the contract reaches the stop", (f"{_APP}optimizer_contract.py",), (f"{_APP}run_stop.py",)),
     (
         "resolution binds a session",
         (f"{_APP}pipeline_resolve.py",),
@@ -423,7 +437,6 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         ("connectors/protocol.py",),
     ),
     ("`datasets/` on two ranks", (f"{_APP}datasets/",), ("",)),
-    ("the member fence", (_MEMBERS, "examples/"), ("",)),
 )
 
 
@@ -487,7 +500,9 @@ def ladder(
     def against(source: str, target: str) -> bool:
         if source.startswith((_MEMBERS, "examples/")):
             own = _MEMBERS + source[len(_MEMBERS) :].partition("/")[0] + "/"
-            return not target.startswith((*_MEMBER_FENCE, own))
+            toolkit = target.startswith(_MEMBERS) and "/" not in target[len(_MEMBERS) :]
+            fenced = toolkit or target.startswith((*_MEMBER_FENCE, own))
+            return target in _MEMBER_BARRED or not fenced
         return rank[target] > rank[source]
 
     pairs = sorted(

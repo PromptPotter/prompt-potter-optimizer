@@ -1,12 +1,11 @@
-"""A replay is PURE over ``ReplayContext``; a kind whose inputs are no ``Replayed`` is archived and never compared."""
+"""Where a resume's re-derived decisions (`domain/records/decision.py::Replayed`) part from the ledger's."""
 
 from __future__ import annotations
 
-import abc
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
-from promptpotter.domain.records.decision import DecisionInputs, DecisionRecord
+from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.results import RoundResult
 
 
@@ -20,25 +19,6 @@ class ReplayMismatch(NamedTuple):
     inputs: dict[str, Any]
     # `Replayed.stands_on` of `current_outcome`: the one-step counterfactual's arm.
     stands_on: str | None
-
-
-class ReplayContext(NamedTuple):
-    """ONE round and no history, so a decision needing the cycle's is archived; the anchor rides the decision."""
-
-    round_data: RoundResult
-    decisions: list[DecisionRecord]
-
-
-class Replayed(DecisionInputs, kind=None):
-    """A kind a resume re-derives off the round's rows, by the rule its live call ran."""
-
-    @abc.abstractmethod
-    def replay(self, ctx: ReplayContext) -> Any: ...
-
-    def stands_on(self, outcome: object) -> str | None:  # noqa: ARG002 -- a kind deciding an arm reads it
-        """The arm the round ends on where *outcome* decides it; a kind deciding no such arm
-        names none."""
-        return None
 
 
 def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:

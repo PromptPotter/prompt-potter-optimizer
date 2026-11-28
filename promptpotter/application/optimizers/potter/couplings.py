@@ -58,7 +58,7 @@ POBB = (
         predicate=lambda _c, k, _d, s: (
             k.row_choice == "informative"
             and not (
-                isinstance(election := s.knobs(s.plan.selector.name), ElectionKnobs)
+                isinstance(election := s.knobs(s.selector.name), ElectionKnobs)
                 and election.vote == "overlap"
             )
         ),

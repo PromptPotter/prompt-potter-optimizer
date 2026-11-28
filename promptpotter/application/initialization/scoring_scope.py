@@ -17,7 +17,6 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.preflight import refuse_below_reasoning_floor
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.run_stop import StopLoop
 from promptpotter.application.runner.inner.tasks import (
     inner_spawn_of,
 )
@@ -33,6 +32,7 @@ from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import UNBOUND, RunScope, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import (

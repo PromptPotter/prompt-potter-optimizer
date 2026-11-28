@@ -17,7 +17,7 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.optimizer_contract import RaceSnapshot
 from promptpotter.application.optimizers.potter.knobs import PoBBKnobs
-from promptpotter.application.scoring.row_policy import FieldRead
+from promptpotter.application.optimizers.potter.row_policy import FieldRead
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.ruler import DeltaRuler

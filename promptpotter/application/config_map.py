@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import BaseModel, Field
 
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob
+from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob, CouplingSeverity
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob, knob_label
 from promptpotter.domain.pipeline_schema import KnobLayer, KnobLayers
@@ -22,7 +22,7 @@ from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import MemberCoupling
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
 @dataclass(frozen=True)
@@ -74,7 +74,7 @@ def _node_prefix(node: str) -> tuple[str, ...]:
     return (*_NODES_PATH, node, "config")
 
 
-def _node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
+def _node_decls(selected: ManifestSelection) -> dict[tuple[str, ...], KnobDecl]:
     out: dict[tuple[str, ...], KnobDecl] = {}
     for node in selected.member_nodes:
         for decl in _walk(NODE_MEMBERS.get(node).knobs, _node_prefix(node)):
@@ -117,10 +117,6 @@ def measured_address(declaration: RunDeclaration) -> dict[str, Any]:
     dumped = spec.model_dump(mode="json", exclude={"budget", "bench_defaults_pin", "loop"})
     purpose = declaration.model_dump(mode="json", include={"purpose"})
     return {**dumped, **purpose, "loop": _measured(spec.loop, ())}
-
-
-# Gravest first: a pairing no run may take, an ill-defined statistic, a silent waste.
-CouplingSeverity = Literal["refused", "collision", "inert"]
 
 
 class CouplingSeverityInfo(NamedTuple):
@@ -191,7 +187,7 @@ COUPLINGS: tuple[Coupling, ...] = (
 )
 
 
-def _member_couplings(selected: SelectedOptimizer) -> Iterator[Coupling]:
+def _member_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
     for member in selected.members:
         node = member.name
         knobs, declared = selected.knobs(node), selected.declared_knobs(node)
@@ -216,13 +212,13 @@ def _member_predicate(
     coupling: MemberCoupling,
     knobs: object,
     declared: object,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     config: CampaignConfig,
 ) -> bool:
     return coupling.predicate(config, knobs, declared, selected)
 
 
-def _draw_couplings(selected: SelectedOptimizer) -> Iterator[Coupling]:
+def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
     """Every member drawing shots by a count of its own: inert where no demo pool is held out."""
     for member in selected.members:
         draw = member.draws.get(DemoPool)
@@ -245,11 +241,11 @@ def _starves_shots(shots: int, config: CampaignConfig) -> bool:
     return shots > 0 and config.dataset_split.demo == 0
 
 
-def declared_couplings(selected: SelectedOptimizer) -> list[Coupling]:
+def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
     return [*COUPLINGS, *_member_couplings(selected), *_draw_couplings(selected)]
 
 
-def check_couplings(config: CampaignConfig, selected: SelectedOptimizer) -> list[Coupling]:
+def check_couplings(config: CampaignConfig, selected: ManifestSelection) -> list[Coupling]:
     return [c for c in declared_couplings(selected) if c.predicate(config)]
 
 
@@ -321,7 +317,7 @@ class ConfigNodeKnobs(StrictModel):
     )
 
 
-def node_knobs(selected: SelectedOptimizer) -> list[ConfigNodeKnobs]:
+def node_knobs(selected: ManifestSelection) -> list[ConfigNodeKnobs]:
     initializers = {initializer.name for initializer in selected.plan.initializers}
     return [
         ConfigNodeKnobs(node=node, kind=str(selected.node(node).kind), keys=list(keys))
@@ -343,7 +339,7 @@ def _at(data: Any, path: tuple[str, ...]) -> Any:
 
 
 def _knob_rows(
-    config: CampaignConfig, selected: SelectedOptimizer, laid_by: KnobLayers
+    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
 ) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
     """``value`` is ``None`` where an opt-in submodel is off, not merely unset; *laid_by* names
     the layer behind each ``optimization.nodes`` key *config* sets (`CycleConfig.knob_layers`); a
@@ -376,7 +372,7 @@ def _knob_rows(
 
 
 def config_map(
-    config: CampaignConfig, selected: SelectedOptimizer, laid_by: KnobLayers
+    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
 ) -> ConfigMapResponse:
     rows = _knob_rows(config, selected, laid_by)
     groups = [

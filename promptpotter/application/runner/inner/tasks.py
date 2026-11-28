@@ -15,7 +15,7 @@ from pydantic import Field, PrivateAttr, model_validator
 from promptpotter.application.datasets.authored import dataset_campaign_block
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
-    SelectedOptimizer,
+    ManifestSelection,
     base_optimizer_template,
     fired_on,
     select_optimizer,
@@ -287,7 +287,7 @@ def _inner_optimization(opt: OptimizationConfig) -> OptimizationConfig:
     return opt.model_copy(update={"arm_gate": INNER_ARM_GATE})
 
 
-def cell_optimizer(inner: SelectedOptimizer, scoring: object) -> CellOptimizer:
+def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
     """A cell's optimizer in the outer's terms, read once at resolve; *scoring* is its campaign's."""
     llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
     return CellOptimizer(
@@ -302,7 +302,7 @@ def cell_optimizer(inner: SelectedOptimizer, scoring: object) -> CellOptimizer:
     )
 
 
-def _lever(inner: SelectedOptimizer, node: PipelineNode, scoring: object) -> dict[str, Any]:
+def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dict[str, Any]:
     """What an arm's edit to *node* lands on, beside what makes two cells' measurands one: the
     measurement node's scoring and the controller's ladder (`InnerCells.owners` refuses a split)."""
     declared = inner.manifest.nodes[node.name].model_dump(

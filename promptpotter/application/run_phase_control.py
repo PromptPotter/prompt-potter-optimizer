@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from promptpotter.application.run_stop import StopLoop
 from promptpotter.domain.command_kinds import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import (
@@ -15,6 +14,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import append_record, bound_round
 from promptpotter.infrastructure.producer_lock import (

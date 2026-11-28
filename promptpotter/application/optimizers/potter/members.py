@@ -7,37 +7,34 @@ from typing import Any, ClassVar, Literal
 from pydantic import BaseModel
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import (
-    Bounds,
-    Calls,
-    Children,
-    Lineage,
-    NodeContext,
-    Parent,
-    Progress,
-    Replay,
-    Ruler,
-    Target,
-)
 from promptpotter.application.intelligence.adaptive_queue_mechanism import (
     covered_prefix,
     parent_grades,
     stratum_shares,
 )
 from promptpotter.application.intelligence.rasch import build_round_order
-from promptpotter.application.mask.backprop import ForkDecline
 from promptpotter.application.optimizer_contract import (
+    Bounds,
+    Calls,
+    Children,
     CycleRead,
     Draw,
+    Lineage,
     MeasuredRound,
+    NodeContext,
     OptimizerPhase,
+    Parent,
+    Progress,
     PromptArity,
     Proposals,
+    Replay,
     ReviewReading,
     RoundSamples,
+    Ruler,
+    SelectedOptimizer,
     Selection,
+    Target,
 )
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
 from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
 from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
 from promptpotter.application.optimizers.potter.dispatch.facade import (
@@ -68,7 +65,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     build_l3_response_model,
     proposed_fork,
 )
-from promptpotter.application.optimizers.potter.election import elect_on_pairings
+from promptpotter.application.optimizers.potter.election import crowning_cells, elect_on_pairings
 from promptpotter.application.optimizers.potter.escalation import (
     ESCALATION_RULES,
     L1_LAYOUT_REFUSED,
@@ -117,12 +114,10 @@ from promptpotter.application.optimizers.potter.records import (
     Recombination,
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
-from promptpotter.application.run_stop import StopLoop
-from promptpotter.application.scoring.selection import crowning_cells
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.failures import ValidationReason
-from promptpotter.domain.fork import RebaseRequest
+from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
+from promptpotter.domain.fork import ForkDecline, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
 from promptpotter.domain.phase_acts import (
@@ -142,9 +137,8 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.json_parse import OptimizerPromptParseError
-from promptpotter.infrastructure.llm.telemetry import append_record, current_round
 
 
 def _strata(pool: list[Sample], by: CellStrata) -> list[list[Sample]]:
@@ -173,7 +167,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         return optimizer_contract.DrawSize(cells=knobs.sp_budget_round, block_size=1)
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
-        view = ctx.read(Ruler).difficulty
+        scale = ctx.read(Ruler).delta_ruler
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         lineage = ctx.read(Lineage)
         # A race read on cells that crowned its parent re-reads the parent's luck as its ability.
@@ -182,7 +176,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         n_min = ctx.read(Bounds).elimination_n_min
         # No outcome and no ability choose a cell: the election reads these rows as the pool's.
         # A cold ruler keeps the campaign-start prefix, whose shared cells warm it fastest.
-        ruler = view.ruler if knobs.per_round_resubset else None
+        ruler = scale if knobs.per_round_resubset else None
         rng = ctx.read(Replay).rng()
 
         def pick(stratum: list[Sample], budget: int) -> list[Sample]:
@@ -199,7 +193,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         cells = [cell for s, n in zip(strata, shares, strict=True) if n for cell in pick(s, n)]
         by_id = {int(s.id): s for s in cells}
         order = build_round_order(
-            parent_grades(ctx.read(Parent).own_rows), view.ruler, by_id, n_min=n_min
+            parent_grades(ctx.read(Parent).own_rows), scale, by_id, n_min=n_min
         )
         # Every cell closes a block: PoBB decides after each one.
         return optimizer_contract.RoundSamples(
@@ -582,7 +576,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
         result = layer.parse(ctx, await calls.answer(layer.reply_model(view), filled))
     except OptimizerPromptParseError as parse_err:
         # Unhandled it kills the cycle, and under L4 that voids a whole outer sample.
-        append_record(
+        ctx.record(
             RoundWarningRecord(
                 kind="layer_parse_failure",
                 severity="error",
@@ -591,7 +585,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
                     f"({'empty/truncated' if parse_err.is_empty else 'schema-noncompliant'}) "
                     "— the prior framing was kept and the loop continues."
                 ),
-                round=current_round(),
+                round=ctx.round_num,
                 detail={
                     "node": layer.name,
                     "layer": layer.layer_id,

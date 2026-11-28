@@ -6,7 +6,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.initialization.session import Session
 from promptpotter.application.optimizer_contract import unfit_pipeline
-from promptpotter.application.optimizer_manifest import SelectedOptimizer, checkin_manifest
+from promptpotter.application.optimizer_manifest import ManifestSelection, checkin_manifest
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -35,7 +35,7 @@ from promptpotter.shared.errors import MINT_FRESH, PayloadInvalidError
 
 
 def _check_sp_budget_vs_dataset(
-    selected: SelectedOptimizer, dataset: Sequence[Sample]
+    selected: ManifestSelection, dataset: Sequence[Sample]
 ) -> RoundOverBank | None:
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     m = len(dataset)
@@ -74,7 +74,7 @@ def _check_task_context_present(
 
 def check_cap_funds_round(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     search: int,
     cell_usd: float | None,
     measured_cell_usd: float | None,
@@ -110,7 +110,7 @@ def _check_labels_have_ranker(
     return None if connector is not None and connector.answer_key else NoRanker()
 
 
-def check_search_split_holds_round(selected: SelectedOptimizer, search: int) -> str | None:
+def check_search_split_holds_round(selected: ManifestSelection, search: int) -> str | None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
     if selected.round_cells_ceiling(search) > 0:
         return None
@@ -123,7 +123,7 @@ def check_search_split_holds_round(selected: SelectedOptimizer, search: int) -> 
 
 def run_preflight_checks(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     session: Session,
     dataset: Sequence[Sample],
     *,
@@ -176,7 +176,7 @@ def run_preflight_checks(
 def refuse_arm_below_round(
     arm: ArmSeat,
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     *,
     search: int,
     cell_usd: float | None,
@@ -218,7 +218,7 @@ def refuse_arm_below_round(
 
 
 def refuse_unfit_pipeline(
-    selected: SelectedOptimizer, schema: PipelineSchema, connector: str
+    selected: ManifestSelection, schema: PipelineSchema, connector: str
 ) -> None:
     """A member that cannot write the chain's prompt nodes would raise inside round 1, after the origin is paid."""
     if (unfit := unfit_pipeline(selected, schema, connector)) is not None:
@@ -242,7 +242,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         )
 
 
-def optimizer_node_configs(selected: SelectedOptimizer) -> list[tuple[str, NodeCall]]:
+def optimizer_node_configs(selected: ManifestSelection) -> list[tuple[str, NodeCall]]:
     """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
     escalation node escapes."""
     return [
@@ -309,7 +309,7 @@ def task_routes(pipeline_params: PipelineParams, schema: PipelineSchema) -> list
 
 def unpriced_routes(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
 ) -> list[str]:

@@ -10,6 +10,12 @@ import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.backend import BackpressureReading
+from promptpotter.domain.failures import (
+    MIN_CONTENT_CHARS,
+    RETRY_CLEAN_REASK,
+    RETRY_SCHEMA_REPAIR,
+    OptimizerPromptParseError,
+)
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import TokenAccount
@@ -29,14 +35,7 @@ from promptpotter.infrastructure.llm.base import (
     strip_titles,
     wire_client,
 )
-from promptpotter.infrastructure.llm.json_parse import (
-    MIN_CONTENT_CHARS,
-    RETRY_CLEAN_REASK,
-    RETRY_SCHEMA_REPAIR,
-    OptimizerPromptParseError,
-    failed_generation,
-    parse_response_content,
-)
+from promptpotter.infrastructure.llm.json_parse import failed_generation, parse_response_content
 from promptpotter.infrastructure.llm.pricing import PriceTier, RateCeiling
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (

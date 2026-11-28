@@ -19,6 +19,7 @@ import yaml
 
 from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, long_form, short_form, user_data_root
 from promptpotter.config.settings import LOCK_TIMEOUT
+from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
 
 if sys.platform == "win32":
@@ -583,15 +584,6 @@ class _BoundedLoader(_YAML_LOADER):  # type: ignore[misc]
 
     def compose_mapping_node(self, anchor: str | None) -> yaml.Node:
         return self._nested(_Composer.compose_mapping_node, anchor)
-
-
-def parse_bounded[S, T](parse: Callable[[S], T], text: S) -> T:
-    """The one door for a parser that recurses on what it reads: a text it refuses, or one nested
-    past the stack, is the `ValueError` every guard in this tree catches."""
-    try:
-        return parse(text)
-    except (yaml.YAMLError, SyntaxError, RecursionError) as exc:
-        raise ValueError(f"not a readable text — {exc}") from exc
 
 
 def parse_yaml(text: str | bytes) -> Any:

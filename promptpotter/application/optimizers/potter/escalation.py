@@ -7,11 +7,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Self
 
-from promptpotter.application.bench.node_context import (
-    Lineage,
-    NodeContext,
-)
-from promptpotter.application.mask.backprop import ForkDecline
+from promptpotter.application.optimizer_contract import Lineage, NodeContext
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     ForkProposal,
     StandingForkProposal,
@@ -27,7 +23,7 @@ from promptpotter.application.optimizers.potter.records import (
     LayerCounters,
     Recombination,
 )
-from promptpotter.domain.fork import ConfigOverrides, ForkTrigger, RebaseRequest
+from promptpotter.domain.fork import ConfigOverrides, ForkDecline, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.origin_panel import StallEffect
 from promptpotter.domain.paired_reading import RoundArm

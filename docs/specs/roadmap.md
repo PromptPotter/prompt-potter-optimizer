@@ -451,7 +451,7 @@ Every optimizer, peers included, is a manifest the bench runs, the held-out benc
 - **SIFT's members:** the self-proposer; the parent selector `P(i) ∝ exp(−α·r_BT − β·r_acc − η·log(1+v))`;
   a pairwise judge with regularized Bradley-Terry; the `fixed_gate` eliminator.
 - **One PUCT acquisition `Q + c·P·√ΣN/(1+N)`** in place of the greedy pick
-  (`application/scoring/selection.py::crowned`) and UCB1 rebase: P a predicted lift banked
+  (`application/optimizers/potter/election.py::crowned`) and UCB1 rebase: P a predicted lift banked
   first as an inert field beside realized θ lift, Q measured θ, the rebase forfeit its cost term; no learned value model until a surrogate's held-out error is below
   the lifts chased. Open: θ for unmeasured children; forest vs round normalization; whether a cut arm is
   a legal parent.
@@ -799,7 +799,7 @@ skill routing before the library grows.
   candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
   row's expected information (`rasch.py::expected_information`), the round order (`build_round_order`),
   the fresh draw (`AdaptiveQueue.draw`), PoBB's blocks and cuts, the paired bar
-  (`selection.py::crowned`) and the origin panel with its trigger (`PanelTrigger`). What is
+  (`election.py::crowned`) and the origin panel with its trigger (`PanelTrigger`). What is
   owed is a few switches and computations on that one loop, never a second loop beside it:
   - **in flight:** the most calls running at once, so the most a late decision wastes (today the
     operator's `LookaheadPress`: one by default, about two per survivor at full speed);

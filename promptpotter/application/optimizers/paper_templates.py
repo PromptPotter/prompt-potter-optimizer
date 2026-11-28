@@ -3,8 +3,13 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 
-from promptpotter.application.bench.node_context import Children, Lineage, NodeContext, Target
-from promptpotter.application.optimizer_contract import RewriteKnobs
+from promptpotter.application.optimizer_contract import (
+    Children,
+    Lineage,
+    NodeContext,
+    RewriteKnobs,
+    Target,
+)
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint

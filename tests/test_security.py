@@ -29,6 +29,7 @@ import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import date
+from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, NamedTuple, cast, override
 
@@ -50,7 +51,7 @@ from factories import (
     run_wiring,
     workspace,
 )
-from fastapi import BackgroundTasks, FastAPI, Request, Response
+from fastapi import APIRouter, BackgroundTasks, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
@@ -77,6 +78,7 @@ from promptpotter.application.account import (
 )
 from promptpotter.application.bench.resume_and_fork.fork_siblings import cut_operator_fork
 from promptpotter.application.browser_sign_in import claim_box
+from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import job_status, read_command
 from promptpotter.application.commands import cycle_cleanup, draft_editing, launching, measuring
@@ -95,7 +97,7 @@ from promptpotter.application.datasets.ingest import ingest_draft
 from promptpotter.application.datasets.tabular_ingest import IngestError
 from promptpotter.application.embedded_run import host_dispatcher
 from promptpotter.application.hierarchy import entries_version
-from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_version
+from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.host_surface import (
     HOST_TOOLS,
     IDEMPOTENCY_KEY,
@@ -104,6 +106,7 @@ from promptpotter.application.host_surface import (
     HostHold,
     HostSession,
     HostTask,
+    HostTool,
     TaskResultOf,
     TaskStatusOf,
 )
@@ -152,15 +155,18 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     unplaceable_edit,
 )
 from promptpotter.application.read_params import (
+    PARAMS_FOR_READ,
     CampaignPipelineParams,
     CycleDashboardParams,
     CycleEventsParams,
     HierarchyParams,
     HierarchySubtreeParams,
+    ReadParams,
 )
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config import log_redaction
 from promptpotter.config import settings as settings_mod
 from promptpotter.config.paths import (
@@ -364,6 +370,7 @@ from promptpotter.infrastructure.store.visit_records import (
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.main import API_ROUTERS, MAX_REQUEST_BYTES, MCP_DOOR, _off_catalogue, app
 from promptpotter.presentation import admin_bot
+from promptpotter.presentation.admin_bot import relayed
 from promptpotter.presentation.api.deps import build_stores_from_identity
 from promptpotter.presentation.api.middleware.oidc import (
     OWNER_DEVICE_COOKIE_NAME,
@@ -372,12 +379,12 @@ from promptpotter.presentation.api.middleware.oidc import (
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
 from promptpotter.presentation.api.routers import auth
 from promptpotter.presentation.api.routers import commands as commands_api
-from promptpotter.presentation.api.routers.reads import reads_router
+from promptpotter.presentation.api.routers.reads import mount_read, reads_router
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.presentation.cli.commands.measure import cmd_held_out
-from promptpotter.presentation.cli.commands.reads import cmd_read
+from promptpotter.presentation.cli.commands.reads import cmd_read, rendered
 from promptpotter.presentation.cli.commands.writes import cmd_command
-from promptpotter.presentation.cli.main import said_text
+from promptpotter.presentation.cli.main import Verb
 from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -2851,7 +2858,7 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=fork,
     )
-    held_at = subtree_version(built_stores, family)
+    held_at = HierarchySubtreeParams(address=family).validated(Caller(built_stores)).version
     assert counted() == 0, "the tree counted a stub a pass holds as deletable"
     await CommandDispatcher(built_stores, passes).dispatch(CommandCall(sweep, door=Door.HOST))
     # The act asks again: a sweep whose list predates the pass. A refused fork's withdraw reaches
@@ -2861,9 +2868,9 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
         await CommandDispatcher(built_stores, passes).dispatch(CommandCall(sweep, door=Door.HOST))
     assert campaigns.cycle_dir(fork).is_dir(), "a destroyer's act deleted a stub a pass holds"
     await asyncio.to_thread(passes.release, fork_pass.job_id)
-    assert subtree_version(built_stores, family) != held_at, (
-        "a pass's release left the count it moves answered unread"
-    )
+    assert (
+        HierarchySubtreeParams(address=family).validated(Caller(built_stores)).version != held_at
+    ), "a pass's release left the count it moves answered unread"
     await CommandDispatcher(built_stores, passes).dispatch(CommandCall(sweep, door=Door.HOST))
     assert not campaigns.cycle_dir(fork).is_dir(), "the sweep kept a stub no one holds"
 
@@ -4806,6 +4813,46 @@ def test_a_union_field_refused_at_every_door_is_one_entry_naming_its_bound(
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
     assert posted.json()["details"]["errors"] == entries, "REST refused the same field another way"
+
+
+def test_a_read_declared_by_its_row_alone_reaches_every_door(world: World) -> None:
+    """The route, the host tool, the terminal's text and the bot's relay read one row."""
+
+    class _Probe(StrEnum):
+        READ = "probe-bulletins"
+
+    probe = cast(ReadKind, _Probe.READ)
+
+    class _ProbeParams(
+        ReadParams,
+        read=probe,
+        route="/probe/bulletins",
+        render="application.views.render.answers:bulletins",
+        relayed=True,
+    ):
+        """A read no catalogue names."""
+
+        def answer(self, caller: Caller) -> AccountBulletins:
+            return account_bulletins(caller.stores)
+
+    try:
+        route = mount_read(APIRouter(), _ProbeParams)
+        assert (route.path, route.name, vars(route)["response_model"]) == (
+            "/probe/bulletins",
+            "probe-bulletins",
+            AccountBulletins,
+        ), "the mount read another route off the row"
+        tool = HostTool(probe)
+        assert tool.read_only and tool.model is _ProbeParams, "the host offered another tool"
+        caller = Caller(world.stores)
+        render = rendered(_ProbeParams)
+        assert render is not None, "the row's renderer went unread"
+        said = render(_ProbeParams(), _ProbeParams().answer(caller), caller)
+        assert said.human == "none", f"the terminal said another answer: {said.human}"
+        verb = Verb("probe", "cli.commands.reads:cmd_read", help="", read=probe)
+        assert "probe" in relayed([verb]), "the bot dropped a read its row relays"
+    finally:
+        del PARAMS_FOR_READ[probe]
 
 
 # 6. API tokens and the bearer door

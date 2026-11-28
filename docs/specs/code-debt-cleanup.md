@@ -227,7 +227,7 @@ read standing rounds off the ledger.
   promptpotter/application/runner/run_init.py` is empty. (item 79)
 
 - **An inner run's spawn is read off the ambient scope, so bench and init import `runner/inner/`**
-  (w11-runner census, 11-28): `promptpotter/application/bench/node_context.py::Target._inner_run`
+  (w11-runner census, 11-28): `promptpotter/application/bench/node_context.py::BenchTarget._inner_run`
   finds a cell's sandbox through `run_scope().spawn`, answering `(None, None)` off an
   `InnerSpawnContext`, and `initialization/scoring_scope.py::session_scope` builds `inner_spawn_of`
   itself; `scoring_scope.py::run_memory` likewise prefers the ambient `ArmOf` — the root: the spawn
@@ -272,7 +272,7 @@ formula- and mode-relative and served, never recomputed; one tenant δ ruler; tw
 optimizer node.
 
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
-`scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `scoring/row_policy.py`,
+`scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/potter/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/query_loop.py`, `domain/scoring.py`, `scoring/measurement_log.py`
 
 - **A walk ended outside `land` names nothing it bought**: `query_loop.py::_ScoringPhase.discard` (a
@@ -349,7 +349,7 @@ optimizer node.
   no event wait.
 - **`Election.deciding_pair` is typed wider than it is** (w8-spine4, 11-27):
   `promptpotter/domain/results.py::Election` — `deciding_pair: PairedReading | None` though it is
-  always a read pair, so `scoring/selection.py` asserts `pair.state is READ` — the root: the field
+  always a read pair, so `optimizers/potter/election.py` asserts `pair.state is READ` — the root: the field
   is typed `ReadPair | None`, and the assert goes — **Rides with:** `area 04's chain` —
   **Re-test:** `git grep -n "a crown is decided on a read pair" -- promptpotter` is empty.
 
@@ -649,11 +649,13 @@ selection explicit.
   raise in `application/jobs/reaper.py::sweep`'s earlier steps, or a `docker ps` the box refuses. **Rides with:** the
   next box read. **Re-test:** `machine-status`'s orphans step on the box names no fault, and
   `ls jobs/producers | wc -l` there falls to the live producers after one sweep.
-- **The default route is read live per call** (s2-models, 11-28): `bench/llm_call.py:238` calls
-  `registry.default_routes()` on every send, and `route_order` is in `hash_call`. So a host catalogue
-  edit mid-run moves reuse keys. Action: read the route the run pinned (`schema.default_routes`, laid
-  at `pipeline_resolve.py::_resolve_active_schema`). **Rides with:** bb-fence2's landing (N3 owns the
-  file). **Re-test:** a test editing the host catalogue mid-run leaves a call's reuse key unmoved.
+- **The default route is read live per call** (s2-models, 11-28): `bench/llm_call.py::_merged_config`
+  calls `registry.default_routes()` on every send, and `route_order` is in `hash_call`. So a host
+  catalogue edit mid-run moves reuse keys. Action: read the route the run pinned
+  (`schema.default_routes`, laid at `pipeline_resolve.py::_resolve_active_schema`). **Rides with:** N4:
+  a send reaches the run only through `run_scope()`, which holds no pinned route, and N4 makes that the
+  one run context. **Re-test:** a test editing the host catalogue mid-run leaves a call's reuse key
+  unmoved.
 - **`SentSpendBound` is wider than two of its three built-ins need** (s2-models, 11-28):
   `connectors/{dbllmbench,dspy_module}.py::_sent_spend_bound` no longer read their `workload`.
   **Rides with:** N6/E2's retype of the hook. **Re-test:** the hook takes what all three read.
@@ -672,12 +674,6 @@ imports an optimizer package.
   whole-candidate verdict names no axis, so `axis` is optional (a scoring-tolerance reshape: run data
   wiped, L2's rendered failure JSON moves). **Rides with:** area 09's chain, with a domain/ owner.
   **Re-test:** `git grep -c 'axis="variant"' -- promptpotter` is 0.
-- **The plugin contract is spread over seven modules** (w11-optim2, 11-28): `examples/optimizer-plugin`
-  imports `optimizer_contract`, `bench/node_context`, `optimizers/paper_templates` (a built-in's),
-  `domain/campaign_config`, `domain/paired_reading`, `domain/pipeline_schema` and `domain/records/decision`.
-  A third party edits nothing under `application/optimizers/`, but it reaches seven homes. Root: the
-  contract module owns what a plugin reads, so the example imports one module. **Rides with:** area 09's
-  chain (map § 09 UNDECIDED). **Re-test:** the example's `promptpotter` imports name one module.
 - **"wound" survives in potter's dispatch hub** (w11-optim2, 11-28): `domain/wounds.py` became
   `failures.py`, but `potter/dispatch/injections/wounds.py` and its `l1_wounds` injection keep the word.
   Renaming the injection key re-keys potter, a measured move. **Rides with:** area 09's chain. **Re-test:**
@@ -808,7 +804,7 @@ never a copy of history.
 - **The node surface re-words what `domain/` serves** (w11-web3 census, 11-28): `MeasurementRun.tsx`
   hand-writes "rejected" and its teaching sentences for an `invalid` arm, beside the served
   `domain/arms.py::ARM_END_INFO`; `SchemaTreeEditor.tsx::objectOf` forces `required` on every field and
-  `additionalProperties: false` over a local closed `TYPES`, beside `bench/llm_call.py::wire_closed`, which
+  `additionalProperties: false` over a local closed `TYPES`, beside `domain/optimizer_template.py::wire_closed`, which
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
@@ -843,10 +839,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   fix rides with the chain owning `run_observers.py`. **Rides with:** area 05's chain. **Re-test:**
   `git grep -cE "_checkin_line\(|log_startup_summary\(" -- promptpotter/presentation/cli/commands/launch.py`
   is 0 (14 now).
-- **The admin bot keeps its own spend sums** (w11-web3 census, 11-28): `admin_bot.py::_render_install_spend`
-  totals and flags the install's spend outside `application/views/` (the verb table and grammar now
-  ride the CLI's rows: w11-cli). Root: `jobs/install_spend.py` serves the totals the views render.
-  **Rides with:** area 05's chain. **Re-test:** `git grep -c "def _render" -- promptpotter/presentation/admin_bot.py` is 0.
 - **Adapters over a flat served shape** (webb-5's): `useCandidatesModel.ts` joins about twelve sources;
   `.facts.` is opened at many sites; liveness is re-derived at each `phaseWalks(` site. Action: the
   served rows carry what the adapters join. **Rides with:** webd. **Re-test:**
@@ -1137,7 +1129,7 @@ budgets.
   fact's walk is the tests chain's to delete; the round file's refusal (`scoring/closed_rounds.py`) and
   the formula re-read expose no pure function, and test_scoring's
   hand-driven rounds (8 lines, 4681–5421 at `42bd9ca42`) are the same root. Root: each rule becomes a
-  pure function in the module that decides it (`scoring/row_policy.py::send_rows` is the model), its
+  pure function in the module that decides it (`optimizers/potter/row_policy.py::send_rows` is the model), its
   facts a table, the walk left to a leg. **Rides with:** the chain owning `application/runner/` beside
   area 14's chain. **Re-test:** `pytest --durations=10` lists no `offline` fact over 1 s on Linux, and
   `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 import collections
+import hashlib
 import importlib
 import inspect
 import io
@@ -435,7 +436,11 @@ BASELINE = {
     # three dataset-name validators (`DatasetName` instead) go. bb-prune (-34): what had no reader
     # goes (`CampaignConfig.identity`, `WalkRecorder`, `read_json_optional`, `draft_budget`, …).
     # s2-models (+7): one model catalogue, the host's file laid over the shipped rows.
-    "package_lines": 114344,
+    # s2-reads1 (+37): one `ReadParams` row per read holds its framing, stamp, renderer and relay
+    # (formatter-split class headers); the router's, CLI's and bot's per-read tables go.
+    # bb-fence2 (+261): the member face, each read a Protocol in `optimizer_contract.py` beside
+    # the bench's implementation, so a member imports no bench.
+    "package_lines": 114642,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -466,9 +471,11 @@ BASELINE = {
     # tunables out of `Settings` into its own `EnvBlock`.
     "settings_env": 30,
     # Parameters annotated `Any`.
-    "any_params": 34,
+    # bb-fence2 (32): a member's `decide[O]` is typed by its outcome.
+    "any_params": 32,
     # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 48,
+    # bb-fence2 (52, 7 moved): the optimizer wire types move into `domain/optimizer_template.py`.
+    "domain_any_maps": 52,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     # rk-rest (+2): `HarborPanel` and `DbllmbenchPanel`, a backend's panel keys the bench never reads.
     # land-order (+1): `landing.py::_LandedVersion`, a newer release's stamp read for its version.
@@ -484,12 +491,14 @@ BASELINE = {
     # since only an entry lands.
     "deferred_imports": 7,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 51,
+    # bb-fence2 (37): the contract and the members import no bench.
+    "type_cycles": 37,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
     # catalogue file, in the store's llm re-homes that N6 dissolves.
-    "ladder_edges": 132,
+    # bb-fence2 (59): a member imports only its fence, the contract no bench and no stop.
+    "ladder_edges": 59,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -527,7 +536,8 @@ BASELINE = {
     # served to the CLI and MCP readers (evidence, export).
     # w11-config (+2): a check-in's mode pick sends `mode` and the server maps it to the chain, so
     # the browser no longer reads the `exclude_nodes` the config models serve.
-    "p_served": 203,
+    # s2-reads1 (-10): measured at its landing, one row per read.
+    "p_served": 193,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     # hubs-2 (+1): `CycleResult.result_prompt_fields`, read off the banked `index.json::final` by
     # key (`offline_run.py`), no longer by the copy into the deleted `CycleFinal`.
@@ -547,7 +557,8 @@ BASELINE = {
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,
     # and the public members of each object one of its properties exposes.
-    "p_member": 12,
+    # bb-fence2 (+1): `NodeContext.record`, the ledger write a member made through `telemetry`.
+    "p_member": 13,
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     # narr-3 (+3): `Parent.fitness`, the parent's fitness as the `FitnessFact` L2's box banks.
     # small-3 (+2): `RoundPanel`, the round's draw as a declared read, for `propose`'s parameter.
@@ -605,9 +616,9 @@ def _served_properties() -> list[str]:
 _WEBAPP_SOURCE = ("app", "components", "lib")
 # The terminal's readers: the CLI, and the view builders that render only its lines.
 _CLI_ROOT = _PACKAGE_ROOT / "presentation" / "cli"
-_TERMINAL_VIEWS = (
-    _PACKAGE_ROOT / "application" / "views" / "evidence.py",
-    _PACKAGE_ROOT / "application" / "views" / "render" / "maintenance.py",
+_TERMINAL_VIEWS = tuple(
+    _PACKAGE_ROOT / "application" / "views" / "render" / f"{name}.py"
+    for name in ("answers", "evidence", "maintenance")
 )
 
 
@@ -1109,10 +1120,9 @@ def _is_reexport_shim(init_file: Path) -> bool:
 
 
 def compute_ledger() -> dict[str, int]:
-    from promptpotter.application.bench.node_context import NodeContext
     from promptpotter.application.config_map import KNOBS, member_knob_count
     from promptpotter.application.maintenance.landing import complete_registries
-    from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead
+    from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead, NodeContext
     from promptpotter.config.settings import Settings
     from promptpotter.domain.command_kinds import CommandKind
     from promptpotter.domain.record_kinds import RECORDS
@@ -1179,6 +1189,8 @@ _COUNTED = (
     "tests",
     "docs/specs",
     *(f"webapp/{root}" for root in _WEBAPP_SOURCE),
+    # The example plugin is a member: the ladder counts its edges.
+    "examples/optimizer-plugin",
     "pyproject.toml",
 )
 # A `_format` row, which every commit's script prints.
@@ -1193,8 +1205,10 @@ def _git(*args: str) -> str:
 
 
 def _counted_at(sha: str) -> dict[str, int]:
-    """The ledger *sha*'s own script prints over *sha*'s tree, kept per sha in the clone's cache."""
-    kept = clone_cache() / "surface-ledger" / f"{sha}.json"
+    """The ledger *sha*'s own script prints over *sha*'s tree, kept per sha and per counted paths in
+    the clone's cache (a count over fewer paths is no count of this ledger's rows)."""
+    paths = hashlib.sha256("\0".join(_COUNTED).encode()).hexdigest()[:12]
+    kept = clone_cache() / "surface-ledger" / f"{sha}-{paths}.json"
     if kept.is_file():
         counts: dict[str, int] = json.loads(kept.read_text(encoding="utf-8"))
         return counts

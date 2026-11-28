@@ -38,7 +38,7 @@ from promptpotter.application.free_tier import (
 from promptpotter.application.initialization.session import Session, drawn_partition
 from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_contract import MintFacts
-from promptpotter.application.optimizer_manifest import SelectedOptimizer, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.pipeline_responses import (
     CampaignPipelineResponse,
     DatasetPipelineResponse,
@@ -734,7 +734,7 @@ class RunResolution(Resolution):
         return schema_as_run(self.schema, self.params)
 
     @functools.cached_property
-    def optimizer(self) -> SelectedOptimizer:
+    def optimizer(self) -> ManifestSelection:
         return select_optimizer(self.config.optimization)
 
     @property

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from enum import Enum
 
 from promptpotter.application.mask.record import SpineCycle
+from promptpotter.domain.fork import ForkDecline
 
 # UCB1's regret-optimal constant for rewards in [0, 1]; NOT a knob: one rewind costs a cycle.
 UCB_EXPLORATION_C: float = math.sqrt(2)
@@ -100,17 +100,6 @@ def _ancestors(
         if cur is not None and cur in stats:
             out.append(cur)
     return out
-
-
-class ForkDecline(Enum):
-    """Why a fork the layer proposed stands on no node, worded: the step's record says it."""
-
-    NO_PICK = "the round it was proposed in holds no pick on the line's spine"
-    NO_THETA = "no pick on the line's spine holds a θ to rank it by"
-    NOTHING_NEW = (
-        "every pick holding a θ is the origin or the one the line stands on, and the fork "
-        "changes nothing, so it would replay what it left"
-    )
 
 
 def select_branch_round(

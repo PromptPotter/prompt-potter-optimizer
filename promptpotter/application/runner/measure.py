@@ -9,17 +9,17 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.cycle import Cycle, ReadArm, RoundContext
+from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import (
-    NodeContext,
+    BenchContext,
     measure_as_parent,
 )
 from promptpotter.application.optimizer_contract import (
     MeasuredRound,
     Proposals,
+    ReadArm,
     RoundSamples,
 )
-from promptpotter.application.run_stop import StopLoop
 from promptpotter.application.scoring.arm_states import (
     conclude,
     cut_invalid,
@@ -92,6 +92,7 @@ from promptpotter.domain.run_standing import (
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
@@ -422,7 +423,7 @@ async def measure_population(
     )
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
-    seat = NodeContext(ctx, selector)
+    seat = BenchContext(ctx, selector)
 
     def readable(key: ArmKey, parent: CellSheet) -> bool:
         answered = {cell.key for cell in parent.scoreable}

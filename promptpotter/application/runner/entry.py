@@ -31,7 +31,7 @@ from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.shares import declare_round_allowance
 from promptpotter.application.jobs.spawning import tell_spawner
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.run_observers import RunObservers, declare_run_stop, end_run_on
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS
 from promptpotter.application.runner.loop import open_origin_round, run_round_loop
@@ -91,7 +91,7 @@ def build_cycle_result(
     finished_at: str,
     spend: SpendRollup | None,
     bench: BenchScore,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
 ) -> CycleResult:
     picked = cycle.selection if cycle is not None else None
     picked_sp = cycle.selected_sp if cycle is not None else None
@@ -154,7 +154,7 @@ def close_cycle(
     config: CampaignConfig,
     pause_cause: PauseCause,
     rebasing: bool,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     detail: str,
 ) -> CycleResult:
     """*rebasing*: the line continues onto a fork, whose close banks the launch's clock."""
@@ -193,7 +193,7 @@ def _finalize_run(
     session: Session,
     cycle_result: CycleResult,
     *,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     open_round: int | None,
     pause_cause: PauseCause,
     rebasing: bool,
@@ -462,7 +462,7 @@ async def run_optimization(
     observers: RunObservers,
     mode: RunMode,
     budget: HeldBudget,
-    optimizer: SelectedOptimizer,
+    optimizer: ManifestSelection,
 ) -> tuple[Session, CycleResult]:
     """*observers* MUST be pre-built: their ledger is the run scope's, bound here before origin;
     *dataset* is the whole bank.
@@ -604,7 +604,7 @@ async def _run_opened(
     *,
     mode: RunMode,
     budget: HeldBudget,
-    optimizer: SelectedOptimizer,
+    optimizer: ManifestSelection,
     readout_sink: Callable[[str], None] | None = None,
 ) -> tuple[Session, CycleResult]:
     """THE run of a held launch at every door, an inner seat's too: START, the run, its END, the

@@ -41,7 +41,6 @@ from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
-from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.command_result import CommandResult
@@ -69,11 +68,8 @@ class Verb:
     handler: str
     help: str
     args: tuple[Arg, ...] = ()
-    # A read verb's row and its renderer (`module:fn`); its handler is `read:cmd_read`.
+    # A read verb's row, which names its renderer; its handler is `reads:cmd_read`.
     read: ReadKind | None = None
-    render: str | None = None
-    # A read verb's flags its renderer reads, which no field of the row's model takes.
-    render_args: tuple[str, ...] = ()
     # Per payload field of a kind naming this verb, no `Arg` carrying its flag: how the terminal
     # carries it instead (`_unsaid`, checked at import).
     unspelled: Mapping[str, str] = dataclasses.field(default_factory=dict)
@@ -270,37 +266,15 @@ def budget_from_args(args: argparse.Namespace) -> Budget:
     return Budget().over(*(axis for axis in given if axis is not None))
 
 
-def said_text(row: Said) -> str:
-    """A served row as one terminal line: every part it carries, worded as served."""
-    text = row.label if row.value is None else f"{row.label} {row.value}"
-    text = text if row.sub is None else f"{text} ({row.sub})"
-    return text if row.detail is None else f"{text} — {row.detail}"
-
-
 # The pair `launch.py::_pairs` splits: a `--set`, and each knob of an `--arm` after its optimizer.
 SET_GRAMMAR = "PATH=VALUE"
 ARM_GRAMMAR = f"KEY=OPTIMIZER[,{SET_GRAMMAR}…]"
 
 
-def _read_verb(
-    name: str,
-    read: ReadKind,
-    render: str,
-    *,
-    help: str,
-    args: tuple[Arg, ...] = (),
-    render_args: tuple[str, ...] = (),
-) -> Verb:
-    """A read verb: its flags' dests are the row's fields, else its renderer's *render_args*."""
-    return Verb(
-        name,
-        "cli.commands.reads:cmd_read",
-        help=help,
-        args=args,
-        read=read,
-        render=render,
-        render_args=render_args,
-    )
+def _read_verb(name: str, read: ReadKind, *, help: str, args: tuple[Arg, ...] = ()) -> Verb:
+    """A read verb: its flags' dests are its row's fields, else its renderer's keyword-only
+    parameters (`read_params.py::ReadParams.render`)."""
+    return Verb(name, "cli.commands.reads:cmd_read", help=help, args=args, read=read)
 
 
 def _int_list_arg(raw: str) -> list[int]:
@@ -649,8 +623,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "evidence",
         ReadKind.EVIDENCE,
-        "cli.commands.reads:evidence_human",
-        render_args=("top",),
         help="What a SET of subjects jointly says: the campaigns' bench headlines head-to-head, "
         "never paired where one bench set did not grade them all, then the roster, whether their "
         "levels are comparable at all, the cell/subject/residual decomposition, what the "
@@ -740,7 +712,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "price-head-to-head",
         ReadKind.HEAD_TO_HEAD_PRICE,
-        "cli.commands.reads:price_human",
         help="Price a planned head-to-head before it is minted: every budget point, arm and "
         "replicate a plan file declares, in dollars, calls and wall clock, at the cell price the "
         "archive measured on this bank and its models and each optimizer's measured rounds, then "
@@ -769,7 +740,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "cycles",
         ReadKind.HIERARCHY,
-        "cli.commands.reads:cycles_human",
         help="Every cycle of every active campaign you own that loads (`--lifecycle` for the "
         "others), with its run state (`run_phase`) — derived at each read and written to "
         "no file, so this is where a terminal reads which runs are live, then each head-to-head's "
@@ -799,8 +769,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "export",
         ReadKind.CYCLE_EXPORT,
-        "cli.commands.reads:export_written",
-        render_args=("out",),
         help="One reading of a cycle, chosen by what you do with it next — the same tiers the "
         "webapp's copy and download offer and `GET …/cycles/{id}/export?tier=` serves. `chat` and "
         "`report` print text to paste; `deploy` prints `export.json`; `notebook` and `package` "
@@ -827,7 +795,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "dashboard",
         ReadKind.CYCLE_DASHBOARD,
-        "cli.commands.reads:dashboard_human",
         help="One cycle's live dashboard, the body `GET …/cycles/{id}/dashboard` serves every "
         "door: its run phase (derived at each read, not the file's `declared_phase`), why it is "
         "paused, the verb its admission offers, its rounds and spend. `--json` prints the body. "
@@ -846,7 +813,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "command",
         ReadKind.COMMAND,
-        "cli.commands.reads:command_human",
         help="Where one command you sent stands, by the id its door answered: running, done, "
         "refused, or each job a launch launched. Read-only, zero spend.",
         args=(Arg("command_id", help="The command's id, as `--json` or its door answered it."),),
@@ -854,14 +820,12 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
     _read_verb(
         "bulletins",
         ReadKind.BULLETINS,
-        "cli.commands.reads:bulletins_human",
         help="What the host posted to every account, newest first, each marked once you dismissed "
         "it (`dismiss-bulletin`). Read-only, zero spend.",
     ),
     _read_verb(
         "machine-status",
         ReadKind.MACHINE_STATUS,
-        "cli.commands.reads:machine_status_human",
         help="How many campaigns the machine runs and admits, and where your queued launches "
         "stand in line. Read-only, zero spend.",
     ),

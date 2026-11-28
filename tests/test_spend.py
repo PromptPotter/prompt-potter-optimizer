@@ -139,7 +139,7 @@ from promptpotter.application.pipeline_resolve import (
     laid_session,
 )
 from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import StopLoop, panel_gate_tripped, run_stop_reason
+from promptpotter.application.run_stop import panel_gate_tripped, run_stop_reason
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
 from promptpotter.application.runner.inner import spawn
@@ -245,6 +245,7 @@ from promptpotter.domain.spend import (
     usd_text,
 )
 from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure import docker_host, holders
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog

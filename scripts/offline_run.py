@@ -1882,11 +1882,19 @@ def behaviour_keys(home: Path, names: Sequence[str]) -> bool:
     return wrote
 
 
+_OPTIMIZERS = PACKAGE_ROOT / "application" / "optimizers"
+
+
+def _toolkit(path: Path) -> bool:
+    """The optimizer toolkit, which no built-in's package holds and members import (`gate.py::_MEMBER_FENCE`)."""
+    return path.parent == _OPTIMIZERS or path.is_relative_to(_OPTIMIZERS / "variation")
+
+
 def unrun(name: str, home: Path) -> dict[str, list[str]]:
-    """Per file of *name*'s member packages, by package-relative path, the code its straight run
-    cannot vouch for: what the world ran is keyed by its behaviour, the rest by its AST
-    (`_unvouched`). Raises where the run's ran-lines name none of those files, which would read
-    as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
+    """Per file of *name*'s member packages and each toolkit file they import, by package-relative
+    path, the code its straight run cannot vouch for: what the world ran is keyed by its behaviour,
+    the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
+    which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
     roster = select_optimizer(bench_choice(name)).member_nodes
     files = {
@@ -1894,6 +1902,13 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
         for package in {member_package_dir(NODE_MEMBERS.table[n]) for n in roster}
         for path in package.rglob("*.py")
     }
+    todo = list(files.values())
+    while todo:
+        for rel in imported_files(todo.pop()):
+            path = PACKAGE_ROOT.parent / rel
+            if _toolkit(path) and (key := path.relative_to(PACKAGE_ROOT).as_posix()) not in files:
+                files[key] = path
+                todo.append(path)
     if not ran.keys() & files.keys():
         raise LookupError(f"{home / name}'s ran-lines name no file of {name}'s member packages")
     return {
@@ -1911,7 +1926,8 @@ def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> l
     """Each statement's `ast.dump` (no positions: formatting and comments never key) under its
     nesting path, its bodies walked apart: every statement outside a function body, which runs at
     import whatever the run reached, and each one inside that the run never reached. A def keys
-    its decorators and defaults, never its name or parameters: its body's behaviour is the trace."""
+    its decorators and defaults, never its name or parameters: its body's behaviour is the trace.
+    An import keys only the names it binds (`_bound`), so renaming a module it names re-keys nothing."""
     keyed: list[str] = []
     for node in nodes:
         if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -1927,12 +1943,21 @@ def _unvouched(nodes: list[Any], ran: set[int], path: str, *, inside: bool) -> l
             head = copy.copy(node)
             for field in bodies:
                 setattr(head, field, [])
-            keyed.append(path + ast.dump(head))
+            imports = isinstance(node, ast.Import | ast.ImportFrom)
+            keyed.append(path + (f"import {_bound(node)}" if imports else ast.dump(head)))
         for field in bodies:
             keyed += _unvouched(
                 getattr(node, field), ran, f"{path}{type(node).__name__}.{field}/", inside=inside
             )
     return keyed
+
+
+def _bound(node: ast.Import | ast.ImportFrom) -> str:
+    """The names an import binds: a from-import each alias's name and asname, never its module or
+    level; a plain import each alias's asname, else its dotted name's first component."""
+    if isinstance(node, ast.ImportFrom):
+        return ",".join(f"{a.name} as {a.asname}" if a.asname else a.name for a in node.names)
+    return ",".join(a.asname or a.name.split(".")[0] for a in node.names)
 
 
 def traced(out: Path) -> None:

@@ -252,6 +252,17 @@ namespace_packages = false
 # stat() tax that dominated every warm run.
 sqlite_cache = true
 
+# A `CycleRead` kind is a Protocol a member names as a key (`sees`, `NodeContext.read`), which the
+# bench's `node_context.py::_IMPLEMENTED` maps to its implementation: named, never instantiated.
+[[tool.mypy.overrides]]
+module = [
+    "promptpotter.application.optimizers.*",
+    "promptpotter.application.bench.node_context",
+    "example_optimizer.*",
+    "test_identity",
+]
+disable_error_code = ["type-abstract"]
+
 # Without it a model's `__init__` takes `**Any`, so no constructor call is type-checked.
 [tool.pydantic-mypy]
 init_typed = true

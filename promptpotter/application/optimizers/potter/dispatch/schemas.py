@@ -18,7 +18,6 @@ from pydantic import (
     model_validator,
 )
 
-from promptpotter.application.bench.llm_call import OptimizerResponseModel
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L3_NOTE_MAX_CHARS,
     L3_PLAN_MAX_CHARS,
@@ -29,6 +28,7 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     layout_json_schema,
 )
+from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
 
 

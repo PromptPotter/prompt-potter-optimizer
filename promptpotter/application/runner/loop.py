@@ -15,7 +15,7 @@ from promptpotter.application.initialization.session import Session
 from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_observers import end_run_on
 from promptpotter.application.run_phase_control import budget_stop
-from promptpotter.application.run_stop import RUN_ENDS, StopLoop, origin_gate_tripped
+from promptpotter.application.run_stop import RUN_ENDS, origin_gate_tripped
 from promptpotter.application.runner.round import (
     emit_origin_round,
     execute_round,
@@ -31,6 +31,7 @@ from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.sample import Sample
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import append_record
 from promptpotter.infrastructure.run_scope import scoped

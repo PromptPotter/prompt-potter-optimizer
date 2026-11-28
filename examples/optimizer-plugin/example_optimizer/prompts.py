@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.node_context import Calls, Target
+from promptpotter.application.optimizer_contract import Calls, Target
 from promptpotter.application.optimizers.paper_templates import task_description
 
 if TYPE_CHECKING:
-    from promptpotter.application.bench.node_context import NodeContext
+    from promptpotter.application.optimizer_contract import NodeContext
 
 __all__ = ["rephrase_prompt"]
 

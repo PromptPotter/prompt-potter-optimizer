@@ -42,7 +42,7 @@ one. An `admission` below `sign_posterior(1, 0)` = 0.75 is refused, so one disco
 promotes. **A pick's crowning
 cells are its discordant wins over its bar**: there its rows are the luck the selection kept, so they
 stay out of every race it judges; a cell it tied on stays in the pool. They are read off the pairing
-the round banked (`results.py::Election.deciding_pair`, `selection.py::crowning_cells`), on a crowned
+the round banked (`results.py::Election.deciding_pair`, `election.py::crowning_cells`), on a crowned
 round alone. **Evidence is bought in one
 place, the round's race, up to the round's cap**: a leader short of the bar there is not crowned, a
 false negative the bar accepts. A round ends one of three ways (`origin_panel.py::RoundEnding`, filed

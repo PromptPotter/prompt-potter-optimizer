@@ -11,25 +11,22 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
-    Lineage,
-    NodeContext,
-    Replay,
-    Target,
-)
-from promptpotter.application.bench.resume_and_fork.replayers import ReplayContext, Replayed
-from promptpotter.application.optimizer_contract import (
     CycleRead,
+    Lineage,
     MeasuredRound,
+    NodeContext,
     PromptArity,
     Proposals,
     Ranking,
+    Replay,
     RewriteKnobs,
     RoundSamples,
+    SelectedOptimizer,
+    Target,
 )
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
 from promptpotter.application.optimizers.descriptors import (
     DescriptorFeature,
     behaviour_descriptor,
@@ -45,6 +42,7 @@ from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
+from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell

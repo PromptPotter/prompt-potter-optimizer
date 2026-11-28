@@ -8,10 +8,12 @@ call's arguments (`host_surface.py`), so a parse or a resolution lives here once
 from __future__ import annotations
 
 import inspect
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from promptpotter.application import account, cycle_files
 from promptpotter.application.account_activity import (
@@ -40,10 +42,13 @@ from promptpotter.application.cycle_reads import (
     FamilyRay,
     FeedFrame,
     RoundView,
+    StampedEnvelope,
+    StampedFeedFrame,
     ViewedCycle,
     cycle_event_frames,
     export_cycle,
     feed_frames,
+    feed_versions,
     open_family_ray,
     round_audit,
     served_round,
@@ -54,7 +59,7 @@ from promptpotter.application.evidence.metric_catalogue import MEASURAND
 from promptpotter.application.evidence.read import Evidence, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
-from promptpotter.application.hierarchy import list_hierarchy
+from promptpotter.application.hierarchy import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.machine_status import (
     MachineStatusResponse,
@@ -134,7 +139,8 @@ from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import SampleStatus
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
+from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.named_rows import require_own_docstring
 
@@ -147,25 +153,49 @@ _DESCEND = (
 # Filled as each model declares the row it answers: the ONE row → params table.
 PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
 
+# How HTTP frames a row's answer: its model; its model under an ETag of the body, decided after
+# the work, for a read no input stamp covers (`hashed`); or the download its `ExportFiles` holds.
+type Framing = Literal["answer", "hashed", "file"]
+
+
+@dataclass(frozen=True, slots=True)
+class Validated:
+    """A row's input stamp, which a 304 answers before *build* runs: an input left out of
+    *version* goes stale."""
+
+    version: tuple[object, ...]
+    build: Callable[[], BaseModel]
+
 
 class ReadParams(StrictModel):
     """What a read takes off the wire; its `answer(caller)` is the row's answer, sync or async.
 
-    A row's model declares its own docstring, its HTTP `route` and its `method`: the docstring is
-    the read's one description, a host tool's and the route's alike, and the route is where
+    A row's model is the ONE row of every per-read fact, declared beside its fields: its docstring
+    is the read's one description, a host tool's and the route's alike; `route` is where
     `api/routers/reads.py` mounts it (a GET's fields not in the route ride the query, a POST's its
-    body).
+    body), `framing` how HTTP frames its answer, `frame` the one frame a stream documents and
+    `validated` the input stamp a 304 answers on; `render` names its terminal text
+    (`module:function` under `promptpotter`, each keyword-only parameter a flag of its verb), and
+    `relayed` has the host's admin bot relay its verb.
     """
 
     read: ClassVar[ReadKind]
     route: ClassVar[str]
     method: ClassVar[Literal["GET", "POST"]]
+    framing: ClassVar[Framing]
+    frame: ClassVar[type[BaseModel] | None]
+    render: ClassVar[str | None]
+    relayed: ClassVar[bool]
 
     def __init_subclass__(
         cls,
         read: ReadKind | None = None,
         route: str = "",
         method: Literal["GET", "POST"] = "GET",
+        framing: Framing = "answer",
+        frame: type[BaseModel] | None = None,
+        render: str | None = None,
+        relayed: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init_subclass__(**kwargs)
@@ -177,10 +207,20 @@ class ReadParams(StrictModel):
         if not route.startswith("/"):
             raise TypeError(f"{cls.__name__} declares no route for {read}")
         cls.read, cls.route, cls.method = read, route, method
+        cls.framing, cls.frame, cls.render, cls.relayed = framing, frame, render, relayed
         PARAMS_FOR_READ[read] = cls
+
+    @classmethod
+    def validates(cls) -> bool:
+        """Whether the row declares an input stamp: its own `validated`."""
+        return cls.validated is not ReadParams.validated
 
     def answer(self, caller: Caller) -> object:
         """Overridden by each row's model; the override's return is the read's answer model."""
+        raise NotImplementedError(type(self).__name__)
+
+    def validated(self, caller: Caller) -> Validated:
+        """The row's input stamp, declared by a row whose answer one covers (`validates`)."""
         raise NotImplementedError(type(self).__name__)
 
     async def answered(self, caller: Caller) -> object:
@@ -207,6 +247,18 @@ class _CycleAddressed(ReadParams):
         return view_cycle(self.stores(caller), self.path)
 
 
+class _LeafServed(_CycleAddressed):
+    """A read served off its viewed cycle, stamped by the leaf store's version, which its feed
+    frame names: it covers the derived phase's edges."""
+
+    def served(self, cycle: ViewedCycle) -> BaseModel:
+        raise NotImplementedError(type(self).__name__)
+
+    def validated(self, caller: Caller) -> Validated:
+        cycle = self.viewed(caller)
+        return Validated((entries_version([cycle.stores]), self), lambda: self.served(cycle))
+
+
 def _addressed(caller: Caller, address: str) -> Stores:
     """The stores a hierarchy address's subjects are read from, by its root campaign."""
     return read_stores(caller.stores, Subject.parse_address(address).root_campaign_id)
@@ -221,7 +273,13 @@ class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me"):
         return account.me(stores, account.account_read(stores), configured=caller.providers)
 
 
-class BulletinsParams(ReadParams, read=ReadKind.BULLETINS, route="/auth/bulletins"):
+class BulletinsParams(
+    ReadParams,
+    read=ReadKind.BULLETINS,
+    route="/auth/bulletins",
+    render="application.views.render.answers:bulletins",
+    relayed=True,
+):
     """What the host posted to every account, newest first, each marked if this account dismissed it."""
 
     def answer(self, caller: Caller) -> AccountBulletins:
@@ -243,7 +301,7 @@ class QuotaStatusParams(ReadParams, read=ReadKind.QUOTA_STATUS, route="/auth/quo
         return quota_status(stores=caller.stores, job_registry=caller.jobs)
 
 
-class CouponParams(ReadParams, read=ReadKind.COUPON, route="/auth/coupon"):
+class CouponParams(ReadParams, read=ReadKind.COUPON, route="/auth/coupon", framing="hashed"):
     """The host's allowance for the caller on the box's keys: its face, what is left, and the keys
     the caller sends on past it. What is left is derived from the ledgers, never a counter."""
 
@@ -274,7 +332,12 @@ class ActiveSessionParams(ReadParams, read=ReadKind.ACTIVE_SESSION, route="/sess
         return followed_cycle(caller.stores)
 
 
-class MachineStatusParams(ReadParams, read=ReadKind.MACHINE_STATUS, route="/machine-status"):
+class MachineStatusParams(
+    ReadParams,
+    read=ReadKind.MACHINE_STATUS,
+    route="/machine-status",
+    render="application.views.render.answers:machine_status",
+):
     """Machine occupancy: how many campaigns may run here and how many do, and the slots the
     caller may see."""
 
@@ -282,7 +345,12 @@ class MachineStatusParams(ReadParams, read=ReadKind.MACHINE_STATUS, route="/mach
         return served_machine_status(caller.stores, caller.jobs)
 
 
-class CommandParams(ReadParams, read=ReadKind.COMMAND, route="/commands/{command_id}"):
+class CommandParams(
+    ReadParams,
+    read=ReadKind.COMMAND,
+    route="/commands/{command_id}",
+    render="application.views.render.answers:command",
+):
     """One command the caller filed, by its id: where it stands, at the address it was filed
     on; a launch's by the jobs it launched. Not found for another's."""
 
@@ -330,7 +398,12 @@ class BackendHealthParams(
         return await backend_health(self.backend_id)
 
 
-class HierarchyParams(ReadParams, read=ReadKind.HIERARCHY, route="/hierarchy"):
+class HierarchyParams(
+    ReadParams,
+    read=ReadKind.HIERARCHY,
+    route="/hierarchy",
+    render="application.views.render.answers:cycles",
+):
     """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles.
 
     ``descend`` enters an inner store exactly as every per-cycle read does.
@@ -357,6 +430,10 @@ class HierarchyParams(ReadParams, read=ReadKind.HIERARCHY, route="/hierarchy"):
         # The chain's root, never the leaf filter: `descend` is the chain above `campaign`.
         inside = self.inside
         return read_stores(caller.stores, inside[0].campaign_id if inside else self.campaign)
+
+    def validated(self, caller: Caller) -> Validated:
+        version = entries_version([descend_store(self.stores(caller), self.inside)])
+        return Validated((version, self), lambda: self.answer(caller))
 
     def answer(self, caller: Caller) -> HierarchyResponse:
         stores, inside = self.stores(caller), self.inside
@@ -395,6 +472,10 @@ class HierarchyStepsParams(
             before=self.before,
         )
 
+    def validated(self, caller: Caller) -> Validated:
+        steps = self.opened(caller)
+        return Validated(steps.validator, steps.window)
+
     def answer(self, caller: Caller) -> HierarchySteps:
         return self.opened(caller).window()
 
@@ -427,6 +508,19 @@ class HierarchySubtreeParams(
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
 
+    def validated(self, caller: Caller) -> Validated:
+        """Every store the TOP campaign's family spans: the body is built from all of them, a
+        scoring pass on one among its live jobs (`hierarchy.py::store_version`)."""
+        stores = self.stores(caller)
+        root = Subject.parse_address(self.address).root_campaign_id
+        family = iter_family_cycles(stores, (stores.campaigns.campaign(root).root_hop,))
+        campaigns: dict[Path, frozenset[str]] = {}
+        for cycle in family:
+            held = campaigns.get(cycle.store.base_dir, frozenset())
+            campaigns[cycle.store.base_dir] = held | {cycle.path[-1].campaign_id}
+        version = entries_version([c.store for c in family], campaigns)
+        return Validated((version, self), lambda: self.answer(caller))
+
     def answer(self, caller: Caller) -> HierarchyEntry:
         stores = self.stores(caller)
         return hierarchy_subtree(
@@ -439,9 +533,10 @@ class HierarchySubtreeParams(
 
 
 class CycleDashboardParams(
-    _CycleAddressed,
+    _LeafServed,
     read=ReadKind.CYCLE_DASHBOARD,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/dashboard",
+    render="application.views.render.answers:dashboard",
 ):
     """Live telemetry for the viewed cycle: the fold of its own ledger chain.
 
@@ -469,7 +564,7 @@ class CycleDashboardParams(
 
 
 class CycleRoundParams(
-    _CycleAddressed,
+    _LeafServed,
     read=ReadKind.CYCLE_ROUND,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}",
 ):
@@ -515,6 +610,8 @@ class CycleExportParams(
     _CycleAddressed,
     read=ReadKind.CYCLE_EXPORT,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/export",
+    framing="file",
+    render="application.views.render.answers:export_written",
 ):
     """One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.
 
@@ -533,6 +630,7 @@ class CycleEventsParams(
     _CycleAddressed,
     read=ReadKind.CYCLE_EVENTS,
     route="/campaigns/{campaign_id}/cycles/{cycle_id}/events:subscribe",
+    frame=StampedEnvelope,
 ):
     """Subscribe to a cycle's live ledger over SSE, at any depth through ``descend``.
 
@@ -547,7 +645,7 @@ class CycleEventsParams(
         return cycle_event_frames(caller, self.viewed(caller))
 
 
-class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed"):
+class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFeedFrame):
     """What moved, over SSE: a ``FeedFrame`` hints a re-ask; each read's body is the truth."""
 
     def answer(self, caller: Caller) -> AsyncIterator[FeedFrame]:
@@ -586,7 +684,12 @@ class CycleFileParams(
         )
 
 
-class EvidenceParams(ReadParams, read=ReadKind.EVIDENCE, route="/evidence"):
+class EvidenceParams(
+    ReadParams,
+    read=ReadKind.EVIDENCE,
+    route="/evidence",
+    render="application.views.render.answers:evidence",
+):
     """The cross-subject read: the bench head-to-head, roster, comparability, replicates and
     decomposition, then a merged interval per subject with every pairwise test under the selected
     metric."""
@@ -672,6 +775,11 @@ class EvidenceParams(ReadParams, read=ReadKind.EVIDENCE, route="/evidence"):
         ),
     )
 
+    def validated(self, caller: Caller) -> Validated:
+        # Every store it may pool, at the versions the feed names them by: a settled cycle answers unread.
+        version = sorted(feed_versions(caller.stores, caller.jobs, "store:").items())
+        return Validated((*version, self), lambda: self.answer(caller))
+
     def answer(self, caller: Caller) -> Evidence:
         stores = caller.stores
         return select_evidence(
@@ -687,7 +795,11 @@ class EvidenceParams(ReadParams, read=ReadKind.EVIDENCE, route="/evidence"):
 
 
 class HeadToHeadPriceParams(
-    ReadParams, read=ReadKind.HEAD_TO_HEAD_PRICE, route="/head-to-head/price", method="POST"
+    ReadParams,
+    read=ReadKind.HEAD_TO_HEAD_PRICE,
+    route="/head-to-head/price",
+    method="POST",
+    render="presentation.cli.commands.launch:price_said",
 ):
     """What a head-to-head plan costs before any of it is minted, in dollars, calls and wall
     clock; each budget point carries the ``head-to-head`` payload that mints its arms.
@@ -712,7 +824,10 @@ class DraftParams(ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}"):
 
 
 class CampaignPipelineParams(
-    ReadParams, read=ReadKind.CAMPAIGN_PIPELINE, route="/campaigns/{campaign_id}/pipeline"
+    ReadParams,
+    read=ReadKind.CAMPAIGN_PIPELINE,
+    route="/campaigns/{campaign_id}/pipeline",
+    framing="hashed",
 ):
     """What this campaign runs, the one server-owned answer; ownership-gated, not found on a
     cross-tenant read but the exhibit's (`exhibit.py::read_stores`)."""
@@ -895,6 +1010,10 @@ class DatasetCellsParams(
             round=self.round,
             status=self.status,
         )
+
+    def validated(self, caller: Caller) -> Validated:
+        cells = self.scoped(caller.stores)
+        return Validated((cells.version(), self), lambda: self.logged(cells))
 
     def answer(self, caller: Caller) -> CellsResponse:
         return self.logged(self.scoped(caller.stores))

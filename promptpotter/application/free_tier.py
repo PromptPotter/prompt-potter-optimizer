@@ -6,7 +6,7 @@ import functools
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.config.paths import free_tier_path
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -44,7 +44,7 @@ def tier_ceiling(stores: Stores) -> float | None:
 
 
 def model_calls(
-    selected: SelectedOptimizer, config: CampaignConfig
+    selected: ManifestSelection, config: CampaignConfig
 ) -> list[NodeConfig | JudgeStage]:
     """THE roster of what a run declaring *config* calls beside its connector's cells: its
     optimizer's nodes, then its judges' stages. Admission prices it and the free tier fences it,
@@ -154,7 +154,7 @@ def free_task_models() -> frozenset[str]:
 
 def outside_free_tier(
     config: CampaignConfig,
-    selected: SelectedOptimizer,
+    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
     fence: FreeFence,

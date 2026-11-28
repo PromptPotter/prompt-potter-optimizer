@@ -32,7 +32,7 @@
 
 ## The layer-control channel — `fork_proposal` + `terminate_proposal`
 
-**Each sits behind its capability bit; terminate outranks fork.** A blank terminate reason is ignored; an honored one stops the cycle `optimizer_abort`. `fork_proposal` names no round (UCB picks the node, `mask/backprop.py::select_branch_round`), but behind `reelect_capability` it may name `stand_on`, an arm label from the ELECTIONS table. A proposal no node takes is declined on the layer's step record, its `mask/backprop.py::ForkDecline` worded, never dropped. A layer never moves its own spend ceiling.
+**Each sits behind its capability bit; terminate outranks fork.** A blank terminate reason is ignored; an honored one stops the cycle `optimizer_abort`. `fork_proposal` names no round (UCB picks the node, `mask/backprop.py::select_branch_round`), but behind `reelect_capability` it may name `stand_on`, an arm label from the ELECTIONS table. A proposal no node takes is declined on the layer's step record, its `domain/fork.py::ForkDecline` worded, never dropped. A layer never moves its own spend ceiling.
 
 ## The optimizer never searches the GATEWAY or the ROUTE
 
@@ -40,7 +40,7 @@
 
 ## Editing a renderer's PROSE is a measurement change
 
-`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, into the readout's review), never both.
+`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell, or of a module an import names, re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, into the readout's review), never both.
 
 ## Add no 4th layer — L4 is a recursion
 

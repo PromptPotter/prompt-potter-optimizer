@@ -6023,6 +6023,58 @@ export interface ReadQueries {
   };
 }
 
+// Each JSON read's answer (application/read_params.py::ReadParams.answer), by its kind.
+export interface ReadAnswers {
+  "active-session": ActiveSessionResponse;
+  "activity": ActivityResponse;
+  "answer": Cell;
+  "archive-datasets": ArchiveDatasets;
+  "backend-health": BackendHealthResponse;
+  "backends": BackendResponse[];
+  "bulletins": AccountBulletins;
+  "campaign-pipeline": CampaignPipelineResponse;
+  "campaign-storage": LeafBytes;
+  "command": CommandReading;
+  "config-map": ConfigMapResponse;
+  "coupon": CouponStatus;
+  "cycle-dashboard": ServedDashboard | WarmingDashboard;
+  "cycle-file": FileContentResponse;
+  "cycle-files": FilesResponse;
+  "cycle-fork-preview": ForkPreviewResponse;
+  "cycle-round": RoundView;
+  "cycle-round-audit": RoundAudit | null;
+  "dataset-cells": CellsResponse;
+  "dataset-pipeline": DatasetPipelineResponse;
+  "datasets": DatasetIndexResponse;
+  "draft": DraftReopenResponse;
+  "evidence": Evidence;
+  "head-to-head-price": HeadToHeadPrice;
+  "hierarchy": HierarchyResponse;
+  "hierarchy-steps": HierarchySteps;
+  "hierarchy-subtree": SubtreeCampaign | SubtreeCycle | HierarchyRound | HierarchyCandidate;
+  "library": LibraryResponse;
+  "machine-status": MachineStatusResponse;
+  "me": MeResponse;
+  "optimizers": OptimizerRoster;
+  "origins": OriginListResponse;
+  "quota-status": QuotaStatus;
+  "user-settings": UserSettings;
+  "workspace-storage": WorkspaceStorageResponse;
+}
+// The reads an ETag revalidates (`ReadParams.validated`, or a `hashed` framing): a client
+// keeps the tag of these alone.
+export const VALIDATED_READS: ReadonlySet<ReadKind> = new Set<ReadKind>([
+  "campaign-pipeline",
+  "coupon",
+  "cycle-dashboard",
+  "cycle-round",
+  "dataset-cells",
+  "evidence",
+  "hierarchy",
+  "hierarchy-steps",
+  "hierarchy-subtree",
+]);
+
 // promptpotter.domain.checkin_draft::SetupStep
 export type SetupStep = 'optimizer' | 'data' | 'scoring' | 'pipeline' | 'head_to_head' | 'run';
 

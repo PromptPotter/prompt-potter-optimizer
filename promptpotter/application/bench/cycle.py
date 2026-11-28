@@ -8,13 +8,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
 from promptpotter.application.bench.difficulty import DifficultyView
-from promptpotter.application.bench.round_analysis import head_health
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.optimizer_contract import RoundSamples
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
+from promptpotter.application.optimizer_contract import ReadArm, RoundSamples
+from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.scoring.round_analysis import head_health
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
 from promptpotter.domain.campaign import Compare
@@ -120,7 +120,7 @@ class Cycle:
     session: Session
     config: CampaignConfig
     # The launch's one selection (`runner/entry.py` scopes it): a manifest edit lands at the next launch.
-    optimizer: SelectedOptimizer
+    optimizer: ManifestSelection
     slices: SliceMap
     difficulty: DifficultyView
     # Read once at the cycle's open (`runner/run_init.py::open_cycle`): what every round's earned blocks mine.
@@ -157,7 +157,7 @@ class Cycle:
         framing: TaskDecomposition,
         session: Session,
         config: CampaignConfig,
-        optimizer: SelectedOptimizer,
+        optimizer: ManifestSelection,
         survey: CampaignSurvey,
     ) -> Cycle:
         sp = session.points(framing).job(origin.individual)
@@ -480,19 +480,6 @@ class RoundContext:
         """Its race stopped it past its draw: the walk keeps its rows, the arm reads cut."""
         held = self.walks[key]
         self.walks[key] = ArmWalk(ReadArm(key, state, held.arm.rows), held.asked)
-
-
-@dataclass(frozen=True)
-class ReadArm:
-    """An individual read on a round's cells as a reference: an arm of that round, with its rows."""
-
-    key: ArmKey
-    state: Concluded
-    rows: CellSheet
-
-    @property
-    def individual(self) -> OptSearchPoint:
-        return self.state.individual
 
 
 @dataclass(frozen=True)

@@ -1,9 +1,8 @@
-"""Every `ReadKind` row, mounted by one loop at the route its params declare: named by its kind,
-described by its params' docstring, its input its params (`deps.py::read_input`) and its answer
-their `answer`.
+"""Every `ReadKind` row, mounted at the route its params declare: named by its kind, described by
+its params' docstring, its input its params (`deps.py::read_input`) and its answer their `answer`.
 
-What varies per row is only how HTTP frames the answer (`_FRAMED`): a validator answering 304
-before the work, a file or a stream in place of JSON, the arrival `me` records. Every other row
+How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): a stamp answering 304
+before the work, an ETag of the body after it, a file or a stream in place of JSON. Every other row
 answers its model.
 """
 
@@ -11,8 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import inspect
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import AsyncIterator, Callable
 from pathlib import PurePosixPath
 from typing import Annotated, Any, cast
 
@@ -26,33 +24,14 @@ from promptpotter.application.cycle_reads import (
     FEED_SUBJECT_HEADER,
     FEED_VERSIONS_HEADER,
     SERVING_PROCESS,
-    StampedEnvelope,
-    StampedFeedFrame,
-    feed_versions,
     feed_versions_said,
     stamped_frames,
 )
-from promptpotter.application.hierarchy import entries_version, hierarchy_version
-from promptpotter.application.hierarchy_subtree import subtree_version
-from promptpotter.application.read_params import (
-    PARAMS_FOR_READ,
-    CampaignPipelineParams,
-    CouponParams,
-    CycleDashboardParams,
-    CycleEventsParams,
-    CycleExportParams,
-    CycleRoundParams,
-    DatasetCellsParams,
-    EvidenceParams,
-    FeedParams,
-    HierarchyParams,
-    HierarchyStepsParams,
-    HierarchySubtreeParams,
-    MeParams,
-    ReadParams,
-)
+from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams, Validated
 from promptpotter.application.read_workers import off_loop
+from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.command_kinds import ReadKind
+from promptpotter.domain.strict_model import StrictModel
 from promptpotter.presentation.api.deps import CallerDep, read_input
 from promptpotter.presentation.api.served_contract import SERVED_CONTRACT
 from promptpotter.shared.named_rows import returned
@@ -85,67 +64,32 @@ def _model_json(model: BaseModel, *, headers: dict[str, str] | None = None) -> R
     )
 
 
-def _conditional(
-    request: Request, version: tuple[object, ...], build: Callable[[], BaseModel]
-) -> Response:
-    """A 304 before *build* runs: an input or query value left out of *version* goes stale."""
+def _conditional(request: Request, validated: Validated) -> Response:
+    """A 304 before the row's build runs."""
     etag = _weak(
-        hashlib.sha256("\x1f".join(map(repr, (SERVING_PROCESS, *version))).encode()).hexdigest()
+        hashlib.sha256(
+            "\x1f".join(map(repr, (SERVING_PROCESS, *validated.version))).encode()
+        ).hexdigest()
     )
     if client_has_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers={"ETag": etag})
-    return _model_json(build(), headers={"ETag": etag})
+    return _model_json(validated.build(), headers={"ETag": etag})
 
 
-@dataclass(frozen=True, slots=True)
-class _Asked:
-    """What a framed row reads of its request beside its params."""
-
-    request: Request
-    caller: Caller
-
-
-def _hashed(asked: _Asked, read: CampaignPipelineParams | CouponParams) -> Response:
+def _hashed(request: Request, answer: BaseModel) -> Response:
     """Decided after the work, for a read no input stamp covers."""
-    response = _model_json(read.answer(asked.caller))
+    response = _model_json(answer)
     etag = _weak(hashlib.sha256(response.body).hexdigest())
-    if client_has_etag(asked.request.headers.get("if-none-match"), etag):
+    if client_has_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers={"ETag": etag})
     response.headers["ETag"] = etag
     return response
 
 
-def _me(asked: _Asked, read: MeParams) -> Response:
-    return _model_json(read.answer(asked.caller))
-
-
-def _hierarchy(asked: _Asked, read: HierarchyParams) -> Response:
-    version = hierarchy_version(read.stores(asked.caller), inside=read.inside)
-    return _conditional(asked.request, (version, read), lambda: read.answer(asked.caller))
-
-
-def _steps(asked: _Asked, read: HierarchyStepsParams) -> Response:
-    steps = read.opened(asked.caller)
-    return _conditional(asked.request, steps.validator, steps.window)
-
-
-def _subtree(asked: _Asked, read: HierarchySubtreeParams) -> Response:
-    version = subtree_version(read.stores(asked.caller), read.address)
-    return _conditional(asked.request, (version, read), lambda: read.answer(asked.caller))
-
-
-def _leaf_store(asked: _Asked, read: CycleDashboardParams | CycleRoundParams) -> Response:
-    cycle = read.viewed(asked.caller)
-    # The leaf store's version, which its feed frame names: it covers the derived phase's edges.
-    version = entries_version([cycle.stores])
-    return _conditional(asked.request, (version, read), lambda: read.served(cycle))
-
-
 _EXPORT_MEDIA = {".txt": "text/plain", ".json": "application/json", ".zip": "application/zip"}
 
 
-def _export(asked: _Asked, read: CycleExportParams) -> Response:
-    files = read.answer(asked.caller)
+def _file(files: ExportFiles) -> Response:
     name = files.download_name
     single = files.single
     return Response(
@@ -155,63 +99,39 @@ def _export(asked: _Asked, read: CycleExportParams) -> Response:
     )
 
 
-def _events(asked: _Asked, read: CycleEventsParams | FeedParams) -> Response:
-    # LF is the contract (the default is CRLF); X-Accel-Buffering is the header sse-starlette omits.
-    frames = stamped_frames(read.answer(asked.caller), SERVED_CONTRACT)
-    return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
+def _framed(request: Request, caller: Caller, read: ReadParams) -> Response:
+    """The row's own HTTP framing, run on the reads' workers as `answered` runs a sync answer."""
+    if read.frame is not None:
+        # LF is the contract (the default is CRLF); X-Accel-Buffering is the header sse-starlette omits.
+        frames = stamped_frames(
+            cast(AsyncIterator[StrictModel], read.answer(caller)), SERVED_CONTRACT
+        )
+        return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
+    if read.validates():
+        return _conditional(request, read.validated(caller))
+    answer = read.answer(caller)
+    if read.framing == "file":
+        return _file(cast(ExportFiles, answer))
+    return _hashed(request, cast(BaseModel, answer))
 
 
-def _evidence(asked: _Asked, read: EvidenceParams) -> Response:
-    # Every store it may pool, at the versions the feed names them by: a settled cycle answers unread.
-    version = sorted(feed_versions(asked.caller.stores, asked.caller.jobs, "store:").items())
-    return _conditional(asked.request, (*version, read), lambda: read.answer(asked.caller))
-
-
-def _cells(asked: _Asked, read: DatasetCellsParams) -> Response:
-    cells = read.scoped(asked.caller.stores)
-    return _conditional(asked.request, (cells.version(), read), lambda: read.logged(cells))
-
-
-@dataclass(frozen=True, slots=True)
-class _Framing:
-    """A row's own HTTP framing: run on the reads' workers, as `answered` runs a sync answer;
-    *route* overrides what the mount derives (a stream's or a file's documented answer)."""
-
-    respond: Callable[[_Asked, Any], Response]
-    route: dict[str, Any] = field(default_factory=dict)
-
-
-_FRAMED: dict[ReadKind, _Framing] = {
-    ReadKind.ME: _Framing(_me),
-    ReadKind.HIERARCHY: _Framing(_hierarchy),
-    ReadKind.HIERARCHY_STEPS: _Framing(_steps),
-    ReadKind.HIERARCHY_SUBTREE: _Framing(_subtree),
-    ReadKind.CYCLE_DASHBOARD: _Framing(_leaf_store),
-    ReadKind.CYCLE_ROUND: _Framing(_leaf_store),
-    ReadKind.CYCLE_EXPORT: _Framing(
-        _export,
-        {
+def _framed_route(params: type[ReadParams]) -> dict[str, Any] | None:
+    """What the mount documents of a framed row in place of its answer model: a stream's one
+    frame, a file's media; ``None`` for a row answering its model."""
+    if params.frame is not None:
+        return {"response_class": EventSourceResponse, "response_model": params.frame}
+    if params.framing == "file":
+        return {
             "response_class": Response,
             "response_model": None,
             "responses": {200: {"content": {media: {} for media in _EXPORT_MEDIA.values()}}},
-        },
-    ),
-    # Its model documents one frame of the stream.
-    ReadKind.CYCLE_EVENTS: _Framing(
-        _events,
-        {"response_class": EventSourceResponse, "response_model": StampedEnvelope},
-    ),
-    ReadKind.FEED: _Framing(
-        _events, {"response_class": EventSourceResponse, "response_model": StampedFeedFrame}
-    ),
-    ReadKind.EVIDENCE: _Framing(_evidence),
-    ReadKind.CAMPAIGN_PIPELINE: _Framing(_hashed),
-    ReadKind.COUPON: _Framing(_hashed),
-    ReadKind.DATASET_CELLS: _Framing(_cells),
-}
+        }
+    if params.framing == "hashed" or params.validates():
+        return {}
+    return None
 
 
-def _endpoint(params: type[ReadParams], framing: _Framing | None) -> Callable[..., Any]:
+def _endpoint(params: type[ReadParams], framed: bool) -> Callable[..., Any]:
     async def answer(
         request: Request, response: Response, caller: Caller, read: ReadParams
     ) -> object:
@@ -222,13 +142,13 @@ def _endpoint(params: type[ReadParams], framing: _Framing | None) -> Callable[..
             if named is None
             else await off_loop(feed_versions_said, caller.stores, caller.jobs, named)
         )
-        if framing is None:
-            answered: object = await read.answered(caller)
+        if framed:
+            answered: object = await off_loop(_framed, request, caller, read)
         else:
-            answered = await off_loop(framing.respond, _Asked(request, caller), read)
+            answered = await read.answered(caller)
         if stood is not None:
-            framed = answered if isinstance(answered, Response) else response
-            framed.headers[FEED_VERSIONS_HEADER] = stood
+            framed_response = answered if isinstance(answered, Response) else response
+            framed_response.headers[FEED_VERSIONS_HEADER] = stood
         return answered
 
     keyword = inspect.Parameter.KEYWORD_ONLY
@@ -243,19 +163,24 @@ def _endpoint(params: type[ReadParams], framing: _Framing | None) -> Callable[..
     return answer
 
 
+def mount_read(router: APIRouter, params: type[ReadParams]) -> APIRoute:
+    """*params*' row as its one route, named by its kind and described by its docstring."""
+    framed = _framed_route(params)
+    router.add_api_route(
+        params.route,
+        _endpoint(params, framed is not None),
+        methods=[params.method],
+        name=params.read,
+        description=inspect.cleandoc(params.__doc__ or ""),
+        **{"response_model": returned(params.answer), **(framed or {})},
+    )
+    return cast(APIRoute, router.routes[-1])
+
+
 # Each row's one route, as the loop below made it: the surface refuses any other route a read
 # names (`main.py::_off_catalogue`).
-READ_ROUTES: dict[ReadKind, APIRoute] = {}
-# In row order, which is route precedence: `/hierarchy/{address:path}/@` before its subtree.
-for _read in ReadKind:
-    _params = PARAMS_FOR_READ[_read]
-    _framing = _FRAMED.get(_read)
-    reads_router.add_api_route(
-        _params.route,
-        _endpoint(_params, _framing),
-        methods=[_params.method],
-        name=_read,
-        description=inspect.cleandoc(_params.__doc__ or ""),
-        **{"response_model": returned(_params.answer), **(_framing.route if _framing else {})},
-    )
-    READ_ROUTES[_read] = cast(APIRoute, reads_router.routes[-1])
+READ_ROUTES: dict[ReadKind, APIRoute] = {
+    # In row order, which is route precedence: `/hierarchy/{address:path}/@` before its subtree.
+    read: mount_read(reads_router, PARAMS_FOR_READ[read])
+    for read in ReadKind
+}

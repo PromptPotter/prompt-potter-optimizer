@@ -1,8 +1,9 @@
 import re
 from collections.abc import Collection, Mapping
-from typing import ClassVar, Self
+from dataclasses import dataclass, field
+from typing import Any, ClassVar, Self
 
-from pydantic import create_model
+from pydantic import BaseModel, ConfigDict, create_model, model_validator
 
 from promptpotter.domain.strict_model import StrictModel
 
@@ -73,3 +74,107 @@ class OptimizerPromptEdits(
     """The fields a node sets over its template: an unsent field stays ``None``, as a sent null
     does (it clears in the fold before it reaches this, `layer_fold.py::_laid`), so its
     ``exclude_none`` dump is the edit."""
+
+
+def _drop_class_description(schema: dict[str, Any], _model: type[BaseModel]) -> None:
+    schema.pop("description", None)
+
+
+# The response model holds these after the call; a decoder held to them pads or cuts to fit.
+_HELD_AFTER = frozenset({"minLength", "minProperties"})
+_TYPED = frozenset({"type", "enum", "const", "anyOf", "oneOf", "allOf", "$ref"})
+
+
+def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
+    if any(s.get("type") == "null" for s in (schema, *schema.get("anyOf", ()))):
+        return {k: v for k, v in schema.items() if k != "default"}
+    named = {k: schema[k] for k in ("description", "title") if k in schema}
+    inner = {k: v for k, v in schema.items() if k not in ("description", "title", "default")}
+    return {"anyOf": [inner, {"type": "null"}], **named}
+
+
+def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
+    """The one wire rule a strict host enforces: every object closed, every property required, one
+    the model may leave unsaid nullable. An open map or an untyped value cannot be stated, so it raises."""
+    out = {k: v for k, v in schema.items() if k not in _HELD_AFTER}
+    if not _TYPED & out.keys():
+        raise ValueError(f"an untyped value cannot ride a strict wire: {out!r:.200}")
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key in out:
+            out[key] = [wire_closed(s) for s in out[key]]
+    if "items" in out:
+        out["items"] = wire_closed(out["items"])
+    if "$defs" in out:
+        out["$defs"] = {name: wire_closed(s) for name, s in out["$defs"].items()}
+    if out.get("type") != "object":
+        return out
+    if out.get("additionalProperties", False) is not False:
+        raise ValueError(f"an open map cannot ride a strict wire: {out!r:.200}")
+    said = set(out.get("required", ()))
+    props = {name: wire_closed(s) for name, s in out.get("properties", {}).items()}
+    out["properties"] = {n: s if n in said else _nullable(s) for n, s in props.items()}
+    out["required"] = list(props)
+    out["additionalProperties"] = False
+    return out
+
+
+def _unsaid(value: object) -> object:
+    if not isinstance(value, dict):
+        return value
+    kept = {k: _unsaid(v) for k, v in value.items() if v is not None}
+    return {k: v for k, v in kept.items() if v != {} or value[k] == {}}
+
+
+class OptimizerResponseModel(StrictModel):
+    """Every model whose JSON Schema goes on the wire; class descriptions are dropped from it."""
+
+    model_config = ConfigDict(json_schema_extra=_drop_class_description)
+
+    @classmethod
+    def __pydantic_init_subclass__(cls, **kwargs: Any) -> None:
+        # Generation order is field order: a model says what a list of ids holds before the list
+        # opens, or the list runs on to `max_tokens` (two banked minimax replies, healed at a price).
+        super().__pydantic_init_subclass__(**kwargs)
+        named = list(cls.model_fields)
+        if (ids := [n for n in named if n.endswith("_ids")]) and named[-len(ids) :] != ids:
+            raise TypeError(f"{cls.__name__}: its id lists {ids} must close it, after {named}")
+
+    @classmethod
+    def model_json_schema(cls, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        return wire_closed(super().model_json_schema(*args, **kwargs))
+
+    # A null is a key left unsaid, and a map it empties is unsaid too: the field keeps its default.
+    @model_validator(mode="before")
+    @classmethod
+    def _null_is_unsaid(cls, data: object) -> object:
+        return _unsaid(data)
+
+
+@dataclass(frozen=True)
+class InjectionBreakdown:
+    chars: dict[str, int] = field(default_factory=dict)
+    dropped: dict[str, int] = field(default_factory=dict)
+
+
+NO_INJECTIONS = InjectionBreakdown()
+
+
+@dataclass(frozen=True)
+class FilledPrompt:
+    """``rendered`` is what the node was SHOWN, after selection, so the ledger's breakdown and the prompt agree."""
+
+    # Each region's placed panel text, joined behind the region's own text once its slots fill.
+    panels: dict[str, str]
+    prompt_vars: dict[str, str]
+    rendered: dict[str, str] = field(default_factory=dict)
+    injections: InjectionBreakdown = NO_INJECTIONS
+
+    def compose(self, template: OptimizerPromptTemplate) -> OptimizerPromptTemplate:
+        """Injected text is data: no slot inside a panel or a slot's value is ever filled."""
+        own = template.filled(self.prompt_vars)
+        return own.model_copy(
+            update={
+                region: "\n\n".join(t for t in (getattr(own, region), text) if t)
+                for region, text in self.panels.items()
+            }
+        )

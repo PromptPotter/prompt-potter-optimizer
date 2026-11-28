@@ -1,5 +1,5 @@
-"""How a run stops: the `StopLoop` signal, the reason and detail a raised stop ends on, and the gates
-that trip one. The words themselves are the domain's (`domain/phases.py::StopReason`)."""
+"""How a run stops: the reason and detail a raised stop (`domain/stop.py::StopLoop`) ends on, and the
+gates that trip one. The words themselves are the domain's (`domain/phases.py::StopReason`)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
+from promptpotter.domain.stop import StopLoop
 from promptpotter.shared.errors import (
     ErrorCategory,
     OptimizerTimeoutError,
@@ -22,30 +23,9 @@ from promptpotter.shared.statistics import anytime_level_lower
 
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
-    from promptpotter.domain.fork import RebaseRequest
     from promptpotter.domain.round_health import DegradationHealth
     from promptpotter.domain.run_standing import RunStanding
     from promptpotter.domain.scoring import GradedCell
-
-
-class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
-    def __init__(
-        self,
-        reason: StopReason,
-        *,
-        unmeasured: int | None = None,
-        fork: RebaseRequest | None = None,
-        detail: str = "",
-    ) -> None:
-        if (reason is StopReason.REBASED) != (fork is not None):
-            raise ValueError("a REBASED stop, and only one, carries the fork it asks for")
-        self.reason = reason
-        # Why its raiser stopped, in its own words: its run-phase record's `detail`.
-        self.detail = detail
-        # Cells of the walk this stop left unmeasured, where the raiser is a walk.
-        self.unmeasured = unmeasured
-        self.fork = fork
-        super().__init__(reason.value)
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)

@@ -5,7 +5,7 @@ knob types they trade. The built-in optimizers register from above (`optimizers/
 from __future__ import annotations
 
 import typing
-from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -24,7 +24,6 @@ from typing import (
 
 from pydantic import BaseModel, Field
 
-from promptpotter.application.run_stop import StopLoop
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import Race
 from promptpotter.config.paths import PACKAGE_ROOT, optimizers_root
@@ -52,16 +51,36 @@ from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.plugin_registry import Registry
 
 if TYPE_CHECKING:
-    from promptpotter.application.bench.cycle import ReadArm, RoundContext
-    from promptpotter.application.bench.node_context import NodeContext
-    from promptpotter.application.config_map import CouplingSeverity
-    from promptpotter.application.optimizer_manifest import SelectedOptimizer
+    import random
+
+    from promptpotter.domain.connector import MeasuredUnit
+    from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
+    from promptpotter.domain.fork import ForkDecline
+    from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
+    from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
+    from promptpotter.domain.optimizer_template import FilledPrompt
+    from promptpotter.domain.paired_reading import RoundArm
+    from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened
+    from promptpotter.domain.pipeline_schema import LocusKind, PipelineNode
+    from promptpotter.domain.pool import BlockPool
+    from promptpotter.domain.records import CycleRecord
+    from promptpotter.domain.records.decision import DecisionInputs
+    from promptpotter.domain.records.rounds import RoundStatement
+    from promptpotter.domain.results import Reelection
+    from promptpotter.domain.ruler import AbilityReading, DeltaRuler
+    from promptpotter.domain.scoring import GradedCell
+    from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+    from promptpotter.domain.value_tree import Delivery
+
+# Gravest first: a pairing no run may take, an ill-defined statistic, a silent waste.
+CouplingSeverity = Literal["refused", "collision", "inert"]
 
 
 @dataclass(frozen=True)
@@ -158,17 +177,278 @@ KnobDraw = AccessKnob | CountKnob
 Draw = KnobDraw | ShotCap
 
 
-class CycleRead:
-    """A typed read a member names in ``sees``, refused at load where ``refusal`` names why; ``NodeContext.read`` hands it over."""
+class SelectedOptimizer(Protocol):
+    """The optimizer selection a member runs in, as a member reads it; the bench's is
+    `optimizer_manifest.py::ManifestSelection`."""
 
-    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
-        self._round = round_
-        self._cycle = round_.cycle
-        self._member = member
+    @property
+    def name(self) -> str: ...
+    @property
+    def member_nodes(self) -> tuple[str, ...]:
+        """The members its plan walks, closed under what each consults or fires, in declared order."""
+
+    @property
+    def shot_cap(self) -> int:
+        """The most shots an operator's arm may carry: the most any proposer of a round may draw."""
+
+    @property
+    def arms_per_round(self) -> int: ...
+    @property
+    def selector(self) -> Selector: ...
+
+    def knobs(self, name: str) -> StrictModel: ...
+    def knobs_of[T: StrictModel](self, name: str, kind: type[T]) -> T: ...
+    def reached_knobs[T: StrictModel](self, member: NodeMember, kind: type[T]) -> T:
+        """*member*'s own where they are a *kind*, else the ONE consulted member's."""
+
+
+# The face a member types against: `NodeContext` and the reads it names in `sees`, each a
+# Protocol here and implemented by the bench (`bench/node_context.py`), so a member imports no bench.
+class CycleRead(Protocol):
+    """A typed read a member names in ``sees``, refused at load where ``refusal`` names why; ``NodeContext.read`` hands it over."""
 
     @classmethod
     def refusal(cls, _member: NodeMember) -> str | None:
         return None
+
+
+class Lineage(CycleRead, Protocol):
+    @property
+    def parent(self) -> OptSearchPoint: ...
+    @property
+    def origin(self) -> OptSearchPoint: ...
+    @property
+    def population(self) -> Sequence[OptSearchPoint]: ...
+    def parents(self, child: OptSearchPoint) -> list[OptSearchPoint]:
+        """The individuals *child*'s lineage names: population members first, else arms a closed round measured."""
+
+    @property
+    def measured(self) -> tuple[OptSearchPoint, ...]:
+        """The campaign's measured individuals as a pool."""
+
+    def theta(self, individual_id: str) -> float | None:
+        """θ on ONE scale over every cell the pool holds of it, so any two compare."""
+
+    @property
+    def rounds(self) -> Sequence[RoundResult]:
+        """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
+
+    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundStatement:
+        """Round *at* restated as electing its arm *by* a layer; the selector's verdict stays its own."""
+
+    def branch_round(self, *, changing: bool) -> int | ForkDecline:
+        """The closed round a fork of this line stands on (UCB over the campaign's lineage), else why none may."""
+
+
+class Parent(CycleRead, Protocol):
+    @property
+    def point(self) -> JobSearchPoint: ...
+    @property
+    def own_rows(self) -> CellSheet: ...
+    @property
+    def fitness(self) -> FitnessFact | None:
+        """What the parent SCORED the round it last ended on, in its scorer's unit, never a θ
+        reading; ``None`` is unmeasured."""
+
+    async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet: ...
+
+
+class AxisMemory(Protocol):
+    """What the campaign's axis memory says of the axes its rounds moved (`intelligence/indexes/axis.py::AxisIndex`)."""
+
+    def peaked_axes(self) -> frozenset[str]: ...
+    def digest(self, *, only: LocusKind | None) -> dict[str, str] | None: ...
+
+
+class Ruler(CycleRead, Protocol):
+    @property
+    def delta_ruler(self) -> DeltaRuler | None:
+        """The δ scale the round's election reads, its parent line's rows left out; ``None`` is cold."""
+
+    def frontier(self, sheet: CellSheet) -> AbilityReading | None:
+        """*sheet*'s θ on that scale."""
+
+    @property
+    def axes(self) -> AxisMemory | None: ...
+    @property
+    def position_of(self) -> Mapping[str, int]: ...
+
+
+class Bounds(CycleRead, Protocol):
+    @property
+    def elimination_n_min(self) -> int: ...
+    @property
+    def admission(self) -> float | None: ...
+    @property
+    def budget_rounds(self) -> int | None: ...
+    def spend_cap_usd(self) -> float | None:
+        """This cycle's share of the campaign's ceiling, which ``spend_used_usd`` counts toward."""
+
+    def spend_used_usd(self) -> float:
+        """This cycle's, in the meter's units; a FLOOR while unpriced tokens are outstanding."""
+
+
+class Transcript(NamedTuple):
+    heading: str
+    text: str
+
+
+class Target(CycleRead, Protocol):
+    """The pipeline the run measures, as the bench resolved it."""
+
+    def transcript(self, cell: GradedCell) -> Transcript | None:
+        """What a row's run said: an L4 cell's inner campaign, read where it ran and once per
+        reader, else the model's reasoning."""
+
+    @property
+    def schema(self) -> PipelineSchema: ...
+    @property
+    def prompt_node(self) -> PipelineNode:
+        """The ONE prompt node a ``prompt_arity: one`` member rewrites; ``preflight.py::refuse_unfit_pipeline`` refused any other roster before the mint."""
+
+    @property
+    def framing(self) -> TaskDecomposition: ...
+    @property
+    def demo_split(self) -> tuple[Sample, ...]:
+        """The demo partition whole, which resolves the shots an individual already holds; a reader draws through ``drawn``."""
+
+    @property
+    def measured_unit(self) -> MeasuredUnit: ...
+    @property
+    def prompt_delivery(self) -> Delivery: ...
+    def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
+        """*cells* as a sheet of the session's scorer, the one every row a member holds was graded by."""
+
+    @property
+    def cell_formula(self) -> str: ...
+    @property
+    def matcher(self) -> str | None: ...
+    def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
+        """The entries of packs *names* in the run's account that the run admits, by content id."""
+
+    def runtime_failures(self) -> list[RuntimeFailure]: ...
+    def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
+        """By prompt field, the blocks runs sharing the origin's answer space measured as a lift."""
+
+
+class Calls(CycleRead, Protocol):
+    """Its own node's model, called under the run's ledger and reuse cache."""
+
+    @classmethod
+    def refusal(cls, member: NodeMember) -> str | None:
+        return None if member.kind is NodeKind.LLM else "only an llm node calls a model"
+
+    def prompt(self, node: str | None = None) -> OptimizerPromptTemplate:
+        """The one text *node* (its own, unnamed) runs under the cycle's selection."""
+
+    def levers(self, node: str | None = None) -> dict[str, Any]:
+        """*node*'s (its own, unnamed) levers as the cycle's selection laid them."""
+
+    async def ask(self, prompt: str, idx: int | None = None) -> str: ...
+    async def answer[M: BaseModel](
+        self,
+        reply: type[M],
+        filled: FilledPrompt,
+        *,
+        temperature: float | None = None,
+        response_schema: dict[str, Any] | None = None,
+    ) -> M:
+        """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
+
+    async def ask_each(self, prompts: Mapping[int, str]) -> list[str]:
+        """Every send lands before one's refusal is raised; a refused send is re-asked alone, into the room really left."""
+
+
+class Children(CycleRead, Protocol):
+    """The ONE way a child is written, so the bench admits it as it is made."""
+
+    @classmethod
+    def refusal(cls, member: NodeMember) -> str | None:
+        return None if hasattr(member, "variation_mode") else "only a proposer writes a child"
+
+    def child(
+        self,
+        parents: Sequence[OptSearchPoint],
+        *,
+        overlay: dict[str, dict[str, Any]] | None = None,
+        failures: Sequence[ValidationFailure] = (),
+        take: Mapping[Locus, int] | None = None,
+        prompt_loci: Mapping[Locus, Any] | None = None,
+        changes_description: str = "",
+        evidence_grounding: EvidenceGrounding | None = None,
+        hosted_by: str | None = None,
+    ) -> Proposal:
+        """*overlay* lays config over the FIRST parent's. *hosted_by* names the LLM node whose reply decided the child."""
+
+    def edit(
+        self,
+        proposal: Proposal,
+        *,
+        prompt_loci: Mapping[Locus, Any] | None = None,
+        overlay: dict[str, dict[str, Any]] | None = None,
+        take: Mapping[Locus, int] | None = None,
+        changes_description: str | None = None,
+    ) -> Proposal:
+        """*overlay* lays config over the proposal's own; *take* names each locus's donor by position in its parents."""
+
+
+class Replay(CycleRead, Protocol):
+    """What a resume re-derives as the run first did: its seeded draws and its decisions."""
+
+    def rng(self, tag: str = "") -> random.Random: ...
+    def decide[O](self, inputs: DecisionInputs, outcome: O) -> O:
+        """A resume re-derives it only where *inputs* is ``Replayed``; else it is archived."""
+
+
+class Progress(CycleRead, Protocol):
+    """What the operator watches it do: its phases and its race's standing."""
+
+    def phase(
+        self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed
+    ) -> None: ...
+    def race_standing(self, snapshot: RaceSnapshot) -> None: ...
+
+
+class RoundPanel(CycleRead, Protocol):
+    def block(self) -> list[Sample]:
+        """The first block of the cells the round's sampler drew, in its order."""
+
+
+class NodeContext(Protocol):
+    """Its own identity and one accessor per declaration; any other need is a ``CycleRead`` it names in ``sees``. Nothing here hands out the cycle, its session, a store, the manifest or the config."""
+
+    @property
+    def node(self) -> str: ...
+    def read[R: CycleRead](self, kind: type[R]) -> R: ...
+    @property
+    def round_num(self) -> int: ...
+    def knobs[T: StrictModel](self, kind: type[T]) -> T:
+        """Its own where they are a *kind*, else the ONE consulted member's."""
+
+    def fire(self, member: type) -> NodeContext:
+        """The context a fired member runs under, its own, declared by this controller's ``fires``."""
+
+    def slice[S: StateSlice](self, kind: type[S]) -> S: ...
+    def put(self, value: StateSlice) -> None: ...
+    def recall[O: RoundOutput](self, kind: type[O], round_num: int) -> O: ...
+    def emit(self, output: RoundOutput) -> None:
+        """Onto this context's round: banked at its close, or restated there where it already closed."""
+
+    def restate(self, *kinds: type[StateSlice]) -> None:
+        """Bank what this node now holds of *kinds* onto the closed round: a write landing after its close."""
+
+    def record(self, *records: CycleRecord) -> None:
+        """Onto the run's ledger (`infrastructure/llm/telemetry.py::append_record`)."""
+
+    def access(self, kind: type[Pool]) -> Access:
+        """Its own draw's, else the ONE consulted drawer's (`ManifestSelection.draw_owner`)."""
+
+    @typing.overload
+    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]: ...
+    @typing.overload
+    def drawn(self, kind: type[BlockPool]) -> tuple[PoolEntry, ...]: ...
+    def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
+        """Its own draw, else the ONE consulted drawer's view of *kind*."""
 
 
 class NodeMember(Protocol):
@@ -409,6 +689,19 @@ class Proposals:
 
 
 @dataclass(frozen=True)
+class ReadArm:
+    """An individual read on a round's cells as a reference: an arm of that round, with its rows."""
+
+    key: ArmKey
+    state: Concluded
+    rows: CellSheet
+
+    @property
+    def individual(self) -> OptSearchPoint:
+        return self.state.individual
+
+
+@dataclass(frozen=True)
 class MeasuredRound:
     """A selector keeps from ``electable`` alone; ``cut`` is a budget stop on whose short panels the round still elects."""
 
@@ -458,11 +751,9 @@ class Sampler(NodeMember, Protocol):
     @property
     def size_knob(self) -> str | None:
         """What a caller sizing the panel from outside (an L4 per-round count) writes; ``None`` where no one knob does."""
-        ...
 
     def drawn(self, knobs: Any, search: int, pipeline: str) -> DrawSize:
         """The panel a walk of *pipeline* asks for under *knobs*; ``SelectedOptimizer.round_cells_ceiling`` prices each walk off it."""
-        ...
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples: ...
 
@@ -478,12 +769,10 @@ class Proposer(NodeMember, Protocol):
     @property
     def proposes(self) -> Proposing:
         """A manifest is refused at load on a walk whose first neither opens nor adds, or that opens later."""
-        ...
 
     @property
     def variation_mode(self) -> VariationMode:
         """How it makes a child, which every child it writes records."""
-        ...
 
     def arms(self, _selected: SelectedOptimizer) -> int:
         """The arms it adds to its walk, whose arms are the sum and a round's the most of any walk it runs alone; an editor of arms another made adds none."""
@@ -514,12 +803,10 @@ class Eliminator(NodeMember, Protocol):
     @property
     def abort_lenses(self) -> Mapping[str, frozenset[str]]:
         """Each ``abort:<variant>`` the mask's lens offers, by the ``Elimination.context["gate"]`` values it switches off."""
-        ...
 
     @property
     def stop_disqualifies(self) -> bool:
         """False where a stop only ends the buying of an arm, which its selector may still read; True takes it out of ``MeasuredRound.electable``."""
-        ...
 
     def race(self, ctx: NodeContext, panel: RoundSamples) -> Race: ...
 
@@ -528,12 +815,10 @@ class Selector(NodeMember, Protocol):
     @property
     def elects_on(self) -> DisplayMetric:
         """The scoreboard column ``select`` elects on — the nearest the bench serves where its objective is its own."""
-        ...
 
     @property
     def elects_partial(self) -> bool:
         """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
-        ...
 
     def parent_cells(
         self, _ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]
@@ -637,23 +922,19 @@ class Initializer(NodeMember, Protocol):
         self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf
     ) -> object:
         """What it can seed from beside the run's own data, which ``Treatment.behaviour`` hashes: only what ``active`` keeps of what *admits* lets in off *shelf*."""
-        ...
 
     def active(self, selected: SelectedOptimizer) -> list[str]: ...
 
     def packs(self, selected: SelectedOptimizer) -> list[str] | None:
         """The block packs its pool draws from, in draw order; ``None`` where it draws from no shelf."""
-        ...
 
     def held(self, selected: SelectedOptimizer, mint: MintFacts | None) -> list[PoolEntry]:
         """The entries an ``active`` path may name: at load with no *mint*, every one any run admits."""
-        ...
 
     def refusal(
         self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None
     ) -> str | None:
         """At load with ``mint`` ``None``, again before the mint."""
-        ...
 
     def initialize(self, ctx: NodeContext) -> None: ...
 
@@ -670,11 +951,9 @@ class Controller(NodeMember, Protocol):
     @property
     def fires(self) -> frozenset[type]:
         """The members it runs, each under its own context (``NodeContext.fire``)."""
-        ...
 
     def bank_round(self, ctx: NodeContext, round_result: RoundResult) -> str | None:
         """Bank the closed round into its own state; the rule that makes it act at this boundary, ``None`` where none does."""
-        ...
 
     async def act(self, ctx: NodeContext, cause: str) -> None: ...
 
@@ -738,7 +1017,7 @@ def _validate(obj: object, origin: str) -> NodeMember:
             )
     sees = getattr(obj, "sees", None)
     if not isinstance(sees, frozenset) or not all(
-        isinstance(s, type) and issubclass(s, CycleRead) for s in sees
+        isinstance(s, type) and CycleRead in s.__mro__[1:] for s in sees
     ):
         raise RuntimeError(f"{where}: `sees` must be a frozenset of CycleRead kinds.")
     member = typing.cast("NodeMember", obj)

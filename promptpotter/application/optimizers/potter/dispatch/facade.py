@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import contextlib
 import functools
 from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
-from promptpotter.application.bench.llm_call import FilledPrompt, InjectionBreakdown
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
+    AxisMemory,
     Bounds,
     Calls,
+    CycleRead,
     Lineage,
     NodeContext,
     Parent,
@@ -16,9 +16,6 @@ from promptpotter.application.bench.node_context import (
     Target,
     Transcript,
 )
-from promptpotter.application.bench.round_analysis import compute_round_diagnostics
-from promptpotter.application.intelligence.indexes.axis import AxisIndex
-from promptpotter.application.optimizer_contract import CycleRead
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
     PoolParent,
@@ -54,12 +51,17 @@ from promptpotter.application.optimizers.potter.records import (
     exploration_budget,
 )
 from promptpotter.application.optimizers.variation.members import Cross, crossable
+from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.crowning_bar import CROWNING_RULE
 from promptpotter.domain.failures import RuntimeFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, CritiqueReadout, StatePart
-from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
+from promptpotter.domain.optimizer_template import (
+    FilledPrompt,
+    InjectionBreakdown,
+    OptimizerPromptTemplate,
+)
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
@@ -74,19 +76,20 @@ from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.value_tree import Delivery
-from promptpotter.infrastructure.llm.telemetry import append_record, current_round
-from promptpotter.infrastructure.run_scope import RunScope, scoped
 from promptpotter.shared.errors import PromptCompositionError
 
 # Selection still runs under no ceiling, so the preview path is the ONE composition path.
 _NO_CEILING = 1 << 30
 
 
-def _cap_runaway(name: str, items: list[Item], cap: int) -> list[Item]:
-    """An indivisible panel is placed whole or dropped whole, so a runaway would vanish silently."""
+def _cap_runaway(
+    name: str, items: list[Item], cap: int, round_num: int
+) -> tuple[list[Item], RoundWarningRecord | None]:
+    """An indivisible panel is placed whole or dropped whole, so a runaway would vanish silently:
+    its cut is the warning the prompt it reaches files."""
     total = sum(len(i.text) for i in items) + len(SECTION_SEP) * (len(items) - 1)
     if total <= cap:
-        return items
+        return items, None
     kept: list[Item] = []
     used = 0
     for item in items:
@@ -97,24 +100,21 @@ def _cap_runaway(name: str, items: list[Item], cap: int) -> list[Item]:
         used += step
     if not kept:
         kept = [Item(items[0].text[:cap] + "…", items[0].trusted)]
-    append_record(
-        RoundWarningRecord(
-            kind="injection_budget_overrun",
-            message=(
-                f"Optimizer prompt section {name!r} ran {total - cap} chars over its {cap}-char "
-                f"runaway backstop — {len(items) - len(kept)} item(s) did not reach the LLM. This "
-                "is a state panel, so the budget could not thin it; the size itself is the anomaly."
-            ),
-            round=current_round(),
-            detail={
-                "injection": name,
-                "rendered_chars": total,
-                "cap": cap,
-                "items_dropped": len(items) - len(kept),
-            },
-        )
+    return kept, RoundWarningRecord(
+        kind="injection_budget_overrun",
+        message=(
+            f"Optimizer prompt section {name!r} ran {total - cap} chars over its {cap}-char "
+            f"runaway backstop — {len(items) - len(kept)} item(s) did not reach the LLM. This "
+            "is a state panel, so the budget could not thin it; the size itself is the anomaly."
+        ),
+        round=round_num,
+        detail={
+            "injection": name,
+            "rendered_chars": total,
+            "cap": cap,
+            "items_dropped": len(items) - len(kept),
+        },
     )
-    return kept
 
 
 class InjectionRenderError(PromptCompositionError):
@@ -135,26 +135,34 @@ class MandatoryPanelStarvedError(PromptCompositionError):
         )
 
 
+def _rendered(name: str, view: PotterView) -> tuple[list[Item], RoundWarningRecord | None]:
+    sig = injection_table().get(name)
+    if sig is None:
+        raise KeyError(f"Unknown signal: {name}")
+    try:
+        items = [i for i in sig.render(view) if i.text]
+    except Exception as exc:
+        raise InjectionRenderError(name, exc) from exc
+    if items and sig.char_cap is not None and not sig.kind.divisible:
+        return _cap_runaway(name, items, sig.char_cap, view.round_num)
+    return items, None
+
+
+def _joined(name: str, items: list[Item]) -> str:
+    """Routed through selection, never joined here, so fencing and blank-line boundaries have one implementation."""
+    text, _ = select({name: items}, [name], _NO_CEILING)
+    return text[name]
+
+
 class DispatchHub:
     @staticmethod
     def render_items(name: str, view: PotterView) -> list[Item]:
-        sig = injection_table().get(name)
-        if sig is None:
-            raise KeyError(f"Unknown signal: {name}")
-        try:
-            items = [i for i in sig.render(view) if i.text]
-        except Exception as exc:
-            raise InjectionRenderError(name, exc) from exc
-        if items and sig.char_cap is not None and not sig.kind.divisible:
-            items = _cap_runaway(name, items, sig.char_cap)
-        return items
+        """What *name* shows; a probe's read, so a runaway's cut files nothing (``fill`` files it)."""
+        return _rendered(name, view)[0]
 
     @staticmethod
     def render(name: str, view: PotterView) -> str:
-        """Routed through selection, never joined here, so fencing and blank-line boundaries have one implementation."""
-        items = DispatchHub.render_items(name, view)
-        text, _ = select({name: items}, [name], _NO_CEILING)
-        return text[name]
+        return _joined(name, DispatchHub.render_items(name, view))
 
     @staticmethod
     def fill(template: OptimizerPromptTemplate, view: PotterView) -> FilledPrompt:
@@ -163,7 +171,9 @@ class DispatchHub:
         node = view.ctx.node
         layout = node_layout(node, view.l2, view.ctx.read(Calls).levers(node))
         order = layout.all_placeholders()
-        items = {name: DispatchHub.render_items(name, view) for name in order}
+        placed = {name: _rendered(name, view) for name in order}
+        view.ctx.record(*(cut for _, cut in placed.values() if cut is not None))
+        items = {name: shown for name, (shown, _) in placed.items()}
         budget = view.ctx.knobs(PanelShareKnobs).discretionary_chars
         whole = frozenset(n for n in order if (sig := table.get(n)) and not sig.kind.divisible)
         mandatory = NODE_LAYOUTS[node].mandatory
@@ -179,20 +189,15 @@ class DispatchHub:
             for region in L1_LAYOUT_REGIONS
             if (non_empty := [text for p in layout.region(region) if (text := rendered[p])])
         }
-        injection_vars = {
-            name: DispatchHub.render(name, view) for name in template.slots() if name in table
-        }
+        slotted = {name: _rendered(name, view) for name in template.slots() if name in table}
+        view.ctx.record(*(cut for _, cut in slotted.values() if cut is not None))
+        injection_vars = {name: _joined(name, slot) for name, (slot, _) in slotted.items()}
         shown = {**rendered, **injection_vars}
         injections = InjectionBreakdown(
             chars={name: len(text) for name, text in shown.items() if text},
             dropped={name: c.dropped for name, c in coverage.items() if c.dropped > 0},
         )
         return FilledPrompt(panels, injection_vars, rendered, injections)
-
-
-def _no_round_warnings() -> contextlib.AbstractContextManager[RunScope]:
-    """A probe render must not emit: the operator would read a fresh warning about a truncation from rounds ago."""
-    return scoped(ledger=None)
 
 
 def _sample_keys(round_result: RoundResult) -> frozenset[str]:
@@ -355,7 +360,7 @@ class PotterView:
     @functools.cached_property
     def parent_ability(self) -> AbilityReading | None:
         """θ on the parent's own rows: the side of every contrast an edit is judged against."""
-        return self.ctx.read(Ruler).difficulty.judging.frontier(self.ctx.read(Parent).own_rows)
+        return self.ctx.read(Ruler).frontier(self.ctx.read(Parent).own_rows)
 
     # -- the evidence
     @functools.cached_property
@@ -374,10 +379,10 @@ class PotterView:
     @functools.cached_property
     def ruler(self) -> DeltaRuler | None:
         """`None` while the cycle's locked ruler is cold."""
-        return self.ctx.read(Ruler).difficulty.ruler
+        return self.ctx.read(Ruler).delta_ruler
 
     @functools.cached_property
-    def axes(self) -> AxisIndex | None:
+    def axes(self) -> AxisMemory | None:
         return self.ctx.read(Ruler).axes
 
     @property
@@ -560,9 +565,8 @@ class PotterView:
     @functools.cached_property
     def silent_l1_panels(self) -> frozenset[str]:
         """L1 panels rendering nothing here: L2's layout menu and wire enum leave them out."""
-        with _no_round_warnings():
-            return frozenset(
-                name
-                for name in NODE_LAYOUTS["l1_generate"].possible
-                if not DispatchHub.render_items(name, self)
-            )
+        return frozenset(
+            name
+            for name in NODE_LAYOUTS["l1_generate"].possible
+            if not DispatchHub.render_items(name, self)
+        )

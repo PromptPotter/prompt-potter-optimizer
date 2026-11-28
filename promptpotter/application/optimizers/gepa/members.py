@@ -10,27 +10,24 @@ from typing import Annotated, Any, ClassVar
 from pydantic import Field
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.bench.node_context import (
+from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
+    CycleRead,
     Lineage,
+    MeasuredRound,
     NodeContext,
     Parent,
-    Replay,
-    RoundPanel,
-    Target,
-)
-from promptpotter.application.bench.resume_and_fork.replayers import ReplayContext, Replayed
-from promptpotter.application.optimizer_contract import (
-    CycleRead,
-    MeasuredRound,
     PromptArity,
     Proposals,
     Ranking,
+    Replay,
     RewriteKnobs,
+    RoundPanel,
     RoundSamples,
+    SelectedOptimizer,
+    Target,
 )
-from promptpotter.application.optimizer_manifest import SelectedOptimizer
 from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on, shared_cells
 from promptpotter.application.optimizers.fence import fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown
@@ -43,7 +40,7 @@ from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
-from promptpotter.domain.records.decision import DecisionInputs
+from promptpotter.domain.records.decision import DecisionInputs, ReplayContext, Replayed
 from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.sample import Sample
 from promptpotter.domain.scoring import CellSheet, GradedCell
