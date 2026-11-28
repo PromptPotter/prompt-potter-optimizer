@@ -146,6 +146,17 @@ and `landing_key.py`; what it found is a row below).
   off a sandbox whose `store/layout.py::SandboxOwner` names one hop). Root: the campaign store carries its
   `inside` and the account's `CommandLog` — **Rides with:** `area 02's chain` — **Re-test:**
   `git grep -cE "def declare_ended" -- promptpotter/infrastructure/store/stores.py` is 0.
+- **A round's audit closes only at the next settle with content** (bb-folds, 11-28):
+  `RoundAudits._settle` (`audit_trail.py:121`) returns early when nothing is buffered, so a round's
+  close lands without `finished_at`. A round resumed with no fresh call reads as interrupted
+  (`round_audit.py:89`), and `cycle_reads.py:97` serves that. It shows on 14 offline cycles
+  (capo/interrupted r1). Root: the audit's round end is its close. **Rides with:** N7. **Re-test:**
+  bb-folds' `probes/fold_rounds.py` reads `RoundAudits` status differing on 0 cycles.
+- **A restated close seats no arms in the narration folds** (bb-folds, 11-28): `Narration.read` on a
+  restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `_StandingFold`
+  does (`ledger_scan.py:484`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
+  round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
+  **Re-test:** `ActivityFeed` members differ on 0 cycles.
 
 ## 03 · Runner, round, bench
 
@@ -232,6 +243,13 @@ read standing rounds off the ledger.
   `runner/inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
+- **A flight record's place on the ledger is set by a timer** (bb-folds, 11-28): `run_phase_control.py:70`
+  publishes `FlightRecord` on a `call_later`, so a ledger's length and order depend on timing. Its count
+  moved between two offline runs of one tree in 20 ledgers, and only 24 of 63 paired ledgers shared a
+  record sequence. No derived file is byte-stable across runs, so a byte gate can only re-derive from one
+  ledger. Root: a flight fact is filed at the act it reports. **Rides with:** N5. **Re-test:** two
+  offline runs of one tree give equal record sequences per ledger.
+
 ## 04 · Scoring, fitness, statistics
 
 **Target:** One scoring gateway (`search_point_scorer.py`); a cell is a fact, never a grade; fitness is
@@ -349,14 +367,11 @@ bill.
   production nesting.
 - **A landing that drops other accounts' run data refunds nobody** (w11-spend, 11-28). On 11-26 a
   deploy wiped a stranger's campaign, and the operator granted their coupon again by hand. The landing's
-  run-data wipe (`store/data_root.py`) folds the dropped campaigns' charges nowhere. **Operator's
-  choice, pending:**
-  - (a) Refund and notify at the landing: release each dropped account's charges for those campaigns,
-    and post the notice through `outbound.py`.
-  - (b) Migrate their runs, which makes run data a SURVIVOR.
-
-  **Rides with:** area 05's chain, once decided. **Re-test:** a landing that drops an account's campaign
-  restores its coupon.
+  run-data wipe (`store/data_root.py`) folds the dropped campaigns' charges nowhere. **Operator,
+  2026-11-28: refund and notify at the landing.** Release each dropped account's charges for those
+  campaigns and post the notice through `outbound.py`. Run data stays wiped, not a SURVIVOR.
+  **Rides with:** before the backbone's wipe landing W (roadmap § The backbone overhaul). **Re-test:** a
+  landing that drops an account's campaign restores its coupon.
 - **dbllmbench's cells send on the box's key read off `settings`, not `sending_key`** (w9-payer):
   `connectors/dbllmbench.py:182,205` hand the container `settings.<KEY>`, so an account's own key never
   pays a dbllmbench cell, and `holds_own_sends=False` is what holds its payer at the box. Root: the
@@ -484,6 +499,20 @@ written under the gate.
   sentence. Root: a paid act on a draft reads its refusal off the draft read, as Start does, and
   `resolver_failed` carries a typed cause, never the exception's text. **Rides with:** `area 06's
   chain`. **Re-test:** a keyless upload's Propose is disabled, and no served message holds "Pydantic".
+- **Launch payloads dump "only what was sent" three ways** (bb-commands, 11-28):
+  - `command_kinds.py::ArmRequest._record_what_was_sent`;
+  - `MintCampaignPayload._record_what_was_sent`, with their `optimization_sent`;
+  - the `StatedCampaign` PlainSerializer.
+
+  One `Annotated` serializer serves all three. Mint records `{}` as `None`, so folding it decides whether
+  recorded bytes move; any such move rides W. **Re-test:** one serializer, and
+  `git grep -c _record_what_was_sent -- promptpotter` is 0.
+- **`shared/errors.py::NextAct.kind` is a hand Literal of seven kind strings** (bb-commands, 11-28). It is
+  a per-kind list outside the command row, because `shared` cannot import `domain`; `takes_act` checks it
+  at import. A malformed draft name also reaches the store: `OpenDatasetDraftPayload.dataset_name` is a
+  bare `str`, where both mint payloads take `DatasetName`. Root: an act names its kind by the row.
+  **Rides with:** N12's follow-up, or R1. **Re-test:** no kind string in `shared/`; a malformed draft name
+  is a 422.
 
 ## 07 · Config, pipeline, datasets
 
@@ -1018,6 +1047,11 @@ budgets.
   timed out at 5.10 s at 0.37 cpu/wall; the same tree's vitest alone ran green in 103 s at 0.93. The
   stale flag is module state that a test can only reset by importing the module again. **Re-test:** the
   file's slowest test stays under 1 s inside a full gate.
+- **A playwright spec went red once in a cloud gate and green on rerun** (bb-commands, 11-28, Linux):
+  the chain's first full gate had one red check, `playwright`, and the rerun passed with the other 30
+  cached. Which spec failed was not kept. A green rerun is a gate defect, never a pass. Root unknown:
+  the gate keeps no failing spec's name across a rerun. **Re-test:** the gate's summary names the red
+  spec, and a rerun of it alone reproduces or clears it.
 - **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27): the full gate
   on 6b3f691b3 read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip,
   decisions and cells MOVED" with every count equal; `--only offline-run` on the same tree was green.

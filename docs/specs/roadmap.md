@@ -6,6 +6,50 @@ Any new endpoint is multi-tenant by default.
 
 ## Sequence
 
+### The backbone overhaul
+
+The operator approved a clean end state for the backbone on 2026-11-28, drawn top-down from the contract
+and bottom-up from the code and then merged. The debt rows measure it; they don't steer it. The root
+is that each concept is stated once at its core and then again around it: a second carrier, a second
+fold, a second driver, a second spelling on disk. Nothing made the second spelling expensive, because
+`application/` had no import order and a member's behaviour key hashed module paths.
+
+The moves, each one root with its whole file set across areas:
+1. **N0** the import ladder becomes a gate count.
+2. **N1** what has no reader is deleted.
+3. **N2+N3** a member's key names the imports it binds, and a member imports only the contract,
+   `domain` and the grading modules. This lands as one re-key.
+4. **N12** each command is one row.
+5. **N4** a run has one context, at two spans: launch and cycle.
+6. Three chains, with their landing order fixed where they share a file:
+   - runner and scoring: **N5** the run's end as one value, then **N8** one pass driver;
+   - store: **N6** one store root and append door, then **N7** one pure fold of a cycle;
+   - config and launch: **N9** one resolved run, then **N10** launch, INIT and the hold tree, then
+     **N11** L4 as a door.
+7. **N14** each domain file names one concept.
+8. **W**, the one run-data wipe and the last re-key:
+   - one `Round`, which closes at its election, with ADAPT opening the next round;
+   - one pass family;
+   - ceilings and shares as `Hold` lines;
+   - three status axes.
+
+   Before it, a landing that drops accounts' run data releases their charges and posts the notice.
+9. **N13 retune**, the capability the backbone is shaped for:
+   - a new model's release re-tunes each connected pipeline and skill under one group hold, origins
+     first;
+   - the result is a dated ledger of per-target deltas and per-step changes;
+   - Adopt all or Adopt selected writes back through a connector's declared `publish`, and "selected"
+     is measured as its own arm first;
+   - export is the fallback;
+   - the engine ships only `retune`, and a host-edited model catalogue supplies new models' capabilities
+     and prices.
+
+The subsystems outside the backbone (served reads, surfaces, identity, connectors, dataset editors,
+optimizer internals, tests and the offline world) are designed next, each bound by it.
+
+**v0.9.0, "the architecture overhaul"** (operator, 2026-11-28) is cut on whatever has landed when the
+operator says: wave 11, plus whichever of N0, N1, N2+N3 and N12 have landed by then.
+
 ### The cleanup chains (wave 4)
 
 The process is [`../developer/refactor-arcs.md`](../developer/refactor-arcs.md)'s. A landing's chains

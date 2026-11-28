@@ -30,6 +30,7 @@ import typing
 from collections.abc import Iterator
 from pathlib import Path
 
+from gate import ladder, ladder_knots
 from processes import REPO, branch_base, clone_cache, git, replace_changed, run
 
 from promptpotter.shared.import_walk import import_statements
@@ -429,7 +430,11 @@ BASELINE = {
     # the admin bot relays CLI verbs on the CLI grammar instead of its own verb table.
     # w11-tests5 (+10): each shipped framing's budget is checked where the registries complete
     # (`dataset_access.py::check_shipped_framings`), where a test scanned the shipped tiers.
-    "package_lines": 114428,
+    # bb-commands (-57): one `CommandKind` row per kind; its tables (`PAYLOAD_MODEL_FOR_KIND`,
+    # `_REPLAYS`, `LOOP_KINDS`, `RUN_VERB_KIND`, `_NAMED`, the bot's `_FILED`) and the payloads'
+    # three dataset-name validators (`DatasetName` instead) go. bb-prune (-34): what had no reader
+    # goes (`CampaignConfig.identity`, `WalkRecorder`, `read_json_optional`, `draft_budget`, …).
+    "package_lines": 114337,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -479,6 +484,10 @@ BASELINE = {
     "deferred_imports": 7,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
     "type_cycles": 51,
+    # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
+    # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
+    # 68 of them members' past the fence.
+    "ladder_edges": 131,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 21,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -1103,7 +1112,7 @@ def compute_ledger() -> dict[str, int]:
     from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead
     from promptpotter.config.settings import Settings
-    from promptpotter.domain.command_kinds import PAYLOAD_MODEL_FOR_KIND, CommandKind
+    from promptpotter.domain.command_kinds import CommandKind
     from promptpotter.domain.record_kinds import RECORDS
 
     complete_registries()
@@ -1119,10 +1128,7 @@ def compute_ledger() -> dict[str, int]:
     )
     commands, commands_left_out = _enumerations(
         sites,
-        [
-            _spelled(k.value, f"CommandKind.{k.name}", PAYLOAD_MODEL_FOR_KIND[k].__name__)
-            for k in CommandKind
-        ],
+        [_spelled(k.value, f"CommandKind.{k.name}", k.payload_model.__name__) for k in CommandKind],
     )
     priced: collections.Counter[str] = collections.Counter()
     for member in NODE_MEMBERS.table.values():
@@ -1143,6 +1149,7 @@ def compute_ledger() -> dict[str, int]:
         **priced,
         "deferred_imports": source["deferred_imports"],
         "type_cycles": _type_cycles(py_files),
+        "ladder_edges": len(ladder()[2]),
         "p_record": records,
         "p_record_drift": records_left_out,
         "p_served": sum(prop not in read for prop in _served_properties()),
@@ -1238,6 +1245,10 @@ def check(ledger: dict[str, int], base: dict[str, int], ceilings: dict[str, int]
 
 
 if __name__ == "__main__":
+    if "--edges" in sys.argv[1:]:
+        for knot, edges in ladder_knots(ladder()[2]).items():
+            print(f"{knot} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
+        raise SystemExit(0)
     counted = compute_ledger()
     if "--check" not in sys.argv[1:]:
         print(_format(counted))
