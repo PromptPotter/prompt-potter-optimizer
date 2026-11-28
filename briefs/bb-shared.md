@@ -18,32 +18,41 @@ being gone from the code; the rows its root dissolves close with it. `briefs/bac
   host-edited file. Before W wipes, a landing that drops accounts' run data releases their charges and
   posts the notice (option (a)).
 
-**The member fence, defined once here.** A member (`application/optimizers/**`) and
-`examples/optimizer-plugin` may import only:
-- `shared` and `domain` (a setting a member reads from `config` reaches it through the face, so a
-  `config` import counts as an edge);
-- the rank-G grading modules (`scoring/formula/`, `scoring/judges/`, `scoring/evaluators.py`,
-  `scoring/paired.py`, `scoring/race_protocol.py`);
-- the contract modules: `optimizer_contract.py`, `optimizer_knobs.py` and `optimizer_identity.py`.
+**The member fence, defined once here** (revised after bb-fence's census; `gate.py::_MEMBER_FENCE` holds
+it). A member (`application/optimizers/**`) and `examples/optimizer-plugin` may import only:
+- `shared` and `domain`;
+- `config`'s types, never `config/settings.py` (a setting reaches a member through the face);
+- rank G, the pure grading and statistics modules: `scoring/formula/`, `scoring/judges/`,
+  `scoring/evaluators.py`, `scoring/paired.py`, `scoring/race_protocol.py`, `scoring/row_diagnostics.py`,
+  `scoring/round_analysis.py` (moved from `bench/`), `intelligence/rasch.py` and
+  `intelligence/adaptive_queue_mechanism.py`;
+- the contract modules: `optimizer_contract.py`, `optimizer_knobs.py` and `optimizer_identity.py`;
+- the optimizer toolkit: the top-level modules of `application/optimizers/` and `optimizers/variation/`.
 
 Inside a built-in's package, its own modules are allowed too. Anything else is an edge against the
-ladder. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
+ladder. Code only one built-in reads lives in that built-in's package. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
 ranks A1), `backbone.md` wins.
 
-**BASE:** `origin/release/next` at `89e4cd808` (wave 11 regrouped, 13 commits over `main`). Report
+**BASE:** `origin/release/next` at `783ca5509` (main plus N0, N1 and N12). Report
 `git log -1 origin/release/next`. `briefs/common.md`'s BASE FIRST ancestor check is against
-`origin/release/next`, not `origin/main`. The shas in `backbone.md` (`ff429d376`) name the tree before the
-regroup. Its code equals `89e4cd808`'s, so read its `file:line` citations at `89e4cd808`.
+`origin/release/next`, not `origin/main`. The design docs cite `file:line` at `ff429d376`, before N0, N1
+and N12 landed, so re-find each citation at `783ca5509` by its symbol.
 
 **Whole file set, across areas.** Your move's file set in § 4 is yours, whatever area a file sits in. A
 file outside it is touched only as a minimal re-point (an import, a call site of a symbol you moved, a
 comment naming it), and each one is named in the commit body. If the root needs a file another running
 chain owns, cut that link and file one line; never cut the root in half.
 
-**Running at the same time (first batch):** `bb-ladder` (N0), `bb-prune` (N1), `bb-fence` (N2+N3),
-`bb-commands` (N12), and `bb-folds` (a read-only measurement). Their file sets are disjoint, except that
-each edits its own `BASELINE` lines in `scripts/complexity_ledger.py` and its own rows in the debt doc.
-The orchestrator resolves those at landing.
+**Running at the same time (second batch):**
+- `bb-fence2` (N3, on bb-fence's link 1);
+- `s2-reads1` (R1, `briefs/stage2-reads.md`);
+- `s2-models` (E1, `briefs/stage2-edges.md`);
+- `s2-measure` (T0, read-only, `briefs/stage2-inner.md`).
+
+N0, N1 and N12 have landed on the base. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
+the backbone, with the same rules. Their file sets are disjoint, except that each edits its own
+`BASELINE` lines in `scripts/complexity_ledger.py` and its own rows in the debt doc. The orchestrator
+resolves those at landing.
 
 **Tests:** add a fact for what you change, in `tests/CLAUDE.md`'s tier: a pure function where the rule is
 decided, else through an existing door of `scripts/offline_world.py`. Edit a fact whose assertion your
