@@ -9,7 +9,6 @@ from typing import Literal
 from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.optimizer_contract import ReviewReading
-from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
@@ -73,8 +72,6 @@ from promptpotter.domain.arms import (
 )
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import (
     LEDGER_SPEND,
     RESOLVED_RUN,
@@ -130,12 +127,9 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import GLYPH
-from promptpotter.infrastructure.projections.live_dashboard import cycle_fold
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import Projection, round_audits
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.read_model import Projection, chain_state, round_audits
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -161,23 +155,16 @@ class ReadoutProjection(Projection):
         ProviderEasedRecord,
     )
 
-    def __init__(
-        self,
-        stores: Stores,
-        res: Resolution,
-        dataset: ResolvedDataset | None,
-        *,
-        measured_unit: MeasuredUnit,
-        sink: StatusFn | None,
-    ) -> None:
-        self._stores, self._res, self._dataset = stores, res, dataset
+    def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
+        self._stores, self._res = session.store, session.bound_resolution
+        self._dataset = session.dataset
         self._round_num = 0
         self._sink = sink
-        self._schema = res.chain
+        self._schema = self._res.chain
         self._display_tags = display_tags(self._schema)
         # The round's opening, whose proposer and parent its population's table reads.
         self._opened: ProposeOpened | None = None
-        self.measured_unit = measured_unit
+        self.measured_unit = session.backend_client.connector.measured_unit
         # Whether this launch reached its rounds (INIT seated them, or one closed): a stop before
         # it reviews nothing.
         self._seated = False
@@ -199,8 +186,9 @@ class ReadoutProjection(Projection):
         self._block_size = 1
         self._headed: set[int] = set()
         self._readout: Path | None = None
-        self._campaigns = stores.campaigns
-        self._hop: CycleHop | None = None
+        self._campaigns = session.store.campaigns
+        # The cycle it reads, bound at each opening: its seated scorer is the one the run grades with.
+        self._session: Session | None = None
         # The cycle's one fold, whose narration names each arm as announced: the election and a race
         # speak in keys. Each cycle it opens starts it at every line before the readout joins.
         self._cycle = CycleState()
@@ -211,26 +199,25 @@ class ReadoutProjection(Projection):
         """The launch's one readout, opened on *session*'s cycle: a fork's continues its parent's."""
         readout = session.span.readout
         if not isinstance(readout, cls):
-            readout = cls(
-                session.store,
-                session.bound_resolution,
-                session.dataset,
-                measured_unit=session.backend_client.connector.measured_unit,
-                sink=session.span.readout_sink,
-            )
+            readout = cls(session, sink=session.span.readout_sink)
             session.span.readout = readout
-        readout.open_readout(session.hop)
+        readout.open_readout(session)
         return readout
 
-    def open_readout(self, hop: CycleHop) -> None:
+    @property
+    def _bound(self) -> Session:
+        assert self._session is not None, "a readout reads the cycle it opened"
+        return self._session
+
+    def open_readout(self, session: Session) -> None:
         """A fork rebinds here; the file it leaves ends on the line naming the next one."""
-        cycle_dir = self._campaigns.cycle_dir(hop).absolute()
-        self._cycle = cycle_fold(CycleDir(cycle_dir))
+        cycle_dir = self._campaigns.cycle_dir(session.hop).absolute()
+        self._cycle = chain_state(cycle_dir)
         path = CycleLayout(cycle_dir).readout
         line = f"Readout: {path} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self._write(line)
         self._readout = path
-        self._hop = hop
+        self._session = session
         self._mirror(line)
 
     def _write(self, line: str) -> None:
@@ -306,10 +293,9 @@ class ReadoutProjection(Projection):
             self._seated = True
         if (
             isinstance(act, InitClosed)
-            and self._hop is not None
-            and (resolved := self._campaigns.read(self._hop, RESOLVED_RUN)) is not None
+            and (resolved := self._campaigns.read(self._bound.hop, RESOLVED_RUN)) is not None
             and resolved.moved_panel is not None
-            and (standing := self._campaigns.read(self._hop, STANDING_ROSTER)) is not None
+            and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
         ):
             self._write(
                 f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle "
@@ -354,8 +340,7 @@ class ReadoutProjection(Projection):
     def _stop_digest(self) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
-        hop, config = self._hop, self._res.config
-        assert hop is not None, "a run stops on the readout it opened"
+        hop, config = self._bound.hop, self._res.config
         for line in render_spend_breakdown(self._campaigns.read(hop, LEDGER_SPEND).spend):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
@@ -387,15 +372,15 @@ class ReadoutProjection(Projection):
         if self._folded is None or not (
             len(self._folded[0]) == len(stood) and all(map(operator.is_, self._folded[0], stood))
         ):
-            hop = self._hop
-            assert hop is not None, "a round closes on the readout it opened"
-            self._folded = (stood, closed_rounds(self._stores, hop, self._res.scorer, moment=None))
+            # The session's seated scorer: in a launch that locks dials, the locked one.
+            session = self._bound
+            scorer = session.state.scoring.scorer
+            self._folded = (stood, closed_rounds(self._stores, session.hop, scorer, moment=None))
         return self._folded[1]
 
     def _reviewed(self) -> tuple[list[Round], list[RoundAudit | None], ReviewReading | None]:
         """The optimizer's review of every round the cycle closed, read off its ledger."""
-        hop = self._hop
-        assert hop is not None, "a round closes on the readout it opened"
+        hop = self._bound.hop
         rounds = self._rounds()
         audits = round_audits(self._campaigns.cycle_dir(hop), [r.round for r in rounds])
         framing = campaign_framing(self._stores, self._res.config, self._dataset)

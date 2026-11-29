@@ -288,8 +288,7 @@ class Narration:
         self.round = round_num
 
     def _lead(self) -> str | None:
-        """The standing's lead line; ``None`` on a ledger fed without its line's origin (a fork's
-        own file read alone), whose standing is its chain's."""
+        """The standing's lead line; ``None`` before its line's origin closes."""
         standing = line_standing(self._closes) if 0 in self._closes else None
         return None if standing is None else standing.lead_line
 

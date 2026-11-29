@@ -23,13 +23,20 @@ from promptpotter.domain.command_kinds import (
     LookaheadCells,
     filable,
 )
-from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
+    DASHBOARD,
     LEDGER_SPEND,
     SPEND_BY_ROUND,
     VERIFY_LEDGER,
     LedgerSpend,
     VerifyLedger,
+)
+from promptpotter.domain.dashboard_fold import (
+    ActiveNode,
+    DashboardFacts,
+    LiveDashboard,
+    WaitingOn,
 )
 from promptpotter.domain.dashboard_rows import (
     ArmedCaps,
@@ -73,13 +80,6 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.projections.live_dashboard import (
-    ActiveNode,
-    DashboardFacts,
-    LiveDashboard,
-    WaitingOn,
-    fold_at,
-)
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, money_on, read_line
@@ -965,7 +965,8 @@ def served_dashboard(
     skips = CommandKind.SKIP_SEARCHPOINT in filable(stores.identity)
     skip_refusal = run.skip_refusal or ("" if skips else READ_ONLY.message)
 
-    state = fold_at(CycleAt(cycle=CycleDir(cycle_path), hop=hop, offset=at))
+    moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
+    state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
     if state is None:
         return WarmingDashboard(
             campaign_id=hop.campaign_id,
@@ -977,7 +978,6 @@ def served_dashboard(
         )
     folded = stores.campaigns.run_limits(seat, offset=at)
     assert folded is not None, "a folded state stands on its wiring"
-    moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
     spend = stores.campaigns.read(hop, LEDGER_SPEND, moment=moment)
     spend_by_round = stores.campaigns.read(hop, SPEND_BY_ROUND, moment=moment)
     if at is not None:

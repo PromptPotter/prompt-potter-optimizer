@@ -290,6 +290,7 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.crowning_bar import CrowningBar, NextParent
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, Subject
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.fitness_fold import (
     cell_channels_of,
@@ -394,9 +395,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     require_spend_book,
 )
 from promptpotter.infrastructure.producer_lock import cycle_held, release_cycle
-from promptpotter.infrastructure.projections.live_dashboard import (
-    LiveDashboardProjection,
-)
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
@@ -4885,12 +4883,12 @@ async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
             patched.setattr(held_out, "drive_pass", _outage)
             with pytest.raises(RuntimeError):
                 await held_out.measure_noise_floor(session, origin_sp, 2)
-        dashboard = LiveDashboardProjection()
-        dashboard.feed(run_wiring("llm_only"))
+        state = CycleState()
+        state.feed(run_wiring("llm_only"))
         for at, record in enumerate(ledger_records(ledger)):
             if at >= failed_from:
-                dashboard.feed(record)
-        served = dashboard.value()
+                state.feed(record)
+        served = state.dashboard()
         assert served is not None
         assert [(m.state, m.failed_as) for m in served.verification if m.kind == "noise_floor"] == [
             ("failed", ReadingState.PASS_STOPPED)

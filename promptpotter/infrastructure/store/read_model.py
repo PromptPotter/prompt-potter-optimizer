@@ -106,10 +106,8 @@ class LedgerSpan(NamedTuple):
         return NamedSpan(CycleLayout.of_ledger(self.path).cycle_dir.name, self.enclosed)
 
 
-# Every `CycleRecord` arm: a fold of all of them reads every line, so a line no arm names refuses it.
+# Every `CycleRecord` arm; a line no arm names refuses no fold.
 _ARM_MODELS = {kind.encode(): arm for kind, arm in RECORDS.registered().items()}
-EVERY_ARM: tuple[type[CycleRecord], ...] = tuple(_ARM_MODELS.values())
-_EVERY_ARM = frozenset(EVERY_ARM)
 
 
 # What a line reader raises on a line it cannot take, a model's or a hand-built one's.
@@ -332,6 +330,7 @@ type _Make = Callable[[], LedgerFold[Any, Any]]
 
 # Any JSON spacing: a line rewritten through `io.write_jsonl` is as readable as the appender's compact one.
 _RECORD_TYPE = re.compile(rb'"record_type"\s*:\s*"([^"]+)"')
+_MINT_KIND = CycleMintedRecord.model_fields["record_type"].default.encode()
 
 
 def ledger_line(raw: bytes) -> CycleRecord:
@@ -351,19 +350,16 @@ class _Feeder:
         self._placed = [fold for fold in folds.values() if isinstance(fold, Positioned)]
         # By what it refuses, so the folds that never take a refused line (run state, spend) still
         # read whole: a reshape of one kind leaves the spend bank readable, so a delete can bank before
-        # it wipes. Keyed by the model a line failed, by the fold that could not take a line (fed no
-        # line after), or by `None` for a line no `CycleRecord` arm names, which a fold of every arm reads.
-        self.refused: dict[type[StrictModel] | _Make | None, FileUnreadableError] = {}
+        # it wipes. Keyed by the model a line failed, or by the fold that could not take a line (fed
+        # no line after).
+        self.refused: dict[type[StrictModel] | _Make, FileUnreadableError] = {}
 
     def line(self, offset: int, raw: bytes) -> None:
         for placed in self._placed:
             placed.at_offset = offset
         kind = _RECORD_TYPE.search(raw)
         model = None if kind is None else self._models.get(kind[1])
-        if kind is None or model is None:
-            if raw.strip() and (kind is None or kind[1] not in _ARM_MODELS):
-                reason = "no record_type" if kind is None else f"no arm is {kind[1].decode()!r}"
-                self.refused.setdefault(None, _refusal(self._ledger, offset, reason))
+        if model is None:
             return
         # The bytes go to pydantic's own parser: a `json.loads` first costs as much again.
         try:
@@ -383,8 +379,7 @@ class _Feeder:
                     self.refused[make] = refusal
 
     def vouch(self, make: _Make) -> None:
-        records = self.folds[make].records
-        keys = (make, *records, *((None,) if set(records) >= _EVERY_ARM else ()))
+        keys: list[type[StrictModel] | _Make] = [make, *self.folds[make].records]
         for key in keys:
             if (refusal := self.refused.get(key)) is not None:
                 raise refusal.with_traceback(None)
@@ -418,7 +413,7 @@ def folded[F: LedgerFold[Any, Any]](
 
 
 # By name, so a handler's module may import its record for typing alone.
-_ARMS_BY_NAME = {arm.__name__: arm for arm in EVERY_ARM}
+_ARMS_BY_NAME = {arm.__name__: arm for arm in _ARM_MODELS.values()}
 _HANDLER = "_handle_"
 
 
@@ -515,7 +510,6 @@ class LedgerIndex(_LedgerTail):
             raise RuntimeError(f"No fold on the roster reads these record kinds: {unread}.")
 
     def __init__(self, path: Path) -> None:
-        self._starts: dict[_Make, LedgerFold[Any, Any] | None] = {}
         self._feeder = _Feeder(path, {})
         # A projection by its type, with how many hold it; the lines it waits on, in append order.
         self._held: dict[type[Any], tuple[Projection, int]] = {}
@@ -638,21 +632,24 @@ class LedgerIndex(_LedgerTail):
 
     def _reset(self) -> None:
         super()._reset()
-        held = {make: _fresh(make, self._starts.get(make)) for make in self._feeder.folds}
+        self._chain: CycleState | None | object = _UNREAD
+        held = {make: self._fresh(make) for make in self._feeder.folds}
         self._feeder = _Feeder(self._path, held)
         self._prefixes: OrderedDict[tuple[_Make, int], LedgerFold[Any, Any]] = OrderedDict()
-        self._cuts: dict[
-            tuple[_Make, int], tuple[LedgerFold[Any, Any] | None, LedgerFold[Any, Any]]
-        ] = {}
+
+    def _start(self, fold: _Make) -> LedgerFold[Any, Any] | None:
+        """`CycleState`'s start, its chain's state at a fork's cut; every other fold starts empty."""
+        if fold is not CycleState:
+            return None
+        if self._chain is _UNREAD:
+            self._chain = _parent_state(self._path)
+        return cast("CycleState | None", self._chain)
+
+    def _fresh(self, fold: _Make) -> LedgerFold[Any, Any]:
+        return _fresh(fold, self._start(fold))
 
     @overload
-    def view[V](
-        self,
-        fold: Callable[[], LedgerFold[Any, V]],
-        until: int | None = None,
-        *,
-        start: LedgerFold[Any, V] | None = None,
-    ) -> V: ...
+    def view[V](self, fold: Callable[[], LedgerFold[Any, V]], until: int | None = None) -> V: ...
     @overload
     def view[F, T](
         self, fold: Callable[[], F], until: int | None = None, *, read: Callable[[F], T]
@@ -662,60 +659,36 @@ class LedgerIndex(_LedgerTail):
         fold: Callable[[], Any],
         until: int | None = None,
         *,
-        start: LedgerFold[Any, Any] | None = None,
         read: Callable[[Any], Any] = methodcaller("value"),
     ) -> Any:
         """*read* of the fold, under the lock its feeds take: its `value()`, or a part of it."""
         with self._lock:
-            return read(self._slot(fold, until, start))
+            return read(self._slot(fold, until))
 
-    def live[F: LedgerFold[Any, Any]](
-        self, fold: Callable[[], F], until: int | None = None, *, start: F | None = None
-    ) -> F:
+    def live[F: LedgerFold[Any, Any]](self, fold: Callable[[], F], until: int | None = None) -> F:
         """The fold itself, no snapshot taken: to the end, the slot fed on past this call (a field
         held off it reads each line as it lands); to *until*, a prefix never fed again."""
         with self._lock:
-            return cast("F", self._slot(fold, until, start))
+            return cast("F", self._slot(fold, until))
 
-    def _slot(
-        self, fold: _Make, until: int | None, start: LedgerFold[Any, Any] | None
-    ) -> LedgerFold[Any, Any]:
-        self._open(fold, start)
+    def _slot(self, fold: _Make, until: int | None) -> LedgerFold[Any, Any]:
+        self._open(fold)
         if until is None or until >= self._lines:
             self._feeder.vouch(fold)
             return self._feeder.folds[fold]
         return self._prefix(fold, until)
 
-    def prefix[F: LedgerFold[Any, Any]](
-        self, fold: Callable[[], F], until: int, *, start: F | None = None
-    ) -> F:
-        """Held until this ledger is rewritten, so a fork's slot started off it reads a rewrite by identity;
-        never fed again, so it may start another ledger's slot outside this lock."""
-        with self._lock:
-            self._refresh()
-            held = self._cuts.get((fold, until))
-            if held is None or held[0] is not start:
-                cut = folded(self._path, fold, start=start, until=until)
-                held = self._cuts[(fold, until)] = (start, cut)
-            return cast("F", held[1])
-
-    def _open(self, fold: _Make, start: LedgerFold[Any, Any] | None) -> None:
+    def _open(self, fold: _Make) -> None:
         self._refresh()
         held = self._feeder.folds
-        if fold in self._screened:
-            if start is not None:
-                raise ValueError(f"{fold!r} is screened: it folds its own ledger, from no start")
-            joining = {make: make() for make in self._screened if make not in held}
-        elif fold not in held or self._starts[fold] is not start:
-            self._starts[fold] = start
-            joining = {fold: _fresh(fold, start)}
-        else:
+        if fold in held:
             return
-        if not joining:
-            return
-        snapshot = self._snapshot() if fold in self._screened else None
-        restored = None if snapshot is None else _restored(snapshot, joining)
+        screened = fold in self._screened
+        makes = [make for make in self._screened if make not in held] if screened else [fold]
+        snapshot = self._snapshot() if screened else None
+        restored = None if snapshot is None else _restored(snapshot, makes)
         if restored is None:
+            joining = {make: self._fresh(make) for make in makes}
             # A fold joins at the line the others stand at, so none of them refolds for it.
             joiner = _Feeder(self._path, joining)
             _fold_lines(self._path, joiner, self._lines)
@@ -738,7 +711,7 @@ class LedgerIndex(_LedgerTail):
     def _prefix(self, fold: _Make, until: int) -> LedgerFold[Any, Any]:
         held = self._prefixes.pop((fold, until), None)
         if held is None:
-            held = folded(self._path, fold, start=self._starts.get(fold), until=until)
+            held = folded(self._path, fold, start=self._start(fold), until=until)
         self._prefixes[(fold, until)] = held
         while len(self._prefixes) > PREFIXES_MAX:
             self._prefixes.popitem(last=False)
@@ -755,13 +728,68 @@ type _Joined = tuple[dict[_Make, LedgerFold[Any, Any]], dict[Any, FileUnreadable
 
 @cache
 def _fold_code() -> str:
-    """The screened folds' and the records' source: a snapshot of other code is another key."""
-    held = {*LedgerIndex._screened, *_ARM_MODELS.values()}
-    files = sorted({sys.modules[made.__module__].__file__ or "" for made in held})
+    """The screened folds' source and the whole domain's, which `CycleState` composes and the
+    records are: a snapshot of other code is another key."""
+    domain = Path(sys.modules[CycleState.__module__].__file__ or "").parent
+    held = {sys.modules[made.__module__].__file__ or "" for made in LedgerIndex._screened}
+    files = sorted({*held, *map(str, domain.rglob("*.py"))})
     return hashlib.sha256(b"".join(Path(f).read_bytes() for f in files)).hexdigest()
 
 
-def _restored(snapshot: Path, joining: dict[_Make, LedgerFold[Any, Any]]) -> _Joined | None:
+_UNREAD = object()
+# The cycle dirs whose chain this thread is starting: a mint naming one of them describes a cycle.
+_STARTING = threading.local()
+
+
+def _first_mint(ledger: Path) -> CycleMintedRecord | None:
+    """A cycle's mint, read off the head of its own file, which no index of it holds yet."""
+    try:
+        with open_bytes_robust(ledger) as fh:
+            for offset, raw in enumerate(complete_lines(fh)):
+                if (kind := _RECORD_TYPE.search(raw)) is not None and kind[1] == _MINT_KIND:
+                    parse = CycleMintedRecord.model_validate_json
+                    return ledger_record(parse, raw, ledger=ledger, offset=offset)
+    except FileNotFoundError:
+        return None
+    return None
+
+
+def _parent_state(ledger: Path) -> CycleState | None:
+    """The state a fork's ledger starts from: its parent's at the cut, `CycleState.forked`."""
+    cycle_dir = CycleLayout.of_ledger(ledger).cycle_dir
+    minted = _first_mint(ledger)
+    parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
+    if minted is None or parent is None:
+        return None
+    cut = minted.forked_at_offset
+    assert cut is not None
+    starting: set[str] = _STARTING.__dict__.setdefault("dirs", set())
+    own = os.path.normcase(short_form(cycle_dir))
+    if os.path.normcase(short_form(parent)) in starting | {own}:
+        raise ValueError(
+            f"{cycle_dir}: parent {parent} is already on this fork chain — "
+            "the mints describe a cycle, which no walk can resolve."
+        )
+    starting.add(own)
+    try:
+        index = LedgerIndex.of(CycleLayout(parent).ledger)
+        return index.view(CycleState, cut, read=CycleState.forked)
+    finally:
+        starting.discard(own)
+
+
+def chain_state(cycle_dir: Path) -> CycleState:
+    """Its ledger's state to now, never fed again: a reader joining mid-ledger's start."""
+    ledger = CycleLayout(cycle_dir).ledger
+    return LedgerIndex.of(ledger).view(CycleState, read=copy.deepcopy)
+
+
+def ledger_clock(ledger: Path) -> tuple[float, ...]:
+    """The wall clock *ledger* had reached at each line: its stamps' running maximum."""
+    return LineIndex.of(ledger, (_Clock,)).view(_Clock)
+
+
+def _restored(snapshot: Path, joining: list[_Make]) -> _Joined | None:
     """Only this process writes the data home's cache, so its pickle is trusted; one that does not
     load, or holds another roster, is refolded."""
     try:
@@ -771,7 +799,7 @@ def _restored(snapshot: Path, joining: dict[_Make, LedgerFold[Any, Any]]) -> _Jo
     except Exception:  # noqa: BLE001 -- a cache that does not load is refolded
         logger.warning("fold snapshot %s does not load; refolding", snapshot, exc_info=True)
         return None
-    return (folds, refused) if folds.keys() == joining.keys() else None
+    return (folds, refused) if folds.keys() == set(joining) else None
 
 
 def _stash(snapshot: Path, joined: _Joined) -> None:
@@ -1034,14 +1062,13 @@ class Moment(NamedTuple):
     @property
     def instant(self) -> float:
         """The wall clock its ledger had reached at its offset: what another store is cut at."""
-        own = LineIndex.of(self.ledger, (_Clock,)).view(_Clock)
+        own = ledger_clock(self.ledger)
         return own[min(self.offset, len(own) - 1)] if own else float("-inf")
 
     def span(self, ledger: Path) -> LedgerSpan:
         if ledger == self.ledger:
             return LedgerSpan(ledger, self.offset + 1)
-        other = LineIndex.of(ledger, (_Clock,)).view(_Clock)
-        return LedgerSpan(ledger, bisect_right(other, self.instant))
+        return LedgerSpan(ledger, bisect_right(ledger_clock(ledger), self.instant))
 
     def spans(self, chain: Sequence[LedgerSpan]) -> list[LedgerSpan]:
         out: list[LedgerSpan] = []

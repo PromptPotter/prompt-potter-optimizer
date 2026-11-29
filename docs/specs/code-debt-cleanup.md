@@ -23,12 +23,6 @@ settle before L4 spends.
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
-- **The feed and the ray narrate a fork's close without its standing** (wr2-standing, 11-29): a close
-  stamps only its `LineOutlay`, and `narration.py::Narration` folds the standing off the closes it was
-  fed, so `CycleState.chat` (`event_stream.py`) and `family_ray_queries.py::_RayTail`, which fold a fork's
-  own file alone, hold no origin and say its own closes bare. Root: each is a view of the chain-started
-  `CycleState` (rows "Two narrations beside the fold" and "The dashboard folds a fork's chain beside the
-  ledger's own fold"). **Re-test:** a fork leg's ray says its first own close with its lead line.
 - **`panel_precision` is stored on the close** (wr2-standing, 11-29): `RoundClosedRecord.panel_precision`
   pairs the leading arm's rows with the origin's, and those rows' facts are archived (`cell_report`), so
   no fold of closes rebuilds it; its one reader is `dashboard_rows.py`. It also closes a type knot
@@ -132,16 +126,6 @@ and `landing_key.py`; what it found is a row below).
   disk stand under no surface. Root: an unreadable owner is a typed row the storage report lists —
   **Rides with:** `area 02's chain` — **Re-test:** a sandbox with a corrupt owner file appears in
   `storage_report.py`'s report.
-- **A restated close seats no arms in the narration folds** (bb-folds, 11-28): `Narration.read` on a
-  restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `CycleState`
-  does (`cycle_state.py::CycleState`), whose narration the chat reads. So `_RayTail` holds no members
-  for a fork's branch round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold
-  serves both. **Re-test:** `_RayTail` members differ from `CycleState`'s on 0 cycles.
-- **The dashboard is rewritten ≈49 times a cycle** (s2-measure, 11-28; wr2-fold, 11-29): 4,098 writes over
-  84 cycles (349 rounds), 2,578 of them from `PhaseRecord` in `live_dashboard.py::_AT_ONCE`; `index.json`
-  ≈16 times a cycle. Root: the checkout is written at a round's close and at its drain alone. That moves a
-  killed leg's `dashboard.json`, so the change brings that leg's own judge rule. **Re-test:**
-  `dashboard.json` writes per cycle ≤ its rounds + 1.
 - **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
@@ -220,11 +204,6 @@ read standing rounds off the ledger.
   definition is graded by the scorer no campaign ran, and there is no `ScoringLockedRecord` to read: each
   campaign locks its own. The root is a decision of which scorer a cycleless read serves — **Rides
   with:** W — **Re-test:** `git grep -n "Resolution(config" -- promptpotter/application` is empty.
-- **A launch's readout grades under the unlocked criterion** (wr-scorer, 11-29):
-  `views/readout.py::ReadoutProjection.on_cycle` folds `closed_rounds` with `session.bound_resolution.scorer`,
-  which in a launch that locks dials is the unlocked one while the run grades with the locked. Root: the
-  readout takes the session's seated scorer. **Rides with:** W. **Re-test:** `git grep -n "_res.scorer" --
-  promptpotter/application/views/readout.py` is empty.
 - **A cold dashboard read races its facts' first write** (wr-scorer, 11-29): `served_dashboard.py`'s
   `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's
   dashboard read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both
@@ -237,16 +216,6 @@ read standing rounds off the ledger.
   `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **Two narrations beside the fold** (wr-fold, 11-29): `family_ray_queries.py::_RayTail` holds a
-  `Narration()` beside `CycleState.narration`, since its clock reads every line (`EVERY_ARM`) and `CycleState`
-  takes no arm it does not fold; the same root as § 01's "A close stores the run standing because narration
-  folds one ledger". **Rides with:** that row. **Re-test:** `git grep -c "Narration()" -- promptpotter` is 1.
-  wr2-fold: if `_RayTail` folds into `CycleState`, an unknown kind refuses every `CycleState` read.
-- **The dashboard folds a fork's chain beside the ledger's own fold** (wr2-fold, 11-29):
-  `projections/live_dashboard.py::fold_at` and `::_start` fold a fork's chain from its parent's prefix, while
-  the screened `CycleState` folds its own ledger. Root: a ledger's `CycleState` is its chain's fold, and every
-  `CHAIN` line reads its last span alone. That reshapes every `CHAIN` and `CYCLE` line's `then`, and
-  `CYCLE_FACTS` resets at the own mint. **Re-test:** `git grep -n "def fold_at" -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -780,6 +749,16 @@ never a copy of history.
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
+- **A projection reads its fold past the line it was fed** (wr4-views, 11-29): `views/readout.py::ReadoutProjection`
+  keeps its own `chain_state(cycle_dir)`, a deepcopy, and feeds it every record. wr4-views built a version
+  that reads `LedgerIndex.live(CycleState)` instead. It moved `readout.log` on `potter/warm` and
+  `potter/wounded`: a round's variation-chain lines vanished, because the index's fold had already taken a
+  later line of the same append (`CycleState.said` is the last line's). `DashboardCheckout.drain` reads the
+  live fold at a close the same way; its writes were unmoved on every leg. Root: `read_model.py::LedgerIndex.land`
+  feeds its screened folds at take and its projections only after, so each line's own outputs (`said`, a
+  close's `Narration.restated`) ride its queue entry beside the record. **Re-test:**
+  `git grep -nE "CycleState\(\)|chain_state\(" -- promptpotter/application/views/readout.py` is empty and every
+  leg's `readout.log` is unmoved.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -935,11 +914,6 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
-- **A readout's fitness terms print in arrival order** (wave-2 parity, 11-29): `potter/l4`'s outer readout
-  printed its fitness terms in three orders across three homes of near-equal trees: `held_out_lift` and `floored`
-  move among the other terms. `domain/arm_reading.py::fitness_terms_text` prints the mapping in insertion order,
-  which is whichever cell carried the term first. Root: the fold keys its term means in the formula's declared
-  order. **Re-test:** two offline runs of one tree print the `potter/l4` term lines in one order.
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
   pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names

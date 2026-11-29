@@ -298,15 +298,16 @@ def level_band(sheet: CellSheet, grade: CellGrade, unit: MeasurandUnit) -> Estim
     return pooled_band((sheet,), grade, unit)
 
 
-def _channel_means(scoreable: Sequence[GradedCell], names: Iterable[str]) -> dict[str, float]:
-    """Over the rows that ANSWERED each channel: the full count reports the round as cheaper than it was."""
-    sums: dict[str, list[float]] = {}
+def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dict[str, float]:
+    """Over the rows that ANSWERED each channel: the full count reports the round as cheaper than it
+    was. Keyed in *names*' order, never the order its cells carried them."""
+    sums: dict[str, list[float]] = {name: [] for name in names}
     for cell in scoreable:
         answered = cell_channels_of(cell.facts, cell.grade)
         for name in names:
             if (value := answered.get(name)) is not None:
-                sums.setdefault(name, []).append(value)
-    return {name: sum(vs) / len(vs) for name, vs in sums.items()}
+                sums[name].append(value)
+    return {name: sum(vs) / len(vs) for name, vs in sums.items() if vs}
 
 
 def fold_cells(sheet: CellSheet, fitness_unit: MeasurandUnit) -> CellFold:
@@ -336,7 +337,9 @@ def compute_composite_fitness(
     evaluator_values = materialize_round_values(pipeline_schema, sheet.cells)
     # A reading of the round, never a formula input: f(mean) is not mean(f). `fitness` is the fold's.
     terms = scorer.terms - {"fitness"}
-    evaluator_values.update(_channel_means(sheet.scoreable, {*_MEANED_CHANNELS, *terms}))
+    # The meaned channels, then the formula's terms in `fitness_terms`' order.
+    meaned = (*_MEANED_CHANNELS, *sorted(terms - set(_MEANED_CHANNELS)))
+    evaluator_values.update(_channel_means(sheet.scoreable, meaned))
     if fold.fitness is not None:
         evaluator_values["fitness"] = fold.fitness
     return ScoreSummary(

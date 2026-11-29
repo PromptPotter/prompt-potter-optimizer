@@ -305,8 +305,8 @@ from promptpotter.domain.command_kinds import (
     StartCheckinPayload,
 )
 from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
-from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
-from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_state import DASHBOARD, RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, OptimizationOverrides
@@ -387,7 +387,6 @@ from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache, hash_call
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.projections.live_dashboard import (
     DashboardCheckout,
-    fold_at,
 )
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
@@ -3272,10 +3271,6 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
     declared = decl.declared
     opened, held_campaign = held
     CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
-    root_cut = CycleAt(
-        cycle=CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)),
-        hop=held_campaign.root_hop,
-    )
     stale = held_campaign.model_copy(
         update={
             "declaration": declared.model_copy(
@@ -3294,7 +3289,7 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
     )
     for on_disk, served_drift in ((stale, drift), (held_campaign, None)):
         declare_run_wiring(replace(opened, campaign=on_disk), effective_config(declared.spec))
-        served = fold_at(root_cut)
+        served = stores.campaigns.read(held_campaign.root_hop, DASHBOARD)
         assert served is not None and served.defaults_drift == served_drift, (
             "a launch past moved bench defaults served no drift, or one on its own served one"
         )
@@ -3677,7 +3672,7 @@ def test_a_build_that_raises_past_its_projections_checkout_lets_go_of_them(
     monkeypatch: pytest.MonkeyPatch, launch: _Launch
 ) -> None:
     with monkeypatch.context() as broken, pytest.raises(OSError, match="no observers"):
-        broken.setattr(DashboardCheckout, "drain", Mock(side_effect=OSError("no observers")))
+        broken.setattr(CampaignStore, "void_inbox", Mock(side_effect=OSError("no observers")))
         enter_cycle(launch.opened)
     assert launch.let_go(), "a build that raised kept its ledger's projections or its cycle"
 

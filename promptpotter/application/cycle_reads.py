@@ -26,12 +26,11 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import (
-    CycleAt,
-    CycleDir,
     CycleHop,
     CyclePath,
     encode_cycle_path,
 )
+from promptpotter.domain.cycle_state import DASHBOARD
 from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
 from promptpotter.domain.hierarchy import HierarchySteps
@@ -40,7 +39,6 @@ from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
-from promptpotter.infrastructure.projections.live_dashboard import fold_at
 from promptpotter.infrastructure.store.family_ray_queries import (
     RayCursor,
     build_family_ray,
@@ -128,8 +126,7 @@ def served_round(
     stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None
 ) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
-    at = None if moment is None else moment.offset
-    state = fold_at(CycleAt(CycleDir(cycle_dir_for(stores.base_dir, hop)), hop, at))
+    state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
     if state is not None and state.unfiled() == round_num:
         return RoundView(
             round=round_num,

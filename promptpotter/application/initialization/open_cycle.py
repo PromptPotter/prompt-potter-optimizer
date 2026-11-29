@@ -40,7 +40,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.cycle_state import RUN_LIMITS, CycleState
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
@@ -182,12 +182,10 @@ def enter_cycle(session: Session) -> None:
     hold = ProducerHold(store, session.hop, scoring_pass=False)
     projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
     try:
-        dashboard = DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop)))
-        if dashboard.live.value() is None:
+        if store.campaigns.read(session.hop, RUN_LIMITS) is None:
             raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
-        dashboard.drain()
-        # Each joins at the line the index stands at, past what the checkout folded.
-        projecting.add(dashboard)
+        # Each joins at the line the index stands at; the dashboard is first written at a close.
+        projecting.add(DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop))))
         for made in cycle_projections():
             projecting.add(made(session))
         prior = store.campaigns.last(session.hop, RunPhaseRecord)

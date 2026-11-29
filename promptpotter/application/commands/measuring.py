@@ -108,17 +108,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
         origin_sp = opened.points.measured(rounds[0].origin)
         clock = LaunchClock.now()
         optimizer = select_optimizer(config.optimization)
-        cycle_dir = CycleDir(stores.campaigns.cycle_dir(hop))
-        dashboard = DashboardCheckout(cycle_dir)
-        assert dashboard.live.value() is not None, "a launched cycle with rounds is declared"
-        dashboard.drain()
-        readout = ReadoutProjection(
-            stores,
-            session.bound_resolution,
-            session.dataset,
-            measured_unit=session.backend_client.connector.measured_unit,
-            sink=None,
-        )
+        readout = ReadoutProjection(session, sink=None)
         banked: BenchPasses | None = None
         # The round an `at_end` launch grades under: its last.
         with (
@@ -126,8 +116,8 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
             scoped(round=rounds[-1].round),
             LedgerIndex.of(ledger.path).projecting() as projecting,
         ):
-            dashboard = projecting.add(dashboard)
-            readout.open_readout(hop)
+            projecting.add(DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(hop))))
+            readout.open_readout(session)
             projecting.add(readout)
             projecting.add(ExportProjection(stores, at, session.dataset))
             try:

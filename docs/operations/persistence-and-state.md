@@ -95,7 +95,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### Phase and liveness
 
-`run_phase` is derived from the ledger and the producer lock, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **Attached is the producer lock and nothing else**; `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (debounced). The reaper stamps `producer_vanished` only on a `running` cycle whose lock nobody holds.
+`run_phase` is derived from the ledger and the producer lock, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **Attached is the producer lock and nothing else**; `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` cycle whose lock nobody holds.
 
 ### No control file; the budget rides the ledger
 
