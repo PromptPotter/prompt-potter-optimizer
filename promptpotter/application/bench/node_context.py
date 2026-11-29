@@ -319,7 +319,7 @@ class BenchLineage(_BenchRead, Lineage):
             cycle.rounds,
             lives=cycle.config.optimization.lives,
             position_of=session.bank.position_of,
-            outlay=standing.rounds[at.round].close.run_standing.outlay,
+            outlay=standing.rounds[at.round].run_standing.outlay,
         )
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:

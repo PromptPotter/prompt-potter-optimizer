@@ -7,9 +7,10 @@ from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.session import SessionState
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS, StandingRound
+from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer, WalkedCell
 from promptpotter.infrastructure.store.archive_queries import walked_answers
@@ -78,8 +79,8 @@ def closed_rounds(
 ) -> list[Round]:
     """What a round IS to a resume, a fork and a served read; ``rounds/round_NNNN.json`` is a checkout of it."""
     return [
-        _with_rows(stores, hop, held, scorer)
-        for n, held in stores.campaigns.standing_rounds(hop, moment=moment).rounds.items()
+        _with_rows(stores, hop, close, scorer)
+        for n, close in stores.campaigns.standing_rounds(hop, moment=moment).rounds.items()
         if before_round is None or n < before_round
     ]
 
@@ -92,11 +93,11 @@ def closed_round(
     *,
     moment: Moment | None,
 ) -> Round | None:
-    held = stores.campaigns.standing_rounds(hop, moment=moment).rounds.get(round_num)
-    return None if held is None else _with_rows(stores, hop, held, scorer)
+    close = stores.campaigns.standing_rounds(hop, moment=moment).rounds.get(round_num)
+    return None if close is None else _with_rows(stores, hop, close, scorer)
 
 
-def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Scorer) -> Round:
+def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: Scorer) -> Round:
     def rows(cells: list[WalkedCell]) -> CellSheet:
         walked = {key for key, _, _ in cells}
         taken = walked_rows(stores, cells, scorer)
@@ -113,12 +114,11 @@ def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Score
             )
         return taken
 
-    close = held.close
     sheets = RoundRows(
         cells={k: rows(v) for k, v in close.cells.items()},
         panel={k: rows(v) for k, v in close.panel_cells.items()},
     )
-    return close.read_back(sheets, held.at_offset)
+    return close.read_back(sheets)
 
 
 class RoundFileProjection(Projection):
@@ -142,6 +142,7 @@ class RoundFileProjection(Projection):
 
     def _sync(self) -> None:
         own = read_line(self._layout.cycle_dir, OWN_ROUNDS).rounds
+        landed = {n: at for n, close in own.items() if (at := close.at_offset) is not None}
         rounds = self._layout.rounds
         on_disk = sorted(rounds.glob(ROUND_GLOB)) if rounds.exists() else []
         for path in on_disk:
@@ -150,17 +151,13 @@ class RoundFileProjection(Projection):
         if self._written is None:
             # A file a past process wrote holds its close; the line just landed is never written.
             held = {round_number(path) for path in on_disk}
-            self._written = {
-                n: close.at_offset
-                for n, close in own.items()
-                if n in held and close.at_offset < self.at_offset
-            }
+            self._written = {n: at for n, at in landed.items() if n in held and at < self.at_offset}
         written = self._written = {n: at for n, at in self._written.items() if n in own}
         scorer = self._state.scoring.scorer
-        for n, close in own.items():
-            if written.get(n) == close.at_offset:
+        for n, at in landed.items():
+            if written.get(n) == at:
                 continue
-            written[n] = close.at_offset
+            written[n] = at
             path = self._layout.round_file(n)
             try:
                 closed = closed_round(self._stores, self._hop, n, scorer, moment=None)

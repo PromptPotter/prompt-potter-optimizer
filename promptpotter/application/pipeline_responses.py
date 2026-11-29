@@ -514,7 +514,7 @@ def _evolved_overlay(stores: Stores, at: Subject) -> dict[str, Any]:
         return {}
     hop = CycleHop(campaign_id=at.campaign_id, cycle_id=at.cycle_id)
     held = stores.campaigns.standing_rounds(hop, moment=None).rounds.get(at.round)
-    arm = None if held is None else held.close.arms.get(ArmKey(at.candidate_id))
+    arm = None if held is None else held.arms.get(ArmKey(at.candidate_id))
     return dict(arm.overlay) if isinstance(arm, Concluded) else {}
 
 

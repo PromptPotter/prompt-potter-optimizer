@@ -34,7 +34,7 @@ from promptpotter.application.initialization.open_cycle import (
 )
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
-from promptpotter.application.jobs.launcher.opening import claim_cycle
+from promptpotter.application.jobs.holds import hold_job, hold_on
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -129,7 +129,7 @@ from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, CallPrice, Hold, TokenUsageRecord
+from promptpotter.domain.records.money import Bill, CallPrice, TokenUsageRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
@@ -160,7 +160,7 @@ from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account, nested_hold
+from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account
 from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -387,14 +387,11 @@ def spend_book(
     nested as production nests it); *metered_on* meters a cycle's ledger, else what the job's
     hold drew."""
     spent.setdefault("opened", time.monotonic())
-    charges = bound_account("a test's book").charges
+    account = bound_account("a test's book")
+    charges = account.charges
     job = f"job-{next(_JOBS)}"
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
-    charges.append(
-        Hold.unspent(job, reserve, parent=None)
-        if nested is None
-        else nested_hold(job, Budget(), nested)
-    )
+    hold_job(account, job, reserve if nested is None else Budget(), nested=nested)
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
         share=Budget(usd=usd_cap),
@@ -766,7 +763,7 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     )
     for move in (LaunchMove.ADMIT, LaunchMove.START):
         registry.move(job.job_id, move)
-    claim_cycle(stores, hop, job.job_id)
+    hold_on(stores, hop, job.job_id, Budget())
     walking_cycle(stores, hop)
     return job.job_id
 

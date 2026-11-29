@@ -581,7 +581,7 @@ def _read(
     origin_round = rounds.get(0)
     pick = run.selection
     electing = None if pick is None else rounds.get(pick.round)
-    election = None if electing is None else electing.close.election
+    election = None if electing is None else electing.election
     bench_set = bench_set_of(
         dataset_hash=drawn.dataset_hash,
         split=drawn.split,
@@ -590,7 +590,7 @@ def _read(
         instrument_id=drawn.instrument_id,
         origin_params=None
         if origin_round is None
-        else origin_round.close.origin.individual.pipeline_params,
+        else origin_round.origin.individual.pipeline_params,
         origin=campaign.root_content_hash,
     )
     budget = next_launch_budget(config, stores=stores, at=at)

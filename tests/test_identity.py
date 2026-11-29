@@ -178,8 +178,8 @@ from promptpotter.application.inner.tasks import (
     inner_instrument_config,
 )
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
+from promptpotter.application.jobs.holds import hold_on
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.opening import claim_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
@@ -330,6 +330,7 @@ from promptpotter.domain.opt_search_point import (
     NodePrompt,
     OptSearchPoint,
     Variation,
+    candidate_delta,
 )
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
 from promptpotter.domain.phases import PauseCause, StopReason
@@ -3752,7 +3753,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
-    claim_cycle(stores, opened.hop, book.hold_id)
+    hold_on(stores, opened.hop, book.hold_id, Budget())
     bound = Budget(usd=0.25, tokens=0)
     for cell, parent, on in (
         ("lapsed-cell", book.hold_id, ledger.path),
@@ -4120,6 +4121,30 @@ def test_an_individual_a_variation_wrote_an_invented_knob_on_is_refused_and_a_wi
     assert [f.axis for f in refusals] == ["l1_generate.invented_knob"], (
         "an invented knob was admitted"
     )
+
+
+def test_a_childs_delta_is_every_locus_it_moved_over_its_parent_each_at_its_empty_value() -> None:
+    def point(fields: dict[str, str], shots: list[str], config: dict[str, Any]) -> OptSearchPoint:
+        prompts = {"solve": NodePrompt(fields=fields, shots=shots)}
+        return OptSearchPoint(prompts=prompts, pipeline_params=PipelineParams().with_nodes(config))
+
+    parent = point({"persona": "P", "instruction": "I"}, ["s1"], {"solve": {"temperature": 0.0}})
+    child = point({"instruction": "J"}, [], {"solve": {"max_tokens": 9}})
+    delta = candidate_delta(child, parent)
+    assert delta.moved == {
+        Locus("solve", "persona"): "",
+        Locus("solve", "instruction"): "J",
+        Locus("solve", "shots"): (),
+        Locus("solve", "temperature"): None,
+        Locus("solve", "max_tokens"): 9,
+    }, "a locus the child moved was missed, or an emptied one not at its empty value"
+    assert (delta.prompt, delta.shots) == (
+        {Locus("solve", "persona"): "", Locus("solve", "instruction"): "J"},
+        {"solve": ()},
+    ), "a prompt locus was read as config, or config as a prompt"
+    assert set(delta.params) == {Locus("solve", "temperature"), Locus("solve", "max_tokens")}
+    assert not candidate_delta(parent, parent), "a clone moved a locus"
+    assert delta.signature() == candidate_delta(child, parent).signature()
 
 
 def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_child(

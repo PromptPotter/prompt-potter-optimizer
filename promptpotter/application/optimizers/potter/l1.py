@@ -74,7 +74,6 @@ from promptpotter.application.optimizers.variation.members import (
     most_donated,
 )
 from promptpotter.domain.arms import Proposal
-from promptpotter.domain.candidate_diff import candidate_delta
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
     OptimizerPromptParseError,
@@ -83,7 +82,7 @@ from promptpotter.domain.failures import (
     ValidationReason,
     fatal_validation_failures,
 )
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_state import (
     PARSE_FAILURE_MALFORMED,
     PARSE_FAILURE_TOOLING,
@@ -313,7 +312,7 @@ def parse_population(
         opt_sp = cp.individual
         merged_pp = pipeline_params.overlaid(pipeline_overlay, schema)
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
-        prompt_edit = candidate_delta(opt_sp.prompts, parent.prompts, None, None).prompt
+        prompt_edit = candidate_delta(opt_sp, parent).prompt
         failures = l1_prompt_fields_open(prompt_edit, pipeline_schema=schema)
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
@@ -363,9 +362,7 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
     parent_point = ctx.read(Parent).point
     lineage, target = ctx.read(Lineage), ctx.read(Target)
     generation = await _generate(ctx)
-    checked = detect_invariants(
-        generation.proposals, lineage.parent, parent_point.pipeline_params, lineage.rounds
-    )
+    checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
     parsed = parse_population(
         checked,
         lineage.parent,

@@ -31,10 +31,13 @@ from promptpotter.application.jobs.launcher.admission import (
     refuse_as_busy,
     refuse_campaign,
     request_jobs,
-    slotless_opening,
 )
 from promptpotter.application.jobs.launcher.held import HeldLaunch, launched_as
-from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book
+from promptpotter.application.jobs.launcher.opening import (
+    Opening,
+    open_spend_book,
+    slotless_opening,
+)
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer

@@ -59,7 +59,7 @@ def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:
         if reason is None or stop_reason_outcome(reason) is not StopOutcome.SUCCESS:
             continue
         rounds = campaigns.standing_rounds(hop, moment=moment).rounds
-        out.extend(rf for at in sorted(rounds) if at > 0 for rf in _cut_failures(rounds[at].close))
+        out.extend(rf for at in sorted(rounds) if at > 0 for rf in _cut_failures(rounds[at]))
     return out
 
 

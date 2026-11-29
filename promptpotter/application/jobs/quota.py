@@ -112,7 +112,7 @@ def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Met
             return _verb_meter(stores, pass_kind)
         case PaidCall(bucket=bucket):
             return _verb_meter(stores, bucket)
-        # Neither asks the slot door: an embedded run is a declared exemption (`admission.py::slotless_opening`).
+        # Neither asks the slot door: an embedded run is a declared exemption (`opening.py::slotless_opening`).
         case EmbeddedRun() | InnerRun():
             return None
         case _:

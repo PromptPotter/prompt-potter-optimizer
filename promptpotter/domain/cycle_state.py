@@ -295,11 +295,6 @@ class StandingArm(NamedTuple):
     fold: ScoreSummary | None
 
 
-class StandingRound(NamedTuple):
-    close: RoundClosedRecord
-    at_offset: int
-
-
 class StandingProposal(NamedTuple):
     record: RoundProposedRecord
     # Where the generation landed, never where its phase opened: everything it read, a critique
@@ -317,7 +312,8 @@ def _before[V](held: Mapping[Any, V], rnd: int | None) -> dict[Any, V]:
 
 
 class StandingRounds(NamedTuple):
-    rounds: dict[int, StandingRound]
+    # Each round's last close, `landed` at its offset.
+    rounds: dict[int, RoundClosedRecord]
     proposals: dict[int, StandingProposal]
     # The operator's answer at the arm gate, beside the drafts it answered and never over them.
     submitted: dict[int, RoundProposedRecord]
@@ -383,7 +379,7 @@ class StandingRounds(NamedTuple):
     @property
     def standing(self) -> RunStanding | None:
         """The LATEST round's last statement, never the last statement's: the live dashboard's rule."""
-        return self.rounds[max(self.rounds)].close.run_standing if self.rounds else None
+        return self.rounds[max(self.rounds)].run_standing if self.rounds else None
 
     @property
     def level_series(self) -> LevelSeries | None:
@@ -392,7 +388,7 @@ class StandingRounds(NamedTuple):
     @property
     def elections(self) -> dict[int, Election]:
         """Each close's: no entry = never elected; elected-and-crowned-nobody has no selected arm."""
-        return {n: e for n, held in self.rounds.items() if (e := held.close.election) is not None}
+        return {n: e for n, close in self.rounds.items() if (e := close.election) is not None}
 
     @property
     def crowns(self) -> dict[int, ArmKey]:
@@ -504,7 +500,7 @@ class CycleState:
                     walked = record.cells.get(arm_key, ())
                     self._cells.setdefault((rnd, arm_key), {c[0]: c for c in walked})
                 self._freeze(rnd, record.arms)
-                held.rounds[rnd] = StandingRound(record, offset)
+                held.rounds[rnd] = record.landed(offset)
                 held.reads.pop(rnd, None)
             case RoundProposedRecord() if record.submitted:
                 held.submitted[rnd] = record
@@ -901,10 +897,10 @@ def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld
             rounds=[
                 IndexRound(
                     round=n,
-                    fitness=None if (fold := held_round.close.fold) is None else fold.fitness,
-                    health=RoundHealth.of(n, held_round.close.health),
+                    fitness=None if (fold := close.fold) is None else fold.fitness,
+                    health=RoundHealth.of(n, close.health),
                 )
-                for n, held_round in standing.rounds.items()
+                for n, close in standing.rounds.items()
             ],
             elects_on=standing.elections[max(standing.elections)].elects_on
             if standing.elections

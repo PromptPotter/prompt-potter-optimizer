@@ -144,7 +144,7 @@ _NO_ELECTION = ArmElection(held=False, selected=False, leading=False, crown=None
 def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> CycleRoundsRead:
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
     standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
-    closes = [standing.rounds[r].close for r in sorted(standing.rounds, reverse=True)]
+    closes = [standing.rounds[r] for r in sorted(standing.rounds, reverse=True)]
     line = line_by_individual(
         next((c.origin_panel.reading for c in closes if overlap_line(c.origin_panel.reading)), None)
     )
@@ -162,7 +162,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
         if (election := standing.elections.get(rnd)) is not None:
             return election
         held = standing.rounds.get(rnd)
-        return None if held is None else held.close.election
+        return None if held is None else held.election
 
     # A round's panel is its proposals': a re-read parent is no arm of it.
     proposals: dict[int, list[tuple[int, ArmKey]]] = {}

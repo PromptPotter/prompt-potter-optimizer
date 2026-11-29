@@ -3510,7 +3510,7 @@
       },
       "Hold": {
         "additionalProperties": false,
-        "description": "A hold, filed on the book of what it holds (a later hold of the same id restates its\nbound): on the account's charge book a run's or a call's money, open until a bill or a release\ncloses it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling (every move\nthrough `jobs/holds.py::move_campaign_money`); on a cycle's ledger, drawing on its campaign's,\na job's claim of the cycle at its share of that ceiling (every move through `hold_moved`),\nuntil its run declares itself or the job dies (`infrastructure/holders.py`).",
+        "description": "A hold, filed on the book of what it holds (a later hold of the same id restates its\nbound): on the account's charge book a run's or a call's money, open until a bill or a release\ncloses it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling; on a\ncycle's ledger, drawing on its campaign's, a job's claim of the cycle at its share of that\nceiling, until its run declares itself or the job dies (`infrastructure/holders.py`). Both are\nfiled and moved through `jobs/holds.py::hold_on`.",
         "properties": {
           "bound": {
             "$ref": "#/components/schemas/Budget"

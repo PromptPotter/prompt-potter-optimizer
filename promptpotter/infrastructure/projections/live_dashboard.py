@@ -23,10 +23,11 @@ from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import (
     DashboardSample,
     LiveCandidate,
-    RoundSummary,
     RunLimits,
+    ServedRound,
     VerificationMark,
     sample_status,
+    served_rounds,
 )
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.narration import Narration
@@ -70,7 +71,6 @@ from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRe
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, build_node_block
-from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import (
     Grade,
@@ -226,7 +226,8 @@ class DashboardFacts(StrictModel):
 
     round: int = 0
 
-    rounds: list[RoundSummary] = Field(default_factory=list)
+    # Its verify readings are the serving seam's (`ServedRound.verified`).
+    rounds: list[ServedRound] = Field(default_factory=list)
 
     verification: list[VerificationMark] = Field(
         default_factory=list,
@@ -273,9 +274,6 @@ class LiveDashboard(DashboardFacts):
     active: ActiveNode | None = None
     # The cell the open call holds; served only as `ServedDashboard.held_call`.
     waiting_on: WaitingOn | None = None
-
-    # The last close's; served only as each `ServedRound`'s readings of it.
-    level_series: LevelSeries | None = None
     waiting_since: float | None = None
 
     # The look-ahead gauge, served only as `ServedDashboard.lookahead`.
@@ -552,23 +550,6 @@ class LiveDashboardProjection(Projection):
         ]
         self.state.verification = [*held, mark]
 
-    def _with_bench(self, r: RoundSummary) -> RoundSummary:
-        reading = self._bench_readings.get(r.round)
-        if reading is None:
-            return r
-        return r.model_copy(
-            update={
-                "candidates": [
-                    c.model_copy(
-                        update={"reading": c.reading.model_copy(update={"bench": reading})}
-                    )
-                    if c.reading.sp_hash == reading.sp_hash
-                    else c
-                    for c in r.candidates
-                ],
-            }
-        )
-
     def _handle_sample_started(self, record: SampleStartedRecord) -> None:
         self._open_samples[record.individual_id, record.position] = (
             record.query_preview,
@@ -694,12 +675,10 @@ class LiveDashboardProjection(Projection):
         )
         # The run stands where its LATEST round's last statement says, whichever round was stated last.
         last = held.last_closed
+        series = None if last is None else held.series.get(last)
         return s.model_copy(
             update={
-                "rounds": [
-                    self._with_bench(held.rounds[n].close.summary()) for n in sorted(held.rounds)
-                ],
-                "level_series": None if last is None else held.series.get(last),
+                "rounds": served_rounds(list(held.rounds.values()), series, self._bench_readings),
                 "run_standing": held.standing,
                 "at_offset": self.at_offset,
                 "current_round": current,

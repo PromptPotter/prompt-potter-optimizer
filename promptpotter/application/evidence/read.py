@@ -74,9 +74,7 @@ from promptpotter.application.scoring.paired import MemberRows, as_family
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import (
-    build_candidate_flat,
-    flatten_prompts,
-    flatten_sp_summary,
+    loci_text,
 )
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import (
@@ -733,12 +731,7 @@ def _winner_chain(
 
 
 def _config_of(point: _ChainPoint) -> dict[str, str]:
-    individual = point.arm.state.individual
-    return build_candidate_flat(
-        flatten_sp_summary(individual.pipeline_params.laid_nodes),
-        pipeline_overlay=None,
-        prompt_flat=flatten_prompts(individual.prompts),
-    )
+    return loci_text(point.arm.state.individual.loci())
 
 
 def _winner_chain_point(

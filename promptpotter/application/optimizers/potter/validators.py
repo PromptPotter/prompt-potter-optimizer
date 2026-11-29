@@ -26,7 +26,6 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.candidate_diff import (
     IDEA_MATCH_REJECT,
-    candidate_delta,
     candidate_idea,
     same_idea,
 )
@@ -37,7 +36,12 @@ from promptpotter.domain.failures import (
     ValidationReason,
     fatal_validation_failures,
 )
-from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus, OptSearchPoint
+from promptpotter.domain.opt_search_point import (
+    EvidenceGrounding,
+    Locus,
+    OptSearchPoint,
+    candidate_delta,
+)
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -229,16 +233,13 @@ def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]
     for parent_round, rr in pairwise(prior_rounds):
         if (head := parent_round.head) is None:
             continue
-        parent, parent_pp = head.individual.prompts, head.individual.pipeline_params
         for key, arm in rr.proposed.items():
             fold, reading = rr.folds.get(key), rr.vs_reference(key)
             if not (fold and fold.total and reading and reading.state is ReadingState.READ):
                 continue
             if reading.headline.side != "below":
                 continue
-
-            prompts = arm.individual.prompts
-            if fp := candidate_idea(prompts, parent, arm.overlay, parent_pp):
+            if fp := candidate_idea(arm.individual, head.individual):
                 out.append((rr.round, fp))
     return out
 
@@ -250,8 +251,7 @@ def _collapse(reason: ValidationReason, value: str, allowed: list[str]) -> Valid
 
 def detect_invariants(
     proposals: list[Proposal],
-    parent_opt_sp: OptSearchPoint,
-    parent_pp: PipelineParams,
+    parent: OptSearchPoint,
     prior_rounds: Sequence[Round] = (),
 ) -> list[Proposal]:
     """Each proposal with its invariant failures re-derived: any it carried in are dropped first."""
@@ -263,14 +263,11 @@ def detect_invariants(
     # Collected, not applied inline: rejecting depends on how many SURVIVE the other two gates.
     repeats: list[tuple[int, int]] = []
     n_live = 0
-    # Whole prompts, so a variant that only moved its shots, or dropped every one, is an edit.
-    parent_fields = parent_opt_sp.prompts
     for i, cp in enumerate(proposals):
         # Refused for its own reason, it is no collapse: a missed anchor is not also a no-op.
         if fatal_validation_failures(failures[i]):
             continue
-        child_fields = cp.individual.prompts
-        delta = candidate_delta(child_fields, parent_fields, cp.overlay, parent_pp)
+        delta = candidate_delta(cp.individual, parent)
         if not delta:
             failures[i].append(
                 _collapse(ValidationReason.NO_OP_VARIANT, "(no mutation)", ["non-empty mutation"])
@@ -289,7 +286,7 @@ def detect_invariants(
         seen[sig] = i
         n_live += 1
         # The words ADDED to the parent, never field names or whole values (see `candidate_idea`).
-        fp = candidate_idea(child_fields, parent_fields, cp.overlay, parent_pp)
+        fp = candidate_idea(cp.individual, parent)
         echo = next(
             (rnd for rnd, prev in tried if same_idea(fp, prev, threshold=IDEA_MATCH_REJECT)),
             None,

@@ -1799,7 +1799,7 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
         raise OSError("the write tore")
 
     # Its land (between the cut and the land), and its act on its parent (after its run is held).
-    for owner, name in ((launch_opening, "hold_moved"), (type(store), "act")):
+    for owner, name in ((launch_opening, "hold_on"), (type(store), "act")):
         with monkeypatch.context() as tearing:
             tearing.setattr(owner, name, torn)
             asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
@@ -1829,7 +1829,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
     def held(*_args: object, **_kwargs: object) -> None:
         raise OSError("the stub is held")
 
-    monkeypatch.setattr(launch_opening, "hold_moved", taken)
+    monkeypatch.setattr(launch_opening, "hold_on", taken)
     monkeypatch.setattr(launch_opening, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:
@@ -2334,7 +2334,7 @@ def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> 
         trunk, kid = displaced.made.parent, displaced.made.fork
         grand = (await world.fork(kid, 3, keep_rounds=True)).hop
         stood = world.stores.campaigns.standing_rounds(trunk, moment=None)
-        uncrowned = next(k for k in stood.rounds[1].close.arms if k != stood.crowns[1])
+        uncrowned = next(k for k in stood.rounds[1].arms if k != stood.crowns[1])
         steered = (await world.fork(trunk, 1, candidate_id=uncrowned)).hop
         return {"trunk": trunk, "kid": kid, "grand": grand, "steered": steered}
 

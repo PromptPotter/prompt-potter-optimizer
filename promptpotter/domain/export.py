@@ -8,7 +8,7 @@ from pydantic import ConfigDict, Field
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchScore, OwnLevel
-from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import PairedReading
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -248,11 +248,8 @@ def export_lineage(rounds: Sequence[Round]) -> list[LineageEntity]:
 
 def _delta(individual: OptSearchPoint, parent: OptSearchPoint | None) -> dict[str, Any]:
     """Against no parent on record the candidate is a base layer: every locus it sets."""
-    mine = individual.loci()
-    if parent is None:
-        return {locus.name: value for locus, value in mine.items()}
-    by_name = {locus.name: value for locus, value in mine.items()}
-    return {name: by_name.get(name) for name in individual.loci_moved_from(parent)}
+    moved = individual.loci() if parent is None else candidate_delta(individual, parent).moved
+    return {locus.name: value for locus, value in moved.items()}
 
 
 def _tuned_params(pipeline_params: PipelineParams | None) -> dict[str, dict[str, Any]]:

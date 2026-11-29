@@ -42,8 +42,13 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
-from promptpotter.application.jobs.holds import draft_sends, sends_on
-from promptpotter.application.jobs.launcher.admission import LaunchAsk, campaign_sends, paid_call
+from promptpotter.application.jobs.holds import (
+    LaunchAsk,
+    campaign_sends,
+    draft_sends,
+    sends_on,
+)
+from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
@@ -665,7 +670,8 @@ def _minted(
     campaigns.append(hop, plan.drawn)
     # Its job lands with its share on a ledger that exists, before any sibling can list the campaign.
     if opening is not None:
-        opening.land(hop)
+        with opening.job_registry.admission_gate():
+            opening.land(hop)
     campaign = Campaign(
         campaign_id=hop.campaign_id,
         dataset_name=session.measured_dataset,

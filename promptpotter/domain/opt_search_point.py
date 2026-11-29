@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
@@ -279,27 +281,22 @@ class OptSearchPoint(FrozenModel):
         lineage = IndividualLineage(changes_description=changes_description)
         return self.model_copy(update={"lineage": lineage})
 
-    def loci(self) -> dict[Locus, Any]:
-        loci: dict[Locus, Any] = {}
-        for node, prompt in self.prompts.items():
-            for field, text in prompt.fields.items():
-                loci[Locus(node, field)] = text
-            if prompt.shots:
-                loci[Locus(node, SHOTS_KEY)] = tuple(prompt.shots)
-        for node, config in self.pipeline_params.laid_nodes.items():
-            for param, value in config.items():
-                if (locus := Locus(node, param)) in loci:
-                    raise ValueError(f"{locus.name} is a prompt locus, and the config sets it too")
-                loci[locus] = value
-        return loci
+    def _parts(self) -> tuple[dict[Locus, Any], dict[Locus, Any]]:
+        """Its prompt loci (fields, then shots, per node) and its config loci."""
+        prompt: dict[Locus, Any] = {}
+        for node, held in self.prompts.items():
+            for field, text in held.fields.items():
+                prompt[Locus(node, field)] = text
+            if held.shots:
+                prompt[Locus(node, SHOTS_KEY)] = tuple(held.shots)
+        config = loci_of(self.pipeline_params.laid_nodes)
+        if both := [locus.name for locus in config if locus in prompt]:
+            raise ValueError(f"{both[0]} is a prompt locus, and the config sets it too")
+        return prompt, config
 
-    def loci_moved_from(self, before: OptSearchPoint) -> list[str]:
-        mine, theirs = self.loci(), before.loci()
-        return [
-            locus.name
-            for locus in dict.fromkeys((*theirs, *mine))
-            if (locus in mine, mine.get(locus)) != (locus in theirs, theirs.get(locus))
-        ]
+    def loci(self) -> dict[Locus, Any]:
+        prompt, config = self._parts()
+        return {**prompt, **config}
 
     def _written(self, writes: Mapping[Locus, Any], schema: PipelineSchema) -> OptSearchPoint:
         """A config locus is laid on as an overlay is, so a new model drops the old one's route."""
@@ -349,7 +346,7 @@ class OptSearchPoint(FrozenModel):
         lineage = IndividualLineage(
             parent_ids=[p.id for p in parents],
             changes_description=changes_description,
-            variations=[variation.stepped(child.loci_moved_from(base), donated)],
+            variations=[variation.stepped(candidate_delta(child, base).names, donated)],
             evidence_grounding=evidence_grounding,
         )
         return child.model_copy(update={"lineage": lineage})
@@ -365,13 +362,73 @@ class OptSearchPoint(FrozenModel):
     ) -> OptSearchPoint:
         """*donated* names the loci of *changes* that are a donor's values, by a `take`."""
         after = self._written(changes, schema)
-        written = after.loci_moved_from(self)
+        written = candidate_delta(after, self).names
         update: dict[str, Any] = {}
         if written:
             update["variations"] = [*self.lineage.variations, variation.stepped(written, donated)]
         if changes_description is not None:
             update["changes_description"] = changes_description
         return after.model_copy(update={"lineage": self.lineage.model_copy(update=update)})
+
+
+@dataclass(frozen=True)
+class CandidateDelta:
+    """What a child moved over its parent, in `loci()`'s order (the parent's, then the child's new):
+    a field it emptied holds ``""``, shots it dropped ``()``, a config key it dropped ``None``."""
+
+    moved: dict[Locus, Any]
+    config: frozenset[Locus]
+
+    def __bool__(self) -> bool:
+        return bool(self.moved)
+
+    @property
+    def names(self) -> list[str]:
+        return [locus.name for locus in self.moved]
+
+    @property
+    def prompt(self) -> dict[Locus, str]:
+        return {
+            locus: value
+            for locus, value in self.moved.items()
+            if locus not in self.config and locus.key != SHOTS_KEY
+        }
+
+    @property
+    def shots(self) -> dict[str, tuple[str, ...]]:
+        return {
+            locus.node: value
+            for locus, value in self.moved.items()
+            if locus not in self.config and locus.key == SHOTS_KEY
+        }
+
+    @property
+    def params(self) -> dict[Locus, Any]:
+        return {locus: value for locus, value in self.moved.items() if locus in self.config}
+
+    def signature(self) -> tuple[tuple[Locus, str], ...]:
+        return tuple(
+            (locus, json.dumps(v, sort_keys=True)) for locus, v in sorted(self.moved.items())
+        )
+
+
+def candidate_delta(child: OptSearchPoint, parent: OptSearchPoint) -> CandidateDelta:
+    """The one diff of two individuals; a caller holding an overlay lays it on the parent first."""
+    (child_prompt, child_config), (parent_prompt, parent_config) = child._parts(), parent._parts()
+    mine, theirs = {**child_prompt, **child_config}, {**parent_prompt, **parent_config}
+    prompt_side = child_prompt.keys() | parent_prompt.keys()
+
+    def emptied(locus: Locus) -> Any:
+        if locus not in prompt_side:
+            return None
+        return () if locus.key == SHOTS_KEY else ""
+
+    moved = {
+        locus: mine[locus] if locus in mine else emptied(locus)
+        for locus in dict.fromkeys((*theirs, *mine))
+        if (locus in mine, mine.get(locus)) != (locus in theirs, theirs.get(locus))
+    }
+    return CandidateDelta(moved, frozenset(moved.keys() - prompt_side))
 
 
 def taken(

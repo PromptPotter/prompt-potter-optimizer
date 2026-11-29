@@ -4,37 +4,26 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager
-from dataclasses import dataclass
-from functools import cmp_to_key
 from typing import NamedTuple, NoReturn, assert_never
 
 from promptpotter.application.account import account_of
 from promptpotter.application.datasets.authored import runnable_definition
 from promptpotter.application.jobs.holds import (
-    account_wallet,
-    admit_launch,
-    call_book,
-    declare_run_budget,
-    hold_moved,
-    hold_run,
-    launch_refusal,
-    move_campaign_money,
-    next_launch_budget,
-    sends_on,
-    share_campaign_ceiling,
+    LaunchAsk,
+    admit_arms_money,
+    admit_call,
+    admit_pass,
+    hold_on,
+    launch_money_refusal,
 )
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
-    claim_cycle,
     open_spend_book,
     refuse_taken_cycle,
+    slotless_opening,
 )
-from promptpotter.application.jobs.quota import admitting_before, check_launch_quotas, slot_rate
+from promptpotter.application.jobs.quota import check_launch_quotas, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.pipeline_resolve import (
-    campaign_connector,
-    cycle_config,
-)
 from promptpotter.application.run_phase_control import ProducerHold, close_dead_bench
 from promptpotter.domain.bench import CampaignRefusal
 from promptpotter.domain.campaign import (
@@ -50,7 +39,6 @@ from promptpotter.domain.job import (
     CallBucket,
     CampaignLaunch,
     EmbeddedRun,
-    InnerRun,
     Job,
     LaunchMove,
     PaidCall,
@@ -63,10 +51,10 @@ from promptpotter.domain.phases import (
     RunState,
 )
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.spend import MONEY_AXES, NOTHING_METERED, Budget, CeilingMeter, HeldBudget
-from promptpotter.infrastructure.llm.spend_book import SpendBook, nested_hold
+from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
+from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope, scoped
+from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     definition_version,
@@ -147,14 +135,11 @@ def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
 
 def launch_preflight(stores: Stores, at: CampaignCycle) -> PotterError | None:
     """THE refusal a launch on *at* meets at its admission, asked with no slot: its campaign's
-    (`refuse_campaign`), then its sends' (`holds.py::launch_refusal`, which `admit_launch`
-    raises), so the read offering a Start serves what its press answers."""
+    (`refuse_campaign`), then its sends' (`holds.py::launch_money_refusal`), so the read
+    offering a Start serves what its press answers."""
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
-    config = cycle_config(stores, at).config
-    declared = next_launch_budget(config, stores=stores, at=at)
-    sends = sends_on(stores, config, campaign_connector(at.campaign))
-    return launch_refusal(account_wallet(stores), declared, sends, stores=stores, refusing=None)
+    return launch_money_refusal(stores, at)
 
 
 def refuse_campaign(stores: Stores, campaign: Campaign) -> None:
@@ -209,7 +194,7 @@ def request_jobs(
             for _ in range(count)
         ]
         if hop is not None:
-            claim_cycle(stores, hop, jobs[0].job_id)
+            hold_on(stores, hop, jobs[0].job_id, Budget())
         return jobs
 
 
@@ -228,123 +213,16 @@ def _machine_busy(job_registry: JobRegistry) -> MachineBusyError:
     )
 
 
-@dataclass(frozen=True, slots=True)
-class LaunchAsk:
-    """What a launch asks its money admission, as data its request states
-    (`LaunchRequest.ask`) in the process its run holds in, a queued one's
-    past its wait, so the budget admitted is the one the run starts under. *at* is none where its
-    open mints the cycle: nothing to claim, and no seed or standing ceiling to read."""
-
-    holder: CampaignLaunch | EmbeddedRun | InnerRun
-    at: CampaignCycle | None
-    campaign: Campaign | None
-    declared: Budget
-    armed: Budget
-    requested: Budget
-    step_rounds: int | None
-    sends: tuple[Send, ...]
-
-
 @contextmanager
 def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
-    """*ask*'s share held under one admission gate, which its caller's stand shares: a sibling
-    admitted after it reads its share. Waits on the gate and scans every ledger: off the loop."""
-    # An inner run's share is of what the enclosing run's book has left at its spawn.
-    nested = run_scope().instrument if isinstance(ask.holder, InnerRun) else None
-    if isinstance(ask.holder, InnerRun) and nested is None:
-        raise RuntimeError("an inner run spawns only under its enclosing run's book")
-    declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+    """*ask* admitted under the one admission gate, which its caller's stand is a step of: a
+    sibling admitted after it reads its claim. Waits on the gate and scans every ledger: off the
+    loop."""
     with opening.job_registry.admission_gate():
-        held = admit_and_share(
-            declared,
-            asked,
-            stores=opening.stores,
-            job_registry=opening.job_registry,
-            job=opening.job,
-            campaign=ask.campaign,
-            hop=None if ask.at is None else ask.at.hop,
-            step_rounds=ask.step_rounds,
-            sends=ask.sends,
-            nested=nested,
+        opening.held = ask.admit(
+            stores=opening.stores, job_registry=opening.job_registry, job=opening.job
         )
-        opening.held = held
-        yield held
-
-
-def admit_and_share(
-    declared: Budget,
-    asked: Budget,
-    *,
-    stores: Stores,
-    job_registry: JobRegistry,
-    job: Job,
-    campaign: Campaign | None,
-    hop: CycleHop | None,
-    step_rounds: int | None,
-    sends: tuple[Send, ...],
-    nested: InstrumentMode | None = None,
-) -> HeldBudget:
-    """THE admission of every run and pass, sending *sends*, and its hold on the account; a
-    *nested* run is admitted against what its enclosing book has left, whose hold binds its sends.
-    *campaign* is what it spends on, *hop* the cycle its share lands on: ``None`` until its cut
-    or mint names one, which lands it (`opening.py::land_job`)."""
-    meter: CeilingMeter = (
-        "bill" if campaign is None else ceiling_meter(campaign.declaration.purpose)
-    )
-    campaign_id = None if campaign is None else campaign.campaign_id
-    with job_registry.admission_gate():
-        if nested is None:
-            admitted, reserve = admit_launch(
-                declared=declared,
-                user=account_of(stores),
-                stores=stores,
-                job_registry=job_registry,
-                job_id=job.job_id,
-                campaign_id=campaign_id,
-                sends=sends,
-            )
-            # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
-            # account binds through the reservation.
-            ceiling = admitted.over(
-                Budget(usd=admitted.usd if declared.usd is None else declared.usd)
-            )
-        else:
-            # The enclosing book's room is spendable from NOW, on top of what the campaign spent.
-            spent = (
-                NOTHING_METERED
-                if campaign_id is None
-                else stores.campaigns.metered_spend(campaign_id, meter)
-            )
-            room = nested.enclosing.money_left().bound_over(spent)
-            admitted, reserve = declared.over(_within(declared, room)), Budget()
-            ceiling = admitted
-        allotment = share_campaign_ceiling(
-            ceiling,
-            stores=stores,
-            job_registry=job_registry,
-            job=job,
-            campaign_id=campaign_id,
-            hop=hop,
-            meter=meter,
-        )
-        if nested is None:
-            hold_run(stores, job.job_id, reserve, parent=None)
-        else:
-            stores.charges.append(nested_hold(job.job_id, reserve, nested))
-        job_registry.move(job.job_id, LaunchMove.ADMIT)
-        if hop is not None:
-            hold_moved(stores, hop, job.job_id, allotment)
-        if campaign is not None:
-            move_campaign_money(
-                asked, asked=asked, stores=stores, job_registry=job_registry, campaign=campaign
-            )
-    return HeldBudget(
-        admitted=admitted,
-        standing=asked,
-        job_id=job.job_id,
-        share=allotment,
-        step_rounds=step_rounds,
-    )
+        yield opening.held
 
 
 def admit_arms(
@@ -355,41 +233,22 @@ def admit_arms(
     holder: CampaignLaunch | EmbeddedRun,
 ) -> list[Opening]:
     """Every arm's opening, each holding what its budget and sends were granted, or none, under
-    one gate. An embedded host holds no slot (`slotless_opening`)."""
+    one gate. An embedded host holds no slot (`opening.py::slotless_opening`)."""
     # Inside the gate, so no admission between reads the arms a refusal takes back.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
-        openings = [
-            Opening.of(stores, job_registry, job)
-            for job in _arm_jobs(stores, job_registry, holder, count=len(declared))
-        ]
-        for opening in openings:
+        for opening in (openings := _arm_openings(stores, job_registry, holder, len(declared))):
             refused.push(opening)
-        arms = list(zip(openings, declared, strict=True))
-        # In the order a wallet read ranks its siblings (`quota.py::admitting_before`): an arm
-        # admitted before an earlier-ranked one still asked would read it contending.
-        for opening, (budget, sends) in sorted(arms, key=cmp_to_key(_ranked)):
-            opening.held = admit_and_share(
-                budget,
-                Budget(),
-                stores=stores,
-                job_registry=job_registry,
-                job=opening.job,
-                campaign=None,
-                hop=None,
-                step_rounds=None,
-                sends=sends,
-            )
+        asks = [(o.job, *ask) for o, ask in zip(openings, declared, strict=True)]
+        granted = admit_arms_money(asks, stores=stores, job_registry=job_registry)
+        for opening, held in zip(openings, granted, strict=True):
+            opening.held = held
         refused.pop_all()
     return openings
 
 
-def _ranked(arm: tuple[Opening, object], other: tuple[Opening, object]) -> int:
-    return admitting_before(other[0].job, arm[0].job) - admitting_before(arm[0].job, other[0].job)
-
-
-def _arm_jobs(
-    stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch | EmbeddedRun, *, count: int
-) -> list[Job]:
+def _arm_openings(
+    stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch | EmbeddedRun, count: int
+) -> list[Opening]:
     match holder:
         case CampaignLaunch():
             jobs = request_jobs(
@@ -398,43 +257,11 @@ def _arm_jobs(
             # A lone arm the door queued: an arm never waits on another machine.
             if jobs[0].queued:
                 refuse_as_busy(job_registry, jobs[0])
-            return jobs
+            return [Opening.of(stores, job_registry, job) for job in jobs]
         case EmbeddedRun():
-            return [_slotless_job(stores, job_registry, holder, None) for _ in range(count)]
+            return [slotless_opening(stores, job_registry, holder, None) for _ in range(count)]
         case _:
             assert_never(holder)
-
-
-def _slotless_job(
-    stores: Stores, job_registry: JobRegistry, holder: EmbeddedRun | InnerRun, hop: CycleHop | None
-) -> Job:
-    return job_registry.create(
-        user_id=str(stores.identity.user_id),
-        principal_id=acting_principal(stores.identity).id,
-        workspace=stores.campaigns.workspace,
-        hop=hop,
-        holder=holder,
-    )
-
-
-def slotless_opening(
-    stores: Stores, job_registry: JobRegistry, holder: EmbeddedRun | InnerRun, hop: CycleHop | None
-) -> Opening:
-    """THE door with no slot, the declared exemption (an embedded host's run, an inner seat): its
-    job ASKED and entered, claiming *hop*'s cycle where it names one. Its admission is `hold`'s."""
-    opening = Opening.of(stores, job_registry, _slotless_job(stores, job_registry, holder, hop))
-    if hop is not None:
-        with ExitStack() as refused:
-            refused.push(opening)
-            claim_cycle(stores, hop, opening.job_id)
-            refused.pop_all()
-    return opening
-
-
-def _within(declared: Budget, enclosing: Budget) -> Budget:
-    usd = [v for v in (declared.usd, enclosing.usd) if v is not None]
-    tokens = [v for v in (declared.tokens, enclosing.tokens) if v is not None]
-    return Budget(usd=min(usd, default=None), tokens=min(tokens, default=None))
 
 
 def _admit_call(stores: Stores, holder: PaidCall, provider: str) -> tuple[Opening, SpendBook]:
@@ -444,22 +271,8 @@ def _admit_call(stores: Stores, holder: PaidCall, provider: str) -> tuple[Openin
         slot_rate(stores, holder, None, asked=1),
         ExitStack() as refused,
     ):
-        opening = Opening.of(
-            stores,
-            job_registry,
-            job_registry.create(
-                user_id=str(stores.identity.user_id),
-                principal_id=acting_principal(stores.identity).id,
-                workspace=stores.campaigns.workspace,
-                hop=None,
-                holder=holder,
-            ),
-        )
-        refused.push(opening)
-        book = call_book(stores, provider, job_registry=job_registry, hold_id=opening.job_id)
-        # Unbounded: it holds what its calls out hold (`Money.held_back`), and closes with its job.
-        hold_run(stores, opening.job_id, Budget(), parent=None)
-        job_registry.move(opening.job_id, LaunchMove.ADMIT)
+        refused.push(opening := slotless_opening(stores, job_registry, holder, None))
+        book = admit_call(stores, provider, job_registry=job_registry, hold_id=opening.job_id)
         refused.pop_all()
     return opening, book
 
@@ -571,19 +384,8 @@ def _open_pass(
             stores.campaigns.void_inbox(at.hop)
             # The cycle's own file, never a bound ledger: the bracket is scanned there alone.
             close_dead_bench(stores, at.hop)
-            config = cycle_config(stores, at).config
-            ceiling = next_launch_budget(config, stores=stores, at=at).only(MONEY_AXES)
-            declared = ceiling.over(declared)
-        held = admit_and_share(
-            declared,
-            Budget(),
-            stores=stores,
-            job_registry=job_registry,
-            job=job,
-            campaign=None if at is None else at.campaign,
-            hop=None if at is None else at.hop,
-            step_rounds=None,
-            sends=sends,
+        held = admit_pass(
+            declared, stores=stores, job_registry=job_registry, job=job, at=at, sends=sends
         )
         book = open_spend_book(
             held,
@@ -596,8 +398,3 @@ def _open_pass(
         job_registry.move(job.job_id, LaunchMove.START)
         refused.pop_all()
     return opening, holding, book
-
-
-def campaign_sends(stores: Stores, at: CampaignCycle) -> tuple[Send, ...]:
-    """What a run or pass on *at* sends, under its resolved config and connector."""
-    return sends_on(stores, cycle_config(stores, at).config, campaign_connector(at.campaign))
