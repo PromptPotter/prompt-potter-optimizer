@@ -69,12 +69,12 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phases import stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import (
@@ -225,14 +225,21 @@ async def run_inline(held: HeldRun) -> CycleResult:
 
 def cycle_result_command(session: Session, cycle_result: CycleResult) -> CommandResult:
     return CommandResult(
-        data=cycle_result.model_dump(),
+        data={
+            **cycle_result.final.model_dump(),
+            "stop_reason": cycle_result.end.reason,
+            "error": cycle_result.end.error and cycle_result.end.error.model_dump(),
+            "bench": cycle_result.bench.model_dump(),
+            "level_series": cycle_result.level_series and cycle_result.level_series.model_dump(),
+            "spend": cycle_result.spend.model_dump(),
+        },
         human=render_completion(
             cycle_result,
             pipeline_schema=session.bound_resolution.chain,
             dataset_name=session.dataset_name,
             campaign_dir=session.store.campaigns.campaign_root_dir(session.campaign_id),
         ),
-        exit_code=stop_reason_outcome(cycle_result.stop_reason).exit_code,
+        exit_code=stop_reason_outcome(cycle_result.end.reason).exit_code,
     )
 
 

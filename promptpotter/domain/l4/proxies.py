@@ -7,13 +7,13 @@ from typing import Any, Literal, Self
 from pydantic import Field, model_validator
 
 from promptpotter.domain.cell_terms import CellTerm
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
+from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
 from promptpotter.shared.statistics import sample_sd
@@ -192,7 +192,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     origin = None if held is None else held[0]
     levels = [] if held is None else held[1]
     padded = parent_level_series(result)
-    curve = result.curve
+    curve = result.final.curve
     bench_origin = None if curve is None else curve.origin
     bench_last = curve.levels[-1] if curve is not None and curve.levels else None
     return InnerCellFacts(
@@ -201,14 +201,14 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         peak_lift=None if origin is None else max(levels) - origin,
         mean_round_delta=None if origin is None else sum(padded) / len(padded) - origin,
         series_reason=series_reason(result),
-        rounds_ran=result.n_rounds_after_origin,
-        round_budget=result.round_budget,
+        rounds_ran=result.final.n_rounds_after_origin,
+        round_budget=result.final.round_budget,
         bench_origin_level=bench_origin,
         bench_final_lift=(
             None if bench_origin is None or bench_last is None else bench_last - bench_origin
         ),
-        sent_usd=result.spend.sent_usd if result.spend else None,
-        tokens=result.spend.total_tokens_used if result.spend else None,
+        sent_usd=result.spend.sent_usd,
+        tokens=result.spend.total_tokens_used,
     )
 
 
@@ -216,7 +216,7 @@ def _held_forward(levels: Sequence[float], result: CycleResult) -> list[float]:
     """Padded forward to the ROUND BUDGET: a mean over the series length is a different estimand per cell."""
     if not levels:
         return []
-    budget = max(result.round_budget, len(levels))
+    budget = max(result.final.round_budget, len(levels))
     return [*levels, *([levels[-1]] * (budget - len(levels)))]
 
 
@@ -252,14 +252,14 @@ def abort_owner(rounds: Sequence[Round]) -> AbortOwner:
 def floor_reason(result: CycleResult, rounds: Sequence[Round]) -> str | None:
     """Optimizer-prompt-OWNED, so FLOORED rather than excluded: it is reproducible, hence evidence.
     *rounds* are the rounds its line spent (`bench/line.py::LineSpan.own`)."""
-    if result.stop_reason is StopReason.OPTIMIZER_ABORT:
+    if result.end.reason is StopReason.OPTIMIZER_ABORT:
         if abort_owner(rounds) is AbortOwner.UPSTREAM:
             return None
-        return floor_words(result.stop_reason, len(rounds))
-    if stop_reason_outcome(result.stop_reason) is not StopOutcome.SUCCESS:
+        return floor_words(result.end.reason, len(rounds))
+    if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
         return None
     if rounds and all(_spoiled(r) for r in rounds):
-        return floor_words(result.stop_reason, len(rounds))
+        return floor_words(result.end.reason, len(rounds))
     return None
 
 
@@ -280,15 +280,15 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     the rounds it ran: any other cut-short run reads flawless to every aggregate."""
     if floor_reason(result, rounds) is not None:
         return OuterSampleProxies(floored=1, held_out_lift=None, held_out_lift_se=None)
-    outcome = stop_reason_outcome(result.stop_reason)
-    if outcome is not StopOutcome.SUCCESS and result.stop_reason is not StopReason.OPTIMIZER_ABORT:
+    outcome = stop_reason_outcome(result.end.reason)
+    if outcome is not StopOutcome.SUCCESS and result.end.reason is not StopReason.OPTIMIZER_ABORT:
         # The inner cycle forwarded its own spend onto the outer ledger as it ran.
         raise CellUnscoreableError(
-            f"it did not end on its own terms — {outcome} (stop_reason={result.stop_reason}); "
+            f"it did not end on its own terms — {outcome} (stop_reason={result.end.reason}); "
             "its trajectory was cut short by something the optimizer prompt does not own",
             spent={},
         )
-    curve = result.curve
+    curve = result.final.curve
     state = result.bench.status.state if curve is None else curve.state
     if curve is None or curve.area is None:
         raise CellUnscoreableError(

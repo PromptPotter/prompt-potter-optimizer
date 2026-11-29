@@ -133,7 +133,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
             definition, program=program, budget=Budget(), mode=RunMode()
         )
 
-        if stop_reason_outcome(result.stop_reason) is not StopOutcome.SUCCESS:
+        if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
             return student
         self.export = session.store.campaigns.read_export(session.hop)
         if self.export is None or PROGRAM_NODE not in self.export.prompts:

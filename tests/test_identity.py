@@ -3807,7 +3807,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     built_stores: Stores, decl: _Declared, held: _Held
 ) -> None:
     # The stop record's lines read the count the book stopped on, never the bills alone. A pause
-    # grades no selection, so its record lands with the set-aside held (`entry.py::_run_single_cycle`);
+    # grades no selection, so its record lands with the set-aside held (`entry.py::_run_line`);
     # the caps bind the campaign, so a sibling cycle's unreported cell counts against them, while
     # the stopping cycle's own line reads its book alone.
     stores = built_stores

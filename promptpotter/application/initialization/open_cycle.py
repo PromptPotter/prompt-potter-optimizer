@@ -112,6 +112,8 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
     cycle = session.bound_resolution.cycle
     campaign_config = cycle.config
     partition = session.drawn
+    # First: every stop the launch can meet from here closes with it (`entry.py::close_cycle`).
+    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=partition)
     dataset = list(partition.search)
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
@@ -143,7 +145,6 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)
 
-    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=partition)
     if (book := run_scope().book) is not None and (
         cell := await cell_bound(session, session.pipeline_params)
     ) is not None:

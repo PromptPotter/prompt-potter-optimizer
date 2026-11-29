@@ -214,7 +214,7 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterable, Iterator, Mapping, Sequence
 
     from promptpotter.application.session import Session
-    from promptpotter.domain.cycle_result import CycleResult
+    from promptpotter.domain.stop import CycleResult
     from promptpotter.infrastructure.store.stores import Stores
 
 DATASET = "justlogic/d234"
@@ -511,10 +511,10 @@ async def forked_twice(stores: Stores, fork: CycleHop, rounds: int) -> None:
             budget=Budget(),
             mode=RunMode(),
         )
-        ended = stop_reason_outcome(result.stop_reason).exit_code or session.hop != fork
+        ended = stop_reason_outcome(result.end.reason).exit_code or session.hop != fork
         if ended or not closed_a_round(stores, fork):
             raise SystemExit(
-                f"offline run: the fork from round {from_round} ended {result.stop_reason}"
+                f"offline run: the fork from round {from_round} ended {result.end.reason}"
             )
     print(f"forked twice: {fork.cycle_id} is a fork of a fork")
 
@@ -629,8 +629,8 @@ async def run_one(
     )
     harness.backend.before_answer = None
     if pause_after is not None or pause_in_walk is not None or skip_resumed or pause_in_bench:
-        if result.stop_reason != StopReason.PAUSED:
-            raise SystemExit(f"offline run: {optimizer} ended {result.stop_reason}, never paused")
+        if result.end.reason != StopReason.PAUSED:
+            raise SystemExit(f"offline run: {optimizer} ended {result.end.reason}, never paused")
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         paused = session.hop
@@ -780,8 +780,8 @@ async def banked(
     bench_trigger: BenchTrigger,
 ) -> Path:
     """Checks one campaign's run, then writes its `BehaviourTrace` to *out*."""
-    if stop_reason_outcome(result.stop_reason).exit_code:
-        raise SystemExit(f"offline run: {name} ended {result.stop_reason}")
+    if stop_reason_outcome(result.end.reason).exit_code:
+        raise SystemExit(f"offline run: {name} ended {result.end.reason}")
     beside = sorted(
         f"{node.name}.{key}"
         for node in session.bound_resolution.chain.declared_nodes
@@ -816,7 +816,7 @@ async def banked(
     if inner:
         decisions["inner"] = [inner[cell] for cell in sorted(inner)]
     decisions["harness"] = {
-        "stop_reason": str(result.stop_reason),
+        "stop_reason": str(result.end.reason),
         "unrouted": sorted(harness.router.unrouted),
         "llm_calls": dict(sorted(harness.llm.calls.items())),
         "backend_cells": searched_cells,
@@ -1131,8 +1131,8 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
             mode=RunMode(),
         )
         hop, lost = session.hop, {(prompt, query) for prompt, query, _ in backend.sent}
-        if result.stop_reason != StopReason.ORIGIN_GATE or passes(hop):
-            raise SystemExit(f"offline run: a refused origin ended {result.stop_reason}")
+        if result.end.reason != StopReason.ORIGIN_GATE or passes(hop):
+            raise SystemExit(f"offline run: a refused origin ended {result.end.reason}")
         backend.down, backend.sent = not fixed, []
         session, result = await run_campaign(
             hop,
@@ -1142,7 +1142,7 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
             mode=RunMode(),
         )
         said = f"resumed {'answering' if fixed else 'still refused'}"
-        if result.stop_reason == StopReason.ORIGIN_GATE:
+        if result.end.reason == StopReason.ORIGIN_GATE:
             raise SystemExit(f"offline run: {said}, the origin halted at the gate again")
         if passes(hop) != ([] if fixed else ["resume"]):
             raise SystemExit(f"offline run: {said}, round 0 banked passes {passes(hop)}")
@@ -1164,12 +1164,12 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
         cycles = stores.campaigns.campaign_cycles(hop.campaign_id)
         if session.hop != hop or len(dict(cycles)) != 1:
             raise SystemExit(f"offline run: {said}, the origin was re-measured onto a fork")
-        if stop_reason_outcome(result.stop_reason).exit_code:
-            raise SystemExit(f"offline run: {said}, the line ended {result.stop_reason}")
+        if stop_reason_outcome(result.end.reason).exit_code:
+            raise SystemExit(f"offline run: {said}, the line ended {result.end.reason}")
         print(
             f"gated halts twice; the override banked once, its origin walk sending {refused} "
             f"cells once each; the fixed origin sent its {len(lost)} lost cells once "
-            f"({len(resent)} origin sends) and ran on to {result.stop_reason}"
+            f"({len(resent)} origin sends) and ran on to {result.end.reason}"
         )
 
 
@@ -1222,7 +1222,7 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     )
     askers = {asker for asker, _, _ in harness.llm.turns if asker}
     print(
-        f"{L4} outer {result.stop_reason}: {len(askers)} inner campaigns asked, "
+        f"{L4} outer {result.end.reason}: {len(askers)} inner campaigns asked, "
         f"{harness.backend.cells} inner cells measured"
     )
 

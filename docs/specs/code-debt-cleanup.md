@@ -161,6 +161,11 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 runner only `Session.state`; one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **The close presumes a wired run** (wr2-end, 11-29): `runner/entry.py::declare_run_stop` asserts
+  `run_limits`, so an interrupt during `open_launch`'s first await (`refresh_rates`, before
+  `declare_run_wiring`) raises `AssertionError` instead of pausing. Root: the wiring is declared before the
+  first await, or the stop derives its spend without limits. **Re-test:** a Ctrl+C at `refresh_rates`
+  exits 130, paused.
 - **A resumed run's cycle is emptied under it** (W parity, 11-29): at `a94f68ad0` under a loaded desk, offline
   `capo/pressed-resumed` exited 1 at `runner/entry.py::close_cycle` → `bench/line.py::bench_line` →
   `pipeline_resolve.py::drawn_partition`: "cycle_cb299c43893b holds no bank partition". The cycle's directory was

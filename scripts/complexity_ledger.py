@@ -507,7 +507,9 @@ BASELINE = {
     # `hold_on`; `SpendMeter` folds into `SpendBook`; the gate is taken once per ask.
     # wr2-resolve (−118): one `Resolution`, bound once (`RunResolution`, `DraftPipeline`, `LaidConfig`,
     # `FoldedParams`, `ResolvedRun`, `OpenedCycle` and three forwards go); one stamp map, `MintLaid`.
-    "package_lines": 114282,
+    # wr2-end (−76): a cycle's end is one `RunEnd` and one close declares it (`build_cycle_result`,
+    # `_CycleOutcome` and `CycleFinal`'s bench, level series, start and spend go).
+    "package_lines": 114206,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -569,7 +571,10 @@ BASELINE = {
     # bb-connectors (−1): the store imports no connector, so the protocol's `Stores` is no knot.
     # bb-launch (−3): the fork cut and the budget reads off `served_dashboard.py` sit below it.
     # bb-mint (−1): admission reads a launch's ask as data, never its INIT request.
-    "type_cycles": 18,
+    # wr2-end (+1): a cycle's result carries its `RunEnd`, so `l4/proxies.py` reads `stop.py`, and
+    # `records/rounds.py`'s `panel_precision` import of proxies closes a knot over `stop.py`'s
+    # typed `RebaseRequest`; it goes with `RoundClosedRecord.panel_precision` (wr2-standing).
+    "type_cycles": 19,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the

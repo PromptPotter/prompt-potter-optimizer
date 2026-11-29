@@ -409,7 +409,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     assert {c.key: c.grade.objective for c in walked} == pytest.approx(worth), (
         "a replayed cell carried the grade of the formula it was banked under"
     )
-    origin, scored = fork.result.origin, [w for w in worth.values() if w is not None]
+    origin, scored = fork.result.final.origin, [w for w in worth.values() if w is not None]
     assert origin is not None and origin.composite is not None and len(scored) == len(worth)
     assert origin.composite.value == pytest.approx(sum(scored) / len(scored)), (
         "the fork's origin scored on another worth than its cells"
@@ -1525,7 +1525,7 @@ def test_a_resume_rewinding_that_halts_on_a_divergence_below_it_displaces_no_rou
     assert closed is not None
     adopted.edit_proposer()
     halted = asyncio.run(adopted.resume(hop, from_round=closed - 1))
-    assert halted.result.stop_reason is StopReason.DIVERGED, "guard: the edit diverged"
+    assert halted.result.end.reason is StopReason.DIVERGED, "guard: the edit diverged"
     assert adopted.stores.campaigns.standing_rounds(hop, moment=None).last_closed == closed, (
         "a resume its divergence halted had already rewound the line"
     )
@@ -2602,7 +2602,7 @@ def test_a_resume_takes_the_origin_the_gate_halted_past_it_and_every_later_launc
     run.net.backend.down = True
     for step, ending in ((0, StopReason.PAUSED), (None, StopReason.ROUNDS_BUDGET)):
         launch = run.resume(hop, step_rounds=step)
-        ended = asyncio.run(launch).result.stop_reason
+        ended = asyncio.run(launch).result.end.reason
         assert ended is ending, f"a launch stepping {step} ended {ended}, not {ending}"
         assert _passes(run, hop) == ["resume"], "the override was lost, or banked twice"
 

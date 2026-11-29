@@ -8,7 +8,7 @@ import contextlib
 import sys
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import AsyncExitStack, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
@@ -46,18 +46,18 @@ from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
 from promptpotter.application.jobs.launcher.opening import ForkCut, Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import open_origin_round, run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER, user_data_root
-from promptpotter.domain.bench import BenchCurve, BenchScore
+from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter, run_clamp
 from promptpotter.domain.campaign_config import CampaignConfig, start_layer
 from promptpotter.domain.cycle_paths import CycleDir
-from promptpotter.domain.cycle_result import CycleResult
+from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import LaunchMove
@@ -75,8 +75,8 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
-from promptpotter.domain.spend_rollup import SpendRollup, StopSpend
-from promptpotter.domain.stop import RunEnd
+from promptpotter.domain.spend_rollup import StopSpend
+from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
@@ -115,66 +115,6 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     session.store.campaigns.declare_stop(session.hop, stop, error=end.error)
 
 
-def build_cycle_result(
-    cycle: Cycle | None,
-    session: Session,
-    *,
-    end: RunEnd,
-    finished_at: str,
-    spend: SpendRollup | None,
-    bench: BenchScore,
-    selected: ManifestSelection,
-) -> CycleResult:
-    picked = cycle.selection if cycle is not None else None
-    picked_sp = cycle.selected_sp if cycle is not None else None
-    # Round 0 is the reference the result is differenced against, never a search result.
-    cycle_rounds = [rr for rr in cycle.rounds if rr.round > 0] if cycle is not None else []
-    spent = round_budget = 0
-    curve: BenchCurve | None = None
-    if cycle is not None:
-        scorer = session.state.scoring.scorer
-        spans = line_spans(session.store, scorer, session.hop)
-        spent = sum(len(span.own) for span in spans)
-        round_budget = line_round_budget(spans, cycle.config.optimization.budget.rounds)
-        curve = read_curve(session.store, cycle.bench_passes, scorer, spans, budget=round_budget)
-    started_at = session.span.launch_clock().started_at
-    return CycleResult(
-        n_rounds_after_origin=spent,
-        result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
-        fitness_unit=session.state.scoring.scorer.fitness_unit,
-        result_round=picked.round if picked is not None else 0,
-        origin=None
-        if cycle is None
-        else own_level(cycle.origin_round.results, session.state.scoring.scorer.fitness_unit),
-        level_series=(
-            session.store.campaigns.standing_rounds(session.hop, moment=None).level_series
-            if cycle is not None
-            else None
-        ),
-        round_budget=round_budget,
-        result_prompt_fields=picked_sp.prompt_fields if picked_sp else {},
-        result_pipeline_params=picked_sp.pipeline_params if picked_sp else None,
-        stop_reason=end.reason,
-        started_at=started_at,
-        finished_at=finished_at,
-        wall_clock=wall_clock_of(
-            session.store.campaigns.read(session.hop, CYCLE_TIMELINES),
-            started_at=started_at,
-            finished_at=finished_at,
-            optimizer_phases=selected.phases,
-        ),
-        **round_clocks(cycle_rounds)._asdict(),
-        prompt_hashes=selected.prompt_hashes(),
-        scorer_id=session.state.scoring.scorer.id,
-        cycle_id=session.cycle_id,
-        resumed_from_round=session.state.resumed_from_round,
-        spend=spend,
-        error=end.error,
-        bench=bench,
-        curve=curve,
-    )
-
-
 def close_cycle(
     cycle: Cycle | None,
     session: Session,
@@ -183,54 +123,75 @@ def close_cycle(
     config: CampaignConfig,
     rebasing: bool,
 ) -> CycleResult:
-    """*rebasing*: the line continues onto a fork, whose close banks the launch's clock."""
+    """THE close of a cycle, where every end of it converges: what it banks, then its stop, then
+    the drain. *cycle* is ``None`` where its loop never opened; *rebasing*: the line continues onto
+    a fork, whose close banks the launch's clock."""
     finished_at = utcnow_iso()
     selected = select_optimizer(config.optimization)
+    store = session.store.campaigns
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
+        scorer = session.state.scoring.scorer
         bench = declare_line_bench(session, config, launch=LaunchWord(ending=end.reason))
-        cycle_result = build_cycle_result(
-            cycle,
-            session,
-            end=end,
-            finished_at=finished_at,
-            spend=session.store.campaigns.read(session.hop, LEDGER_SPEND).spend,
-            bench=bench,
-            selected=selected,
+        picked = None if cycle is None else cycle.selection
+        picked_sp = None if cycle is None else cycle.selected_sp
+        spent = round_budget = 0
+        curve: BenchCurve | None = None
+        if cycle is not None:
+            spans = line_spans(session.store, scorer, session.hop)
+            spent = sum(len(span.own) for span in spans)
+            round_budget = line_round_budget(spans, cycle.config.optimization.budget.rounds)
+            curve = read_curve(
+                session.store, cycle.bench_passes, scorer, spans, budget=round_budget
+            )
+        clock = session.span.launch_clock()
+        final = CycleFinal(
+            n_rounds_after_origin=spent,
+            result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
+            fitness_unit=scorer.fitness_unit,
+            result_round=0 if picked is None else picked.round,
+            origin=None
+            if cycle is None
+            else own_level(cycle.origin_round.results, scorer.fitness_unit),
+            round_budget=round_budget,
+            result_prompt_fields=picked_sp.prompt_fields if picked_sp else {},
+            result_pipeline_params=picked_sp.pipeline_params if picked_sp else None,
+            wall_clock=wall_clock_of(
+                store.read(session.hop, CYCLE_TIMELINES),
+                started_at=clock.started_at,
+                finished_at=finished_at,
+                optimizer_phases=selected.phases,
+            ),
+            # Round 0 is the reference the result is differenced against, never a search result.
+            **round_clocks(
+                [] if cycle is None else [r for r in cycle.rounds if r.round > 0]
+            )._asdict(),
+            prompt_hashes=selected.prompt_hashes(),
+            scorer_id=scorer.id,
+            cycle_id=session.cycle_id,
+            resumed_from_round=session.state.resumed_from_round,
+            curve=curve,
         )
-        _finalize_run(session, cycle_result, end, selected=selected, rebasing=rebasing)
+        standing = None if cycle is None else store.standing_rounds(session.hop, moment=None)
+        result = CycleResult(
+            end=end,
+            final=final,
+            bench=bench,
+            level_series=None if standing is None else standing.level_series,
+            spend=store.read(session.hop, LEDGER_SPEND).spend,
+        )
+        if not rebasing:
+            # Before either declaration: a reader seeing the run stopped finds its clock banked.
+            bank_campaign_result(
+                session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases
+            )
+        if STOP_REASON_INFO[end.reason].outcome is not StopOutcome.PAUSED:
+            # A pause leaves the cycle ACTIVE: the PAUSED it declares stays the last declaration read.
+            store.append(session.hop, CycleFinalRecord(final=final))
+        declare_run_stop(session, end)
+        return result
     finally:
         drain_cycle(session)
-    return cycle_result
-
-
-def _finalize_run(
-    session: Session,
-    cycle_result: CycleResult,
-    end: RunEnd,
-    *,
-    selected: ManifestSelection,
-    rebasing: bool,
-) -> None:
-    info = STOP_REASON_INFO[end.reason]
-    is_paused = info.outcome is StopOutcome.PAUSED
-    if not rebasing:
-        # Before either declaration: a reader seeing the run stopped finds its clock banked.
-        bank_campaign_result(
-            session,
-            clock=session.span.launch_clock(),
-            finished_at=cycle_result.finished_at,
-            optimizer_phases=selected.phases,
-        )
-    if not is_paused:
-        # A pause leaves the cycle ACTIVE: the PAUSED it declares must stay the last declaration read.
-        session.store.campaigns.append(
-            session.hop,
-            CycleFinalRecord(final=cycle_result.banked()),
-        )
-    # Where every exit converges, rather than trusting each raise site: after what it banked, and
-    # before the drain renders the artifacts that name the stop.
-    declare_run_stop(session, end)
 
 
 @contextmanager
@@ -255,104 +216,11 @@ async def open_line(prep: PreparedRun, *, session: Session, mode: RunMode) -> Cy
     cycle, cut = await open_line_cycle(prep, session=session, mode=mode)
     if cut is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
-        declare_run_stop(
-            session, RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
-        )
-        drain_cycle(session)
+        end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
+        close_cycle(None, session, end, config=prep.campaign_config, rebasing=True)
         cycle.session = await onto_fork(session, cut, prep=prep)
     close_init(cycle)
     return cycle
-
-
-@dataclass
-class _CycleOutcome:
-    """``session`` is the one the cycle ENDED on: run init may have forked it."""
-
-    session: Session
-    cycle_result: CycleResult
-    # The fork the line continues onto, cut before the stop naming it; ``None`` where it ends here.
-    onto: tuple[PreparedRun, ForkCut] | None
-    # Re-raised at the launch's exit, past its clock: it must reach the canceller.
-    cancelled: BaseException | None
-
-
-async def _run_single_cycle(
-    prep: PreparedRun,
-    *,
-    session: Session,
-    mode: RunMode,
-    step_rounds: int | None,
-) -> _CycleOutcome:
-    dataset, campaign_config = prep.dataset, prep.campaign_config
-
-    cycle: Cycle | None = None
-    book: SpendBook | None = None
-    try:
-        cycle = await open_line(prep, session=session, mode=mode)
-        session = cycle.session
-        declare_round_allowance(
-            session.store,
-            session.hop,
-            resumed_from_round=session.state.resumed_from_round,
-            step_rounds=step_rounds,
-        )
-        book = require_spend_book("the bench's set-aside")
-        end = await open_origin_round(
-            cycle, dataset, resumed_ending=prep.resumed_ending
-        ) or await run_round_loop(cycle, cycle.config, session)
-    except RUN_ENDS as exc:
-        end = run_end(exc)
-
-    onto: tuple[PreparedRun, ForkCut] | None = None
-    try:
-        if cycle is not None:
-            # Before the result is built: a decision made after the last round has no next
-            # `close_round`, and a rebase's fork lifts it.
-            flush_pending_decisions(cycle)
-        if (
-            cycle is not None
-            and book is not None
-            and cycle.bench_passes is not None
-            and STOP_REASON_INFO[end.reason].grades_selection
-        ):
-            book.release_aside()
-            # Under the last round, as the `held-out` verb grades it (`commands/measuring.py::grade_line_bench`).
-            with scoped(round=cycle.rounds[-1].round):
-                cycle.bench_passes = await bench_selection(
-                    session,
-                    cycle.rounds,
-                    points=cycle.points,
-                    banked=cycle.bench_passes,
-                    trigger=cycle.config.bench_trigger,
-                )
-        elif cycle is not None and end.fork is not None and end.owed is None:
-            # Before the stop, which names the fork; off the loop: its reads wait on the line. A
-            # cancel waits the cut out, so the stop names every child it minted.
-            cut, owed = await completing(
-                asyncio.to_thread(_cut_rebase_fork, prep, session, end.fork, cycle.slices.held())
-            )
-            onto, end = cut, replace(end, detail=rebased_detail(session.store, cut[1]), owed=owed)
-    except RUN_ENDS as exc:
-        # A pause leaves the pass owed, which the resume takes again; anything else that ends it
-        # is the stop the cycle closes on, never an escape past `close_cycle`.
-        end = run_end(exc)
-    cycle_result = close_cycle(
-        cycle,
-        session,
-        end,
-        config=campaign_config,
-        rebasing=onto is not None and end.owed is None,
-    )
-    if book is not None:
-        # Past the stop record, which names what is left of it: no later run's book holds it.
-        book.release_aside()
-    return _CycleOutcome(
-        session=session,
-        cycle_result=cycle_result,
-        # A cancelled line ends on the stop naming its fork, which a resume runs.
-        onto=onto if end.owed is None else None,
-        cancelled=end.owed,
-    )
 
 
 async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError | None]:
@@ -415,20 +283,85 @@ async def _run_line(
     session: Session,
     mode: RunMode,
     step_rounds: int | None,
-) -> _CycleOutcome:
+) -> tuple[Session, CycleResult]:
+    """Each cycle of the line to its close, onto the fork a rebase cut until one ends it. Answers
+    the session the line ENDED on: run init may have forked it."""
     while True:
-        outcome = await _run_single_cycle(
-            prep,
-            session=session,
-            mode=mode,
-            step_rounds=step_rounds,
+        dataset, campaign_config = prep.dataset, prep.campaign_config
+
+        cycle: Cycle | None = None
+        book: SpendBook | None = None
+        try:
+            cycle = await open_line(prep, session=session, mode=mode)
+            session = cycle.session
+            declare_round_allowance(
+                session.store,
+                session.hop,
+                resumed_from_round=session.state.resumed_from_round,
+                step_rounds=step_rounds,
+            )
+            book = require_spend_book("the bench's set-aside")
+            end = await open_origin_round(
+                cycle, dataset, resumed_ending=prep.resumed_ending
+            ) or await run_round_loop(cycle, cycle.config, session)
+        except RUN_ENDS as exc:
+            end = run_end(exc)
+
+        onto: tuple[PreparedRun, ForkCut] | None = None
+        try:
+            if cycle is not None:
+                # Before the result is built: a decision made after the last round has no next
+                # `close_round`, and a rebase's fork lifts it.
+                flush_pending_decisions(cycle)
+            if (
+                cycle is not None
+                and book is not None
+                and cycle.bench_passes is not None
+                and STOP_REASON_INFO[end.reason].grades_selection
+            ):
+                book.release_aside()
+                # Under the last round, as the `held-out` verb grades it (`commands/measuring.py::grade_line_bench`).
+                with scoped(round=cycle.rounds[-1].round):
+                    cycle.bench_passes = await bench_selection(
+                        session,
+                        cycle.rounds,
+                        points=cycle.points,
+                        banked=cycle.bench_passes,
+                        trigger=cycle.config.bench_trigger,
+                    )
+            elif cycle is not None and end.fork is not None and end.owed is None:
+                # Before the stop, which names the fork; off the loop: its reads wait on the line. A
+                # cancel waits the cut out, so the stop names every child it minted.
+                forked, owed = await completing(
+                    asyncio.to_thread(
+                        _cut_rebase_fork, prep, session, end.fork, cycle.slices.held()
+                    )
+                )
+                onto, end = (
+                    forked,
+                    replace(end, detail=rebased_detail(session.store, forked[1]), owed=owed),
+                )
+        except RUN_ENDS as exc:
+            # A pause leaves the pass owed, which the resume takes again; anything else that ends it
+            # is the stop the cycle closes on, never an escape past `close_cycle`.
+            end = run_end(exc)
+        cycle_result = close_cycle(
+            cycle,
+            session,
+            end,
+            config=campaign_config,
+            rebasing=onto is not None and end.owed is None,
         )
-        if outcome.onto is None:
-            return outcome
+        if book is not None:
+            # Past the stop record, which names what is left of it: no later run's book holds it.
+            book.release_aside()
+        # A cancelled line ends on the stop naming its fork, which a resume runs.
+        if onto is None or end.owed is not None:
+            return session, cycle_result
         # The operator's `--from` rewound the line's first cycle; a fork stands on its rebase's cut.
         mode = mode.model_copy(update={"from_round": None})
-        prep, cut = outcome.onto
-        session = await onto_fork(outcome.session, cut, prep=prep)
+        prep, cut = onto
+        session = await onto_fork(session, cut, prep=prep)
 
 
 async def run_optimization(
@@ -447,35 +380,19 @@ async def run_optimization(
         with launch_scope(session, campaign_config):
             try:
                 prep = await open_launch(session, budget=budget)
-            except RUN_STOPS as stop:
-                outcome = _CycleOutcome(
-                    session=session,
-                    cycle_result=close_cycle(
-                        None,
-                        session,
-                        run_end(stop),
-                        config=campaign_config,
-                        rebasing=False,
-                    ),
-                    onto=None,
-                    cancelled=None,
+            except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
+                # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
+                ended = close_cycle(
+                    None, session, run_end(stop), config=campaign_config, rebasing=False
                 )
-            except (KeyboardInterrupt, asyncio.CancelledError) as exc:
-                # Prep sits outside `_run_single_cycle`'s try: undeclared, it leaves a dead run `running`.
-                declare_run_stop(session, run_end(exc))
-                drain_cycle(session)
-                raise
             else:
-                outcome = await _run_line(
-                    prep,
-                    session=session,
-                    mode=mode,
-                    step_rounds=budget.step_rounds,
+                session, ended = await _run_line(
+                    prep, session=session, mode=mode, step_rounds=budget.step_rounds
                 )
-            if outcome.cancelled is not None:
+            if ended.end.owed is not None:
                 # The caught instance, not a fresh class — it carries the reason its raise site named.
-                raise outcome.cancelled
-            return outcome.session, outcome.cycle_result
+                raise ended.end.owed
+            return session, ended
     finally:
         # Whatever path exits, a fork included: the span left the opened cycle when the line moved.
         session.span.release()
@@ -530,7 +447,7 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
         return StopOutcome.PAUSED
     except Exception:  # noqa: BLE001 -- the opening's exit released the job with it
         return StopOutcome.FAILED
-    return stop_reason_outcome(result.stop_reason)
+    return stop_reason_outcome(result.end.reason)
 
 
 async def _run_opened(

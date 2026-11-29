@@ -93,7 +93,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import PROBE_WORKLOAD, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
-from promptpotter.domain.cycle_result import CycleResult, WallClock
+from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.failures import (
     NurseOwner,
     RuntimeFailure,
@@ -157,6 +157,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.spend import Budget, CeilingMeter, KeySource, TokenUsageKind
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
+from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -1283,7 +1284,7 @@ def cycle_result(
     ses: list[float] | None = None,
     cold: bool = False,
     caveat: ThetaCaveat | None = None,
-    **overrides: Any,
+    round_budget: int | None = None,
 ) -> CycleResult:
     """L1 rounds only in `rounds`/`levels`; `cost` is INCURRED, `billed` diverges under replay.
 
@@ -1324,40 +1325,39 @@ def cycle_result(
         scopes=[],
     )
     return CycleResult(
-        n_rounds_after_origin=len(rounds),
-        result_fitness=0.5,
-        fitness_unit="rate",
-        result_round=len(rounds),
-        origin=None
-        if origin is None
-        else OwnLevel(
-            fitness=Estimate(
-                value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"
+        end=RunEnd(stop_reason),
+        final=CycleFinal(
+            n_rounds_after_origin=len(rounds),
+            result_fitness=0.5,
+            fitness_unit="rate",
+            result_round=len(rounds),
+            origin=None
+            if origin is None
+            else OwnLevel(
+                fitness=Estimate(
+                    value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"
+                ),
+                composite=None,
+                n=1,
             ),
-            composite=None,
-            n=1,
+            curve=curve,
+            round_budget=len(levels) if round_budget is None else round_budget,
+            result_prompt_fields={},
+            wall_clock=WallClock(elapsed_s=None),
+            rounds_to_separable=None,
+            rounds_to_improved=None,
+            prompt_hashes={},
+            scorer_id="",
         ),
         bench=bench,
         level_series=level_series(
             origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat
         ),
-        curve=curve,
-        round_budget=overrides.pop("round_budget", len(levels)),
-        result_prompt_fields={},
-        stop_reason=stop_reason,
-        started_at="2026-01-01T00:00:00Z",
-        finished_at="2026-01-01T01:00:00Z",
-        wall_clock=WallClock(elapsed_s=None),
-        rounds_to_separable=None,
-        rounds_to_improved=None,
-        prompt_hashes={},
-        scorer_id="",
         spend=SpendRollup(
             total_used_usd=cost if billed is None else billed,
             total_incurred_usd=cost,
             by_kind={"optimizer": SpendBucket(incurred_unpriced_tokens=unpriced_tokens)},
         ),
-        **overrides,
     )
 
 
