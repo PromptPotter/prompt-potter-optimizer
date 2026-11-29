@@ -8,6 +8,7 @@ from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.optimizer_contract import ReadArm
+from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import (
     conclude,
     measuring,
@@ -189,7 +190,7 @@ def resolve_origin_opt_search_point(
         origin = OptSearchPoint().as_origin(
             changes_description="Origin (no starting prompt — param-only optimization)"
         )
-    return origin.configured(pipeline_params, schema)
+    return configured(origin.with_params(pipeline_params), schema)
 
 
 def seat_campaign_origin(

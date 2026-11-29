@@ -699,7 +699,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'default' | 'unset';
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'default' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -4215,7 +4215,7 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'default' | 'unset';
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'default' | 'unset';
   permitted: string[];
   permitted_stated: boolean;
   /** `provider` the route's host, `effort` the reasoning ladder a model answers,
@@ -5712,7 +5712,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "c464cd46f8a224b5";
+export const SERVED_CONTRACT = "0fdc8106222e0f71";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

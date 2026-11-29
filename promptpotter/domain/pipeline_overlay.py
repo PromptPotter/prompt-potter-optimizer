@@ -87,34 +87,33 @@ def pin_default_routes(pp: PipelineParams, schema: PipelineSchema) -> PipelinePa
     return pp.with_nodes(out)
 
 
-def fold_output_contract(pp: PipelineParams, schema: PipelineSchema) -> PipelineParams:
-    """The toggle is read, never WRITTEN: an unmoved node keeps a byte-identical payload, and so its banked hash."""
-    out = pp.laid_nodes
-    for node, cfg in pp.laid_nodes.items():
-        descriptions = {
-            path: text for key, text in cfg.items() if (path := description_path(key)) is not None
+def output_contract(
+    laid: Mapping[str, Mapping[str, object]], schema: PipelineSchema
+) -> dict[str, dict[str, object]]:
+    """The `output_contract` param layer over the nodes *laid* so far: each description key is
+    cleared into the output schema it describes. The toggle is read, never WRITTEN: an unmoved
+    node keeps a byte-identical payload, and so its banked hash."""
+    patch: dict[str, dict[str, object]] = {}
+    for node, cfg in laid.items():
+        descriptions = {p: text for key, text in cfg.items() if (p := description_path(key))}
+        # In text, BOTH keys go: `answer_fields` read off a slotless response is "" (NO_RESULT).
+        in_text = cfg.get(SCHEMA_TOGGLE_PARAM) == ANSWER_AS_TEXT
+        cleared: dict[str, object] = {
+            key: None
+            for key in cfg
+            if description_path(key) is not None or (in_text and key in OUTPUT_CONTRACT_KEYS)
         }
-        folded = {key: value for key, value in cfg.items() if description_path(key) is None}
-        if folded.get(SCHEMA_TOGGLE_PARAM) == ANSWER_AS_TEXT:
-            # BOTH keys go: `answer_fields` read off a slotless response is "" on every sample (NO_RESULT).
-            out[node] = {k: v for k, v in folded.items() if k not in OUTPUT_CONTRACT_KEYS}
+        if cleared:
+            patch[node] = cleared
+        declared = cfg.get("output_schema")
+        if not isinstance(declared, dict) and (resolved := schema.get_node(node)):
+            declared = resolved.output_schema.json_schema if resolved.output_schema else None
+        if in_text or not descriptions or not isinstance(declared, dict) or not declared:
             continue
-        out[node] = folded
-        if not descriptions:
-            continue
-        declared = folded.get("output_schema")
-        if not isinstance(declared, dict):
-            resolved = schema.get_node(node)
-            declared = (
-                resolved.output_schema.json_schema if resolved and resolved.output_schema else None
-            )
-            if not isinstance(declared, dict) or not declared:
-                continue
         # A copy: the declared schema is the node's or the registry's.
-        out_schema = copy.deepcopy(declared)
-        folded["output_schema"] = out_schema
+        patch[node]["output_schema"] = out_schema = copy.deepcopy(declared)
         for path, text in descriptions.items():
             field = described_field(out_schema, path)
             if field is not None and isinstance(text, str) and text.strip():
                 field["description"] = text
-    return pp.with_nodes(out)
+    return patch

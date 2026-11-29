@@ -604,7 +604,16 @@ class PipelineNode(FrozenModel):
 
 
 # Declared in fold order: a later layer wins (`pipeline_resolve.py::ParamLayers`).
-ParamLayer = Literal["dataset", "campaign", "free_tier", "start", "model_floor", "evolved"]
+ParamLayer = Literal[
+    "dataset",
+    "campaign",
+    "free_tier",
+    "start",
+    "model_floor",
+    "evolved",
+    "origin_prompt",
+    "output_contract",
+]
 # The layers a run's config folds, `defaults.yaml`'s first; a target's params lay the others.
 KnobLayer = Literal["default", "dataset", "campaign", "free_tier", "start"]
 # Stamped BY the fold, never diffed against it.

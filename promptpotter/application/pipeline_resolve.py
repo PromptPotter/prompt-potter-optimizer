@@ -27,6 +27,7 @@ from promptpotter.application.datasets.draft_campaign import (
     upload_pipeline_json,
 )
 from promptpotter.application.datasets.prompts import (
+    declared_origin_prompts,
     pipeline_node_overlay,
 )
 from promptpotter.application.datasets.startability import draft_bank
@@ -63,9 +64,11 @@ from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, fold_layers, laid_by
+from promptpotter.domain.opt_search_point import OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
-    fold_output_contract,
+    output_contract,
+    pin_default_routes,
     steers_disallowed_model,
 )
 from promptpotter.domain.pipeline_params import (
@@ -78,6 +81,7 @@ from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
     parse_pipeline_response,
     parse_resolved_schema,
+    refuse_unplaced_variables,
 )
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
@@ -101,6 +105,7 @@ from promptpotter.domain.records.run_wiring import (
     ScoringLockedRecord,
 )
 from promptpotter.domain.scoring import Scorer
+from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
@@ -138,6 +143,7 @@ class ParamLayers:
     free_tier: Mapping[str, Any] = field(default_factory=dict)
     start: Mapping[str, Any] = field(default_factory=dict)
     evolved: Mapping[str, Any] = field(default_factory=dict)
+    origin_prompt: Mapping[str, Any] = field(default_factory=dict)
 
     def fold(self) -> tuple[PipelineParams, Provenance]:
         """The params, and per node and key the layer that laid it."""
@@ -170,10 +176,16 @@ class ParamLayers:
                 return self._floors(params)
             case "evolved":
                 return self.evolved
+            case "origin_prompt":
+                return self.origin_prompt
+            case "output_contract":
+                return output_contract(params.laid_nodes, self.schema)
             case _:
                 assert_never(source)
 
     def _floors(self, params: PipelineParams) -> dict[str, dict[str, Any]]:
+        if not params.nodes:
+            return {}
         answering = schema_as_run(self.schema, params)
         floors: dict[str, dict[str, Any]] = {}
         for name in self.schema.running:
@@ -379,18 +391,25 @@ def _resolve_active_schema(
 def resolved_output_schemas(
     schema: PipelineSchema, params: PipelineParams
 ) -> dict[str, NodeOutputSchema | None]:
-    """Folded as the WIRE folds it, never the declaration; ``None`` is a point that answers as text."""
-    folded = fold_output_contract(params, schema)
+    """Off *params* as folded (`ParamLayers`); ``None`` is a point that answers as text."""
     out: dict[str, NodeOutputSchema | None] = {}
     for node, declared in schema.node_output_schemas().items():
         if params.node(node).laid_keys().get(SCHEMA_TOGGLE_PARAM) == ANSWER_AS_TEXT:
             out[node] = None
             continue
-        js = folded.node(node).laid_keys().get(OUTPUT_SCHEMA_KEY)
+        js = params.node(node).laid_keys().get(OUTPUT_SCHEMA_KEY)
         out[node] = (
             parse_resolved_schema({"json_schema": js}) if isinstance(js, dict) and js else declared
         )
     return out
+
+
+def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
+    """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
+    `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
+    stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
+    folded, _ = ParamLayers(schema=schema, evolved=stripped).fold()
+    return point.with_params(pin_default_routes(folded, schema))
 
 
 def laid_config(
@@ -479,6 +498,8 @@ class Resolution:
     evolved: Mapping[str, Any] = field(default_factory=dict)
     # The bank it grades, where held: a launch's, or a draft's once its Start would draw one.
     bank: Bank | None = None
+    # A launch's dataset that ships starting prompts: the `origin_prompt` layer renders them.
+    prompted_by: ResolvedDataset | None = None
 
     @property
     def grading(self) -> Grading:
@@ -528,7 +549,23 @@ class Resolution:
             free_tier=self.read.laid.free_tier_overlay,
             start=self.cycle.start_overlay,
             evolved=self.evolved,
+            origin_prompt=self._origin_prompt,
         ).fold()
+
+    @property
+    def _origin_prompt(self) -> dict[str, dict[str, str]]:
+        """`prompted_by`'s starting prompts, each rendered on the prompt node it is authored for."""
+        if self.prompted_by is None:
+            return {}
+        nodes = self.schema.prompt_nodes()
+        authored = declared_origin_prompts(self.prompted_by, nodes)
+        out: dict[str, dict[str, str]] = {}
+        for node in nodes:
+            if node.name in authored:
+                rendered = render_prompt(authored[node.name].fields, node.prompt_fields)
+                refuse_unplaced_variables(node, rendered, dataset=self.prompted_by.name)
+                out[node.name] = {"prompt": rendered}
+        return out
 
     @property
     def params(self) -> PipelineParams:

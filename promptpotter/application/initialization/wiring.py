@@ -22,7 +22,6 @@ from promptpotter.application.datasets.loaders import (
     samples_from_dicts,
 )
 from promptpotter.application.datasets.prompts import (
-    declared_origin_prompts,
     has_dataset_prompts,
     pipeline_node_overlay,
 )
@@ -50,12 +49,9 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.judges import JudgeSpec
-from promptpotter.domain.opt_search_point import render_prompt
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_parsing import (
     parse_pipeline_response,
     refuse_unowned_models,
-    refuse_unplaced_variables,
     refuse_unreached_prompts,
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -356,26 +352,13 @@ def identity_layer(
     return out
 
 
-def _starting_prompts(
-    params: PipelineParams, schema: PipelineSchema, dataset: ResolvedDataset, *, named: str
-) -> PipelineParams:
-    """The dataset's starting prompts, rendered over each prompt node's laid params."""
-    prompt_nodes = schema.prompt_nodes()
-    authored = declared_origin_prompts(dataset, prompt_nodes)
-    for node in prompt_nodes:
-        if node.name not in authored:
-            continue
-        rendered = render_prompt(authored[node.name].fields, node.prompt_fields)
-        refuse_unplaced_variables(node, rendered, dataset=named)
-        laid = {**params.node(node.name).laid_keys(), "prompt": rendered}
-        params = params.with_nodes({**params.nodes, node.name: laid})
-    return params
-
-
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank
     (a read off records, `pipeline_resolve.py::resolved`, outlives it), the dataset's starting
-    prompts laid over its params."""
+    prompts its `origin_prompt` layer."""
+    dataset_name = session.measured_dataset
+    dataset = session.dataset
+    ships_prompts = dataset is not None and has_dataset_prompts(dataset)
     res = Resolution(
         config=cycle.config,
         verifier_graded=session.bank.verifier_graded,
@@ -384,15 +367,11 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         connector=session.backend_client.connector,
         reads_menu=True,
         bank=session.bank,
+        prompted_by=dataset if ships_prompts else None,
     )
-    dataset_name = session.measured_dataset
-    dataset = session.dataset
     schema = res.schema
-    params = res.params
-    ships_prompts = dataset is not None and has_dataset_prompts(dataset)
     refuse_unreached_prompts(schema, ships_prompts=ships_prompts, dataset=dataset_name)
-    if dataset is not None and ships_prompts:
-        params = _starting_prompts(params, schema, dataset, named=dataset_name)
+    params = res.params
     refuse_unowned_models(params, schema, dataset=dataset_name)
     client = session.backend_client
     # Asked here so a channel the connector cannot run stops init, not every cell of the origin.

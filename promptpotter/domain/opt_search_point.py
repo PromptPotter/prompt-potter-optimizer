@@ -8,18 +8,9 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, field_validator
 
-from promptpotter.domain.pipeline_overlay import (
-    fold_output_contract,
-    pin_default_routes,
-)
 from promptpotter.domain.pipeline_params import PipelineParams, lay_nodes
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
-from promptpotter.domain.search_point import (
-    SHOTS_KEY,
-    JobSearchPoint,
-    TaskDecomposition,
-    strip_rendered_prompt,
-)
+from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
 
@@ -156,7 +147,7 @@ class OptSearchPoint(FrozenModel):
         default_factory=PipelineParams,
         description=(
             "Its node configuration, resolved: the active steps named, the output contract "
-            "folded, no rendered prompt. `configured` is the one writer."
+            "folded, no rendered prompt. `pipeline_resolve.py::configured` is the one writer."
         ),
     )
     lineage: IndividualLineage = Field(default_factory=IndividualLineage)
@@ -169,19 +160,15 @@ class OptSearchPoint(FrozenModel):
     @cached_property
     def id(self) -> str:
         """The individual IS its content, never stored: one configuration reached twice is one id.
-        Cached, so a copy changing content is built anew (`configured`), never `model_copy`-updated."""
+        Cached, so a copy changing content is built anew (`with_params`), never `model_copy`-updated."""
         return stable_hash([self.prompts_dump(), self.pipeline_params.dump()])
 
     def prompts_dump(self) -> dict[str, Any]:
         return {node: prompt.model_dump(mode="json") for node, prompt in self.prompts.items()}
 
-    def configured(self, pipeline_params: PipelineParams, schema: PipelineSchema) -> Self:
-        """The one resolution of a point's params: every reader reads them as resolved here."""
-        pp = strip_rendered_prompt(pipeline_params)
-        if schema.active_steps:
-            pp = pp.with_steps(list(schema.active_steps))
-        resolved = pin_default_routes(fold_output_contract(pp, schema), schema)
-        return type(self)(prompts=self.prompts, pipeline_params=resolved, lineage=self.lineage)
+    def with_params(self, params: PipelineParams) -> Self:
+        """Built anew on *params*, since `id` is cached."""
+        return type(self)(prompts=self.prompts, pipeline_params=params, lineage=self.lineage)
 
     def prompt(self, node: str) -> NodePrompt:
         return self.prompts.get(node) or NodePrompt()
@@ -299,7 +286,8 @@ class OptSearchPoint(FrozenModel):
         return {**prompt, **config}
 
     def _written(self, writes: Mapping[Locus, Any], schema: PipelineSchema) -> OptSearchPoint:
-        """A config locus is laid on as an overlay is, so a new model drops the old one's route."""
+        """A config locus is laid on as an overlay is, so a new model drops the old one's route;
+        its caller resolves what is laid (`pipeline_resolve.py::configured`)."""
         fields = {node: dict(prompt.fields) for node, prompt in self.prompts.items()}
         shots = {node: list(prompt.shots) for node, prompt in self.prompts.items()}
         overlay: dict[str, dict[str, Any]] = {}
@@ -311,18 +299,16 @@ class OptSearchPoint(FrozenModel):
                     shots[locus.node] = list(value)
                 case "config":
                     overlay.setdefault(locus.node, {})[locus.key] = value
-        written = OptSearchPoint(
+        return OptSearchPoint(
             prompts={
                 node: NodePrompt(fields=fields.get(node, {}), shots=shots.get(node, []))
                 for node in sorted(fields.keys() | shots.keys())
             },
-            pipeline_params=self.pipeline_params,
+            pipeline_params=self.pipeline_params.with_nodes(
+                lay_nodes(self.pipeline_params.laid_nodes, overlay, schema=schema)
+            ),
             lineage=self.lineage,
         )
-        if not overlay:
-            return written
-        laid = lay_nodes(self.pipeline_params.laid_nodes, overlay, schema=schema)
-        return written.configured(self.pipeline_params.with_nodes(laid), schema)
 
     @classmethod
     def derive(

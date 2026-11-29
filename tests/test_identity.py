@@ -223,6 +223,7 @@ from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
     campaign_admits,
+    configured,
     cycle_config,
     declared_config,
     defaults_drift,
@@ -336,7 +337,6 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_overlay import (
-    fold_output_contract,
     normalize_model_id,
     permitted_models_from_narrowing,
     steers_disallowed_model,
@@ -529,7 +529,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     ), "declaration order must not re-cut the measurement key"
     # The point sends `sent` under every judge: its cells file apart, its arm id stays.
     point = PointContext(schema=schema, framing=TaskDecomposition(), demo=[]).job(
-        OptSearchPoint().configured(sent, schema)
+        configured(OptSearchPoint().with_params(sent), schema)
     )
     a, b = (
         archive_entry(
@@ -978,8 +978,11 @@ def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(
             ],
             default_routes=routes,
         )
-        point = prompted("llm_only", instruction="x").configured(
-            PipelineParams().with_nodes({"llm_only": cfg}), routed
+        point = configured(
+            prompted("llm_only", instruction="x").with_params(
+                PipelineParams().with_nodes({"llm_only": cfg})
+            ),
+            routed,
         )
         job = PointContext(schema=routed, framing=TaskDecomposition(), demo=[]).job(point)
         return archive_entry(
@@ -1024,12 +1027,19 @@ def test_an_edit_on_the_second_prompt_node_is_scored_with_it_and_filed_apart() -
             )
         ]
     )
-    two = OptSearchPoint(
-        prompts={
-            "extract": NodePrompt(fields={"instruction": "Pull the amount.", "answer_format": "N"}),
-            "classify": NodePrompt(fields={"persona": "You book.", "instruction": "Pick a code."}),
-        }
-    ).configured(PipelineParams(), chain)
+    two = configured(
+        OptSearchPoint(
+            prompts={
+                "extract": NodePrompt(
+                    fields={"instruction": "Pull the amount.", "answer_format": "N"}
+                ),
+                "classify": NodePrompt(
+                    fields={"persona": "You book.", "instruction": "Pick a code."}
+                ),
+            }
+        ),
+        chain,
+    )
     second = OptSearchPoint.derive(
         [two],
         schema=chain,
@@ -3950,6 +3960,10 @@ def test_a_projection_that_cannot_write_is_one_stale_file_warning(tmp_path: Path
     )
 
 
+def _folded(nodes: dict[str, Any], schema: PipelineSchema) -> dict[str, dict[str, Any]]:
+    return ParamLayers(schema=schema, evolved=nodes).fold()[0].laid_nodes
+
+
 def test_answering_in_text_sends_no_contract_to_answer_into() -> None:
     definition = read_dataset_definition(_install("justlogic/d234"))
     d234 = None if definition is None else definition.pipeline
@@ -3964,15 +3978,11 @@ def test_answering_in_text_sends_no_contract_to_answer_into() -> None:
     assert {"output_schema", "answer_fields"} <= base["llm_only"].keys(), (
         "the instrument declares no contract — the rest proves nothing"
     )
-    assert (
-        fold_output_contract(PipelineParams().with_nodes(base), text_schema).laid_nodes == base
-    ), "an unmoved point must hash as it always did"
+    assert _folded(base, text_schema) == base, "an unmoved point must hash as it always did"
     chose_text = copy.deepcopy(base)
     chose_text["llm_only"][SCHEMA_TOGGLE_PARAM] = ANSWER_AS_TEXT
     chose_text["llm_only"][description_key("answer")] = "IGNORED"
-    folded = fold_output_contract(PipelineParams().with_nodes(chose_text), text_schema).laid_nodes[
-        "llm_only"
-    ]
+    folded = _folded(chose_text, text_schema)["llm_only"]
     assert not {"output_schema", "answer_fields", description_key("answer")} & folded.keys(), (
         "a point answering in text still carries the contract it left"
     )
@@ -4067,9 +4077,7 @@ def test_a_nested_fields_description_folds_into_the_contract_it_names() -> None:
     )
     amount = description_key("lines.amount")
     declared = cast(Any, nested.get_node("llm_only")).current_config.laid_keys()
-    pp = fold_output_contract(
-        PipelineParams().with_nodes({"llm_only": {**declared, amount: "Net, in CHF."}}), nested
-    ).laid_nodes
+    pp = _folded({"llm_only": {**declared, amount: "Net, in CHF."}}, nested)
     line = pp["llm_only"]["output_schema"]["properties"]["lines"]["items"]["properties"]["amount"]
     assert line["description"] == "Net, in CHF." and amount not in pp["llm_only"], (
         "a nested field's description did not fold into the contract it names"

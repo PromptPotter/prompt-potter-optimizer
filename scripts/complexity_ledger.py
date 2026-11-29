@@ -526,7 +526,10 @@ BASELINE = {
     # narrowed at their owners (`run_scope.py::held`), so the scope types nothing that imports it.
     # wr4-money (−1): an inner run's admission takes its spawner's book, a provider hold is filed once on
     # its sender, and a resume decides on the loop.
-    "package_lines": 113955,
+    # wr4-params (+13): starting prompts and the output contract are `ParamLayer`s (`origin_prompt`,
+    # `output_contract`), so params are final once folded; `configured` moves to `pipeline_resolve.py`.
+    # wr4-verbs (−5) landed before it.
+    "package_lines": 113963,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

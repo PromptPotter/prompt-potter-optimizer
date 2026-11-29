@@ -38,7 +38,6 @@ from promptpotter.domain.phase_acts import (
     Unframed,
 )
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
-from promptpotter.domain.pipeline_overlay import fold_output_contract
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -245,7 +244,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
     """A key a node's door does not read (`PipelineNode.wire_keys`) is a 400 on every cell."""
     refused = [
         f"node '{node}' sends '{key}'"
-        for node, laid in fold_output_contract(pipeline_params, schema).laid_nodes.items()
+        for node, laid in pipeline_params.laid_nodes.items()
         if (declared := schema.get_node(node)) is not None
         for key in laid
         if not declared.reads(key)

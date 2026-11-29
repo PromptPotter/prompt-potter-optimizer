@@ -11988,6 +11988,8 @@
               "start",
               "model_floor",
               "evolved",
+              "origin_prompt",
+              "output_contract",
               "default",
               "unset"
             ],
@@ -15790,6 +15792,8 @@
               "start",
               "model_floor",
               "evolved",
+              "origin_prompt",
+              "output_contract",
               "default",
               "unset"
             ],

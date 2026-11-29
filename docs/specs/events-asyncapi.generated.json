@@ -5201,7 +5201,7 @@
           },
           "pipeline_params": {
             "$ref": "#/components/schemas/PipelineParams",
-            "description": "Its node configuration, resolved: the active steps named, the output contract folded, no rendered prompt. `configured` is the one writer."
+            "description": "Its node configuration, resolved: the active steps named, the output contract folded, no rendered prompt. `pipeline_resolve.py::configured` is the one writer."
           },
           "prompts": {
             "additionalProperties": {

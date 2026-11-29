@@ -40,6 +40,7 @@ from promptpotter.application.optimizer_contract import (
     Transcript,
 )
 from promptpotter.application.optimizer_manifest import running_prompt
+from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -546,7 +547,7 @@ class BenchChildren(_BenchRead, Children):
             overlay=asked,
             demo=self._demo_keys(prompt_loci or {}),
         )
-        individual = OptSearchPoint.derive(
+        derived = OptSearchPoint.derive(
             parents,
             schema=schema,
             variation=variation,
@@ -555,6 +556,7 @@ class BenchChildren(_BenchRead, Children):
             changes_description=changes_description,
             evidence_grounding=evidence_grounding,
         )
+        individual = configured(derived, schema)
         admitted = admission_failures(individual, config, schema, carried=carried)
         bounded = length_failures(individual, parents[0], self._cycle.optimizer.length_budget)
         return Proposal(
@@ -588,13 +590,14 @@ class BenchChildren(_BenchRead, Children):
             overlay=asked,
             demo=self._demo_keys(prompt_loci),
         )
-        individual = proposal.individual.edited(
+        edited = proposal.individual.edited(
             self._variation,
             schema=schema,
             changes={**loci_of(config), **prompts},
             donated=take or {},
             changes_description=changes_description,
         )
+        individual = configured(edited, schema)
         failures = [
             *proposal.validation_failures,
             *carried,

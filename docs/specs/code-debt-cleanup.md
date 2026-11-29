@@ -259,7 +259,12 @@ optimizer node.
   `float(reward)` of a panel's `reward_key`, two-valued only per task, so
   `max(0.0, min(1.0, env_reward))` still fits φ. Root: a connector declares the shape of its
   observation keys (per panel where it varies), and the scorer compiles with the campaign's
-  connector. **Re-test:** the clamp under harbor reads two-valued in `Scorer.two_valued`.
+  connector. wr4-params (11-29) designed it but did not build it. Every reader must hold one
+  `Scorer.two_valued`, since `CellSheet` merges refuse a mismatch, and `views/measurement_log.py::open_cell`
+  holds no connector. So `Connector.two_valued_observations(experiment)` is evaluated once at the draw and
+  recorded beside `verifier_graded` on `Bank` and `PartitionRecord`, and `graded_scorer(grading, bank)`
+  reads it. That reshapes run data (a RUN wipe). **Re-test:** the clamp under harbor reads two-valued in
+  `Scorer.two_valued`.
 - **A constant paired side reads the `1/(4n)` floor, not the decided exact bound** (w11-scoring):
   `statistics.py::floored_se` is now the one constant-side rule (`_normal_posterior` and
   `difference_interval`'s graded side read it; the support bound is gone from differences), as the
@@ -450,16 +455,6 @@ runs, the second consuming the first. Params are one fold (`ParamLayers`); an op
 dataset file is a partial laid on its chain (`dataset_access.py::definition_chain`), and the overlay is the
 sole route for a backend tunable.
 
-- **Params are not one fold** (w10-survey): `wiring.py::bind_resolution` lays starting prompts
-  through `wiring.py::_starting_prompts` after `ParamLayers.fold`, and
-  `fold_output_contract` is a second post-fold at `pipeline_resolve.py::resolved_output_schemas`,
-  `application/preflight.py` and `domain/opt_search_point.py`. Root: starting prompts and the output
-  contract are `ParamLayer`s, so params are final once folded. **Rides with:** area 07's chain.
-  **Re-test:** `git grep -c "fold_output_contract(" -- promptpotter` is 1 (the def; 4 now). w11-config3
-  cut it: `fold_output_contract` also runs in `application/preflight.py::refuse_off_contract`'s loop, and
-  `application/origin.py` calls the domain's `OptSearchPoint.configured`, so folding through `ParamLayers`
-  moves `configured` into `application/` (domain cannot import `pipeline_resolve`). The chain's Owns hold
-  `preflight.py`, `origin.py` and the candidate path's caller in `bench/node_context.py`.
 - **A resolved dataset is resolved again past the seam** (w11-config): `datasets/loaders.py::resolve_bank`,
   `held_bank` and `fetch_bank` each re-read the definition (`definition_source`) a `ResolvedDataset` does not
   carry; `UploadBasis.connector` is a `str` that `pipeline_resolve.py::basis_source` looks up again. Root:
