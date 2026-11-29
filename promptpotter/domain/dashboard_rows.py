@@ -234,7 +234,7 @@ class OptimizerLimit(FrozenModel):
 
 class RunLimits(StrictModel):
     """A cycle's limits: its launch's wiring and every standing patch, folded in order of arrival
-    (`RunLimitsProjection`)."""
+    (`CycleState.limits`)."""
 
     # Its money axes are the CAMPAIGN's ceiling, which every live cycle shares.
     budget: Budget = Budget()

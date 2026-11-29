@@ -48,7 +48,6 @@ from promptpotter.domain.records.llm_calls import (
     LLMCallRecord,
     LLMCallStartRecord,
 )
-from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
     PassGradedRecord,
@@ -90,6 +89,7 @@ from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     LedgerSpan,
     Projection,
+    folded,
     fork_chain,
 )
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -371,13 +371,12 @@ class LiveDashboardProjection(Projection):
         self._unwired: list[CycleRecord] | None = []
         self.state: LiveDashboard
         self._measurement_node: str
-        # The rounds that stand, and each entry: the dashboard's rounds are a view of the one fold.
-        self._cycle = CycleState()
+        # The rounds that stand, each entry, every round's arms, the run's holds and its limits, over
+        # the fork chain: the dashboard is a view of the one fold (`run_limits_at`).
+        self.cycle = CycleState()
         self._entries = 0
-        # Every round's arms and the run's holds, as the fold narrates them.
-        self._narration = self._cycle.narration
         # The live round the arms below are of, each with the cells it walked: the round the fold
-        # last entered, or a scoring phase moved to, past a relaunch.
+        # last entered.
         self._live = 0
         # Each round's held-out reading, kept until its round is entered again.
         self._bench_readings: dict[int, BenchReading] = {}
@@ -408,8 +407,8 @@ class LiveDashboardProjection(Projection):
 
     def feed(self, record: CycleRecord) -> None:
         if isinstance(record, CycleState.records):
-            self._cycle.at_offset = self.at_offset
-            self._cycle.feed(record)
+            self.cycle.at_offset = self.at_offset
+            self.cycle.feed(record)
         if self._unwired is not None:
             if type(record) in self._routes and not isinstance(record, RunWiringRecord):
                 self._unwired.append(record)
@@ -420,8 +419,8 @@ class LiveDashboardProjection(Projection):
             unwired, self._unwired = self._unwired, None
             for held in unwired:
                 super().feed(held)
-        if self._cycle.entries != self._entries and (live := self._cycle.live) is not None:
-            self._entries = self._cycle.entries
+        if self.cycle.entries != self._entries and (live := self.cycle.live) is not None:
+            self._entries = self.cycle.entries
             self._enter(live)
         super().feed(record)
 
@@ -465,21 +464,11 @@ class LiveDashboardProjection(Projection):
         """The fold entered *round_num* (a fork's mint enters its cut): the live round is it."""
         self.state.round = round_num
         self._bench_readings = {n: r for n, r in self._bench_readings.items() if n < round_num}
-        self._reset_live(round_num)
-
-    def _reset_live(self, round_num: int) -> None:
         self._live = round_num
         self._samples = {}
 
-    def _move_to_round(self, round_num: int | None) -> None:
-        if round_num is not None:
-            self.state.round = round_num
-        if self._live != self.state.round:
-            self._reset_live(self.state.round)
-
     def _handle_phase(self, record: PhaseRecord) -> None:
         s = self.state
-        self._move_to_round(record.round)
         act = record.act
         if record.phase == CampaignPhase.BENCH and record.step == "enter":
             # Stopped included: `held-out` opens a pass outside any run, and its exit hands the state back.
@@ -576,7 +565,7 @@ class LiveDashboardProjection(Projection):
                 and held.arm.key == record.individual_id
             ):
                 self._pass_rows.append(record.result)
-                basis = self._narration.basis_of(record)
+                basis = self.cycle.narration.basis_of(record)
                 sheet = basis.sheet(self._pass_rows)
                 self._mark(held.scored_one(level_band(sheet, "fitness", basis.fitness_unit)))
                 return
@@ -590,12 +579,12 @@ class LiveDashboardProjection(Projection):
     def _live_arms(self) -> list[ArmKey]:
         """The live round's arms in announcement order, those this launch announced."""
         live = self._live
-        return [k for k in self._narration.announced(live) if (live, k) in self._announced]
+        return [k for k in self.cycle.narration.announced(live) if (live, k) in self._announced]
 
     def _name(self, key: ArmKey) -> ArmName | None:
         if key not in self._live_arms():
             return None
-        return arm_name(key, self._narration.state(self._live, key), self._live)
+        return arm_name(key, self.cycle.narration.state(self._live, key), self._live)
 
     def _label(self, key: ArmKey) -> str:
         return "" if (name := self._name(key)) is None else name.label
@@ -639,7 +628,7 @@ class LiveDashboardProjection(Projection):
 
     def composed(self) -> LiveDashboard:
         """A snapshot: the fold replaces a field, never changes one in place, so what it shares stands."""
-        s, held = self.state, self._cycle.standing
+        s, held = self.state, self.cycle.standing
         if any(self._flight):
             in_flight, allowed, most = self._flight
         else:
@@ -664,7 +653,7 @@ class LiveDashboardProjection(Projection):
             measurement_node=self._measurement_node,
             inner=self._inner,
             candidates=build_candidate_rows(
-                self._narration,
+                self.cycle.narration,
                 self._live_arms(),
                 self._live,
                 self._samples,
@@ -692,7 +681,7 @@ class LiveDashboardProjection(Projection):
                 "waiting_on": waiting_on,
                 "waiting_since": waiting_since,
                 # The field holds one sender: the episode that has held longest.
-                "backpressure": self._narration.longest_hold,
+                "backpressure": self.cycle.narration.longest_hold,
             }
         )
 
@@ -738,35 +727,6 @@ class DashboardCheckout(Projection):
             write_json(self._path, state.model_dump(), default=str)
 
 
-class RunLimitsProjection(Projection):
-    """Each patch of the limits in order of arrival: a launch's wiring names its budget and its
-    optimizer's bounds, a standing record what it changes. The campaign's ceiling rides its root's
-    ledger (`CampaignStore.run_limits`)."""
-
-    def __init__(self) -> None:
-        self._limits = RunLimits()
-        self._wired = False
-
-    def _handle_run_wiring(self, record: RunWiringRecord) -> None:
-        limits = self._limits
-        self._limits = RunLimits(
-            budget=record.budget, overshoot=limits.overshoot, optimizer=record.optimizer_limits
-        )
-        self._wired = True
-
-    def _handle_standing_budget(self, record: StandingBudgetRecord) -> None:
-        limits = self._limits
-        named = "overshoot" in record.model_fields_set
-        self._limits = RunLimits(
-            budget=limits.budget.over(record.budget),
-            overshoot=record.overshoot if named else limits.overshoot,
-            optimizer=limits.optimizer,
-        )
-
-    def value(self) -> RunLimits | None:
-        return self._limits if self._wired else None
-
-
 def fold_at(cut: CycleAt) -> LiveDashboard | None:
     """`None`: the cut holds no `RunWiringRecord` yet (a check-in still authoring its origin)."""
     *prefix, own = fork_chain(cut.cycle)
@@ -775,11 +735,18 @@ def fold_at(cut: CycleAt) -> LiveDashboard | None:
     )
 
 
+def cycle_fold(cycle_dir: CycleDir) -> CycleState:
+    """The fold over its fork chain to now, never fed again: a reader joining mid-ledger's start."""
+    *prefix, own = fork_chain(cycle_dir)
+    return folded(own.path, CycleState, start=_start(CycleState, prefix), until=None)
+
+
 def run_limits_at(cut: CycleAt) -> RunLimits | None:
+    """Its dashboard's fold's: a fork stands on its parent's wiring and patches until its own."""
     *prefix, own = fork_chain(cut.cycle)
-    return LedgerIndex.of(own.path).view(
-        RunLimitsProjection, _until(cut), start=_start(RunLimitsProjection, prefix)
-    )
+    start = _start(LiveDashboardProjection, prefix)
+    held = LedgerIndex.of(own.path).live(LiveDashboardProjection, _until(cut), start=start)
+    return held.cycle.limits
 
 
 def _until(cut: CycleAt) -> int | None:

@@ -65,14 +65,15 @@ class AuthoredDataset:
     reads the same file directly for the term-index union."""
 
 
-def _campaign_block(definition: DatasetDefinition | None) -> dict[str, Any]:
-    layers = () if definition is None else definition.campaign_layers
-    return fold_layers(CAMPAIGN_RULE, [Layer("dataset", layer) for layer in layers]).document
+def dataset_campaign_layers(dataset: ResolvedDataset) -> tuple[Layer[KnobLayer], ...]:
+    """The definition chain's ``campaign`` sections, root first, each stamped by its file."""
+    definition = read_dataset_definition(dataset)
+    return () if definition is None else definition.campaign_layers
 
 
 def dataset_campaign_block(dataset: ResolvedDataset) -> dict[str, Any]:
     """The ``campaign`` section with every layer laid on; the minted ``campaign.json`` is another schema."""
-    return _campaign_block(read_dataset_definition(dataset))
+    return fold_layers(CAMPAIGN_RULE, dataset_campaign_layers(dataset)).document
 
 
 def campaign_file_block(path: Path) -> dict[str, Any]:
@@ -155,7 +156,7 @@ def effective_config(declaration: RunSpec) -> CampaignConfig:
     laid = fold_layers(
         CAMPAIGN_RULE,
         [
-            Layer("defaults", _unbudgeted(defaults)),
+            Layer("default", _unbudgeted(defaults)),
             Layer("campaign", sent),
             Layer(
                 "campaign",
@@ -172,21 +173,26 @@ def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
 
 
 class ConfigLayers(NamedTuple):
-    """A run's config as a door hands it to the mint: the dataset's ``campaign`` block, and the
-    door's edit, the keys it SETS (`pipeline_resolve.py::laid_config` lays them)."""
+    """A run's config as a door hands it to the mint: its basis, the layers it is laid over
+    (`defaults.yaml`'s, then the dataset's), and the door's edit, the keys it SETS
+    (`pipeline_resolve.py::laid_config` lays them)."""
 
-    dataset: Mapping[str, Any]
+    basis: tuple[Layer[KnobLayer], ...]
     campaign: Mapping[str, Any]
 
     @classmethod
     def of(cls, dataset: ResolvedDataset, stated: CampaignLayer | None) -> ConfigLayers:
-        """The dataset's block, or a declaration *stated* in its place."""
-        return cls(dataset_campaign_block(dataset), {}) if stated is None else cls.stating(stated)
+        """The dataset's layers, or a declaration *stated* in their place."""
+        return cls(dataset_campaign_layers(dataset), {}) if stated is None else cls.stating(stated)
 
     @classmethod
     def stating(cls, stated: CampaignLayer) -> ConfigLayers:
-        """*stated* is the edit, laid over `defaults.yaml` alone, as a definition is."""
-        return cls(campaign_defaults(), stated.model_dump(mode="json", exclude_unset=True))
+        return cls.over_defaults(stated.model_dump(mode="json", exclude_unset=True))
+
+    @classmethod
+    def over_defaults(cls, edit: Mapping[str, Any]) -> ConfigLayers:
+        """*edit* laid over `defaults.yaml` alone, as a definition is."""
+        return cls((Layer("default", campaign_defaults()),), edit)
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
         """*optimization*, as a door sent it, laid into the edit, last."""
@@ -197,11 +203,7 @@ class ConfigLayers(NamedTuple):
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers).document)
 
     def folded(self) -> Folded[KnobLayer]:
-        layers: list[Layer[KnobLayer]] = [
-            Layer("dataset", self.dataset),
-            Layer("campaign", self.campaign),
-        ]
-        return fold_layers(CAMPAIGN_RULE, layers)
+        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
 
     def block(self) -> dict[str, Any]:
         """Both layers' keys, the edit last: what an upload's Start records as its definition's
@@ -225,11 +227,8 @@ def selected_config(document: Mapping[str, Any]) -> CampaignConfig:
 
 
 def read_authored_dataset(dataset: ResolvedDataset) -> AuthoredDataset:
-    definition = read_dataset_definition(dataset)
     return AuthoredDataset(
-        campaign_config=validated_campaign_config(
-            _campaign_block(definition), path=dataset.directory / DEFINITION_FILE
-        ),
+        campaign_config=load_dataset_campaign_config(dataset),
         task_description=read_dataset_framing(dataset).description,
         answer_terms=read_answer_terms_file(dataset.directory),
     )
@@ -239,8 +238,8 @@ def read_authored_dataset(dataset: ResolvedDataset) -> AuthoredDataset:
 class DatasetDefinition:
     directory: Path
     pipeline: dict[str, Any]
-    # Root first; application folds them by `campaign_config.py::CAMPAIGN_RULE`.
-    campaign_layers: tuple[dict[str, Any], ...]
+    # Root first, `defaults.yaml`'s stamped `default`; folded by `campaign_config.py::CAMPAIGN_RULE`.
+    campaign_layers: tuple[Layer[KnobLayer], ...]
     source: dict[str, Any]
     panel: dict[str, Any] | None
     # The deepest layer declaring a panel key: a local path the panel names resolves against it.
@@ -293,7 +292,8 @@ def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | Non
         return None
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}
-    campaign: list[dict[str, Any]] = []
+    campaign: list[Layer[KnobLayer]] = []
+    defaults = install_datasets_root() / DEFAULTS_FILE
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
     panel_dir: Path | None = None
@@ -301,7 +301,8 @@ def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | Non
         pipeline = definition_section(layer, "pipeline")
         nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})
         top |= {k: v for k, v in pipeline.items() if k != "nodes"}
-        campaign.append(definition_section(layer, "campaign"))
+        stamp: KnobLayer = "default" if path == defaults else "dataset"
+        campaign.append(Layer(stamp, definition_section(layer, "campaign")))
         sources.append(Layer("source", definition_section(layer, "source")))
         if "panel" in layer:
             panels.append(Layer("panel", definition_section(layer, "panel")))

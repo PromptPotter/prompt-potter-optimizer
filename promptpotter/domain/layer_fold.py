@@ -100,6 +100,18 @@ class Folded[N: str]:
         return out
 
 
+def laid_by[N: str](
+    rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple[str, ...]
+) -> N | None:
+    """The layer that laid *path*'s value: its own stamp, or the stamp of the ancestor a layer laid
+    whole over it; ``None`` where no layer laid it (a mapping laid key by key stamps each key)."""
+    for end in range(len(path), 0, -1):
+        if (name := stamps.get(path[:end])) is not None:
+            laid_whole = rule(path[:end]).lay not in (Lay.KEYS, Lay.CALL)
+            return name if end == len(path) or laid_whole else None
+    return None
+
+
 def fold_layers[N: str](
     rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None
 ) -> Folded[N]:

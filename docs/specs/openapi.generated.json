@@ -4750,7 +4750,7 @@
             "type": "string"
           },
           "source": {
-            "description": "Where the value came from: default (`defaults.yaml`) | manifest (an optimizer node's knob, as its manifest declares it) | the layer that set it: campaign (the operator's edit; any set bench knob), and on an optimizer node's knob dataset, free_tier or seed",
+            "description": "The layer that laid the value: default (`defaults.yaml`, or no layer) | dataset | campaign (the operator's edit) | free_tier | start (a steer); manifest on an optimizer node's knob no layer set, as its manifest declares it",
             "enum": [
               "default",
               "dataset",
@@ -11896,6 +11896,7 @@
               "start",
               "model_floor",
               "evolved",
+              "default",
               "unset"
             ],
             "title": "Source",
@@ -15471,7 +15472,7 @@
       },
       "RunLimits": {
         "additionalProperties": false,
-        "description": "A cycle's limits: its launch's wiring and every standing patch, folded in order of arrival\n(`RunLimitsProjection`).",
+        "description": "A cycle's limits: its launch's wiring and every standing patch, folded in order of arrival\n(`CycleState.limits`).",
         "properties": {
           "budget": {
             "$ref": "#/components/schemas/Budget",
@@ -15709,6 +15710,7 @@
               "start",
               "model_floor",
               "evolved",
+              "default",
               "unset"
             ],
             "title": "Source",

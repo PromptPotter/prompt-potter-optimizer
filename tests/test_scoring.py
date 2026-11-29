@@ -199,6 +199,7 @@ from promptpotter.application.optimizers.variation.members import (
     donor_take,
     most_donated,
 )
+from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.entry import build_cycle_result
@@ -1051,7 +1052,7 @@ def _judge_refuses(session: Session, name: str) -> bool:
     try:
         scorer_setup(
             session,
-            config,
+            Resolution(config, session.bank.verifier_graded),
             partition=partition_bank(session.bank.samples, config.dataset_split, seed=0),
         )
     except ValueError:

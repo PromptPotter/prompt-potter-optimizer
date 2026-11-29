@@ -495,7 +495,11 @@ BASELINE = {
     # through (`LaunchAsk.admit`, `admit_pass`, `admit_arms_money`, `launch_money_refusal`) are
     # signatures over moved bodies; one job-hold door and one slotless door delete their twins.
     # wr-delta (−95): a child's delta over its parent is one diff of `loci()`.
-    "package_lines": 114482,
+    # wr-config (+36): a bench knob's provenance is its fold stamp, a new mint field
+    # (`PipelineRead.bench_layers`) read through a start as a node key's is (`CycleConfig.bench_layers`).
+    # wr-scorer (−1): the scorer is the session's; a launch's word is read.
+    # wr-fold (−5): the readout, the live round and the run limits read one fold. W: −287.
+    "package_lines": 114512,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

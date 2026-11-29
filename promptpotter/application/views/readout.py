@@ -74,15 +74,13 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import (
     LEDGER_SPEND,
     RESOLVED_RUN,
-    STANDING_ROUNDS,
-    StandingRounds,
+    CycleState,
 )
 from promptpotter.domain.dashboard_rows import served_rounds
-from promptpotter.domain.narration import NarratedRecord, Narration
 from promptpotter.domain.paired_reading import level_text, lift_text
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import (
@@ -100,7 +98,6 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.records.llm_calls import (
     LLMCallProgressRecord,
@@ -118,7 +115,6 @@ from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHo
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
-    RoundEnteredRecord,
     RoundProposedRecord,
     RoundWarningRecord,
 )
@@ -133,6 +129,7 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import GLYPH
+from promptpotter.infrastructure.projections.live_dashboard import cycle_fold
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -149,8 +146,19 @@ StatusFn = Callable[[str], None]
 
 class ReadoutProjection(Projection):
     derives = "readout.log"
-    # The lines it only narrates: each moves what a later row reads, and says nothing itself.
-    takes = (RoundEnteredRecord, FoldBasisRecord)
+    # Its rows are the cycle's fold's: it takes every line the fold does.
+    takes = CycleState.records
+    # The kinds whose line is their narrated row alone.
+    _SAYS = (
+        LLMCallStartRecord,
+        LLMCallRecord,
+        LLMCallProgressRecord,
+        CellBeatRecord,
+        RoundWarningRecord,
+        RoundProposedRecord,
+        ProviderHoldRecord,
+        ProviderEasedRecord,
+    )
 
     def __init__(
         self,
@@ -192,8 +200,9 @@ class ReadoutProjection(Projection):
         self._readout: Path | None = None
         self._campaigns = stores.campaigns
         self._hop: CycleHop | None = None
-        # The election and a race speak in keys; the narration names each arm as announced.
-        self._narration = Narration()
+        # The cycle's one fold, whose narration names each arm as announced: the election and a race
+        # speak in keys. Each cycle it opens starts it at every line before the readout joins.
+        self._cycle = CycleState()
         self._order_shown: list[int] = []
 
     @classmethod
@@ -214,7 +223,9 @@ class ReadoutProjection(Projection):
 
     def open_readout(self, hop: CycleHop) -> None:
         """A fork rebinds here; the file it leaves ends on the line naming the next one."""
-        path = CycleLayout(self._campaigns.cycle_dir(hop).absolute()).readout
+        cycle_dir = self._campaigns.cycle_dir(hop).absolute()
+        self._cycle = cycle_fold(CycleDir(cycle_dir))
+        path = CycleLayout(cycle_dir).readout
         line = f"Readout: {path} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self._write(line)
         self._readout = path
@@ -238,12 +249,21 @@ class ReadoutProjection(Projection):
             raise
 
     def feed(self, record: CycleRecord) -> None:
-        if isinstance(record, self.takes):
-            self._narration.read(self.at_offset, record)
+        """The fold takes the line, then the readout writes what it says: a close the fold closed
+        already is one line (`Narration.restates`), never a round's block."""
+        closed = record if isinstance(record, RoundClosedRecord) else None
+        restated = closed is not None and self._cycle.narration.restates(closed)
+        self._cycle.at_offset = self.at_offset
+        self._cycle.feed(record)
+        self._seated = self._seated or closed is not None
+        if isinstance(record, self._SAYS) or restated:
+            self._say()
+        elif closed is not None:
+            self._elected(closed.election)
+            self.on_round_complete(closed)
         super().feed(record)
 
     def _handle_phase(self, record: PhaseRecord) -> None:
-        self._narration.read(self.at_offset, record)
         if record.phase == CampaignPhase.ORIGIN and record.step == "enter":
             self._write("\n" + _round_rule("ROUND 0 — ORIGIN", "C0 · campaign root"))
         act = record.act
@@ -270,8 +290,8 @@ class ReadoutProjection(Projection):
                     origin=self._closed_round(0),
                     parent=self._closed_round(self._opened.parent_round),
                     arms=[
-                        self._narration.state(record.round, k)
-                        for k in self._narration.announced(record.round)
+                        self._cycle.narration.state(record.round, k)
+                        for k in self._cycle.narration.announced(record.round)
                     ],
                     schema=self._schema,
                 )
@@ -294,17 +314,13 @@ class ReadoutProjection(Projection):
                 f"rows compare to none before · pin the backend's roster or start anew{RESET}"
             )
 
-    def _standing(self) -> StandingRounds:
-        """The rounds the cycle's fold stands, each its LAST close, so a round re-closed on a warmed
-        ruler shows the θ that stands, with the δ scale's reading banked before each."""
-        assert self._hop is not None, "a round is read on the readout it opened"
-        return self._campaigns.read(self._hop, STANDING_ROUNDS)
-
+    # A round is its LAST close in the fold, so one re-closed on a warmed ruler shows the θ that
+    # stands, with the δ scale's reading banked before each.
     def _closed_round(self, round_num: int) -> RoundClosedRecord:
-        return self._standing().rounds[round_num]
+        return self._cycle.standing.rounds[round_num]
 
     def _closes(self) -> list[RoundClosedRecord]:
-        standing = self._standing().rounds
+        standing = self._cycle.standing.rounds
         return [standing[n] for n in sorted(standing)]
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
@@ -314,14 +330,13 @@ class ReadoutProjection(Projection):
         state = record.state
         if not isinstance(state, Paused | Ended):
             # The arms gate is its narration row, then the act that answers it.
-            self._say(record)
+            self._say()
             if isinstance(state, ArmsGate) and (held := RUN_PHASE_INFO[state.run_phase].refusal):
                 for line in acts_line(held.next_acts):
                     self._write(f"    {line}")
             return
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
         # the stop's narration row.
-        self._narration.read(self.at_offset, record)
         paused = state if isinstance(state, Paused) else None
         head, *rest = stop_lines(
             state.stop_reason,
@@ -341,7 +356,7 @@ class ReadoutProjection(Projection):
         for line in render_spend_breakdown(self._campaigns.read(hop, LEDGER_SPEND).spend):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
-        standing = self._standing()
+        standing = self._cycle.standing
         if not self._seated or not standing.rounds:
             return
         last_scale = standing.series[max(standing.rounds)]
@@ -406,20 +421,6 @@ class ReadoutProjection(Projection):
         if record.backend_revision is not None and (said := record.backend_revision.drift()):
             self._write(f"  {YELLOW}⚠ {said}: this launch measures on it as it is{RESET}")
 
-    def _handle_round_proposed(self, record: RoundProposedRecord) -> None:
-        self._say(record)
-
-    def _handle_round_closed(self, record: RoundClosedRecord) -> None:
-        """A restatement (`Narration.restates`) is one line, never a round's block."""
-        restated = self._narration.restates(record)
-        self._seated = True
-        if restated:
-            self._say(record)
-            return
-        self._elected(record.election)
-        self._narration.read(self.at_offset, record)
-        self.on_round_complete(record)
-
     def _elected(self, election: Election | None) -> None:
         """One line and no numbers: the board, reason and overlap series follow in the round's block."""
         if election is None or not election.verdict_reason:
@@ -428,37 +429,17 @@ class ReadoutProjection(Projection):
         self._write(
             f"  {DIM}· held the best-so-far{RESET}"
             if key is None
-            else f"  {GREEN}✓ selected {self._narration.label(key) or key[:6]}{RESET}"
+            else f"  {GREEN}✓ selected {self._cycle.narration.label(key) or key[:6]}{RESET}"
         )
 
-    def _say(self, record: NarratedRecord) -> None:
-        """The narration's row as one line: its tone's glyph, its label, then its detail."""
-        if (row := self._narration.read(self.at_offset, record)) is not None:
+    def _say(self) -> None:
+        """The fold's row of the line just fed, as one line: its tone's glyph, its label, then its
+        detail."""
+        if (row := self._cycle.said) is not None:
             said = row.said
             ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
             tail = "" if said.detail is None else f" · {said.detail}"
             self._write(f"  {ink}{GLYPH[said.tone]} {said.label}{tail}{RESET}")
-
-    def _handle_llm_call_start(self, record: LLMCallStartRecord) -> None:
-        self._say(record)
-
-    def _handle_llm_call(self, record: LLMCallRecord) -> None:
-        self._say(record)
-
-    def _handle_llm_call_progress(self, record: LLMCallProgressRecord) -> None:
-        self._say(record)
-
-    def _handle_cell_beat(self, record: CellBeatRecord) -> None:
-        self._say(record)
-
-    def _handle_round_warning(self, record: RoundWarningRecord) -> None:
-        self._say(record)
-
-    def _handle_provider_hold(self, record: ProviderHoldRecord) -> None:
-        self._say(record)
-
-    def _handle_provider_eased(self, record: ProviderEasedRecord) -> None:
-        self._say(record)
 
     def _handle_sample_started(self, record: SampleStartedRecord) -> None:
         window, qt = (record.sample_lookahead, record.sample_abreast), record.sample_total
@@ -485,7 +466,6 @@ class ReadoutProjection(Projection):
         self._write(f"  {DIM}⇉ sample look-ahead {lookahead_axes(*window)}{tail}{RESET}")
 
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
-        self._narration.read(self.at_offset, record)
         self.sample_counter += 1
         facts, grade = record.result.facts, record.result.grade
         prefix = f"  [{self.sample_counter:>3d}] "
@@ -498,9 +478,8 @@ class ReadoutProjection(Projection):
         state = record.state
         # A proposal's line is its variation chain; one with none says nothing yet.
         if isinstance(state, Proposed) and state.individual.lineage.variations:
-            self._say(record)
+            self._say()
             return
-        self._narration.read(self.at_offset, record)
         # A reference re-read is no arm the round proposed: its numbers print on the verdict line.
         if state.role is MeasurementRole.PARENT:
             return
@@ -509,7 +488,7 @@ class ReadoutProjection(Projection):
                 self.on_sample_order(state.sample_order, state.n_priors)
                 self.on_arm_measuring(state)
             case Cut() | Measured():
-                self.on_arm_concluded(state, self._narration.fold(record.round, record.arm))
+                self.on_arm_concluded(state, self._cycle.narration.fold(record.round, record.arm))
 
     def _handle_race_standing(self, record: RaceStandingRecord) -> None:
         current, breakdown = record.current, record.paired_breakdown
@@ -616,7 +595,7 @@ class ReadoutProjection(Projection):
 
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
         self.sample_counter = 0
-        series = self._standing().series[round_result.round]
+        series = self._cycle.standing.series[round_result.round]
 
         # Never `self._round_num`: the block race advances it before this round's summary prints.
         rn = round_result.round

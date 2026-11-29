@@ -10,7 +10,6 @@ from promptpotter.application.bench.line import (
     bench_selection,
     declare_line_bench,
     line_passes,
-    live_cycle_run,
     read_cycle_bench,
 )
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
@@ -151,13 +150,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
                     if not session.span.control.paused(stop):
                         raise
                     banked = line_passes(stores, session.campaign)
-                score = declare_line_bench(
-                    session,
-                    config,
-                    passes=banked,
-                    selecting=False,
-                    ending=live_cycle_run(stores, hop).ending,
-                )
+                score = declare_line_bench(session, config, launch=None)
             except RUN_STOPS as stop:
                 raise stop_refused(run_end(stop).reason) from None
             finally:

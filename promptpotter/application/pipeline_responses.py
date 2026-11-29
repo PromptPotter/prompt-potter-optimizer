@@ -702,7 +702,7 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
 
 def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:
     res = resolved(stores, stores.campaigns.campaign(campaign_id).root_cycle)
-    return config_map(res.config, res.optimizer, res.knob_layers)
+    return config_map(res)
 
 
 async def resolve_pipeline_for_dataset(
@@ -825,8 +825,8 @@ def _vendor_of(model: str) -> str:
     return normalize_model_id(model).partition("/")[0]
 
 
-# A set optimizer-node knob names the layer that set it last; a set bench knob is `campaign`.
-KnobSource = Literal["default", KnobLayer, "manifest"]
+# The layer that laid a knob last, read off the fold's stamp; an unset optimizer-node knob is its manifest's.
+KnobSource = Literal[KnobLayer, "manifest"]
 
 
 # How a changed knob names the layer that set it; null where no layer did.
@@ -849,10 +849,9 @@ class ConfigKnob(StrictModel):
     label: str = Field(description="Short display name (prefix-stripped)")
     value: Any = Field(description="Effective value in this campaign's frozen config")
     source: KnobSource = Field(
-        description="Where the value came from: default (`defaults.yaml`) | manifest (an optimizer "
-        "node's knob, as its manifest declares it) | the layer that set it: campaign (the "
-        "operator's edit; any set bench knob), and on an optimizer node's knob dataset, "
-        "free_tier or seed"
+        description="The layer that laid the value: default (`defaults.yaml`, or no layer) | "
+        "dataset | campaign (the operator's edit) | free_tier | start (a steer); manifest on an "
+        "optimizer node's knob no layer set, as its manifest declares it"
     )
 
 
@@ -915,14 +914,12 @@ def _at(data: Any, path: tuple[str, ...]) -> Any:
     return cur
 
 
-def _knob_rows(
-    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
-) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
-    """``value`` is ``None`` where an opt-in submodel is off, not merely unset; *laid_by* names
-    the layer behind each ``optimization.nodes`` key *config* sets (`CycleConfig.knob_layers`); a
-    bench knob holding `defaults.yaml`'s value, or an unset opt-in's, is the default."""
+def _knob_rows(res: RunResolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
+    """``value`` is ``None`` where an opt-in submodel is off, not merely unset; ``source`` is the
+    layer that laid it, read off the fold's stamps (`RunResolution.knob_layers`, `.bench_layers`),
+    an optimizer node's key its manifest's where no layer set it."""
+    config, selected, laid_by = res.config, res.optimizer, res.knob_layers
     dumped = config.model_dump(mode="json")
-    defaults = campaign_defaults()
     authored = config.model_dump(mode="json", exclude_defaults=True)
     nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
     dumped["optimization"]["nodes"] = {n: {"config": v} for n, v in nodes.items()}
@@ -930,14 +927,12 @@ def _knob_rows(
     bench = {p: d for p, d in KNOBS.items() if p != NODES_PATH}
     for path, decl in {**bench, **node_decls(selected)}.items():
         value = _at(dumped, path)
-        set_by_operator = _at(authored, path) is not _MISSING
         source: KnobSource
         if path[: len(NODES_PATH)] == NODES_PATH:
             node, _, key = path[len(NODES_PATH) : len(NODES_PATH) + 3]
-            source = laid_by[node][key] if set_by_operator else "manifest"
+            source = laid_by[node][key] if _at(authored, path) is not _MISSING else "manifest"
         else:
-            stated = set_by_operator and value != _at(defaults, path)
-            source = "campaign" if stated else "default"
+            source = res.bench_layers[decl.dotted]
         knob = ConfigKnob(
             path=decl.dotted,
             label=knob_label(decl.dotted),
@@ -948,10 +943,9 @@ def _knob_rows(
     return rows
 
 
-def config_map(
-    config: CampaignConfig, selected: ManifestSelection, laid_by: KnobLayers
-) -> ConfigMapResponse:
-    rows = _knob_rows(config, selected, laid_by)
+def config_map(res: RunResolution) -> ConfigMapResponse:
+    config, selected = res.config, res.optimizer
+    rows = _knob_rows(res)
     groups = [
         ConfigEstimandGroup(
             key=estimand.value,

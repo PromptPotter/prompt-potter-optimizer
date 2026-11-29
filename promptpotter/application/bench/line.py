@@ -818,7 +818,15 @@ async def bench_origin(
     return passes
 
 
-def live_cycle_run(stores: Stores, hop: CycleHop) -> LiveCycleRun:
+class LaunchWord(NamedTuple):
+    """A launch's word on its run, which its index says only once it closes: selecting until ended."""
+
+    ending: StopReason | None
+
+
+def live_cycle_run(
+    stores: Stores, hop: CycleHop, *, launch: LaunchWord | None = None
+) -> LiveCycleRun:
     # A launch stopped before run init names no cycle.
     named = bool(hop.cycle_id)
     index = stores.campaigns.load(hop, moment=None) if named else None
@@ -828,12 +836,17 @@ def live_cycle_run(stores: Stores, hop: CycleHop) -> LiveCycleRun:
     run = stores.campaigns.run_state(hop) if named else None
     attached = run is not None and run.producer.attached
     passing = attached and pass_held(stores.campaigns.cycle_dir(hop))
+    if launch is None:
+        facts = stores.campaigns.read(hop, CYCLE_FACTS, moment=None) if named else None
+        ending, selecting = None if facts is None else facts.stop_reason, attached and not passing
+    else:
+        ending, selecting = launch.ending, launch.ending is None
     return LiveCycleRun(
-        selecting=attached and not passing,
+        selecting=selecting,
         passing=passing,
         # The bracket, not the lock alone: `held-out` reads this under its own pass's lock.
         pass_open=attached and LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold),
-        ending=stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason if named else None,
+        ending=ending,
         selection=None if standing is None else standing.selection,
         rounds_closed=0 if standing is None else standing.rounds_closed,
     )
@@ -920,18 +933,11 @@ def bench_under(
 
 
 def declare_line_bench(
-    session: Session,
-    config: CampaignConfig,
-    *,
-    passes: BenchPasses | None,
-    selecting: bool,
-    ending: StopReason | None,
+    session: Session, config: CampaignConfig, *, launch: LaunchWord | None
 ) -> BenchScore:
     stores, at = session.store, session.at
-    scorer = Resolution(config, session.bank.verifier_graded).scorer
-    # The index says `selecting` / `ending` only once the run closes; the launch's own word wins.
-    run = live_cycle_run(stores, at.hop)._replace(selecting=selecting, ending=ending)
-    held = passes if passes is not None else line_passes(stores, at.campaign)
-    score = bench_under(stores, at, held, config, scorer, run=run)
+    run = live_cycle_run(stores, at.hop, launch=launch)
+    passes = line_passes(stores, at.campaign)
+    score = bench_under(stores, at, passes, config, session.state.scoring.scorer, run=run)
     append_record(BenchScoredRecord(bench=score))
     return score

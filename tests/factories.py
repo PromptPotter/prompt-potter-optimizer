@@ -167,7 +167,6 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FAMILY_FILE,
-    campaign_defaults,
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import read_yaml, write_json, write_yaml
@@ -647,7 +646,7 @@ async def opened_round(
         "task_framing": "off",
     } | (layer or {})
     entered = await enter(stores)
-    layers = ConfigLayers(campaign_defaults(), raw)
+    layers = ConfigLayers.over_defaults(raw)
     admitted = await asyncio.to_thread(
         admit,
         FreshMint(resolve_dataset(entered, dataset), Budget(), layers, None, hosted=Hosted()),
@@ -707,7 +706,7 @@ def set_cycle(
 def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
     """A config as every door builds one: *layer* laid over `defaults.yaml`."""
     return CampaignConfig.model_validate(
-        ConfigLayers(campaign_defaults(), dict(layer or {})).folded().document
+        ConfigLayers.over_defaults(dict(layer or {})).folded().document
     )
 
 

@@ -39,21 +39,18 @@ if TYPE_CHECKING:
     from promptpotter.application.scoring.search_point_scorer import ScoredWalk
 
 
-def scorer_setup(
-    session: Session, campaign_config: CampaignConfig, *, partition: BankPartition
-) -> ScorerSetup:
-    """What *session* scores under *campaign_config*, built whole once per launch or pass."""
+def scorer_setup(session: Session, graded: Resolution, *, partition: BankPartition) -> ScorerSetup:
+    """What *session* scores under *graded*, built whole once per launch, pass or criterion lock."""
     owners = campaign_owners(
         session.backend_client.connector, session.bound_resolution.chain.observation_keys
     )
-    graded = Resolution(campaign_config, session.bank.verifier_graded)
     scorer = graded.proven_scorer(owners)
     return ScorerSetup(
         scorer=scorer,
         grading=graded.grading,
         partition=partition,
-        degradation_checks=tuple(build_degradation_checks(campaign_config)),
-        judges=build_evaluators(campaign_config.judges, beside=owners),
+        degradation_checks=tuple(build_degradation_checks(graded.config)),
+        judges=build_evaluators(graded.config.judges, beside=owners),
         basis=FoldBasis.of(scorer, session.bound_resolution.chain),
     )
 
@@ -92,12 +89,14 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 
 
 @contextmanager
-def arm_diagnostic_scoring(session: Session, campaign_config: CampaignConfig) -> Iterator[None]:
+def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
     """The pass's scoring, under the scope a run on *session* would take, for the block."""
     # A run is refused at its mint (`initialization/mint.py::refuse_unrunnable`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
-        session.state.scoring = scorer_setup(session, campaign_config, partition=session.drawn)
+        session.state.scoring = scorer_setup(
+            session, session.bound_resolution, partition=session.drawn
+        )
         yield
 
 
@@ -131,7 +130,7 @@ async def open_diagnostic(
             acting=() if acting is None else (acting,),
         )
         # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.
-        with arm_diagnostic_scoring(session, config):
+        with arm_diagnostic_scoring(session):
             yield OpenedDiagnostic(
                 session, config, campaign_framing(stores, config, session.dataset)
             )

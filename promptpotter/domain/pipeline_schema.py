@@ -605,11 +605,10 @@ class PipelineNode(FrozenModel):
 
 # Declared in fold order: a later layer wins (`pipeline_resolve.py::ParamLayers`).
 ParamLayer = Literal["dataset", "campaign", "free_tier", "start", "model_floor", "evolved"]
+# The layers a run's config folds, `defaults.yaml`'s first; a target's params lay the others.
+KnobLayer = Literal["default", "dataset", "campaign", "free_tier", "start"]
 # Stamped BY the fold, never diffed against it.
-ParamSource = Literal[ParamLayer, "unset"]
-# The layers an optimizer node's knob is set by; the others lay only a target's params.
-KnobLayer = Literal["dataset", "campaign", "free_tier", "start"]
-assert set(get_args(KnobLayer)) <= set(get_args(ParamLayer)), "a knob's layer is a ParamLayer"
+ParamSource = Literal[ParamLayer, KnobLayer, "unset"]
 # Per optimizer node, the layer that last set each key `optimization.nodes` or `call_target` lays.
 type KnobLayers = Mapping[str, Mapping[str, KnobLayer]]
 

@@ -326,6 +326,7 @@ def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, Campai
     read = session.pipeline_read.model_copy(
         update={
             "knob_layers": laid.knob_layers,
+            "bench_layers": laid.bench_layers,
             "free_tier_overlay": free_tier_overlay(laid.config, declared, fence),
         }
     )

@@ -684,7 +684,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'unset';
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'default' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -2223,7 +2223,7 @@ export interface SampleRounds {
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
- * order of arrival (`RunLimitsProjection`). */
+ * order of arrival (`CycleState.limits`). */
 export interface RunLimits {
   budget: Budget;
   /** Whether a call holds its node's mean billed cost in the run rather than its
@@ -4325,7 +4325,7 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'unset';
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'default' | 'unset';
   permitted: string[];
   permitted_stated: boolean;
   /** `provider` the route's host, `effort` the reasoning ladder a model answers,
@@ -4669,10 +4669,10 @@ export interface ConfigKnob {
   label: string;
   /** Effective value in this campaign's frozen config */
   value: unknown;
-  /** Where the value came from: default (`defaults.yaml`) | manifest (an optimizer
-   * node's knob, as its manifest declares it) | the layer that set it:
-   * campaign (the operator's edit; any set bench knob), and on an optimizer
-   * node's knob dataset, free_tier or seed */
+  /** The layer that laid the value: default (`defaults.yaml`, or no layer) |
+   * dataset | campaign (the operator's edit) | free_tier | start (a steer);
+   * manifest on an optimizer node's knob no layer set, as its manifest
+   * declares it */
   source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'manifest';
 }
 
@@ -5822,7 +5822,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7460274f824d4fed";
+export const SERVED_CONTRACT = "a0c74b72a0226c08";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

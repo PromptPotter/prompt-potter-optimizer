@@ -9,10 +9,10 @@ from typing import Any, NamedTuple, Self, assert_never, get_args
 from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
-from promptpotter.application.config_map import bench_defaults_pin
+from promptpotter.application.config_map import KNOBS, NODES_PATH, bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
-    dataset_campaign_block,
+    dataset_campaign_layers,
     dataset_connector,
     dataset_experiment,
     effective_config,
@@ -64,7 +64,7 @@ from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFil
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN, ResolvedRun
-from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.layer_fold import Layer, fold_layers, laid_by
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     fold_output_contract,
@@ -109,7 +109,6 @@ from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
-    campaign_defaults,
     declared_pipelines,
     resolve_dataset,
 )
@@ -321,15 +320,15 @@ class DraftSource:
         (`UPLOAD_DEFINITION_KEYS`) left to `local`; a reused dataset's own block."""
         if self.dataset is None:
             edit = {k: v for k, v in self.edit.items() if k not in UPLOAD_DEFINITION_KEYS}
-            return ConfigLayers(campaign_defaults(), edit)
-        return ConfigLayers(dataset_campaign_block(self.dataset), self.edit)
+            return ConfigLayers.over_defaults(edit)
+        return ConfigLayers(dataset_campaign_layers(self.dataset), self.edit)
 
     @property
     def local(self) -> dict[str, Any]:
         """What run init lays over the served pipeline once Start lands: an upload's definition,
         the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
         if self.dataset is None:
-            half = ConfigLayers(campaign_defaults(), self.edit).config()
+            half = ConfigLayers.over_defaults(self.edit).config()
             return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
         return runnable_definition(self.dataset).pipeline
 
@@ -412,6 +411,8 @@ class LaidConfig(NamedTuple):
     config: CampaignConfig
     # Per optimizer-node key `optimization.nodes` or `call_target` lays, the last layer that SET it.
     knob_layers: dict[str, dict[str, KnobLayer]]
+    # Per bench knob, by its dotted path, the layer that laid its value; `default` where none did.
+    bench_layers: dict[str, KnobLayer]
 
 
 def laid_config(
@@ -430,9 +431,14 @@ def laid_config(
         node: {key: folded.stamps[("optimization", "call_target", key)] for key in keys}
         for node, keys in select_optimizer(config.optimization).called.items()
     }
-    for node, key, layer in node_config_stamps(folded):
+    for node, key, layer in node_config_stamps(folded.stamps):
         knob_layers.setdefault(node, {})[key] = layer
-    return LaidConfig(config, knob_layers)
+    bench_layers: dict[str, KnobLayer] = {
+        decl.dotted: laid_by(CAMPAIGN_RULE, folded.stamps, path) or "default"
+        for path, decl in KNOBS.items()
+        if path != NODES_PATH
+    }
+    return LaidConfig(config, knob_layers, bench_layers)
 
 
 def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
@@ -565,6 +571,10 @@ class RunResolution(Resolution):
     def knob_layers(self) -> dict[str, dict[str, KnobLayer]]:
         return self.cycle.knob_layers(self.read.knob_layers)
 
+    @property
+    def bench_layers(self) -> dict[str, KnobLayer]:
+        return self.cycle.bench_layers(self.read.bench_layers)
+
 
 def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
     """THE read of what *hop*'s chain drew: its mint draws one and a fork stands on its parent's.
@@ -654,6 +664,7 @@ def merge_outside_run(
         dataset_overlay=pipeline_node_overlay(templated),
         free_tier_overlay=free_tier_overlay(laid.config, declared, fence),
         knob_layers=laid.knob_layers,
+        bench_layers=laid.bench_layers,
     )
     return DraftPipeline(
         laid.config,

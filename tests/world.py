@@ -388,7 +388,7 @@ class World:
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
                 (minted,) = await minted_now(laid, config)
-                with arm_diagnostic_scoring(minted.session, config):
+                with arm_diagnostic_scoring(minted.session):
                     yield minted.session
 
 
