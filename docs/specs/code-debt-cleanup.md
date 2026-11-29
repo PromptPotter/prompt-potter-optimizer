@@ -23,14 +23,18 @@ settle before L4 spends.
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
-- **A close stores the run standing because narration folds one ledger** (wr-read, 11-29):
-  `records/rounds.py::RoundClosedRecord.run_standing` is a derivation; its one per-ledger reader is
-  `narration.py`'s close row, which `CycleState.chat` (`event_stream.py`) and `family_ray_queries.py` fold
-  off the cycle's own ledger, and a fork's ledger holds only its branch restatement. `ProposeOpened.run_standing`
-  (`phase_acts.py`, read by `render/ansi.py`'s lives bar) is the same. Root: the feed reads the chain's
-  closes, then the close stamps `search_usd`/`worked_s` and `StandingRounds.standing(lives)` derives the
-  rest from each reader's config. **Rides with:** W. **Re-test:** `git grep -c "run_standing" --
-  promptpotter/domain/records/rounds.py` is 0.
+- **The feed and the ray narrate a fork's close without its standing** (wr2-standing, 11-29): a close
+  stamps only its `LineOutlay`, and `narration.py::Narration` folds the standing off the closes it was
+  fed, so `CycleState.chat` (`event_stream.py`) and `family_ray_queries.py::_RayTail`, which fold a fork's
+  own file alone, hold no origin and say its own closes bare. Root: each is a view of the chain-started
+  `CycleState` (rows "Two narrations beside the fold" and "The dashboard folds a fork's chain beside the
+  ledger's own fold"). **Re-test:** a fork leg's ray says its first own close with its lead line.
+- **`panel_precision` is stored on the close** (wr2-standing, 11-29): `RoundClosedRecord.panel_precision`
+  pairs the leading arm's rows with the origin's, and those rows' facts are archived (`cell_report`), so
+  no fold of closes rebuilds it; its one reader is `dashboard_rows.py`. It also closes a type knot
+  (`l4/proxies.py` → `stop.py`, wr2-end's +1). Root: the served round reads its rows back and computes it,
+  or `Round` holds it. **Re-test:** `git grep -c "panel_precision" -- promptpotter/domain/records/rounds.py`
+  is 0, and `type_cycles` is 18.
 - **The data-root spec names dataclass fields, not wire keys** (w11-spend2, 11-28):
   `docs/specs/data-root.generated.json` prints `pipeline` where the file holds `pipeline_data`, and prints
   `StepUsage.tokens` where the wire lays it flat. A survivor's migration is written against that spec.

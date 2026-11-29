@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field
@@ -16,7 +16,7 @@ from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.round import Round, RoundRows, round_walks
 from promptpotter.domain.ruler import RulerReach
-from promptpotter.domain.run_standing import RunStanding
+from promptpotter.domain.run_standing import LineOutlay, RunStanding
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
@@ -34,8 +34,8 @@ class RoundEnteredRecord(CycleRecord):
 
 class RoundClosedRecord(Round, CycleRecord):
     """A round's close, and the run's clock: the last close per round stands and IS the round, its
-    rows filed as archive addresses. A close is its line's latest round, so its standing is the run's.
-    A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a
+    rows filed as archive addresses. The run's standing is the line fold's over the chain's closes
+    (`cycle_state.py::StandingRounds.standing`). A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a
     repair's restatement makes its ledger the owner of every arm in it."""
 
     record_type: Literal["round_closed"] = "round_closed"
@@ -48,19 +48,17 @@ class RoundClosedRecord(Round, CycleRecord):
     panel_cells: dict[str, list[WalkedCell]]
     # Each walked cell's position in the bank the cycle drew: a cell carries its key alone.
     positions: dict[str, int]
-    run_standing: RunStanding
+    outlay: LineOutlay
     # Leading arm against the ORIGIN's rows: a pairing across two rounds of the closing line.
     panel_precision: PanelPrecision | None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
     def of(
-        cls,
-        line: Sequence[Round],
-        position_of: Mapping[str, int],
-        run_standing: RunStanding,
+        cls, rr: Round, origin: Round, *, position_of: Mapping[str, int], outlay: LineOutlay
     ) -> Self:
-        rr = line[-1]
+        """*rr*'s close, stamped with the line's *outlay* as it closes; a restatement keeps its
+        round's own, never the launch restating it."""
         rows = rr.held_rows
         cells, panel = rows.addresses(), rows.panel_addresses()
         election = rr.election
@@ -74,10 +72,10 @@ class RoundClosedRecord(Round, CycleRecord):
             cells=cells,
             panel_cells=panel,
             positions={key: position_of[key] for key in walked},
-            run_standing=run_standing,
+            outlay=outlay,
             panel_precision=None
             if leading is None
-            else panel_precision(rr.rows(leading).cells, line[0].results.cells),
+            else panel_precision(rr.rows(leading).cells, origin.results.cells),
         )
 
     def landed(self, at_offset: int) -> RoundClosedRecord:
@@ -105,6 +103,12 @@ class RoundClosedRecord(Round, CycleRecord):
         return RoundClosedRecord(
             **body | {"optimizer_state": optimizer_state, "controller_rule": None}
         )
+
+
+def line_standing(closes: Mapping[int, RoundClosedRecord]) -> RunStanding | None:
+    """The standing *closes* (each round's last) leave, folded to the latest; ``None`` before one."""
+    line = [close for _, close in sorted(closes.items())]
+    return RunStanding.after(line, outlay=line[-1].outlay) if line else None
 
 
 # The facts a close states of its round as the round holds them; the close adds its rows' addresses.

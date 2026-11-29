@@ -10,7 +10,7 @@ from promptpotter.domain.bench import BenchSubject
 from promptpotter.domain.cell_fold import CellFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, MeasurandUnit
-from promptpotter.domain.run_standing import RunStanding
+from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
@@ -340,7 +340,8 @@ class ProposeOpened(FrozenModel):
     arms: int | None
     facts: dict[str, StepFact | None]
     model: str | None
-    run_standing: RunStanding | None
+    # The life bank the line's closes leave (`cycle_state.py::StandingRounds.lives`); null where none banks.
+    lives: LivesReading | None
 
 
 class ProposeClosed(FrozenModel):

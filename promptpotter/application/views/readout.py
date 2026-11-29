@@ -620,7 +620,8 @@ class ReadoutProjection(Projection):
             )
         self._write("")
         self._write(_node_top(f"ROUND {rn} SUMMARY{elapsed_label}"))
-        standing = round_result.run_standing
+        standing = self._cycle.standing.standing
+        assert standing is not None, "a round's summary reads the line its close just folded"
         if (climb := standing.climb) is not None:
             self._write(_node_line(climb.line))
             self._write(_node_line(f"  {standing.score_line}"))

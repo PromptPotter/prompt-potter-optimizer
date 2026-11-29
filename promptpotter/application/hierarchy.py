@@ -62,6 +62,7 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage
+from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend, calls_rate_priced
@@ -191,6 +192,7 @@ def _cycle_figures(
     *,
     on_live_cycle: bool,
     unreported_usd: float,
+    lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
     rows = [_state_row(status)]
@@ -208,7 +210,7 @@ def _cycle_figures(
         return [*rows, _lift_row("lift", unread, "origin")]
     rows.append(_figure("selection", "Leader", standing.selection_name))
     rows.append(_lift_row("lift", standing.vs_origin, "origin"))
-    if (lives := standing.lives) is not None:
+    if lives is not None:
         rows.append(_figure("lives", "Lives", lives.bar, lives.label))
     return rows
 
@@ -340,6 +342,9 @@ def cycle_entry(
             runs_with,
             on_live_cycle=hop == holder,
             unreported_usd=cycle_unreported(stores.charges, cycle_dir).unreported_usd,
+            lives=None
+            if (lives := None if line.value is None else line.value.optimization.lives) is None
+            else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
         ),
         climb=_cycle_climb(facts),
         lines=_cycle_said_lines(root, line),

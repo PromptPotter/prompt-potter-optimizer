@@ -355,6 +355,7 @@ from promptpotter.domain.round import InRunCells, Reelection, Round
 from promptpotter.domain.ruler import RulerScope, RulerStamp
 from promptpotter.domain.run_standing import (
     LineOutlay,
+    LivesReading,
     RunStanding,
     declared_selection,
     line_reference,
@@ -3057,8 +3058,9 @@ def test_the_bench_stops_a_line_on_spent_lives() -> None:
                 for n, (improved, electable) in enumerate(closes, 1)
             ),
         ]
-        standing = RunStanding.after(line, lives=lives.bank, outlay=_UNPAID)
-        return stalls_left(line, lives.bank), standing_tripped(standing, _LIVED)
+        standing = RunStanding.after(line, outlay=_UNPAID)
+        left = stalls_left(line, lives.bank)
+        return left, standing_tripped(standing, LivesReading(left=left, cap=lives.cap), _LIVED)
 
     held, promoted, uncompared = (False, 2), (True, 2), (False, 0)
     for closes, expected, why in (
@@ -3089,8 +3091,9 @@ def test_the_campaign_ends_only_where_the_objective_is_spent_and_the_round_resol
         closing = round_result(1, improved=True, origin_panel=OriginPanel(reading=reading))
         folds = {key: score_summary(composite_fitness=1.0) for key in closing.folds}
         line = [round_result(0, improved=False), closing.model_copy(update={"folds": folds})]
-        standing = RunStanding.after(line, lives=None, outlay=_UNPAID)
-        return standing_tripped(standing, _LIVED.model_copy(update={"halt_at_fitness": target}))
+        standing = RunStanding.after(line, outlay=_UNPAID)
+        ceiling = _LIVED.model_copy(update={"halt_at_fitness": target})
+        return standing_tripped(standing, None, ceiling)
 
     swept = _line_read(True, ("C1.1", [1.0] * 9), c0=[0.0] * 9)
     for reading, target, stop, why in (
@@ -3960,7 +3963,7 @@ def standing_run() -> _StandingRun:
         )
 
     def stands(run: list[Any]) -> RunStanding:
-        return RunStanding.after(run, lives=None, outlay=LineOutlay(search_usd=None, worked_s=None))
+        return RunStanding.after(run, outlay=LineOutlay(search_usd=None, worked_s=None))
 
     # C0 is re-read between the lines: the panel cell it took in round 1 it misses by round 3.
     first_line = _line_read(True, ("C1.1", _TIED_PANEL), c0=_C0_PANEL, ids=ids)
@@ -4066,9 +4069,7 @@ def test_the_climb_prices_c0s_lift_by_what_the_line_paid_and_an_absent_denominat
     at_c0, held, standing_now = stands(run[:1]), stands(run[:3]), stands(run)
 
     def climb(usd: float | None, worked: float | None) -> dict[str, tuple[str | None, str]]:
-        paid = RunStanding.after(
-            run, lives=None, outlay=LineOutlay(search_usd=usd, worked_s=worked)
-        )
+        paid = RunStanding.after(run, outlay=LineOutlay(search_usd=usd, worked_s=worked))
         assert paid.climb is not None
         return {rate.key: (rate.value, rate.sub) for rate in paid.climb.rates}
 

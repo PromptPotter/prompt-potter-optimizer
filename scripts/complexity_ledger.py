@@ -510,7 +510,10 @@ BASELINE = {
     # wr2-end (−76): a cycle's end is one `RunEnd` and one close declares it (`build_cycle_result`,
     # `_CycleOutcome` and `CycleFinal`'s bench, level series, start and spend go).
     # wr2-pairs (−141): a pair is `read_pair`'s and a pass `DrivenPass`'s; a walk answers its own facts.
-    "package_lines": 114065,
+    # wr2-standing (−1): the line fold owns the run standing; a close stamps only its `LineOutlay`
+    # (`run_standing`, `Cycle.standing`, `closed_round`, `lives_after` go; the +1 is the outlay's
+    # carriage). The second wave: −448 (114,064).
+    "package_lines": 114064,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

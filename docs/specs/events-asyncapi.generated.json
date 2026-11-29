@@ -4192,6 +4192,40 @@
         "title": "LiftCost",
         "type": "object"
       },
+      "LineOutlay": {
+        "additionalProperties": false,
+        "description": "What the campaign's line had paid when a round closed, which its close stamps: the\ndenominators of its climb, the one input of the standing no close states.",
+        "properties": {
+          "search_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Usd"
+          },
+          "worked_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worked S"
+          }
+        },
+        "required": [
+          "search_usd",
+          "worked_s"
+        ],
+        "title": "LineOutlay",
+        "type": "object"
+      },
       "LivesReading": {
         "additionalProperties": false,
         "description": "A run's life bank: what is left of it, and its cap.",
@@ -6694,6 +6728,16 @@
             "title": "Facts",
             "type": "object"
           },
+          "lives": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LivesReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "anyOf": [
               {
@@ -6712,16 +6756,6 @@
           "parent_round": {
             "title": "Parent Round",
             "type": "integer"
-          },
-          "run_standing": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunStanding"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
@@ -6731,7 +6765,7 @@
           "arms",
           "facts",
           "model",
-          "run_standing"
+          "lives"
         ],
         "title": "ProposeOpened",
         "type": "object"
@@ -7175,7 +7209,7 @@
       },
       "RoundClosedRecord": {
         "additionalProperties": false,
-        "description": "A round's close, and the run's clock: the last close per round stands and IS the round, its\nrows filed as archive addresses. A close is its line's latest round, so its standing is the run's.\nA round closed again is a restatement, which announces nothing: it is the round WHOLE, so a\nrepair's restatement makes its ledger the owner of every arm in it.",
+        "description": "A round's close, and the run's clock: the last close per round stands and IS the round, its\nrows filed as archive addresses. The run's standing is the line fold's over the chain's closes\n(`cycle_state.py::StandingRounds.standing`). A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a\nrepair's restatement makes its ledger the owner of every arm in it.",
         "properties": {
           "arms": {
             "additionalProperties": {
@@ -7274,6 +7308,9 @@
           "origin_panel": {
             "$ref": "#/components/schemas/OriginPanel"
           },
+          "outlay": {
+            "$ref": "#/components/schemas/LineOutlay"
+          },
           "panel_cells": {
             "additionalProperties": {
               "items": {
@@ -7324,9 +7361,6 @@
             "title": "Round",
             "type": "integer"
           },
-          "run_standing": {
-            "$ref": "#/components/schemas/RunStanding"
-          },
           "timestamp": {
             "title": "Timestamp",
             "type": "string"
@@ -7342,7 +7376,7 @@
           "cells",
           "panel_cells",
           "positions",
-          "run_standing",
+          "outlay",
           "panel_precision"
         ],
         "title": "RoundClosedRecord",
@@ -7687,118 +7721,6 @@
           "state"
         ],
         "title": "RunPhaseRecord",
-        "type": "object"
-      },
-      "RunStanding": {
-        "additionalProperties": false,
-        "description": "Where the run stands after a round: its selection, over whom, and how it reads against C0.",
-        "properties": {
-          "advanced": {
-            "description": "Of those, how many closed `advanced`: their pick separated from C0 on the origin panel — the verdict clock. Never summed with `improved`.",
-            "title": "Advanced",
-            "type": "integer"
-          },
-          "candidates_tested": {
-            "description": "The lift-per-candidate denominator: the proposals those rounds scored (`Round.candidates_scored`), a re-read leader once per read.",
-            "title": "Candidates Tested",
-            "type": "integer"
-          },
-          "changes": {
-            "description": "What `selection` changed, in its proposer's words (its lineage's `changes_description`). Empty while it is the origin, which changed nothing.",
-            "title": "Changes",
-            "type": "string"
-          },
-          "improved": {
-            "description": "Of those, how many PROMOTED an arm. A bare point estimate (lift > 0, no interval), so it is the promotion clock and never a result; read `advanced`.",
-            "title": "Improved",
-            "type": "integer"
-          },
-          "lives": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LivesReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The life bank after this round. Null where the campaign banks no lives (`optimization.lives`)."
-          },
-          "rounds_closed": {
-            "description": "Rounds closed AFTER the origin — the unit a rounds cap counts.",
-            "title": "Rounds Closed",
-            "type": "integer"
-          },
-          "rounds_without_advance": {
-            "title": "Rounds Without Advance",
-            "type": "integer"
-          },
-          "search_usd": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "USD the SEARCH had incurred at this close, every cycle of the line read whole (`SpendRollup.search_incurred_usd`); null on unpriced search tokens.",
-            "title": "Search Usd"
-          },
-          "selection": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ArmName"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The optimizer's declared pick (`declared_selection`), as the arm it was first measured as: the origin until a round selects. Null before round 0 closes."
-          },
-          "vs_origin": {
-            "$ref": "#/components/schemas/PairedReading",
-            "description": "`selection` (`b`) over C0 (`a`) on the origin panel — the newest overlap reading of that pair. The state says why where there is none: `same_individual` while the selection is the origin."
-          },
-          "vs_previous_pick": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PairedReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`selection` (`b`) over the declared pick it displaced (`a`), which its lineage parent is only where the line never moved uncrowned between them, on the origin panel, from the round reading `vs_origin` comes from (`OverlapReading.vs_previous_pick`); `vs_origin` itself where the previous pick is C0. Null while the selection is the origin, or where that reading pairs no such two."
-          },
-          "worked_s": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Worked seconds of the line's launches to this close (`domain/campaign.py::worked_seconds`), the closing launch's to now; null where no launch's endpoints parsed.",
-            "title": "Worked S"
-          }
-        },
-        "required": [
-          "rounds_without_advance",
-          "lives",
-          "selection",
-          "changes",
-          "vs_origin",
-          "vs_previous_pick",
-          "rounds_closed",
-          "improved",
-          "advanced",
-          "candidates_tested",
-          "search_usd",
-          "worked_s"
-        ],
-        "title": "RunStanding",
         "type": "object"
       },
       "RunWiringRecord": {

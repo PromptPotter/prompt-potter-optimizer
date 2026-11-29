@@ -33,7 +33,7 @@ from promptpotter.shared.statistics import anytime_level_lower
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
     from promptpotter.domain.round_health import DegradationHealth
-    from promptpotter.domain.run_standing import RunStanding
+    from promptpotter.domain.run_standing import LivesReading, RunStanding
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.infrastructure.llm.spend_book import SpendBook
 
@@ -145,12 +145,14 @@ def panel_gate_tripped(
 _CEILING_ALPHA = 0.025
 
 
-def standing_tripped(standing: RunStanding, optimization: OptimizationConfig) -> StopReason | None:
-    """The ONE reading of whether *standing*'s round is the last: the close's stop, the adapter's
-    skip and the controller's act all read it. The ceiling stop reads the pick's own level on the
-    origin panel at its one-sided anytime-valid lower bound (``_CEILING_ALPHA``), valid at
-    whichever round it is looked at; no pair, no stop."""
-    if standing.lives is not None and standing.lives.spent:
+def standing_tripped(
+    standing: RunStanding, lives: LivesReading | None, optimization: OptimizationConfig
+) -> StopReason | None:
+    """The ONE reading of whether *standing*'s round, leaving *lives*, is the last: the close's
+    stop, the adapter's skip and the controller's act all read it. The ceiling stop reads the
+    pick's own level on the origin panel at its one-sided anytime-valid lower bound
+    (``_CEILING_ALPHA``), valid at whichever round it is looked at; no pair, no stop."""
+    if lives is not None and lives.spent:
         return StopReason.LIVES_EXHAUSTED
     target, read = optimization.halt_at_fitness, standing.vs_origin
     if target is None or read.state is not ReadingState.READ:

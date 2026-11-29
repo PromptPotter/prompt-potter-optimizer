@@ -48,7 +48,6 @@ from promptpotter.application.scoring.search_point_scorer import drive_pass, pas
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
@@ -84,7 +83,7 @@ from promptpotter.domain.records.rounds import (
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Reelection, Round, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
-from promptpotter.domain.run_standing import LineOutlay, RunStanding, walked_position
+from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import StrictModel
@@ -111,21 +110,6 @@ def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
     for rr in line:
         rows = rows.merged(rr.closed_rows(parent))
     return rows
-
-
-def closed_round(
-    closing: Round,
-    prior: Sequence[Round],
-    *,
-    lives: LivesConfig | None,
-    position_of: Mapping[str, int],
-    outlay: LineOutlay,
-) -> RoundClosedRecord:
-    """*closing*'s close over *prior*, read under the line's *outlay* as it closes; a
-    restatement reads under its round's own, never the launch restating it."""
-    line = [*(rr for rr in prior if rr.round < closing.round), closing]
-    standing = RunStanding.after(line, lives=None if lives is None else lives.bank, outlay=outlay)
-    return RoundClosedRecord.of(line, position_of, standing)
 
 
 def line_series(
@@ -308,12 +292,11 @@ class BenchLineage(_BenchRead, Lineage):
             }
         )
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-        return closed_round(
+        return RoundClosedRecord.of(
             rr,
-            cycle.rounds,
-            lives=cycle.config.optimization.lives,
+            cycle.origin_round,
             position_of=session.bank.position_of,
-            outlay=standing.rounds[at.round].run_standing.outlay,
+            outlay=standing.rounds[at.round].outlay,
         )
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:

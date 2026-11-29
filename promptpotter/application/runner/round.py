@@ -24,7 +24,6 @@ from promptpotter.application.bench.node_context import (
     BenchChildren,
     BenchContext,
     bank_proposals,
-    closed_round,
     line_series,
     reread_walk,
 )
@@ -69,7 +68,7 @@ from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.rounds import ArmRecord
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
 from promptpotter.domain.run_standing import line_reference, rounds_without_advance
@@ -312,7 +311,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
                 arms=opening.arms,
                 facts=opening.facts,
                 model=cycle.optimizer.model(node),
-                run_standing=cycle.standing,
+                lives=cycle.closes.lives(cycle.config.optimization.lives),
             ),
         )
     )
@@ -511,14 +510,12 @@ async def close_round(
     facts = cycle.optimizer.round_facts(stood)
     closing = cycle.seat(stood.model_copy(update={"optimizer_facts": facts}))
     flush_pending_decisions(cycle)
-    close = closed_round(
+    close = RoundClosedRecord.of(
         closing,
-        cycle.rounds,
-        lives=cycle.config.optimization.lives,
+        cycle.origin_round,
         position_of=cycle.session.bank.position_of,
         outlay=line_outlay(session, cycle.optimizer.phases),
     )
-    cycle.standing = close.run_standing
     # Before the close it reads beside: a series no close stands on is read by nothing.
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))
     offset = append_record(close)
@@ -546,6 +543,10 @@ async def post_round(cycle: Cycle, walked: RoundWalked, session: Session) -> Non
     )
     reserve_selection_pass(cycle, session)
 
-    assert cycle.standing is not None, "a boundary stop reads the close it follows"
-    if (stop := standing_tripped(cycle.standing, cycle.config.optimization)) is not None:
+    closes, optimization = cycle.closes, cycle.config.optimization
+    standing = closes.standing
+    assert standing is not None, "a boundary stop reads the close it follows"
+    if (
+        stop := standing_tripped(standing, closes.lives(optimization.lives), optimization)
+    ) is not None:
         raise StopLoop(stop)
