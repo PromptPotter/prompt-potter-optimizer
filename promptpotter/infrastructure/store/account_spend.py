@@ -11,15 +11,14 @@ from typing import ClassVar, NamedTuple
 from promptpotter.domain.cycle_line import CAMPAIGN, CYCLE, RecordClasses, enclosing
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.money_fold import bill_paid, still_held
-from promptpotter.domain.records.money import BankedSpend, Bill, Hold, Refund
-from promptpotter.domain.records.workspace import SpendTombstoneRecord
+from promptpotter.domain.records.money import Bill, Hold, Refund
+from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.spend import (
     NOTHING_METERED,
     NOTHING_PAID,
     ZERO_SPEND,
     Budget,
     CeilingMeter,
-    KeySource,
     PaidSpend,
     UserSpend,
 )
@@ -30,14 +29,14 @@ from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
 class _Tombstones:
-    records: ClassVar[RecordClasses] = (SpendTombstoneRecord,)
+    records: ClassVar[RecordClasses] = (TombstoneRecord,)
 
     def __init__(self) -> None:
         self._by_campaign: dict[str, PaidSpend] = {}
         self._metered: dict[tuple[str, CeilingMeter], Budget] = {}
         self._subjects: set[Subject] = set()
 
-    def feed(self, banked: SpendTombstoneRecord) -> None:
+    def feed(self, banked: TombstoneRecord) -> None:
         # Filed under the top-level campaign: a sandbox's costs its owner's.
         owner = banked.subject.root_campaign_id
         self._subjects.add(banked.subject)
@@ -214,33 +213,3 @@ def billed_under(charges: ChargeBook, root: Path, *, since: str | None) -> UserS
     under *root* (a run's directory): a landing that drops it refunds that (`Refund`)."""
     under = PurePosixPath(charges.held_on(root))
     return LedgerIndex.of(charges.path).view(_Bills).billed_under(under, since)
-
-
-def bank_spend(
-    *,
-    workspace: WorkspaceDir,
-    ledgers: list[Path],
-    subject: Subject,
-    metered: dict[CeilingMeter, Budget],
-) -> PaidSpend:
-    """Destroyers only (archiving keeps the rows); a tombstone already standing is a crashed delete's, kept for the retry."""
-    spent = billed_spend(ledgers)
-    # Written at nothing spent too: the tombstone is the delete's commit (`WorkspaceBank.deleted`).
-    log = CycleEventLog.open_workspace(workspace)
-    if subject in LedgerIndex.of(log.path).view(_Tombstones).subjects:
-        return spent
-    by_payer: dict[KeySource, UserSpend] = {"host": spent.host, "user": spent.user}
-    log.append(
-        SpendTombstoneRecord(
-            campaign_id=subject.campaign_id,
-            cycle_id=subject.cycle_id,
-            inside=subject.inside,
-            spent={
-                paid_by: BankedSpend.of(part)
-                for paid_by, part in by_payer.items()
-                if part != ZERO_SPEND
-            },
-            metered=metered,
-        )
-    )
-    return spent

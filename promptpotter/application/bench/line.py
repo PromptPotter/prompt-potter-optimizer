@@ -42,12 +42,12 @@ from promptpotter.domain.bench import (
     BenchScore,
     BenchSubject,
     BenchTrigger,
-    CampaignRefusal,
     LiftCost,
     LiveCycleRun,
     OwnLevel,
     PassAdmission,
     PassOutcome,
+    PassRefusal,
     PassStop,
     bench_split,
     bench_status,
@@ -124,7 +124,7 @@ class BenchLine:
     on_live_cycle: bool
     inner: bool
     # The campaign's own refusal (`admission.py::campaign_refusal`): its pass is refused with it.
-    refused: CampaignRefusal | None
+    refused: PassRefusal | None
     held_by: str | None
     trigger: BenchTrigger
     held_out: int
@@ -913,7 +913,7 @@ def cycle_verify(stores: Stores, at: CampaignCycle) -> PassAdmission:
     )
 
 
-def _refused(stores: Stores, campaign: Campaign) -> CampaignRefusal | None:
+def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:
     """The refusal a pass on *campaign* is admitted under, as its bench line serves it."""
     refused = campaign_refusal(stores, campaign)
     return None if refused is None else refused.refusal

@@ -499,7 +499,9 @@ BASELINE = {
     # (`PipelineRead.bench_layers`) read through a start as a node key's is (`CycleConfig.bench_layers`).
     # wr-scorer (−1): the scorer is the session's; a launch's word is read.
     # wr-fold (−5): the readout, the live round and the run limits read one fold. W: −287.
-    "package_lines": 114512,
+    # wr2-twins (−59): one tombstone per delete (`bank_spend` and the trail's banked set go); one
+    # refusal word, `PassRefusal`.
+    "package_lines": 114453,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

@@ -410,6 +410,17 @@ written under the gate.
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
   `git grep -n "class ForkProposal" -A20 -- promptpotter`.
+- **A fork's ask and its start are two kinds** (wr2-twins, 11-29): `domain/command_kinds.py::ForkStart` is the
+  operator's ask: null clears, untyped wire strings and drawn `ParamIntent` rows.
+  `commands/launching.py::parse_cycle_start` freezes it against the served pipeline into
+  `domain/records/lineage.py::CycleStart`. One kind needs a pure "as asked" layer that `CycleConfig.laid`
+  resolves without I/O, which means the served row menu is frozen on the mint. Data: a wipe of `cycle_minted`.
+  **Re-test:** `git grep -n "def parse_cycle_start" -- promptpotter` is 0.
+- **A cut's ask is spelled beside its resolved edge** (wr2-twins, 11-29): `domain/fork.py::RebaseRequest` and
+  `::ForkSpec` both spell `trigger, reason, issued_by`, and `bench/fork.py::cut_fork` and `::cut_run_fork` take
+  them as three kwargs. Root: `ForkSpec` holds the ask and the edge `fork_edge` resolves at the cut
+  (`from_candidate`). Split the two, with the edge on `CycleMintedRecord`. Potter's behaviour key may move
+  (`escalation.py::rebase_request`). **Re-test:** `cut_fork` takes one ask value.
 - **A command's settle and a retry's wait re-read on a clock** (tw-m): `host_surface.py::_SETTLE_POLL_S`
   and `commands/dispatcher.py::_ACTING_POLL_S` each wait on a command end another process may file, and
   no signal carries it, so `test_security.py::_held_at_arms_gate` patches the first to 0. Root: a

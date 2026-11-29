@@ -230,7 +230,7 @@ from promptpotter.domain.records.money import (
 )
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.records.workspace import SpendTombstoneRecord
+from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import (
@@ -304,12 +304,12 @@ from promptpotter.infrastructure.run_scope import (
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store.account_spend import (
     account_bill,
-    bank_spend,
     billed_spend,
     campaign_spend,
     unreported_under,
     workspace_bank,
 )
+from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import (
     read_lines,
@@ -5166,7 +5166,7 @@ class _SpentCampaign(NamedTuple):
     account_usd: Callable[[], float]
     cleanup: Callable[[CycleHop], bool]
     ceiling_counts_now: Callable[[], tuple[float, int]]
-    tombstones: Callable[[], list[SpendTombstoneRecord]]
+    tombstones: Callable[[], list[TombstoneRecord]]
 
 
 @pytest.fixture
@@ -5184,9 +5184,9 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
     def cleanup(hop: CycleHop) -> bool:
         return cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=hop)[0]
 
-    def tombstones() -> list[SpendTombstoneRecord]:
+    def tombstones() -> list[TombstoneRecord]:
         workspace = CycleEventLog(CycleEventLog.workspace_path(stores.campaigns.workspace))
-        return [r for r in ledger_records(workspace) if isinstance(r, SpendTombstoneRecord)]
+        return [r for r in ledger_records(workspace) if isinstance(r, TombstoneRecord)]
 
     def ceiling_counts_now() -> tuple[float, int]:
         counted = stores.campaigns.metered_spend(root.campaign_id, "bill")
@@ -5318,9 +5318,9 @@ def test_a_crash_retried_between_bank_and_delete_counts_the_fork_once(
     )
     before, ceiling_counts = account_usd(), ceiling_counts_now()
     for _crashed_attempt in range(2):
-        bank_spend(
+        bank_before_removal(
             workspace=stores.campaigns.workspace,
-            ledgers=[stores.campaigns.ledger(retried_hop)],
+            ledgers={retried_hop: stores.campaigns.ledger(retried_hop)},
             subject=stores.campaigns.subject(retried_hop),
             metered={
                 meter: stores.campaigns.cycle_metered(retried_hop, meter)
