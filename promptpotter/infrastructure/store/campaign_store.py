@@ -41,7 +41,6 @@ from promptpotter.domain.cycle_state import (
     CycleHolds,
     CycleState,
     ResolvedRun,
-    StandingBudgetFold,
     StandingRounds,
     moves_index,
 )
@@ -718,7 +717,7 @@ class CampaignStore:
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""
-        return LedgerIndex.of(self.ledger(hop)).view(StandingBudgetFold)
+        return LedgerIndex.of(self.ledger(hop)).live(CycleState).standing_budget
 
     def holds(self, hop: CycleHop) -> CycleHolds:
         return self.read(hop, CYCLE_HOLDS)

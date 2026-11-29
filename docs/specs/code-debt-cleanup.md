@@ -25,7 +25,7 @@ settle before L4 spends.
 
 - **A close stores the run standing because narration folds one ledger** (wr-read, 11-29):
   `records/rounds.py::RoundClosedRecord.run_standing` is a derivation; its one per-ledger reader is
-  `narration.py`'s close row, which `ActivityFeed` (`event_stream.py`) and `family_ray_queries.py` fold
+  `narration.py`'s close row, which `CycleState.chat` (`event_stream.py`) and `family_ray_queries.py` fold
   off the cycle's own ledger, and a fork's ledger holds only its branch restatement. `ProposeOpened.run_standing`
   (`phase_acts.py`, read by `render/ansi.py`'s lives bar) is the same. Root: the feed reads the chain's
   closes, then the close stamps `search_usd`/`worked_s` and `StandingRounds.standing(lives)` derives the
@@ -123,32 +123,26 @@ and `landing_key.py`; what it found is a row below).
   survey has a typed unreadable row — **Rides with:** `area 02's chain` — **Re-test:** a
   campaign with a corrupt manifest appears in the listing as unreadable.
 - **A line's walks are a flat list every reader re-scans per individual** (w11-reads, 11-28):
-  `read_model.py::line_walks` returns `list[IndividualWalk]`. `closed_rounds.py::LineCells` keys it
-  once for the reads, but `bench/held_out.py::read_verify` and `domain/round.py::InRunCells` still filter it
-  per individual.
-  Root: `line_walks` serves the walks keyed by individual. **Rides with:** area 02's chain (with 01's
-  `round.py`). **Re-test:** `git grep -n "individual_id ==" -- promptpotter/application/scoring
-  promptpotter/domain/round.py` is empty.
+  `read_model.py::line_walks` returns `list[IndividualWalk]`, and `pass_kinds.py::individual_cells` filters
+  it per individual, called from `bench/held_out.py::read_verify`, `closed_rounds.py`, `round.py` and
+  `line.py`. Root: `line_walks` serves the walks keyed by individual. **Re-test:**
+  `git grep -c "walk.individual_id == individual_id" -- promptpotter` is 0.
 - **A sandbox whose owner file does not parse is kept and reported nowhere** (w11-store2, 11-28):
   `promptpotter/infrastructure/store/layout.py::read_sandbox_owner` logs the parse error and reads
   `None`, which every caller takes as "keep"; the trail and the delete skip it, so its spend and its
   disk stand under no surface. Root: an unreadable owner is a typed row the storage report lists —
   **Rides with:** `area 02's chain` — **Re-test:** a sandbox with a corrupt owner file appears in
   `storage_report.py`'s report.
-- **A round's audit closes only at the next settle with content** (bb-folds, 11-28):
-  `round_audit.py::RoundAudits._settle` returned early when nothing is buffered, so a round's
-  close lands without `finished_at`. A round resumed with no fresh call reads as interrupted
-  (`round_audit.py:89`), and `cycle_reads.py:97` serves that. It shows on 14 offline cycles
-  (capo/interrupted r1). Root: the audit's round end is its close. **Rides with:** N7. **Re-test:**
-  bb-folds' `probes/fold_rounds.py` reads `RoundAudits` status differing on 0 cycles.
 - **A restated close seats no arms in the narration folds** (bb-folds, 11-28): `Narration.read` on a
   restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `CycleState`
-  does (`cycle_state.py::CycleState`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
-  round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
-  **Re-test:** `ActivityFeed` members differ on 0 cycles.
-- **The dashboard is rewritten ≈63 times a cycle** (s2-measure, 11-28): 5,257 creates over 84 cycles,
-  and `index.json` ≈16 times a cycle, against ≈5 round boundaries. **Rides with:** N7, then T8's
-  second candidate. **Re-test:** `dashboard.json` creates per cycle ≤ its rounds + 1.
+  does (`cycle_state.py::CycleState`), whose narration the chat reads. So `_RayTail` holds no members
+  for a fork's branch round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold
+  serves both. **Re-test:** `_RayTail` members differ from `CycleState`'s on 0 cycles.
+- **The dashboard is rewritten ≈49 times a cycle** (s2-measure, 11-28; wr2-fold, 11-29): 4,098 writes over
+  84 cycles (349 rounds), 2,578 of them from `PhaseRecord` in `live_dashboard.py::_AT_ONCE`; `index.json`
+  ≈16 times a cycle. Root: the checkout is written at a round's close and at its drain alone. That moves a
+  killed leg's `dashboard.json`, so the change brings that leg's own judge rule. **Re-test:**
+  `dashboard.json` writes per cycle ≤ its rounds + 1.
 - **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
@@ -235,23 +229,23 @@ read standing rounds off the ledger.
   dashboard read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both
   green on rerun. Suspected root: a read of a half-written banked file, or a model built before its class
   completes. **Rides with:** area 11's chain. **Re-test:** a dashboard read during a launch's first write
-  answers the starting state, never a 500.
+  answers the starting state, never a 500. wr2-fold: not reproduced offline, and the fold does not touch
+  it; the half-written-file suspect is `served_dashboard.py`'s.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
   `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **A facts Line still builds the rounds snapshot** (wr-fold, 11-29): `CYCLE_FACTS` reads through `read_line` →
-  `LedgerIndex.view` → `CycleState.value`, so `bench/cycle.py`, `export.py`, `bench/line.py`, `hierarchy.py` and
-  `inner/transcript.py` build the rounds for the facts alone. Root: a Line reads its fold's `facts` through
-  `LedgerIndex.live`. **Rides with:** W. **Re-test:** no `CYCLE_FACTS` read reaches `.value()`.
-- **Two narrations beside the fold** (wr-fold, 11-29): `domain/activity.py::ActivityFeed` and
-  `family_ray_queries.py` each hold a `Narration()` beside `CycleState.narration`; the same root as § 01's "A close
-  stores the run standing because narration folds one ledger". **Rides with:** that row. **Re-test:**
-  `git grep -c "Narration()" -- promptpotter` is 1.
-- **The standing budget is folded twice** (wr-fold, 11-29): `cycle_state.py::StandingBudgetFold` and
-  `_RunLimitsFold` both fold `StandingBudgetRecord`. Root: the limits read the standing fold. **Rides with:** W.
-  **Re-test:** one fold takes `StandingBudgetRecord`.
+- **Two narrations beside the fold** (wr-fold, 11-29): `family_ray_queries.py::_RayTail` holds a
+  `Narration()` beside `CycleState.narration`, since its clock reads every line (`EVERY_ARM`) and `CycleState`
+  takes no arm it does not fold; the same root as § 01's "A close stores the run standing because narration
+  folds one ledger". **Rides with:** that row. **Re-test:** `git grep -c "Narration()" -- promptpotter` is 1.
+  wr2-fold: if `_RayTail` folds into `CycleState`, an unknown kind refuses every `CycleState` read.
+- **The dashboard folds a fork's chain beside the ledger's own fold** (wr2-fold, 11-29):
+  `projections/live_dashboard.py::fold_at` and `::_start` fold a fork's chain from its parent's prefix, while
+  the screened `CycleState` folds its own ledger. Root: a ledger's `CycleState` is its chain's fold, and every
+  `CHAIN` line reads its last span alone. That reshapes every `CHAIN` and `CYCLE` line's `then`, and
+  `CYCLE_FACTS` resets at the own mint. **Re-test:** `git grep -n "def fold_at" -- promptpotter` is 0.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -725,6 +719,12 @@ never a copy of history.
 **Unexamined:** `views/render/phase.py`, `render/export.py`,
 `render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy.py`, `hierarchy_subtree.py`
 
+- **A listing's subtree restates its rows as three twins** (wr2-fold, 11-29): `domain/hierarchy.py::SubtreeCampaign`,
+  `::SubtreeCycle` and `::SubtreeCampaignFacts` extend the listing's campaign, cycle and facts rows to serve
+  a subtree. Root: the subtree is the listing's rows with a scope, so it is one served shape. The merge
+  reshapes the listing's OpenAPI schema, the generated TS and the webapp's readers, and moves no data.
+  **Re-test:** `git grep -c "class Subtree" -- promptpotter/domain/hierarchy.py` is 0.
+
 - **A population column reads the overlay as the arm** (wr-delta, 11-29): `views/render/ansi.py::render_population`
   builds an arm's column as its parent's flat map plus `arm.overlay` plus the child's prompts, so a field the
   child emptied shows the parent's text and a laid config change shows only the asked keys. Root: the column
@@ -765,13 +765,6 @@ never a copy of history.
   `Stores`, so the feed, the session's shape and the follow check are each spelled per reader. The
   narrowed `Stores` lives in `infrastructure/store/stores.py`, and the three rows ride it (areas 13
   and 02).
-- **`cycle_reads.py` copies the live round's candidates into a second shape** (w7-line):
-  `application/cycle_reads.py:136` copies `current_round.candidates` whole. Door: its reader takes
-  the served line. **Re-test:** no copy of `current_round.candidates` outside the fold. Blocked
-  (w7-rows2): `LineArm` lacks `prompts`, `resolved_params`, `validation_failures` and
-  `evidence_grounding`, which `ServedArm` carries, so the line carries `ServedArm` first. w8-web: the
-  closed line is banked as `DashboardCandidate` with no prompts, so serving `ServedArm` there banks
-  every arm's prompts. The door is the round read serving its unfiled arms from the fold's own method.
 - **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
   `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE
   stops on a 404 alone, so that read keeps asking. Door: an absent campaign is a 404 at every read.

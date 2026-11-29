@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from operator import methodcaller
 from typing import Any, NamedTuple, Protocol, cast
 
 from promptpotter.domain.strict_model import StrictModel
@@ -72,12 +73,14 @@ class NamedSpan(NamedTuple):
 
 @dataclass(frozen=True)
 class Line[V, L]:
-    """*fold* folds each span, *then* lays a span's value onto what the spans before it held, from *start*."""
+    """*fold* folds each span, *read* takes its value off the fold (its `value()`, unless a part of
+    it is enough), *then* lays that onto what the spans before it held, from *start*."""
 
-    fold: Callable[[], LedgerFold[Any, V]]
+    fold: Callable[[], LedgerFold[Any, Any]]
     start: Callable[[], L]
     then: Callable[[L, V, NamedSpan], L]
     over: LineScope
+    read: Callable[[Any], V] = methodcaller("value")
 
 
 def last[R: StrictModel](record: type[R], over: LineScope) -> Line[R | None, R | None]:

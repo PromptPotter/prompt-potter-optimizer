@@ -26,7 +26,7 @@ Optimizer findings surface as two lines — the observation in data terms, then 
   ↳ scored 0 (no backend call); the next l1_generate reads it in l1_failures
 ```
 
-The structured finding goes to the round's audit, folded off the ledger (`domain/round_audit.py::RoundAudits`); per-sample annotation order is `application/views/render/sample.py::fmt_query_result`'s.
+The structured finding goes to the round's audit, folded off the ledger (`domain/cycle_state.py::CycleState.audit`); per-sample annotation order is `application/views/render/sample.py::fmt_query_result`'s.
 
 ## Reading what L2 wrote
 

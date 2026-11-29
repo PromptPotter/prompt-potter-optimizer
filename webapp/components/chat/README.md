@@ -24,7 +24,7 @@ The core imports nothing from an optimizer module; each file's import list is th
 - **The renderer** — `components/chat/Thread.tsx` draws that list and follows its tail;
   `components/chat/Composer.tsx` is attach + one field + send. Neither knows what a `block` or
   a `run` holds: the host hands `Thread` a `renderRun` and `Composer` its `tools`.
-- **The served current state** — `promptpotter/domain/activity.py::ActivityFeed`, on the
+- **The served current state** — `promptpotter/domain/cycle_state.py::CycleState.chat`, on the
   server, keeping the rows of `promptpotter/domain/narration.py::Narration` that still live: the
   one table the readout log also writes. The thread shows what the task is doing NOW, never its
   log: a record reads as at most one row, each with its `Lifetime`

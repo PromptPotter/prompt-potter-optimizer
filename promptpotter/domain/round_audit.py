@@ -2,20 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Any, ClassVar
+from typing import Any
 
 from pydantic import Field
 
-from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.records.llm_calls import LLMCallRecord
-from promptpotter.domain.records.rounds import (
-    RoundClosedRecord,
-    RoundEnteredRecord,
-    RoundWarningKind,
-    RoundWarningRecord,
-    RoundWarningSeverity,
-)
-from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord
+from promptpotter.domain.records.rounds import RoundWarningKind, RoundWarningSeverity
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 
@@ -100,11 +92,6 @@ class RoundAudit(StrictModel):
     warnings: list[LoopWarning]
 
 
-type _Record = (
-    LLMCallRecord | RoundClosedRecord | RoundEnteredRecord | RoundWarningRecord | RunPhaseRecord
-)
-
-
 def build_node_block(record: LLMCallRecord) -> NodeBlock:
     payload = record.payload
     usage = record.usage
@@ -130,79 +117,3 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
         finish_reason=payload.get("finish_reason") or None,
         schema_repair_errors=payload.get("schema_repair_errors") or [],
     )
-
-
-class RoundAudits:
-    """Each round's audit, folded off the cycle's OWN ledger: nothing is carried across a fork's cut.
-    A round answers once its close lands, an open one once the run's stop lands (``interrupted``);
-    a call landing after a close merges into the round just closed."""
-
-    records: ClassVar[RecordClasses] = (
-        LLMCallRecord,
-        RoundClosedRecord,
-        RoundEnteredRecord,
-        RoundWarningRecord,
-        RunPhaseRecord,
-    )
-
-    def __init__(self) -> None:
-        self._audits: dict[int, RoundAudit] = {}
-        self._round = 0
-        self._closed = False
-        self._nodes: dict[str, NodeBlock] = {}
-        self._warnings: list[LoopWarning] = []
-        self._started_at: str | None = None
-        self._finished_at: str | None = None
-
-    def feed(self, record: _Record) -> None:
-        if isinstance(record, RoundEnteredRecord):
-            self._settle()
-            self._round, self._closed = record.round, False
-            self._started_at, self._finished_at = record.timestamp, None
-            if record.rewound:
-                # A displaced round's audit is no round the cycle ran.
-                self._audits = {n: a for n, a in self._audits.items() if n < record.round}
-            return
-        if isinstance(record, RoundClosedRecord):
-            # A round stated again (a restatement) closes nothing.
-            if record.round != self._round or self._closed:
-                return
-            self._closed, self._finished_at = True, record.timestamp
-            self._settle()
-            return
-        if isinstance(record, RunPhaseRecord):
-            if isinstance(record.state, Paused | Ended):
-                self._settle()
-            return
-        if isinstance(record, LLMCallRecord):
-            self._nodes[record.node] = build_node_block(record)
-        else:
-            self._warnings.append(
-                LoopWarning(
-                    ts=record.timestamp,
-                    kind=record.kind,
-                    severity=record.severity,
-                    message=record.message,
-                    round=record.round,
-                    detail=dict(record.detail),
-                )
-            )
-        if self._closed:
-            self._settle()
-
-    def _settle(self) -> None:
-        prior = self._audits.get(self._round)
-        # A close ends the round's audit, fresh calls or none: a resumed round closes it too.
-        if not self._nodes and not self._warnings and not (self._closed and prior is not None):
-            return
-        self._audits[self._round] = RoundAudit(
-            round=self._round,
-            started_at=(prior.started_at if prior else None) or self._started_at,
-            finished_at=self._finished_at,
-            nodes={**(prior.nodes if prior else {}), **self._nodes},
-            warnings=[*(prior.warnings if prior else []), *self._warnings],
-        )
-        self._nodes, self._warnings = {}, []
-
-    def value(self) -> dict[int, RoundAudit]:
-        return dict(self._audits)
