@@ -50,7 +50,7 @@ from promptpotter.domain.hierarchy import (
     SubtreeCycleEntryFacts,
     entries_under,
 )
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
@@ -295,8 +295,7 @@ def _descent(c: _Candidate, everyone: list[_Candidate]) -> None:
     if parent is None:
         return
     mine, theirs = c.loci, parent.loci
-    by_name = {locus.name: locus for locus in (*mine, *theirs)}
-    moved = c.individual.loci_moved_from(parent.individual)
+    delta = candidate_delta(c.individual, parent.individual)
     c.donor = earlier.get(parent_ids[1]) if len(parent_ids) > 1 else None
     if c.donor is not None:
         # What a variation donated and no later one rewrote: the act's record, never a value match.
@@ -305,10 +304,10 @@ def _descent(c: _Candidate, everyone: list[_Candidate]) -> None:
             name
             for i, step in enumerate(steps)
             for name in step.donated
-            if name in moved and not any(name in later.loci for later in steps[i + 1 :])
+            if name in delta.names and not any(name in later.loci for later in steps[i + 1 :])
         ]
-    for name in moved:
-        locus = by_name[name]
+    for locus in delta.moved:
+        name = locus.name
         if name in c.donated_loci or (value := mine.get(locus)) is None:
             continue
         floor = 0.0 if locus not in theirs else _similarity(value, theirs[locus])

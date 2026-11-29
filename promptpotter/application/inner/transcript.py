@@ -125,7 +125,7 @@ def inner_transcript(
         return unread
     head = _head(hop, ran.stop_reason, ran.final.final, facts, floored=floored)
     scanned = campaigns.standing_rounds(hop, moment=None)
-    closes = [scanned.rounds[n].close for n in sorted(scanned.rounds)]
+    closes = [scanned.rounds[n] for n in sorted(scanned.rounds)]
     if not closes:
         return f"{head}; it closed no round"
     audits = round_audits(Path(campaigns.cycle_dir(hop)), [c.round for c in closes])

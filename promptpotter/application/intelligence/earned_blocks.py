@@ -6,10 +6,9 @@ from typing import Any, assert_never
 
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.candidate_diff import candidate_delta
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import StandingRounds
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
+from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
 from promptpotter.domain.records.partition import PartitionRecord
@@ -105,7 +104,7 @@ def _accumulate(
     closed: RoundClosedRecord,
     dataset: str,
     acc: dict[tuple[str, str, str], list[float]],
-    fields_of: Mapping[str, Mapping[str, NodePrompt]],
+    individuals: Mapping[str, OptSearchPoint],
     counted: set[MemberAddress],
 ) -> None:
     earned: list[tuple[OptSearchPoint, str, float]] = []
@@ -126,10 +125,10 @@ def _accumulate(
     answer_space = _answer_space_signature(stores, closed, dataset)
     # Diffed against the individual the lift was READ against: a round's arms may have several parents.
     for individual, reference_id, lift in earned:
-        reference = fields_of.get(reference_id)
+        reference = individuals.get(reference_id)
         if reference is None:
             continue
-        delta = candidate_delta(individual.prompts, reference, None, None)
+        delta = candidate_delta(individual, reference)
         # By field name, across nodes: a block earned on one node's `persona` is a `persona`.
         for locus, text in delta.prompt.items():
             if locus.key in _REUSABLE_FIELDS and (block := text.strip()):
@@ -150,13 +149,13 @@ def mine_earned_blocks(stores: Stores, survey: CampaignSurvey) -> dict[str, list
     counted: set[MemberAddress] = set()
     for campaign in survey.campaigns:
         for standing in survey.cycles(campaign):
-            fields_of = {
-                arm.individual.id: arm.individual.prompts
+            individuals = {
+                arm.individual.id: arm.individual
                 for held in standing.rounds.values()
-                for arm in held.close.arms.values()
+                for arm in held.arms.values()
             }
             for held in standing.rounds.values():
-                _accumulate(stores, held.close, campaign.dataset_name, acc, fields_of, counted)
+                _accumulate(stores, held, campaign.dataset_name, acc, individuals, counted)
 
     by_fit: dict[str, list[EarnedBlock]] = defaultdict(list)
     for (fit, field, block), lifts in acc.items():

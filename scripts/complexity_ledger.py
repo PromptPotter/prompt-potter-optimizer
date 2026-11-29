@@ -478,7 +478,7 @@ BASELINE = {
     # bench's verb leaves `scoring/` for `commands/measuring.py` with the imports its A8 rank carries.
     # bb-launch (−100): INIT is one package (one `mint`), the fork cut is the opening's, the hold tree.
     # The four landed together (+3): their import blocks merged.
-    # bb-mint (−11): one framed mint at every door; a launch's ask is data (`admission.py::LaunchAsk`).
+    # bb-mint (−11): one framed mint at every door; a launch's ask is data (`holds.py::LaunchAsk`).
     # bb-mint (−1): an opening holds what its admission granted; each arm holds its own span.
     # bb-mint (−20): a launch door admits through one call; a request reads its config once.
     # bb-inner (−9): the spawn leaves the run scope for the session's workload; the connector's hooks
@@ -489,8 +489,13 @@ BASELINE = {
     # w-money (+101): a landing that drops a run refunds what it billed (`records/money.py::Refund`,
     # +134); the ceiling and share as `Hold` lines, the nested kind on its hold, the group and one
     # `Sent` serializer delete 33 between them.
-    # w-status (−84): status is three axes; `cycle_final` and `CycleIndex` restate no ending. W: −226.
-    "package_lines": 114573,
+    # w-status (−84): status is three axes; `cycle_final` and `CycleIndex` restate no ending.
+    # wr-read (−26): the fold holds each close; a served round reads it.
+    # wr-holds (+30): admission's money moves into the hold tree; the seams admission asks it
+    # through (`LaunchAsk.admit`, `admit_pass`, `admit_arms_money`, `launch_money_refusal`) are
+    # signatures over moved bodies; one job-hold door and one slotless door delete their twins.
+    # wr-delta (−95): a child's delta over its parent is one diff of `loci()`.
+    "package_lines": 114482,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

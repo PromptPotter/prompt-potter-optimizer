@@ -7,12 +7,11 @@ from typing import Any, Literal, Self
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.arms import ArmRole, ArmState, Proposal, arm_name
-from promptpotter.domain.dashboard_rows import DashboardCandidate, RoundHealth, RoundSummary
+from promptpotter.domain.arms import ArmRole, ArmState, Proposal
 from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ArmKey, ArmName
+from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.round import Round, RoundRows, round_walks
@@ -41,8 +40,8 @@ class RoundClosedRecord(Round, CycleRecord):
 
     record_type: Literal["round_closed"] = "round_closed"
     optimizer_state: OptimizerState
-    # Neither is the close's own: it files its rows as addresses, and stands where it lands.
-    at_offset: None = Field(default=None, exclude=True)
+    # Neither is filed: its rows are addresses, and the fold holding it stamps where it landed.
+    at_offset: int | None = Field(default=None, exclude=True)
     sheets: None = Field(default=None, exclude=True)
     # Its arms' rows as archive addresses, in walk order, then its origin-panel rows by individual.
     cells: dict[ArmKey, list[WalkedCell]]
@@ -81,41 +80,18 @@ class RoundClosedRecord(Round, CycleRecord):
             else panel_precision(rr.rows(leading).cells, line[0].results.cells),
         )
 
-    def read_back(self, rows: RoundRows, at_offset: int) -> Round:
+    def landed(self, at_offset: int) -> RoundClosedRecord:
+        """This close as the fold holds it: where it landed on its ledger."""
+        return self.model_copy(update={"at_offset": at_offset})
+
+    def read_back(self, rows: RoundRows) -> Round:
         """This close as the round it states, holding the *rows* its addresses read back."""
+        assert self.at_offset is not None, "a close is read back off the fold that placed it"
         return Round(
             **{name: getattr(self, name) for name in _STATED},
             optimizer_state=self.optimizer_state,
-            at_offset=at_offset,
+            at_offset=self.at_offset,
             sheets=rows,
-        )
-
-    def summary(self) -> RoundSummary:
-        """This round as the dashboard banks it."""
-        arms = self.cells
-        longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
-        election = self.election
-
-        def name(key: ArmKey) -> ArmName:
-            return arm_name(key, self.arms[key], self.round)
-
-        return RoundSummary(
-            round=self.round,
-            leading=None
-            if election is None or election.leading is None
-            else name(election.leading),
-            ending=None if election is None else election.ending,
-            verdict_reason=None if election is None else election.verdict_reason,
-            candidates=[
-                DashboardCandidate(reading=reading)
-                for reading in self.arm_readings()
-                if reading.role.is_proposal
-            ],
-            selection=list(dict.fromkeys(self.positions[key] for key, _, _ in longest)),
-            health=RoundHealth.of(self.round, self.health),
-            panel_reading=self.origin_panel.reading,
-            panel_precision=self.panel_precision,
-            optimizer_facts=self.optimizer_facts,
         )
 
     def walks(self) -> list[IndividualWalk[WalkedCell]]:
@@ -125,7 +101,7 @@ class RoundClosedRecord(Round, CycleRecord):
         """This round as a fork's branch states it on the child's ledger: holding what the line
         learned (*optimizer_state*), with no rule left to act on, since its acts are in that state."""
         body = {name: getattr(self, name) for name in RoundClosedRecord.model_fields}
-        del body["timestamp"], body["record_type"]
+        del body["timestamp"], body["record_type"], body["at_offset"]
         return RoundClosedRecord(
             **body | {"optimizer_state": optimizer_state, "controller_rule": None}
         )

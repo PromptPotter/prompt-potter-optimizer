@@ -3154,9 +3154,7 @@ def test_an_l1_edit_lands_on_its_one_anchor_in_order_and_never_writes_answer_for
         ("solve.answer_format", ValidationReason.FORBIDDEN_AXIS)
     ], "an L1 edit of answer_format, which the scorer parses, reached the backend"
     edited = OptSearchPoint(prompts={"solve": NodePrompt(fields={**fields, "instruction": "x"})})
-    checked = detect_invariants(
-        [Proposal(individual=c) for c in (parent, edited)], parent, PipelineParams()
-    )
+    checked = detect_invariants([Proposal(individual=c) for c in (parent, edited)], parent)
     assert [[f.reason for f in c.validation_failures] for c in checked] == [
         [ValidationReason.NO_OP_VARIANT],
         [],
@@ -4777,7 +4775,7 @@ def _closed_origin(cycle: Cycle) -> _ClosedOrigin:
     recorded, so a band's rescore can only read the rest."""
     session = cycle.session
     origin = cycle.origin_round.origin.individual
-    round_zero = session.store.campaigns.standing_rounds(session.hop, moment=None).rounds[0].close
+    round_zero = session.store.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
     assert round_zero.election is not None
     recorded_keys = {key for key, _, _ in round_zero.cells[round_zero.election.ended_on]}
     drawn = [s for s in session.bank.samples if s.key in recorded_keys]

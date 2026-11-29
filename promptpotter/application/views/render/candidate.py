@@ -12,16 +12,16 @@ from promptpotter.application.views.render.primitives import (
     fmt_field_accuracy,
 )
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
-from promptpotter.domain.candidate_diff import flatten_sp_summary
+from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.opt_search_point import loci_of
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.composite import render_composite_fitness_oneliner
 
 
 def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
-    """A JOIN over the canonical ``flatten_sp_summary``, never a second implementation."""
-    return "  ".join(f"{k}: {v}" for k, v in flatten_sp_summary(pp).items())
+    return "  ".join(f"{k}: {v}" for k, v in loci_text(loci_of(pp or {})).items())
 
 
 _HEADER_BODY_MAX = 120

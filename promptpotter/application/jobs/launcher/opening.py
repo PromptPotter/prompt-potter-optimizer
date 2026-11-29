@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
@@ -17,7 +17,7 @@ from promptpotter.application.jobs.registry import JobRegistry, launch_interrupt
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import ForkDirection
-from promptpotter.domain.job import Job, LaunchMove, ScoringPass
+from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, LaunchMove, PaidCall, ScoringPass
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -27,6 +27,7 @@ from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
 from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
+from promptpotter.shared.identity import acting_principal
 
 
 @dataclass(eq=False, slots=True)
@@ -153,6 +154,31 @@ def claim_cycle(stores: Stores, hop: CycleHop, job_id: str) -> None:
     """The job's hold on *hop*, on the cycle's ledger, filed where the job first names the cycle:
     it lives and dies with the job (`holders.py::holder_of`)."""
     stores.campaigns.append(hop, Hold.unspent(job_id, Budget(), parent=hop.campaign_id))
+
+
+def slotless_opening(
+    stores: Stores,
+    job_registry: JobRegistry,
+    holder: EmbeddedRun | InnerRun | PaidCall,
+    hop: CycleHop | None,
+) -> Opening:
+    """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a
+    paid call): its job ASKED and entered, claiming *hop*'s cycle where it names one. Its
+    admission is `holds.py`'s."""
+    job = job_registry.create(
+        user_id=str(stores.identity.user_id),
+        principal_id=acting_principal(stores.identity).id,
+        workspace=stores.campaigns.workspace,
+        hop=hop,
+        holder=holder,
+    )
+    opening = Opening.of(stores, job_registry, job)
+    if hop is not None:
+        with ExitStack() as refused:
+            refused.push(opening)
+            claim_cycle(stores, hop, opening.job_id)
+            refused.pop_all()
+    return opening
 
 
 def land_job(

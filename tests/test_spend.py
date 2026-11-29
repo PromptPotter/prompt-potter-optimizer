@@ -106,28 +106,32 @@ from promptpotter.application.jobs import holds, interlock
 from promptpotter.application.jobs import registry as registry_mod
 from promptpotter.application.jobs.holds import (
     account_wallet,
+    admit_and_share,
     admit_launch,
     change_budget,
     coupon_status,
     cycle_share,
     declare_round_allowance,
     declare_run_budget,
+    hold_job,
     hold_moved,
-    hold_run,
     sends_on,
     stand_held_budget,
 )
 from promptpotter.application.jobs.launcher import held as held_mod
 from promptpotter.application.jobs.launcher.admission import (
-    admit_and_share,
     admit_arms,
     paid_call,
     paid_pass,
     request_jobs,
-    slotless_opening,
 )
 from promptpotter.application.jobs.launcher.held import HeldLaunch, JobSpec
-from promptpotter.application.jobs.launcher.opening import Opening, claim_cycle, open_spend_book
+from promptpotter.application.jobs.launcher.opening import (
+    Opening,
+    claim_cycle,
+    open_spend_book,
+    slotless_opening,
+)
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.quota import QuotaExceededError, RateLimitedError
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes, sweep
@@ -371,7 +375,7 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 
 def _admitted(stores: Stores, registry: JobRegistry, job_id: str, reserve: Budget) -> None:
     """Admitted as `admit_and_share` admits it: its hold on the account, then the stamp."""
-    hold_run(stores, job_id, reserve, parent=None)
+    hold_job(stores, job_id, reserve, nested=None)
     registry.move(job_id, LaunchMove.ADMIT)
 
 

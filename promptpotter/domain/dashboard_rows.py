@@ -7,7 +7,8 @@ from typing import Any, Literal, get_args
 from pydantic import Field
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ArmState, Proposed
+from promptpotter.domain.arms import ArmState, Proposed, arm_name
+from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -20,6 +21,7 @@ from promptpotter.domain.origin_panel import (
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
+from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import floor_said, health_reading
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_health import DegradationHealth, HealthGrade, HealthReading
@@ -403,8 +405,9 @@ class RoundHealth(FrozenModel):
         )
 
 
-class RoundSummary(FrozenModel):
-    """A closed round as its arms, its election and its health read; each number is an arm's own."""
+class ServedRound(FrozenModel):
+    """A closed round as a dashboard serves it, read off its close: its arms, its election and its
+    health, each number an arm's own, and every reading derived across the line beside them."""
 
     round: int
     leading: ArmName | None = Field(
@@ -428,11 +431,6 @@ class RoundSummary(FrozenModel):
     # ``None`` on a non-L4 round. The VERDICT rides `candidates[].reading.vs_reference`.
     panel_precision: PanelPrecision | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
-
-
-class ServedRound(RoundSummary):
-    """A closed round as a dashboard serves it: the banked summary plus every reading derived from it."""
-
     panel_precision_verdict: PrecisionVerdict | None = Field(
         description="Which lever `panel_precision` calls for, null where it is."
     )
@@ -448,6 +446,16 @@ class ServedRound(RoundSummary):
         "in the cycle on the `LevelSeries`' one scale, its later rows as parent included: the lift "
         "that held beside the one it was crowned on. Null on a round that promoted nothing."
     )
+
+    def verified(self, verify: Mapping[ArmKey, VerifyReading]) -> ServedRound:
+        """Each candidate with its arm's verify reading, which only the serving seam holds."""
+        candidates = [
+            DashboardCandidate(
+                reading=row.reading.model_copy(update={"verify": verify.get(row.reading.arm.key)})
+            )
+            for row in self.candidates
+        ]
+        return self.model_copy(update={"candidates": candidates})
 
 
 def sample_movements(
@@ -482,7 +490,7 @@ class SampleCoverage(FrozenModel):
     )
 
     @classmethod
-    def of(cls, rounds: Sequence[RoundSummary]) -> SampleCoverage:
+    def of(cls, rounds: Sequence[ServedRound]) -> SampleCoverage:
         measuring = [set(r.selection) for r in rounds if r.selection]
         counts = Counter(sample_id for ids in measuring for sample_id in ids)
         return cls(
@@ -492,46 +500,73 @@ class SampleCoverage(FrozenModel):
         )
 
 
+def _selection(close: RoundClosedRecord) -> list[int]:
+    """Measurement order, off the longest arm's walk: PoBB truncates losers."""
+    arms = close.cells
+    longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
+    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
+
+
 def served_rounds(
-    rounds: Sequence[RoundSummary],
-    verify: Mapping[ArmKey, VerifyReading],
+    closes: Sequence[RoundClosedRecord],
     series: LevelSeries | None,
+    bench: Mapping[int, BenchReading],
 ) -> list[ServedRound]:
-    ordered = sorted(rounds, key=lambda r: r.round)
+    """*closes* as a dashboard serves them, each candidate read on the line's origin panel and the
+    *bench* reading of its round where its point is the one benched."""
+    ordered = sorted(closes, key=lambda r: r.round)
     line = line_by_individual(
-        next((r.panel_reading for r in reversed(ordered) if overlap_line(r.panel_reading)), None)
+        next(
+            (
+                r.origin_panel.reading
+                for r in reversed(ordered)
+                if overlap_line(r.origin_panel.reading)
+            ),
+            None,
+        )
     )
-    movements: list[list[SampleMovement]] = []
+    served: list[ServedRound] = []
     previous: Sequence[int] = ()
     seen: set[int] = set()
-    for closed in ordered:
-        movements.append(sample_movements(closed.selection, previous, seen))
-        if closed.selection:
-            previous = closed.selection
-            seen.update(closed.selection)
-    return [
-        ServedRound(
-            **{name: getattr(closed, name) for name in RoundSummary.model_fields}
-            | {
-                "candidates": [
-                    row.model_copy(
-                        update={
-                            "reading": row.reading.on_line(line).model_copy(
-                                update={"verify": verify.get(row.reading.arm.key)}
-                            )
-                        }
+    for close in ordered:
+        selection = _selection(close)
+        movement = sample_movements(selection, previous, seen)
+        if selection:
+            previous = selection
+            seen.update(selection)
+        election, benched = close.election, bench.get(close.round)
+        ending = None if election is None else election.ending
+        leading = None if election is None else election.leading
+        readings = [r.on_line(line) for r in close.arm_readings() if r.role.is_proposal]
+        served.append(
+            ServedRound(
+                round=close.round,
+                leading=None
+                if leading is None
+                else arm_name(leading, close.arms[leading], close.round),
+                ending=ending,
+                verdict_reason=None if election is None else election.verdict_reason,
+                candidates=[
+                    DashboardCandidate(
+                        reading=reading
+                        if benched is None or reading.sp_hash != benched.sp_hash
+                        else reading.model_copy(update={"bench": benched})
                     )
-                    for row in closed.candidates
-                ]
-            },
-            panel_precision_verdict=None
-            if closed.panel_precision is None
-            else precision_verdict(closed.panel_precision),
-            selection_movement=movement,
-            measured=sorted(set(closed.selection)),
-            hold_up=None
-            if series is None or closed.ending is None or not closed.ending.moves_line
-            else series.hold(closed.round),
+                    for reading in readings
+                ],
+                selection=selection,
+                health=RoundHealth.of(close.round, close.health),
+                panel_reading=close.origin_panel.reading,
+                panel_precision=close.panel_precision,
+                optimizer_facts=close.optimizer_facts,
+                panel_precision_verdict=None
+                if close.panel_precision is None
+                else precision_verdict(close.panel_precision),
+                selection_movement=movement,
+                measured=sorted(set(selection)),
+                hold_up=None
+                if series is None or ending is None or not ending.moves_line
+                else series.hold(close.round),
+            )
         )
-        for closed, movement in zip(ordered, movements, strict=True)
-    ]
+    return served

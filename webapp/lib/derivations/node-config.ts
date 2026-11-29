@@ -213,7 +213,7 @@ export function nodeLockPatch(
   );
 }
 
-// The server's `flatten_sp_summary` spelling; mint it nowhere else.
+// The server's `Locus.name` spelling; mint it nowhere else.
 export function flatConfigKey(node: string, param: string): string {
   return `${node}.${param}`;
 }

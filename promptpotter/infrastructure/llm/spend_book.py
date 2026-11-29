@@ -48,7 +48,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     filed_kind,
     token_usage_record,
 )
-from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope, scoped
+from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.read_model import cycle_money, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
@@ -365,7 +365,7 @@ class SpendBook(SpendMeter):
 
     def nested_kind(self) -> TokenUsageKind:
         """What the book enclosing this one files its sends as: the kind its spawning pass named
-        on this run's job hold (`nested_hold`)."""
+        on this run's job hold (`holds.py::hold_job`)."""
         if (kind := self._money().holds[self.hold_id].resource) is None:
             raise RuntimeError(f"job {self.hold_id}'s hold names no kind its enclosing run files")
         return kind
@@ -624,12 +624,6 @@ class SpendBook(SpendMeter):
     def money_left(self) -> Remainder:
         """What the allotment still admits past spend and holds: an enclosed run's whole ceiling."""
         return self._left(self._money(), host=False, beside=None)
-
-
-def nested_hold(job_id: str, bound: Budget, mode: InstrumentMode) -> Hold:
-    """A nested run's job hold, under its spawner's open cell or else its job, naming the kind the
-    spawner files the run's sends as (`InstrumentMode.kind`)."""
-    return Hold.unspent(job_id, bound, parent=draws_on(mode.enclosing), resource=mode.kind)
 
 
 def draws_on(book: SpendBook) -> str:

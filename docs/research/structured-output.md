@@ -13,7 +13,7 @@ thousands of tokens upstream. Three levers:
    set binds as hard as the order: a map with every field a required key is a request to restate every
    field, so the variant names only the fields it edits, a variant that changes
    nothing against its parent is rejected as `no_op_variant` by `validators.py` (over
-   `domain/candidate_diff.py::candidate_delta`) — never at parse, where one rejection costs the whole batch —
+   `domain/opt_search_point.py::candidate_delta`) — never at parse, where one rejection costs the whole batch —
    and no unbounded free-text identifier leads the object. The prompt's `answer_format` lists the fields in
    the same order.
 3. **The description.** The only natural language inside the field-filling loop;

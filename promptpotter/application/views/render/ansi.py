@@ -22,14 +22,12 @@ from promptpotter.application.views.render.primitives import (
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.candidate_diff import (
-    build_candidate_flat,
-    flatten_prompts,
-    flatten_sp_summary,
     group_diff_keys,
+    loci_text,
 )
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import READING_STATE_INFO, ReadingState, level_text
 from promptpotter.domain.phase_acts import (
@@ -144,11 +142,7 @@ def render_population(
     columns.extend(
         (
             arm.label,
-            build_candidate_flat(
-                parent_flat,
-                pipeline_overlay=arm.overlay,
-                prompt_flat=_prompt_flat(arm.individual, schema),
-            ),
+            parent_flat | loci_text(loci_of(arm.overlay)) | _prompt_flat(arm.individual, schema),
         )
         for arm in arms
     )
@@ -176,13 +170,16 @@ def _head(round_: Round) -> Concluded:
 def _flat(arm: Concluded, schema: PipelineSchema) -> dict[str, str]:
     """One subject's diff column: its resolved node params, then its prompts."""
     laid = PipelineParams.model_validate(arm.resolved_params).laid_nodes
-    return flatten_sp_summary(laid) | _prompt_flat(arm.individual, schema)
+    return loci_text(loci_of(laid)) | _prompt_flat(arm.individual, schema)
 
 
 def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str, str]:
     """Its prompt fields and shots, then each prompt node's whole render as ``<node>.prompt``."""
     rendered = {Locus(n.name, "prompt").name: individual.render(n) for n in schema.prompt_nodes()}
-    return flatten_prompts(individual.prompts) | rendered
+    held = {
+        locus: v for locus, v in individual.loci().items() if schema.locus_kind(*locus) != "config"
+    }
+    return loci_text(held) | rendered
 
 
 def _render_measure_enter(v: MeasureOpened) -> str:

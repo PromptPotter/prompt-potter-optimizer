@@ -16578,7 +16578,6 @@
           }
         },
         "required": [
-          "rounds",
           "display_metric",
           "backpressure",
           "measured_unit",
@@ -16624,7 +16623,7 @@
       },
       "ServedRound": {
         "additionalProperties": false,
-        "description": "A closed round as a dashboard serves it: the banked summary plus every reading derived from it.",
+        "description": "A closed round as a dashboard serves it, read off its close: its arms, its election and its\nhealth, each number an arm's own, and every reading derived across the line beside them.",
         "properties": {
           "candidates": {
             "items": {

@@ -301,11 +301,11 @@ class ReadoutProjection(Projection):
         return self._campaigns.read(self._hop, STANDING_ROUNDS)
 
     def _closed_round(self, round_num: int) -> RoundClosedRecord:
-        return self._standing().rounds[round_num].close
+        return self._standing().rounds[round_num]
 
     def _closes(self) -> list[RoundClosedRecord]:
         standing = self._standing().rounds
-        return [standing[n].close for n in sorted(standing)]
+        return [standing[n] for n in sorted(standing)]
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
@@ -344,9 +344,8 @@ class ReadoutProjection(Projection):
         standing = self._standing()
         if not self._seated or not standing.rounds:
             return
-        closed = [close.summary() for close in self._closes()]
         last_scale = standing.series[max(standing.rounds)]
-        for line in render_holds(served_rounds(closed, {}, last_scale)):
+        for line in render_holds(served_rounds(self._closes(), last_scale, {})):
             self._write(line)
         _, audits, review = self._reviewed()
         for line in render_cycle_review(review, audits, config.optimization.optimizer):
@@ -677,8 +676,7 @@ class ReadoutProjection(Projection):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)
-        closed = [close.summary() for close in closes]
-        served = next(r for r in served_rounds(closed, {}, series) if r.round == rn)
+        served = next(r for r in served_rounds(closes, series, {}) if r.round == rn)
         for line in render_round_block(served):
             self._write(line)
         rounds, audits, review = self._reviewed()

@@ -38,8 +38,6 @@ from promptpotter.domain.dashboard_rows import (
     RoundHealth,
     RunLimits,
     SampleCoverage,
-    ServedRound,
-    served_rounds,
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
@@ -412,8 +410,6 @@ class ServedDashboard(DashboardFacts):
     for a replay alike. What the banked state holds as an INPUT to one of those readings
     (``LiveDashboard``'s own fields) is not served beside it."""
 
-    # The served rounds narrow the banked ones; nothing assigns through this list.
-    rounds: list[ServedRound]  # type: ignore[assignment]
     sample_coverage: SampleCoverage
     run_limits: RunLimits = Field(
         description="What binds the cycle (`CampaignStore.run_limits`): its launch's limits, its "
@@ -851,11 +847,8 @@ def _serve(
         elif (held := state.backpressure) is not None:
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
-    rounds = served_rounds(
-        state.rounds,
-        {} if verify is None else {key: read for key, (_, read) in verify.graded.items()},
-        state.level_series,
-    )
+    graded = {} if verify is None else {key: read for key, (_, read) in verify.graded.items()}
+    rounds = [r.verified(graded) for r in state.rounds]
     formula = state.composite_fitness_formula
     dials = None if formula is None else anchored_criterion_dials(formula)
     live = standing is not None and run.producer.appending

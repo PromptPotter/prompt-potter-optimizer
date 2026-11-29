@@ -859,7 +859,7 @@ _MINT = last(CycleMintedRecord, CYCLE)
 def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk[WalkedCell]]:
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
     closed = standing.rounds
-    walks = [walk for held in closed.values() for walk in held.close.walks()]
+    walks = [walk for held in closed.values() for walk in held.walks()]
     # Per round: one individual walked in two open rounds is two walks.
     open_rounds: dict[int, dict[ArmKey, list[WalkedCell]]] = {}
     for (round_num, key), fold in standing.arms.items():

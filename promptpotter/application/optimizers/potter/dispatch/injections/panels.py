@@ -7,7 +7,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from itertools import pairwise, zip_longest
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.application.intelligence.rasch import (
     expected_information,
@@ -50,17 +50,16 @@ from promptpotter.domain.arms import Concluded, Cut, Measured, arm_end
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import (
     IDEA_MATCH_MARK,
-    candidate_delta,
     candidate_idea,
     changed_words,
-    flatten_sp_summary,
+    loci_text,
     same_idea,
 )
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.opt_search_point import Locus, NodePrompt
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, overlap_line, triggered_rates
 from promptpotter.domain.paired_reading import (
     ArmKey,
@@ -69,7 +68,6 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     level_text,
 )
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, detectable
@@ -754,22 +752,13 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
 
 
 def _candidate_mutation(
-    cand: Concluded,
-    parent: Mapping[str, NodePrompt],
-    parent_pp: PipelineParams,
-    position_of: Mapping[str, int],
+    cand: Concluded, parent: OptSearchPoint, position_of: Mapping[str, int]
 ) -> list[tuple[str, str]]:
-    delta = candidate_delta(cand.individual.prompts, parent, cand.overlay, parent_pp)
-    pp_nested: dict[str, Any] = {}
-    for (node, param), value in delta.params.items():
-        pp_nested.setdefault(node, {})[param] = value
-    pairs = [(key, str(value)) for key, value in flatten_sp_summary(pp_nested).items()]
+    delta = candidate_delta(cand.individual, parent)
+    pairs = list(loci_text(delta.params).items())
     pairs += [
-        (
-            locus.name,
-            changed_words(parent.get(locus.node, NodePrompt()).fields.get(locus.key, ""), value),
-        )
-        for locus, value in delta.prompt.items()
+        (locus.name, changed_words(parent.prompt(locus.node).fields.get(locus.key, ""), value))
+        for locus, value in sorted(delta.prompt.items())
     ]
     # In the DEMO POOL panel's ids, the only shot vocabulary L1 is shown.
     pairs += [
@@ -777,7 +766,7 @@ def _candidate_mutation(
             Locus(node, SHOTS_KEY).name,
             ", ".join(sample_tag(position_of[k]) for k in shots) or "none",
         )
-        for node, shots in delta.shots.items()
+        for node, shots in sorted(delta.shots.items())
     ]
     return pairs[:MEMORY_FIELD_CAP]
 
@@ -826,20 +815,11 @@ def _edits(b: PotterView) -> list[_Edit]:
                 key,
                 cand,
                 changed,
-                candidate_idea(
-                    cand.individual.prompts,
-                    parent.prompts,
-                    cand.overlay,
-                    parent.pipeline_params,
-                ),
+                candidate_idea(cand.individual, parent),
             )
             for key, cand in rr.proposed.items()
             if isinstance(cand, Cut | Measured)
-            and (
-                changed := _candidate_mutation(
-                    cand, parent.prompts, parent.pipeline_params, b.position_of
-                )
-            )
+            and (changed := _candidate_mutation(cand, parent, b.position_of))
         ]
         if edits:
             by_round.append(edits)

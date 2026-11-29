@@ -2334,7 +2334,7 @@ def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> 
         trunk, kid = displaced.made.parent, displaced.made.fork
         grand = (await world.fork(kid, 3, keep_rounds=True)).hop
         stood = world.stores.campaigns.standing_rounds(trunk, moment=None)
-        uncrowned = next(k for k in stood.rounds[1].close.arms if k != stood.crowns[1])
+        uncrowned = next(k for k in stood.rounds[1].arms if k != stood.crowns[1])
         steered = (await world.fork(trunk, 1, candidate_id=uncrowned)).hop
         return {"trunk": trunk, "kid": kid, "grand": grand, "steered": steered}
 

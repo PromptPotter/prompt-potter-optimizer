@@ -143,7 +143,7 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
         raise ConflictError(
             "the parent's line measured no origin to branch from", next_acts=(MINT_FRESH,)
         )
-    below = [held.close for r, held in sorted(standing.rounds.items()) if r < max(cut_round, 1)]
+    below = [close for r, close in sorted(standing.rounds.items()) if r < max(cut_round, 1)]
     return line_reference(below, origin=origin)
 
 

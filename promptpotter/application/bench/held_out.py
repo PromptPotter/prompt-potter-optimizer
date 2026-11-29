@@ -215,7 +215,7 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
             "no origin to be read over."
         )
     instrument_id = drawn_partition(stores.campaigns, hop).instrument_id
-    c0 = standing[0].close.origin
+    c0 = standing[0].origin
     origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
     measured = banked.arm.key
     return verify_reading(
@@ -245,7 +245,7 @@ def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple
     for round_num, held in reversed(
         stores.campaigns.standing_rounds(hop, moment=None).rounds.items()
     ):
-        arm = held.close.arms.get(ArmKey(candidate_id))
+        arm = held.arms.get(ArmKey(candidate_id))
         if isinstance(arm, Concluded) and arm.role.is_proposal:
             return round_num, arm
     raise DiagnosticError(
@@ -449,7 +449,7 @@ async def measure_noise_floor(
     """Round 0's origin re-scored *k* times fresh on the rows it recorded, one pass on the run's
     ledger; a band it cannot read files the pass unread, never stopping the run."""
     stores = session.store
-    round_file = stores.campaigns.standing_rounds(session.hop, moment=None).rounds[0].close
+    round_file = stores.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
     assert round_file.election is not None, "round 0 elects the origin it adopted"
     origin = round_file.origin
     recorded_cells = round_file.cells[round_file.election.ended_on]

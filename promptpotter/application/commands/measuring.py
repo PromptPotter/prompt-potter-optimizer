@@ -15,7 +15,8 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
-from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
+from promptpotter.application.jobs.holds import campaign_sends
+from promptpotter.application.jobs.launcher.admission import paid_pass
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.session import LaunchClock
@@ -102,7 +103,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
 async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
     hop = at.hop
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    rounds = [standing[n].close for n in sorted(standing)]
+    rounds = [standing[n] for n in sorted(standing)]
     async with open_diagnostic(stores, at, acting=acting) as opened:
         session, config = opened.session, opened.config
         origin_sp = opened.points.measured(rounds[0].origin)

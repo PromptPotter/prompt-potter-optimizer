@@ -23,6 +23,14 @@ settle before L4 spends.
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
+- **A close stores the run standing because narration folds one ledger** (wr-read, 11-29):
+  `records/rounds.py::RoundClosedRecord.run_standing` is a derivation; its one per-ledger reader is
+  `narration.py`'s close row, which `ActivityFeed` (`event_stream.py`) and `family_ray_queries.py` fold
+  off the cycle's own ledger, and a fork's ledger holds only its branch restatement. `ProposeOpened.run_standing`
+  (`phase_acts.py`, read by `render/ansi.py`'s lives bar) is the same. Root: the feed reads the chain's
+  closes, then the close stamps `search_usd`/`worked_s` and `StandingRounds.standing(lives)` derives the
+  rest from each reader's config. **Rides with:** W. **Re-test:** `git grep -c "run_standing" --
+  promptpotter/domain/records/rounds.py` is 0.
 - **The data-root spec names dataclass fields, not wire keys** (w11-spend2, 11-28):
   `docs/specs/data-root.generated.json` prints `pipeline` where the file holds `pipeline_data`, and prints
   `StepUsage.tokens` where the wire lays it flat. A survivor's migration is written against that spec.
@@ -50,12 +58,6 @@ settle before L4 spends.
   `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
   describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
   `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the two.
-- **What a child moved over its parent is computed twice**: `candidate_diff.py::candidate_delta` diffs
-  flattened prompt maps (read by `l1.py`, `validators.py`, `panels.py`, `earned_blocks.py`) beside
-  `opt_search_point.py::OptSearchPoint.loci_moved_from` over `loci()` (read by `export.py`,
-  `hierarchy_subtree.py`); `flatten_prompts`/`flatten_sp_summary` are a third spelling of a locus, and
-  `parent_param_value` falls back `or {}` twice. Action: `CandidateDelta` is built from `loci()`.
-  **Rides with:** area 01's chain. **Re-test:** one of `candidate_delta`, `loci_moved_from` is left.
 
 ## 02 · Store, ledger, projections, landing
 
@@ -370,18 +372,21 @@ written under the gate.
 `initialization/group.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **Admission's money half sits outside the hold tree** (bb-mint, 11-29): `jobs/launcher/admission.py`
-  (602 lines) still books a launch's money (`admit_and_share`, `slotless_opening`, `paid_call`'s book)
-  beside the admission rule, while `jobs/holds.py` is the hold tree. Action: the money half moves to
-  `holds.py`, and admission asks the tree. **Rides with:** N13 (it draws a group hold down through
-  `holds.py`). **Re-test:** `wc -l promptpotter/application/jobs/launcher/admission.py` ≤ 400.
-- **A job's hold has two writers** (w-money, 11-29): `jobs/holds.py::hold_run` writes a top-level run's hold
-  and `spend_book.py::nested_hold` a nested run's; `admission.py::admit_and_share` branches between them.
-  Action: one job-hold door that takes the nesting. **Rides with:** the admission row above.
-  **Re-test:** `admit_and_share` writes the job hold in one call, no branch.
-- **A group's budget is no hold** (w-money, 11-29): a `Group` has a purpose, but the draw-down under one
-  group hold is unbuilt; each arm holds its own ceiling. **Rides with:** N13. **Re-test:** a compare
-  group's arms draw down one `Hold` line.
+- **A group's budget is no hold** (w-money, 11-29; wr-holds left three forks): a `Group` has a purpose, but the
+  draw-down under one group hold is unbuilt; each arm holds its own ceiling. The draw needs:
+  - a re-draw point at each member's origin bench, since an admission-time draw lets the first-ranked arm
+    take a bounded group whole;
+  - the act's `budget` threaded into the `Group` record at mint;
+  - `cycle_state.py::_HoldsFold` telling a member's ceiling from a claim by `hold_id == campaign_id`, not by
+    `parent is None`.
+  **Rides with:** W (operator: the draw's timing). **Re-test:** a compare group's arms draw down one `Hold` line.
+- **A hold is re-spelled at each restatement** (wr-holds, 11-29): `jobs/holds.py::change_budget` restates a
+  job's hold with its own `Hold.unspent(job_id, bound, parent=…, resource=…)`, a third writer beside
+  `hold_job`. Root: `Hold.restated(bound)`. **Re-test:** `git grep -c "Hold.unspent(" --
+  promptpotter/application` is 1.
+- **Admission takes its gate twice** (wr-holds, 11-29): `jobs/launcher/admission.py::admitted_ask` holds the
+  admission gate around `LaunchAsk.admit`, whose `admit_and_share` takes it again; the re-entry lets the
+  stand share it. Root: the stand is a step of the admission. **Re-test:** the gate is taken once per ask.
 - **Preflight is handed a selection beside the config it selects from** (w-select, 11-29):
   `preflight.py::run_preflight_checks(config, selected, …)`, `refuse_arm_below_round(config,
   plan.optimizer, …)` and `mint.py::refuse_unrunnable(cycle.config, selected, …)` take both. Action: each
@@ -620,6 +625,10 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **potter's L1 reads its parent's params twice** (wr-delta, 11-29): `optimizers/potter/l1.py::propose_l1_population`
+  hands `parse_population` `parent_point.pipeline_params` beside `lineage.parent`. Root: `Parent.point` (a job
+  point) stands in for the parent individual. **Re-test:** `parse_population` takes the parent once.
+
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `capo/members.py::PairedTRace.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
@@ -684,6 +693,11 @@ never a copy of history.
 **Unexamined:** `views/render/phase.py`, `render/export.py`,
 `render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy.py`, `hierarchy_subtree.py`
 
+- **A population column reads the overlay as the arm** (wr-delta, 11-29): `views/render/ansi.py::render_population`
+  builds an arm's column as its parent's flat map plus `arm.overlay` plus the child's prompts, so a field the
+  child emptied shows the parent's text and a laid config change shows only the asked keys. Root: the column
+  is `candidate_diff.py::loci_text` of the arm's individual. **Re-test:** `git grep -c "arm.overlay" --
+  promptpotter/application/views/render/ansi.py` is 0.
 - **Head-to-head re-reads every pair's bench per GET** (w10-survey): `evidence/head_to_head.py::_read_apart`
   reads each pair of graded rows once per request (every guard looks its pairs up), still a full
   `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` and the spend

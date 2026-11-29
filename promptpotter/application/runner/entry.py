@@ -403,7 +403,7 @@ def _cut_rebase_fork(
         # No `origin_prompts`: a rebase replays its origin from the parent's round.
         start=CycleStart(config_overrides=overrides),
     )
-    branch = hung or store.standing_rounds(fork.child, moment=None).rounds[cut - 1].close
+    branch = hung or store.standing_rounds(fork.child, moment=None).rounds[cut - 1]
     store.append(
         fork.child,
         branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})),

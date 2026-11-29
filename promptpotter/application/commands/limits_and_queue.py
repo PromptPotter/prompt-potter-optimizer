@@ -10,7 +10,7 @@ from promptpotter.application.commands.dispatcher import (
     Replaying,
 )
 from promptpotter.application.jobs import holds, quota
-from promptpotter.application.jobs.launcher.admission import campaign_sends
+from promptpotter.application.jobs.holds import campaign_sends
 from promptpotter.application.served_dashboard import current_caps
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import (
