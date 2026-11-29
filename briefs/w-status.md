@@ -1,7 +1,7 @@
 # w-status: W chain (d), status is three axes and a cycle's end restates nothing, plus potter's and the config's riders (cloud · Opus)
 
 **Binding and spec.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is
-**`a3fe5f887`**, `w-passes`' landed tip. `common.md`'s ancestor check is against it, not
+**`10ff9e607`**, `w-passes`' landed tip. `common.md`'s ancestor check is against it, not
 `origin/release/next`; report it. The spec:
 - `briefs/backbone.md` § 4 row **W** part (d), and the riders below;
 - § 2 row 22;
