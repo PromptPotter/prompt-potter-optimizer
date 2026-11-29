@@ -255,6 +255,7 @@ from promptpotter.application.runner.entry import (
     declare_run_stop,
     run_optimization,
 )
+from promptpotter.application.runner.round import round_context
 from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.walk import filed_entry
@@ -4555,6 +4556,14 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         "a copy of a held-out sample sits on the search side"
     )
     assert len(doubled.bench) == 2 * split.bench, "a held-out sample's copy was searched"
+    # An L4 re-key moves every row's pin (its instrument), never its content: the draw stands.
+    for instrument in ("i", "j"):
+        pinned = [
+            Sample(**{**s.model_dump(), "source_pin": {"instrument": instrument}}) for s in bank
+        ]
+        assert {s.id for s in partition_bank(pinned, split, seed=0).bench} == {
+            s.id for s in part.bench
+        }, f"pinning instrument {instrument!r} re-drew the bench"
 
 
 def test_a_shot_mutation_stays_in_the_demo_pool() -> None:
@@ -4969,7 +4978,8 @@ async def _reflected(
     set_cycle(reflected_on.cycle, line=[round_result(0, arms=arms, selected=origin.id)])
     offline.llm.says = lambda _body: f"```\nRewritten in round {len(population)}.\n```"
     no_cells = RoundSamples(cells=[], order=[], block_size=0)
-    drawn = RoundContext(reflected_on.cycle, reflected_on.round_num, no_cells)
+    drawn = round_context(reflected_on.cycle, reflected_on.round_num)
+    drawn.drew = no_cells
     reflecting = BenchContext(drawn, NODE_MEMBERS.get("gepa_reflect"))
     (child,) = (await GepaReflect().propose(reflecting, Proposals([]))).proposals
     population.append(child.individual)

@@ -46,7 +46,7 @@ from promptpotter.application.optimizers.potter.records import (
 )
 from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
-from promptpotter.application.runner.round import run_init
+from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, mean_lift
 from promptpotter.application.session import InnerSpawnContext, Launch
@@ -682,11 +682,11 @@ async def launched(held: HeldLaunch, *, round_num: int) -> AsyncIterator[RoundCo
         with launch_scope(running):
             prep = await open_launch(running, budget=held.opening.granted)
             cycle = await open_line(prep, session=running, mode=RunMode())
-            run_init(RoundContext(cycle, 0))
+            run_init(cycle, 0)
             ended = await enter_round(cycle, 0)
             assert ended is None, f"round 0 ended the launch: {ended}"
             with scoped(round=round_num):
-                yield RoundContext(cycle, round_num)
+                yield round_context(cycle, round_num)
     finally:
         running.span.release()
 

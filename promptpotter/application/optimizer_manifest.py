@@ -132,10 +132,11 @@ def _role(holds: Holds, *kinds: NodeKind) -> dict[str, Any]:
 
 
 class ReferenceRead(NamedTuple):
-    """The round's read of the individual its line stands on: its pass role and its bracket."""
+    """The round's read of the individual its line stands on: pass role, bracket, and for good?"""
 
     role: ArmRole
     bracket: CampaignPhase
+    permanent: bool = False
 
 
 PARENT_READ = ReferenceRead(MeasurementRole.PARENT, CampaignPhase.MEASURE)

@@ -207,6 +207,7 @@ from promptpotter.application.runner.round import (
     hold_for_operator,
     panel_gate_on,
     post_round,
+    round_context,
 )
 from promptpotter.application.scoring import closed_rounds, evaluators
 from promptpotter.application.scoring import walk as walk_module
@@ -5104,7 +5105,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         authored, offline, "potter", {}, operator_solves, arm_gate="author"
     ) as ctx:
         cycle, hop = ctx.cycle, ctx.cycle.session.hop
-        at_origin = RoundContext(cycle=cycle, round_num=0)
+        at_origin = round_context(cycle, 0)
         origin_read = PotterView(BenchContext(at_origin, NODE_MEMBERS.get("l1_critique")), Ladder())
         assert [b.text for b in origin_read.block_window().get("persona", ())[:1]] == [
             "Answer tersely."
@@ -5259,7 +5260,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
             round_result(1, candidates_scored=3, optimizer_state=optimizer_state(), cells=unwalked),
         ]
         forking = BenchContext(
-            RoundContext(cycle=cycle, round_num=2),
+            round_context(cycle, 2),
             NODE_MEMBERS.get("l2_context"),
         )
         set_cycle(cycle, line=line)
@@ -5276,7 +5277,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         with scoped(round=2):
             await close_round(cycle, stall, 2, session)
         forking = BenchContext(
-            RoundContext(cycle=cycle, round_num=3),
+            round_context(cycle, 3),
             NODE_MEMBERS.get("l2_context"),
         )
         stalled = PotterView(forking, Ladder())

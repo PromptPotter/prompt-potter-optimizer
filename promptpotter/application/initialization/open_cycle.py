@@ -20,7 +20,7 @@ from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.holds import move_campaign_money, stand_held_budget
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.origin import CampaignOrigin, checkin_plan, seat_campaign_origin
+from promptpotter.application.origin import launch_origin
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import (
     FlightGauge,
@@ -36,6 +36,7 @@ from promptpotter.application.session import (
     cycle_projections,
     retarget_inner_spawn,
 )
+from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -46,6 +47,7 @@ from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
@@ -67,7 +69,9 @@ class PreparedRun:
     """No ceiling of its own: the held one is SET INTO ``campaign_config``, so the value that halts
     is served. ``dataset`` is the search split the line's cycles walk."""
 
-    origin: CampaignOrigin
+    # Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read under.
+    origin: Concluded
+    framing: TaskDecomposition
     campaign_config: CampaignConfig
     dataset: list[Sample]
 
@@ -132,11 +136,8 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
         )
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
-    return PreparedRun(
-        origin=seat_campaign_origin(session, dataset, campaign_config, cycle=cycle),
-        campaign_config=campaign_config,
-        dataset=dataset,
-    )
+    origin, framing = launch_origin(session, dataset, campaign_config, cycle=cycle)
+    return PreparedRun(origin, framing, campaign_config, dataset)
 
 
 def arm_run_controls(session: Session) -> None:
@@ -299,7 +300,7 @@ async def _enter_init(
     config: CampaignConfig,
     dataset: list[Sample],
     session: Session,
-    origin: CampaignOrigin,
+    framing: TaskDecomposition,
     survey: CampaignSurvey,
 ) -> None:
     bound = await cell_bound(session, session.pipeline_params)
@@ -313,7 +314,7 @@ async def _enter_init(
         config,
         session,
         dataset,
-        framing=origin.framing,
+        framing=framing,
         cell_usd=None if bound is None else bound.usd,
         measured_cell_usd=None if measured is None else measured.usd,
         origin_campaigns=_campaigns_on_origin(session, survey),
@@ -340,21 +341,16 @@ async def open_line_cycle(
 
     INIT stays open: its caller moves onto a fork first (`onto_fork`), then closes it (`close_init`).
     """
-    origin, dataset, config = prep.origin, prep.dataset, prep.campaign_config
+    config = prep.campaign_config
     _init_cycle(session, resume_from_round_override=mode.from_round)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(config, dataset, session, origin, survey)
+    await _enter_init(config, prep.dataset, session, prep.framing, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
     cycle = Cycle.start(
-        origin.origin,
-        plan=checkin_plan(origin.origin, config, dataset),
-        framing=origin.framing,
-        session=session,
-        config=config,
-        survey=survey,
+        prep.origin, framing=prep.framing, session=session, config=config, survey=survey
     )
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     if cut is not None:

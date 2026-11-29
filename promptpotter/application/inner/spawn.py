@@ -253,9 +253,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
                 rounds = plan.cycle.config.optimization.budget.rounds
                 assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
-                keys[seat.id] = cell_key(
-                    plan.cycle_id, rounds, plan.treatment.digest, cells.estimator
-                )
+                keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest)
     return panel.samples(keys)
 
 

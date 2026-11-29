@@ -649,7 +649,7 @@ def reserve_selection_pass(cycle: Cycle, session: Session) -> None:
     if not costs:
         return
     trigger = cycle.config.bench_trigger
-    origin = cycle.seat.individual.id
+    origin = cycle.origin.id
     passes = (
         len(_adoptions(session, cycle.rounds, origin=origin, trigger=trigger))
         if trigger == "every_adoption"

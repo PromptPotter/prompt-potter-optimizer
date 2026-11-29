@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import ClassVar, NamedTuple
+from typing import ClassVar
 
 from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import ArmWalk, Cycle, RoundContext
@@ -34,7 +34,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -43,8 +42,7 @@ from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleStart, OriginSource
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.round import Round
-from promptpotter.domain.scoring import NO_CELLS
-from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -56,18 +54,12 @@ from promptpotter.shared.measurement_context import MeasurementRole
 ORIGIN_POSITION = ArmPosition(round=0, idx=0, total=1)
 
 
-class CampaignOrigin(NamedTuple):
-    origin: ReadArm
-    framing: TaskDecomposition
-
-
 @dataclass(frozen=True)
 class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
-    """Check-in's one member, the bench's own (`OPERATOR_SEAT`'s precedent), holding the seat."""
+    """Check-in's one member, the bench's own (`OPERATOR_SEAT`'s precedent): round 0's cells."""
 
-    seat: ReadArm
-    # Its first walk's draw of the line's search split (`seat_campaign_origin`'s, in its order).
-    first: list[Sample]
+    # A fork's edge cells (`edge_cells`), else the prefix of the line's search split.
+    cells: list[Sample]
     name: ClassVar[str] = "check_in_seat"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     size_knob: ClassVar[None] = None
@@ -77,13 +69,10 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     elects_partial: ClassVar[bool] = False
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
-        return contract.DrawSize(cells=min(len(self.first), search), block_size=1)
+        return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)
 
-    def draw(self, _ctx: NodeContext, pool: list[Sample]) -> contract.RoundSamples:
-        """The seat's own cells, else, where it sent fewer than it expects, its first walk's draw."""
-        rows, held = self.seat.rows, {cell.key for cell in self.seat.rows}
-        unsent = self.seat.state.expected_samples > len(rows)
-        cells = self.first if unsent else [s for s in pool if s.key in held]
+    def draw(self, _ctx: NodeContext, _pool: list[Sample]) -> contract.RoundSamples:
+        cells = self.cells
         return contract.RoundSamples(cells=cells, order=[], block_size=max(len(cells), 1))
 
     def opening(self, _ctx: NodeContext, bench: contract.RoundOpening) -> contract.RoundOpening:
@@ -97,9 +86,18 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         return contract.Selection(measured.parent.key, adopted, 0, verdict_reason=None, ranked=())
 
 
-def checkin_plan(seat: ReadArm, config: CampaignConfig, search: list[Sample]) -> RoundPlan:
-    """The round the seat stands in, gated, then its noise floor: it runs at any round number."""
-    member = CheckInSeat(seat, sample_dataset(search, config.sp_budget_origin))
+def checkin_plan(cycle: Cycle) -> RoundPlan:
+    """Round 0's, gated, then its noise floor, on the cells a fork's edge measured, else the
+    search's prefix: it runs at any round number."""
+    session, config = cycle.session, cycle.config
+    search = list(session.state.scoring.partition.search)
+    edge = edge_cells(session, cycle.origin)
+    cells = (
+        sample_dataset(search, config.sp_budget_origin)
+        if edge is None
+        else [s for s in search if s.key in edge]
+    )
+    member = CheckInSeat(cells)
     return replace(
         select_optimizer(config.optimization).plan,
         initial_population=(),
@@ -111,7 +109,7 @@ def checkin_plan(seat: ReadArm, config: CampaignConfig, search: list[Sample]) ->
         survivor=None,
         adapters=(),
         controller=None,
-        reference=ReferenceRead(MeasurementRole.ORIGIN, CampaignPhase.ORIGIN),
+        reference=ReferenceRead(MeasurementRole.ORIGIN, CampaignPhase.ORIGIN, permanent=True),
         crown="origin_gate",
         verify="noise_floor",
     )
@@ -119,10 +117,12 @@ def checkin_plan(seat: ReadArm, config: CampaignConfig, search: list[Sample]) ->
 
 async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -> None:
     """A strict gate's unhealthy origin halts its round unclosed, unless a pass stands or the
-    launch resumes that halt (the operator's override, banked); approval opens the line's bench."""
-    session, health, mode = ctx.cycle.session, result.health, ctx.cycle.config.optimization
+    launch resumes that halt (the operator's override, banked); approval opens the line's bench.
+    Every launch asks it: at round 0's crown, or replayed at the loop's start (`run_round_loop`)."""
+    cycle, health = ctx.cycle, result.health
+    session, config = cycle.session, cycle.config
     if (
-        mode.origin_gate == "strict"
+        config.optimization.origin_gate == "strict"
         and health.grade in ("degraded", "critical")
         and not origin_gate_passed(session, ctx.round_num)
     ):
@@ -133,21 +133,11 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
         append_record(
             decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num)
         )
-    await open_line_bench(ctx.cycle)
-
-
-def origin_gate_passed(session: Session, round_num: int) -> bool:
-    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    return any(isinstance(d.inputs, OriginGatePass) for d in standing.decisions.get(round_num, ()))
-
-
-async def open_line_bench(cycle: Cycle) -> None:
-    """The origin's bench pass, priced aside under the search's ceiling; the line's bench declared."""
-    session, config = cycle.session, cycle.config
+    # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
     if config.bench_trigger != "manual" and session.state.scoring.partition.bench:
         book = require_spend_book("the bench's set-aside")
         cycle.bench_passes = await bench_origin(
-            session, cycle.points.job(cycle.seat.individual), origin_id=cycle.seat.individual.id
+            session, cycle.points.job(cycle.origin), origin_id=cycle.origin.id
         )
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
@@ -156,12 +146,17 @@ async def open_line_bench(cycle: Cycle) -> None:
     declare_line_bench(session, config, launch=LaunchWord(ending=None))
 
 
+def origin_gate_passed(session: Session, round_num: int) -> bool:
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    return any(isinstance(d.inputs, OriginGatePass) for d in standing.decisions.get(round_num, ()))
+
+
 async def noise_floor(cycle: Cycle, result: Round) -> None:
     """Check-in's post-close pass: the origin re-scored fresh, never on an overridden gate."""
     replicates = cycle.config.origin_replicates
     if replicates is None or origin_gate_passed(cycle.session, result.round):
         return
-    await measure_noise_floor(cycle.session, cycle.points.job(cycle.seat.individual), replicates)
+    await measure_noise_floor(cycle.session, cycle.points.job(cycle.origin), replicates)
 
 
 def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
@@ -191,19 +186,12 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     return read
 
 
-def try_inherit_fork_origin(
-    session: Session,
-    start: CycleStart | None,
-    *,
-    resolved_origin: OptSearchPoint,
-    sp: JobSearchPoint,
-    framing: TaskDecomposition,
-) -> CampaignOrigin | None:
-    """Re-scoring a no-edit or model/provider-only fork re-rolls C0 and the lineage jumps."""
-    if start is None:
-        return None
-    # A non-locked param edit changes what the origin measures → re-score.
-    if start.pipeline_overlay and not overlay_is_locked_axis_only(start.pipeline_overlay):
+def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | None:
+    """The cells a fork's edge arm measured, where *origin* measures what it did: its round 0
+    re-walks them, so C0 stands on the cells the operator forked. ``None`` re-draws the prefix."""
+    # A non-locked param edit changes what the origin measures → re-draw.
+    start = session.bound_resolution.cycle.own_start
+    if start and start.pipeline_overlay and not overlay_is_locked_axis_only(start.pipeline_overlay):
         return None
     store = session.store.campaigns
     index = store.load(session.hop, moment=None)
@@ -226,43 +214,16 @@ def try_inherit_fork_origin(
     )
     if parent_round is None:
         return None
-    key = named.arm
-    cand = parent_round.arms.get(key)
-    fold = parent_round.folds.get(key)
-    if not isinstance(cand, Concluded) or fold is None:
+    cand, rows = parent_round.arms.get(named.arm), parent_round.rows(named.arm)
+    # An operator edit changes the render or the shots → re-draw; so does a short or unfolded arm.
+    if (
+        not isinstance(cand, Concluded)
+        or named.arm not in parent_round.folds
+        or len(rows) < cand.expected_samples
+        or origin.prompts != cand.individual.prompts
+    ):
         return None
-
-    # An operator edit changes the render or the shots → re-score.
-    if resolved_origin.prompts != cand.individual.prompts:
-        return None
-
-    inherited_results = parent_round.rows(key)
-    # The OSP object, not a prompt-field dict, so the inherited C0 keeps the start's lineage.
-    inherited = cand.model_copy(
-        update={
-            "role": MeasurementRole.ORIGIN,
-            "position": ORIGIN_POSITION,
-            "individual": resolved_origin,
-            "sp_hash": session.bound_resolution.chain.sp_hash(sp.pipeline_params),
-            "resolved_params": sp.config_params.dump(),
-        }
-    )
-    return CampaignOrigin(
-        origin=ReadArm(ArmKey(resolved_origin.id), inherited, inherited_results),
-        framing=framing,
-    )
-
-
-def standing_origin(session: Session, resolved_origin: OptSearchPoint) -> ReadArm | None:
-    """A line whose round 0 stands launches on it, never a second pass: its holes are the repair's to re-send."""
-    origin = closed_round(session.store, session.hop, 0, session.state.scoring.scorer, moment=None)
-    head = None if origin is None else origin.head
-    if origin is None or origin.election is None or head is None:
-        return None
-    if head.individual.id != resolved_origin.id:
-        return None
-    key = origin.election.ended_on
-    return ReadArm(key, head, origin.rows(key))
+    return frozenset(cell.key for cell in rows)
 
 
 _START_ORIGIN_LINEAGE = {
@@ -305,15 +266,15 @@ def resolve_origin_opt_search_point(
     return configured(origin.with_params(pipeline_params), schema)
 
 
-def seat_campaign_origin(
+def launch_origin(
     session: Session,
     dataset: list[Sample],
     campaign_config: CampaignConfig,
     *,
     cycle: CycleConfig,
-) -> CampaignOrigin:
-    """Round 0's seat, never its walk: inherited, standing or unmeasured. Check-in's plan walks
-    it after INIT closes (`checkin_plan`)."""
+) -> tuple[Concluded, TaskDecomposition]:
+    """Round 0's head before its walk, unmeasured, and the framing it is read under. Check-in's
+    plan walks it after INIT closes (`checkin_plan`); a line whose round 0 closed replays it."""
     resolved_origin = resolve_origin_opt_search_point(
         dataset=session.dataset,
         start=cycle.origin,
@@ -323,13 +284,6 @@ def seat_campaign_origin(
     # The SAME read identity uses; handed in, it could be a value the cycle id never saw.
     framing = campaign_framing(session.store, campaign_config, session.dataset)
     sp = session.points(framing).job(resolved_origin)
-    inherited = try_inherit_fork_origin(
-        session, cycle.own_start, resolved_origin=resolved_origin, sp=sp, framing=framing
-    )
-    if inherited is not None:
-        return inherited
-    if (standing := standing_origin(session, resolved_origin)) is not None:
-        return CampaignOrigin(origin=standing, framing=framing)
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
     dials = isinstance(campaign_config.scoring, dict) and DIALS_KEY in campaign_config.scoring
     if not dataset and dials:
@@ -349,7 +303,4 @@ def seat_campaign_origin(
         expected=len(scoring_set),
         sample_order=[s.id for s in scoring_set],
     )
-    seated = conclude(unmeasured, None, round_num=0)
-    return CampaignOrigin(
-        origin=ReadArm(ArmKey(resolved_origin.id), seated, NO_CELLS), framing=framing
-    )
+    return conclude(unmeasured, None, round_num=0), framing

@@ -97,13 +97,8 @@ class Cycle:
     difficulty: DifficultyView
     # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
     survey: CampaignSurvey
-    # The origin at INIT's exit, round 0's parent, and the plan of the round it stands in
-    # (`origin.py::checkin_plan`); `_seated` is that round before it closes.
-    seat: ReadArm
-    seat_plan: RoundPlan
+    # Round 0 before it closes, its head the origin as INIT's exit resolved it.
     _seated: Round
-    # The plan the next round walks, written by the round's author: check-in's, then the optimizer's.
-    plan: RoundPlan
     # By round, what each round not yet closed has produced, which its close banks (`close_state`).
     outputs: dict[int, dict[str, RoundOutput]] = field(default_factory=dict)
     _axes: AxisIndex | None = None
@@ -129,18 +124,17 @@ class Cycle:
     @classmethod
     def start(
         cls,
-        origin: ReadArm,
+        arm: Concluded,
         *,
-        plan: RoundPlan,
         framing: TaskDecomposition,
         session: Session,
         config: CampaignConfig,
         survey: CampaignSurvey,
     ) -> Cycle:
-        sp = session.points(framing).job(origin.individual)
+        sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = select_optimizer(config.optimization)
-        key, arm, rows = origin.key, origin.state, origin.rows
+        key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.state.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
             Election(
@@ -156,6 +150,7 @@ class Cycle:
             rows=RoundRows(cells={key: rows}),
             priors=(),
             panel=ReadingState.SAME_INDIVIDUAL,
+            permanent=True,
         )
         cycle = cls(
             session=session,
@@ -163,21 +158,25 @@ class Cycle:
             slices=SliceMap(selected.slices),
             survey=survey,
             difficulty=DifficultyView.open(session, config, origin=arm.config_key),
-            seat=origin,
-            seat_plan=plan,
             _seated=seated,
-            plan=plan,
             framing=framing,
         )
         selected.refuse_pipeline(schema)
         cycle.restate_rounds([])
         return cycle
 
+    @property
+    def origin(self) -> OptSearchPoint:
+        """Round 0's head: the one answer to which individual is the line's origin."""
+        head = self._rounds[0].head
+        assert head is not None, "round 0 ends on the origin"
+        return head.individual
+
     def reopen_difficulty(self) -> None:
         """Round 0's view again, on the scorer its walk locked."""
-        self.difficulty = DifficultyView.open(
-            self.session, self.config, origin=self.seat.state.config_key
-        )
+        head = self._rounds[0].head
+        assert head is not None, "round 0 ends on the origin"
+        self.difficulty = DifficultyView.open(self.session, self.config, origin=head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
         """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
@@ -239,12 +238,12 @@ class Cycle:
     def replay_priors(self, priors: list[Round]) -> None:
         """The line's closes laid over the seat; none re-seats it, as a fork cut at round 0 does."""
         self.restate_rounds(sorted(priors, key=lambda rr: rr.round))
-        self.plan, self.population = self.seat_plan, []
+        self.population = []
         self.slices = SliceMap(self.optimizer.slices)
         if not priors:
             return
         last = self.rounds[-1]
-        self.plan, self.population = self.optimizer.plan, list(last.closed_state.population)
+        self.population = list(last.closed_state.population)
         self.slices.seat(last.closed_state)
         # The scale the last round opened on, as the live run holds it into the next opening.
         if (walked := self.banked_walk(last.round)) is not None:
@@ -430,6 +429,8 @@ class RoundContext:
 
     cycle: Cycle
     round_num: int
+    # What the round walks (`runner/round.py::round_context`): check-in's, then the optimizer's.
+    plan: RoundPlan
     # The round's one context holds its draw, set where its sampler drew; none before it or off a round.
     drew: RoundSamples | None = None
     # Each arm the round walked, its panel walk and every read of it as a reference, whoever asked.

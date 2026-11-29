@@ -4,10 +4,10 @@ backend then resuming re-enters it as a holed round is re-entered, with no re-mi
 
 from __future__ import annotations
 
-from promptpotter.application.bench.cycle import Cycle, RoundContext
-from promptpotter.application.origin import open_line_bench
+from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, run_end
-from promptpotter.application.runner.round import execute_round, post_round, run_init
+from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
 from promptpotter.application.session import Session
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.phases import PauseCause, StopReason
@@ -52,10 +52,10 @@ async def run_round_loop(
     # Round 0 counts toward no cap and no step pause.
     clean_rounds = round_num - 1
     try:
-        run_init(RoundContext(cycle=cycle, round_num=round_num))
-        # A launch replaying closes walks no check-in, whose approval opens the line's bench.
+        run_init(cycle, round_num)
+        # A launch replaying round 0's close re-asks its gate, whose approval opens the bench.
         if cycle.closed_rounds:
-            await open_line_bench(cycle)
+            await origin_gate(round_context(cycle, 0), cycle.rounds[0], None)
         while True:
             # SET on the config every reader holds, not merely compared: a moved cap reads one way.
             bounded, pause_at = round_bounds(session, config)

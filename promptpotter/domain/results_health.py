@@ -252,7 +252,7 @@ class _RoundCounts:
     constant_floor: ConstantFloor | None
     node_failure_rates: dict[str, float]
     node_warnings: dict[str, list[str]]
-    is_origin: bool
+    permanent: bool
 
     @property
     def asked(self) -> int:
@@ -283,12 +283,12 @@ class _RoundCounts:
 
     def health(self) -> DegradationHealth:
         """Never add a PRECISION clause: a Wilson width is not a failure RATE, and grades every small-n round degraded."""
-        attempted, is_origin = self.attempted, self.is_origin
-        # A PRECONDITION for the ORIGIN alone: a later short round is re-measured, the origin never is.
-        if attempted <= 0 or (is_origin and attempted < self.asked * MEASURED_COVERAGE_FLOOR):
+        attempted, permanent = self.attempted, self.permanent
+        # A PRECONDITION for a permanent reference alone: a later short round is re-measured.
+        if attempted <= 0 or (permanent and attempted < self.asked * MEASURED_COVERAGE_FLOOR):
             return DegradationHealth(
-                grade="critical" if is_origin else "unmeasured",
-                cause="origin_unmeasured" if is_origin else None,
+                grade="critical" if permanent else "unmeasured",
+                cause="origin_unmeasured" if permanent else None,
                 samples=attempted,
                 structural_count=self.structural,
                 hole_count=self.holes,
@@ -335,7 +335,7 @@ def _grade(counts: _RoundCounts) -> tuple[HealthGrade, HealthCause | None]:
         return "critical", "structural_untested"
     if counts.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
-    if counts.is_origin and (counts.holes or counts.no_result or counts.not_attempted):
+    if counts.permanent and (counts.holes or counts.no_result or counts.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent.
         return "degraded", "origin_incomplete"
     if counts.degraded_rate >= DEGRADED_RATE_FLAG:
@@ -539,7 +539,7 @@ def compute_round_health(
     prior_healths: Sequence[DegradationHealth],
     # Cells the walk never sent: they have no row in ``results``.
     not_attempted: int,
-    is_origin: bool,
+    permanent: bool,
     constant_floor: ConstantFloor | None,
 ) -> DegradationHealth:
     structural = transient = no_result = holes = 0
@@ -589,5 +589,5 @@ def compute_round_health(
         constant_floor=constant_floor,
         node_failure_rates=_node_failure_rates(results),
         node_warnings=_collect_node_warnings(results),
-        is_origin=is_origin,
+        permanent=permanent,
     ).health()

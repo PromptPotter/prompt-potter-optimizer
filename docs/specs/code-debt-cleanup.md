@@ -635,10 +635,6 @@ AUC.
   tenant ruler's response rows: over 1 MB, and its only source is account data on the box, which the
   operator may wipe. **Decided 2026-11-27:** the corpus is the offline world's L4 leg outputs, committed under 1 MB. **Re-test:** the
   estimator's entry in the behaviour-key file names its key's inputs.
-- **An L4 cell's run-data identity rides the estimator key** (b5-round0, 11-29): a pure re-key reorders
-  an outer's bank, so `potter/l4`'s round-1 row labels permute (requests 2 of 5 moved) over the same
-  cells and scores. Root: the bank is shuffled by a cell identity that leaves the estimator out.
-  **Re-test:** `potter/l4`'s requests are unmoved across a re-key that moves no decision.
 
 ## 11 · Served reads, views, evidence
 

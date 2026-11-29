@@ -226,7 +226,7 @@ class BenchLineage(_BenchRead, Lineage):
 
     @property
     def origin(self) -> OptSearchPoint:
-        return self._cycle.seat.individual
+        return self._cycle.origin
 
     @property
     def population(self) -> Sequence[OptSearchPoint]:
@@ -268,6 +268,7 @@ class BenchLineage(_BenchRead, Lineage):
             rows=held.held_rows,
             priors=cycle.rounds,
             panel=ReadingState.NOT_ASKED,
+            permanent=cycle.optimizer.plan.reference.permanent,
         )
         rr = held.model_copy(
             update={

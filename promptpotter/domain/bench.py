@@ -7,7 +7,7 @@ from typing import Literal, NamedTuple, Self
 
 from pydantic import Field, model_validator
 
-from promptpotter.domain.bank import Sample
+from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -80,9 +80,13 @@ class BankPartition:
 
 
 def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
-    """Ranks DISTINCT samples by *seed* and content, so every copy lands on its sample's side."""
+    """Ranks DISTINCT samples by *seed* and content, never their pin (an L4 instrument re-keys a
+    cell, never its rank), so every copy lands on its sample's side."""
     declared = {s.key for s in bank if s.held_out}
-    rank = {k: stable_hash([seed, k]) for k in {s.key for s in bank}}
+    content = {s.key: s.model_dump(include={"query", "ground_truth", "question"}) for s in bank}
+    rank = {
+        k: (stable_hash([seed, sample_key(**c, source_pin=None)]), k) for k, c in content.items()
+    }
 
     def ordered(rows: Iterable[Sample]) -> tuple[Sample, ...]:
         return tuple(sorted(rows, key=lambda s: rank[s.key]))

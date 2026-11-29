@@ -34,7 +34,7 @@ from promptpotter.application.optimizer_contract import (
     RoundOpening,
     RoundWalk,
 )
-from promptpotter.application.origin import noise_floor, origin_gate
+from promptpotter.application.origin import checkin_plan, noise_floor, origin_gate
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.measure import (
     measure_overlap,
@@ -172,11 +172,19 @@ OWED_WRITE_ATTEMPTS = 3
 """Each is a whole call: the client's backpressure and 5xx retries sit INSIDE one attempt and do not count against this."""
 
 
-def run_init(ctx: RoundContext) -> None:
+def round_context(cycle: Cycle, round_num: int) -> RoundContext:
+    """THE writer of a round's plan, at its entry: check-in's until round 0 closes, so it sees the
+    session the round runs on (a fork's own), then the optimizer's."""
+    plan = cycle.optimizer.plan if cycle.rounds[0].at_offset is not None else checkin_plan(cycle)
+    return RoundContext(cycle, round_num, plan)
+
+
+def run_init(cycle: Cycle, round_num: int) -> None:
     """Once per cycle, before round 0's adapters: a cycle whose origin closed already holds what it wrote."""
-    if ctx.cycle.rounds[0].optimizer_state is not None:
+    if cycle.rounds[0].optimizer_state is not None:
         return
-    for initializer in ctx.cycle.optimizer.plan.initializers:
+    ctx = round_context(cycle, round_num)
+    for initializer in cycle.optimizer.plan.initializers:
         initializer.initialize(BenchContext(ctx, initializer))
 
 
@@ -204,7 +212,7 @@ async def open_round(ctx: RoundContext) -> None:
     # A replayed walk takes up the state its opening left (`Cycle.seat_walk`).
     if cycle.banked_walk(ctx.round_num) is not None:
         return
-    prior, plan = cycle.rounds[-1], cycle.plan
+    prior, plan = cycle.rounds[-1], ctx.plan
     if plan.adapters and prior.results:
         append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="enter", round=ctx.round_num))
         for adapter in plan.adapters:
@@ -222,7 +230,7 @@ def _round_result(
     elects_on: DisplayMetric,
 ) -> Round:
     cycle = ctx.cycle
-    reference = line_reference(cycle.rounds, origin=ArmKey(cycle.seat.individual.id))
+    reference = line_reference(cycle.rounds, origin=ArmKey(cycle.origin.id))
     assert reference.arm == measured.parent.key, "a round re-reads the candidate its line stands on"
     return ended_on(
         Election(
@@ -238,6 +246,7 @@ def _round_result(
         ),
         priors=cycle.rounds,
         panel=ReadingState.PENDING,
+        permanent=ctx.plan.reference.permanent,
         round=ctx.round_num,
         arms={key: read.state for key, read in measured.filed.items()},
         folds=measured.folds,
@@ -402,7 +411,7 @@ class RoundWalked(NamedTuple):
 
 
 async def _proposed(ctx: RoundContext) -> Proposals:
-    walk = ctx.cycle.plan.walk(stands=bool(ctx.cycle.population))
+    walk = ctx.plan.walk(stands=bool(ctx.cycle.population))
     opening = announce_opening(ctx, walk)
     population = await propose_population(ctx, walk)
     announce_population(ctx, opening, population)
@@ -410,7 +419,7 @@ async def _proposed(ctx: RoundContext) -> Proposals:
 
 
 async def _measured(ctx: RoundContext, population: Proposals, pool: list[Sample]) -> MeasuredRound:
-    plan = ctx.cycle.plan
+    plan = ctx.plan
     eliminator, bracket = plan.eliminator, plan.reference.bracket
     race = None if eliminator is None else eliminator.race(BenchContext(ctx, eliminator), ctx.panel)
     append_record(
@@ -431,7 +440,7 @@ async def _measured(ctx: RoundContext, population: Proposals, pool: list[Sample]
 
 
 def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
-    survivor = ctx.cycle.plan.survivor
+    survivor = ctx.plan.survivor
     if survivor is None:
         return list(selection.ranked)
     return list(survivor.survive(BenchContext(ctx, survivor), selection.ranked))
@@ -443,7 +452,7 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
     result = _round_result(ctx, measured, selection, elects_on=cycle.optimizer.elects_on)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
-    await _CROWN_GATES[cycle.plan.crown](ctx, result, measured.cut)
+    await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)
     cycle.absorb_round(result)
     return result
 
@@ -452,22 +461,22 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     """A round's open through its banked walk: a measured round's prefix."""
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.state.scoring.partition.search)
-    ctx = RoundContext(cycle=cycle, round_num=round_num)
+    ctx = round_context(cycle, round_num)
     # On the scale the round before opened on, which its critique reads.
     await open_round(ctx)
     # Before the draw, which reads the scale the election will.
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
     cycle.difficulty.open_round(cycle.rounds, reach)
-    sampler = cycle.plan.sampler
+    sampler = ctx.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
     return ctx, pool, await _proposed(ctx)
 
 
 async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     """One round, each role handed what the ones before it left, closed at its election."""
-    plan = cycle.plan
     ctx, pool, population = await walk_round(cycle, round_num)
+    plan = ctx.plan
     measured = await _measured(ctx, population, pool)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="enter", round=round_num))
     selection = plan.selector.select(BenchContext(ctx, plan.selector), measured)
@@ -538,10 +547,8 @@ async def close_round(
 
 
 async def post_round(cycle: Cycle, walked: RoundWalked, session: Session) -> None:
-    # The closed round's author hands the next round the optimizer's plan, its own verify run first:
-    # before the stop below, so a perfect round that also ends the campaign still gets its check.
-    verify, cycle.plan = cycle.plan.verify, cycle.optimizer.plan
-    await _POST_CLOSE[verify](cycle, walked.result)
+    # Before the stop below, so a perfect round that also ends the campaign still gets its check.
+    await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
     reserve_selection_pass(cycle, session)
 
     closes, optimization = cycle.closes, cycle.config.optimization
