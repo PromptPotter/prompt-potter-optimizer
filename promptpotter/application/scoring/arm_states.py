@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from promptpotter.application.scoring.search_point_scorer import SCORING_ERROR_ABORT, ScoredWalk
+from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     Broken,
@@ -120,12 +120,15 @@ def cut_past_draw(arm: Measured, elimination: Elimination) -> Cut:
 
 
 def conclude(
-    arm: Measuring, scored: ScoredWalk, *, round_num: int, elimination: Elimination | None = None
+    arm: Measuring, walk: Walk | None, *, round_num: int, elimination: Elimination | None = None
 ) -> Concluded:
-    """Every walk's end, a broken one's read here: an origin or a parent read breaks as an arm does."""
+    """Every walk's end, a broken one's read here: an origin or a parent read breaks as an arm does.
+    *walk* is ``None`` for an origin that measures no cell."""
     fields = _concluded_fields(arm)
-    stop = scored.signal.outcome if scored.signal is not None else None
-    if stop is None and scored.stopped is WalkEnd.SKIP:
+    signal = None if walk is None else walk.signal
+    stopped = None if walk is None else walk.stopped
+    stop = signal.outcome if signal is not None else None
+    if stop is None and stopped is WalkEnd.SKIP:
         return Cut(**fields, reason=Skipped())
     if stop is None:
         return Measured(**fields, locked_in=None)
@@ -133,15 +136,17 @@ def conclude(
         assert elimination is not None, "a lock-in is the eliminator's stop"
         return Measured(**fields, locked_in=elimination)
     if stop == "broken":
-        assert isinstance(scored.signal, BrokenSignal), "a broken stop is a `BrokenSignal`"
-        if scored.stopped is WalkEnd.PARAMETER_REFUSED:
+        assert isinstance(signal, BrokenSignal) and walk is not None, (
+            "a broken stop is a `BrokenSignal`"
+        )
+        if stopped is WalkEnd.PARAMETER_REFUSED:
             # An abort pads no tail, so the walk's last errored cell is the refusal it ended on.
-            ended_on = next(c.facts for c in reversed(scored.sheet.cells) if c.facts.errored)
+            ended_on = next(c.facts for c in reversed(walk.sheet.cells) if c.facts.errored)
             parameter = ended_on.refused_parameter
             assert parameter is not None, "a refusal's send named its parameter with its category"
             return Cut(**fields, reason=Refused(parameter=parameter))
         breakage = read_breakage(
-            scored.signal,
+            signal,
             effective_pipeline_params=arm.individual.pipeline_params,
             round_num=round_num,
             changes_description=arm.changes_description,

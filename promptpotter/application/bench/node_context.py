@@ -44,8 +44,8 @@ from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
-from promptpotter.application.scoring.search_point_scorer import pass_bracket, score_search_point
-from promptpotter.application.scoring.walk import filed_entry
+from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
+from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LivesConfig
@@ -213,15 +213,9 @@ async def measure_as_parent(
     )
     if announce:
         append_record(ArmRecord(round=round_.round_num, arm=key, state=arm))
-    walked = await score_search_point(
-        sp,
-        cells,
-        session,
-        kind=role,
-        measured=individual.id,
-    )
+    walk = (await drive_pass({key: WalkOpening(sp, cells, individual.id)}, session, kind=role)).only
     # A partial pass is kept: `read_pair` pairs each arm on the cells both scored.
-    read = ReadArm(key, conclude(arm, walked, round_num=round_.round_num), walked.sheet)
+    read = ReadArm(key, conclude(arm, walk, round_num=round_.round_num), walk.sheet)
     if announce:
         append_record(ArmRecord(round=round_.round_num, arm=key, state=read.state))
     round_.walked(read, asked)

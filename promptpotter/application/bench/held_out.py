@@ -27,7 +27,8 @@ from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, read_pair
-from promptpotter.application.scoring.search_point_scorer import pass_bracket, score_search_point
+from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
+from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn
@@ -342,14 +343,16 @@ async def verify_candidate(
             strategy=strategy,
         )
         with verb_ledger(stores, hop), scoped(round=round_num), _bracketed(enter):
-            scored = await diagnostic_pass(
-                score_search_point(
-                    jsp, picked, session, kind=MeasurementRole.VERIFY, measured=candidate_id
+            driven = await diagnostic_pass(
+                drive_pass(
+                    {candidate_id: WalkOpening(jsp, picked, candidate_id)},
+                    session,
+                    kind=MeasurementRole.VERIFY,
                 ),
                 session,
             )
-            cells = scored.cells
-            if scored.halt is not None:
+            cells = driven.only.sheet.addresses()
+            if driven.halt is not None:
                 # A pause stops on no outcome, so the rows it took are a fresh pick of their own.
                 picked = [s for s in picked if s.key in {key for key, _, _ in cells}]
                 if not picked:
@@ -477,12 +480,16 @@ async def measure_noise_floor(
     )
     with _bracketed(enter):
         for _ in range(k):
-            scored = await score_search_point(
-                origin_sp, scoring_set, session, kind=MeasurementRole.NOISE_FLOOR, measured=arm.key
-            )
-            cells += scored.cells
-            fitness, composite = scored.scores.fitness, scored.scores.composite_fitness
-            if scored.stopped is None and fitness is not None and composite is not None:
+            walk = (
+                await drive_pass(
+                    {arm.key: WalkOpening(origin_sp, scoring_set, arm.key)},
+                    session,
+                    kind=MeasurementRole.NOISE_FLOOR,
+                )
+            ).only
+            cells += walk.sheet.addresses()
+            fitness, composite = walk.scores.fitness, walk.scores.composite_fitness
+            if walk.stopped is None and fitness is not None and composite is not None:
                 composites.append(composite)
                 fitnesses.append(fitness)
         # The run-to-run spread, never the support's bound: k replicates of one prompt.

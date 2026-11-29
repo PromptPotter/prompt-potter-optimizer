@@ -1,4 +1,4 @@
-"""A state only a pass or a run knows (stopped, pending) is the caller's, its own ``UnreadPair``."""
+"""Every pair is `read_pair`'s answer; a state only a pass or a run knows (stopped) is the caller's ``unread``."""
 
 from __future__ import annotations
 
@@ -160,8 +160,10 @@ def read_pair(
     measurands: Sequence[Measurand],
     scope: RoleScope,
     instrument_id: str,
+    unread: UnreadState | None = None,
 ) -> PairedReading:
-    """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`)."""
+    """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`); *unread* is a state
+    only its caller knows, which names the members and set as a tried read does."""
     spec = ROUND_LIFT_SPEC
     if not measurands:
         raise ValueError("a pair is read on one measurand or more")
@@ -196,6 +198,8 @@ def read_pair(
         )
 
     members = (a, b)
+    if unread is not None:
+        return absent(unread)
     if any(m.scope is not scope for m in members):
         return absent(ReadingState.SCOPE_DIFFERS)
     if any(m.instrument_id != instrument_id for m in members):

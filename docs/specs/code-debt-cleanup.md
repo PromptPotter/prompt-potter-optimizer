@@ -259,6 +259,15 @@ optimizer node.
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/potter/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
 
+- **A walk's outcome repeats its rows** (wr2-pairs, 11-29): every `WalkOutcome` is built as
+  `WalkOutcome(walk.results, ...)` (`scoring/turns.py`, `scoring/walk.py`), so `WalkOutcome.results` is the
+  walk's own list held twice. Root: an outcome carries only how the walk ended. **Re-test:**
+  `git grep -c "WalkOutcome(walk.results\|WalkOutcome(self.results" -- promptpotter` is 0.
+- **An overlap top-up drops its pass's halt** (wr2-pairs, 11-29): `runner/measure.py::_measure_gaps` runs the
+  OVERLAP pass and reads no `DrivenPass.halt`, so a kept cut there ends unreported, as under
+  `score_search_points`. Suspected root: an overlap top-up has no stop of its own to report. **Re-test:** a cut
+  kept in an overlap top-up reaches the round's stop.
+
 - **A walk ended outside `land` names nothing it bought**: `turns.py::_ScoringPhase.discard` (a
   cancel) and a crash write no `UntakenBoughtRecord` (only the land path, `turns.py::_ScoringPhase.land`), so those
   paid cells stay the campaign's memory. Root: name the cell at its filing in `_acquire`; bb-walk
@@ -314,10 +323,10 @@ optimizer node.
   Root: `InnerCellFacts` carries its series' `calibration_model`, and a θ-unit merge or formula read
   over cells of two models refuses. **Rides with:** area 10's chain. **Re-test:** a panel of one 1PL
   and one 2PL inner cell serves no merged `final_lift`.
-- **An unread pair is built by hand beside `read_pair`** (w11-scoring2, 11-28; narrowed by bb-pass):
-  `read_pair` and `mean_lift` own `ROUND_LIFT_SPEC` now, but three builders still construct an
-  `UnreadPair` themselves and stamp the spec (`runner/measure.py::_OriginPanelPairs`,
-  `bench/line.py::read_bench`, `domain/paired_reading.py::UnreadPair.of`). Root: an unread pair is `read_pair`'s answer, never a second builder.
+- **An unread pair is built by hand beside `read_pair`** (w11-scoring2, 11-28; narrowed by bb-pass, wr2-pairs):
+  `read_pair` and `mean_lift` own `ROUND_LIFT_SPEC` now, and a caller-known state rides `read_pair`'s
+  `unread`, but two builders of a memberless pair still stamp the spec (`bench/line.py::read_bench`,
+  `domain/paired_reading.py::UnreadPair.of`). Root: an unread pair is `read_pair`'s answer, never a second builder.
   **Rides with:** area 04's chain. **Re-test:** `git grep -c "spec=ROUND_LIFT_SPEC" -- promptpotter` is 0.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The PoBB false-cut rate (RM592) needs an A/A leg beside capo-pobb, with identical arms and the
