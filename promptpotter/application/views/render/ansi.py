@@ -90,10 +90,9 @@ def render_round_start(
     v: ProposeOpened, round_num: int | None, parent: Round, schema: PipelineSchema
 ) -> str:
     """*parent* is the round the parent last ended (``parent_round``): its head and its level."""
-    standing = v.run_standing
     round_label = (
-        f"ROUND {round_num}  {standing.lives.bar}"
-        if standing is not None and standing.lives is not None
+        f"ROUND {round_num}  {v.lives.bar}"
+        if v.lives is not None
         else f"ROUND {round_num}"
         if v.budget_rounds is None
         else f"ROUND {round_num}/{v.budget_rounds}"

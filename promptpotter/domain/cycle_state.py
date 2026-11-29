@@ -11,6 +11,7 @@ from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.arms import ArmState, Cut, Measured, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
+from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound, Intervention
 from promptpotter.domain.cycle_line import (
@@ -74,6 +75,7 @@ from promptpotter.domain.records.rounds import (
     RoundEnteredRecord,
     RoundProposedRecord,
     RoundWarningRecord,
+    line_standing,
 )
 from promptpotter.domain.records.run_phase import (
     ArmsGate,
@@ -90,7 +92,7 @@ from promptpotter.domain.records.run_wiring import (
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import LoopWarning, NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
-from promptpotter.domain.run_standing import RunStanding
+from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter, spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
@@ -347,10 +349,19 @@ class StandingRounds(NamedTuple):
     def last_closed(self) -> int | None:
         return max(self.rounds) if self.rounds else None
 
+    def lives(self, config: LivesConfig | None) -> LivesReading | None:
+        """The life bank the line leaves under the reader's *config*; ``None`` where none banks."""
+        line = [close for _, close in sorted(self.rounds.items())]
+        return (
+            None
+            if config is None
+            else LivesReading(left=stalls_left(line, config.bank), cap=config.cap)
+        )
+
     @property
     def standing(self) -> RunStanding | None:
-        """The LATEST round's last statement, never the last statement's: the live dashboard's rule."""
-        return self.rounds[max(self.rounds)].run_standing if self.rounds else None
+        """The line folded to its LATEST round, never to the last statement: what each close leaves."""
+        return line_standing(self.rounds)
 
     @property
     def level_series(self) -> LevelSeries | None:

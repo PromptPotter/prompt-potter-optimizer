@@ -202,10 +202,7 @@ def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
     if accept:
         campaign_store.act(hop, ArmAct.NO_DIVERGENCE_CHECK)
 
-    fork = None if found is None else _branch(cycle, prior, *found)
-    line = hop if fork is None else fork.child
-    cycle.standing = campaign_store.standing_rounds(line, moment=None).standing
-    return fork
+    return None if found is None else _branch(cycle, prior, *found)
 
 
 def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, self_inflicted: bool) -> ForkCut:

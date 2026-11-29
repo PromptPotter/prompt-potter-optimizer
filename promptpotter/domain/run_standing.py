@@ -168,8 +168,9 @@ def declared_selection[R: Round](rounds: Sequence[R]) -> R:
     )
 
 
-class LineOutlay(NamedTuple):
-    """What the campaign's line had paid when a round closed: the denominators of its climb."""
+class LineOutlay(FrozenModel):
+    """What the campaign's line had paid when a round closed, which its close stamps: the
+    denominators of its climb, the one input of the standing no close states."""
 
     search_usd: float | None
     worked_s: float | None
@@ -281,13 +282,10 @@ def _climb(standing: RunStanding) -> Climb | None:
 
 
 class RunStanding(FrozenModel):
-    """Where the run stands after a round: its selection, over whom, and how it reads against C0."""
+    """Where the run stands after a round: its selection, over whom, and how it reads against C0,
+    folded off the line's closes alone; its life bank is its reader's (`StandingRounds.lives`)."""
 
     rounds_without_advance: int
-    lives: LivesReading | None = Field(
-        description="The life bank after this round. Null where the campaign banks no lives "
-        "(`optimization.lives`)."
-    )
     selection: ArmName | None = Field(
         description="The optimizer's declared pick (`declared_selection`), as the arm it was "
         "first measured as: the origin until a round selects. Null before round 0 closes."
@@ -335,10 +333,6 @@ class RunStanding(FrozenModel):
     )
 
     @property
-    def outlay(self) -> LineOutlay:
-        return LineOutlay(search_usd=self.search_usd, worked_s=self.worked_s)
-
-    @property
     def selection_name(self) -> str:
         """Who the selection is, without its rates: a figure beside the lift that carries them."""
         pick = self.selection
@@ -369,13 +363,7 @@ class RunStanding(FrozenModel):
         return _climb(self)
 
     @classmethod
-    def after(
-        cls,
-        rounds: Sequence[Round],
-        *,
-        lives: tuple[int, int] | None,
-        outlay: LineOutlay,
-    ) -> RunStanding:
+    def after(cls, rounds: Sequence[Round], *, outlay: LineOutlay) -> RunStanding:
         declared = declared_selection(rounds)
         picked = [key for rr in rounds if rr.election and (key := rr.election.selected) is not None]
         chosen = picked[-1]
@@ -407,9 +395,6 @@ class RunStanding(FrozenModel):
         after_origin = [rr for rr in rounds if rr.round > 0]
         return cls(
             rounds_without_advance=rounds_without_advance(rounds),
-            lives=None
-            if lives is None
-            else LivesReading(left=stalls_left(rounds, lives), cap=lives[1]),
             selection=arms[chosen],
             changes=""
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL

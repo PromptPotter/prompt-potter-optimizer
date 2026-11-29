@@ -21,7 +21,7 @@ from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -35,7 +35,7 @@ from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
 from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
 from promptpotter.domain.ruler import RulerStamp, withheld
-from promptpotter.domain.run_standing import RunStanding, declared_selection, measured_arm
+from promptpotter.domain.run_standing import declared_selection, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, Scorer
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.verification import BenchPasses
@@ -136,8 +136,6 @@ class Cycle:
     sample_index: SampleIndex | None = None
     pending_decisions: list[DecisionRecord] = field(default_factory=list)
     bench_passes: BenchPasses | None = None
-    # The last close's, set by the close and by a resume's replay; ``None`` until a close states one.
-    standing: RunStanding | None = None
     # Bumped by every write to `_rounds`: the memos below key on it, never on a round's address.
     _rounds_version: int = 0
     # `measured_pool`'s fold at a version, and its θ by scale.
@@ -286,6 +284,11 @@ class Cycle:
     @property
     def rounds(self) -> Sequence[Round]:
         return self._rounds
+
+    @property
+    def closes(self) -> StandingRounds:
+        """The line's closes as its chain stands them, a fork's included: its standing's fold."""
+        return self.session.store.campaigns.standing_rounds(self.session.hop, moment=None)
 
     def restate_rounds(self, rounds: list[Round]) -> None:
         """The ONE writer of the rounds, so a memo keyed on the version reads no stale round."""

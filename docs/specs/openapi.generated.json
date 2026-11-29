@@ -10129,34 +10129,6 @@
         "title": "LivesConfig",
         "type": "object"
       },
-      "LivesReading": {
-        "additionalProperties": false,
-        "description": "A run's life bank: what is left of it, and its cap.",
-        "properties": {
-          "cap": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null where the bank has no cap.",
-            "title": "Cap"
-          },
-          "left": {
-            "title": "Left",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "left",
-          "cap"
-        ],
-        "title": "LivesReading",
-        "type": "object"
-      },
       "LookaheadAbreast": {
         "anyOf": [
           {
@@ -15538,7 +15510,7 @@
       },
       "RunStanding": {
         "additionalProperties": false,
-        "description": "Where the run stands after a round: its selection, over whom, and how it reads against C0.",
+        "description": "Where the run stands after a round: its selection, over whom, and how it reads against C0,\nfolded off the line's closes alone; its life bank is its reader's (`StandingRounds.lives`).",
         "properties": {
           "advanced": {
             "description": "Of those, how many closed `advanced`: their pick separated from C0 on the origin panel — the verdict clock. Never summed with `improved`.",
@@ -15559,17 +15531,6 @@
             "description": "Of those, how many PROMOTED an arm. A bare point estimate (lift > 0, no interval), so it is the promotion clock and never a result; read `advanced`.",
             "title": "Improved",
             "type": "integer"
-          },
-          "lives": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LivesReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The life bank after this round. Null where the campaign banks no lives (`optimization.lives`)."
           },
           "rounds_closed": {
             "description": "Rounds closed AFTER the origin — the unit a rounds cap counts.",
@@ -15633,7 +15594,6 @@
         },
         "required": [
           "rounds_without_advance",
-          "lives",
           "selection",
           "changes",
           "vs_origin",

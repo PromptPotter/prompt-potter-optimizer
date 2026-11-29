@@ -26,6 +26,7 @@ from promptpotter.domain.records.rounds import (
     RoundEnteredRecord,
     RoundProposedRecord,
     RoundWarningRecord,
+    line_standing,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.results_health import is_deprecated
@@ -155,12 +156,13 @@ class Narration:
         self._declared = 0
         self._launched = 0
         self._entered = 0
-        self._closed: set[int] = set()
+        # The line's closes as the ledger stands them, its standing's fold (`line_standing`).
+        self._closes: dict[int, RoundClosedRecord] = {}
 
     def restates(self, record: RoundClosedRecord) -> bool:
         """A close of a round this ledger already closed, or of one it never entered (a fork's
         branch round): the round it restates, never a round of its own."""
-        return record.round in self._closed or record.round != self.round
+        return record.round in self._closes or record.round != self.round
 
     def read(self, sequence: int, record: NarratedRecord) -> Narrated | None:
         key = f"{record.record_type}-{sequence}"
@@ -198,11 +200,10 @@ class Narration:
                 return None
             case RoundClosedRecord():
                 restated = self.restates(record)
-                self._closed.add(record.round)
+                self._closes[record.round] = record
                 if restated:
                     return _restated(record)
-                lead = record.run_standing.lead_line
-                return _Line("success", f"Round {record.round}", lead, round=record.round)
+                return _Line("success", f"Round {record.round}", self._lead(), round=record.round)
             case RoundProposedRecord():
                 if not record.submitted:
                     return None
@@ -281,10 +282,16 @@ class Narration:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
         every one past it, as the fold's standing rounds do."""
         self._arms = {at: held for at, held in self._arms.items() if at[0] < round_num}
-        self._closed = {n for n in self._closed if n < round_num}
+        self._closes = {n: close for n, close in self._closes.items() if n < round_num}
         if self.round is not None and round_num != self.round:
             self._entered += 1
         self.round = round_num
+
+    def _lead(self) -> str | None:
+        """The standing's lead line; ``None`` on a ledger fed without its line's origin (a fork's
+        own file read alone), whose standing is its chain's."""
+        standing = line_standing(self._closes) if 0 in self._closes else None
+        return None if standing is None else standing.lead_line
 
     def state(self, round_num: int, key: ArmKey) -> ArmState:
         return self._arms[round_num, key].state

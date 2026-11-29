@@ -147,7 +147,6 @@ from promptpotter.domain.ruler import (
     flat_ruler_id,
 )
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import (
     CellSheet,
     GradedCell,
@@ -692,12 +691,9 @@ def set_cycle(
     line: Sequence[Round] | None = None,
     population: Sequence[OptSearchPoint] | None = None,
     slices: Iterable[StateSlice] = (),
-    standing: RunStanding | None = None,
 ) -> None:
     if line is not None:
         cycle.restate_rounds(list(line))
-    if standing is not None:
-        cycle.standing = standing
     if population is not None:
         cycle.population = list(population)
     for held in slices:

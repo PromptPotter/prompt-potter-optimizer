@@ -229,7 +229,6 @@ export function runStanding(
   const origin = { round: 0, label: "C0", key: "c0" };
   return {
     rounds_without_advance: 0,
-    lives: null,
     selection: round === 0 ? origin : { round, label, key: label },
     changes: "",
     vs_origin: {

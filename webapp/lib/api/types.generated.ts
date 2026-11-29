@@ -780,12 +780,10 @@ export interface CycleSpawn {
 }
 
 /** Where the run stands after a round: its selection, over whom, and how it reads
- * against C0. */
+ * against C0, folded off the line's closes alone; its life bank is its
+ * reader's (`StandingRounds.lives`). */
 export interface RunStanding {
   rounds_without_advance: number;
-  /** The life bank after this round. Null where the campaign banks no lives
-   * (`optimization.lives`). */
-  lives: LivesReading | null;
   /** The optimizer's declared pick (`declared_selection`), as the arm it was first
    * measured as: the origin until a round selects. Null before round 0
    * closes. */
@@ -824,13 +822,6 @@ export interface RunStanding {
    * (`domain/campaign.py::worked_seconds`), the closing launch's to now; null
    * where no launch's endpoints parsed. */
   worked_s: number | null;
-}
-
-/** A run's life bank: what is left of it, and its cap. */
-export interface LivesReading {
-  left: number;
-  /** Null where the bank has no cap. */
-  cap: number | null;
 }
 
 /** One arm of the run: its key, and where it was walked (a re-read: its latest
@@ -5822,7 +5813,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "51b6e52049e255b7";
+export const SERVED_CONTRACT = "190cec2e39491c5c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
