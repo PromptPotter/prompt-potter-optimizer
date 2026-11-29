@@ -15,7 +15,7 @@ from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.results import RoundResult, round_document_digest
+from promptpotter.domain.round import Round, RoundRows, round_document_digest
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.scoring import CellSheet, Scorer
 from promptpotter.shared.errors import ResumeDivergenceError
@@ -56,23 +56,24 @@ def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:
 
 
 def replay_all_mismatches(
-    round_data: RoundResult,
+    round_data: Round,
     decisions: list[DecisionRecord],
 ) -> list[ReplayMismatch]:
     return list(_iter_mismatches(ReplayContext(round_data, decisions)))
 
 
-def _regraded(rd: RoundResult, scorer: Scorer) -> RoundResult:
+def _regraded(rd: Round, scorer: Scorer) -> Round:
     """Every row set: a replayer reads an individual across them, and a sheet holds one scorer."""
 
     def under[K: str](sheets: dict[K, CellSheet]) -> dict[K, CellSheet]:
         return {key: scorer.sheet(cell.facts for cell in sheet) for key, sheet in sheets.items()}
 
-    sets = ("cells", "panel_rows")
-    return rd.model_copy(update={name: under(getattr(rd, name)) for name in sets})
+    rows = rd.held_rows
+    regraded = RoundRows(cells=under(rows.cells), panel=under(rows.panel))
+    return rd.model_copy(update={"sheets": regraded})
 
 
-def _identity(rd: RoundResult, current: Mapping[str, str]) -> list[ReplayMismatch]:
+def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
     """Asked PER ROUND so an edit to the optimizer forks from where it bites."""
     recorded = rd.closed_state.prompt_hashes
     moved = sorted(n for n, h in recorded.items() if current.get(n) != h)
@@ -121,7 +122,7 @@ def replay_verdict(
 def line_divergence(
     session: Session,
     optimizer: ManifestSelection,
-    rounds: Sequence[RoundResult],
+    rounds: Sequence[Round],
     decisions: Mapping[int, list[DecisionRecord]],
 ) -> ReplayMismatch | None:
     """The first round of one line *replay_verdict* refuses, walked as ``ab`` walks a campaign."""
@@ -145,7 +146,7 @@ def line_divergence(
 
 def _stale_generation(
     standing: StandingRounds,
-    prior: list[RoundResult],
+    prior: list[Round],
     resumed_from_round: int,
     selected: ManifestSelection,
 ) -> ReplayMismatch | None:
@@ -207,9 +208,7 @@ def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
     return fork
 
 
-def _branch(
-    cycle: Cycle, prior: list[RoundResult], div: ReplayMismatch, self_inflicted: bool
-) -> ForkCut:
+def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, self_inflicted: bool) -> ForkCut:
     session = cycle.session
     fork = cut_run_fork(
         session,
@@ -229,7 +228,7 @@ def _branch(
 
 
 def _divergence(
-    cycle: Cycle, prior: list[RoundResult], standing: StandingRounds
+    cycle: Cycle, prior: list[Round], standing: StandingRounds
 ) -> tuple[ReplayMismatch, bool] | None:
     """The first divergence of the line, and whether this resume CAUSED it."""
     session = cycle.session

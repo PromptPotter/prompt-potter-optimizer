@@ -1,5 +1,6 @@
-"""A round's sequence over the bench's phases (`domain/phases.py::CampaignPhase`): INIT, PROPOSE
-(the operator's arms among them), MEASURE (`runner/measure.py`), SELECT, ADAPT, its close.
+"""A round's sequence over the bench's phases (`domain/phases.py::CampaignPhase`): its opening
+(ADAPT off the round before, then the controller's act), PROPOSE (the operator's arms among
+them), MEASURE (`runner/measure.py`), SELECT, and its close at the election.
 The round's arms are the operator's answer: a kept draft passes untouched, an arm of theirs edits
 the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
@@ -53,7 +54,6 @@ from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.command_kinds import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
-from promptpotter.domain.optimizer_state import RoundOutput
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ReadingState,
@@ -69,15 +69,10 @@ from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.rounds import ArmRecord, ElectionRecord, RoundWarningRecord
+from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.results import Election, RoundResult, round_document_digest
-from promptpotter.domain.run_standing import (
-    LineOutlay,
-    RunStanding,
-    line_reference,
-    rounds_without_advance,
-)
+from promptpotter.domain.round import Election, Round, RoundRows, round_document_digest
+from promptpotter.domain.run_standing import line_reference, rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import StopLoop
@@ -86,12 +81,7 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.shared.errors import SendRefusedError, fault_said
 
 if TYPE_CHECKING:
-    from promptpotter.application.optimizer_contract import (
-        Controller,
-        Proposer,
-        Selection,
-    )
-    from promptpotter.application.optimizer_manifest import RoundPlan
+    from promptpotter.application.optimizer_contract import Adapter, Proposer, Selection
     from promptpotter.domain.campaign_config import GateMode
 
 
@@ -190,38 +180,38 @@ def run_init(ctx: RoundContext) -> None:
         initializer.initialize(BenchContext(ctx, initializer))
 
 
-async def settle_owed_outputs(ctx: RoundContext) -> None:
-    """Before a walk: an adapter that landed nothing on the round before is re-run onto it, and the walk HALTS (``ADAPTER_OWED``, resumable) where it never lands."""
+async def _adapted(ctx: RoundContext, adapter: Adapter) -> None:
+    last: Exception | None = None
+    for _ in range(OWED_WRITE_ATTEMPTS):
+        try:
+            await adapter.adapt(BenchContext(ctx, adapter))
+            return
+        # A refused send is decided: swallowed, it halts as a PAUSE that `resume` re-enters forever.
+        except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
+            raise
+        except Exception as exc:  # noqa: BLE001 -- the last fault is the halt's detail
+            last = exc
+    assert last is not None, "a run that never landed raised"
+    said = f"round {ctx.round_num} {adapter.name}, run {OWED_WRITE_ATTEMPTS}x"
+    raise StopLoop(StopReason.ADAPTER_OWED, detail=f"{said}: {fault_said(last)[0]}") from last
+
+
+async def open_round(ctx: RoundContext) -> None:
+    """A round's opening, until its walk is banked: ADAPT onto it off the round before, then the
+    controller acts on the rule that round's close banked. An adapter that never lands HALTS the
+    walk (``ADAPTER_OWED``, resumable), and the re-entry opens the round again."""
     cycle = ctx.cycle
-    prior = cycle.rounds[-1]
-    # A replayed walk makes no call, so nothing it would read is re-sent.
-    if prior.round == 0 or not prior.results or cycle.banked_walk(ctx.round_num) is not None:
+    # A replayed walk takes up the state its opening left (`Cycle.seat_walk`).
+    if cycle.banked_walk(ctx.round_num) is not None:
         return
-    at_prior = RoundContext(cycle=cycle, round_num=prior.round)
-    for adapter in cycle.optimizer.plan.adapters:
-        owed = [
-            kind
-            for kind in adapter.writes
-            if issubclass(kind, RoundOutput) and cycle.output(kind, prior.round) == kind()
-        ]
-        if not owed:
-            continue
-        last: Exception | None = None
-        for _ in range(OWED_WRITE_ATTEMPTS):
-            try:
-                await adapter.adapt(BenchContext(at_prior, adapter))
-                break
-            # A refused send is decided: swallowed, it halts as a PAUSE that `resume` re-enters forever.
-            except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
-                raise
-            except Exception as exc:  # noqa: BLE001 -- the last fault is the halt's detail
-                last = exc
-        else:
-            assert last is not None, "a re-run that never landed raised"
-            said = f"round {prior.round} {adapter.name}, re-run {OWED_WRITE_ATTEMPTS}x"
-            raise StopLoop(
-                StopReason.ADAPTER_OWED, detail=f"{said}: {fault_said(last)[0]}"
-            ) from last
+    prior, plan = cycle.rounds[-1], cycle.optimizer.plan
+    if plan.adapters and prior.results:
+        append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="enter", round=ctx.round_num))
+        for adapter in plan.adapters:
+            await _adapted(ctx, adapter)
+        append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="exit", round=ctx.round_num))
+    if (controller := plan.controller) is not None and prior.controller_rule is not None:
+        await controller.act(BenchContext(ctx, controller), prior.controller_rule)
 
 
 def _round_result(
@@ -230,7 +220,7 @@ def _round_result(
     selection: Selection,
     *,
     elects_on: DisplayMetric,
-) -> RoundResult:
+) -> Round:
     cycle = ctx.cycle
     reference = line_reference(cycle.rounds, origin=ArmKey(cycle.origin_round.origin.individual.id))
     assert reference.arm == measured.parent.key, "a round re-reads the candidate its line stands on"
@@ -251,8 +241,10 @@ def _round_result(
         round=ctx.round_num,
         arms={key: read.state for key, read in measured.filed.items()},
         folds=measured.folds,
-        cells={key: read.rows for key, read in measured.filed.items()},
-        panel_rows=measured.on_panel,
+        rows=RoundRows(
+            cells={key: read.rows for key, read in measured.filed.items()},
+            panel=measured.on_panel,
+        ),
     )
 
 
@@ -270,7 +262,7 @@ class PanelGate(NamedTuple):
     tripped: StopLoop | None
 
 
-def panel_gate_on(round_result: RoundResult, cut: StopLoop | None, mode: GateMode) -> PanelGate:
+def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> PanelGate:
     """The panel gate's decision on a round's election: each arm's holes, a cut's unbought cells
     among them, so a round the budget cut stops in the cut's words only where it left an arm short."""
     proposed = round_result.proposed
@@ -287,7 +279,7 @@ def panel_gate_on(round_result: RoundResult, cut: StopLoop | None, mode: GateMod
     return PanelGate(holes, holed, tripped)
 
 
-def _panel_gate(ctx: RoundContext, round_result: RoundResult, cut: StopLoop | None) -> None:
+def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | None) -> None:
     gate = panel_gate_on(round_result, cut, ctx.cycle.config.optimization.panel_gate)
     # Sink is the LEDGER: the halt below unwinds before `close_round`.
     coverage = PanelCoverage(holes_by_arm=gate.holes)
@@ -403,38 +395,10 @@ async def propose_population(ctx: RoundContext, walk: RoundWalk) -> Proposals:
     return replace(population, proposals=arms)
 
 
-async def _adapt(ctx: RoundContext, plan: RoundPlan) -> None:
-    if not plan.adapters:
-        return
-    append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="enter", round=ctx.round_num))
-    for adapter in plan.adapters:
-        # Survived here: the next walk re-runs it first (`settle_owed_outputs`).
-        try:
-            await adapter.adapt(BenchContext(ctx, adapter))
-        except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
-            raise
-        except Exception as fault:  # noqa: BLE001 -- any fault of an adapter is its round's warning
-            said = f"round {ctx.round_num} {adapter.name} landed nothing"
-            append_record(
-                RoundWarningRecord.handled(
-                    "adapter_landed_nothing", fault, said=said, round=ctx.round_num
-                )
-            )
-    append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="exit", round=ctx.round_num))
-
-
-class ControllerAct(NamedTuple):
-    """The rule a controller banked off its round, acted on once the round closes (`post_round`)."""
-
-    controller: Controller
-    rule: str
-
-
 class RoundWalked(NamedTuple):
     ctx: RoundContext
-    result: RoundResult
+    result: Round
     cut: StopLoop | None
-    act: ControllerAct | None
 
 
 async def _proposed(ctx: RoundContext) -> Proposals:
@@ -473,49 +437,15 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
     return list(survivor.survive(BenchContext(ctx, survivor), selection.ranked))
 
 
-def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> RoundResult:
+def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated on a whole panel, then absorbed."""
     cycle = ctx.cycle
     result = _round_result(ctx, measured, selection, elects_on=cycle.optimizer.elects_on)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
+    # A round halted on a holed panel is unwound and re-run, never crowned.
     _panel_gate(ctx, result, measured.cut)
-    # AFTER the panel gate: a round halted on a holed panel is unwound and re-run, never crowned.
-    assert result.election is not None
-    append_record(ElectionRecord(round=ctx.round_num, **dict(result.election)))
     cycle.absorb_round(result)
     return result
-
-
-async def _adapt_beside_overlap(
-    ctx: RoundContext,
-    round_result: RoundResult,
-    measured: MeasuredRound,
-    population: Proposals,
-    pool: list[Sample],
-    *,
-    is_final_round: bool,
-) -> RoundResult:
-    cycle = ctx.cycle
-    reading, bought = await measure_overlap(cycle, round_result, pool, list(measured.origin_panel))
-    seated = cycle.seat(round_result.read_on_panel(reading, bought))
-    # An adapter writes for the NEXT round, so none runs when no round follows: the standing the
-    # close will state decides it, the one reading the close stops on.
-    lives = cycle.config.optimization.lives
-    standing = RunStanding.after(
-        [*(rr for rr in cycle.rounds if rr.round < seated.round), seated],
-        lives=None if lives is None else lives.bank,
-        # No stop reads what the line paid.
-        outlay=LineOutlay(search_usd=None, worked_s=None),
-    )
-    will_stop = (
-        is_final_round
-        or measured.cut is not None
-        or standing_tripped(standing, cycle.config.optimization) is not None
-    )
-    if population.proposals and round_result.results and not will_stop:
-        await _adapt(ctx, cycle.optimizer.plan)
-    # Re-read: an adapter emits onto the round it adapts to.
-    return cycle.rounds[-1]
 
 
 async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[Sample], Proposals]:
@@ -523,7 +453,8 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.state.scoring.partition.search)
     ctx = RoundContext(cycle=cycle, round_num=round_num)
-    await settle_owed_outputs(ctx)
+    # On the scale the round before opened on, which its critique reads.
+    await open_round(ctx)
     # Before the draw, which reads the scale the election will.
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
@@ -533,13 +464,8 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     return ctx, pool, await _proposed(ctx)
 
 
-async def execute_round(
-    cycle: Cycle,
-    round_num: int,
-    *,
-    is_final_round: bool = False,
-) -> RoundWalked:
-    """One round, each role handed what the ones before it left."""
+async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
+    """One round, each role handed what the ones before it left, closed at its election."""
     ctx, pool, population = await walk_round(cycle, round_num)
     plan = cycle.optimizer.plan
     measured = await _measured(ctx, population, pool)
@@ -549,27 +475,19 @@ async def execute_round(
     result = _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
-
-    result = await _adapt_beside_overlap(
-        ctx, result, measured, population, pool, is_final_round=is_final_round
-    )
-    act = None
-    if (controller := plan.controller) is not None and (
-        rule := controller.bank_round(BenchContext(ctx, controller), result)
-    ) is not None:
-        act = ControllerAct(controller, rule)
-    return RoundWalked(ctx, result, measured.cut, act)
+    reading, bought = await measure_overlap(cycle, result, pool, list(measured.origin_panel))
+    result = cycle.seat(result.read_on_panel(reading, bought))
+    if (controller := plan.controller) is not None:
+        rule = controller.bank_round(BenchContext(ctx, controller), result)
+        result = result.model_copy(update={"controller_rule": rule})
+    closed = await close_round(cycle, result, round_num, cycle.session)
+    return RoundWalked(ctx, closed, measured.cut)
 
 
 async def emit_origin_round(ctx: RoundContext, session: Session) -> None:
     cycle = ctx.cycle
-    if cycle.origin_round.results:
-        await _adapt(ctx, cycle.optimizer.plan)
     round_result = cycle.origin_round
-
     # The origin's cells fold after the election that adopted it, and before the close.
-    assert round_result.election is not None, "round 0 elects the origin it adopted"
-    append_record(ElectionRecord(round=0, **dict(round_result.election)))
     cycle.difficulty.fold(round_result)
     # Unspent here, a look-ahead press during the origin's scoring widens round 1 too.
     session.span.control.spend_sample_lookahead()
@@ -585,10 +503,10 @@ def flush_pending_decisions(cycle: Cycle) -> None:
 
 async def close_round(
     cycle: Cycle,
-    round_result: RoundResult,
+    round_result: Round,
     round_num: int,
     session: Session,
-) -> RoundResult:
+) -> Round:
     stood = round_result.model_copy(update={"optimizer_state": cycle.close_state(round_num)})
     facts = cycle.optimizer.round_facts(stood)
     closing = cycle.seat(stood.model_copy(update={"optimizer_facts": facts}))
@@ -614,16 +532,8 @@ async def close_round(
     return round_result
 
 
-async def post_round(
-    cycle: Cycle,
-    walked: RoundWalked,
-    session: Session,
-    *,
-    is_final_round: bool = False,
-) -> None:
-    round_num = walked.ctx.round_num
-    round_result = await close_round(cycle, walked.result, round_num, session)
-
+async def post_round(cycle: Cycle, walked: RoundWalked, session: Session) -> None:
+    round_num, round_result = walked.ctx.round_num, walked.result
     # Before the stop below, so a perfect round that also ends the campaign still gets its check.
     fold, election = round_result.fold, round_result.election
     await verify_on_saturation(
@@ -639,5 +549,3 @@ async def post_round(
     assert cycle.standing is not None, "a boundary stop reads the close it follows"
     if (stop := standing_tripped(cycle.standing, cycle.config.optimization)) is not None:
         raise StopLoop(stop)
-    if (act := walked.act) is not None and not is_final_round:
-        await act.controller.act(BenchContext(walked.ctx, act.controller), act.rule)

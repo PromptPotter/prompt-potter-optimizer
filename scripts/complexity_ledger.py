@@ -228,7 +228,7 @@ BASELINE = {
     # are addressed by `config_key` (+23); the rest nets −2.
     # bkeys-4 (+90): the landing key's code is the import closure of what a load calls, one walk
     # the gate's scripts share (`shared/import_walk.py`, moved out of `scripts/last_green.py`);
-    # +10, a plugin manifest keys what it can run; −16, a round file stores facts (`RoundResult`
+    # +10, a plugin manifest keys what it can run; −16, a round file stores facts (`Round`
     # dumps no computed field). bkeys-4 fix (+31): a file is walked from its own tree
     # (`import_walk.py::_tree`) and hashed off the walk's one parse; the walk reads every
     # `KindTable` (`kinds.py::KindTable.every`). W1's plugin key (±0): one rule, its own files and
@@ -484,7 +484,9 @@ BASELINE = {
     # bb-inner (−9): the spawn leaves the run scope for the session's workload; the connector's hooks
     # are `Callable` rows beside `InProcessRun`.
     # bb-cycle (+6): one `CycleState` fold; the dashboard's candidates keep the launch's own arm scope.
-    "package_lines": 114799,
+    # w-rounds (+10): one `Round`, its rows a composed `RoundRows` and the guard that refuses them
+    # off a statement; the election machinery it carries goes in the close-at-election link.
+    "package_lines": 114809,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -633,7 +635,7 @@ BASELINE = {
     # round (+1): `LevelSeries.hold`, the lift a round that moved the line held on every row it
     # met, one read for the readout and the dashboard.
     # w8-spine2 (+1): `CellSheet.filled_from`, the walk fill, beside `merged`, the standing fold.
-    # w8-round (+1): `RoundResult.closed_rows`, the race plus the line's post-election buys, which
+    # w8-round (+1): `Round.closed_rows`, the race plus the line's post-election buys, which
     # the δ fold and the parent's own rows read where `raced` is the election's alone.
     "p_reads": 295,
     # `tests/test_*.py` — `tests/CLAUDE.md` names what each one owns.

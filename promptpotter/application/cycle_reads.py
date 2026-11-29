@@ -36,7 +36,7 @@ from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
 from promptpotter.domain.hierarchy import HierarchySteps
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
-from promptpotter.domain.results import Election, RoundResult
+from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
@@ -119,7 +119,7 @@ class RoundView(StrictModel):
 
 def _closed(
     stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None
-) -> RoundResult | None:
+) -> Round | None:
     scorer = resolved(stores, at.campaign.root_cycle).scorer
     return closed_round(stores, at.hop, round_num, scorer, moment=moment)
 

@@ -34,7 +34,6 @@
 .dash-log-title{margin:0 0 var(--space-6);font-size:var(--text-xs);letter-spacing:.06em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600}
 .dash-log-body{padding:var(--space-8) var(--space-12);background:var(--color-background-secondary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md);font-family:var(--font-mono);font-size:var(--text-xs);line-height:1.5;color:var(--color-text-secondary);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .dash-log-row{margin-bottom:2px}
-.dash-log-mark{color:var(--color-accent)}
 .dash-log-warn{color:var(--color-warn)}
 
 .knob-clashes{margin:0 0 var(--space-14);padding:var(--space-10) var(--space-12);border:0.5px solid var(--color-warn-border);border-radius:var(--border-radius-md);background:var(--color-warn-bg)}

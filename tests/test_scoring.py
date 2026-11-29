@@ -78,6 +78,7 @@ from factories import (
     workspace,
 )
 from offline_world import FakeHarness, Router
+from offline_world import optimizer as scripted_optimizer
 from pydantic import SecretStr, ValidationError
 from world import Shared, World, serving, shared_run
 
@@ -347,11 +348,11 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
 )
 from promptpotter.domain.pool import BlockPool
-from promptpotter.domain.records.held_out import PassGradedRecord
+from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, Running, RunPhaseRecord
-from promptpotter.domain.results import InRunCells, Reelection, RoundResult
 from promptpotter.domain.results_health import is_deprecated
+from promptpotter.domain.round import InRunCells, Reelection, Round
 from promptpotter.domain.ruler import RulerScope, RulerStamp
 from promptpotter.domain.run_standing import (
     LineOutlay,
@@ -2174,7 +2175,7 @@ def test_a_bench_line_reads_the_pick_it_holds_or_says_why_it_reads_nothing() -> 
     _check_bench_row(stores, refused, {}, stop, True, None, (None, [1.0]), "origin")
 
 
-def _adopting(rnd: int, individual: OptSearchPoint | None) -> RoundResult:
+def _adopting(rnd: int, individual: OptSearchPoint | None) -> Round:
     """Round *rnd* selecting *individual*, or selecting nothing."""
     if individual is None:
         return round_result(rnd, improved=False, cells={})
@@ -2719,7 +2720,7 @@ _CLEAN_PANEL: Sequence[float | None] = [1.0] * 9
 _TIED_PANEL: Sequence[float | None] = [1.0, 0.0] + [0.0] * 6 + [1.0]
 
 
-def _stamped(rnd: int, stall: StallEffect) -> RoundResult:
+def _stamped(rnd: int, stall: StallEffect) -> Round:
     """A round closed with *stall*, the one stream L1 patience, the lives and L2/L3 patience read."""
     closed = round_result(rnd)
     read = closed.origin_panel.reading.model_copy(update={"stall": stall})
@@ -2890,7 +2891,7 @@ def test_a_landed_fire_moves_the_ladder_and_an_unlanded_one_moves_nothing() -> N
 
 
 class _StallReads(NamedTuple):
-    close: Callable[..., RoundResult]
+    close: Callable[..., Round]
     observed: Callable[[list[StallEffect]], Ladder]
 
 
@@ -2898,7 +2899,7 @@ class _StallReads(NamedTuple):
 def stall_reads() -> _StallReads:
     """A round closed by whether it improved, and the L1 stall a ladder banks over the stamps."""
 
-    def close(rnd: int, *, improved: bool, electable: int = 2) -> RoundResult:
+    def close(rnd: int, *, improved: bool, electable: int = 2) -> Round:
         return round_result(rnd, improved=improved, voted={"electable": electable}, cells={})
 
     def observed(stalls: list[StallEffect]) -> Ladder:
@@ -3909,8 +3910,8 @@ def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds
 
 
 class _StandingRun(NamedTuple):
-    run: list[RoundResult]
-    closed: Callable[..., RoundResult]
+    run: list[Round]
+    closed: Callable[..., Round]
     stands: Callable[[list[Any]], RunStanding]
     first_line: OverlapReading
     newest: OverlapReading
@@ -4482,7 +4483,7 @@ async def test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stand
             if cut_round == 2:
                 uncut = await execute_round(cycle, 1)
                 assert uncut.cut is None, f"{case}: round 1 ran inside its budget"
-                await post_round(cycle, uncut, session, is_final_round=False)
+                await post_round(cycle, uncut, session)
             paid.clear()
             parent = ArmKey(cycle.parent.id)
             cutting.append(True)
@@ -4502,7 +4503,7 @@ async def test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stand
                     f"{case}: an arm was crowned on a holed panel"
                 )
                 return
-            _, closed, cut, _ = await cut_walk
+            _, closed, cut = await cut_walk
             assert cut is not None and cut.reason is StopReason.SPEND_BUDGET, (
                 f"{case}: the round names its cut"
             )
@@ -4532,11 +4533,10 @@ async def test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stand
             assert len(rows[full]) == len(rows[ArmKey(carried[0])]) and (
                 closed.folds[full].fitness == closed.folds[ArmKey(carried[0])].fitness
             ), f"{case}: an offspring the budget paid for in full was read short"
-            assert cycle.rounds[-1].round == cut_round
             cycle.unwind_unclosed()
-            assert [rr.round for rr in cycle.rounds] == list(range(cut_round)) and (
-                cycle.selection.round == cut_round - 1
-            ), f"{case}: a stop between this election and its close leaves no result"
+            assert [rr.round for rr in cycle.rounds] == list(range(cut_round + 1)), (
+                f"{case}: a round closes at its election, so the stop that follows keeps it"
+            )
 
     # Round 1's parent reads the 4 cells run init walked (CAPO's first block); round 2's is a
     # retained member, whose re-read lands on cells its own walk holds.
@@ -4600,11 +4600,11 @@ _BENCH_BANK = samples(32, "TRUE")
 
 
 class _Bench(NamedTuple):
-    rounds: list[RoundResult]
+    rounds: list[Round]
     ledger: CycleEventLog
     session: Session
     points: PointContext
-    picked: RoundResult
+    picked: Round
     head: Cut | Measured
     fold: ScoreSummary
     origin_pass: BenchPass
@@ -4642,7 +4642,7 @@ async def _banked_bench(offline: Router) -> tuple[Cycle, BenchPass]:
     origin's bench pass banked as a pass outside its loop banks it."""
     async with _peer_bench(offline) as cycle:
         session, stores = cycle.session, cycle.session.store
-        await post_round(cycle, await execute_round(cycle, 1), session, is_final_round=True)
+        await post_round(cycle, await execute_round(cycle, 1), session)
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(session.hop)) as opened:
         origin = cycle.origin_round.origin.individual
         async with _outside_pass(opened.session):
@@ -5092,7 +5092,8 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
     monkeypatch.setattr(
         node_context, "earned_blocks_for", lambda *_a: {"persona": ("Answer tersely.",)}
     )
-    offline.llm.says = lambda _body: "ok"
+    # The critique lands: an authored round opens on it, and a critique that never lands halts.
+    offline.llm.says = scripted_optimizer()
     async with _peer_round(
         authored, offline, "potter", {}, operator_solves, arm_gate="author"
     ) as ctx:
@@ -5132,7 +5133,7 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
 
         # The hold polls on the loop's clock, which jumps past each wait.
         offline.llm.sent.clear()
-        (_, closed, held_cut, _), _ = await asyncio.gather(execute_round(cycle, 1), answer())
+        (_, closed, held_cut), _ = await asyncio.gather(execute_round(cycle, 1), answer())
         assert held_cut is None
         # The critique still reads the round; every other call it made filled the seat.
         critique_node = NODE_MEMBERS.get("l1_critique")
@@ -5219,9 +5220,9 @@ async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_f
         offline.llm.says = _capo_says()
         with monkeypatch.context() as unwritable:
             unwritable.setattr(closed_rounds, "write_json", Mock(side_effect=OSError("full")))
-            await post_round(cycle, await execute_round(cycle, 1), session, is_final_round=False)
+            await post_round(cycle, await execute_round(cycle, 1), session)
         with scoped(round=2):
-            await post_round(cycle, await execute_round(cycle, 2), session, is_final_round=True)
+            await post_round(cycle, await execute_round(cycle, 2), session)
         records = ledger_records(cycle_ledger(cycle))
     warned = [r.kind for r in records if isinstance(r, RoundWarningRecord)]
     closed = [r.round for r in records if isinstance(r, RoundClosedRecord)]
@@ -5297,7 +5298,7 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         assert line[1].election is not None and line[1].election.selected == c0, "guard"
         assert (
             hangs_from.election.reelection
-            == Reelection(by=Principal("l2_context/round_3", "l2_context"), reason="r")
+            == Reelection(by=Principal("l2_context/round_2", "l2_context"), reason="r")
             and hangs_from.election.verdict_reason == line[1].election.verdict_reason
         ), "a re-election is not told apart from the selector's own verdict"
         stood_on_pick = rebase_request(

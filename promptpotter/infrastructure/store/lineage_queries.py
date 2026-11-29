@@ -11,7 +11,7 @@ from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
 from promptpotter.domain.origin_panel import line_by_individual, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.results import Election
+from promptpotter.domain.round import Election
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, resolve_cycle_path
 from promptpotter.shared.measurement_context import MeasurementRole

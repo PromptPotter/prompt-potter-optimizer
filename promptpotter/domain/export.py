@@ -13,7 +13,7 @@ from promptpotter.domain.paired_reading import PairedReading
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results import RoundOutcome, RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.spend_rollup import SpendRollup
@@ -163,8 +163,8 @@ def parse_prompt_export(text: str) -> PromptExport:
 
 
 def build_prompt_export(
-    winner: RoundResult,
-    rounds: Sequence[RoundResult],
+    winner: Round,
+    rounds: Sequence[Round],
     *,
     tool_version: str,
     campaign_id: str,
@@ -219,7 +219,7 @@ def build_prompt_export(
     )
 
 
-def export_lineage(rounds: Sequence[RoundOutcome]) -> list[LineageEntity]:
+def export_lineage(rounds: Sequence[Round]) -> list[LineageEntity]:
     """Each proposed arm once, by its first walk: a re-read parent and a re-proposal add nothing."""
     seen: dict[str, OptSearchPoint] = {}
     out: list[LineageEntity] = []

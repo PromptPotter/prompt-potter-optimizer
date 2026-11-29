@@ -13,7 +13,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.rounds import RoundStatement
+from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.scoring import ANSWER_SPACE_CAP
 from promptpotter.infrastructure.store.archive_queries import (
     ArmOf,
@@ -84,7 +84,7 @@ def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
     return "|".join(sorted(distinct))
 
 
-def _answer_space_signature(stores: Stores, closed: RoundStatement, dataset: str) -> str:
+def _answer_space_signature(stores: Stores, closed: RoundClosedRecord, dataset: str) -> str:
     walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells}
     return answer_space_signature(
         (cell.ground_truth for cell in walked_answers(stores, walked.values())),
@@ -102,7 +102,7 @@ def _credible_lift(reading: ReadPair) -> float | None:
 
 def _accumulate(
     stores: Stores,
-    closed: RoundStatement,
+    closed: RoundClosedRecord,
     dataset: str,
     acc: dict[tuple[str, str, str], list[float]],
     fields_of: Mapping[str, Mapping[str, NodePrompt]],

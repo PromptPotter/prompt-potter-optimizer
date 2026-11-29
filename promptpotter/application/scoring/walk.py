@@ -32,7 +32,7 @@ from promptpotter.domain.phases import (
     WalkEnd,
 )
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.sample_passes import (
+from promptpotter.domain.records.passes import (
     SampleScoredRecord,
     SampleStartedRecord,
 )

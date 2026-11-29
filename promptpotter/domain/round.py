@@ -40,11 +40,11 @@ from promptpotter.shared.identity import Principal
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 
-def round_document_digest(rr: RoundResult) -> str:
-    """The WHOLE outcome, never a chosen subset: under-firing goes stale in silence."""
-    outcome = rr.model_dump(mode="json", include=set(RoundOutcome.model_fields))
-    panel = {key: rows.addresses() for key, rows in rr.panel_rows.items()}
-    return stable_hash([outcome, rr.addresses(), panel])
+def round_document_digest(rr: Round) -> str:
+    """The WHOLE round, never a chosen subset: under-firing goes stale in silence."""
+    rows = rr.held_rows
+    outcome = rr.model_dump(mode="json", exclude={"at_offset", "sheets"})
+    return stable_hash([outcome, rows.addresses(), rows.panel_addresses()])
 
 
 class OptimizerFact(FrozenModel):
@@ -143,8 +143,27 @@ class Election(FrozenModel):
         return self.parent.arm
 
 
-class RoundOutcome(FrozenModel):
-    """A ``RoundStatement`` extends it and the round file is it plus its rows: a field declared here reaches both."""
+class RoundRows(FrozenModel):
+    """What a round holds beyond its statement: its graded rows, by arm, then by measured individual."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    # By arm: a reference re-read on the round's cells is an arm, so a held round's head is here.
+    cells: dict[ArmKey, CellSheet] = Field(default_factory=dict)
+    # Every origin-panel row, by the MEASURED individual, outside the arms (`OriginPanel.raced`).
+    panel: dict[str, CellSheet] = Field(default_factory=dict)
+
+    def addresses(self) -> dict[ArmKey, list[WalkedCell]]:
+        """Its arms' rows as archive addresses, in walk order."""
+        return {k: v.addresses() for k, v in self.cells.items()}
+
+    def panel_addresses(self) -> dict[str, list[WalkedCell]]:
+        return {k: v.addresses() for k, v in self.panel.items()}
+
+
+class Round(FrozenModel):
+    """THE round, stated once: its close (`RoundClosedRecord`) is it on the ledger with its rows'
+    addresses, and its file is it with its rows."""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -161,6 +180,21 @@ class RoundOutcome(FrozenModel):
     # Built once, at the round's close (`Cycle.close_state`); `None` from its election until then.
     optimizer_state: OptimizerState | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
+    # The rule its controller banked off it, acted on as the next round opens: a re-entry re-acts.
+    controller_rule: str | None = None
+    # Offset of the close it stands on. ``None`` where no ledger was bound: 0 is a real offset.
+    at_offset: int | None = None
+    # ``None`` on its statement, which files addresses: `closed_rounds` reads its rows back.
+    sheets: RoundRows | None = None
+
+    @property
+    def held_rows(self) -> RoundRows:
+        if self.sheets is None:
+            raise ValueError(
+                f"round {self.round} is read off its statement, which files addresses: its rows "
+                "are read back through `closed_rounds`"
+            )
+        return self.sheets
 
     @property
     def closed_state(self) -> OptimizerState:
@@ -249,52 +283,38 @@ class RoundOutcome(FrozenModel):
         ranked = sorted(self.arm_readings(), key=rank, reverse=True)
         return [ScoreboardRow(rank=i, reading=r) for i, r in enumerate(ranked, start=1)]
 
-
-class RoundResult(RoundOutcome):
-    """A round with its rows, which is the round file itself: facts alone, so no served word is
-    stored (a surface reads its rank, `ranked`, and its headline, `headline`)."""
-
-    # Offset of the statement it stands on. ``None`` where no ledger was bound: 0 is a real offset.
-    at_offset: int | None = None
-    # By arm: a reference re-read on the round's cells is an arm, so a held round's head is here.
-    cells: dict[ArmKey, CellSheet] = Field(default_factory=dict)
-    # Every origin-panel row, by the MEASURED individual, outside the arms (`OriginPanel.raced`).
-    panel_rows: dict[str, CellSheet] = Field(default_factory=dict)
-
     @property
     def results(self) -> CellSheet:
         """The rows of the arm the round ENDED on: the headline's own."""
         return NO_CELLS if self.election is None else self.rows(self.election.ended_on)
 
     def rows(self, key: ArmKey) -> CellSheet:
-        return self.cells.get(key, NO_CELLS)
+        return self.held_rows.cells.get(key, NO_CELLS)
 
     def raced(self, key: ArmKey) -> CellSheet:
         """The ONE row set the race and the election read: the draw, then the origin-panel cells
         it lacks that the election pooled."""
         pooled = key in self.origin_panel.raced
-        return self.rows(key).merged(self.panel_rows.get(key, NO_CELLS) if pooled else NO_CELLS)
+        panel = self.held_rows.panel.get(key, NO_CELLS) if pooled else NO_CELLS
+        return self.rows(key).merged(panel)
 
     def read_on_panel(self, reading: OverlapReading, bought: Mapping[str, CellSheet]) -> Self:
         """This round holding the line's origin-panel *reading* and the cells it *bought*."""
-        panel = self.origin_panel.with_reading(reading)
+        rows = self.held_rows
+        sheets = RoundRows(cells=rows.cells, panel={**rows.panel, **bought})
         return self.model_copy(
-            update={"origin_panel": panel, "panel_rows": {**self.panel_rows, **bought}}
+            update={"origin_panel": self.origin_panel.with_reading(reading), "sheets": sheets}
         )
 
     def closed_rows(self, key: ArmKey) -> CellSheet:
         """Every row the round closed holding of *key*: its draw, then its origin-panel cells."""
-        return self.rows(key).merged(self.panel_rows.get(key, NO_CELLS))
+        return self.rows(key).merged(self.held_rows.panel.get(key, NO_CELLS))
 
     def reference_rows(self, key: ArmKey) -> CellSheet:
         """The rows of the arm *key* was judged against, re-read on this round's cells."""
         pair = self.vs_reference(key)
         against = None if pair is None else pair.a
         return NO_CELLS if against is None else self.rows(ArmKey(against.address.individual_id))
-
-    def addresses(self) -> dict[ArmKey, list[WalkedCell]]:
-        """Its arms' rows as archive addresses, in walk order."""
-        return {k: v.addresses() for k, v in self.cells.items()}
 
     @property
     def headline(self) -> ArmReading | None:
@@ -309,16 +329,16 @@ class RoundResult(RoundOutcome):
 class InRunCells:
     """Each round's walks, folded once: *held*'s rounds are reused, so a restated round re-folds alone."""
 
-    def __init__(self, rounds: Sequence[RoundResult], held: InRunCells | None = None) -> None:
+    def __init__(self, rounds: Sequence[Round], held: InRunCells | None = None) -> None:
         kept = {} if held is None else held._rounds
-        self._rounds: dict[int, tuple[RoundResult, list[IndividualWalk[_SampleCell]]]] = {
+        self._rounds: dict[int, tuple[Round, list[IndividualWalk[_SampleCell]]]] = {
             rr.round: kept[rr.round]
             if rr.round in kept and kept[rr.round][0] is rr
             else (
                 rr,
                 round_walks(
-                    {k: _by_sample(v) for k, v in rr.cells.items()},
-                    {k: _by_sample(v) for k, v in rr.panel_rows.items()},
+                    {k: _by_sample(v) for k, v in rr.held_rows.cells.items()},
+                    {k: _by_sample(v) for k, v in rr.held_rows.panel.items()},
                 ),
             )
             for rr in rounds

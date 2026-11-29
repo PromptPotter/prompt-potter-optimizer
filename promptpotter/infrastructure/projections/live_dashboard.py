@@ -42,13 +42,18 @@ from promptpotter.domain.phases import CampaignPhase, DashboardState, RunPhase, 
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.llm_calls import (
     LLMCallProgressRecord,
     LLMCallRecord,
     LLMCallStartRecord,
 )
 from promptpotter.domain.records.money import StandingBudgetRecord
+from promptpotter.domain.records.passes import (
+    BenchScoredRecord,
+    PassGradedRecord,
+    SampleScoredRecord,
+    SampleStartedRecord,
+)
 from promptpotter.domain.records.provider import (
     BackendWarningRecord,
     FlightRecord,
@@ -58,18 +63,12 @@ from promptpotter.domain.records.provider import (
 )
 from promptpotter.domain.records.rounds import (
     ArmRecord,
-    ElectionRecord,
     RoundClosedRecord,
     RoundEnteredRecord,
 )
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
-from promptpotter.domain.records.sample_passes import (
-    RaceCatchUpRecord,
-    SampleScoredRecord,
-    SampleStartedRecord,
-)
-from promptpotter.domain.results import Election
+from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
@@ -169,18 +168,6 @@ def build_candidate_rows(
     return rows
 
 
-class CatchUpLogEntry(StrictModel):
-    """One race catch-up: the priors eliminator ``member`` re-measured on one sample."""
-
-    member: str
-    round: int
-    arm: ArmKey
-    # The arm's label as the round names it.
-    label: str
-    position: int
-    prior_keys: list[ArmKey]
-
-
 class BackendWarning(StrictModel):
     """A backend transport or 5xx retry; a 429 is ``backpressure``, never one of these."""
 
@@ -268,8 +255,6 @@ class DashboardFacts(StrictModel):
         description="What this launch read of the backend's revision beside the one its connector "
         "expects; `None` where the connector checks none. A drift is served, never refused.",
     )
-
-    catch_up_log: list[CatchUpLogEntry] = Field(default_factory=list)
 
     current_round: CurrentRound
 
@@ -364,7 +349,6 @@ _AT_ONCE: frozenset[type[CycleRecord]] = frozenset(
         PhaseRecord,
         PassGradedRecord,
         BenchScoredRecord,
-        ElectionRecord,
     }
 )
 
@@ -643,18 +627,6 @@ class LiveDashboardProjection(Projection):
         self._cell_reserve_usd = record.cell_usd
         self._waiting = record.waiting
 
-    def _handle_race_catch_up(self, record: RaceCatchUpRecord) -> None:
-        self._append_catch_up(
-            CatchUpLogEntry(
-                member=record.member,
-                round=record.round,
-                arm=record.arm,
-                label=self._label(record.arm),
-                position=record.position,
-                prior_keys=record.prior_keys,
-            )
-        )
-
     def _live_arms(self) -> list[ArmKey]:
         """The live round's arms in announcement order, those this launch announced."""
         live = self._live
@@ -685,9 +657,6 @@ class LiveDashboardProjection(Projection):
 
     def _handle_error(self, record: ErrorRecord) -> None:
         self.state.error = record
-
-    def _append_catch_up(self, entry: CatchUpLogEntry) -> None:
-        self.state.catch_up_log = [*self.state.catch_up_log, entry][-256:]
 
     def _phase_node(self, record: PhaseRecord) -> str | None:
         """The node a phase runs as it opens: its act's, or the measurement node for a scoring pass."""

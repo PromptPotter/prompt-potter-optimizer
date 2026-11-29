@@ -58,7 +58,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.strict_model import StrictModel
@@ -501,7 +501,7 @@ class ManifestSelection:
     def limits(self) -> tuple[OptimizerLimit, ...]:
         return tuple(limit for member in self.members for limit in member.limits(self))
 
-    def round_facts(self, round_result: RoundResult) -> list[OptimizerFact]:
+    def round_facts(self, round_result: Round) -> list[OptimizerFact]:
         return [fact for member in self.members for fact in member.round_facts(self, round_result)]
 
     def refuse_pipeline(self, schema: PipelineSchema) -> None:
@@ -510,7 +510,7 @@ class ManifestSelection:
 
     def review(
         self,
-        rounds: list[RoundResult],
+        rounds: list[Round],
         audits: list[RoundAudit | None],
         *,
         context_object: list[str],

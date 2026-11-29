@@ -47,7 +47,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.pipeline_params import laid_chain
-from promptpotter.domain.records.held_out import PassGradedRecord
+from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint

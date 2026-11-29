@@ -79,7 +79,7 @@ from promptpotter.domain.paired_reading import (
     UnreadState,
 )
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.results import InRunCells, RoundResult
+from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.run_standing import (
     LineStep,
     best_line,
@@ -156,11 +156,11 @@ async def read_origin_panel(
 
 
 async def measure_overlap(
-    cycle: Cycle, round_result: RoundResult, scoring_pool: list[Sample], panel: Sequence[int]
+    cycle: Cycle, round_result: Round, scoring_pool: list[Sample], panel: Sequence[int]
 ) -> tuple[OverlapReading, dict[str, CellSheet]]:
     """After the election, on the panel it pooled; a member the election's pass read is never topped up again.
     What it buys is the panel's `bought`, never the race the election read."""
-    passed = {key: round_result.panel_rows[key] for key in round_result.origin_panel.raced}
+    passed = {key: round_result.held_rows.panel[key] for key in round_result.origin_panel.raced}
     election = round_result.election
     assert election is not None, "the origin panel is read after the round's election"
     ending = election.ending
@@ -262,9 +262,7 @@ async def measure_overlap(
     return reading, bought
 
 
-def panel_triggers(
-    rounds: Sequence[RoundResult], n_min: int
-) -> list[tuple[LineStep, PanelTrigger]]:
+def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, PanelTrigger]]:
     """Every arm of the cycle walked to its draw's end a trigger fired for, by first walk."""
     fired: dict[str, tuple[LineStep, PanelTrigger]] = {}
     for rr in rounds:
@@ -608,7 +606,6 @@ async def _walk_population(
             append_record(ArmRecord(round=round_num, arm=parent, state=state))
         catch_ups = CatchUps(
             race,
-            eliminator.name,
             {parent: (cycle.parent_point, MeasurementRole.PARENT)}
             | {key: (sp, MeasurementRole.PANEL) for key, sp in sps.items()},
         )

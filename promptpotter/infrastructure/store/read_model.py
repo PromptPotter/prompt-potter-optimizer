@@ -60,7 +60,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse
 from promptpotter.domain.records.rounds import stale_file_warning
-from promptpotter.domain.results import round_walks
+from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit, RoundAudits
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import NOTHING_PAID, Budget, CeilingMeter, PaidSpend

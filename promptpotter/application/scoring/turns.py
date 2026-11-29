@@ -36,11 +36,9 @@ from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.records.sample_passes import RaceCatchUpRecord
 from promptpotter.domain.scoring import (
     MAX_PASS_ROWS,
     GradedCell,
-    WalkedCell,
 )
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
@@ -96,10 +94,10 @@ class Turn:
     racing: int
 
     def moved(self, held: Turn) -> bool:
-        """Whether it files anything *held* did not: its rows, or a block's field racing."""
+        """Whether a decision moved the walk's rows: the field narrowing moves no arm."""
         ids = None if self.order is None else [s.id for s in self.order]
         was = None if held.order is None else [s.id for s in held.order]
-        return ids != was or (self.block is not None and self.racing != held.racing)
+        return ids != was
 
 
 @dataclass(frozen=True)
@@ -109,7 +107,6 @@ class CatchUps:
     prior's own pass (*passes*, by every key the race may admit)."""
 
     race: Race
-    member: str
     passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole]]
 
 
@@ -353,7 +350,7 @@ class _ScoringPhase[K: Hashable]:
 
     def hand(self, i: int) -> None:
         """The turn callback, wherever what it files moved: at a walk's first seat, then at each
-        decision that moves its rows or, closing a block, the field racing."""
+        decision that moves its rows."""
         walk = self.walks[i]
         turn = Turn(
             None if walk is None else walk.order[: walk.budget],
@@ -465,7 +462,7 @@ class _ScoringPhase[K: Hashable]:
             return self.honour_stop(walk, now)
         if now.settled and now.settle is not None:
             walk.settling = None
-            self.commit_catch_ups(walk, now.settle)
+            self.commit_catch_ups(now.settle)
             return self.judged(walk)
         if now.head is not None:
             return self.take_head(walk, now.head)
@@ -676,53 +673,23 @@ class _ScoringPhase[K: Hashable]:
             self.catching[(key, sample.id)] = _catch_up(self.session, catch, sample, key)
         return len(owed)
 
-    def commit_catch_ups(self, walk: Walk, sample: Sample) -> None:
+    def commit_catch_ups(self, sample: Sample) -> None:
         """In prior order, when a serial round would have measured them, so what reaches disk is
-        the serial round's."""
+        the serial round's: each a scored cell of its prior's own pass."""
         catch = self.catch_ups
         assert catch is not None
-        taken: dict[ArmKey, Sequence[GradedCell]] = {}
         for key in list(catch.race.priors):
             if (started := self.catching.pop((key, sample.id), None)) is not None:
-                cells = taken[key] = started[1]()
+                cells = started[1]()
                 catch.race.catch_up(key, cells)
                 self.prior_cells(key).update(c.key for c in cells if c.scored)
                 self.caught.setdefault(key, []).extend(cells)
-        self.caught_up(walk, taken)
-
-    def caught_up(self, walk: Walk, caught: Mapping[ArmKey, Sequence[GradedCell]]) -> None:
-        """A catch-up records no pass of its own, so its cells reach the ledger here or nowhere."""
-        if not caught or self.catch_ups is None:
-            return
-        arm = walk.ctx.recorded
-        assert arm is not None, "a race settles arms, and every arm's pass is recorded"
-        by_cell: dict[str, dict[ArmKey, WalkedCell]] = {}
-        for prior, cells in caught.items():
-            for cell in cells:
-                if (address := cell.address) is not None:
-                    by_cell.setdefault(cell.key, {})[prior] = address
-        if not by_cell:
-            return
-        position_of = walk.ctx.session.bank.position_of
-        append_record(
-            *(
-                RaceCatchUpRecord(
-                    round=bound_round(),
-                    arm=ArmKey(arm.individual_id),
-                    member=self.catch_ups.member,
-                    sample_key=key,
-                    position=position_of[key],
-                    cells=taken,
-                )
-                for key, taken in by_cell.items()
-            )
-        )
 
     def bank(self) -> None:
         for i, walk in self.racing().items():
             try:
                 sure = walk.bank(self.trigger.sure(len(walk.results), self.owed(i)))
-                self.bank_catch_ups(walk, [*sure, walk.settling] if walk.settling else sure)
+                self.bank_catch_ups([*sure, walk.settling] if walk.settling else sure)
             except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
                 raise
             except Exception as fault:  # noqa: BLE001 -- the stop that ended the walk stands
@@ -733,17 +700,15 @@ class _ScoringPhase[K: Hashable]:
                     )
                 )
 
-    def bank_catch_ups(self, walk: Walk, samples: Sequence[Sample]) -> None:
+    def bank_catch_ups(self, samples: Sequence[Sample]) -> None:
         """Written UNGRADED and never admitted: cells a stopped round's walks were sure to take, so
         the resume replays them unpaid."""
         wanted = {s.id for s in samples}
-        taken: dict[ArmKey, list[GradedCell]] = {}
         for (key, sid), (call, commit, _) in list(self.catching.items()):
             landed = call.done() and not call.cancelled() and call.exception() is None
             if sid in wanted and landed:
                 del self.catching[(key, sid)]
-                taken.setdefault(key, []).extend(commit())
-        self.caught_up(walk, taken)
+                commit()
 
     def keep_cut(self) -> None:
         for i in range(len(self.walks)):

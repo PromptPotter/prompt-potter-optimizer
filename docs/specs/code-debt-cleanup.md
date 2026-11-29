@@ -50,11 +50,6 @@ settle before L4 spends.
   `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
   describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
   `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the two.
-- **A closed round banks its election twice**: `runner/round.py` appends an `ElectionRecord` from
-  `result.election`, and the round's `RoundClosedRecord` carries the same `Election` through
-  `results.py::RoundOutcome.election`; `cycle_state.py` reads the first. Action: the ledger states the
-  election once, the other reader reads that record. **Rides with:** area 01's chain. **Re-test:**
-  `git grep -c "ElectionRecord(" -- promptpotter` is 0, or `RoundOutcome` holds no `election`.
 - **What a child moved over its parent is computed twice**: `candidate_diff.py::candidate_delta` diffs
   flattened prompt maps (read by `l1.py`, `validators.py`, `panels.py`, `earned_blocks.py`) beside
   `opt_search_point.py::OptSearchPoint.loci_moved_from` over `loci()` (read by `export.py`,
@@ -123,11 +118,11 @@ and `landing_key.py`; what it found is a row below).
   campaign with a corrupt manifest appears in the listing as unreadable.
 - **A line's walks are a flat list every reader re-scans per individual** (w11-reads, 11-28):
   `read_model.py::line_walks` returns `list[IndividualWalk]`. `closed_rounds.py::LineCells` keys it
-  once for the reads, but `bench/held_out.py::read_verify` and `domain/results.py:329` still filter it
+  once for the reads, but `bench/held_out.py::read_verify` and `domain/round.py::InRunCells` still filter it
   per individual.
   Root: `line_walks` serves the walks keyed by individual. **Rides with:** area 02's chain (with 01's
-  `results.py`). **Re-test:** `git grep -n "individual_id ==" -- promptpotter/application/scoring
-  promptpotter/domain/results.py` is empty.
+  `round.py`). **Re-test:** `git grep -n "individual_id ==" -- promptpotter/application/scoring
+  promptpotter/domain/round.py` is empty.
 - **A sandbox whose owner file does not parse is kept and reported nowhere** (w11-store2, 11-28):
   `promptpotter/infrastructure/store/layout.py::read_sandbox_owner` logs the parse error and reads
   `None`, which every caller takes as "keep"; the trail and the delete skip it, so its spend and its
@@ -248,20 +243,6 @@ read standing rounds off the ledger.
   builds the rounds snapshot for every `.view(CycleState).facts` read (6 sites) that wants the facts
   alone. Root: the facts have their own accessor on the one fold. **Rides with:** W. **Re-test:**
   `git grep -c "view(CycleState).facts" -- promptpotter` is 0.
-- **A call's span starts at its landing less the duration its backend reported** (B6's parity proof,
-  11-28; traced by bb-pass): the readout's `calls outside every phase:` line (`views/render/phase.py`,
-  from `cycle_state.py::_unbracketed_call_seconds`) prints on one run of a tree and not the other. The
-  edge outrun is the bracket's LEADING one: every pass is bracketed by
-  `scoring/search_point_scorer.py::pass_bracket` before its first dispatch, but
-  `spend_book.py::Admission._write` files `Billed.duration_s` as the call's length (the offline host
-  reports 1.0 s, a replay 10 ms rounded in `reuse_cache.py::LLMReuseCache.answer`), so the
-  reconstructed start precedes the enter (0.95 s on the origin's first call). The offline judge drops
-  the line (`offline_run.py::_MISSED_CALLS`). `cycle_state.py::_call_spans` starts a call at `at -
-  duration_s`, and that duration is the backend's per-node `step_timings`
-  (`sample_measurement.py::_step_parts`) or a replay's banked one: a cell bills several nodes, so no
-  single duration is its send. Root: `TokenUsageRecord` carries its send stamp (`sent_at`, stamped at
-  `spend_book.py::Admission.__init__`) and `_call_spans` reads it. **Rides with:** W (a record field).
-  **Re-test:** `_MISSED_CALLS` goes and no leg's readout prints the line (63 of 84 do at dc59cdead).
 
 ## 04 · Scoring, fitness, statistics
 
@@ -287,10 +268,6 @@ optimizer node.
   backend client wakes its phases when a cell lands or a phase leaves `sending`. **Rides with:** a
   chain owning `backend.py`. **Re-test:** `git grep -c "sleep(HELD_POLL_S)" --
   promptpotter/application/scoring/turns.py` is 1 (the press poll only).
-- **A block race files an `ArmRecord` every turn** (bb-walk, 11-29): `runner/measure.py::_walk_population`
-  files one per turn (4 sites) instead of at the decision that moves an arm. Filing at the move drops
-  records from every raced leg's trace. **Rides with:** W. **Re-test:** an arm's record count equals its
-  moves on the offline run's raced legs.
 
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
@@ -333,10 +310,6 @@ optimizer node.
   Root: `InnerCellFacts` carries its series' `calibration_model`, and a θ-unit merge or formula read
   over cells of two models refuses. **Rides with:** area 10's chain. **Re-test:** a panel of one 1PL
   and one 2PL inner cell serves no merged `final_lift`.
-- **`SampleIndex`'s fold row carries a `degraded` nobody reads** (w11-scoring2, 11-28):
-  `intelligence/indexes/sample.py::SampleIndex._derive` still writes it after the stale-data ladder
-  went. Root: the element leaves `SampleFoldRow.cells`, which wipes the persisted fold. **Rides with:**
-  area 04's chain. **Re-test:** `git grep -n "_degraded" -- promptpotter` is empty.
 - **An unread pair is built by hand beside `read_pair`** (w11-scoring2, 11-28; narrowed by bb-pass):
   `read_pair` and `mean_lift` own `ROUND_LIFT_SPEC` now, but three builders still construct an
   `UnreadPair` themselves and stamp the spec (`runner/measure.py::_OriginPanelPairs`,
@@ -349,11 +322,6 @@ optimizer node.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
   **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
-- **`Election.deciding_pair` is typed wider than it is** (w8-spine4, 11-27):
-  `promptpotter/domain/results.py::Election` — `deciding_pair: PairedReading | None` though it is
-  always a read pair, so `optimizers/potter/election.py` asserts `pair.state is READ` — the root: the field
-  is typed `ReadPair | None`, and the assert goes — **Rides with:** `area 04's chain` —
-  **Re-test:** `git grep -n "a crown is decided on a read pair" -- promptpotter` is empty.
 
 ## 05 · Spend, wallet, quota
 
@@ -583,10 +551,8 @@ sole route for a backend tunable.
   are `bench/llm_call.py` (5: `provider`/`model` required, `temperature` a float), `optimizer_manifest.py`
   (5) and `free_tier.py` (1); the steer's readers are potter's `l1.py`, `members.py`,
   `dispatch/injections/layer_state.py` and `dispatch/prompts.py`, and its layer would ride
-  `NodeContext.knobs`. The chain's Owns hold those. Two edges of it:
-  `domain/pipeline_schema.py::PipelineSchema.sp_hash` answers `""` for a chain-less schema the archive
-  now refuses (the refusal belongs at the schema's read), and `ArchiveConfig.config_key` is stored beside
-  the `node_configs` it derives from.
+  `NodeContext.knobs`. The chain's Owns hold those. One edge of it: `ArchiveConfig.config_key` is
+  stored beside the `node_configs` it derives from.
 - **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
   `presentation/mcp/server.py::_manager` takes `TransportSecuritySettings.allowed_hosts` from the netlocs
   of `ALLOWED_ORIGINS`, a CORS list. The SDK checks the host by default

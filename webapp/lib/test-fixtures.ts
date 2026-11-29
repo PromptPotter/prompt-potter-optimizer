@@ -615,7 +615,6 @@ export function dash(over: Partial<ServedDashboard> = {}): ServedDashboard {
     cap_lines: [],
     caps: armedCaps(),
     overshot: null,
-    catch_up_log: [],
     current_round: currentRound(),
     observed: null,
     live: false,

@@ -30,7 +30,7 @@ from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey, level_text
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
-from promptpotter.domain.results import RoundOutcome
+from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.value_tree import visibility_of
 
@@ -305,14 +305,14 @@ _ELECTIONS_HEADER = (
 )
 
 
-def _read(rr: RoundOutcome, key: ArmKey) -> str:
+def _read(rr: Round, key: ArmKey) -> str:
     fold = rr.folds.get(key)
     if fold is None or fold.fitness is None or not fold.total:
         return "unscored"
     return f"{level_text(fold.fitness, fold.fitness_unit)} on {fold.total}"
 
 
-def _how_won(rr: RoundOutcome, key: ArmKey) -> str:
+def _how_won(rr: Round, key: ArmKey) -> str:
     arm = rr.arms[key]
     if isinstance(arm, Measured) and arm.locked_in is not None:
         fold = rr.folds.get(key)
@@ -321,7 +321,7 @@ def _how_won(rr: RoundOutcome, key: ArmKey) -> str:
     return f"on the full panel, {_read(rr, key)}"
 
 
-def _election_line(row: ElectionRow, later: Sequence[RoundOutcome]) -> str:
+def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
     rr = row.round
     label = {key: arm_name(key, arm, rr.round).label for key, arm in rr.arms.items()}
     if row.picked is not None:

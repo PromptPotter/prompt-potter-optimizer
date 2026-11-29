@@ -52,6 +52,7 @@ from promptpotter.infrastructure.llm.telemetry import (
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.read_model import cycle_money, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
+from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     ErrorCategory,
     HostAllowanceExhaustedError,
@@ -719,6 +720,7 @@ class Admission:
         self._model = model
         self._provider = provider
         self._started = time.monotonic()
+        self._sent_at = utcnow_iso()
         self._charges = book.charges
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
         self._ledger = billing_ledger(label.node)
@@ -755,6 +757,7 @@ class Admission:
             ),
             money=bill,
             served_by=part.served_by,
+            sent_at=self._sent_at,
         )
         self._ledger.append(record)
 

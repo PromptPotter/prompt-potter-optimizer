@@ -70,8 +70,8 @@ from promptpotter.domain.paired_reading import (
     level_text,
 )
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.results import RoundResult
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, detectable
 from promptpotter.domain.scoring import (
     CellSheet,
@@ -786,7 +786,7 @@ def _candidate_mutation(
 class _Edit:
     """Diffed against the round BEFORE its own: its own round's ``prompts`` is the winner's."""
 
-    round: RoundResult
+    round: Round
     key: ArmKey
     candidate: Concluded
     changed: list[tuple[str, str]]

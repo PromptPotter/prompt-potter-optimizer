@@ -52,9 +52,8 @@ from promptpotter.domain.phase_acts import (
 )
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
-from promptpotter.domain.records.rounds import RoundStatement
-from promptpotter.domain.results import RoundOutcome
+from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
@@ -90,7 +89,7 @@ def _render_init_exit(v: InitClosed) -> str:
 
 
 def render_round_start(
-    v: ProposeOpened, round_num: int | None, parent: RoundOutcome, schema: PipelineSchema
+    v: ProposeOpened, round_num: int | None, parent: Round, schema: PipelineSchema
 ) -> str:
     """*parent* is the round the parent last ended (``parent_round``): its head and its level."""
     standing = v.run_standing
@@ -131,8 +130,8 @@ def render_population(
     round_num: int | None,
     *,
     proposer: str,
-    origin: RoundOutcome,
-    parent: RoundOutcome,
+    origin: Round,
+    parent: Round,
     arms: Sequence[ArmState],
     schema: PipelineSchema,
 ) -> str:
@@ -168,7 +167,7 @@ def render_population(
     )
 
 
-def _head(round_: RoundOutcome) -> Concluded:
+def _head(round_: Round) -> Concluded:
     head = round_.head
     assert head is not None, f"round {round_.round} elected: it ends on an arm"
     return head
@@ -199,7 +198,7 @@ _ROWS_RAN_WORDS: dict[RowsRan, str] = {
 
 
 def render_round_verdict(
-    v: RoundStatement,
+    v: Round,
     basis: Sequence[str],
     level: AbilityReading | None,
     *,

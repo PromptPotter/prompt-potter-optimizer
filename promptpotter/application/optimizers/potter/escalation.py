@@ -30,8 +30,8 @@ from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.decision import DecisionInputs
-from promptpotter.domain.records.rounds import RoundStatement
-from promptpotter.domain.results import Reelection, RoundResult
+from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.round import Reelection, Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal
@@ -168,7 +168,7 @@ def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
             return ladder
 
 
-def _read_layer(layer: LayerCounters, rounds: Sequence[RoundResult]) -> LayerReading:
+def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerReading:
     """The stall stream L1 patience and the lives read: a layer's first read only seeds it, a RESETS round past its entry resets it, any other ask stalls it."""
     now = max(rr.round for rr in rounds)
     entered = layer.entered_round
@@ -184,7 +184,7 @@ def _read_layer(layer: LayerCounters, rounds: Sequence[RoundResult]) -> LayerRea
 def ask_l2_escalation(
     ladder: Ladder,
     *,
-    rounds: Sequence[RoundResult],
+    rounds: Sequence[Round],
     escalation_ladder: EscalationLadder,
     l2_patience: int,
     l3_patience: int | Unbounded,
@@ -279,14 +279,15 @@ class Fire:
 def rebase_request(
     ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, RoundArm]
 ) -> RebaseRequest | ForkDecline:
-    round_num = ctx.round_num
+    lineage = ctx.read(Lineage)
+    # The round it fired off, closed before the opening it fires in.
+    round_num = lineage.rounds[-1].round
     unlock = proposal.unlock_schema_field_rename and not (
         ctx.knobs(L1GenerateKnobs).schema_field_rename
     )
     reason = proposal.reason or f"{layer_id} fork_proposal"
     issued_by = Principal(f"{layer_id}/round_{round_num}", layer_id)
-    lineage = ctx.read(Lineage)
-    hangs_from: RoundStatement | None = None
+    hangs_from: RoundClosedRecord | None = None
     # The parse closed `stand_on` on the offer (`schemas.py::fork_proposal_model`).
     stand_on = proposal.stand_on if isinstance(proposal, StandingForkProposal) else ""
     if stand_on:

@@ -48,7 +48,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.stop import StopLoop
@@ -72,8 +72,8 @@ if TYPE_CHECKING:
     from promptpotter.domain.pool import BlockPool
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
-    from promptpotter.domain.records.rounds import RoundStatement
-    from promptpotter.domain.results import Reelection
+    from promptpotter.domain.records.rounds import RoundClosedRecord
+    from promptpotter.domain.round import Reelection
     from promptpotter.domain.ruler import AbilityReading, DeltaRuler
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
@@ -230,10 +230,10 @@ class Lineage(CycleRead, Protocol):
         """θ on ONE scale over every cell the pool holds of it, so any two compare."""
 
     @property
-    def rounds(self) -> Sequence[RoundResult]:
+    def rounds(self) -> Sequence[Round]:
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
-    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundStatement:
+    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundClosedRecord:
         """Round *at* restated as electing its arm *by* a layer; the selector's verdict stays its own."""
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
@@ -432,10 +432,7 @@ class NodeContext(Protocol):
     def put(self, value: StateSlice) -> None: ...
     def recall[O: RoundOutput](self, kind: type[O], round_num: int) -> O: ...
     def emit(self, output: RoundOutput) -> None:
-        """Onto this context's round: banked at its close, or restated there where it already closed."""
-
-    def restate(self, *kinds: type[StateSlice]) -> None:
-        """Bank what this node now holds of *kinds* onto the closed round: a write landing after its close."""
+        """Onto this context's round, banked at its walk and its close."""
 
     def record(self, *records: CycleRecord) -> None:
         """Onto the run's ledger (`infrastructure/ledger.py::append_record`)."""
@@ -480,9 +477,9 @@ class NodeMember(Protocol):
         return ()
 
     def round_facts(
-        self, _selected: SelectedOptimizer, _round_result: RoundResult
+        self, _selected: SelectedOptimizer, _round_result: Round
     ) -> list[OptimizerFact]:
-        """Read off the round file ALONE; the close stamps the roster's as ``RoundResult.optimizer_facts``."""
+        """Read off the round file ALONE; the close stamps the roster's as ``Round.optimizer_facts``."""
         return []
 
     def refuse_pipeline(self, _schema: PipelineSchema) -> None:
@@ -721,7 +718,7 @@ class MeasuredRound:
     # The origin panel's sample key by slot; `on_panel` holds each member's rows there beside its draw.
     origin_panel: dict[int, str]
     on_panel: dict[str, CellSheet]
-    # Each arm and the parent as the race read them (`RoundResult.raced`): what θ is fit on.
+    # Each arm and the parent as the race read them (`Round.raced`): what θ is fit on.
     raced: dict[ArmKey, CellSheet]
     # What a selector reads a pair of `raced` under in decision scope.
     pairs: RoundPairs
@@ -890,7 +887,7 @@ class RankingSelector(Selector, Protocol):
         )
 
 
-def eliminated_arms(round_result: RoundResult) -> int:
+def eliminated_arms(round_result: Round) -> int:
     """The round's arms its race cut."""
     return sum(1 for arm in round_result.proposed.values() if arm_end(arm) == "eliminated")
 
@@ -940,7 +937,7 @@ class Initializer(NodeMember, Protocol):
 
 
 class Adapter(NodeMember, Protocol):
-    """Writes off the round just absorbed; raises where it lands nothing, which the round survives and the next walk re-runs first."""
+    """Opens a round, writing onto it off the round before; raises where it lands nothing, re-run until the round halts (`runner/round.py::open_round`)."""
 
     async def adapt(self, ctx: NodeContext) -> None: ...
 
@@ -952,10 +949,11 @@ class Controller(NodeMember, Protocol):
     def fires(self) -> frozenset[type]:
         """The members it runs, each under its own context (``NodeContext.fire``)."""
 
-    def bank_round(self, ctx: NodeContext, round_result: RoundResult) -> str | None:
-        """Bank the closed round into its own state; the rule that makes it act at this boundary, ``None`` where none does."""
+    def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
+        """Bank the round at its close into its own state; the rule its close carries, ``None`` where none acts."""
 
-    async def act(self, ctx: NodeContext, cause: str) -> None: ...
+    async def act(self, ctx: NodeContext, cause: str) -> None:
+        """On the next round's opening, under its context, on the rule the round before banked."""
 
 
 @runtime_checkable
@@ -964,7 +962,7 @@ class Reviewer(NodeMember, Protocol):
 
     def review(
         self,
-        rounds: list[RoundResult],
+        rounds: list[Round],
         audits: list[RoundAudit | None],
         *,
         context_object: list[str],

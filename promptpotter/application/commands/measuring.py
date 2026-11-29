@@ -29,7 +29,7 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.phases import stop_refused
-from promptpotter.domain.records.held_out import PassGradedRecord
+from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout

@@ -172,7 +172,7 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
 from promptpotter.domain.records.lineage import ArmAct, CycleStart
-from promptpotter.domain.results import RoundOutcome
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
@@ -981,13 +981,14 @@ def spread_reads_the_selection(stores: Stores, hops: Iterable[CycleHop]) -> None
     only_c0 = 0
     for hop in hops:
         lines = list(_jsonl(stores.campaigns.layout(hop).ledger))
-        elections = [at for at, r in enumerate(lines, 1) if r.get("record_type") == "election"]
+
+        def crowned(r: dict[str, Any]) -> bool:
+            return (e := r.get("election")) is not None and e["ending"] == RoundEnding.CROWNED
+
+        elections = [at for at, r in enumerate(lines, 1) if r.get("record_type") == "round_closed"]
         for at in elections:
             past = lines[:at]
-            if not any(
-                r.get("record_type") == "election" and r["ending"] == RoundEnding.CROWNED
-                for r in past
-            ):
+            if not any(r.get("record_type") == "round_closed" and crowned(r) for r in past):
                 continue
             scope = cells_scope(
                 stores,
@@ -1680,8 +1681,8 @@ ROUND: Pick = {
         "fitness": "fitness", "composite": "composite_fitness", "band": One("fitness_band", ESTIMATE),
         "total": "total", "walked": "walked", "degraded": "degraded", "deprecated": "deprecated",
     }),
-    "cells": Each("cells", Each("", ROW, by="position")),
-    "panel_cells": Each("panel_rows", Each("", ROW)),
+    "cells": Each("sheets.cells", Each("", ROW, by="position")),
+    "panel_cells": Each("sheets.panel", Each("", ROW)),
     "population": Each("optimizer_state.population", {
         "parents": "lineage.parent_ids", "changes": "lineage.changes_description",
     }),
@@ -1709,11 +1710,14 @@ HELD_OUT: Pick = {
 }  # fmt: skip
 LEDGER: dict[str, tuple[str, Pick]] = {
     "decision": ("decisions", {"round": "round", "kind": "kind", "outcome": "outcome", "inputs": "inputs"}),
-    "election": ("elections", {"round": "round", "leading": "leading", "ending": "ending", "parent": "parent.arm"}),
     "arm": ("arms", {"round": "round", "arm": "arm", "state": "state.state", "position": "state.position.idx"}),
     "phase": ("phases", {"round": "round", "phase": "phase", "step": "step"}),
     "round_entered": ("rounds_entered", {"round": "round"}),
-    "round_closed": ("rounds_closed", {"round": "round", "ending": "election.ending"}),
+    # The close IS the election: one per round, read where it is held.
+    "round_closed": ("elections", {
+        "round": "round", "leading": "election.leading", "ending": "election.ending",
+        "parent": "election.parent.arm",
+    }),
     "level_series": ("level_series", {
         "round": "round",
         "levels": Each("series.levels", {"theta": "theta", "se": "se", "cells": "cells", "caveat": "caveat"}),
@@ -1826,8 +1830,8 @@ def _jsonl(path: Path) -> list[dict[str, Any]]:
 
 
 def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
-    """The rank a round file's arms read in: it stores facts, the rank is `RoundOutcome.ranked`."""
-    return RoundOutcome.model_validate({k: d[k] for k in RoundOutcome.model_fields}).ranked()
+    """The rank a round file's arms read in: it stores facts, the rank is `Round.ranked`."""
+    return Round.model_validate({k: d[k] for k in Round.model_fields if k != "sheets"}).ranked()
 
 
 def _inner_key(cycle: Path) -> str:
@@ -1891,7 +1895,6 @@ _PROSE_CLOCK = re.compile(
     r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
 )
 _RULE = re.compile("─{2,}")
-_MISSED_CALLS = "calls outside every phase:"
 
 
 def _prose(line: str, canon: Canon) -> str:
@@ -1927,10 +1930,7 @@ def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
         }
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
-            # Which calls a phase bracket missed, and so whether the line prints, is a clock reading.
-            files["readout.log"] = sorted(
-                _prose(line, canon) for line in lines if _MISSED_CALLS not in line
-            )
+            files["readout.log"] = sorted(_prose(line, canon) for line in lines)
         out[forks.get(minted.name, "<cycle>")] = {n: stable_hash(v) for n, v in files.items()}
     return out
 
@@ -2601,8 +2601,11 @@ def graded_line(workspace: Path) -> tuple[list[str], Counter[str]]:
     graded: Counter[str] = Counter()
     for record in leg_ledger(workspace):
         match record.get("record_type"):
-            case "election" if record.get("ending") in (RoundEnding.ADOPTED, RoundEnding.CROWNED):
-                line.append(record["leading"])
+            case "round_closed" if (election := record["election"]) and election["ending"] in (
+                RoundEnding.ADOPTED,
+                RoundEnding.CROWNED,
+            ):
+                line.append(election["leading"])
             case "sample_scored" if record.get("role") == "bench":
                 graded[record["individual_id"]] += 1
     return line, graded

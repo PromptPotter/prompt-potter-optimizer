@@ -9,7 +9,7 @@ from pydantic import Field, field_validator, model_validator
 
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
-from promptpotter.domain.records.rounds import RoundStatement
+from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.spend import Budget, cycle_axes_only
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
@@ -131,7 +131,7 @@ class RebaseRequest(FrozenModel):
     issued_by: Principal
     config_overrides: ConfigOverrides | None = None
     # The round the fork hangs from, re-elected to the arm a layer named; ``None`` keeps the round's own pick.
-    hangs_from: RoundStatement | None = None
+    hangs_from: RoundClosedRecord | None = None
 
     @model_validator(mode="after")
     def _hangs_from_its_branch(self) -> Self:

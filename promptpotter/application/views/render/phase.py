@@ -37,8 +37,8 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.results import RoundOutcome
 from promptpotter.domain.results_health import health_reading
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.shared.errors import NextAct
 
@@ -94,7 +94,7 @@ def fmt_elapsed(seconds: float) -> str:
     return f"{s // 3600}h {(s % 3600) // 60:02d}m"
 
 
-def render_progress_table(rounds: Sequence[RoundOutcome], series: LevelSeries) -> str:
+def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
     if not rounds:
         return ""
 
@@ -127,7 +127,7 @@ def render_progress_table(rounds: Sequence[RoundOutcome], series: LevelSeries) -
     return "\n".join(lines)
 
 
-def round_verdict_basis(round_result: RoundOutcome) -> list[str]:
+def round_verdict_basis(round_result: Round) -> list[str]:
     lines: list[str] = []
     # The verdict line's point estimate reads the same on a round that resolved nothing; the interval separates them.
     election = round_result.election

@@ -62,7 +62,7 @@ from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
@@ -313,7 +313,7 @@ async def _run_inner_campaign(
     cell: _InnerCell,
     minted: list[CycleHop],
     spawned_by: dict[str, Any],
-) -> tuple[CycleResult, list[RoundResult], str]:
+) -> tuple[CycleResult, list[Round], str]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone. The rounds are
     the ones its LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included, and the
     words its stop was declared in, off its ledger."""

@@ -74,16 +74,15 @@ from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntr
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.level_series import LevelSeriesRecord
+from promptpotter.domain.records.passes import RaceStandingRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
     RoundProposedRecord,
-    RoundStatement,
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.records.sample_passes import RaceStandingRecord
-from promptpotter.domain.results import Reelection, RoundResult, round_document_digest
+from promptpotter.domain.round import Reelection, Round, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import LineOutlay, RunStanding, walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
@@ -106,7 +105,7 @@ if TYPE_CHECKING:
     )
 
 
-def own_rows(line: Sequence[RoundResult], parent: ArmKey) -> CellSheet:
+def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
     """Each sample's latest cell of *parent* ITSELF, panel top-ups included, never another's."""
     rows = NO_CELLS
     for rr in line:
@@ -115,8 +114,8 @@ def own_rows(line: Sequence[RoundResult], parent: ArmKey) -> CellSheet:
 
 
 def closed_round(
-    closing: RoundResult,
-    prior: Sequence[RoundResult],
+    closing: Round,
+    prior: Sequence[Round],
     *,
     lives: LivesConfig | None,
     position_of: Mapping[str, int],
@@ -130,7 +129,7 @@ def closed_round(
 
 
 def line_series(
-    closing: RoundResult, prior: Sequence[RoundResult], difficulty: DifficultyView
+    closing: Round, prior: Sequence[Round], difficulty: DifficultyView
 ) -> LevelSeriesRecord:
     """*closing*'s line read on the δ scale at its close, banked beside the close."""
     line = [*(rr for rr in prior if rr.round < closing.round), closing]
@@ -278,10 +277,10 @@ class BenchLineage(_BenchRead, Lineage):
         return self._cycle.pooled_theta(individual_id)
 
     @property
-    def rounds(self) -> Sequence[RoundResult]:
+    def rounds(self) -> Sequence[Round]:
         return self._cycle.sealed_rounds
 
-    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundStatement:
+    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundClosedRecord:
         cycle = self._cycle
         session = cycle.session
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
@@ -300,8 +299,7 @@ class BenchLineage(_BenchRead, Lineage):
             round=held.round,
             arms=held.arms,
             folds=held.folds,
-            cells=held.cells,
-            panel_rows=held.panel_rows,
+            rows=held.held_rows,
             priors=cycle.rounds,
             panel=ReadingState.NOT_ASKED,
         )
@@ -328,7 +326,8 @@ class BenchLineage(_BenchRead, Lineage):
         return select_branch_round(
             load_lineage_spine(self._cycle.difficulty),
             cycle_id=self._cycle.session.cycle_id,
-            current_round=self._round.round_num,
+            # The last close: a layer fires in the opening of the round after it.
+            current_round=self._cycle.rounds[-1].round,
             origin_id=self.origin.id,
             changing=changing,
         )
@@ -768,16 +767,7 @@ class BenchContext(NodeContext):
 
     def emit(self, output: RoundOutput) -> None:
         self._declares(type(output), writes=True)
-        if (restated := self._round.cycle.emit(output, self.round_num)) is not None:
-            self._bank(restated)
-
-    def restate(self, *kinds: type[StateSlice]) -> None:
-        for kind in kinds:
-            self._declares(kind, writes=True)
-        cycle = self._round.cycle
-        closed = cycle.rounds[-1]
-        state = closed.closed_state.holding(*(cycle.slices.get(kind) for kind in kinds))
-        self._bank(closed.model_copy(update={"optimizer_state": state}))
+        self._round.cycle.emit(output, self.round_num)
 
     def record(self, *records: CycleRecord) -> None:
         if records:
@@ -794,13 +784,3 @@ class BenchContext(NodeContext):
     def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
         owner = self._round.cycle.optimizer.draw_owner(self._member, kind)
         return _drawn(self._round, owner, kind)
-
-    def _bank(self, restated: RoundResult) -> None:
-        """On the run's live ledger before the cycle seats it: a restatement that failed to land is held nowhere."""
-        cycle = self._round.cycle
-        if restated.at_offset is not None:
-            session = cycle.session
-            standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-            close = standing.rounds[restated.round].close
-            append_record(close.restated(restated.closed_state))
-        cycle.seat(restated)

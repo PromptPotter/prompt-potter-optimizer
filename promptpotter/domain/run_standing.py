@@ -22,7 +22,7 @@ from promptpotter.domain.paired_reading import (
     lift_text,
     lift_versus,
 )
-from promptpotter.domain.results import RoundOutcome, RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
@@ -32,7 +32,7 @@ def closed_after_origin(rounds: Sequence[int]) -> int:
     return sum(1 for number in rounds if number > 0)
 
 
-def rounds_without_advance(rounds: Sequence[RoundOutcome]) -> int:
+def rounds_without_advance(rounds: Sequence[Round]) -> int:
     depth = 0
     for rr in reversed(rounds):
         match rr.origin_panel.reading.stall:
@@ -45,7 +45,7 @@ def rounds_without_advance(rounds: Sequence[RoundOutcome]) -> int:
     return depth
 
 
-def stalls_left(rounds: Sequence[RoundOutcome], lives: tuple[int, int]) -> int:
+def stalls_left(rounds: Sequence[Round], lives: tuple[int, int]) -> int:
     """A round no arm reached the election of banks nothing: evidence about the proposer, not the search."""
     start, cap = lives
     bank = max(0, min(cap, start))
@@ -111,7 +111,7 @@ class LineStep(NamedTuple):
     opt_sp: OptSearchPoint
 
 
-def best_line(rounds: Sequence[RoundResult]) -> list[LineStep]:
+def best_line(rounds: Sequence[Round]) -> list[LineStep]:
     """The declared picks, never a high-water of each round's composite: those sat different rows."""
     individuals = {
         head.individual.id: head.individual for rr in rounds if (head := rr.head) is not None
@@ -119,7 +119,7 @@ def best_line(rounds: Sequence[RoundResult]) -> list[LineStep]:
     return [LineStep(arm=arm, opt_sp=individuals[arm.key]) for arm in pick_line(rounds)]
 
 
-def pick_line(rounds: Sequence[RoundOutcome]) -> list[ArmName]:
+def pick_line(rounds: Sequence[Round]) -> list[ArmName]:
     picks: dict[ArmKey, ArmName] = {}
     for rr in rounds:
         if rr.election is not None and (key := rr.election.selected) is not None:
@@ -134,8 +134,8 @@ class RoundClocks(NamedTuple):
     rounds_to_improved: int | None
 
 
-def round_clocks(rounds: Sequence[RoundResult]) -> RoundClocks:
-    def first(holds: Callable[[RoundResult], bool]) -> int | None:
+def round_clocks(rounds: Sequence[Round]) -> RoundClocks:
+    def first(holds: Callable[[Round], bool]) -> int | None:
         return next((r.round for r in rounds if holds(r)), None)
 
     return RoundClocks(
@@ -146,7 +146,7 @@ def round_clocks(rounds: Sequence[RoundResult]) -> RoundClocks:
     )
 
 
-def line_reference(rounds: Sequence[RoundOutcome], *, origin: ArmKey) -> RoundArm:
+def line_reference(rounds: Sequence[Round], *, origin: ArmKey) -> RoundArm:
     """The candidate a line of *rounds* stands on going into the next round: its *origin* until a
     round ends on an arm of its own (`Election.ended_on`), crowned or its uncrowned leader, never
     the parent it re-read."""
@@ -160,7 +160,7 @@ def line_reference(rounds: Sequence[RoundOutcome], *, origin: ArmKey) -> RoundAr
     )
 
 
-def declared_selection[R: RoundOutcome](rounds: Sequence[R]) -> R:
+def declared_selection[R: Round](rounds: Sequence[R]) -> R:
     return next(
         rr
         for rr in reversed(rounds)
@@ -322,7 +322,7 @@ class RunStanding(FrozenModel):
     )
     candidates_tested: int = Field(
         description="The lift-per-candidate denominator: the proposals those rounds scored "
-        "(`RoundOutcome.candidates_scored`), a re-read leader once per read."
+        "(`Round.candidates_scored`), a re-read leader once per read."
     )
     search_usd: float | None = Field(
         description="USD the SEARCH had incurred at this close, every cycle of the line read "
@@ -371,7 +371,7 @@ class RunStanding(FrozenModel):
     @classmethod
     def after(
         cls,
-        rounds: Sequence[RoundOutcome],
+        rounds: Sequence[Round],
         *,
         lives: tuple[int, int] | None,
         outlay: LineOutlay,
@@ -427,7 +427,7 @@ class RunStanding(FrozenModel):
         )
 
 
-def measured_arm(rounds: Sequence[RoundOutcome], individual_id: str) -> Concluded:
+def measured_arm(rounds: Sequence[Round], individual_id: str) -> Concluded:
     for rr in reversed(rounds):
         arm = rr.arms.get(ArmKey(individual_id))
         if isinstance(arm, Concluded):
@@ -435,7 +435,7 @@ def measured_arm(rounds: Sequence[RoundOutcome], individual_id: str) -> Conclude
     raise KeyError(f"no closed round measured individual {individual_id}")
 
 
-def walked_position(rounds: Sequence[RoundOutcome], key: ArmKey) -> ArmPosition | None:
+def walked_position(rounds: Sequence[Round], key: ArmKey) -> ArmPosition | None:
     """The candidate a re-read of *key* reads: its latest walk as a proposal; ``None`` for one no round walked."""
     return next(
         (

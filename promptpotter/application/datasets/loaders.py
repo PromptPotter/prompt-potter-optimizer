@@ -25,7 +25,7 @@ from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.dataset_source import Source, SourceKind
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import from_hub
 from promptpotter.infrastructure.store.dataset_access import (
@@ -33,7 +33,6 @@ from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
 )
 from promptpotter.infrastructure.store.io import write_bytes
-from promptpotter.infrastructure.store.measurement_archive import config_key
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.extras import Extra

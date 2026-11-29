@@ -10,12 +10,12 @@ from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.origin_panel import OriginPanel, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, UnreadState
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results import Election, RoundResult
 from promptpotter.domain.results_health import (
     UNKNOWN_STEP,
     assemble_prior_healths,
     compute_round_health,
 )
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_diagnostics import NearMiss, RoundDiagnostics, SampleDiag
 from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.scoring import CellSheet, GradedCell, graded_answer
@@ -31,34 +31,34 @@ def ended_on(
     round: int,
     arms: dict[ArmKey, ArmState],
     folds: dict[ArmKey, ScoreSummary],
-    cells: dict[ArmKey, CellSheet],
-    panel_rows: dict[str, CellSheet],
-    priors: Sequence[RoundResult],
+    rows: RoundRows,
+    priors: Sequence[Round],
     panel: UnreadState,
-) -> RoundResult:
+) -> Round:
     """A round ending on *election*: what it reads off that arm (election, health, panel) stated
     once, for its selector at the close and for a layer that re-elects it
     (`node_context.py::BenchLineage.reelected`)."""
     head = arms[election.ended_on]
     assert isinstance(head, Concluded), "a round ends on an arm it concluded"
     picked = election.selected is not None
-    return RoundResult(
+    return Round(
         round=round,
         arms=arms,
         folds=folds,
-        cells=cells,
-        panel_rows=panel_rows,
+        sheets=rows,
         election=election,
-        health=head_health(round, head, cells[election.ended_on], picked=picked, priors=priors),
+        health=head_health(
+            round, head, rows.cells[election.ended_on], picked=picked, priors=priors
+        ),
         origin_panel=OriginPanel(
             reading=OverlapReading.unpaired(panel, election.ending),
-            raced=tuple(panel_rows),
+            raced=tuple(rows.panel),
         ),
     )
 
 
 def head_health(
-    round: int, head: Concluded, rows: CellSheet, *, picked: bool, priors: Sequence[RoundResult]
+    round: int, head: Concluded, rows: CellSheet, *, picked: bool, priors: Sequence[Round]
 ) -> DegradationHealth:
     """A round's health, read off the rows of the arm it ended on."""
     return compute_round_health(
@@ -72,7 +72,7 @@ def head_health(
 
 # Potter's prompt renders it at its own render, off the rows of the arm a round ended on.
 def compute_round_diagnostics(
-    round_result: RoundResult, pipeline_schema: PipelineSchema | None
+    round_result: Round, pipeline_schema: PipelineSchema | None
 ) -> RoundDiagnostics:
     results = round_result.results.cells
 

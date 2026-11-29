@@ -102,6 +102,7 @@ def token_usage_record(
     duration_s: float,
     money: Bill | CallPrice,
     served_by: str | None,
+    sent_at: str | None = None,
 ) -> TokenUsageRecord:
     """Filed once, on the ledger its run bound; a nested run's names how its root files it."""
     book = run_scope().book
@@ -115,6 +116,7 @@ def token_usage_record(
         cache_read_tokens=usage.cache_read,
         cache_write_tokens=usage.cache_write,
         duration_s=float(duration_s),
+        sent_at=sent_at,
         money=money,
         root_filing=None if book is None else book.root_filing(),
         round=current_round(),

@@ -101,21 +101,25 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.records.llm_calls import (
     LLMCallProgressRecord,
     LLMCallRecord,
     LLMCallStartRecord,
 )
+from promptpotter.domain.records.passes import (
+    BenchScoredRecord,
+    PassGradedRecord,
+    RaceStandingRecord,
+    SampleScoredRecord,
+    SampleStartedRecord,
+)
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
-    ElectionRecord,
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
-    RoundStatement,
     RoundWarningRecord,
 )
 from promptpotter.domain.records.run_phase import (
@@ -126,13 +130,7 @@ from promptpotter.domain.records.run_phase import (
     RunPhaseRecord,
 )
 from promptpotter.domain.records.run_wiring import RunWiringRecord
-from promptpotter.domain.records.sample_passes import (
-    RaceCatchUpRecord,
-    RaceStandingRecord,
-    SampleScoredRecord,
-    SampleStartedRecord,
-)
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import GLYPH
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
@@ -175,7 +173,7 @@ class ReadoutProjection(Projection):
         # it reviews nothing.
         self._seated = False
         # The fold of `closed_rounds` over the statements it was read at.
-        self._folded: tuple[tuple[RoundStatement, ...], list[RoundResult]] | None = None
+        self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
         self.sample_counter = 0
         # Folded off the launch's INIT, and the wiring's display metric.
         self._formula: CellFormula | None = None
@@ -302,10 +300,10 @@ class ReadoutProjection(Projection):
         assert self._hop is not None, "a round is read on the readout it opened"
         return self._campaigns.read(self._hop, STANDING_ROUNDS)
 
-    def _closed_round(self, round_num: int) -> RoundStatement:
+    def _closed_round(self, round_num: int) -> RoundClosedRecord:
         return self._standing().rounds[round_num].close
 
-    def _closes(self) -> list[RoundStatement]:
+    def _closes(self) -> list[RoundClosedRecord]:
         standing = self._standing().rounds
         return [standing[n].close for n in sorted(standing)]
 
@@ -365,7 +363,7 @@ class ReadoutProjection(Projection):
         for line in render_hard_sample_heatmap(hard, queries, order, ranked):
             self._write(line)
 
-    def _rounds(self) -> list[RoundResult]:
+    def _rounds(self) -> list[Round]:
         """The closed rounds, folded once per standing set: the review at a close and the stop's
         review and hard samples read one fold, and a re-close folds again."""
         stood = tuple(self._closes())
@@ -377,7 +375,7 @@ class ReadoutProjection(Projection):
             self._folded = (stood, closed_rounds(self._stores, hop, self._res.scorer, moment=None))
         return self._folded[1]
 
-    def _reviewed(self) -> tuple[list[RoundResult], list[RoundAudit | None], ReviewReading | None]:
+    def _reviewed(self) -> tuple[list[Round], list[RoundAudit | None], ReviewReading | None]:
         """The optimizer's review of every round the cycle closed, read off its ledger."""
         hop = self._hop
         assert hop is not None, "a round closes on the readout it opened"
@@ -419,8 +417,20 @@ class ReadoutProjection(Projection):
         if restated:
             self._say(record)
             return
+        self._elected(record.election)
         self._narration.read(self.at_offset, record)
         self.on_round_complete(record)
+
+    def _elected(self, election: Election | None) -> None:
+        """One line and no numbers: the board, reason and overlap series follow in the round's block."""
+        if election is None or not election.verdict_reason:
+            return
+        key = election.selected
+        self._write(
+            f"  {DIM}· held the best-so-far{RESET}"
+            if key is None
+            else f"  {GREEN}✓ selected {self._narration.label(key) or key[:6]}{RESET}"
+        )
 
     def _say(self, record: NarratedRecord) -> None:
         """The narration's row as one line: its tone's glyph, its label, then its detail."""
@@ -450,17 +460,6 @@ class ReadoutProjection(Projection):
 
     def _handle_provider_eased(self, record: ProviderEasedRecord) -> None:
         self._say(record)
-
-    def _handle_election(self, record: ElectionRecord) -> None:
-        """One line and no numbers: the board, reason and overlap series first all exist at round close."""
-        if not record.verdict_reason:
-            return
-        key = record.selected
-        self._write(
-            f"  {DIM}· held the best-so-far{RESET}"
-            if key is None
-            else f"  {GREEN}✓ selected {self._narration.label(key) or key[:6]}{RESET}"
-        )
 
     def _handle_sample_started(self, record: SampleStartedRecord) -> None:
         window, qt = (record.sample_lookahead, record.sample_abreast), record.sample_total
@@ -529,13 +528,6 @@ class ReadoutProjection(Projection):
             f"(of {n} prior{'' if n == 1 else 's'})"
         )
 
-    def _handle_race_catch_up(self, record: RaceCatchUpRecord) -> None:
-        if record.prior_keys:
-            tags = ", ".join(self._narration.label(k) or k[:6] for k in record.prior_keys)
-            self._write(
-                f"  {DIM}↻ {record.member} catch-up {sample_tag(record.position)}:{RESET} {tags}"
-            )
-
     def on_sample_order(self, sample_order: list[int], n_priors: int) -> None:
         """Once per order: every turn of a round's walk announces the one it shares."""
         if not sample_order or self._block_racing or sample_order == self._order_shown:
@@ -550,9 +542,13 @@ class ReadoutProjection(Projection):
         )
 
     def _render_block_lines(self) -> list[str]:
-        lines = []
-        for n, racing in sorted(self._block_racing.items()):
+        # An arm is filed at its seat, not as the field narrows: a later block races what the
+        # blocks before it left.
+        lines, left = [], 0
+        for n in sorted({*self._block_racing, *self._block_decided}):
+            racing = self._block_racing.get(n, left)
             decided = self._block_decided.get(n, [])
+            left = racing - len(decided)
             cut = [label for label, was_cut in decided if was_cut]
             settled = " · settled" if len(cut) < len(decided) else ""
             lines.append(

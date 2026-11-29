@@ -31,7 +31,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
-from promptpotter.domain.results import Election, InRunCells, RoundOutcome, RoundResult
+from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
 from promptpotter.domain.ruler import RulerStamp, withheld
 from promptpotter.domain.run_standing import RunStanding, declared_selection, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, Scorer
@@ -62,7 +62,7 @@ def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:
     return out
 
 
-def _cut_failures(rr: RoundOutcome) -> list[RuntimeFailure]:
+def _cut_failures(rr: Round) -> list[RuntimeFailure]:
     return [
         arm.reason.failure
         for arm in rr.proposed.values()
@@ -84,12 +84,12 @@ def _origin_round(
     elects_on: DisplayMetric,
     scorer: Scorer,
     schema: PipelineSchema,
-) -> RoundResult:
+) -> Round:
     key, arm, results = origin_arm.key, origin_arm.state, origin_arm.rows
-    return RoundResult(
+    return Round(
         round=0,
         arms={key: arm},
-        cells={key: results},
+        sheets=RoundRows(cells={key: results}),
         folds=arm_folds({key: arm}, {key: results}, scorer, schema),
         election=Election(
             leading=key,
@@ -131,7 +131,7 @@ class Cycle:
     _sibling_failures: list[RuntimeFailure] | None = None
 
     # ``rounds[0]`` IS the origin's measurement, built by ``start``, so it is never absent.
-    _rounds: list[RoundResult] = field(default_factory=list)
+    _rounds: list[Round] = field(default_factory=list)
     population: list[OptSearchPoint] = field(default_factory=list)
     framing: TaskDecomposition = field(default_factory=TaskDecomposition)
     sample_index: SampleIndex | None = None
@@ -145,7 +145,7 @@ class Cycle:
     _pool: tuple[int, dict[str, tuple[OptSearchPoint, CellSheet]]] | None = None
     _pool_theta: dict[tuple[RulerStamp, str], float | None] = field(default_factory=dict)
     # `sealed_rounds`' copies at a version.
-    _sealed: tuple[int, tuple[RoundResult, ...]] | None = None
+    _sealed: tuple[int, tuple[Round, ...]] | None = None
     # Every round's walks, re-folded only for a round the last restatement replaced.
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
@@ -190,7 +190,7 @@ class Cycle:
         return random.Random(f"{seed}:{round_num}:{tag}")
 
     @property
-    def origin_round(self) -> RoundResult:
+    def origin_round(self) -> Round:
         return self.rounds[0]
 
     def origin_cells(self, dataset: list[Sample]) -> list[Sample]:
@@ -198,7 +198,7 @@ class Cycle:
         return sample_dataset(dataset, self.config.sp_budget_origin)
 
     @property
-    def selection(self) -> RoundResult:
+    def selection(self) -> Round:
         return declared_selection(self.rounds)
 
     @property
@@ -256,16 +256,19 @@ class Cycle:
             ]
         )
 
-    def replay_priors(self, priors: list[RoundResult]) -> None:
+    def replay_priors(self, priors: list[Round]) -> None:
         assert priors, "a cut at round 0 reopens the origin; a replay seats a closed round"
         from_round = min(rr.round for rr in priors)
         self.restate_rounds(
             [rr for rr in self._rounds if rr.round < from_round]
             + sorted(priors, key=lambda rr: rr.round)
         )
-        closed = self.rounds[-1].closed_state
-        self.population = list(closed.population)
-        self.slices.seat(closed)
+        last = self.rounds[-1]
+        self.population = list(last.closed_state.population)
+        self.slices.seat(last.closed_state)
+        # The scale the last round opened on, as the live run holds it into the next opening.
+        if last.round and (walked := self.banked_walk(last.round)) is not None:
+            self.difficulty.open_round(self.rounds[:-1], walked.opened_on)
 
     def reopen_origin(self) -> None:
         """A fork cut at round 0 keeps the origin's measurement and none of what its close banked."""
@@ -278,22 +281,22 @@ class Cycle:
         self.slices = SliceMap(self.optimizer.slices)
 
     @property
-    def rounds(self) -> Sequence[RoundResult]:
+    def rounds(self) -> Sequence[Round]:
         return self._rounds
 
-    def restate_rounds(self, rounds: list[RoundResult]) -> None:
+    def restate_rounds(self, rounds: list[Round]) -> None:
         """The ONE writer of the rounds, so a memo keyed on the version reads no stale round."""
         self._rounds = rounds
         self._rounds_version += 1
         self.in_run_cells = InRunCells(rounds, self.in_run_cells)
 
-    def seat(self, rr: RoundResult) -> RoundResult:
+    def seat(self, rr: Round) -> Round:
         slot = next(i for i, held in enumerate(self._rounds) if held.round == rr.round)
         self.restate_rounds([*self._rounds[:slot], rr, *self._rounds[slot + 1 :]])
         return rr
 
     @property
-    def sealed_rounds(self) -> tuple[RoundResult, ...]:
+    def sealed_rounds(self) -> tuple[Round, ...]:
         """Every round less its optimizer state, copied once per version of the rounds."""
         if self._sealed is None or self._sealed[0] != self._rounds_version:
             sealed = tuple(rr.model_copy(update={"optimizer_state": None}) for rr in self._rounds)
@@ -301,7 +304,7 @@ class Cycle:
         return self._sealed[1]
 
     @property
-    def closed_rounds(self) -> list[RoundResult]:
+    def closed_rounds(self) -> list[Round]:
         """``at_offset`` is a round's close: one a stop caught between election and close is no result."""
         return [rr for rr in self.rounds if rr.round == 0 or rr.at_offset is not None]
 
@@ -312,11 +315,11 @@ class Cycle:
         held = {rr.round for rr in closed}
         self.pending_decisions = [d for d in self.pending_decisions if d.round in held]
 
-    def absorb_round(self, rr: RoundResult) -> None:
+    def absorb_round(self, rr: Round) -> None:
         self.restate_rounds([*self._rounds, rr])
 
     @property
-    def elected(self) -> tuple[RoundResult, Election]:
+    def elected(self) -> tuple[Round, Election]:
         """The last round that elected."""
         return next((rr, rr.election) for rr in reversed(self.rounds) if rr.election is not None)
 
@@ -343,7 +346,7 @@ class Cycle:
         self.slices.seat(walked)
         self.outputs[round_num] = dict(walked.outputs)
 
-    def _held(self, round_num: int) -> RoundResult | None:
+    def _held(self, round_num: int) -> Round | None:
         return next((rr for rr in self.rounds if rr.round == round_num), None)
 
     def output[O: RoundOutput](self, kind: type[O], round_num: int) -> O:
@@ -356,13 +359,12 @@ class Cycle:
             raise KeyError(f"round {round_num} holds no {kind.kind!r}: its writer has not run")
         return kind() if pending is None else cast("O", pending)
 
-    def emit(self, output: RoundOutput, round_num: int) -> RoundResult | None:
-        """Pending until *round_num* closes; onto a round already closed it returns the restatement, banked before it is seated."""
+    def emit(self, output: RoundOutput, round_num: int) -> None:
+        """Pending until *round_num* closes: a closed round is never written again."""
         held = self._held(round_num)
-        if held is None or held.optimizer_state is None:
-            self.outputs.setdefault(round_num, {})[output.kind] = output
-            return None
-        return held.model_copy(update={"optimizer_state": held.optimizer_state.holding(output)})
+        if held is not None and held.optimizer_state is not None:
+            raise ValueError(f"round {round_num} has closed: its {output.kind!r} is written")
+        self.outputs.setdefault(round_num, {})[output.kind] = output
 
     def close_state(self, round_num: int) -> OptimizerState:
         """`round_state`, the round's pending outputs taken: none may stand for another round."""

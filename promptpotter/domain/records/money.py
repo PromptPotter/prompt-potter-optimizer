@@ -141,6 +141,8 @@ class TokenUsageRecord(CycleRecord):
     # The part of ``input_tokens`` billed at a premium to POPULATE that cache.
     cache_write_tokens: int | None = None
     duration_s: float = 0.0
+    # When a send was admitted, the span's start; ``None`` on a replay, which sent nothing.
+    sent_at: str | None = None
     # A send's bill; a replay's recorded price alone, which no wallet paid.
     money: Bill | CallPrice
     # A nested run's send, filed once on its own ledger: how its root's folds file it.

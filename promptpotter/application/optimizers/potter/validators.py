@@ -41,7 +41,7 @@ from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus, OptSe
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
 
@@ -222,7 +222,7 @@ def l1_inner_layout_applies(overlay: Mapping[str, Any]) -> list[ValidationFailur
     return failures
 
 
-def lost_ideas(prior_rounds: Sequence[RoundResult]) -> list[tuple[int, frozenset[str]]]:
+def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]]:
     """Measured losses only, each read against the round BEFORE its own: ONE bar, the arm's lift
     over its reference wholly below, for a finished arm and a cut one alike."""
     out: list[tuple[int, frozenset[str]]] = []
@@ -252,7 +252,7 @@ def detect_invariants(
     proposals: list[Proposal],
     parent_opt_sp: OptSearchPoint,
     parent_pp: PipelineParams,
-    prior_rounds: Sequence[RoundResult] = (),
+    prior_rounds: Sequence[Round] = (),
 ) -> list[Proposal]:
     """Each proposal with its invariant failures re-derived: any it carried in are dropped first."""
     failures = [

@@ -5,7 +5,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.round_health import (
     HEALTH_CAUSE_INFO,
     ConstantFloor,
@@ -484,7 +484,7 @@ def floor_said(floor: ConstantFloor) -> Said:
 
 
 def assemble_prior_healths(
-    rounds: Sequence[RoundResult],
+    rounds: Sequence[Round],
     round_num: int,
 ) -> list[DegradationHealth]:
     """The rounds before *round_num*, oldest→newest: ``_trailing_degraded`` walks it reversed."""

@@ -20,8 +20,8 @@ from promptpotter.domain.origin_panel import (
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
-from promptpotter.domain.results import OptimizerFact
 from promptpotter.domain.results_health import floor_said, health_reading
+from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_health import DegradationHealth, HealthGrade, HealthReading
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.said import Said, Tone

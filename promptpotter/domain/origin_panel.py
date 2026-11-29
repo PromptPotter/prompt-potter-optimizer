@@ -242,7 +242,7 @@ class OriginPanel(FrozenModel):
     (`runner/measure.py::measure_overlap`), which the race never held."""
 
     reading: OverlapReading
-    # By measured individual: `RoundResult.raced` reads their panel rows beside the draw.
+    # By measured individual: `Round.raced` reads their panel rows beside the draw.
     raced: tuple[str, ...] = ()
 
     @classmethod
