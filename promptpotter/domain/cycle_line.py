@@ -53,6 +53,32 @@ class LastOf:
         return _Last(self.records)
 
 
+class _Each[R: StrictModel]:
+    def __init__(self, records: RecordClasses) -> None:
+        self.records = records
+        self._each: list[R] = []
+
+    def feed(self, record: R) -> None:
+        self._each.append(record)
+
+    def value(self) -> list[R]:
+        return list(self._each)
+
+
+@dataclass(frozen=True)
+class EachOf[R: StrictModel]:
+    """`LastOf`'s twin: makes the fold holding every *record* of a ledger, oldest first."""
+
+    record: type[R]
+
+    @property
+    def records(self) -> RecordClasses:
+        return (self.record,)
+
+    def __call__(self) -> _Each[R]:
+        return _Each(self.records)
+
+
 @dataclass(frozen=True)
 class LineScope:
     """Which ledgers answer for a subject, the earliest first, by name: a cycle directory's, or,

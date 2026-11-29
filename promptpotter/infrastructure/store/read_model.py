@@ -38,6 +38,7 @@ from promptpotter.domain.cycle_line import (
     CYCLE,
     OWN_RECORD,
     SUPERSEDE_LINE,
+    EachOf,
     LastOf,
     LedgerFold,
     Line,
@@ -53,6 +54,8 @@ from promptpotter.domain.cycle_state import (
     SCREENED,
     STANDING_ROUNDS,
     CycleState,
+    LedgerClock,
+    LineSaid,
 )
 from promptpotter.domain.money_fold import NO_MONEY, Money, MoneyFold, filed
 from promptpotter.domain.paired_reading import ArmKey
@@ -84,7 +87,6 @@ from promptpotter.infrastructure.store.layout import (
     cycle_ledgers,
     inner_cycle_ledgers,
 )
-from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
@@ -424,6 +426,8 @@ class Projection:
 
     #: The ``Cut`` folded to, stamped by its feeder. ``-1`` = nothing folded yet.
     at_offset: int = -1
+    #: What the cycle's fold said of that line, stamped beside it.
+    told: LineSaid = LineSaid()
     records: ClassVar[RecordClasses] = ()
     takes: ClassVar[RecordClasses] = ()
     derives: ClassVar[str]
@@ -487,13 +491,13 @@ class LedgerIndex(_LedgerTail):
 
     _registry: ClassVar[OrderedDict[Path, LedgerIndex]] = OrderedDict()
     # Every fold a reader declares (`readers`), whichever index it is read on.
-    _readers: ClassVar[list[type[Any] | LastOf]] = []
+    _readers: ClassVar[list[type[Any] | LastOf | EachOf[Any]]] = []
     # The declared folds that write nothing: every index folds them together.
     _screened: ClassVar[list[_Make]] = []
     _registry_lock: ClassVar[threading.Lock] = threading.Lock()
 
     @classmethod
-    def readers(cls, *folds: type[Any] | LastOf) -> None:
+    def readers(cls, *folds: type[Any] | LastOf | EachOf[Any]) -> None:
         """The roster every reader of a ledger declares its folds on, a `Projection` by subclassing."""
         with cls._registry_lock:
             cls._readers.extend(fold for fold in folds if fold not in cls._readers)
@@ -515,7 +519,8 @@ class LedgerIndex(_LedgerTail):
         self._held: dict[type[Any], tuple[Projection, int]] = {}
         # The held types whose fault is reported: one warning per projection while it is held.
         self._stale: set[type[Any]] = set()
-        self._queue: deque[tuple[int, bytes, list[Projection], CycleRecord | None]] = deque()
+        self._queue: deque[tuple[int, bytes, list[Projection], CycleRecord | None, LineSaid]]
+        self._queue = deque()
         self._draining = threading.Lock()
         self._drainer: int | None = None
         self._until = -1
@@ -578,12 +583,6 @@ class LedgerIndex(_LedgerTail):
     def land(self, raw: bytes, at: range, record: CycleRecord) -> int:
         """*raw*, just appended at *at* as *record*: its offset, once its projections were handed every line
         up to it in append order, *record* itself, so a fold keyed by identity knows its own append."""
-        # The run's own controls poll this ledger per cell; its own appends must not cost them a read.
-        with LineIndex._registry_lock:
-            lines = [i for (p, _), i in LineIndex._registry.items() if p == self._path]
-        for line_index in lines:
-            with line_index._lock:
-                line_index._take(raw, at)
         with self._lock:
             if not self._take(raw, at):
                 self._refresh()
@@ -592,9 +591,9 @@ class LedgerIndex(_LedgerTail):
                 with open(self._path, "rb") as fh:
                     fh.seek(at.stop)
                     offset -= fh.read(self._mark.end - at.stop).count(b"\n")
-            for i, (queued, line, held, _) in enumerate(self._queue):
+            for i, (queued, line, held, _, told) in enumerate(self._queue):
                 if queued == offset:
-                    self._queue[i] = (queued, line, held, record)
+                    self._queue[i] = (queued, line, held, record, told)
         # The drainer's own re-entrant append is fed after the line it is feeding; any other waits.
         if self._drainer == threading.get_ident():
             self._until = max(self._until, offset)
@@ -607,7 +606,7 @@ class LedgerIndex(_LedgerTail):
                         # A later line is its own appender's to feed, or the next append's.
                         if not self._queue or self._queue[0][0] > self._until:
                             return offset
-                        at_line, line, fed_then, carried = self._queue.popleft()
+                        at_line, line, fed_then, carried, told = self._queue.popleft()
                         # Who is held now, never when the line was queued: a dropped one is fed no more.
                         held = [p for p in fed_then if self._held.get(type(p), (None,))[0] is p]
                     kind = _RECORD_TYPE.search(line)
@@ -619,8 +618,7 @@ class LedgerIndex(_LedgerTail):
                     )
                     fed = cast("CycleRecord", read)
                     for projection in held:
-                        if isinstance(projection, Positioned):
-                            projection.at_offset = at_line
+                        projection.at_offset, projection.told = at_line, told
                         self.shielded(projection, partial(projection.feed, fed), at_line)
             finally:
                 self._drainer = None
@@ -720,7 +718,9 @@ class LedgerIndex(_LedgerTail):
     def _feed(self, raw: bytes) -> None:
         self._feeder.line(self._lines, raw)
         if self._held:
-            self._queue.append((self._lines, raw, [held for held, _ in self._held.values()], None))
+            state = cast("CycleState | None", self._feeder.folds.get(CycleState))
+            told = LineSaid() if state is None else state.told
+            self._queue.append((self._lines, raw, [h for h, _ in self._held.values()], None, told))
 
 
 type _Joined = tuple[dict[_Make, LedgerFold[Any, Any]], dict[Any, FileUnreadableError]]
@@ -776,17 +776,6 @@ def _parent_state(ledger: Path) -> CycleState | None:
         return index.view(CycleState, cut, read=CycleState.forked)
     finally:
         starting.discard(own)
-
-
-def chain_state(cycle_dir: Path) -> CycleState:
-    """Its ledger's state to now, never fed again: a reader joining mid-ledger's start."""
-    ledger = CycleLayout(cycle_dir).ledger
-    return LedgerIndex.of(ledger).view(CycleState, read=copy.deepcopy)
-
-
-def ledger_clock(ledger: Path) -> tuple[float, ...]:
-    """The wall clock *ledger* had reached at each line: its stamps' running maximum."""
-    return LineIndex.of(ledger, (_Clock,)).view(_Clock)
 
 
 def _restored(snapshot: Path, joining: list[_Make]) -> _Joined | None:
@@ -1038,23 +1027,6 @@ class LineIndex(_LedgerTail):
             self._refused = refusal
 
 
-class _Clock:
-    kind: ClassVar[FileKind] = FileKind.LEDGER
-
-    def __init__(self) -> None:
-        self.at_offset = -1
-        self._at: list[float] = []
-
-    def feed(self, line: dict[str, Any]) -> None:
-        last = self._at[-1] if self._at else float("-inf")
-        own = epoch_seconds(line.get("timestamp"))
-        self._at.extend([last] * (self.at_offset - len(self._at)))
-        self._at.append(last if own is None else max(last, own))
-
-    def value(self) -> tuple[float, ...]:
-        return tuple(self._at)
-
-
 class Moment(NamedTuple):
     ledger: Path
     offset: int
@@ -1062,13 +1034,14 @@ class Moment(NamedTuple):
     @property
     def instant(self) -> float:
         """The wall clock its ledger had reached at its offset: what another store is cut at."""
-        own = ledger_clock(self.ledger)
+        own = LedgerIndex.of(self.ledger).view(LedgerClock)
         return own[min(self.offset, len(own) - 1)] if own else float("-inf")
 
     def span(self, ledger: Path) -> LedgerSpan:
         if ledger == self.ledger:
             return LedgerSpan(ledger, self.offset + 1)
-        return LedgerSpan(ledger, bisect_right(ledger_clock(ledger), self.instant))
+        clock = LedgerIndex.of(ledger).view(LedgerClock)
+        return LedgerSpan(ledger, bisect_right(clock, self.instant))
 
     def spans(self, chain: Sequence[LedgerSpan]) -> list[LedgerSpan]:
         out: list[LedgerSpan] = []

@@ -31,8 +31,6 @@ from promptpotter.domain.fitness_fold import level_band
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phase_acts import (
-    InitClosed,
-    InitOpened,
     PassOpened,
     ProposeOpened,
     StepOpened,
@@ -347,13 +345,10 @@ class DashboardFold:
     state stands before the first `RunWiringRecord`, so what lands earlier waits."""
 
     def __init__(self) -> None:
-        self._unwired: list[_Dashboarded] | None = []
+        # Each with the live round it arrived under.
+        self._unwired: list[tuple[_Dashboarded, int]] | None = []
         self.state: LiveDashboard
         self._measurement_node: str
-        self._entries = 0
-        # The live round the arms below are of, each with the cells it walked: the round the fold
-        # last entered.
-        self._live = 0
         # Each round's held-out reading, kept until its round is entered again.
         self._bench_readings: dict[int, BenchReading] = {}
         self._sticky_llm_calls: dict[str, tuple[int, NodeBlock]] = {}
@@ -377,29 +372,22 @@ class DashboardFold:
         self._open_phases: dict[str, str] = {}
         self._inner: CycleHop | None = None
 
-    def feed(
-        self, record: CycleRecord, narration: Narration, live: int | None, entries: int
-    ) -> None:
-        """*record*, after its `CycleState`'s other parts took it: *live* is its live round, entered
-        *entries* times."""
+    def feed(self, record: CycleRecord, narration: Narration, live: int) -> None:
+        """*record*, after its `CycleState`'s other parts took it, under its *live* round."""
+        if not isinstance(record, _DASHBOARDED):
+            return
         if self._unwired is not None:
-            if not isinstance(record, _DASHBOARDED):
-                return
             if not isinstance(record, RunWiringRecord):
-                self._unwired.append(record)
+                self._unwired.append((record, live))
                 return
             self.state = LiveDashboard.declared(record)
             # Folded under the state it opens: a check-in bills its cycle before Start.
             unwired, self._unwired = self._unwired, None
-            for held in unwired:
-                self._take(held, narration)
-        if entries != self._entries and live is not None:
-            self._entries = entries
-            self._enter(live)
-        if isinstance(record, _DASHBOARDED):
-            self._take(record, narration)
+            for held, then in unwired:
+                self._take(held, narration, then)
+        self._take(record, narration, live)
 
-    def _take(self, record: _Dashboarded, narration: Narration) -> None:
+    def _take(self, record: _Dashboarded, narration: Narration, live: int) -> None:
         match record:
             case RunWiringRecord():
                 self._wiring(record)
@@ -416,7 +404,7 @@ class DashboardFold:
             case PassGradedRecord():
                 self._pass_graded(record)
             case ArmRecord():
-                self._arm(record)
+                self._arm(record, live)
             case SampleStartedRecord():
                 self._open_samples[record.individual_id, record.position] = (
                     record.query_preview,
@@ -424,7 +412,7 @@ class DashboardFold:
                     record.sample_lookahead > 1 or record.sample_abreast != 1,
                 )
             case SampleScoredRecord():
-                self._sample_scored(record, narration)
+                self._sample_scored(record, narration, live)
             case FlightRecord():
                 self._flight = (record.out, record.allowed, record.most)
                 self._affordable = record.affordable
@@ -436,7 +424,7 @@ class DashboardFold:
                 if record.inner is not None:
                     self._inner = record.inner
             case LLMCallRecord():
-                self._sticky_llm_calls[record.node] = (self.state.round, build_node_block(record))
+                self._sticky_llm_calls[record.node] = (live, build_node_block(record))
                 self._open_calls.pop(record.call_id, None)
             case ErrorRecord():
                 self.state.error = record
@@ -478,11 +466,9 @@ class DashboardFold:
         )
         self.state.recent_backend_warnings = [*self.state.recent_backend_warnings, warning][-10:]
 
-    def _enter(self, round_num: int) -> None:
-        """The fold entered *round_num* (a fork's mint enters its cut): the live round is it."""
-        self.state.round = round_num
+    def enter(self, round_num: int) -> None:
+        """The fold entered *round_num* (a fork's mint enters its cut): its cells walk anew."""
         self._bench_readings = {n: r for n, r in self._bench_readings.items() if n < round_num}
-        self._live = round_num
         self._samples = {}
 
     def _phase(self, record: PhaseRecord) -> None:
@@ -496,12 +482,9 @@ class DashboardFold:
             # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
             phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
             self._set_phase(phase, step=act.activity if isinstance(act, StepOpened) else None)
-        match act:
-            case InitOpened() | InitClosed():
-                s.composite_fitness_formula = act.formula.formula
-            case PassOpened():
-                self._pass_rows = []
-                self._mark(_opened(act.verification, act.arm, act.rows))
+        if isinstance(act, PassOpened):
+            self._pass_rows = []
+            self._mark(_opened(act.verification, act.arm, act.rows))
         self._open_phases.pop(record.phase, None)
         if record.step == "enter" and (node := self._phase_node(record)) is not None:
             self._open_phases[record.phase] = node
@@ -534,9 +517,9 @@ class DashboardFold:
                 )
         self._mark(ended)
 
-    def _arm(self, record: ArmRecord) -> None:
+    def _arm(self, record: ArmRecord, live: int) -> None:
         self._announced.add((record.round, record.arm))
-        if record.round != self._live:
+        if record.round != live:
             return
         # A walk ending: its sample launched INTO an armed window is a discard; one left open
         # unarmed failed on its own. Another walk's open cells are still its own to take.
@@ -552,13 +535,13 @@ class DashboardFold:
         ]
         self.state.verification = [*held, mark]
 
-    def _sample_scored(self, record: SampleScoredRecord, narration: Narration) -> None:
+    def _sample_scored(self, record: SampleScoredRecord, narration: Narration, live: int) -> None:
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
         # A pass no arm walks (a bench pass, a verify) moves the run's scalars, never the round's arms.
         if (arm := record.arm) is not None:
-            if record.round == self._live:
+            if record.round == live:
                 # Held with its grade: without it `blocks.py::sample_row` renders an ungraded cell MISS.
                 result = record.result
                 walked = WalkedSample(record.position, result.facts, result.grade)
@@ -576,15 +559,14 @@ class DashboardFold:
                 self._mark(held.scored_one(level_band(sheet, "fitness", basis.fitness_unit)))
                 return
 
-    def _live_arms(self, narration: Narration) -> list[ArmKey]:
+    def _live_arms(self, narration: Narration, live: int) -> list[ArmKey]:
         """The live round's arms in announcement order, those this launch announced."""
-        live = self._live
         return [k for k in narration.announced(live) if (live, k) in self._announced]
 
-    def _label(self, key: ArmKey, narration: Narration) -> str:
-        if key not in self._live_arms(narration):
+    def _label(self, key: ArmKey, narration: Narration, live: int) -> str:
+        if key not in self._live_arms(narration, live):
             return ""
-        return arm_name(key, narration.state(self._live, key), self._live).label
+        return arm_name(key, narration.state(live, key), live).label
 
     def _phase_node(self, record: PhaseRecord) -> str | None:
         """The node a phase runs as it opens: its act's, or the measurement node for a scoring pass."""
@@ -604,6 +586,8 @@ class DashboardFold:
         at_offset: int,
         rounds: dict[int, RoundClosedRecord],
         series: dict[int, LevelSeries],
+        live: int,
+        formula: str | None,
     ) -> LiveDashboard | None:
         """A snapshot, ``None`` before the first wiring (a check-in still authoring its origin): the
         fold replaces a field, never changes one in place, so what it shares stands."""
@@ -620,7 +604,7 @@ class DashboardFold:
         w = self._waiting
         opened = None if w is None else self._open_samples.get((w.individual_id, w.position))
         if w is not None and opened is not None:
-            label = None if (arm := opened[1]) is None else self._label(arm, narration)
+            label = None if (arm := opened[1]) is None else self._label(arm, narration, live)
             waiting_on = WaitingOn(label=label, position=w.position)
             waiting_since = w.since
         oldest = next(iter(self._open_samples.values()), None)
@@ -629,27 +613,29 @@ class DashboardFold:
             if arm is not None:
                 open_cells.setdefault(arm, []).append(position)
         current = CurrentRound(
-            round=s.round,
+            round=live,
             measurement_node=self._measurement_node,
             inner=self._inner,
             candidates=build_candidate_rows(
                 narration,
-                self._live_arms(narration),
-                self._live,
+                self._live_arms(narration, live),
+                live,
                 self._samples,
-                None if (close := rounds.get(self._live)) is None else close.election,
+                None if (close := rounds.get(live)) is None else close.election,
                 open_cells,
             ),
             nodes={
                 node: block
                 for node, (fired_in, block) in self._sticky_llm_calls.items()
-                if fired_in == s.round
+                if fired_in == live
             },
         )
         # The run stands where its LATEST round's last statement says, whichever round was stated last.
         last = series.get(max(rounds)) if rounds else None
         return s.model_copy(
             update={
+                "round": live,
+                "composite_fitness_formula": formula,
                 "rounds": served_rounds(list(rounds.values()), last, self._bench_readings),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,

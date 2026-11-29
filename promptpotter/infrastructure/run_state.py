@@ -5,10 +5,9 @@ from __future__ import annotations
 
 import time
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import CYCLE, last
-from promptpotter.domain.cycle_state import CYCLE_HOLDS
+from promptpotter.domain.cycle_state import CYCLE_HOLDS, CYCLE_LIVENESS
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -26,46 +25,12 @@ from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LineIndex, read_file, read_line
-from promptpotter.shared.clock import epoch_seconds
-from promptpotter.shared.errors import FileKind
+from promptpotter.infrastructure.store.read_model import read_file, read_line
 
 # `RUN_FRESH_S` bounds ANY ledger append (a heartbeat is one); the other two, the last NON-heartbeat one.
 RUN_FRESH_S = 30.0
 RECENT_STEP_S = 9 * HEARTBEAT_INTERVAL_S
 WEDGED_AFTER_S = 30 * HEARTBEAT_INTERVAL_S
-
-
-class Liveness(NamedTuple):
-    progressed_at: float | None = None
-    waiting_since: float | None = None
-
-
-class _Progress:
-    kind: ClassVar[FileKind] = FileKind.LEDGER
-
-    def __init__(self) -> None:
-        self._held = Liveness()
-
-    def feed(self, line: dict[str, Any]) -> None:
-        kind = line.get("record_type")
-        # A heartbeat proves the process alive, not that it progressed.
-        if kind in ("llm_call_progress", "cell_beat"):
-            return
-        held = self._held
-        if kind == "flight":
-            waiting = line.get("waiting")
-            since = waiting.get("since") if isinstance(waiting, dict) else None
-            held = held._replace(
-                waiting_since=float(since) if isinstance(since, int | float) else None
-            )
-        elif kind == "run_phase":
-            held = held._replace(waiting_since=None)
-        at = epoch_seconds(line.get("timestamp"))
-        self._held = held if at is None else held._replace(progressed_at=at)
-
-    def value(self) -> Liveness:
-        return self._held
 
 
 def _beat_stale_after(cycle_dir: Path) -> float | None:
@@ -144,7 +109,7 @@ def read_run_state(
 
 def _graded(cycle_dir: Path) -> ProducerReading:
     """A held producer's clock grade: WEDGED past its beat or long silent with no call open."""
-    progress = LineIndex.of(CycleLayout(cycle_dir).ledger, (_Progress,)).view(_Progress)
+    progress = read_line(cycle_dir, CYCLE_LIVENESS)
     now = time.time()
     silent = None if progress.progressed_at is None else max(0.0, now - progress.progressed_at)
     open_for = None if progress.waiting_since is None else max(0.0, now - progress.waiting_since)

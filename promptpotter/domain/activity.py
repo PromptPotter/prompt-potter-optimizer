@@ -45,15 +45,21 @@ class ActivityAt(NamedTuple):
 
     @classmethod
     def of(
-        cls, at_offset: int, narration: Narration, status: Narrated | None, notices: list[Narrated]
+        cls,
+        at_offset: int,
+        narration: Narration,
+        live: int | None,
+        status: Narrated | None,
+        notices: list[Narrated],
     ) -> ActivityAt:
-        """The narration's latest status row and every other row still alive (`CycleState.chat`)."""
+        """The narration's latest status row and every other row still alive (`CycleState.chat`),
+        while its *live* round holds."""
         gate = narration.gate
         drafts = [
             Said(
                 key=f"draft_{idx}",
                 tone="quiet",
-                label=f"draft {idx} · {candidate_label(narration.round or 0, idx)}",
+                label=f"draft {idx} · {candidate_label(live or 0, idx)}",
                 value=draft.individual.lineage.changes_description or "—",
             )
             for idx, draft in enumerate(() if gate is None else gate.drafts)
@@ -65,7 +71,7 @@ class ActivityAt(NamedTuple):
             at_offset,
             None if status is None else status.said,
             [n.said for n in notices if narration.lives(n)],
-            None if gate is None else _ArmsHeld(narration.round, drafts),
+            None if gate is None else _ArmsHeld(live, drafts),
         )
 
     def read_by(self, kinds: Collection[CommandKind]) -> ActivityState:

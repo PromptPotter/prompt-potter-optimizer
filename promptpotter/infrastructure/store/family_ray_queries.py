@@ -10,11 +10,11 @@ from pathlib import Path
 
 from promptpotter.domain import activity, cycle_state, narration
 from promptpotter.domain.cycle_paths import CyclePath, Subject
-from promptpotter.domain.cycle_state import CycleState, RayRow, RayTail
+from promptpotter.domain.cycle_state import CycleState, LedgerClock, RayRow, RayTail
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
-from promptpotter.infrastructure.store.read_model import LedgerIndex, file_sig, ledger_clock
+from promptpotter.infrastructure.store.read_model import LedgerIndex, file_sig
 
 # `encoded_path`, not the walk's rank: a rank is request-relative, so cursors would not compare.
 RayCursor = tuple[float, str, int]
@@ -42,7 +42,7 @@ def _read_curated(
         if len(below) < keep and tail.total > len(tail.rows):
             # A row's epoch is its ledger's clock, which never runs back, so the rows below the
             # bound are a prefix's: the state at the first line past it holds them.
-            clock = ledger_clock(ledger)
+            clock = LedgerIndex.of(ledger).view(LedgerClock)
             until = next(
                 (at for at, epoch in enumerate(clock) if (epoch, encoded_path, at) >= bound),
                 len(clock),

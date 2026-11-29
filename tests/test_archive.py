@@ -1601,7 +1601,7 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk(world: World, line: Shar
     folds.basis = FoldBasis.of(scorer, pipeline_schema([]))
     folds.take(cell)
     assert folds.fold(1, walk.arm) is not None, "guard"
-    folds.enter(rewind.round)
+    folds.enter(rewind.round, 1)
     with pytest.raises(LookupError):
         folds.take(cell)
     folds.announce(walk)

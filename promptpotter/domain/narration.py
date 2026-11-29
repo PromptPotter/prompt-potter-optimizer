@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, Proposed, arm_name
@@ -23,7 +23,6 @@ from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHo
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
-    RoundEnteredRecord,
     RoundProposedRecord,
     RoundWarningRecord,
     line_standing,
@@ -47,7 +46,6 @@ NarratedRecord = (
     | FoldBasisRecord
     | PhaseRecord
     | RunPhaseRecord
-    | RoundEnteredRecord
     | RoundClosedRecord
     | RoundProposedRecord
     | RoundWarningRecord
@@ -55,6 +53,9 @@ NarratedRecord = (
     | ProviderHoldRecord
     | ProviderEasedRecord
 )
+
+# Each round's last close, as the line's standing holds them (`StandingRounds.rounds`).
+type Closes = Mapping[int, RoundClosedRecord]
 
 # `status` lasts to the next status or run-phase declaration (`tick` too, a heartbeat no ray gives a
 # slot), `hold` while its sender is held, `round` to the next round, `run` to the next launch.
@@ -134,6 +135,12 @@ def _restated(record: RoundClosedRecord) -> _Line | None:
     return _Line("quiet", f"Round {record.round} restated", said, round=record.round)
 
 
+def _lead(closes: Closes) -> str | None:
+    """The standing's lead line; ``None`` before its line's origin closes."""
+    standing = line_standing(closes) if 0 in closes else None
+    return None if standing is None else standing.lead_line
+
+
 class Narration:
     """The ledger narrated once: each record kind's row, and the arms, labels and holds every row reads.
 
@@ -144,7 +151,6 @@ class Narration:
     records: ClassVar[tuple[type[StrictModel], ...]] = get_args(NarratedRecord)
 
     def __init__(self) -> None:
-        self.round: int | None = None
         self.gate: ArmsGate | None = None
         self._arms: dict[tuple[int, ArmKey], _Announced] = {}
         # Each arm's label by its key, off its records: a sample names its individual alone.
@@ -156,23 +162,26 @@ class Narration:
         self._declared = 0
         self._launched = 0
         self._entered = 0
-        # The line's closes as the ledger stands them, its standing's fold (`line_standing`).
-        self._closes: dict[int, RoundClosedRecord] = {}
 
-    def restates(self, record: RoundClosedRecord) -> bool:
-        """A close of a round this ledger already closed, or of one it never entered (a fork's
-        branch round): the round it restates, never a round of its own."""
-        return record.round in self._closes or record.round != self.round
+    @staticmethod
+    def restates(record: RoundClosedRecord, closes: Closes, live: int | None) -> bool:
+        """A close of a round the line's *closes* hold already, or of one other than the *live* one
+        (a fork's branch round): the round it restates, never a round of its own."""
+        return record.round in closes or record.round != live
 
-    def read(self, sequence: int, record: NarratedRecord) -> Narrated | None:
+    def read(
+        self, sequence: int, record: NarratedRecord, closes: Closes, live: int | None
+    ) -> Narrated | None:
         key = f"{record.record_type}-{sequence}"
-        if (line := self._line(key, record)) is None:
+        if (line := self._line(key, record, closes, live)) is None:
             return None
         tone, label, detail, lifetime, at, arm = line
         said = Said(key=key, tone=tone, label=label, detail=detail)
         return Narrated(said, lifetime, at, arm, self._declared, self._launched, self._entered)
 
-    def _line(self, key: str, record: NarratedRecord) -> _Line | None:
+    def _line(
+        self, key: str, record: NarratedRecord, closes: Closes, live: int | None
+    ) -> _Line | None:
         """The table: one row per record kind."""
         match record:
             case LLMCallStartRecord():
@@ -194,16 +203,12 @@ class Narration:
             case PhaseRecord():
                 return self._phase(record)
             case RunPhaseRecord():
-                return self._run_phase(record)
-            case RoundEnteredRecord():
-                self.enter(record.round)
-                return None
+                return self._run_phase(record, live)
             case RoundClosedRecord():
-                restated = self.restates(record)
-                self._closes[record.round] = record
-                if restated:
+                if self.restates(record, closes, live):
                     return _restated(record)
-                return _Line("success", f"Round {record.round}", self._lead(), round=record.round)
+                lead = _lead({**closes, record.round: record})
+                return _Line("success", f"Round {record.round}", lead, round=record.round)
             case RoundProposedRecord():
                 if not record.submitted:
                     return None
@@ -278,19 +283,12 @@ class Narration:
             fold = record.folds.get(key)
             self._arms[record.round, key] = _Announced(record.arms[key], NO_CELLS, None, fold)
 
-    def enter(self, round_num: int) -> None:
+    def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
-        every one past it, as the fold's standing rounds do."""
+        every one past it, as the fold's standing rounds do; re-entering *live* keeps its rows."""
         self._arms = {at: held for at, held in self._arms.items() if at[0] < round_num}
-        self._closes = {n: close for n, close in self._closes.items() if n < round_num}
-        if self.round is not None and round_num != self.round:
+        if live is not None and round_num != live:
             self._entered += 1
-        self.round = round_num
-
-    def _lead(self) -> str | None:
-        """The standing's lead line; ``None`` before its line's origin closes."""
-        standing = line_standing(self._closes) if 0 in self._closes else None
-        return None if standing is None else standing.lead_line
 
     def state(self, round_num: int, key: ArmKey) -> ArmState:
         return self._arms[round_num, key].state
@@ -318,7 +316,7 @@ class Narration:
 
     # -- one row per kind --
 
-    def _run_phase(self, record: RunPhaseRecord) -> _Line | None:
+    def _run_phase(self, record: RunPhaseRecord, live: int | None) -> _Line | None:
         # A declaration starts or stops the sends a hold describes; the hold lasts to the next.
         self._declared += 1
         self.gate = record.state if isinstance(record.state, ArmsGate) else None
@@ -336,13 +334,13 @@ class Narration:
         if (gate := self.gate) is None:
             return None
         # The arms gate's row, said while it holds: each draft it offers, or that no proposer ran.
-        held = "The round" if self.round is None else f"Round {self.round}"
+        held = "The round" if live is None else f"Round {live}"
         drafts = "; ".join(
             f"draft {idx}: {d.individual.lineage.changes_description or '-'}"
             for idx, d in enumerate(gate.drafts)
         )
         detail = drafts or "no proposer ran: every arm this round measures is yours"
-        return _Line("warn", f"{held} holds for your arms", detail, round=self.round)
+        return _Line("warn", f"{held} holds for your arms", detail, round=live)
 
     def _call_start(self, record: LLMCallStartRecord) -> _Line:
         # The alarm is a REFUSED panel, never a big prompt: a mandatory floor is admitted whatever it costs.
@@ -455,8 +453,6 @@ class Narration:
         return _Line("quiet", label, f"{who} · {so_far} so far" if so_far else who, arm=arm)
 
     def _phase(self, record: PhaseRecord) -> _Line | None:
-        if record.step == "enter" and record.round is not None and self.round is None:
-            self.round = record.round
         if isinstance(record.act, InitOpened) and (notes := record.act.warnings):
             if len(notes) == 1:
                 return _Line("warn", notes[0].title, notes[0].detail, "run")

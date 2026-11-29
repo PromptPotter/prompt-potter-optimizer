@@ -704,16 +704,6 @@ never a copy of history.
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
-- **A projection reads its fold past the line it was fed** (wr4-views, 11-29): `views/readout.py::ReadoutProjection`
-  keeps its own `chain_state(cycle_dir)`, a deepcopy, and feeds it every record. wr4-views built a version
-  that reads `LedgerIndex.live(CycleState)` instead. It moved `readout.log` on `potter/warm` and
-  `potter/wounded`: a round's variation-chain lines vanished, because the index's fold had already taken a
-  later line of the same append (`CycleState.said` is the last line's). `DashboardCheckout.drain` reads the
-  live fold at a close the same way; its writes were unmoved on every leg. Root: `read_model.py::LedgerIndex.land`
-  feeds its screened folds at take and its projections only after, so each line's own outputs (`said`, a
-  close's `Narration.restated`) ride its queue entry beside the record. **Re-test:**
-  `git grep -nE "CycleState\(\)|chain_state\(" -- promptpotter/application/views/readout.py` is empty and every
-  leg's `readout.log` is unmoved.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 

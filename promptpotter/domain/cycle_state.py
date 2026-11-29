@@ -23,6 +23,7 @@ from promptpotter.domain.cycle_line import (
     CYCLE,
     OWN_RECORD,
     SUPERSEDE_LINE,
+    EachOf,
     LastOf,
     LedgerFold,
     Line,
@@ -46,6 +47,7 @@ from promptpotter.domain.phase_acts import InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
@@ -61,7 +63,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedBy,
     SpawnedRecord,
 )
-from promptpotter.domain.records.llm_calls import LLMCallRecord
+from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
 from promptpotter.domain.records.money import (
     Hold,
     PricedKeyRecord,
@@ -74,7 +76,11 @@ from promptpotter.domain.records.passes import (
     PassGradedRecord,
     SampleScoredRecord,
 )
-from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
+from promptpotter.domain.records.provider import (
+    FlightRecord,
+    ProviderEasedRecord,
+    ProviderHoldRecord,
+)
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
@@ -110,32 +116,6 @@ from promptpotter.domain.verification import (
 )
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-class _ArmActs:
-    records: ClassVar[RecordClasses] = (ArmActRecord,)
-
-    def __init__(self) -> None:
-        self._found: list[ArmAct] = []
-
-    def feed(self, record: ArmActRecord) -> None:
-        self._found.append(record.act)
-
-    def value(self) -> list[ArmAct]:
-        return list(self._found)
-
-
-class _LaunchClocks:
-    records: ClassVar[RecordClasses] = (LaunchClockRecord,)
-
-    def __init__(self) -> None:
-        self._found: list[LaunchClockRecord] = []
-
-    def feed(self, record: LaunchClockRecord) -> None:
-        self._found.append(record)
-
-    def value(self) -> list[LaunchClockRecord]:
-        return list(self._found)
 
 
 class _RunLimitsFold:
@@ -198,9 +178,7 @@ _CycleFact = (
     | ErrorRecord
 )
 _LIMITS = (RunWiringRecord, StandingBudgetRecord)
-_Audited = (
-    LLMCallRecord | RoundClosedRecord | RoundEnteredRecord | RoundWarningRecord | RunPhaseRecord
-)
+_Audited = LLMCallRecord | RoundClosedRecord | RoundWarningRecord | RunPhaseRecord
 _AUDITED: RecordClasses = get_args(_Audited)
 
 
@@ -467,6 +445,13 @@ class _Ray:
         )
 
 
+class LineSaid(NamedTuple):
+    """A line's narrated row, and whether it is a close of a round the fold closed already."""
+
+    said: Narrated | None = None
+    restated: bool = False
+
+
 class CycleState:
     """THE fold of a cycle's ledger, started from its parent's at a fork's cut (`forked`): its own
     facts, the rounds its chain stands, each round's audit, the chat, the ray and the dashboard.
@@ -488,11 +473,9 @@ class CycleState:
         self.narration = Narration()
         self._dashboard = DashboardFold()
         self._cells: dict[tuple[int, ArmKey], dict[str, WalkedCell]] = {}
-        # The round last entered (a fork's cut, a re-entry's round): below it, a value shares an
-        # arm's cells, so a later cell copies them first.
+        # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads:
+        # below it, a value shares an arm's cells, so a later cell copies them first.
         self.live: int | None = None
-        # The entries taken, so a view re-reads its live round off a change, never off a record kind.
-        self.entries = 0
         # Each closed round's arms as its close left them, built once: a later record of one thaws it.
         self._frozen: dict[tuple[int, ArmKey], StandingArm] = {}
         # How far the live leg has re-read its round's read order.
@@ -506,17 +489,16 @@ class CycleState:
         # The chat: the narration's latest status row and every other row said since.
         self._status: Narrated | None = None
         self._notices: list[Narrated] = []
-        # Each round's optimizer calls and warnings, under the round last entered (a call after a
-        # close is its round's), when it was entered and closed, and the rounds that answer: closed,
-        # left for the next or stopped in (`audit`).
-        self._audited = 0
+        # Each round's optimizer calls and warnings, under the live round (round 0 before the first
+        # entry; a call after a close is its round's), when it was entered and closed, and the rounds
+        # that answer: closed, left for the next or stopped in (`audit`).
         self._calls: dict[int, dict[str, NodeBlock]] = {}
         self._warned: dict[int, list[LoopWarning]] = {}
         self._opened: dict[int, str] = {}
         self._closed: dict[int, str] = {}
         self._answers: set[int] = set()
-        # The narration's row of the line last fed, which the readout writes.
-        self.said: Narrated | None = None
+        # What the line last fed says, which its index hands the readout beside the line.
+        self.told = LineSaid()
         self._ray = _Ray()
         # The rounds this ledger ran or restated, and the first it entered.
         self._own: set[int] = set()
@@ -530,16 +512,21 @@ class CycleState:
         return made
 
     def feed(self, record: CycleRecord) -> None:
-        self.said = (
-            self.narration.read(self.at_offset, cast("NarratedRecord", record))
+        closes, live = self.standing.rounds, self.live
+        restated = isinstance(record, RoundClosedRecord) and Narration.restates(
+            record, closes, live
+        )
+        said = (
+            self.narration.read(self.at_offset, cast("NarratedRecord", record), closes, live)
             if isinstance(record, Narration.records)
             else None
         )
-        if (said := self.said) is not None and said.lifetime in ("status", "tick"):
+        self.told = LineSaid(said, restated)
+        if said is not None and said.lifetime in ("status", "tick"):
             self._status = said
         elif said is not None:
             self._notices = [*(n for n in self._notices if self.narration.lives(n)), said]
-        self._ray.feed(self.at_offset, record, self.said)
+        self._ray.feed(self.at_offset, record, said)
         if isinstance(record, PhaseRecord) and (formula := _init_formula(record)) is not None:
             self.formula = formula
         if isinstance(record, _FACTS):
@@ -550,24 +537,11 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
-        self._dashboard.feed(record, self.narration, self.live, self.entries)
+        self._dashboard.feed(record, self.narration, self.live or 0)
 
     def _audit(self, record: _Audited) -> None:
-        rnd = self._audited
+        rnd = self.live or 0
         match record:
-            case RoundEnteredRecord(round=entered):
-                self._answer(rnd)
-                if record.rewound:
-                    # A displaced round's audit is no round the cycle ran.
-                    for held in (self._calls, self._warned, self._opened, self._closed):
-                        for n in [n for n in held if n >= entered]:
-                            del held[n]
-                    self._answers = {n for n in self._answers if n < entered}
-                self._audited = entered
-                self._closed.pop(entered, None)
-                # A round re-entered past its answer keeps when it was first entered.
-                if entered not in self._answers or entered not in self._opened:
-                    self._opened[entered] = record.timestamp
             case RoundClosedRecord():
                 # A round stated again (a restatement) closes nothing; a close ends its audit,
                 # fresh calls or none, and a round that called nothing has none.
@@ -612,14 +586,13 @@ class CycleState:
 
     def chat(self) -> ActivityAt:
         """The chat as of the line last fed: what a live frame carries."""
-        return ActivityAt.of(self.at_offset, self.narration, self._status, self._notices)
+        return ActivityAt.of(self.at_offset, self.narration, self.live, self._status, self._notices)
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
             # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's.
             if record.cut_round is not None:
-                self.narration.enter(record.cut_round)
-                self._enter(record.cut_round, rewound=True)
+                self._enter(record.cut_round, rewound=True, at=record.timestamp)
             return
         if isinstance(
             record, FoldBasisRecord | RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord
@@ -636,7 +609,7 @@ class CycleState:
         held, offset = self.standing, self.at_offset
         match record:
             case RoundEnteredRecord():
-                self._enter(rnd, rewound=record.rewound)
+                self._enter(rnd, rewound=record.rewound, at=record.timestamp)
             case LevelSeriesRecord():
                 held.series[rnd] = record.series
             case DecisionRecord():
@@ -685,7 +658,21 @@ class CycleState:
             case _:
                 assert_never(record)
 
-    def _enter(self, rnd: int, *, rewound: bool) -> None:
+    def _enter(self, rnd: int, *, rewound: bool, at: str) -> None:
+        """The one entry (a fork's mint enters its cut): every part reopens *rnd* and those past it."""
+        self._answer(self.live or 0)
+        if rewound:
+            # A displaced round's audit is no round the cycle ran.
+            for audited in (self._calls, self._warned, self._opened, self._closed):
+                for n in [n for n in audited if n >= rnd]:
+                    del audited[n]
+            self._answers = {n for n in self._answers if n < rnd}
+        self._closed.pop(rnd, None)
+        # A round re-entered past its answer keeps when it was first entered.
+        if rnd not in self._answers or rnd not in self._opened:
+            self._opened[rnd] = at
+        self.narration.enter(rnd, self.live)
+        self._dashboard.enter(rnd)
         held = self.standing
         self.standing = held.displaced(rnd, rnd if rewound else None)._replace(
             entered=_earliest(held.entered, rnd)
@@ -696,7 +683,6 @@ class CycleState:
         self._frozen = _before(self._frozen, rnd)
         self.live = rnd
         self._reread = 0
-        self.entries += 1
 
     def _read(self, order: list[tuple[ArmKey, int]], call: tuple[ArmKey, int]) -> None:
         if order[self._reread : self._reread + 1] != [call]:
@@ -748,7 +734,9 @@ class CycleState:
     def dashboard(self) -> LiveDashboard | None:
         """`dashboard.json`: ``None`` before the first `RunWiringRecord`."""
         held = self.standing
-        return self._dashboard.composed(self.narration, self.at_offset, held.rounds, held.series)
+        return self._dashboard.composed(
+            self.narration, self.at_offset, held.rounds, held.series, self.live or 0, self.formula
+        )
 
     def ray(self) -> tuple[RayTail, RayTail]:
         """This ledger's ray: every narrated row, and the rows an enclosing cycle's ray shows."""
@@ -829,19 +817,8 @@ class VerifyLedger(NamedTuple):
     passes: list[VerificationPass]
 
 
-class _Verification:
-    """Every graded held-out pass of either kind, oldest first; a reader keys it `(kind, arm.key)`."""
-
-    records: ClassVar[RecordClasses] = (PassGradedRecord,)
-
-    def __init__(self) -> None:
-        self._graded: list[PassGradedRecord] = []
-
-    def feed(self, record: PassGradedRecord) -> None:
-        self._graded.append(record)
-
-    def value(self) -> list[PassGradedRecord]:
-        return list(self._graded)
+# Every graded held-out pass of either kind, oldest first; a reader keys it `(kind, arm.key)`.
+_Verification = EachOf(PassGradedRecord)
 
 
 class ClosedBenchFold:
@@ -971,9 +948,15 @@ STANDING_ROSTER: Line[ResolvedRunRecord | None, StandingRoster | None] = Line(
     CHAIN,
 )
 # Every act that ran the campaign's arm off its declared comparison, oldest first.
-ARM_ACTS = line_concat(_ArmActs, CAMPAIGN)
+ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
+    EachOf(ArmActRecord),
+    list,
+    lambda held, own, _: [*held, *own],
+    CAMPAIGN,
+    read=lambda acts: [record.act for record in acts.value()],
+)
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
-LAUNCH_CLOCKS = line_concat(_LaunchClocks, SUPERSEDE_LINE)
+LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)
 
 
 class CycleHolds(NamedTuple):
@@ -1009,6 +992,46 @@ class _HoldsFold:
 
 # The cycle's OWN holds: a fork's claim and share are its own, never its parent's.
 CYCLE_HOLDS = Line(_HoldsFold, CycleHolds, lambda _held, own, _: own, CYCLE)
+
+
+class Liveness(NamedTuple):
+    progressed_at: float | None = None
+    waiting_since: float | None = None
+
+
+class LedgerClock:
+    """The wall clock a ledger reached at each line (its stamps' running maximum, which a line no
+    fold takes holds), and its `liveness`, which a heartbeat proves alive, never progressed."""
+
+    records: ClassVar[RecordClasses] = CycleState.records
+
+    def __init__(self) -> None:
+        self.at_offset = -1
+        self._at: list[float] = []
+        self.liveness = Liveness()
+
+    def feed(self, record: CycleRecord) -> None:
+        last = self._at[-1] if self._at else float("-inf")
+        own = epoch_seconds(record.timestamp)
+        self._at.extend([last] * (self.at_offset - len(self._at)))
+        self._at.append(last if own is None else max(last, own))
+        if own is not None and not isinstance(record, LLMCallProgressRecord | CellBeatRecord):
+            self.liveness = self.liveness._replace(progressed_at=own)
+        if isinstance(record, FlightRecord | RunPhaseRecord):
+            waiting = record.waiting if isinstance(record, FlightRecord) else None
+            since = None if waiting is None else waiting.since
+            self.liveness = self.liveness._replace(waiting_since=since)
+
+    def value(self) -> tuple[float, ...]:
+        return tuple(self._at)
+
+
+# The cycle's OWN progress, which a producer holding it is graded by.
+CYCLE_LIVENESS = Line(
+    LedgerClock, Liveness, lambda _held, own, _: own, CYCLE, attrgetter("liveness")
+)
+
+
 GRADED_PASSES = line_concat(_Verification, CHAIN)
 
 
@@ -1358,8 +1381,9 @@ SCREENED = (
     LastOf(ScoringLockedRecord),
     LastOf(ResolvedRunRecord),
     _HoldsFold,
-    _ArmActs,
-    _LaunchClocks,
+    LedgerClock,
+    EachOf(ArmActRecord),
+    EachOf(LaunchClockRecord),
     CycleState,
     _Answers,
     _Verification,

@@ -129,7 +129,7 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import GLYPH
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import Projection, chain_state, round_audits
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -158,7 +158,6 @@ class ReadoutProjection(Projection):
     def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
         self._stores, self._res = session.store, session.bound_resolution
         self._dataset = session.dataset
-        self._round_num = 0
         self._sink = sink
         self._schema = self._res.chain
         self._display_tags = display_tags(self._schema)
@@ -189,9 +188,8 @@ class ReadoutProjection(Projection):
         self._campaigns = session.store.campaigns
         # The cycle it reads, bound at each opening: its seated scorer is the one the run grades with.
         self._session: Session | None = None
-        # The cycle's one fold, whose narration names each arm as announced: the election and a race
-        # speak in keys. Each cycle it opens starts it at every line before the readout joins.
-        self._cycle = CycleState()
+        # Its index's one fold, bound at each opening: the election and a race speak in keys.
+        self._cycle: CycleState
         self._order_shown: list[int] = []
 
     @classmethod
@@ -212,8 +210,9 @@ class ReadoutProjection(Projection):
     def open_readout(self, session: Session) -> None:
         """A fork rebinds here; the file it leaves ends on the line naming the next one."""
         cycle_dir = self._campaigns.cycle_dir(session.hop).absolute()
-        self._cycle = chain_state(cycle_dir)
-        path = CycleLayout(cycle_dir).readout
+        layout = CycleLayout(cycle_dir)
+        self._cycle = LedgerIndex.of(layout.ledger).live(CycleState)
+        path = layout.readout
         line = f"Readout: {path} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self._write(line)
         self._readout = path
@@ -237,14 +236,11 @@ class ReadoutProjection(Projection):
             raise
 
     def feed(self, record: CycleRecord) -> None:
-        """The fold takes the line, then the readout writes what it says: a close the fold closed
-        already is one line (`Narration.restates`), never a round's block."""
+        """The readout writes what the fold told of the line: a close the fold closed already is one
+        line (`Narration.restates`), never a round's block."""
         closed = record if isinstance(record, RoundClosedRecord) else None
-        restated = closed is not None and self._cycle.narration.restates(closed)
-        self._cycle.at_offset = self.at_offset
-        self._cycle.feed(record)
         self._seated = self._seated or closed is not None
-        if isinstance(record, self._SAYS) or restated:
+        if isinstance(record, self._SAYS) or self.told.restated:
             self._say()
         elif closed is not None:
             self._elected(closed.election)
@@ -288,8 +284,6 @@ class ReadoutProjection(Projection):
                 rendered = to_text(record.phase, act)
         if rendered:
             self._write(rendered)
-        if record.round is not None:
-            self._round_num = record.round
         if isinstance(act, InitClosed):
             self._seated = True
         if (
@@ -424,7 +418,7 @@ class ReadoutProjection(Projection):
     def _say(self) -> None:
         """The fold's row of the line just fed, as one line: its tone's glyph, its label, then its
         detail."""
-        if (row := self._cycle.said) is not None:
+        if (row := self.told.said) is not None:
             said = row.said
             ink = YELLOW if said.tone in ("attention", "warn", "danger") else DIM
             tail = "" if said.detail is None else f" · {said.detail}"
@@ -585,8 +579,6 @@ class ReadoutProjection(Projection):
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
         self.sample_counter = 0
         series = self._cycle.standing.series[round_result.round]
-
-        # Never `self._round_num`: the block race advances it before this round's summary prints.
         rn = round_result.round
         elapsed_label = ""
         if self._round_started_at is not None:

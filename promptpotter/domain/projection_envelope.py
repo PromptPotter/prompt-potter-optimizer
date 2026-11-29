@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, TypeIs, get_args
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import Field
 
 from promptpotter.domain.activity import ActivityState
-from promptpotter.domain.narration import NarratedRecord
 from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel
 
 # A missing kind is a HOLE, not a filter: the tail still consumes its offset, and the client
@@ -16,17 +14,6 @@ if TYPE_CHECKING:
     ProjectionKind = str
 else:
     ProjectionKind = Literal[*RECORDS.registered(), "stream_snapshot"]
-
-_NARRATED: tuple[type, ...] = get_args(NarratedRecord)
-
-
-def _renders(record: CycleRecord) -> TypeIs[NarratedRecord]:
-    return isinstance(record, _NARRATED)
-
-
-def bearing_record(record: CycleRecord) -> NarratedRecord | None:
-    """``None`` for a kind that never renders."""
-    return record if _renders(record) else None
 
 
 class ProjectionEnvelope(FrozenModel):
