@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import ast
 import asyncio
+import atexit
 import collections.abc
 import contextlib
 import copy
@@ -164,6 +165,7 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     STANDING_ROUNDS,
     WALKED_ANSWERS,
+    CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -204,7 +206,7 @@ from promptpotter.infrastructure.store.layout import (
     round_number,
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-from promptpotter.infrastructure.store.read_model import read_line
+from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.hashing import stable_hash
@@ -223,6 +225,8 @@ STAMP = "offline-run.json"
 # The key a workspace went green under, written last, so a killed or rewritten one holds none.
 GREEN = "green.key"
 TRACE = "trace.json"
+# What a leg's cycles served (`served_reads`), written beside its trace by the tree that ran it.
+SERVED = "served.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
 CONTROLLED = ("controlled", "controlled-bare")
@@ -839,7 +843,7 @@ async def banked(
         requests={n: h for n, h in captured.items() if n not in asked},
         cycle=cycle.name,
         inner_requests={n: h for n, h in captured.items() if n in asked},
-    ).write(out)
+    ).write(out, cycle)
     return cycle
 
 
@@ -880,10 +884,12 @@ class BehaviourTrace:
     def read(cls, workspace: Path) -> BehaviourTrace:
         return cls(**json.loads((workspace / TRACE).read_text(encoding="utf-8")))
 
-    def write(self, out: Path) -> None:
+    def write(self, out: Path, cycle: Path) -> None:
+        """The trace, and beside it what the campaign of *cycle* served (`served_reads`)."""
         out.mkdir(parents=True, exist_ok=True)
-        dumped = json.dumps(dataclasses.asdict(self), indent=1, sort_keys=True, ensure_ascii=False)
-        (out / TRACE).write_text(dumped + "\n", encoding="utf-8")
+        for name, doc in ((TRACE, dataclasses.asdict(self)), (SERVED, served_reads(cycle))):
+            dumped = json.dumps(doc, indent=1, sort_keys=True, ensure_ascii=False)
+            (out / name).write_text(dumped + "\n", encoding="utf-8")
 
     def moved(self, earlier: BehaviourTrace) -> list[str]:
         def sent(name: str, now: dict[str, str], then: dict[str, str]) -> list[str]:
@@ -906,7 +912,8 @@ class BehaviourTrace:
         found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/*/cycles/{self.cycle}"))
         if len(found) != 1:
             raise SystemExit(f"offline run: {leg} holds {len(found)} cycles {self.cycle}")
-        return derived_files(found[0])
+        served = json.loads((workspace / SERVED).read_text(encoding="utf-8"))
+        return derived_files(found[0], served)
 
     def inner_half(self) -> list[Any]:
         """What an L4 cell's number reads: its inner campaigns alone, never the outer that asked."""
@@ -1018,7 +1025,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
             for p in sorted((workspace / "requests").iterdir())
         },
         cycle=line.name,
-    ).write(workspace)
+    ).write(workspace, line)
     await hold_up_doors(stores, session.hop, list(cycles))
     spread_reads_the_selection(
         stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
@@ -1946,8 +1953,10 @@ _UNSHARED_KEYS = frozenset(
         "total_time",
         "step_timings",
         "latency",
+        "heard",
     }
 )
+_SAID_AT = re.compile(r"(.+)-(\d+)")
 _ANSWER = re.compile(r"\b[0-9a-f]{32}\.[0-9a-f]{12}\b")
 _PROSE_CLOCK = re.compile(
     r"\d{4}-\d\d-\d\d[ T][\d:.]+|\d+(?:\.\d+)?\s?(?:ms|min|m|s|h)\b(?: \d+s\b)?|\blat=[\d.]+|(?<!\S)/[^\s'\"<>|]+"
@@ -1970,6 +1979,16 @@ def _shared(o: Any) -> Any:
     return _ANSWER.sub("<answer>", o) if isinstance(o, str) else o
 
 
+def _unclocked(o: Any) -> Any:
+    """*o* with each string's clocks cut, as the readout's prose is (`_prose`): a served line says
+    how long a call took."""
+    if isinstance(o, dict):
+        return {k: _unclocked(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [_unclocked(v) for v in o]
+    return _RULE.sub("─", _PROSE_CLOCK.sub("<clock>", o)) if isinstance(o, str) else o
+
+
 def _addresses(ledger: list[dict[str, Any]]) -> list[str]:
     """Each ledger line by what it records, its kind and round and how many of them came before:
     an offset is a line's index, which any record reshape moves."""
@@ -1989,19 +2008,62 @@ def _addressed(o: Any, own: list[str], parent: list[str]) -> Any:
     if not isinstance(o, dict):
         return o
     lines = {"at_offset": own, "forked_at_offset": parent}
-    return {
-        k: lines[k][v]
-        if k in lines and isinstance(v, int) and 0 <= v < len(lines[k])
-        else _addressed(v, own, parent)
-        for k, v in o.items()
-    }
+    # A narrated line's key is its record's kind and offset (`Narration`): read as that record too.
+    keyed = "tone" in o and "label" in o
+
+    def read(k: str, v: Any) -> Any:
+        if k in lines and isinstance(v, int) and 0 <= v < len(lines[k]):
+            return lines[k][v]
+        if keyed and k == "key" and isinstance(v, str) and (m := _SAID_AT.fullmatch(v)):
+            return f"{m[1]}-{own[int(m[2])]}" if int(m[2]) < len(own) else v
+        return _addressed(v, own, parent)
+
+    return {k: read(k, v) for k, v in o.items()}
 
 
-def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
+def _plain(o: Any) -> Any:
+    """*o* as JSON: a model dumped, a named tuple as its fields."""
+    if isinstance(o, BaseModel):
+        return o.model_dump(mode="json")
+    if isinstance(o, tuple) and hasattr(o, "_asdict"):
+        return {k: _plain(v) for k, v in o._asdict().items()}
+    if isinstance(o, list | tuple):
+        return [_plain(v) for v in o]
+    return {k: _plain(v) for k, v in o.items()} if isinstance(o, dict) else o
+
+
+def served_reads(cycle: Path) -> dict[str, Any]:
+    """Per cycle of *cycle*'s campaign, what its ledger serves beyond the files it derives: each own
+    round's audit, the chat and both ray tails, as the tree that ran the leg reads them."""
+    out: dict[str, Any] = {}
+    for minted in sorted(cycle.parent.iterdir()):
+        held = LedgerIndex.of(CycleLayout(minted).ledger)
+        tails = held.view(CycleState, read=CycleState.ray)
+        out[minted.name] = _plain(
+            {
+                "audits": round_audits(minted, sorted(read_line(minted, OWN_ROUNDS).rounds)),
+                "chat": held.view(CycleState, read=CycleState.chat),
+                "ray": [
+                    {
+                        "total": tail.total,
+                        "rows": [
+                            {"at_offset": r.offset, "ts": r.ts, "heard": r.heard, "row": r.row}
+                            for r in tail.rows
+                        ],
+                    }
+                    for tail in tails
+                ],
+            }
+        )
+    return out
+
+
+def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, str]]:
     """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
-    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`, each
-    ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose`
-    lines, as it prints walks in the order they return."""
+    (`index.json`, `dashboard.json`, `export.json`, each `rounds/*.json`, `readout.log`) and each
+    cycle's `served.json` reads (*served*, `served_reads`) through `Canon`, each ledger offset by
+    the line it names (`_addressed`); the readout as a sorted set of `_prose` lines, as it prints
+    walks in the order they return."""
     forks = _fork_labels(cycle)
     ledgers = {c.name: _jsonl(c / ".runtime" / "ledger.jsonl") for c in cycle.parent.iterdir()}
     out: dict[str, dict[str, str]] = {}
@@ -2010,7 +2072,7 @@ def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
         canon = Canon(_id_map(ledger), forks)
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
-        shapes = [minted / "index.json", minted / "dashboard.json"]
+        shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
         files: dict[str, Any] = {
             p.relative_to(minted).as_posix(): canon(
                 _shared(_addressed(json.loads(p.read_text(encoding="utf-8")), own, above))
@@ -2018,6 +2080,7 @@ def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
             for p in [*shapes, *sorted((minted / "rounds").glob("*.json"))]
             if p.is_file()
         }
+        files[SERVED] = canon(_unclocked(_shared(_addressed(served[minted.name], own, above))))
         if (log := minted / "readout.log").is_file():
             lines = log.read_text(encoding="utf-8").splitlines()
             files["readout.log"] = sorted(_prose(line, canon) for line in lines)
@@ -2190,7 +2253,8 @@ def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
 def traced(out: Path) -> Iterator[None]:
     """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
     it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
-    starts), by package-relative POSIX path, so a trace reads the same from every tree."""
+    starts), by package-relative POSIX path, so a trace reads the same from every tree, the lines
+    its exit hooks run included."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
     monitoring = sys.monitoring
@@ -2207,6 +2271,9 @@ def traced(out: Path) -> Iterator[None]:
     try:
         yield
     finally:
+        # The leg's exit hooks run inside its trace, as a straight leg's would at its process's end
+        # and a pooled one's never would (`serve_legs`): both file the same lines.
+        atexit._run_exitfuncs()
         monitoring.set_events(monitoring.COVERAGE_ID, 0)
         monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, None)
         monitoring.free_tool_id(monitoring.COVERAGE_ID)

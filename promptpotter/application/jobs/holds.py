@@ -75,7 +75,6 @@ from promptpotter.domain.spend import (
     draws_coupon,
 )
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.holders import claim_on
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import (
@@ -525,7 +524,7 @@ def spend_counts(
     books = {
         cycle: SpendBook(
             charges=stores.charges,
-            hold_id=claim_on(stores.campaigns.ledger(cycle)) or "",
+            hold_id=claim.hold_id if (claim := stores.campaigns.holds(cycle).claim) else "",
             metered_on=stores.campaigns.ledger(cycle),
             meters=meter,
         ).count()

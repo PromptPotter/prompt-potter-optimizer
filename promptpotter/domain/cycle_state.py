@@ -978,20 +978,30 @@ LAUNCH_CLOCKS = line_concat(_LaunchClocks, SUPERSEDE_LINE)
 
 class CycleHolds(NamedTuple):
     """A cycle ledger's last holds (`Hold`): on a root, its campaign's ceiling, which every cycle of
-    it reads; the job that last claimed the cycle, at its share of that ceiling."""
+    it reads; the job that last claimed the cycle, at its share of that ceiling; and whether a run
+    declared itself since that claim."""
 
     ceiling: Hold | None = None
     claim: Hold | None = None
+    declared: bool = False
 
 
 class _HoldsFold:
-    records: ClassVar[RecordClasses] = (Hold,)
+    records: ClassVar[RecordClasses] = (Hold, RunPhaseRecord)
 
     def __init__(self) -> None:
         self._held = CycleHolds()
 
-    def feed(self, hold: Hold) -> None:
-        self._held = self._held._replace(**{"ceiling" if hold.parent is None else "claim": hold})
+    def feed(self, record: Hold | RunPhaseRecord) -> None:
+        match record:
+            case RunPhaseRecord():
+                self._held = self._held._replace(declared=self._held.claim is not None)
+            case Hold() if record.parent is None:
+                self._held = self._held._replace(ceiling=record)
+            case Hold():
+                self._held = self._held._replace(claim=record, declared=False)
+            case _:
+                assert_never(record)
 
     def value(self) -> CycleHolds:
         return self._held

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import CYCLE, last
+from promptpotter.domain.cycle_state import CYCLE_HOLDS
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -20,7 +21,7 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
-from promptpotter.infrastructure.holders import claim_on, holder_of, refused_path
+from promptpotter.infrastructure.holders import holder_of, refused_path
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
@@ -174,8 +175,8 @@ def derive_run_state(
     holder = holder_of(jobs_dir, cycle_dir) if held else None
     hold = None if holder is None or holder.job is None else holder.job.job_id
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    claim = None if held else claim_on(CycleLayout(cycle_dir).ledger)
-    path = None if claim is None else refused_path(jobs_dir, claim)
+    claim = None if held else read_line(cycle_dir, CYCLE_HOLDS).claim
+    path = None if claim is None else refused_path(jobs_dir, claim.hold_id)
     filed = None if path is None else read_file(path, Refusal.model_validate_json)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),

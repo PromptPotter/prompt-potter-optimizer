@@ -875,6 +875,12 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **A pooled leg retires its producer token through `atexit`** (n7-judge, 11-29): `producer_lock.py::this_producer`
+  mints one token per home for the process's life and retires it at exit. A pool worker serves a new home on each
+  leg, so `scripts/offline_run.py::traced` calls the private `atexit._run_exitfuncs` after every leg. Root: the
+  producer's life is the home handle's, not the process's. **Rides with:** N6 (the home as a value).
+  **Re-test:** `git grep -n "_run_exitfuncs" -- scripts` reads 0.
+
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`

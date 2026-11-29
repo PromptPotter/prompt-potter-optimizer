@@ -5,21 +5,18 @@ the cycle lock, the one hold a process outside the registry can take."""
 from __future__ import annotations
 
 from pathlib import Path
-from typing import ClassVar, NamedTuple, assert_never
+from typing import NamedTuple
 
 from pydantic import ValidationError
 
 from promptpotter.config.paths import ENDED_JOBS_DIR, QUEUED_JOBS_DIR, REFUSED_JOBS_DIR
-from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import validate_path_component
+from promptpotter.domain.cycle_state import CYCLE_HOLDS
 from promptpotter.domain.job import JOB_ADAPTER, Job, ScoringPass
 from promptpotter.domain.phases import LaunchStage, RunPhase
-from promptpotter.domain.records.money import Hold
-from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import open_text_robust
-from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.read_model import read_line
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
@@ -129,51 +126,12 @@ class CycleHolder(NamedTuple):
         return job
 
 
-class _CycleHold(NamedTuple):
-    """The last job's hold on the cycle, and whether a run declared itself since."""
-
-    hold: Hold
-    declared: bool
-
-
-class _HoldFold:
-    records: ClassVar[RecordClasses] = (Hold, RunPhaseRecord)
-
-    def __init__(self) -> None:
-        self._found: _CycleHold | None = None
-
-    def feed(self, record: Hold | RunPhaseRecord) -> None:
-        match record:
-            case RunPhaseRecord():
-                if self._found is not None:
-                    self._found = self._found._replace(declared=True)
-            # A campaign's ceiling, drawing on nothing, claims no cycle.
-            case Hold() if record.parent is not None:
-                self._found = _CycleHold(record, declared=False)
-            case Hold():
-                pass
-            case _:
-                assert_never(record)
-
-    def value(self) -> _CycleHold | None:
-        return self._found
-
-
-LedgerIndex.readers(_HoldFold)
-
-
-def claim_on(ledger: Path) -> str | None:
-    """The job whose hold *ledger* names last: its cycle's claim, live or ended."""
-    held = LedgerIndex.of(ledger).view(_HoldFold)
-    return None if held is None else held.hold.hold_id
-
-
 def holder_of(jobs_dir: Path, cycle_dir: Path) -> CycleHolder | None:
     """Who holds the cycle: the live job whose hold its ledger names last, until that job's run
     declares itself; from then on, while the cycle lock is held."""
-    held = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(_HoldFold)
-    job = None if held is None else read_job(job_path(jobs_dir, held.hold.hold_id))
+    held = read_line(cycle_dir, CYCLE_HOLDS)
+    job = None if held.claim is None else read_job(job_path(jobs_dir, held.claim.hold_id))
     job = job if job is not None and in_flight(jobs_dir, job) else None
-    if job is not None and held is not None and not held.declared:
+    if job is not None and not held.declared:
         return CycleHolder(job, declared=False)
     return CycleHolder(job, declared=True) if producer_lock.cycle_held(cycle_dir) else None
