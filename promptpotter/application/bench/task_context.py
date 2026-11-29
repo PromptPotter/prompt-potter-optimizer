@@ -234,6 +234,7 @@ def checkin_call_context(stores: Stores) -> LLMCallContext:
         template=checkin_template(),
         round_num=0,
         cache=stores.optimizer_reuse,
+        clamp=None,
         seed=None,
     )
 

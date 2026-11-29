@@ -831,10 +831,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
 
         async def entered() -> None:
             with (
-                scoped(
-                    ledger=CycleEventLog(tmp_path / "asked.jsonl"),
-                    determinism=clamp,
-                ),
+                scoped(ledger=CycleEventLog(tmp_path / "asked.jsonl")),
                 scoped(book=spend_book()),
             ):
                 await call_mod.llm_call(
@@ -850,6 +847,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                         ),
                         template=checkin_template(),
                         cache=reuse,
+                        clamp=clamp,
                         seed=seed,
                     ),
                     temperature=temperature,

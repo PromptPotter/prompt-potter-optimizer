@@ -36,13 +36,15 @@ settle before L4 spends.
   **Re-test:** each spec key appears in the file the offline run writes.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
-  runtime file graph is acyclic, but 10 `TYPE_CHECKING` imports lie on a file-level cycle, so a
+  runtime file graph is acyclic, but 9 `TYPE_CHECKING` imports lie on a file-level cycle, so a
   type-only block hides each knot rather than cuts it. The knots left:
-  - the store hub, four: `account_trail` and `dataset_access` type `stores.Stores`, while
-    `session_pointer` and `spend_book` type `campaign_store.CampaignStore`. Each takes the whole hub
+  - the store hub, three: `account_trail` and `dataset_access` type `stores.Stores`, while
+    `spend_book` types `campaign_store.CampaignStore`. Each takes the whole hub
     where it reads one part. A protocol per part only renames the hub (wr4-hub was built that way and
     dropped). The root is that each part is handed the part it reads, which goes with `RunScope`'s
-    fields;
+    fields. `account_trail` cannot be handed `campaigns` (b5-scope stopped there): `workspace_lines` reads
+    seven `CampaignStore` members, and `campaign_store.py` imports `account_trail.py::bank_before_removal`
+    back. Its cut is `workspace_lines` moving to its one caller, `application/account.py`;
   - the node document, two: `pipeline_params` and `search_point` type `pipeline_schema`;
   - the close's `panel_precision`: `stop.py` types `domain/fork.py::RebaseRequest`;
   - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it;
@@ -62,6 +64,10 @@ else is wiped at a landing. The store holds no money rule and no served shape.
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
 and `landing_key.py`; what it found is a row below).
 
+- **The scope's ledger has three states** (b5-scope, 11-29): `RunScope.ledger` is a handle, a bound `None`
+  (a probe render mutes it) or `run_scope.py::UNBOUND`, an enum only `ledger.py::bound_ledger` reads. Root: a
+  probe render binds a muted log, so `None` alone means unbound. **Re-test:** `git grep -c UNBOUND --
+  promptpotter` is 0.
 - **The feed's version spans a whole store**: a campaign is a subject its writers stamp
   (`io.py::stamp`), and a subtree reads its family's campaigns alone (`Stores.stamps`), but every
   evidence and cells view still reads its store's whole stamp; the feed's tick lists each store's cycle
@@ -331,6 +337,12 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
+- **An L4 outer cell's clock gets back none of its inner run's held time** (b5-scope, 11-29):
+  `send_pacing.py::report_throttle_stall` gives back to the innermost `send_budget` alone. Before b5-scope an
+  inner optimizer or judge call's stall also reached the outer cell, while an inner cell's never did and
+  concurrent inner calls each billed the one outer clock. Root: decide what an outer cell's clock bounds;
+  if it is its inner run's provider working, the inner run's held time is given back once, as wall time.
+  **Re-test:** an L4 leg under throttling keeps its outer cell.
 
 ## 06 · Jobs, launch, commands
 

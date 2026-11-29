@@ -49,6 +49,7 @@ from promptpotter.application.scoring.search_point_scorer import drive_pass, pas
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
@@ -479,6 +480,7 @@ class BenchCalls(_BenchRead, Calls):
             round_num=round_num,
             candidate_idx=idx,
             cache=session.store.optimizer_reuse,
+            clamp=run_clamp(self._cycle.config.optimization.determinism, session.purpose),
             # A resume replays its reply, a repeat anywhere else samples.
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )

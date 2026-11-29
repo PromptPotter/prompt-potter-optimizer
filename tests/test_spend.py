@@ -269,6 +269,7 @@ from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
     Backpressure,
     SendBudget,
+    report_throttle_stall,
 )
 from promptpotter.infrastructure.llm.spend_book import (
     Admission,
@@ -328,7 +329,6 @@ from promptpotter.infrastructure.store.read_model import (
     money_on,
     read_line,
 )
-from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -3657,6 +3657,24 @@ def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: 
     )
 
 
+def test_a_throttle_stall_gives_back_only_to_the_unit_of_work_that_waited() -> None:
+    async def stalled() -> tuple[float, float, float]:
+        cell = SendBudget(60.0, attempts=SEND_ATTEMPTS)
+        call = SendBudget(60.0, attempts=SEND_ATTEMPTS)
+        unbounded = SendBudget(None, attempts=SEND_ATTEMPTS)
+        async with cell.clock, call.clock, unbounded.clock:
+            with scoped(send_budget=cell):
+                with scoped(send_budget=call):
+                    report_throttle_stall(5.0)
+                report_throttle_stall(2.0)
+            with scoped(send_budget=unbounded):
+                report_throttle_stall(3.0)
+        return cell.given_back, call.given_back, unbounded.given_back
+
+    # A stall extends the clock it held, once; one with no deadline has nothing to extend.
+    assert asyncio.run(stalled()) == (2.0, 5.0, 0.0)
+
+
 # 5. The host coupon
 
 
@@ -5272,7 +5290,7 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
         return account_bill(stores.charges).host.used_usd
 
     def cleanup(hop: CycleHop) -> bool:
-        return cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=hop)[0]
+        return stores.campaigns.cleanup_stub_fork_if_empty(hop)[0]
 
     def tombstones() -> list[TombstoneRecord]:
         workspace = CycleEventLog(CycleEventLog.workspace_path(stores.campaigns.workspace))

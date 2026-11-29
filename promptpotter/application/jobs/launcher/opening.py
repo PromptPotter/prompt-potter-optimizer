@@ -23,7 +23,6 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
-from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
 from promptpotter.shared.identity import acting_principal
@@ -285,7 +284,7 @@ class ForkCut:
         child = self.child
         try:
             with destroying(stores, job_registry, child.campaign_id, cycle_id=child.cycle_id):
-                cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=child)
+                stores.campaigns.cleanup_stub_fork_if_empty(child)
         except Exception as fault:  # noqa: BLE001
             refusal.add_note(
                 f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})"

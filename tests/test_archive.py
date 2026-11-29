@@ -189,6 +189,7 @@ from promptpotter.infrastructure.store.archive_queries import (
     load_population,
     sample_fold_rows,
 )
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import (
     Appended,
@@ -212,10 +213,7 @@ from promptpotter.infrastructure.store.measurement_archive import (
     standing,
 )
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection
-from promptpotter.infrastructure.store.session_pointer import (
-    cleanup_stub_fork_if_empty,
-    read_active_pointer,
-)
+from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
 from promptpotter.presentation.cli import main as cli_main
@@ -987,7 +985,7 @@ def test_a_write_past_its_cycles_cleanup_answers_not_found_and_makes_no_cycle_di
     root, _ = _minted(built_stores, offline, tmp_path)
     stub = _mint_sibling(built_stores.campaigns, root, "cycle_stub", _STEERED, cut_round=0)
     held = CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(stub)))
-    assert cleanup_stub_fork_if_empty(campaign_store=built_stores.campaigns, hop=stub)[0]
+    assert built_stores.campaigns.cleanup_stub_fork_if_empty(stub)[0]
     for what, write in _writes_under(built_stores, stub, held).items():
         with pytest.raises(NotFoundError):
             write()
@@ -1829,7 +1827,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
         raise OSError("the stub is held")
 
     monkeypatch.setattr(launch_opening, "hold_on", taken)
-    monkeypatch.setattr(launch_opening, "cleanup_stub_fork_if_empty", held)
+    monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:
         asyncio.run(

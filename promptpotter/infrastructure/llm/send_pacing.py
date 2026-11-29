@@ -9,8 +9,8 @@ import threading
 import time
 import weakref
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
-from contextlib import AbstractContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, Coroutine, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -19,7 +19,7 @@ import httpx
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
-from promptpotter.infrastructure.run_scope import RunScope, bound_account, held, run_scope, scoped
+from promptpotter.infrastructure.run_scope import bound_account, held, run_scope
 from promptpotter.shared.errors import (
     ContextOverflowError,
     ErrorCategory,
@@ -85,18 +85,6 @@ def drawn_budget() -> SendBudget:
 _UNWAITABLE_SCOPES: frozenset[str] = frozenset({"TPD", "RPD", "TPH", "RPH", "daily", "hourly"})
 
 
-def throttle_stall_given_to(sink: Callable[[float], None]) -> AbstractContextManager[RunScope]:
-    """COMPOSES with the enclosing sink; a cell replaces it, or siblings on one clock each bill it."""
-    outer = run_scope().stall_sink
-
-    def both(seconds: float) -> None:
-        sink(seconds)
-        if outer is not None:
-            outer(seconds)
-
-    return scoped(stall_sink=both)
-
-
 # Locked: the reader runs in FastAPI's threadpool, every writer on the event loop.
 _STALL_WINDOW_S = 60.0
 _stall_events: deque[tuple[float, float]] = deque()
@@ -125,8 +113,8 @@ def report_throttle_stall(seconds: float) -> None:
         _prune_stalls(now, _STALL_WINDOW_S)
         _stall_events.append((now, seconds))
     # Per task: the limiter is process-global, so an attribute would credit a stall to any cycle.
-    if (sink := run_scope().stall_sink) is not None:
-        sink(seconds)
+    if (budget := run_scope().send_budget) is not None:
+        held(budget, SendBudget).give_back(seconds)
 
 
 OPENAI_RPM_HEADER = "x-ratelimit-limit-requests"

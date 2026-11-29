@@ -531,7 +531,9 @@ BASELINE = {
     # wr4-verbs (−5) landed before it.
     # wr4-wake's in-process link (+68): a send held at its ceiling and a phase waiting on room are woken
     # by the release or landing they wait on (`send_pacing.py::Wake`, `_SENDING`'s `freed`).
-    "package_lines": 114031,
+    # b5-scope (−33): the determinism clamp rides its call, a stall gives back to the scope's own send
+    # budget, and a campaign's stub-fork cleanup is `CampaignStore`'s.
+    "package_lines": 113998,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -598,7 +600,8 @@ BASELINE = {
     # typed `RebaseRequest`; it goes with `RoundClosedRecord.panel_precision` (wr2-standing).
     # wr3-scope (−9): `RunScope` types its handles by `domain/run_handles.py`, so none of its six
     # knots stand, nor the two through it; `spend_book.py` no longer types `Stores`.
-    "type_cycles": 10,
+    # b5-scope (−1): the stub cleanup is `CampaignStore`'s method, so `session_pointer` types none.
+    "type_cycles": 9,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the

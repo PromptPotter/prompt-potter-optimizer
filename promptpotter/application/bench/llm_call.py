@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.optimizer_template import (
     NO_INJECTIONS,
@@ -29,14 +30,10 @@ from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
 from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache, hash_call
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
-from promptpotter.infrastructure.llm.send_pacing import (
-    SEND_ATTEMPTS,
-    SendBudget,
-    throttle_stall_given_to,
-)
+from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.wallet import keyed_client
-from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import OptimizerTimeoutError
 
 
@@ -47,7 +44,9 @@ class LLMCallContext:
     config: NodeConfig
     template: OptimizerPromptTemplate
     cache: LLMReuseCache
-    # Drawn per call off the run's clamp (`Cycle.rng`); it keys the reuse cache. None outside a run.
+    # The run's clamp (`run_clamp`), and the seed drawn per call off it (`Cycle.rng`), which keys
+    # the reuse cache; both None outside a run.
+    clamp: DeterminismClamp | None
     seed: int | None
     round_num: int | None = None
     candidate_idx: int | None = None
@@ -81,7 +80,7 @@ async def _chat_under_deadline(
     )
     try:
         async with budget.clock:
-            with scoped(send_budget=budget), throttle_stall_given_to(budget.give_back):
+            with scoped(send_budget=budget):
                 return await llm_client.chat(request, label=CallLabel(node_label, "optimizer"))
     except TimeoutError as exc:
         raise OptimizerTimeoutError(
@@ -116,22 +115,20 @@ class _Call:
         return keyed_client(self.merged.provider)
 
 
-def _merged_config(
-    config: NodeConfig, *, temperature: float | None, seed: int | None
-) -> NodeConfig:
+def _merged_config(context: LLMCallContext, *, temperature: float | None) -> NodeConfig:
     laid: dict[str, object] = {}
     if temperature is not None:
         laid["temperature"] = temperature
     # The determinism clamp goes LAST: it must beat every per-call setting, steered temperature included.
-    if (clamp := run_scope().determinism) is not None:
+    if (clamp := context.clamp) is not None:
         laid |= clamp.model_dump(exclude_none=True, exclude={"route_order"})
         # A route names one model's hosts: it pins only a call to the model it keys.
-        if hosts := (clamp.route_order or {}).get(config.model):
+        if hosts := (clamp.route_order or {}).get(context.config.model):
             laid["route_order"] = hosts
     # Except the call's own draw, drawn FROM the clamp's seed: it keys the call on every provider.
-    if seed is not None:
-        laid["seed"] = seed
-    return config.model_copy(update=laid)
+    if context.seed is not None:
+        laid["seed"] = context.seed
+    return context.config.model_copy(update=laid)
 
 
 def routed(config: NodeConfig, routes: Mapping[str, Mapping[str, list[str]]]) -> NodeConfig:
@@ -247,7 +244,7 @@ async def llm_call(
     temperature: float | None = None,
 ) -> LLMResponse:
     node = context.node
-    merged = _merged_config(context.config, temperature=temperature, seed=context.seed)
+    merged = _merged_config(context, temperature=temperature)
     call = _Call(
         label=node,
         merged=merged,

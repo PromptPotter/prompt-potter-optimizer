@@ -14,7 +14,6 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.run_handles import (
     AccountHandle,
     LedgerHandle,
@@ -58,7 +57,6 @@ class RunScope:
     # The campaign whose cycles' ledgers name the cells (`ReplayFeed.cell_key`) and calls
     # (`call:{reuse key}`) it priced: a re-read of one prices nothing, per CAMPAIGN.
     priced: Path | None = None
-    determinism: DeterminismClamp | None = None
     # What the archive remembers for the run; ``None`` is a scope nobody named, which a reader refuses.
     memory: MemoryHandle | None = None
     # The sender: whose keys, coupon, charges, rate share and grader cache a send draws; its book.
@@ -68,7 +66,6 @@ class RunScope:
     abort_check: Callable[[], bool] | None = None
     # Per unit of work (a cell, an optimizer call, a grading): its resends, its stall and its hold.
     send_budget: SendBudgetHandle | None = None
-    stall_sink: Callable[[float], None] | None = None
     # The open cell's hold on the account, which its sends draw on.
     reservation: str | None = None
     # An L4 inner cell's mode, laid at the cell's entry inside its own task and never undone

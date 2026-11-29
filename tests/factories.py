@@ -671,7 +671,7 @@ async def launched(held: HeldLaunch, *, round_num: int) -> AsyncIterator[RoundCo
     running = held.opened()
     await asyncio.to_thread(enter_cycle, running)
     try:
-        with launch_scope(running, running.bound_resolution.config):
+        with launch_scope(running):
             prep = await open_launch(running, budget=held.opening.granted)
             cycle = await open_line(prep, session=running, mode=RunMode())
             ended = await open_origin_round(cycle, prep.dataset, resumed_ending=None)

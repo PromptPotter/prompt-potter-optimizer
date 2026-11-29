@@ -1,4 +1,4 @@
-"""Both kinds go through ``cleanup_stub_fork_if_empty``, whose refusals and spend banking bind, under
+"""Both kinds go through ``CampaignStore.cleanup_stub_fork_if_empty``, whose refusals and spend banking bind, under
 the destroyers' one guard (`opening.py::destroying`)."""
 
 from __future__ import annotations
@@ -8,7 +8,6 @@ import contextlib
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle, RejectedError
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
 from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload
-from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.shared.errors import CycleBusyError
 
 
@@ -18,7 +17,7 @@ async def delete_cycle(dispatched: DispatchedToCycle[DeleteCyclePayload]) -> App
 
     def _apply() -> None:
         with destroying(stores, dispatcher.job_registry, hop.campaign_id, cycle_id=hop.cycle_id):
-            deleted, reason = cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=hop)
+            deleted, reason = stores.campaigns.cleanup_stub_fork_if_empty(hop)
         if not deleted:
             raise RejectedError(reason)
 
@@ -42,9 +41,7 @@ async def cleanup_empty_cycles(
                         stores, dispatcher.job_registry, stub.campaign_id, cycle_id=stub.cycle_id
                     ),
                 ):
-                    deleted |= cleanup_stub_fork_if_empty(
-                        campaign_store=stores.campaigns, hop=stub
-                    )[0]
+                    deleted |= stores.campaigns.cleanup_stub_fork_if_empty(stub)[0]
             if not deleted:
                 break
 

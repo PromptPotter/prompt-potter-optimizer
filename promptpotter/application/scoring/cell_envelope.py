@@ -32,12 +32,7 @@ class CellEnvelope:
 
     async def __aenter__(self) -> CellEnvelope:
         # Bound in the cell's own task, so its resends and stall never touch a sibling's.
-        self._bound.enter_context(
-            scoped(
-                send_budget=self._budget,
-                stall_sink=self._budget.give_back,
-            )
-        )
+        self._bound.enter_context(scoped(send_budget=self._budget))
         await self._deadline.__aenter__()
         return self
 

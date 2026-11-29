@@ -54,7 +54,7 @@ from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER, user_data_root
 from promptpotter.domain.bench import BenchCurve
-from promptpotter.domain.campaign import ceiling_meter, run_clamp
+from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, start_layer
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_result import CycleFinal
@@ -195,7 +195,7 @@ def close_cycle(
 
 
 @contextmanager
-def launch_scope(session: Session, config: CampaignConfig) -> Iterator[None]:
+def launch_scope(session: Session) -> Iterator[None]:
     """The launch's one scope (`run_scope.py`): round 0, outside every round the loop enters; a
     cell's run nests its own inside the spawner's."""
     start_launch(session)
@@ -204,7 +204,6 @@ def launch_scope(session: Session, config: CampaignConfig) -> Iterator[None]:
             round=0,
             ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))),
             account=session.store,
-            determinism=run_clamp(config.optimization.determinism, session.purpose),
         ),
         session_scope(session),
     ):
@@ -377,7 +376,7 @@ async def run_optimization(
     """
     campaign_config = session.bound_resolution.config
     try:
-        with launch_scope(session, campaign_config):
+        with launch_scope(session):
             try:
                 prep = await open_launch(session, budget=budget)
             except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:

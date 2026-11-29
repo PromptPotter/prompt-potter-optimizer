@@ -111,6 +111,7 @@ from promptpotter.infrastructure.store.read_model import (
 from promptpotter.infrastructure.store.session_pointer import (
     clear_active_pointer,
     read_active_pointer,
+    swap_pointer,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import (
@@ -698,6 +699,34 @@ class CampaignStore:
         )
         rmtree_robust(cycle_dir)
         return True, ""
+
+    def cleanup_stub_fork_if_empty(self, hop: CycleHop) -> tuple[bool, str]:
+        """An active stub hands the pointer to the parent its mint names; one cut from another tree
+        names no cycle here, so the pointer is cleared."""
+        workspace = self.workspace
+        index = self.load(hop, moment=None)
+        parent_cycle_id = None if index is None else index.parent_cycle_id
+        parent = (
+            None
+            if parent_cycle_id is None
+            else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_cycle_id)
+        )
+        was_active = swap_pointer(workspace, hop, parent)
+        try:
+            deleted, reason = self.try_delete_stub_cycle(hop)
+        except (OSError, FileUnreadableError) as exc:
+            logger.warning("Stub cleanup raised for %s: %s", hop.cycle_id, exc)
+            if was_active:
+                swap_pointer(workspace, parent, hop)
+            return False, str(exc)
+        if not deleted and was_active:
+            swap_pointer(workspace, parent, hop)
+            logger.info(
+                "Stub cleanup skipped for %s (%s); active pointer restored", hop.cycle_id, reason
+            )
+        elif deleted:
+            logger.info("Stub fork cleaned up: %s (parent=%s)", hop.cycle_id, parent_cycle_id)
+        return deleted, reason
 
     def last[R: CycleRecord](self, hop: CycleHop, record: type[R]) -> R | None:
         """The chain's last *record*, or the cycle's OWN where the record says a fork never inherits it."""
