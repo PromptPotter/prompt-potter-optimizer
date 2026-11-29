@@ -33,23 +33,21 @@ Inside a built-in's package, its own modules are allowed too. Anything else is a
 ladder. Code only one built-in reads lives in that built-in's package. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
 ranks A1), `backbone.md` wins.
 
-**BASE:** `origin/release/next` at `dc59cdead` (main plus N0–N6, N9, N12, N14, R1, E1, E4, T1, T5, the
-store's per-write costs, the key re-key, and batch 6: N7 step a, N8's driver, N10's moves and
-bb-connectors). Report
+**BASE:** `origin/release/next` at `2031dc39d` (main plus N0–N6, N9, N12, N14, R1, E1, E4, T1, T5, the
+store's per-write costs, the key re-key, batch 6: N7 step a, N8's driver, N10's moves and
+bb-connectors, and batch 7: N7 step b, N8's walk, N10's collapse and N11). Report
 `git log -1 origin/release/next`. `briefs/common.md`'s BASE FIRST ancestor check is against
 `origin/release/next`, not `origin/main`. The design docs cite `file:line` at `ff429d376`, before N0, N1
-and N12 landed, so re-find each citation at `dc59cdead` by its symbol.
+and N12 landed, so re-find each citation at `2031dc39d` by its symbol.
 
 **Whole file set, across areas.** Your move's file set in § 4 is yours, whatever area a file sits in. A
 file outside it is touched only as a minimal re-point (an import, a call site of a symbol you moved, a
 comment naming it), and each one is named in the commit body. If the root needs a file another running
 chain owns, cut that link and file one line; never cut the root in half.
 
-**Running at the same time:**
-- `bb-inner` (N11, L4 is a door);
-- `bb-cycle` (N7 step b, a cycle is one fold and each written file its view);
-- `bb-walk` (N8's walk, one walk and N walks in turn; a call's span is its send);
-- `bb-mint` (N10's collapse, one framed mint; a request's ask is data).
+**Running at the same time:** W's four chains, the one wipe (`briefs/w-shared.md` holds their topology):
+`w-rounds` (one `Round`) and `w-money` (holds and the F1 refund) on BASE, then `w-passes` (one pass record
+family) on `arc/w-rounds`' tip, then `w-status` (three status axes) on `arc/w-passes`' tip.
 
 **Build the collapse first.** In batch 6, three chains built their move and left the collapse their
 size target counts on, so each landed far short of its estimate and filed the collapse as a row. The
@@ -75,6 +73,16 @@ on the base. So have these:
 - N10 `bb-launch`: INIT is one package, `initialization/mint.py::mint` the one write; `jobs/launcher/`
   is `admission.py`, `held.py`, `opening.py`; resume and fork are `bench/{resume,fork}.py`; the hold
   tree is `jobs/holds.py`; `money_text` is `budget_text`.
+- N7b `bb-cycle`: `domain/cycle_state.py::CycleState` is the one fold; `dashboard.json`, the round files,
+  the readout's rounds and `index.json` are its views (V9 checked on every offline leg).
+- N8 `bb-walk`: `scoring/walk.py` is one walk, `scoring/turns.py` the phase running N walks in turn;
+  `query_loop.py` is gone. Flights stay records.
+- N10 `bb-mint`: every door reaches `initialization/mint.py::mint` through one framing; a launch's ask is
+  data (`admission.py::LaunchAsk`); `launch_bound` is in `jobs/holds.py`.
+- N11 `bb-inner`: L4 is `application/inner/`; the spawn is `InProcessWorkload.spawn`, the transcript
+  `Connector.cell_transcript`.
+- The offline judge: a trace names its cycle, and `--against` reads both homes' derived files off disk
+  with your tree's judge.
 
 `gate.py --against X --derived` judges a cycle's written files too: run it, and name
 every derived MOVED. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
