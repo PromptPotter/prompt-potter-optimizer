@@ -258,7 +258,8 @@ class ReadoutProjection(Projection):
         if isinstance(act, InitOpened | InitClosed):
             self._formula = act.formula
         match act:
-            case None:
+            # Round 0's PROPOSE bracket opens on no close: its ORIGIN rule above narrates it.
+            case None | ProposeOpened() | ProposeClosed() if act is None or record.round == 0:
                 rendered = ""
             case ProposeOpened():
                 parent = self._closed_round(act.parent_round)

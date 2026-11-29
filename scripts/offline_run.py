@@ -2580,8 +2580,8 @@ def read_warm(
     if failed:
         return failed
     rows = {leg: rows_read(home / leg) for leg in (WARM, PRESSED, RESUMED, PRESSED_RESUMED)}
-    # Past the origin's round a ruler stands, so a race choosing rows by it never reads cold.
-    if cold := [leg for leg, read in rows.items() if "cold" in read[1:]]:
+    # Past round 1 (round 0 is the origin's) a ruler stands, so a race choosing rows by it never reads cold.
+    if cold := [leg for leg, read in rows.items() if "cold" in read[2:]]:
         print(f"{name}: a warm leg chose its rows on a cold ruler past round 1: {cold} {rows}")
         failed += 1
     same_pressed = _the_record(home / PRESSED) == _the_record(home / WARM)

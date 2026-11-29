@@ -147,6 +147,7 @@ from promptpotter.application.pipeline_resolve import cycle_config, laid_config,
 from promptpotter.application.run_stop import budget_stop, panel_gate_tripped, run_end
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
+from promptpotter.application.runner import round as round_walk
 from promptpotter.application.runner.loop import round_bounds
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.judges import call as judge_call
@@ -978,9 +979,12 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
         built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
     )
     rounds: list[str] = []
+    walked = round_walk.execute_round
 
     async def _round(cycle: Any, round_num: int, **_final: bool) -> Any:
         """Ask 1's round holed by the backend's 504; ask 2's rebases; its fork's, refused."""
+        if not round_num:
+            return await walked(cycle, round_num)
         rounds.append(cycle.session.hop.cycle_id)
         if len(rounds) == 1:
             hole = measurement(0, None, error="504: no reply in 164s", error_category="SERVER")

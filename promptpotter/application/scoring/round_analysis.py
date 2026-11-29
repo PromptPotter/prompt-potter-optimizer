@@ -20,6 +20,7 @@ from promptpotter.domain.round_diagnostics import NearMiss, RoundDiagnostics, Sa
 from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.scoring import CellSheet, GradedCell, graded_answer
 from promptpotter.shared.answer_text import tail
+from promptpotter.shared.measurement_context import MeasurementRole
 
 _RANK_BUCKET_KEYS: tuple[str, ...] = ("1", "2-5", "6-10", "11-20", "not_found")
 _TOP_K_LEVELS: tuple[int, ...] = (1, 3, 5, 10)
@@ -35,9 +36,8 @@ def ended_on(
     priors: Sequence[Round],
     panel: UnreadState,
 ) -> Round:
-    """A round ending on *election*: what it reads off that arm (election, health, panel) stated
-    once, for its selector at the close and for a layer that re-elects it
-    (`node_context.py::BenchLineage.reelected`)."""
+    """A round ending on *election* (its health and panel read off that arm), stated once for its
+    selector's close and a layer re-electing it (`node_context.py::BenchLineage.reelected`)."""
     head = arms[election.ended_on]
     assert isinstance(head, Concluded), "a round ends on an arm it concluded"
     picked = election.selected is not None
@@ -65,8 +65,8 @@ def head_health(
         results=rows.cells,
         prior_healths=assemble_prior_healths(priors, round),
         not_attempted=max(0, head.expected_samples - len(rows)) if picked else 0,
-        is_origin=round == 0,
-        constant_floor=origin_floor(rows) if round == 0 else None,
+        is_origin=(is_origin := head.role is MeasurementRole.ORIGIN),
+        constant_floor=origin_floor(rows) if is_origin else None,
     )
 
 

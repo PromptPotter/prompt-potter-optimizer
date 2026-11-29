@@ -219,10 +219,7 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
     if not caused:
         # The operator's flag ran the line past a divergence it halts on.
         session.store.campaigns.act(fork.parent, ArmAct.FORK_ON_DIVERGENCE)
-    if div.round_num == 0:
-        cycle.reopen_origin()
-    else:
-        cycle.replay_priors([t for t in prior if t.round < div.round_num])
+    cycle.replay_priors([t for t in prior if t.round < div.round_num])
     return fork
 
 

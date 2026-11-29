@@ -124,7 +124,8 @@ def _arm_rows(
     closed: Round, samples: frozenset[str] | None
 ) -> list[tuple[ArmKey, ArmState, CellSheet]]:
     out: list[tuple[ArmKey, ArmState, CellSheet]] = []
-    for key, arm in closed.proposed.items():
+    # A round that proposed none (round 0, on its origin) races its reference alone.
+    for key, arm in (closed.proposed or closed.arms).items():
         sheet = closed.rows(key)
         out.append((key, arm, sheet if samples is None else _masked(sheet, samples)))
     return out

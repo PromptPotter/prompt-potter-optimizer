@@ -34,6 +34,7 @@ from promptpotter.application.optimizer_contract import (
     RoundOpening,
     RoundWalk,
 )
+from promptpotter.application.origin import noise_floor, origin_gate
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.measure import (
     measure_overlap,
@@ -173,7 +174,7 @@ OWED_WRITE_ATTEMPTS = 3
 
 def run_init(ctx: RoundContext) -> None:
     """Once per cycle, before round 0's adapters: a cycle whose origin closed already holds what it wrote."""
-    if ctx.cycle.origin_round.optimizer_state is not None:
+    if ctx.cycle.rounds[0].optimizer_state is not None:
         return
     for initializer in ctx.cycle.optimizer.plan.initializers:
         initializer.initialize(BenchContext(ctx, initializer))
@@ -203,7 +204,7 @@ async def open_round(ctx: RoundContext) -> None:
     # A replayed walk takes up the state its opening left (`Cycle.seat_walk`).
     if cycle.banked_walk(ctx.round_num) is not None:
         return
-    prior, plan = cycle.rounds[-1], cycle.optimizer.plan
+    prior, plan = cycle.rounds[-1], cycle.plan
     if plan.adapters and prior.results:
         append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="enter", round=ctx.round_num))
         for adapter in plan.adapters:
@@ -221,7 +222,7 @@ def _round_result(
     elects_on: DisplayMetric,
 ) -> Round:
     cycle = ctx.cycle
-    reference = line_reference(cycle.rounds, origin=ArmKey(cycle.origin_round.origin.individual.id))
+    reference = line_reference(cycle.rounds, origin=ArmKey(cycle.seat.individual.id))
     assert reference.arm == measured.parent.key, "a round re-reads the candidate its line stands on"
     return ended_on(
         Election(
@@ -278,7 +279,7 @@ def panel_gate_on(round_result: Round, cut: StopLoop | None, mode: GateMode) -> 
     return PanelGate(holes, holed, tripped)
 
 
-def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | None) -> None:
+async def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | None) -> None:
     gate = panel_gate_on(round_result, cut, ctx.cycle.config.optimization.panel_gate)
     # Sink is the LEDGER: the halt below unwinds before `close_round`.
     coverage = PanelCoverage(holes_by_arm=gate.holes)
@@ -305,12 +306,12 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
             step="enter",
             round=ctx.round_num,
             act=ProposeOpened(
-                node=node,
+                node=walk.lead.name if node is None else node,
                 budget_rounds=cycle.config.optimization.budget.rounds,
                 parent_round=cycle.elected[0].round,
                 arms=opening.arms,
                 facts=opening.facts,
-                model=cycle.optimizer.model(node),
+                model=None if node is None else cycle.optimizer.model(node),
                 lives=cycle.closes.lives(cycle.config.optimization.lives),
             ),
         )
@@ -401,7 +402,7 @@ class RoundWalked(NamedTuple):
 
 
 async def _proposed(ctx: RoundContext) -> Proposals:
-    walk = ctx.cycle.optimizer.plan.walk(stands=bool(ctx.cycle.population))
+    walk = ctx.cycle.plan.walk(stands=bool(ctx.cycle.population))
     opening = announce_opening(ctx, walk)
     population = await propose_population(ctx, walk)
     announce_population(ctx, opening, population)
@@ -409,12 +410,12 @@ async def _proposed(ctx: RoundContext) -> Proposals:
 
 
 async def _measured(ctx: RoundContext, population: Proposals, pool: list[Sample]) -> MeasuredRound:
-    plan = ctx.cycle.optimizer.plan
-    eliminator = plan.eliminator
+    plan = ctx.cycle.plan
+    eliminator, bracket = plan.eliminator, plan.reference.bracket
     race = None if eliminator is None else eliminator.race(BenchContext(ctx, eliminator), ctx.panel)
     append_record(
         PhaseRecord(
-            phase=CampaignPhase.MEASURE,
+            phase=bracket,
             step="enter",
             round=ctx.round_num,
             act=MeasureOpened(
@@ -424,25 +425,25 @@ async def _measured(ctx: RoundContext, population: Proposals, pool: list[Sample]
             ),
         )
     )
-    measured = await measure_population(ctx, population, pool, eliminator, race, plan.selector)
-    append_record(PhaseRecord(phase=CampaignPhase.MEASURE, step="exit", round=ctx.round_num))
+    measured = await measure_population(ctx, population, pool, eliminator, race, plan)
+    append_record(PhaseRecord(phase=bracket, step="exit", round=ctx.round_num))
     return measured
 
 
 def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
-    survivor = ctx.cycle.optimizer.plan.survivor
+    survivor = ctx.cycle.plan.survivor
     if survivor is None:
         return list(selection.ranked)
     return list(survivor.survive(BenchContext(ctx, survivor), selection.ranked))
 
 
-def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
-    """The bench's close of the election: the round's result, gated on a whole panel, then absorbed."""
+async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
+    """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
     result = _round_result(ctx, measured, selection, elects_on=cycle.optimizer.elects_on)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
-    # A round halted on a holed panel is unwound and re-run, never crowned.
-    _panel_gate(ctx, result, measured.cut)
+    # A round its gate halts is unwound and re-run, never crowned.
+    await _CROWN_GATES[cycle.plan.crown](ctx, result, measured.cut)
     cycle.absorb_round(result)
     return result
 
@@ -458,24 +459,24 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     banked = cycle.banked_walk(round_num)
     reach = ruler_clock(cycle.session) if banked is None else banked.opened_on
     cycle.difficulty.open_round(cycle.rounds, reach)
-    sampler = cycle.optimizer.plan.sampler
+    sampler = cycle.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
     return ctx, pool, await _proposed(ctx)
 
 
 async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     """One round, each role handed what the ones before it left, closed at its election."""
+    plan = cycle.plan
     ctx, pool, population = await walk_round(cycle, round_num)
-    plan = cycle.optimizer.plan
     measured = await _measured(ctx, population, pool)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="enter", round=round_num))
     selection = plan.selector.select(BenchContext(ctx, plan.selector), measured)
     cycle.population = _survivors(ctx, selection)
-    result = _crowned(ctx, measured, selection)
+    result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
     reading, bought = await measure_overlap(cycle, result, pool, list(measured.origin_panel))
-    result = cycle.seat(result.read_on_panel(reading, bought))
+    result = cycle.lay(result.read_on_panel(reading, bought))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
@@ -483,14 +484,21 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     return RoundWalked(ctx, closed, measured.cut)
 
 
-async def emit_origin_round(ctx: RoundContext, session: Session) -> None:
-    cycle = ctx.cycle
-    round_result = cycle.origin_round
-    # The origin's cells fold after the election that adopted it, and before the close.
-    cycle.difficulty.fold(round_result)
-    # Unspent here, a look-ahead press during the origin's scoring widens round 1 too.
-    session.span.control.spend_sample_lookahead()
-    await close_round(cycle, round_result, 0, session)
+async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
+    session, fold, election = cycle.session, closed.fold, closed.election
+    await verify_on_saturation(
+        stores=session.store,
+        at=session.at,
+        round_num=closed.round,
+        fitness=None if fold is None else fold.fitness,
+        winner_id=None if election is None else election.selected,
+        seed=cycle.rng(closed.round, "verify").getrandbits(31),
+    )
+
+
+# The plan's acts by value: `RoundPlan` sits below the bench and the runner that hold them.
+_CROWN_GATES = {"panel_gate": _panel_gate, "origin_gate": origin_gate}
+_POST_CLOSE = {"saturation": _verify_saturation, "noise_floor": noise_floor}
 
 
 def flush_pending_decisions(cycle: Cycle) -> None:
@@ -508,11 +516,11 @@ async def close_round(
 ) -> Round:
     stood = round_result.model_copy(update={"optimizer_state": cycle.close_state(round_num)})
     facts = cycle.optimizer.round_facts(stood)
-    closing = cycle.seat(stood.model_copy(update={"optimizer_facts": facts}))
+    closing = cycle.lay(stood.model_copy(update={"optimizer_facts": facts}))
     flush_pending_decisions(cycle)
     close = RoundClosedRecord.of(
         closing,
-        cycle.origin_round,
+        cycle.rounds[0],
         position_of=cycle.session.bank.position_of,
         outlay=line_outlay(session, cycle.optimizer.phases),
     )
@@ -520,7 +528,7 @@ async def close_round(
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))
     offset = append_record(close)
     assert offset is not None, "a round closes on the run's ledger, never a muted one"
-    round_result = cycle.seat(closing.model_copy(update={"at_offset": offset}))
+    round_result = cycle.lay(closing.model_copy(update={"at_offset": offset}))
     if cycle.sample_index is not None:
         cycle.sample_index.refresh(
             session.store,
@@ -530,17 +538,10 @@ async def close_round(
 
 
 async def post_round(cycle: Cycle, walked: RoundWalked, session: Session) -> None:
-    round_num, round_result = walked.ctx.round_num, walked.result
-    # Before the stop below, so a perfect round that also ends the campaign still gets its check.
-    fold, election = round_result.fold, round_result.election
-    await verify_on_saturation(
-        stores=session.store,
-        at=session.at,
-        round_num=round_num,
-        fitness=None if fold is None else fold.fitness,
-        winner_id=None if election is None else election.selected,
-        seed=cycle.rng(round_num, "verify").getrandbits(31),
-    )
+    # The closed round's author hands the next round the optimizer's plan, its own verify run first:
+    # before the stop below, so a perfect round that also ends the campaign still gets its check.
+    verify, cycle.plan = cycle.plan.verify, cycle.optimizer.plan
+    await _POST_CLOSE[verify](cycle, walked.result)
     reserve_selection_pass(cycle, session)
 
     closes, optimization = cycle.closes, cycle.config.optimization

@@ -100,8 +100,8 @@ class Election(FrozenModel):
     )
     parent: RoundArm | None = Field(
         description="The candidate the line stood on entering the round, re-read on its cells: the "
-        "arm every arm was read against, which a held round ends on; null at round 0, which reads "
-        "none."
+        "arm every arm was read against, which a held round ends on; round 0's is the origin it "
+        "read."
     )
     # Arms that entered the election. Zero says the proposer made no testable variant, not a stall.
     electable: int
@@ -226,8 +226,13 @@ class Round(FrozenModel):
 
     @property
     def proposed(self) -> dict[ArmKey, ArmState]:
-        """The arms the round PROPOSED, in slot order: no reference it re-read."""
-        return {key: arm for key, arm in self.arms.items() if arm.role.is_proposal}
+        """The arms the round PROPOSED, in slot order: never a reference it re-read, nor one it read
+        as its own parent (round 0's origin, so round 0 proposed none)."""
+        parent = None if self.election is None else self.election.parent
+        reference = None if parent is None or parent.round != self.round else parent.arm
+        return {
+            key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference
+        }
 
     @property
     def candidates_scored(self) -> int:

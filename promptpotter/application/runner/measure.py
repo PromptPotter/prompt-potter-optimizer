@@ -20,6 +20,7 @@ from promptpotter.application.optimizer_contract import (
     ReadArm,
     RoundSamples,
 )
+from promptpotter.application.origin import lock_criterion
 from promptpotter.application.scoring.arm_states import (
     conclude,
     cut_invalid,
@@ -85,7 +86,8 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
-    from promptpotter.application.optimizer_contract import Eliminator, Selector
+    from promptpotter.application.optimizer_contract import Eliminator
+    from promptpotter.application.optimizer_manifest import RoundPlan
     from promptpotter.application.scoring.race_protocol import Decider, Race
 
 
@@ -344,9 +346,9 @@ async def measure_population(
     pool: list[Sample],
     eliminator: Eliminator | None,
     race: Race | None,
-    selector: Selector,
+    plan: RoundPlan,
 ) -> MeasuredRound:
-    cycle = ctx.cycle
+    cycle, selector, role = ctx.cycle, plan.selector, plan.reference.role
     panel = ctx.panel
     arms, rows, cut, caught = await _walk_population(
         ctx, population, eliminator, race, keep_cut=selector.elects_partial
@@ -364,14 +366,15 @@ async def measure_population(
     cells = selector.parent_cells(seat, panel, rows)
     if cut is not None:
         # The spent budget buys the parent no cell: it is read where the archive already holds it.
-        held = reread_cells(cycle.parent_point, cells, cycle.session, kind=MeasurementRole.PARENT)
+        held = reread_cells(cycle.parent_point, cells, cycle.session, kind=role)
         on_disk = held.by_key()
         cells = [sample for sample in cells if sample.key in on_disk]
         # Nothing the cut left can be elected, so the round is unwound as an unkept cut is.
         if not cells or not any(readable(key, held) for key in rows):
             raise cut
-    parent = await measure_as_parent(
-        ctx, cycle.parent, cycle.parent_point, cells, role=MeasurementRole.PARENT
+    # The criterion locks on the read where the config still declares dials: the seat's alone.
+    parent = lock_criterion(
+        ctx, await measure_as_parent(ctx, cycle.parent, cycle.parent_point, cells, role=role)
     )
     if parent.key not in arms and (caught_up := caught.get(parent.key)):
         # The cells its race caught the parent up on are its round reading's rows, as an arm's are.
@@ -409,7 +412,7 @@ async def measure_population(
         key: sheet.merged(on_panel.get(key, NO_CELLS))
         for key, sheet in {**rows, parent.key: parent.rows}.items()
     }
-    # Never in a `finally`: an unwound round did not score. Round 0's is `emit_origin_round`.
+    # Never in a `finally`: an unwound round did not score.
     cycle.session.span.control.spend_sample_lookahead()
     # The shared anchor's single-draw noise is correlated across arms, so it favours none.
     session = cycle.session

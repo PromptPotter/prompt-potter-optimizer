@@ -20,7 +20,7 @@ from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.holds import move_campaign_money, stand_held_budget
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.origin import CampaignOrigin, seat_campaign_origin
+from promptpotter.application.origin import CampaignOrigin, checkin_plan, seat_campaign_origin
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import (
     FlightGauge,
@@ -40,10 +40,10 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import RUN_LIMITS, CycleState
+from promptpotter.domain.cycle_state import RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
-from promptpotter.domain.phases import CampaignPhase, StopReason
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import HeldBudget
@@ -65,13 +65,11 @@ if TYPE_CHECKING:
 @dataclass(frozen=True)
 class PreparedRun:
     """No ceiling of its own: the held one is SET INTO ``campaign_config``, so the value that halts
-    is served. ``dataset`` is the search split the line's cycles walk; ``resumed_ending`` the stop
-    the launch resumed, read before run init can move the session onto a fork."""
+    is served. ``dataset`` is the search split the line's cycles walk."""
 
     origin: CampaignOrigin
     campaign_config: CampaignConfig
     dataset: list[Sample]
-    resumed_ending: StopReason | None
 
 
 def start_launch(session: Session) -> None:
@@ -138,9 +136,6 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
         origin=seat_campaign_origin(session, dataset, campaign_config, cycle=cycle),
         campaign_config=campaign_config,
         dataset=dataset,
-        resumed_ending=LedgerIndex.of(campaigns.ledger(session.hop))
-        .live(CycleState)
-        .facts.resumed_ending,
     )
 
 
@@ -270,9 +265,9 @@ def _init_cycle(session: Session, *, resume_from_round_override: int | None) -> 
 
 
 def _next_round(stores: Stores, hop: CycleHop) -> int:
-    """The round NUMBER after the highest one closed, never a count: the origin is round 0."""
+    """The round NUMBER after the highest one closed, never a count: round 0 on a line with none."""
     last = stores.campaigns.standing_rounds(hop, moment=None).last_closed
-    return 1 if last is None else last + 1
+    return 0 if last is None else last + 1
 
 
 def _campaigns_on_origin(session: Session, survey: CampaignSurvey) -> list[str]:
@@ -352,19 +347,18 @@ async def open_line_cycle(
     await _enter_init(config, dataset, session, origin, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
-    replays = (
-        session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed is not None
-    )
+    last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
     cycle = Cycle.start(
         origin.origin,
+        plan=checkin_plan(origin.origin, config, dataset),
         framing=origin.framing,
         session=session,
         config=config,
         survey=survey,
     )
-    cut = await resume_with_divergence_check(cycle, mode) if replays else None
+    cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     if cut is not None:
-        # Off the fork's own chain: one cut at round 0 closes the origin again, then runs round 1.
+        # Off the fork's own chain: one cut at round 0 walks the origin again.
         session.state.resumed_from_round = _next_round(session.store, cut.child)
     return cycle, cut
 
@@ -385,7 +379,7 @@ def close_init(cycle: Cycle) -> None:
             phase=CampaignPhase.INIT,
             step="exit",
             act=InitClosed(
-                origin_fitness=None if (fold := cycle.origin_round.fold) is None else fold.fitness,
+                origin_fitness=None if (fold := cycle.rounds[0].fold) is None else fold.fitness,
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),

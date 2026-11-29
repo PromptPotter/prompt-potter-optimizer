@@ -70,9 +70,8 @@ def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElectio
 def make_scoring_verdict() -> Verdict:
     """Re-ranks the RECORD, never re-runs the election: whether the RUN moves under the formula is ``ab``'s."""
 
+    # A round read against no parent (round 0's origin) is undecidable, so it never parts.
     def verdict(rnd: MaskRound) -> VerdictOutcome:
-        if rnd.round == 0:
-            return VerdictOutcome(diverged=False)
         recorded_winner = next((c.key for c in rnd.candidates if c.is_selected), None)
         election = masked_election(rnd, rnd.parent)
         if not election.decidable:
@@ -87,9 +86,8 @@ def make_scoring_verdict() -> Verdict:
 def make_abort_verdict(suppress: frozenset[str]) -> Verdict:
     """Suppressing a contributor that DID fire is record-computable; ADDING one needs the ``p_best`` stream."""
 
+    # Round 0's plan holds no eliminator, so its origin carries no contributor.
     def verdict(rnd: MaskRound) -> VerdictOutcome:
-        if rnd.round == 0:
-            return VerdictOutcome(diverged=False)
         fired = any(c.abort in suppress for c in rnd.candidates)
         return VerdictOutcome(diverged=fired)
 

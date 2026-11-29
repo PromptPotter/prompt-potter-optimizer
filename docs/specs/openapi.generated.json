@@ -6731,7 +6731,7 @@
                 "type": "null"
               }
             ],
-            "description": "The candidate the line stood on entering the round, re-read on its cells: the arm every arm was read against, which a held round ends on; null at round 0, which reads none."
+            "description": "The candidate the line stood on entering the round, re-read on its cells: the arm every arm was read against, which a held round ends on; round 0's is the origin it read."
           },
           "reelection": {
             "anyOf": [

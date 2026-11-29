@@ -9,14 +9,16 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
 from promptpotter.application.bench.difficulty import DifficultyView
-from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import ReadArm, RoundSamples
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.application.scoring.round_analysis import head_health
-from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.application.optimizer_manifest import (
+    ManifestSelection,
+    RoundPlan,
+    select_optimizer,
+)
+from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Compare
@@ -26,17 +28,16 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.origin_panel import OriginPanel, RoundEnding
+from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.rounds import RoundProposedRecord
 from promptpotter.domain.round import Election, InRunCells, Round, RoundRows
 from promptpotter.domain.ruler import RulerStamp, withheld
 from promptpotter.domain.run_standing import declared_selection, measured_arm
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, Scorer
+from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
@@ -78,34 +79,6 @@ def _distinct(failures: Sequence[RuntimeFailure]) -> list[RuntimeFailure]:
     return list(out.values())
 
 
-def _origin_round(
-    origin_arm: ReadArm,
-    *,
-    optimizer_state: OptimizerState | None,
-    elects_on: DisplayMetric,
-    scorer: Scorer,
-    schema: PipelineSchema,
-) -> Round:
-    key, arm, results = origin_arm.key, origin_arm.state, origin_arm.rows
-    return Round(
-        round=0,
-        arms={key: arm},
-        sheets=RoundRows(cells={key: results}),
-        folds=arm_folds({key: arm}, {key: results}, scorer, schema),
-        election=Election(
-            leading=key,
-            ending=RoundEnding.ADOPTED,
-            parent=None,
-            electable=0,
-            elects_on=elects_on,
-        ),
-        # An abort pads no error rows onto the tail: the cells never sent are the panel's shortfall.
-        health=head_health(0, arm, results, picked=True, priors=()),
-        origin_panel=OriginPanel.unread(ReadingState.SAME_INDIVIDUAL, RoundEnding.ADOPTED),
-        optimizer_state=optimizer_state,
-    )
-
-
 def _assert_overlay_preserved(sp: JobSearchPoint, session_pipeline_params: PipelineParams) -> None:
     """``content_hash`` flips on an overlay edit only if those keys survive into ``sp.pipeline_params``."""
     for node, cfg in session_pipeline_params.nodes.items():
@@ -124,12 +97,19 @@ class Cycle:
     difficulty: DifficultyView
     # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
     survey: CampaignSurvey
+    # The origin at INIT's exit, round 0's parent, and the plan of the round it stands in
+    # (`origin.py::checkin_plan`); `_seated` is that round before it closes.
+    seat: ReadArm
+    seat_plan: RoundPlan
+    _seated: Round
+    # The plan the next round walks, written by the round's author: check-in's, then the optimizer's.
+    plan: RoundPlan
     # By round, what each round not yet closed has produced, which its close banks (`close_state`).
     outputs: dict[int, dict[str, RoundOutput]] = field(default_factory=dict)
     _axes: AxisIndex | None = None
     _sibling_failures: list[RuntimeFailure] | None = None
 
-    # ``rounds[0]`` IS the origin's measurement, built by ``start``, so it is never absent.
+    # The rounds laid over the seat by number, so ``rounds[0]`` is never absent (`restate_rounds`).
     _rounds: list[Round] = field(default_factory=list)
     population: list[OptSearchPoint] = field(default_factory=list)
     framing: TaskDecomposition = field(default_factory=TaskDecomposition)
@@ -151,6 +131,7 @@ class Cycle:
         cls,
         origin: ReadArm,
         *,
+        plan: RoundPlan,
         framing: TaskDecomposition,
         session: Session,
         config: CampaignConfig,
@@ -159,23 +140,44 @@ class Cycle:
         sp = session.points(framing).job(origin.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = select_optimizer(config.optimization)
+        key, arm, rows = origin.key, origin.state, origin.rows
+        scorer, schema = session.state.scoring.scorer, session.bound_resolution.chain
+        seated = ended_on(
+            Election(
+                leading=key,
+                ending=RoundEnding.ADOPTED,
+                parent=None,
+                electable=0,
+                elects_on=selected.elects_on,
+            ),
+            round=0,
+            arms={key: arm},
+            folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
+            rows=RoundRows(cells={key: rows}),
+            priors=(),
+            panel=ReadingState.SAME_INDIVIDUAL,
+        )
         cycle = cls(
             session=session,
             config=config,
             slices=SliceMap(selected.slices),
             survey=survey,
-            difficulty=DifficultyView.open(session, config, origin=origin.state.config_key),
+            difficulty=DifficultyView.open(session, config, origin=arm.config_key),
+            seat=origin,
+            seat_plan=plan,
+            _seated=seated,
+            plan=plan,
             framing=framing,
         )
-        selected.refuse_pipeline(session.bound_resolution.chain)
-        cycle.seat_origin(origin, None)
+        selected.refuse_pipeline(schema)
+        cycle.restate_rounds([])
         return cycle
 
     def reopen_difficulty(self) -> None:
-        """Round 0's view again, on the scorer its close locked."""
-        origin = self.origin_round.head
-        assert origin is not None, "round 0 ends on its origin"
-        self.difficulty = DifficultyView.open(self.session, self.config, origin=origin.config_key)
+        """Round 0's view again, on the scorer its walk locked."""
+        self.difficulty = DifficultyView.open(
+            self.session, self.config, origin=self.seat.state.config_key
+        )
 
     def rng(self, round_num: int, tag: str) -> random.Random:
         """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
@@ -189,14 +191,6 @@ class Cycle:
     def optimizer(self) -> ManifestSelection:
         """What the cycle's config selects, once per cycle: a manifest edit lands at its next."""
         return select_optimizer(self.config.optimization)
-
-    @property
-    def origin_round(self) -> Round:
-        return self.rounds[0]
-
-    def origin_cells(self, dataset: list[Sample]) -> list[Sample]:
-        """The cells the origin's walk draws of *dataset*, as its first walk drew them (`origin.py`)."""
-        return sample_dataset(dataset, self.config.sp_budget_origin)
 
     @property
     def selection(self) -> Round:
@@ -242,44 +236,19 @@ class Cycle:
             self._pool_theta[memo] = None if read is None or withheld(read.caveat) else read.theta
         return self._pool_theta[memo]
 
-    def seat_origin(self, origin: ReadArm, optimizer_state: OptimizerState | None) -> None:
-        """Round 0 on *origin*'s rows, read as a floor and left open so it closes in place."""
-        self.restate_rounds(
-            [
-                _origin_round(
-                    origin,
-                    optimizer_state=optimizer_state,
-                    elects_on=self.optimizer.elects_on,
-                    scorer=self.session.state.scoring.scorer,
-                    schema=self.session.bound_resolution.chain,
-                ),
-                *self._rounds[1:],
-            ]
-        )
-
     def replay_priors(self, priors: list[Round]) -> None:
-        assert priors, "a cut at round 0 reopens the origin; a replay seats a closed round"
-        from_round = min(rr.round for rr in priors)
-        self.restate_rounds(
-            [rr for rr in self._rounds if rr.round < from_round]
-            + sorted(priors, key=lambda rr: rr.round)
-        )
+        """The line's closes laid over the seat; none re-seats it, as a fork cut at round 0 does."""
+        self.restate_rounds(sorted(priors, key=lambda rr: rr.round))
+        self.plan, self.population = self.seat_plan, []
+        self.slices = SliceMap(self.optimizer.slices)
+        if not priors:
+            return
         last = self.rounds[-1]
-        self.population = list(last.closed_state.population)
+        self.plan, self.population = self.optimizer.plan, list(last.closed_state.population)
         self.slices.seat(last.closed_state)
         # The scale the last round opened on, as the live run holds it into the next opening.
-        if last.round and (walked := self.banked_walk(last.round)) is not None:
+        if (walked := self.banked_walk(last.round)) is not None:
             self.difficulty.open_round(self.rounds[:-1], walked.opened_on)
-
-    def reopen_origin(self) -> None:
-        """A fork cut at round 0 keeps the origin's measurement and none of what its close banked."""
-        origin, head = self.origin_round, self.origin_round.head
-        assert origin.election is not None and head is not None, "round 0 ends on its origin"
-        key = origin.election.ended_on
-        self.restate_rounds([origin])
-        self.seat_origin(ReadArm(key, head, origin.rows(key)), None)
-        self.population = []
-        self.slices = SliceMap(self.optimizer.slices)
 
     @property
     def rounds(self) -> Sequence[Round]:
@@ -291,12 +260,14 @@ class Cycle:
         return self.session.store.campaigns.standing_rounds(self.session.hop, moment=None)
 
     def restate_rounds(self, rounds: list[Round]) -> None:
-        """The ONE writer of the rounds, so a memo keyed on the version reads no stale round."""
+        """The rounds' ONE writer, laid over the seat, so a version-keyed memo reads none stale."""
+        if not rounds or rounds[0].round:
+            rounds = [self._seated, *rounds]
         self._rounds = rounds
         self._rounds_version += 1
         self.in_run_cells = InRunCells(rounds, self.in_run_cells)
 
-    def seat(self, rr: Round) -> Round:
+    def lay(self, rr: Round) -> Round:
         slot = next(i for i, held in enumerate(self._rounds) if held.round == rr.round)
         self.restate_rounds([*self._rounds[:slot], rr, *self._rounds[slot + 1 :]])
         return rr
@@ -312,7 +283,7 @@ class Cycle:
     @property
     def closed_rounds(self) -> list[Round]:
         """``at_offset`` is a round's close: one a stop caught between election and close is no result."""
-        return [rr for rr in self.rounds if rr.round == 0 or rr.at_offset is not None]
+        return [rr for rr in self.rounds if rr.at_offset is not None]
 
     def unwind_unclosed(self) -> None:
         closed = self.closed_rounds
@@ -322,7 +293,7 @@ class Cycle:
         self.pending_decisions = [d for d in self.pending_decisions if d.round in held]
 
     def absorb_round(self, rr: Round) -> None:
-        self.restate_rounds([*self._rounds, rr])
+        self.restate_rounds([*self.closed_rounds, rr])
 
     @property
     def elected(self) -> tuple[Round, Election]:
@@ -383,12 +354,7 @@ class Cycle:
     def round_state(self, round_num: int) -> OptimizerState:
         """The ONE builder of a round's state: its slices as they stand and every output kind it carries."""
         selected = self.optimizer
-        held = self._held(round_num)
-        # A round closed again on re-measured rows (`seat_origin`) keeps what its close banked.
-        banked = (
-            {} if held is None or held.optimizer_state is None else held.optimizer_state.outputs
-        )
-        produced = {**banked, **self.outputs.get(round_num, {})}
+        produced = self.outputs.get(round_num, {})
         return OptimizerState(
             manifest=selected.name,
             population=list(self.population),
@@ -415,7 +381,7 @@ class Cycle:
         """Concluded sibling forks' first, then this cycle's own rounds, each distinct config once."""
         if self._sibling_failures is None:
             self._sibling_failures = _sibling_runtime_failures(self.session)
-        own = (rf for rr in self.rounds[1:] for rf in _cut_failures(rr))
+        own = (rf for rr in self.rounds for rf in _cut_failures(rr))
         return _distinct([*self._sibling_failures, *own])
 
 

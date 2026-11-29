@@ -1,18 +1,20 @@
 from __future__ import annotations
 
-from dataclasses import replace
-from typing import TYPE_CHECKING, NamedTuple
+from dataclasses import dataclass, replace
+from typing import ClassVar, NamedTuple
 
+from promptpotter.application import optimizer_contract as contract
+from promptpotter.application.bench.cycle import ArmWalk, Cycle, RoundContext
+from promptpotter.application.bench.held_out import measure_noise_floor
+from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
 from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
-from promptpotter.application.optimizer_contract import ReadArm
+from promptpotter.application.optimizer_contract import NodeContext, ReadArm
+from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan, select_optimizer
 from promptpotter.application.pipeline_resolve import configured
-from promptpotter.application.scoring.arm_states import (
-    conclude,
-    measuring,
-)
+from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
@@ -23,28 +25,32 @@ from promptpotter.application.scoring.formula.compiler import (
 )
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
+from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
+from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
+from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleStart, OriginSource
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
+from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-if TYPE_CHECKING:
-    from promptpotter.application.bench.cycle import Cycle
-
 
 ORIGIN_POSITION = ArmPosition(round=0, idx=0, total=1)
 
@@ -54,10 +60,113 @@ class CampaignOrigin(NamedTuple):
     framing: TaskDecomposition
 
 
-def lock_criterion(cycle: Cycle, read: ReadArm) -> ReadArm:
-    """Locked once, at round 0's close, on the rows its walk read; *read* comes back re-GRADED
-    under it, nothing re-measured. ``pipeline_resolve.py::cycle_config`` reads the record back."""
-    session = cycle.session
+@dataclass(frozen=True)
+class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
+    """Check-in's one member, the bench's own (`OPERATOR_SEAT`'s precedent), holding the seat."""
+
+    seat: ReadArm
+    # Its first walk's draw of the line's search split (`seat_campaign_origin`'s, in its order).
+    first: list[Sample]
+    name: ClassVar[str] = "check_in_seat"
+    kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
+    size_knob: ClassVar[None] = None
+    proposes: ClassVar[contract.Proposing] = "opens"
+    variation_mode: ClassVar[VariationMode] = "operator"
+    elects_on: ClassVar[DisplayMetric] = "fitness"
+    elects_partial: ClassVar[bool] = False
+
+    def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
+        return contract.DrawSize(cells=min(len(self.first), search), block_size=1)
+
+    def draw(self, _ctx: NodeContext, pool: list[Sample]) -> contract.RoundSamples:
+        """The seat's own cells, else, where it sent fewer than it expects, its first walk's draw."""
+        rows, held = self.seat.rows, {cell.key for cell in self.seat.rows}
+        unsent = self.seat.state.expected_samples > len(rows)
+        cells = self.first if unsent else [s for s in pool if s.key in held]
+        return contract.RoundSamples(cells=cells, order=[], block_size=max(len(cells), 1))
+
+    def opening(self, _ctx: NodeContext, bench: contract.RoundOpening) -> contract.RoundOpening:
+        return replace(bench, arms=0)
+
+    async def propose(self, _ctx: NodeContext, _given: contract.Proposals) -> contract.Proposals:
+        return contract.Proposals([])
+
+    def select(self, _ctx: NodeContext, measured: contract.MeasuredRound) -> contract.Selection:
+        adopted = RoundEnding.ADOPTED
+        return contract.Selection(measured.parent.key, adopted, 0, verdict_reason=None, ranked=())
+
+
+def checkin_plan(seat: ReadArm, config: CampaignConfig, search: list[Sample]) -> RoundPlan:
+    """The round the seat stands in, gated, then its noise floor: it runs at any round number."""
+    member = CheckInSeat(seat, sample_dataset(search, config.sp_budget_origin))
+    return replace(
+        select_optimizer(config.optimization).plan,
+        initial_population=(),
+        gate="off",
+        sampler=member,
+        proposers=(member,),
+        eliminator=None,
+        selector=member,
+        survivor=None,
+        adapters=(),
+        controller=None,
+        reference=ReferenceRead(MeasurementRole.ORIGIN, CampaignPhase.ORIGIN),
+        crown="origin_gate",
+        verify="noise_floor",
+    )
+
+
+async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -> None:
+    """A strict gate's unhealthy origin halts its round unclosed, unless a pass stands or the
+    launch resumes that halt (the operator's override, banked); approval opens the line's bench."""
+    session, health, mode = ctx.cycle.session, result.health, ctx.cycle.config.optimization
+    if (
+        mode.origin_gate == "strict"
+        and health.grade in ("degraded", "critical")
+        and not origin_gate_passed(session, ctx.round_num)
+    ):
+        halt = StopReason.ORIGIN_GATE
+        if session.store.campaigns.read(session.hop, CYCLE_FACTS).resumed_ending is not halt:
+            said = f"{health.grade} ({health.last_error or 'no error recorded'})"
+            raise StopLoop(halt, detail=f"strict: round {ctx.round_num} is {said}")
+        append_record(
+            decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num)
+        )
+    await open_line_bench(ctx.cycle)
+
+
+def origin_gate_passed(session: Session, round_num: int) -> bool:
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    return any(isinstance(d.inputs, OriginGatePass) for d in standing.decisions.get(round_num, ()))
+
+
+async def open_line_bench(cycle: Cycle) -> None:
+    """The origin's bench pass, priced aside under the search's ceiling; the line's bench declared."""
+    session, config = cycle.session, cycle.config
+    if config.bench_trigger != "manual" and session.state.scoring.partition.bench:
+        book = require_spend_book("the bench's set-aside")
+        cycle.bench_passes = await bench_origin(
+            session, cycle.points.job(cycle.seat.individual), origin_id=cycle.seat.individual.id
+        )
+        if cycle.bench_passes is not None and book.binds("bench"):
+            passes = cycle.bench_passes
+            paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
+            book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
+    declare_line_bench(session, config, launch=LaunchWord(ending=None))
+
+
+async def noise_floor(cycle: Cycle, result: Round) -> None:
+    """Check-in's post-close pass: the origin re-scored fresh, never on an overridden gate."""
+    replicates = cycle.config.origin_replicates
+    if replicates is None or origin_gate_passed(cycle.session, result.round):
+        return
+    await measure_noise_floor(cycle.session, cycle.points.job(cycle.seat.individual), replicates)
+
+
+def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
+    """Locked once, on the seat's read; *read* is re-GRADED under it and re-seated, nothing
+    re-measured. ``pipeline_resolve.py::cycle_config`` reads the record back."""
+    cycle, session = ctx.cycle, ctx.cycle.session
     block = cycle.config.scoring
     if not isinstance(block, dict) or DIALS_KEY not in block:
         return read
@@ -76,7 +185,9 @@ def lock_criterion(cycle: Cycle, read: ReadArm) -> ReadArm:
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
     sheet = session.state.scoring.scorer.sheet(cell.facts for cell in read.rows)
-    return ReadArm(read.key, read.state, sheet)
+    read = ReadArm(read.key, read.state, sheet)
+    ctx.walks[read.key] = ArmWalk(read, ctx.walks[read.key].asked)
+    return read
 
 
 def try_inherit_fork_origin(
@@ -200,8 +311,8 @@ def seat_campaign_origin(
     *,
     cycle: CycleConfig,
 ) -> CampaignOrigin:
-    """Round 0's seat, never its walk: inherited, standing or unmeasured. Round 0's door walks it
-    after INIT closes (`runner/loop.py::open_origin_round`)."""
+    """Round 0's seat, never its walk: inherited, standing or unmeasured. Check-in's plan walks
+    it after INIT closes (`checkin_plan`)."""
     resolved_origin = resolve_origin_opt_search_point(
         dataset=session.dataset,
         start=cycle.origin,

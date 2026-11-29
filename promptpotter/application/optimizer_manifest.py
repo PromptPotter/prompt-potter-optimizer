@@ -6,7 +6,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
@@ -29,10 +29,12 @@ from promptpotter.config.paths import (
 )
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
+from promptpotter.domain.arms import ArmRole
 from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizerChoice
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_manifest import (
     AUTHORED_MANIFEST,
     CHECKIN_MANIFEST,
@@ -76,6 +78,7 @@ from promptpotter.shared.errors import (
 )
 from promptpotter.shared.hashing import normalized_module, stable_hash
 from promptpotter.shared.import_walk import import_closure, package_imports
+from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import (
@@ -128,6 +131,16 @@ def _role(holds: Holds, *kinds: NodeKind) -> dict[str, Any]:
     return {"admits": frozenset(kinds), "holds": holds}
 
 
+class ReferenceRead(NamedTuple):
+    """The round's read of the individual its line stands on: its pass role and its bracket."""
+
+    role: ArmRole
+    bracket: CampaignPhase
+
+
+PARENT_READ = ReferenceRead(MeasurementRole.PARENT, CampaignPhase.MEASURE)
+
+
 @dataclass(frozen=True)
 class RoundPlan:
     """What the bench walks, by role: built once, at load, so a walk the bench cannot run is refused before a mint."""
@@ -152,6 +165,10 @@ class RoundPlan:
     survivor: Survivor | None = field(metadata=_role("at most one", NodeKind.ALGORITHM))
     adapters: tuple[Adapter, ...] = field(metadata=_role("any number of", NodeKind.LLM))
     controller: Controller | None = field(metadata=_role("at most one", NodeKind.CONTROLLER))
+    # The round's acts, the optimizer's here; check-in's plan holds its own (`origin.py::checkin_plan`).
+    reference: ReferenceRead = PARENT_READ
+    crown: Literal["panel_gate", "origin_gate"] = "panel_gate"
+    verify: Literal["saturation", "noise_floor"] = "saturation"
 
     @property
     def round_walks(self) -> dict[str, tuple[Proposer, ...]]:

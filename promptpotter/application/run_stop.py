@@ -32,7 +32,6 @@ from promptpotter.shared.statistics import anytime_level_lower
 
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
-    from promptpotter.domain.round_health import DegradationHealth
     from promptpotter.domain.run_standing import LivesReading, RunStanding
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -114,12 +113,6 @@ def budget_stop(book: SpendBook) -> StopLoop | None:
     if refused is None or (reason := ERROR_CATEGORY_INFO[refused].refuses) is None:
         return None
     return StopLoop(reason, detail="" if reason is StopReason.WALL_CLOCK else book.counted_words())
-
-
-def origin_gate_tripped(health: DegradationHealth, mode: GateMode) -> StopReason | None:
-    if mode == "strict" and health.grade in ("degraded", "critical"):
-        return StopReason.ORIGIN_GATE
-    return None
 
 
 def panel_gate_tripped(

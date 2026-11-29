@@ -230,7 +230,7 @@ class Blocks(optimizer_contract.Sampler):
         )
 
     def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        if round_result.round == 0:
+        if not round_result.proposed:
             return []
         block_size = selected.knobs_of(self.name, BlocksKnobs).block_size
         deepest = max(
@@ -414,9 +414,9 @@ class PairedT(optimizer_contract.Eliminator):
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
     def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        if round_result.round == 0:
-            return []
         arms = round_result.proposed
+        if not arms:
+            return []
         cut = optimizer_contract.eliminated_arms(round_result)
         return [
             OptimizerFact(

@@ -192,7 +192,7 @@ class Survival(optimizer_contract.Survivor):
     knobs: ClassVar[type[StrictModel]] = SurvivalKnobs
 
     def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        if round_result.round == 0:
+        if not round_result.proposed:
             return []
         kept = len(round_result.closed_state.population)
         size = selected.knobs_of(self.name, SurvivalKnobs).size

@@ -48,7 +48,7 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
-from promptpotter.application.runner.loop import open_origin_round, run_round_loop
+from promptpotter.application.runner.loop import run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
@@ -152,7 +152,7 @@ def close_cycle(
             result_round=0 if picked is None else picked.round,
             origin=None
             if cycle is None
-            else own_level(cycle.origin_round.results, scorer.fitness_unit),
+            else own_level(cycle.rounds[0].results, scorer.fitness_unit),
             round_budget=round_budget,
             result_prompt_fields=picked_sp.prompt_fields if picked_sp else {},
             result_pipeline_params=picked_sp.pipeline_params if picked_sp else None,
@@ -286,7 +286,7 @@ async def _run_line(
     """Each cycle of the line to its close, onto the fork a rebase cut until one ends it. Answers
     the session the line ENDED on: run init may have forked it."""
     while True:
-        dataset, campaign_config = prep.dataset, prep.campaign_config
+        campaign_config = prep.campaign_config
 
         cycle: Cycle | None = None
         book: SpendBook | None = None
@@ -300,9 +300,7 @@ async def _run_line(
                 step_rounds=step_rounds,
             )
             book = require_spend_book("the bench's set-aside")
-            end = await open_origin_round(
-                cycle, dataset, resumed_ending=prep.resumed_ending
-            ) or await run_round_loop(cycle, cycle.config, session)
+            end = await run_round_loop(cycle, cycle.config, session)
         except RUN_ENDS as exc:
             end = run_end(exc)
 

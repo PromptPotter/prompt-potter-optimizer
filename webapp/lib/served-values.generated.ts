@@ -2679,15 +2679,15 @@ export const SERVED: ServedValues = {
    "intervened": false
   },
   HierarchyStep: {
-   "address": "justlogic.d234__000010::cycle_000000000011/@1184",
+   "address": "justlogic.d234__000010::cycle_000000000011/@1189",
    "parent": "justlogic.d234__000010::cycle_000000000011",
    "entry_kind": "step",
    "facts": {
-    "offset": 1184,
+    "offset": 1189,
     "ts": "2026-01-01T00:00:02Z",
     "gap_before_s": 0.0,
     "activity": {
-     "key": "sample_scored-1184",
+     "key": "sample_scored-1189",
      "tone": "quiet",
      "label": "C3.1 · scoring 9/20",
      "value": null,
@@ -3091,10 +3091,52 @@ export const SERVED: ServedValues = {
      "alpha": 0.05
     },
     "state": "same_individual",
-    "a": null,
-    "b": null,
-    "cell_set": null,
-    "instrument_id": null
+    "a": {
+     "address": {
+      "path": [
+       {
+        "campaign_id": "justlogic.d234__000010",
+        "cycle_id": "cycle_000000000011"
+       }
+      ],
+      "individual_id": "0000000000000001",
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "pass_role": null
+     },
+     "n": 0,
+     "bought": 0
+    },
+    "b": {
+     "address": {
+      "path": [
+       {
+        "campaign_id": "justlogic.d234__000010",
+        "cycle_id": "cycle_000000000011"
+       }
+      ],
+      "individual_id": "0000000000000001",
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "pass_role": null
+     },
+     "n": 0,
+     "bought": 0
+    },
+    "cell_set": {
+     "name": "origin_panel",
+     "basis": "declared",
+     "id": "000000000000007a",
+     "dataset_hash": "00000000000000000000000000000014",
+     "size": 0
+    },
+    "instrument_id": "00000000000000000000000000000014"
    },
    "earlier": [],
    "triggered": [],
@@ -3271,7 +3313,10 @@ export const SERVED: ServedValues = {
    "election": {
     "leading": "0000000000000001",
     "ending": "adopted",
-    "parent": null,
+    "parent": {
+     "round": 0,
+     "arm": "0000000000000001"
+    },
     "electable": 0,
     "vs_reference": {},
     "elects_on": "fitness",
@@ -3849,7 +3894,7 @@ export const SERVED: ServedValues = {
    "evidence_grounding": null
   },
   ServedDashboard: {
-   "at_offset": 2074,
+   "at_offset": 2079,
    "phase": "select",
    "stop_reason": "rounds_budget",
    "round": 4,
@@ -3999,10 +4044,52 @@ export const SERVED: ServedValues = {
         "alpha": 0.05
        },
        "state": "same_individual",
-       "a": null,
-       "b": null,
-       "cell_set": null,
-       "instrument_id": null
+       "a": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000010",
+           "cycle_id": "cycle_000000000011"
+          }
+         ],
+         "individual_id": "0000000000000001",
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "pass_role": null
+        },
+        "n": 0,
+        "bought": 0
+       },
+       "b": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000010",
+           "cycle_id": "cycle_000000000011"
+          }
+         ],
+         "individual_id": "0000000000000001",
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "pass_role": null
+        },
+        "n": 0,
+        "bought": 0
+       },
+       "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "000000000000007a",
+        "dataset_hash": "00000000000000000000000000000014",
+        "size": 0
+       },
+       "instrument_id": "00000000000000000000000000000014"
       },
       "earlier": [],
       "triggered": [],
@@ -4887,7 +4974,7 @@ export const SERVED: ServedValues = {
     "sub": null,
     "detail": null
    },
-   "series_version": "000000000000010c",
+   "series_version": "000000000000010d",
    "series_held": false,
    "observed": {
     "key": "0000000000000044",
@@ -5051,10 +5138,52 @@ export const SERVED: ServedValues = {
       "alpha": 0.05
      },
      "state": "same_individual",
-     "a": null,
-     "b": null,
-     "cell_set": null,
-     "instrument_id": null
+     "a": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000010",
+         "cycle_id": "cycle_000000000011"
+        }
+       ],
+       "individual_id": "0000000000000001",
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "pass_role": null
+      },
+      "n": 0,
+      "bought": 0
+     },
+     "b": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000010",
+         "cycle_id": "cycle_000000000011"
+        }
+       ],
+       "individual_id": "0000000000000001",
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "pass_role": null
+      },
+      "n": 0,
+      "bought": 0
+     },
+     "cell_set": {
+      "name": "origin_panel",
+      "basis": "declared",
+      "id": "000000000000007a",
+      "dataset_hash": "00000000000000000000000000000014",
+      "size": 0
+     },
+     "instrument_id": "00000000000000000000000000000014"
     },
     "earlier": [],
     "triggered": [],

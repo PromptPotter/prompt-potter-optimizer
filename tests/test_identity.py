@@ -4957,7 +4957,7 @@ def l4_outer(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     async def opened(w: World) -> list[Any]:
         async with _l4_round(w) as outer:
             target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
-            return [target.transcript(cell) for cell in outer.cycle.origin_round.results]
+            return [target.transcript(cell) for cell in outer.cycle.rounds[0].results]
 
     return shared_run(tmp_path_factory, opened)
 
@@ -4973,7 +4973,7 @@ async def _l4_round(world: World) -> AsyncIterator[RoundContext]:
 def _view(outer: RoundContext, parent: OptSearchPoint, node: str = "l1_generate") -> PotterView:
     """What *node*'s prompt renders from, round 1 having elected *parent*."""
     latest = round_result(1, arms=[arm_state("parent", individual=parent)], selected=parent.id)
-    set_cycle(outer.cycle, line=[outer.cycle.origin_round, latest])
+    set_cycle(outer.cycle, line=[outer.cycle.rounds[0], latest])
     view = PotterView(BenchContext(outer, NODE_MEMBERS.get(node)), Ladder())
     assert view.parent.id == parent.id, "vacuous — the subject is not the parent elected"
     return view
@@ -5016,7 +5016,7 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
             cells={PARENT: sheet(own)},
             panel_rows={PARENT: sheet([ran(4, grades[4])])},
         )
-        set_cycle(seated.cycle, line=[seated.cycle.origin_round, latest])
+        set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_critique")), Ladder())
         assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
         spans = sorted(clustered_sample_ids(view))
@@ -5058,7 +5058,7 @@ async def test_the_answer_tally_and_the_theta_l1_reads_are_the_parents_rows_neve
         built_stores, offline, bank, optimization={"optimizer": "potter"}
     ) as seated:
         latest = round_result(1, arms=[arm_state("parent")], cells={PARENT: sheet(own)})
-        set_cycle(seated.cycle, line=[seated.cycle.origin_round, latest])
+        set_cycle(seated.cycle, line=[seated.cycle.rounds[0], latest])
         view = PotterView(BenchContext(seated, NODE_MEMBERS.get("l1_generate")), Ladder())
         assert view.parent.id == PARENT, "vacuous — the subject is still the origin"
         tally = DispatchHub.render("answer_distribution", view)

@@ -77,6 +77,7 @@ from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.shared.errors import PromptCompositionError
+from promptpotter.shared.measurement_context import MeasurementRole
 
 # Selection still runs under no ceiling, so the preview path is the ONE composition path.
 _NO_CEILING = 1 << 30
@@ -312,7 +313,8 @@ class PotterView:
         """Folded off the ended-on arm's rows at render: the round envelope keeps no report."""
         latest = self._latest
         # An origin that took no cell reports nothing; a later round's empty walk says so.
-        if latest.election is None or (latest.round == 0 and not latest.results):
+        head = latest.head
+        if head is None or (head.role is MeasurementRole.ORIGIN and not latest.results):
             return None
         return compute_round_diagnostics(latest, self.pipeline_schema)
 

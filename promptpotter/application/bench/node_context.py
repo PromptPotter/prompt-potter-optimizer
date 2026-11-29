@@ -45,7 +45,7 @@ from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
-from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
+from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
@@ -68,7 +68,6 @@ from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPrompt
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
-from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
@@ -161,19 +160,6 @@ async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
         )
 
 
-async def walk_origin(round_: RoundContext, cells: list[Sample]) -> ReadArm:
-    """Round 0's ONE walk of the origin over *cells*; the archive never replays a hole (`MeasuredCell.hole`)."""
-    cycle = round_.cycle
-    with pass_bracket(PhaseRecord(phase=CampaignPhase.ORIGIN, step="enter", round=0)):
-        return await measure_as_parent(
-            round_,
-            cycle.parent,
-            cycle.parent_point,
-            cells,
-            role=MeasurementRole.ORIGIN,
-        )
-
-
 async def measure_as_parent(
     round_: RoundContext,
     individual: OptSearchPoint,
@@ -240,7 +226,7 @@ class BenchLineage(_BenchRead, Lineage):
 
     @property
     def origin(self) -> OptSearchPoint:
-        return self._cycle.origin_round.origin.individual
+        return self._cycle.seat.individual
 
     @property
     def population(self) -> Sequence[OptSearchPoint]:
@@ -296,7 +282,7 @@ class BenchLineage(_BenchRead, Lineage):
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
         return RoundClosedRecord.of(
             rr,
-            cycle.origin_round,
+            cycle.rounds[0],
             position_of=session.bank.position_of,
             outlay=standing.rounds[at.round].outlay,
         )
@@ -452,7 +438,7 @@ class BenchTarget(_BenchRead, Target):
     def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
         session = self._cycle.session
         signature = answer_space_signature(
-            (cell.facts.ground_truth for cell in self._cycle.origin_round.results),
+            (cell.facts.ground_truth for cell in self._cycle.rounds[0].results),
             dataset=session.measured_dataset,
         )
         return earned_blocks_for(session.store, self._cycle.survey, signature)

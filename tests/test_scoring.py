@@ -2584,7 +2584,7 @@ async def test_a_rung_the_endpoint_refuses_reads_refused_on_its_arm_never_broken
     async with opened_round(
         workspace(), offline, samples(12, "TRUE"), optimization={"origin_gate": "off"}
     ) as opened:
-        origin = opened.cycle.origin_round
+        origin = opened.cycle.rounds[0]
     arm = origin.origin
     assert isinstance(arm, Cut) and arm.reason == Refused(parameter="reasoning_effort"), (
         f"a refused rung read {arm.state} {getattr(arm, 'reason', None)}, not REFUSED"
@@ -4654,7 +4654,7 @@ async def _banked_bench(offline: Router) -> tuple[Cycle, BenchPass]:
         session, stores = cycle.session, cycle.session.store
         await post_round(cycle, await execute_round(cycle, 1), session)
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(session.hop)) as opened:
-        origin = cycle.origin_round.origin.individual
+        origin = cycle.rounds[0].origin.individual
         async with _outside_pass(opened.session):
             origin_pass = await score_on_bench(
                 opened.session,
@@ -4786,7 +4786,7 @@ def _closed_origin(cycle: Cycle) -> _ClosedOrigin:
     """Round 0 as run init's door closed it, and its session on the bank less one row it
     recorded, so a band's rescore can only read the rest."""
     session = cycle.session
-    origin = cycle.origin_round.origin.individual
+    origin = cycle.rounds[0].origin.individual
     round_zero = session.store.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
     assert round_zero.election is not None
     recorded_keys = {key for key, _, _ in round_zero.cells[round_zero.election.ended_on]}

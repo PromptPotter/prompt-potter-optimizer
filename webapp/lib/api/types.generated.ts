@@ -2433,8 +2433,8 @@ export interface Election {
    * cells. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held';
   /** The candidate the line stood on entering the round, re-read on its cells: the
-   * arm every arm was read against, which a held round ends on; null at round
-   * 0, which reads none. */
+   * arm every arm was read against, which a held round ends on; round 0's is
+   * the origin it read. */
   parent: RoundArm | null;
   electable: number;
   vs_reference: Record<string, ReadPair | UnreadPair>;
@@ -5717,7 +5717,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "995679ff99773e01";
+export const SERVED_CONTRACT = "f82389619a33018a";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
