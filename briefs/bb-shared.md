@@ -33,11 +33,12 @@ Inside a built-in's package, its own modules are allowed too. Anything else is a
 ladder. Code only one built-in reads lives in that built-in's package. Where `backbone.md` differs from topdown § 0's rank map (here `optimizer_identity.py`, which § 0
 ranks A1), `backbone.md` wins.
 
-**BASE:** `origin/release/next` at `4b209a8fc` (main plus N0–N6, N9, N12, N14, R1, E1, E4, T1, T5, the
-store's per-write costs and the key re-key). Report
+**BASE:** `origin/release/next` at `dc59cdead` (main plus N0–N6, N9, N12, N14, R1, E1, E4, T1, T5, the
+store's per-write costs, the key re-key, and batch 6: N7 step a, N8's driver, N10's moves and
+bb-connectors). Report
 `git log -1 origin/release/next`. `briefs/common.md`'s BASE FIRST ancestor check is against
 `origin/release/next`, not `origin/main`. The design docs cite `file:line` at `ff429d376`, before N0, N1
-and N12 landed, so re-find each citation at `4b209a8fc` by its symbol.
+and N12 landed, so re-find each citation at `dc59cdead` by its symbol.
 
 **Whole file set, across areas.** Your move's file set in § 4 is yours, whatever area a file sits in. A
 file outside it is touched only as a minimal re-point (an import, a call site of a symbol you moved, a
@@ -45,9 +46,15 @@ comment naming it), and each one is named in the commit body. If the root needs 
 chain owns, cut that link and file one line; never cut the root in half.
 
 **Running at the same time:**
-- `bb-fold` (N7, one fold of a cycle, everything else a view);
-- `bb-pass` (N8, one pass driver);
-- `bb-launch` (N10, a launch is request, admission and opening; INIT is one package).
+- `bb-inner` (N11, L4 is a door);
+- `bb-cycle` (N7 step b, a cycle is one fold and each written file its view);
+- `bb-walk` (N8's walk, one walk and N walks in turn; a call's span is its send);
+- `bb-mint` (N10's collapse, one framed mint; a request's ask is data).
+
+**Build the collapse first.** In batch 6, three chains built their move and left the collapse their
+size target counts on, so each landed far short of its estimate and filed the collapse as a row. The
+collapse IS the root: build it before any carried row, and report a carried row you did not reach
+rather than a collapse you skipped.
 
 N0, N1, N2+N3 (`bb-fence2`), N4 (`bb-session`), N12, N14 (`bb-splits`, `bb-keyset`), R1 (`s2-reads1`),
 E1 (`s2-models`), E4 (`s2-notices`), T1 (`s2-derived`), T5 (`s2-guards`) and `s2-creates` have landed
@@ -58,7 +65,18 @@ on the base. So have these:
 - N9 `bb-resolve`: `initialization/wiring.py::bind_resolution`, with served shapes in
   `pipeline_responses.py`.
 - `bb-keyset`: a scope's imports key as the names they bind, so a re-sort or split moves no key;
-  `domain/sample.py` is `domain/bank.py`, with `scoring_spec.py` and `money_text.py` split off. `gate.py --against X --derived` now judges a cycle's written files too: run it, and name
+  `domain/sample.py` is `domain/bank.py`, with `scoring_spec.py` and `money_text.py` split off.
+- `bb-connectors`: infrastructure names no connector (`domain/connector.py::CellConnector`); a
+  definition binds its backend in `application/datasets/authored.py`.
+- N7a `bb-fold`: a `Line` names its scope; the cycle's pure folds are `domain/cycle_state.py`, the line
+  algebra `domain/cycle_line.py`; `ledger_scan.py` and `llm/money_fold.py` are gone.
+- N8 `bb-pass`: `scoring/search_point_scorer.py::drive_pass` is the one pass driver; held-out passes are
+  `bench/held_out.py`; the measurement log is `views/measurement_log.py`.
+- N10 `bb-launch`: INIT is one package, `initialization/mint.py::mint` the one write; `jobs/launcher/`
+  is `admission.py`, `held.py`, `opening.py`; resume and fork are `bench/{resume,fork}.py`; the hold
+  tree is `jobs/holds.py`; `money_text` is `budget_text`.
+
+`gate.py --against X --derived` judges a cycle's written files too: run it, and name
 every derived MOVED. The `s2-*` chains carry Stage-2 moves: subsystem designs bound by
 the backbone, with the same rules. Their file sets are disjoint, except that each edits its own
 `BASELINE` lines in `scripts/complexity_ledger.py` and its own rows in the debt doc. The orchestrator
