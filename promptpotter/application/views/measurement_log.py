@@ -9,7 +9,9 @@ from typing import Any
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
 from promptpotter.application.datasets.authored import (
+    RunnableDefinition,
     load_dataset_campaign_config,
+    runnable_definition,
 )
 from promptpotter.application.datasets.loaders import held_bank
 from promptpotter.application.intelligence.hard_sample_sorter import (
@@ -71,7 +73,6 @@ from promptpotter.infrastructure.store.archive_queries import (
     load_population,
 )
 from promptpotter.infrastructure.store.dataset_access import (
-    ResolvedDataset,
     definition_version,
     resolve_dataset,
 )
@@ -216,7 +217,7 @@ def _scope_cycle(
     return CycleHop(campaign_id=campaign_id, cycle_id=cycle_id)
 
 
-def _dataset_bank(stores: Stores, dataset: ResolvedDataset) -> Bank:
+def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     """What the label holds now, never fetched by a read: a bank-less dataset holds no rows."""
     try:
         held = held_bank(stores, dataset)
@@ -412,7 +413,8 @@ def _leaderboard_page(
     """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit."""
     art_store, hop = cells.art_store, cells.hop
     if hop is None:
-        bank = _dataset_bank(cells.stores, resolve_dataset(cells.stores, cells.name))
+        read = runnable_definition(resolve_dataset(cells.stores, cells.name))
+        bank = _dataset_bank(cells.stores, read)
         config = load_dataset_campaign_config(resolve_dataset(art_store, cells.name))
         grading = Grading(scoring=config.scoring, judges=config.judges)
         scorer = graded_scorer(grading, verifier_graded=bank.verifier_graded)

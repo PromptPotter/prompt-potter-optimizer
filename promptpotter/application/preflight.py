@@ -401,7 +401,7 @@ def _nested_definitions(
     served backend's declaration is read past its probe."""
     if dataset_name is None or not connector.owns_panel or connector.pipeline_declaration is None:
         return []
-    dataset = resolve_dataset(stores, dataset_name)
+    dataset = runnable_definition(resolve_dataset(stores, dataset_name))
     declared = parse_pipeline_response(
         connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset))
     )

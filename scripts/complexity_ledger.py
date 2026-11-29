@@ -535,7 +535,9 @@ BASELINE = {
     # budget, and a campaign's stub-fork cleanup is `CampaignStore`'s.
     # b5-refusal (+5): a launch's ending is filed once, at release, and a cycle serves its last claim's;
     # one preflight serves a Start and a fork's preview; a released job's paths are all `holders.py`'s.
-    "package_lines": 114003,
+    # b5-dataset (−18): a read definition is a `ResolvedDataset`, handed down where a name was
+    # resolved again.
+    "package_lines": 113985,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

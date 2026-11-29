@@ -12,8 +12,8 @@ from promptpotter import connectors
 from promptpotter.application.config_map import KNOBS, NODES_PATH, bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    RunnableDefinition,
     dataset_campaign_layers,
-    dataset_connector,
     dataset_experiment,
     effective_config,
     runnable_definition,
@@ -310,7 +310,7 @@ class DraftSource:
     for an upload), the backend its Start runs, the edit laid over its basis, and an upload's
     picked chain (`UploadBasis.chain`)."""
 
-    dataset: ResolvedDataset | None
+    dataset: RunnableDefinition | None
     connector: Connector
     endpoint: str | None
     edit: Mapping[str, Any]
@@ -332,7 +332,7 @@ class DraftSource:
         if self.dataset is None:
             half = ConfigLayers.over_defaults(self.edit).config()
             return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
-        return runnable_definition(self.dataset).pipeline
+        return self.dataset.pipeline
 
 
 def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> DraftSource:
@@ -342,9 +342,8 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case UploadBasis(connector=name, chain=chain):
             return DraftSource(None, connectors.CONNECTORS.get(name), None, edit, chain)
         case DatasetBasis(dataset=name):
-            dataset = resolve_dataset(stores, name)
-            definition = runnable_definition(dataset)
-            return DraftSource(dataset, definition.owner, definition.endpoint, edit)
+            dataset = runnable_definition(resolve_dataset(stores, name))
+            return DraftSource(dataset, dataset.owner, dataset.endpoint, edit)
         case _:
             assert_never(basis)
 
@@ -362,11 +361,8 @@ async def source_served(stores: Stores, source: DraftSource) -> ServedPipeline:
     )
 
 
-def experiment_outside_run(stores: Stores, dataset: ResolvedDataset | None) -> BaseModel | None:
-    if dataset is None:
-        return None
-    connector = dataset_connector(dataset)
-    read = None if connector is None else dataset_experiment(stores, dataset, connector)
+def experiment_outside_run(stores: Stores, dataset: RunnableDefinition | None) -> BaseModel | None:
+    read = None if dataset is None else dataset_experiment(stores, dataset, dataset.owner)
     return None if read is None else read.experiment
 
 

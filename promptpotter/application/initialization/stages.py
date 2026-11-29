@@ -13,8 +13,8 @@ from typing import Any, assert_never
 
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    RunnableDefinition,
     effective_config,
-    runnable_definition,
 )
 from promptpotter.application.initialization.mint import (
     CheckinStart,
@@ -52,7 +52,6 @@ from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -151,14 +150,13 @@ type ArmSource = DatasetArms | CheckinArms
 
 
 async def dataset_arms(
-    stores: Stores, dataset: ResolvedDataset, stated: CampaignLayer | None
+    stores: Stores, dataset: RunnableDefinition, stated: CampaignLayer | None
 ) -> DatasetArms:
     """*stated* is a declaration in place of the dataset's own (`ConfigLayers.of`)."""
-    definition = runnable_definition(dataset)
-    await refuse_unreachable(stores, dataset.name, definition.owner, definition.endpoint)
+    await refuse_unreachable(stores, dataset.name, dataset.owner, dataset.endpoint)
     closing = AsyncExitStack()
     session = await closing.enter_async_context(
-        init_services(dataset_name=dataset.name, identity=stores.identity, stores=stores)
+        init_services(dataset, identity=stores.identity, stores=stores)
     )
     return DatasetArms(session, ConfigLayers.of(dataset, stated), closing)
 

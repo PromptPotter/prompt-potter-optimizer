@@ -88,8 +88,9 @@ from promptpotter.application.commands.measuring import held_out
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
     read_dataset_definition,
+    runnable_definition,
 )
-from promptpotter.application.datasets.loaders import cut_identity, definition_source
+from promptpotter.application.datasets.loaders import cut_identity
 from promptpotter.application.embedded_run import (
     CycleDashboardParams,
     answer_read,
@@ -355,7 +356,7 @@ def stand_in_fetch(
 ) -> None:
     """The synthetic rows as the cut of each definition's own `source:`: no fetch reaches the hub."""
     for name in datasets:
-        src = definition_source(resolve_dataset(stores, name))
+        src = runnable_definition(resolve_dataset(stores, name)).source
         assert src is not None, f"{name} names a source"
         stores.tenant_datasets.record_cut(cut_identity(src), Bank.of(samples))
 

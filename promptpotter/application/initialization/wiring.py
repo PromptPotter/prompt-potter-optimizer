@@ -13,12 +13,14 @@ from pydantic import BaseModel
 
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    RunnableDefinition,
     dataset_experiment,
     runnable_definition,
 )
 from promptpotter.application.datasets.loaders import (
     build_panel,
-    resolve_bank,
+    fetch_bank,
+    held_bank,
     samples_from_dicts,
 )
 from promptpotter.application.datasets.prompts import (
@@ -59,7 +61,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext
@@ -148,7 +150,7 @@ def _verify_package_cache_scope(
 
 async def session_bank(
     stores: Stores,
-    dataset: ResolvedDataset,
+    dataset: RunnableDefinition,
     *,
     connector: Connector,
     experiment: BaseModel | None,
@@ -172,7 +174,8 @@ async def session_bank(
                 f"{type(exc).__name__}: {exc}"
             ) from exc
         return Bank.of(samples_from_dicts(rows)), ()
-    bank = resolve_bank(stores, dataset)
+    if (bank := held_bank(stores, dataset)) is None:
+        bank = fetch_bank(stores, dataset)
     if not bank.samples:
         raise PayloadInvalidError(
             f"Dataset {dataset.name!r} holds no rows: no bank under its name and no "
@@ -185,23 +188,20 @@ async def session_bank(
 
 @asynccontextmanager
 async def init_services(
-    dataset_name: str,
+    dataset: RunnableDefinition,
     *,
     identity: IdentityContext,
     stores: Stores | None = None,
     program: object | None = None,
     served: ServedPipeline | None = None,
 ) -> AsyncIterator[Launch]:
-    """A launch on what *dataset_name*'s definition names: a campaign's own is bound by
-    `bind_cycle_session`, on the connector its mint froze. *stores* is the ONE way to relocate the
-    tree: the L4 inner runner passes a sandboxed one. *served* is a check-in Start's one backend
-    read, under which it landed the definition. Its backend client closes as the block exits."""
+    """A launch on *dataset*'s definition, read where its door resolved it; a campaign's own is
+    bound by `bind_cycle_session`. *stores* relocates the tree (an L4 inner run's sandbox); *served*
+    is a check-in Start's one backend read. Its backend client closes as the block exits."""
     if stores is None:
         stores = build_stores(identity, projects_root=default_projects_root())
-    dataset = resolve_dataset(stores, dataset_name)
-    connector = runnable_definition(dataset).owner
     async with _session(
-        stores, dataset, connector, identity=identity, program=program, served=served
+        stores, dataset, dataset.owner, identity=identity, program=program, served=served
     ) as launch:
         yield launch
 
@@ -209,7 +209,7 @@ async def init_services(
 @asynccontextmanager
 async def _session(
     stores: Stores,
-    dataset: ResolvedDataset,
+    dataset: RunnableDefinition,
     connector: Connector,
     *,
     identity: IdentityContext,
@@ -219,7 +219,6 @@ async def _session(
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
     await ensure_model_capabilities()
     dataset_name = dataset.name
-    definition = runnable_definition(dataset)
     panel = dataset_experiment(stores, dataset, connector)
     if panel is None and connector.owns_panel and build_panel(stores, dataset):
         panel = dataset_experiment(stores, dataset, connector)
@@ -229,7 +228,7 @@ async def _session(
         await asyncio.to_thread(claim_machine, stores.jobs_dir)
     client = BackendClient(
         connector,
-        endpoint=definition.endpoint,
+        endpoint=dataset.endpoint,
         workload=InProcessWorkload(
             experiment=experiment,
             experiment_dir=None if panel is None else panel.directory,
@@ -240,9 +239,9 @@ async def _session(
     try:
         if served is None:
             served = await served_pipeline(
-                stores, connector, endpoint=definition.endpoint, experiment=experiment
+                stores, connector, endpoint=dataset.endpoint, experiment=experiment
             )
-        declaration = served.over(definition.pipeline)
+        declaration = served.over(dataset.pipeline)
         pipeline_schema = parse_pipeline_response(declaration)
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
@@ -257,8 +256,8 @@ async def _session(
             backend_client=client,
             pipeline_read=PipelineRead(
                 declaration=declaration,
-                dataset_overlay=pipeline_node_overlay(definition.pipeline),
-                endpoint=definition.endpoint,
+                dataset_overlay=pipeline_node_overlay(dataset.pipeline),
+                endpoint=dataset.endpoint,
             ),
             backend_revision=backend_revision,
             bank=bank,
@@ -277,7 +276,7 @@ async def bind_cycle_session(stores: Stores, at: CampaignCycle) -> AsyncIterator
     Its backend client closes as the block exits."""
     async with _session(
         stores,
-        resolve_dataset(stores, at.campaign.dataset_name),
+        runnable_definition(resolve_dataset(stores, at.campaign.dataset_name)),
         CONNECTORS.get(at.campaign.connector),
         identity=stores.identity,
     ) as launch:

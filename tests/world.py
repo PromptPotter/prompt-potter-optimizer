@@ -40,7 +40,7 @@ from pydantic import SecretStr
 
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
 from promptpotter.application.initialization.mint import (
     CyclePlan,
@@ -72,7 +72,11 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import send_pacing
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, ORIGIN_FILE
+from promptpotter.infrastructure.store.dataset_access import (
+    FAMILY_FILE,
+    ORIGIN_FILE,
+    resolve_dataset,
+)
 from promptpotter.infrastructure.store.io import read_yaml, write_yaml
 from promptpotter.shared.plugin_registry import Registry
 
@@ -235,7 +239,9 @@ class World:
         config = campaign_config("potter", 0, bench_trigger="at_end")
         self._lay(Script(config, rows, 0))
         async with init_services(
-            DATASET, identity=self.stores.identity, stores=self.stores
+            runnable_definition(resolve_dataset(self.stores, DATASET)),
+            identity=self.stores.identity,
+            stores=self.stores,
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             laid, config = laid_session(session, ConfigLayers.of(session.dataset, stated(config)))
@@ -380,7 +386,9 @@ class World:
                     held["pipeline"]["connector"] = connector.name
             stand_in_fetch(self.stores, script.samples)
             async with init_services(
-                DATASET, identity=self.stores.identity, stores=self.stores
+                runnable_definition(resolve_dataset(self.stores, DATASET)),
+                identity=self.stores.identity,
+                stores=self.stores,
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
                 (minted,) = await minted_now(laid, config)

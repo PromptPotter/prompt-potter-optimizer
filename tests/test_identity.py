@@ -1248,7 +1248,7 @@ def test_a_harbor_panel_reads_its_pinned_roster_and_never_dials_out(
             },
         )
         resolved = experiment_outside_run(
-            built_stores, resolve_dataset(built_stores, harbor_dataset)
+            built_stores, runnable_definition(resolve_dataset(built_stores, harbor_dataset))
         )
         assert resolved is not None, f"{harbor_dataset} resolved no panel"
         return list(resolved.model_dump()["tasks"])
@@ -1298,8 +1298,8 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
             "pipeline": {"connector": "termnorm"},
         },
     )
-    hubcut = resolve_dataset(built_stores, "hubcut")
-    hub_source = loaders.definition_source(hubcut)
+    hubcut = runnable_definition(resolve_dataset(built_stores, "hubcut"))
+    hub_source = hubcut.source
     assert hub_source is not None
     hub_bank = Bank.of([Sample(id=0, query="q", ground_truth="g")])
     built_stores.tenant_datasets.record_cut(loaders.cut_identity(hub_source), hub_bank)
@@ -1334,8 +1334,9 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
         ), "a check-in on a held bank did not open on it"
         fresh = startability.dataset_reading(built_stores, "hubfresh")
         assert fresh.block is StartBlock.MISSING_EXTRA, "an unheld bank listed as startable"
+        hubfresh = runnable_definition(resolve_dataset(built_stores, "hubfresh"))
         with pytest.raises(DatasetUnstartableError):
-            startability.checkin_bank(built_stores, resolve_dataset(built_stores, "hubfresh"))
+            startability.checkin_bank(built_stores, hubfresh)
     assert not offline.unrouted, f"a refused fetch reached the hub: {offline.unrouted}"
     # A hub this box cannot reach refuses the check-in typed, naming where it asked: never a 500.
     with monkeypatch.context() as unreachable:
@@ -1345,7 +1346,7 @@ def test_a_held_cut_is_keyed_on_its_recipe_and_opens_without_its_extra(
 
         unreachable.setattr(loaders, "from_hub", no_hub)
         with pytest.raises(DatasetUnstartableError) as refused:
-            startability.checkin_bank(built_stores, resolve_dataset(built_stores, "hubfresh"))
+            startability.checkin_bank(built_stores, hubfresh)
     assert refused.value.details == {
         "reason": StartBlock.SOURCE_UNREACHABLE.value,
         "source": "hub org/repo@c2 (FileNotFoundError)",
@@ -2795,7 +2796,9 @@ def _opened(
 
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
-            dataset_name=name, identity=stores.identity, stores=stores
+            runnable_definition(resolve_dataset(stores, name)),
+            identity=stores.identity,
+            stores=stores,
         ) as session:
             dataset = session.dataset
             assert dataset is not None
@@ -4134,7 +4137,7 @@ def outer() -> _Outer:
         stores,
         definition.owner,
         endpoint=definition.endpoint,
-        experiment=experiment_outside_run(stores, dataset),
+        experiment=experiment_outside_run(stores, definition),
     )
     schema = parse_pipeline_response(asyncio.run(served).over(definition.pipeline))
     return _Outer(stores, dataset, declared_panel.panel, schema)

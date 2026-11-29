@@ -11,6 +11,7 @@ from copy import copy
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
+from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
@@ -35,7 +36,6 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
@@ -147,8 +147,8 @@ class Launch:
     answer_terms: tuple[str, ...] = ()
     identity: IdentityContext = field(default_factory=default_identity)
     dataset_name: str | None = None
-    # Where `dataset_name` resolved at init; `None` where a launch measures no definition.
-    dataset: ResolvedDataset | None = None
+    # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
+    dataset: RunnableDefinition | None = None
     # What `wiring.py::bind_resolution` bound: it owns the schema; `None` until then.
     resolution: Resolution | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)

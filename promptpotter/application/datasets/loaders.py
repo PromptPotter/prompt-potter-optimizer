@@ -14,11 +14,7 @@ from pathlib import Path
 from types import CodeType, FunctionType, ModuleType
 from typing import Any
 
-from promptpotter.application.datasets.authored import (
-    dataset_connector,
-    dataset_experiment,
-    read_dataset_definition,
-)
+from promptpotter.application.datasets.authored import DatasetDefinition, dataset_experiment
 from promptpotter.application.datasets.tabular_ingest import materialize_samples, read_kept_table
 from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
@@ -28,10 +24,7 @@ from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBloc
 from promptpotter.domain.pipeline_schema import PipelineSchema, config_key
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import from_hub
-from promptpotter.infrastructure.store.dataset_access import (
-    MATERIALIZED_PANEL_FILE,
-    ResolvedDataset,
-)
+from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import write_bytes
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
@@ -290,11 +283,6 @@ def _recipe_digest(modules: tuple[ModuleType, ...], mtimes: tuple[int, ...]) -> 
     return module_source_digest(*modules)
 
 
-def definition_source(dataset: ResolvedDataset) -> Source | None:
-    definition = read_dataset_definition(dataset)
-    return None if definition is None else Source.of(definition.source)
-
-
 def _loader(stores: Stores, src: Source) -> BankLoader:
     if src.kind is SourceKind.UPLOAD:
         # The definition names the kept file; where this tenant keeps it is the store's.
@@ -310,25 +298,24 @@ def cut_bank(stores: Stores, section: Mapping[str, Any]) -> list[Sample]:
     return _loader(stores, src).load()
 
 
-def source_extra(dataset: ResolvedDataset) -> Extra | None:
+def source_extra(dataset: DatasetDefinition) -> Extra | None:
     """What a fetch from this definition's source imports: a panel build reads the hub too."""
-    src = definition_source(dataset)
-    return None if src is None else src.kind.extra
+    return None if dataset.source is None else dataset.source.kind.extra
 
 
-def builds_bank(dataset: ResolvedDataset) -> bool:
+def builds_bank(dataset: DatasetDefinition) -> bool:
     """Whether rows no read holds are built: by a fetch's recipe, or at run init off the panel its
     connector owns."""
-    if (connector := dataset_connector(dataset)) is not None and connector.owns_panel:
+    if dataset.owner is not None and dataset.owner.owns_panel:
         return True
-    src = definition_source(dataset)
+    src = dataset.source
     return src is not None and (src.recipe in BANK_RECIPES or src.recipe in PANEL_RECIPES)
 
 
-def build_panel(stores: Stores, dataset: ResolvedDataset) -> bool:
+def build_panel(stores: Stores, dataset: DatasetDefinition) -> bool:
     """A panel recipe materializes into the tenant tier, never beside the definition — on demand,
     per account, so no account depends on another having built it."""
-    src, connector = definition_source(dataset), dataset_connector(dataset)
+    src, connector = dataset.source, dataset.owner
     recipes = {**PANEL_RECIPES, **(connector.panel_recipes if connector else {})}
     if src is None or (recipe := recipes.get(src.recipe)) is None:
         return False
@@ -340,10 +327,10 @@ def _cut(loader: BankLoader) -> Bank:
     return Bank.of(kept_rows(loader.load()))
 
 
-def fetch_bank(stores: Stores, dataset: ResolvedDataset) -> Bank:
+def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     """The ladder's last rung: it records the bank its recipe cut, and moves no label. A panel's
     bank is built at run init alone (`wiring.py::session_bank`)."""
-    src = definition_source(dataset)
+    src = dataset.source
     if src is None or src.recipe not in BANK_RECIPES:
         return Bank.of(())
     try:
@@ -358,25 +345,19 @@ def fetch_bank(stores: Stores, dataset: ResolvedDataset) -> Bank:
     return bank
 
 
-def held_bank(stores: Stores, dataset: ResolvedDataset) -> Bank | None:
+def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     """No fetch, no write; a connector owning a panel answers with the bank its newest mint
     labelled ALONE (its build is run init's), since a same-named cut is another instrument; a panel
-    it cannot read raises as it would at that build."""
-    connector = dataset_connector(dataset)
-    if connector is not None and connector.owns_panel:
+    it cannot read raises as it would at that build. ``None`` is a bank `fetch_bank` cuts."""
+    if (connector := dataset.owner) is not None and connector.owns_panel:
         dataset_experiment(stores, dataset, connector)
         return stores.tenant_datasets.labelled(dataset.name)
-    src = definition_source(dataset)
+    src = dataset.source
     if src is None or src.recipe not in BANK_RECIPES:
         return stores.tenant_datasets.labelled(dataset.name)
     if src.kind.local:
         return _cut(_loader(stores, src))
     return stores.tenant_datasets.cut(cut_identity(src))
-
-
-def resolve_bank(stores: Stores, dataset: ResolvedDataset) -> Bank:
-    held = held_bank(stores, dataset)
-    return held if held is not None else fetch_bank(stores, dataset)
 
 
 def archive_entry(

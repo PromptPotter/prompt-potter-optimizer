@@ -84,7 +84,11 @@ from promptpotter.application.commands.dispatcher import (
 )
 from promptpotter.application.commands.limits_and_queue import change_run_limits
 from promptpotter.application.commands.measuring import grade_line_bench
-from promptpotter.application.datasets.authored import ConfigLayers, effective_config
+from promptpotter.application.datasets.authored import (
+    ConfigLayers,
+    effective_config,
+    runnable_definition,
+)
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import (
@@ -308,7 +312,7 @@ from promptpotter.infrastructure.store.account_spend import (
     workspace_bank,
 )
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import (
     read_lines,
     rmtree_robust,
@@ -458,7 +462,9 @@ def _opened(stores: Stores, net: Router) -> tuple[Launch, CampaignConfig]:
 
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
-            dataset_name=LAUNCHED_DATASET, identity=stores.identity, stores=stores
+            runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)),
+            identity=stores.identity,
+            stores=stores,
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             return laid_session(session, ConfigLayers.of(session.dataset, None))

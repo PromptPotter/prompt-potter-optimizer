@@ -358,9 +358,7 @@ written under the gate.
 - **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
   each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
   landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's
-  cycle config carries its selection. **Held:** a `Session` over a draft-held `ResolvedDataset` (rk-rest
-  cut it: `wiring.py::init_services`, `session_bank` and `dataset_experiment` read the landed
-  definition off disk). **Re-test:** one `select_optimizer` call
+  cycle config carries its selection. **Re-test:** one `select_optimizer` call
   between a draft's Start and its first cycle plan.
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
@@ -445,12 +443,25 @@ runs, the second consuming the first. Params are one fold (`ParamLayers`); an op
 dataset file is a partial laid on its chain (`dataset_access.py::definition_chain`), and the overlay is the
 sole route for a backend tunable.
 
-- **A resolved dataset is resolved again past the seam** (w11-config): `datasets/loaders.py::resolve_bank`,
-  `held_bank` and `fetch_bank` each re-read the definition (`definition_source`) a `ResolvedDataset` does not
-  carry; `UploadBasis.connector` is a `str` that `pipeline_resolve.py::basis_source` looks up again. Root:
-  the seam's answer (`ResolvedDataset` holding its read definition, `DraftSource`) is handed down, never a
-  name. **Rides with:** area 07's chain, with area 02's (`dataset_access.py::ResolvedDataset`). **Re-test:**
-  `git grep -c "definition_source(dataset)" -- promptpotter/application/datasets/loaders.py` is 0 (5 now).
+- **An upload's connector is a name a draft patch validates and its basis looks up again** (w11-config):
+  `UploadBasis.connector` is a `str` that `datasets/draft_patch.py::plan_draft_patch` checks against the
+  registry and `pipeline_resolve.py::basis_source` looks up again; a `domain/` model persisted in `draft.json`
+  cannot hold the `Connector` (the ladder ranks `connectors/` above it). Root: the draft holds a validated
+  connector through one door. **Re-test:** `git grep -n "connector: str" -- promptpotter/domain/checkin_draft.py`
+  is empty (1 now).
+- **A check-in lands before it plans because its definition's side files are read off disk** (b5-dataset,
+  11-29): `datasets/prompts.py::declared_origin_prompts`, `dataset_access.py::readable_task_context` and
+  `wiring.py::session_bank`'s `read_answer_terms_file` read `origin.yaml`, `task.md` and `answer_terms.txt`
+  by directory, so a draft-held `DatasetDefinition` cannot plan before `mint.py::_land_draft` writes them.
+  `authored.py::dataset_connector`, `dataset_campaign_layers` and `runnable_definition` read off disk too,
+  for callers already holding the definition. Root: the definition carries its origin, framing and answer
+  terms, read once. **Re-test:** `git grep -nw _land_draft -- promptpotter | wc -l` is 0 (2 now).
+- **An existing cycle's session resolves its campaign's dataset by name** (b5-dataset, 11-29):
+  `wiring.py::bind_cycle_session` and `mint.py::LaunchRequest.connector`/`endpoint` call `resolve_dataset`,
+  and each `inner/spawn.py` seat opening resolves again what `inner/tasks.py::resolve_cells` resolved
+  (`domain/l4/cells.py::InnerCell` cannot carry it). Root: `ExistingCycle`/`InnerSeat` carry the read
+  definition from where the request is built (`commands/launching.py`), as `FreshMint` does. **Re-test:**
+  `git grep -n "resolve_dataset(" -- promptpotter/application/initialization | wc -l` is 0 (4 now).
 - **The L2 steer is a layer of no fold** (wr-config, 11-29): `potter/records.py::L2Memory.steered` /
   `steered_layout` / `steered_onto` hold `l1_generate`'s `temperature`, `n_variants` and `layout` beside its
   config, read by `l1.py::_generate`, `dispatch/prompts.py::node_layout` and `potter/members.py::L2Context`. Root: a

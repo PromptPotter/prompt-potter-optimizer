@@ -22,8 +22,9 @@ from promptpotter.application.bench.line import BenchLine
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     dataset_campaign_block,
+    runnable_definition,
 )
-from promptpotter.application.datasets.loaders import cut_identity, definition_source
+from promptpotter.application.datasets.loaders import cut_identity
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import FreshMint, Hosted, run_spec
 from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
@@ -558,7 +559,7 @@ def launched_bank(stores: Stores, world: Router, bank: Sequence[Sample]) -> None
     held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in world.backend.nodes}
     write_yaml(family_file, held)
     # The bank as the cut of the definition's own `source:`: no fetch reaches the hub.
-    source = definition_source(resolve_dataset(stores, LAUNCHED_DATASET))
+    source = runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)).source
     assert source is not None, f"{LAUNCHED_DATASET} names a source"
     stores.tenant_datasets.record_cut(cut_identity(source), Bank.of(bank))
 
@@ -650,7 +651,13 @@ async def opened_round(
     layers = ConfigLayers.over_defaults(raw)
     admitted = await asyncio.to_thread(
         admit,
-        FreshMint(resolve_dataset(entered, dataset), Budget(), layers, None, hosted=Hosted()),
+        FreshMint(
+            runnable_definition(resolve_dataset(entered, dataset)),
+            Budget(),
+            layers,
+            None,
+            hosted=Hosted(),
+        ),
         RunMode(),
         stores=stores,
         job_registry=JobRegistry.attach(stores.jobs_dir),

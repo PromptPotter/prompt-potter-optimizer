@@ -111,7 +111,7 @@ from promptpotter.application.commands.dispatcher import (
     CommandDispatcher,
 )
 from promptpotter.application.config_map import check_couplings
-from promptpotter.application.datasets.authored import defaults_config
+from promptpotter.application.datasets.authored import defaults_config, runnable_definition
 from promptpotter.application.evidence.head_to_head import (
     GuardDifference,
     GuardMember,
@@ -397,7 +397,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 from promptpotter.infrastructure.producer_lock import cycle_held, release_cycle
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
@@ -984,7 +984,8 @@ def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> N
 
 
 async def _init(dataset_name: str, stores: Stores) -> None:
-    async with init_services(dataset_name, identity=stores.identity, stores=stores):
+    dataset = runnable_definition(resolve_dataset(stores, dataset_name))
+    async with init_services(dataset, identity=stores.identity, stores=stores):
         pass
 
 

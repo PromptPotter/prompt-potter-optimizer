@@ -4,7 +4,7 @@ Two questions with two scopes. What the deployment OFFERS (`settings.DATASET_OFF
 account but the host's: the host (the terminal, an embedded host program, the claimed browser
 account) runs the whole install. Whether a CHECK-IN can open one binds the draft alone: a draft is a
 table of labelled rows, so a verifier-graded bank has nothing to put in it and launches from `new`.
-The listing and the draft read both off the one row ladder (`loaders.resolve_bank`): a bank the
+The listing and the draft read both off the one row ladder (`loaders.held_bank`): a bank the
 account holds opens without its source's extra, which only a fetch needs, and no row is read
 before the extra its connector runs through is installed.
 """
@@ -15,7 +15,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never
 
-from promptpotter.application.datasets.authored import runnable_definition
+from promptpotter.application.datasets.authored import (
+    DatasetDefinition,
+    RunnableDefinition,
+    runnable_definition,
+)
 from promptpotter.application.datasets.loaders import (
     builds_bank,
     cut_bank,
@@ -33,7 +37,6 @@ from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
-    ResolvedDataset,
     dataset_not_found,
     install_dataset,
     is_dataset_dir,
@@ -62,11 +65,11 @@ def offered(stores: Stores, name: str) -> bool:
     )
 
 
-def offered_dataset(stores: Stores, name: str) -> ResolvedDataset:
-    """Where a NEW campaign's dataset resolves: an unoffered one does not exist, as a 404."""
+def offered_dataset(stores: Stores, name: str) -> RunnableDefinition:
+    """Where a NEW campaign's dataset resolves, read: an unoffered one does not exist, as a 404."""
     if not offered(stores, name):
         raise dataset_not_found(stores, name)
-    return resolve_dataset(stores, name)
+    return runnable_definition(resolve_dataset(stores, name))
 
 
 def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:
@@ -84,25 +87,20 @@ def rows_block(bank: Bank) -> StartBlock | None:
     return None if labelled_rows(bank.samples) else StartBlock.EMPTY
 
 
-def _connector_extra(dataset: ResolvedDataset) -> Extra | None:
-    """What every cell of the dataset imports beyond core; an unreadable definition raises."""
-    return runnable_definition(dataset).owner.extra
-
-
-def dataset_extra(dataset: ResolvedDataset) -> Extra | None:
+def dataset_extra(dataset: RunnableDefinition) -> Extra | None:
     """What the dataset runs through beyond core: its connector's declaration, else its source's."""
-    return _connector_extra(dataset) or source_extra(dataset)
+    return dataset.owner.extra or source_extra(dataset)
 
 
 def _absent(extra: Extra | None) -> Extra | None:
     return extra if extra is not None and not installed(extra) else None
 
 
-def missing_extra(dataset: ResolvedDataset) -> Extra | None:
+def missing_extra(dataset: RunnableDefinition) -> Extra | None:
     return _absent(dataset_extra(dataset))
 
 
-def _held_block(dataset: ResolvedDataset, held: Bank | None) -> StartBlock | None:
+def _held_block(dataset: DatasetDefinition, held: Bank | None) -> StartBlock | None:
     """Over the rows the account HOLDS; one not held opens on a fetch, which needs a source and
     the extra that source reads through."""
     if held is not None:
@@ -124,10 +122,11 @@ class DatasetReading:
 
 def dataset_reading(stores: Stores, name: str) -> DatasetReading:
     """A SURVEY: one unreadable dataset lists as blocked by that, never as startable or absent."""
-    dataset = resolve_dataset(stores, name)
+    resolved = resolve_dataset(stores, name)
     try:
+        dataset = runnable_definition(resolved)
         # Asked before any row is read: reading a panel may import the very extra that is absent.
-        if _absent(_connector_extra(dataset)) is not None:
+        if _absent(dataset.owner.extra) is not None:
             return DatasetReading(None, StartBlock.MISSING_EXTRA)
         held = held_bank(stores, dataset)
         block = _held_block(dataset, held)
@@ -141,9 +140,9 @@ def dataset_reading(stores: Stores, name: str) -> DatasetReading:
     return DatasetReading(None if held is None else len(held.samples), block)
 
 
-def checkin_bank(stores: Stores, dataset: ResolvedDataset) -> Bank:
+def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     """The bank a check-in opens on, refused with the reason the listing serves."""
-    if _absent(_connector_extra(dataset)) is not None:
+    if _absent(dataset.owner.extra) is not None:
         raise DatasetUnstartableError(dataset.name, StartBlock.MISSING_EXTRA)
     held = held_bank(stores, dataset)
     if (block := _held_block(dataset, held)) is not None:
@@ -166,7 +165,7 @@ def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
     }
 
 
-def draft_bank(stores: Stores, draft: DraftFile, dataset: ResolvedDataset | None) -> Bank | None:
+def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> Bank | None:
     """What the draft's Start partitions, *dataset* what its basis resolved to; ``None`` while it
     has none to read: a read never fetches a bank, and never cuts an upload by columns the gate
     has not confirmed."""
@@ -187,19 +186,20 @@ def checkin_rows(stores: Stores, draft: DraftFile) -> list[dict[str, str]]:
         case UploadBasis(kept=kept):
             return list(read_kept_table(stores.tenant_datasets.upload_path(kept)).rows)
         case DatasetBasis(dataset=name):
-            return labelled_rows(checkin_bank(stores, resolve_dataset(stores, name)).samples)
+            read = runnable_definition(resolve_dataset(stores, name))
+            return labelled_rows(checkin_bank(stores, read).samples)
         case _:
             assert_never(draft.basis)
 
 
-def _offer() -> dict[str, ResolvedDataset]:
-    """The install dataset each offered name names, the offer whole or refused: boot and deploy
-    both. Only the install's: a research definition is never offered."""
+def _offer() -> dict[str, RunnableDefinition]:
+    """The install dataset each offered name names, read, the offer whole or refused: boot and
+    deploy both. Only the install's: a research definition is never offered."""
     root = install_datasets_root()
     offer = {name: install_dataset(root, name) for name in sorted(settings.dataset_offer or ())}
     if absent := [name for name, d in offer.items() if not is_dataset_dir(d.directory)]:
         raise NotFoundError(f"DATASET_OFFER names no dataset in this install: {', '.join(absent)}")
-    return offer
+    return {name: runnable_definition(d) for name, d in offer.items()}
 
 
 def offer_extras() -> set[Extra]:
@@ -211,7 +211,7 @@ def offer_connectors() -> set[str] | None:
     """The connectors the offer reaches; ``None`` where it is unset and every install dataset runs."""
     if settings.dataset_offer is None:
         return None
-    return {runnable_definition(d).owner.name for d in _offer().values()}
+    return {d.owner.name for d in _offer().values()}
 
 
 def offer_faults() -> list[str]:

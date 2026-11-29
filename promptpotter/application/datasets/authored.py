@@ -14,6 +14,7 @@ from promptpotter.config.paths import install_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Environment, RunSpec
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
+from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.layer_fold import (
     UNBOUNDED,
@@ -235,12 +236,13 @@ def read_authored_dataset(dataset: ResolvedDataset) -> AuthoredDataset:
 
 
 @dataclass(frozen=True)
-class DatasetDefinition:
-    directory: Path
+class DatasetDefinition(ResolvedDataset):
+    """A resolved dataset with the definition it read, once: every read past the seam takes it."""
+
     pipeline: dict[str, Any]
     # Root first, `defaults.yaml`'s stamped `default`; folded by `campaign_config.py::CAMPAIGN_RULE`.
     campaign_layers: tuple[Layer[KnobLayer], ...]
-    source: dict[str, Any]
+    source: Source | None
     panel: dict[str, Any] | None
     # The deepest layer declaring a panel key: a local path the panel names resolves against it.
     panel_dir: Path | None
@@ -312,10 +314,13 @@ def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | Non
     owner = connector_of(top)
     panel = fold_layers(owner.panel_rule, panels).document if owner and owner.owns_panel else None
     return DatasetDefinition(
+        dataset.name,
         dataset.directory,
+        dataset.tier,
+        dataset.tier_root,
         with_node_templates(top),
         tuple(campaign),
-        fold_layers(untyped_rule, sources).document,
+        Source.of(fold_layers(untyped_rule, sources).document),
         panel or None,
         panel_dir,
         owner,
@@ -348,7 +353,9 @@ class PanelRead:
     directory: Path
 
 
-def _declared_panel(stores: Stores, dataset: ResolvedDataset) -> tuple[dict[str, Any], Path] | None:
+def _declared_panel(
+    stores: Stores, dataset: DatasetDefinition
+) -> tuple[dict[str, Any], Path] | None:
     materialized = stores.tenant_datasets.materialized_panel_dir(dataset.name)
     held = read_file(
         materialized / MATERIALIZED_PANEL_FILE,
@@ -356,14 +363,13 @@ def _declared_panel(stores: Stores, dataset: ResolvedDataset) -> tuple[dict[str,
     )
     if held is not None:
         return held, materialized
-    definition = read_dataset_definition(dataset)
-    if definition is None or definition.panel is None or definition.panel_dir is None:
+    if dataset.panel is None or dataset.panel_dir is None:
         return None
-    return definition.panel, definition.panel_dir
+    return dataset.panel, dataset.panel_dir
 
 
 def dataset_experiment(
-    stores: Stores, dataset: ResolvedDataset, connector: Connector
+    stores: Stores, dataset: DatasetDefinition, connector: Connector
 ) -> PanelRead | None:
     """A panel a source recipe materialized into the tenant tier, else the definition's own. One
     materialized on no machine yet is ``None``, not an error; a malformed one is."""

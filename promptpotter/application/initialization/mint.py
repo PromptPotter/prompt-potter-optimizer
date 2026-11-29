@@ -26,13 +26,15 @@ from promptpotter.application.bench.task_context import (
 from promptpotter.application.config_map import bench_defaults_pin, measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    RunnableDefinition,
     declare_run,
     effective_config,
+    read_dataset_definition,
     runnable_definition,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.draft_campaign import mint_draft_id, owned_draft
-from promptpotter.application.datasets.loaders import cut_bank, definition_source
+from promptpotter.application.datasets.loaders import cut_bank
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.wiring import (
@@ -119,7 +121,6 @@ from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
-    ResolvedDataset,
     claim_own_definition,
     own_definition,
     read_dataset_framing,
@@ -274,7 +275,7 @@ def run_spec(
     return declare_run(
         campaign_config,
         dataset_hash=session.bank.dataset_hash,
-        connector=runnable_definition(session.dataset).connector,
+        connector=session.dataset.connector,
         bench_defaults_pin=bench_defaults_pin(),
     )
 
@@ -910,8 +911,8 @@ class LaunchRequest:
 
 @dataclass(frozen=True, slots=True)
 class FreshMint(LaunchRequest):
-    # Resolved once, where the request is built (`commands/launching.py::mint_campaign`).
-    dataset: ResolvedDataset
+    # Resolved and read once, where the request is built (`commands/launching.py::mint_campaign`).
+    dataset: RunnableDefinition
     budget: Budget
     layers: ConfigLayers
     task_text: str | None
@@ -923,10 +924,10 @@ class FreshMint(LaunchRequest):
         return self.dataset.name
 
     def connector(self, _stores: Stores) -> Connector:
-        return runnable_definition(self.dataset).owner
+        return self.dataset.owner
 
     def endpoint(self, _stores: Stores) -> str | None:
-        return runnable_definition(self.dataset).endpoint
+        return self.dataset.endpoint
 
     def campaign_config(self, stores: Stores) -> CampaignConfig:
         """Bound to no node: what the mint admits and sends reads no pipeline."""
@@ -942,7 +943,7 @@ class FreshMint(LaunchRequest):
         *rows* replace the definition's bank, which the mint labels."""
         stores, hosted = opening.stores, self.hosted or Hosted()
         async with init_services(
-            dataset_name=self.dataset_name,
+            self.dataset,
             identity=stores.identity,
             stores=stores,
             program=hosted.program,
@@ -1152,10 +1153,9 @@ def _land_draft(
     # The writer's own claim, asked before the mint's refusals: a held name is refused as itself,
     # and one the account holds is new to this upload unless its own earlier landing wrote it.
     own = own_definition(stores, draft.slug)
+    held = None if own is None else read_dataset_definition(own)
     claim_own_definition(
-        stores,
-        draft.slug,
-        new=own is not None and definition_source(own) != Source.of(source),
+        stores, draft.slug, new=held is not None and held.source != Source.of(source)
     )
     rows = cut_bank(stores, source)
     layers = draft_source(stores, draft).layers
@@ -1199,7 +1199,8 @@ async def open_checkin(
     pipeline = draft_pipeline(stores, draft, served)
     # Off the loop: the landing re-reads the kept upload and writes the draft's definition.
     origin_override = await asyncio.to_thread(_land_draft, stores, draft, pipeline, overlays)
+    dataset = runnable_definition(resolve_dataset(stores, draft.dataset_name))
     async with init_services(
-        dataset_name=draft.dataset_name, identity=stores.identity, stores=stores, served=served
+        dataset, identity=stores.identity, stores=stores, served=served
     ) as session:
         yield OpenedCheckin(draft, session, draft_source(stores, draft).layers, origin_override)

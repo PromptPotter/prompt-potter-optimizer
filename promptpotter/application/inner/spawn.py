@@ -11,7 +11,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
-from promptpotter.application.datasets.authored import ConfigLayers
+from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
@@ -69,6 +69,7 @@ from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import (
     SandboxOwner,
@@ -254,9 +255,8 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     cells = panel.cells(stores)
     keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
-        async with init_services(
-            dataset_name=name, identity=stores.identity, stores=stores
-        ) as session:
+        dataset = runnable_definition(resolve_dataset(stores, name))
+        async with init_services(dataset, identity=stores.identity, stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
@@ -276,9 +276,8 @@ async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldLaunc
     campaign = store.campaigns.load_campaign(cell.campaign_id)
     if campaign is not None and (refused := campaign_refusal(store, campaign)) is not None:
         raise CellUnscoreableError(str(refused), spent={}) from refused
-    async with init_services(
-        dataset_name=cell.dataset, identity=store.identity, stores=store
-    ) as session:
+    dataset = runnable_definition(resolve_dataset(store, cell.dataset))
+    async with init_services(dataset, identity=store.identity, stores=store) as session:
         session.span.control = RunControl(
             commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting
         )
