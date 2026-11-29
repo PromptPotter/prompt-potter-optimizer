@@ -409,7 +409,7 @@ def free_mb() -> int:
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths.
-_OFFLINE_RUN_CHILD_MB = 108
+_OFFLINE_RUN_CHILD_MB = 171
 # Past this, free memory is no reason to widen: the OS kills concurrent processes on low memory.
 OFFLINE_RUN_CHILDREN_MAX = 8
 

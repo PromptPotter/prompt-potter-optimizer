@@ -11,7 +11,6 @@ from __future__ import annotations
 import argparse
 import ast
 import asyncio
-import atexit
 import collections.abc
 import contextlib
 import copy
@@ -21,6 +20,7 @@ import hashlib
 import inspect
 import json
 import os
+import queue
 import random
 import re
 import shutil
@@ -28,6 +28,7 @@ import signal
 import subprocess
 import sys
 import time
+import traceback
 import types
 from collections import Counter, defaultdict
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -133,7 +134,7 @@ from promptpotter.config.paths import (
     user_data_root,
 )
 from promptpotter.config.prompt_blocks import PackShelf
-from promptpotter.config.settings import Settings
+from promptpotter.config.settings import Settings, settings
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import candidate_label
 from promptpotter.domain.bank import Bank, Sample
@@ -179,6 +180,7 @@ from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
+from promptpotter.infrastructure.llm.registry import send_pacing
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.run_scope import scoped
@@ -221,7 +223,7 @@ STAMP = "offline-run.json"
 # The key a workspace went green under, written last, so a killed or rewritten one holds none.
 GREEN = "green.key"
 TRACE = "trace.json"
-# Each leg's process files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
+# Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
 CONTROLLED = ("controlled", "controlled-bare")
 RESUMED = "resumed"
@@ -317,7 +319,7 @@ WOUNDS: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
 
 def data_root(leg: Path) -> Path:
     """A leg's outputs and the legs nested in it sit beside its run's data root, never in it: every
-    process lands its root at entry, and a file no row names refuses the landing. Spelled long, as
+    entry lands its root, and a file no row names refuses the landing. Spelled long, as
     the run spells it, so a read under a deep home finds what the run wrote."""
     return Path(long_path(leg / "data"))
 
@@ -2184,10 +2186,11 @@ def _bound(node: ast.Import | ast.ImportFrom) -> list[str]:
     return [a.asname or a.name.split(".")[0] for a in node.names]
 
 
-def traced(out: Path) -> None:
-    """Files into *out* at exit each package line a function of this process ran, as PEP 669
-    reports it (once a line, then disabled, so the run pays for each line once), by
-    package-relative POSIX path, so a trace reads the same from every tree."""
+@contextlib.contextmanager
+def traced(out: Path) -> Iterator[None]:
+    """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
+    it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
+    starts), by package-relative POSIX path, so a trace reads the same from every tree."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
     monitoring = sys.monitoring
@@ -2197,16 +2200,20 @@ def traced(out: Path) -> None:
             ran[code.co_filename].add(at)
         return monitoring.DISABLE
 
-    def filed() -> None:
+    monitoring.use_tool_id(monitoring.COVERAGE_ID, OFFLINE_RUN)
+    monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, line)
+    monitoring.set_events(monitoring.COVERAGE_ID, monitoring.events.LINE)
+    monitoring.restart_events()
+    try:
+        yield
+    finally:
+        monitoring.set_events(monitoring.COVERAGE_ID, 0)
+        monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, None)
+        monitoring.free_tool_id(monitoring.COVERAGE_ID)
         lines = {
             Path(name).relative_to(PACKAGE_ROOT).as_posix(): sorted(at) for name, at in ran.items()
         }
         (out / f"{RAN_LINES}-{os.getpid()}.json").write_text(json.dumps(lines), encoding="utf-8")
-
-    monitoring.use_tool_id(monitoring.COVERAGE_ID, OFFLINE_RUN)
-    monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, line)
-    monitoring.set_events(monitoring.COVERAGE_ID, monitoring.events.LINE)
-    atexit.register(filed)
 
 
 def _function_lines(path: Path) -> set[int]:
@@ -2340,17 +2347,21 @@ def prepared_home(home: Path, stamp: dict[str, object], due: Sequence[str], *, h
         claim_home(home, stamp)
 
 
-def child_env(root: Path) -> dict[str, str]:
+def child_env() -> dict[str, str]:
+    """The env a leg's process starts under, its data root unnamed (`leg_env`)."""
     env = dict(os.environ)
     for key in [*env, *Settings.model_fields]:
         if key.endswith(("_KEY", "_TOKEN")):
             env[key] = ""
     # The SDKs refuse an EMPTY key before sending; every transport they could reach is faked.
-    env.update(dict.fromkeys(PROVIDER_KEYS, NOT_A_KEY))
-    # The box key beside the data root, never under it (`identity/sealing.py::key_path`).
-    box_key = long_path(root.with_name(f"{root.name}.box.key"))
-    env.update(PROMPTPOTTER_HOME=long_path(root), BOX_KEY_FILE=box_key, PYTHONUTF8="1")
+    env.update(dict.fromkeys(PROVIDER_KEYS, NOT_A_KEY), PYTHONUTF8="1")
     return env
+
+
+def leg_env(root: Path) -> dict[str, str]:
+    """A leg's data root, and its box key beside it, never under it (`identity/sealing.py::key_path`)."""
+    box_key = long_path(root.with_name(f"{root.name}.box.key"))
+    return {"PROMPTPOTTER_HOME": long_path(root), "BOX_KEY_FILE": box_key}
 
 
 def decided(workspace: Path, *, after: int) -> dict[str, Any]:
@@ -3032,61 +3043,132 @@ def beside_warm(
     return checks
 
 
+class Workers:
+    """The legs' processes but a terminal's: one per pool thread at most, each importing once
+    (`serve_legs`), started as a leg finds none idle; one that died on its leg is not reused."""
+
+    def __init__(self) -> None:
+        self.idle: queue.SimpleQueue[subprocess.Popen[str]] = queue.SimpleQueue()
+        self.started: list[subprocess.Popen[str]] = []
+
+    def run(self, argv: list[str], workspace: Path, root: Path) -> int:
+        try:
+            worker = self.idle.get_nowait()
+        except queue.Empty:
+            worker = subprocess.Popen(
+                [sys.executable, __file__, "--worker"],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                env=child_env(),
+                encoding="utf-8",
+            )
+            self.started.append(worker)
+        assert worker.stdin is not None and worker.stdout is not None
+        log = str(workspace / "run.log")
+        leg = {"argv": argv, "cwd": str(workspace), "log": log, "env": leg_env(root)}
+        worker.stdin.write(json.dumps(leg) + "\n")
+        worker.stdin.flush()
+        if not (said := worker.stdout.readline()):
+            return worker.wait() or 1
+        self.idle.put(worker)
+        return int(said)
+
+    def close(self) -> None:
+        for worker in self.started:
+            worker.communicate()
+
+
+def serve_legs(ap: argparse.ArgumentParser) -> None:
+    """A pool worker: it imports once, then runs each leg its parent writes to its stdin, one line
+    of JSON (`Workers.run`), and answers the leg's exit code on the stdout it started with. A leg's
+    output goes to its log, and between legs to nowhere."""
+    answer = os.fdopen(os.dup(1), "w", encoding="utf-8")
+    stderr = os.dup(2)
+    for asked in sys.stdin:
+        leg = json.loads(asked)
+        os.chdir(leg["cwd"])
+        # Re-pointed as `tests/world.py` re-points a world's home; what a fresh process reads off
+        # its env read again, and the pacing its sends held cleared.
+        os.environ.update(leg["env"])
+        Settings.__init__(settings)
+        send_pacing.cache_clear()
+        with open(leg["log"], "w", encoding="utf-8") as log:
+            os.dup2(log.fileno(), 1)
+            os.dup2(log.fileno(), 2)
+            try:
+                run_child_leg(ap.parse_args(leg["argv"]))
+                rc = 0
+            except SystemExit as stop:
+                rc = stop.code if isinstance(stop.code, int) else int(stop.code is not None)
+                if not isinstance(stop.code, int | None):
+                    print(stop.code, file=sys.stderr)
+            except Exception:  # noqa: BLE001 -- a leg's crash is its exit code, as its process's was
+                traceback.print_exc()
+                rc = 1
+            sys.stdout.flush()
+            sys.stderr.flush()
+        with open(os.devnull, "w", encoding="utf-8") as nowhere:
+            os.dup2(nowhere.fileno(), 1)
+        os.dup2(stderr, 2)
+        answer.write(f"{rc}\n")
+        answer.flush()
+
+
 def run_child_leg(args: argparse.Namespace) -> None:
     if any(os.environ[k] != NOT_A_KEY for k in PROVIDER_KEYS):
         raise SystemExit("offline run: --child runs only under the env its parent builds")
     # Its outputs land in its directory, its run in the data root it was handed.
     workspace = Path.cwd()
-    traced(workspace)
-    if args.terminal:
-        run_terminal(
-            args.child,
-            workspace,
-            args.terminal,
-            rounds=args.rounds,
-            rows=args.rows,
-            interrupts=args.interrupts,
-        )
-        return
-    if args.child in CONTROLLED:
-        asyncio.run(
-            run_controlled(
+    with traced(workspace):
+        if args.terminal:
+            run_terminal(
+                args.child,
                 workspace,
-                args.optimizer,
+                args.terminal,
                 rounds=args.rounds,
                 rows=args.rows,
-                foreign=args.child == CONTROLLED[0],
+                interrupts=args.interrupts,
             )
-        )
-    elif args.rebase:
-        asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
-    elif args.gated:
-        asyncio.run(run_gated(args.child, workspace, rows=args.rows))
-    elif args.l4:
-        asyncio.run(run_l4(workspace, rows=args.rows))
-    else:
-        one = run_one(
-            args.child,
-            workspace,
-            rounds=args.rounds,
-            rows=args.rows,
-            pause_after=args.pause_after,
-            pause_in_walk=args.pause_in_walk,
-            bench_trigger=args.bench_trigger,
-            diverge=args.diverge,
-            crossover=args.crossover,
-            heal=args.heal,
-            wound=args.wound,
-            hardness=args.hardness,
-            press=args.press,
-            arrival=args.arrival,
-            charged=args.charged,
-            skip_at=args.skip_at,
-            skip_resumed=args.skip_resumed,
-            origin_replicates=args.origin_replicates,
-            pause_in_bench=args.pause_in_bench,
-        )
-        print(asyncio.run(one)[0])
+            return
+        if args.child in CONTROLLED:
+            asyncio.run(
+                run_controlled(
+                    workspace,
+                    args.optimizer,
+                    rounds=args.rounds,
+                    rows=args.rows,
+                    foreign=args.child == CONTROLLED[0],
+                )
+            )
+        elif args.rebase:
+            asyncio.run(run_rebasing(workspace, rounds=args.rounds, rows=args.rows))
+        elif args.gated:
+            asyncio.run(run_gated(args.child, workspace, rows=args.rows))
+        elif args.l4:
+            asyncio.run(run_l4(workspace, rows=args.rows))
+        else:
+            one = run_one(
+                args.child,
+                workspace,
+                rounds=args.rounds,
+                rows=args.rows,
+                pause_after=args.pause_after,
+                pause_in_walk=args.pause_in_walk,
+                bench_trigger=args.bench_trigger,
+                diverge=args.diverge,
+                crossover=args.crossover,
+                heal=args.heal,
+                wound=args.wound,
+                hardness=args.hardness,
+                press=args.press,
+                arrival=args.arrival,
+                charged=args.charged,
+                skip_at=args.skip_at,
+                skip_resumed=args.skip_resumed,
+                origin_replicates=args.origin_replicates,
+                pause_in_bench=args.pause_in_bench,
+            )
+            print(asyncio.run(one)[0])
 
 
 def main() -> int:
@@ -3156,9 +3238,13 @@ def main() -> int:
     )
     ap.add_argument("--terminal", choices=("new", "resume"), help=argparse.SUPPRESS)
     ap.add_argument("--interrupts", type=int, default=0, help=argparse.SUPPRESS)
+    ap.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.digests:
         print(json.dumps(digests(), indent=1))
+        return 0
+    if args.worker:
+        serve_legs(ap)
         return 0
     if args.child:
         run_child_leg(args)
@@ -3213,19 +3299,7 @@ def main() -> int:
         else len(due)
     )
     pool = ThreadPoolExecutor(RamBudget.read().offline_run_children(tasks))
-
-    def run_child(
-        name: str, workspace: Path, log: str, rounds: int, *extra: str, root: Path
-    ) -> int:
-        child = [sys.executable, __file__, "--child", name, f"--rounds={rounds}", *child_args]
-        with (workspace / log).open("w", encoding="utf-8") as out:
-            return subprocess.run(
-                [*child, *extra],
-                cwd=workspace,
-                env=child_env(root),
-                stdout=out,
-                stderr=subprocess.STDOUT,
-            ).returncode
+    workers = Workers()
 
     # Each leg's projects root, by the optimizer it runs, for one landing plan once all have run.
     planned: dict[Path, str] = {}
@@ -3235,13 +3309,21 @@ def main() -> int:
         workspace.mkdir()
         root = data_root(into or workspace)
         planned.setdefault(root / PROJECTS_DIR, name)
-        return pool.submit(run_child, name, workspace, "run.log", args.rounds, *extra, root=root)
+        argv = ["--child", name, f"--rounds={args.rounds}", *child_args, *extra]
+        return pool.submit(workers.run, argv, workspace, root)
 
     def terminal(workspace: Path, verb: str, interrupts: int) -> int:
+        """A real CLI under Ctrl+C, in a process of its own."""
         flags = (f"--terminal={verb}", f"--interrupts={interrupts}")
-        return run_child(
-            first, workspace, f"{verb}.log", TERMINAL_ROUNDS, *flags, root=data_root(workspace)
-        )
+        child = [sys.executable, __file__, "--child", first, f"--rounds={TERMINAL_ROUNDS}"]
+        with (workspace / f"{verb}.log").open("w", encoding="utf-8") as out:
+            return subprocess.run(
+                [*child, *child_args, *flags],
+                cwd=workspace,
+                env=child_env() | leg_env(data_root(workspace)),
+                stdout=out,
+                stderr=subprocess.STDOUT,
+            ).returncode
 
     children = {name: spawn(name, home / name) for name in due}
     stopped = (
@@ -3344,6 +3426,9 @@ def main() -> int:
     for name, wound in wounding.items():
         failed[name] += not wounded_leg(name, home / name, wound)
     said_leg(failed, "potter", home / "potter" / L4, nesting, "an L4 campaign over inner runs")
+    # Each worker exits, retiring what its legs held, before the homes are landed.
+    pool.shutdown()
+    workers.close()
     proven_homes(failed, planned)
     if args.against is not None:
         print("\n".join(moved_against(home, args.against, names)))
