@@ -17,8 +17,7 @@ import type {
   HierarchyCampaign,
   HierarchyCandidate,
   ListedCampaign,
-  SubtreeCampaign,
-  SubtreeCycle,
+  HierarchyCycle,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { useShowCandidates } from "@/lib/prefs/tree";
@@ -138,7 +137,7 @@ function RunSubtree({ address }: { address: string }) {
 }
 
 // An inner run's subtree came with its outer's read.
-function InnerCampaignRow({ campaign }: { campaign: SubtreeCampaign }) {
+function InnerCampaignRow({ campaign }: { campaign: HierarchyCampaign }) {
   return (
     <CampaignRow campaign={campaign}>
       <CampaignBody body={campaign} />
@@ -151,7 +150,7 @@ function CampaignRow({
   controls,
   children,
 }: {
-  campaign: HierarchyCampaign | SubtreeCampaign;
+  campaign: HierarchyCampaign | HierarchyCampaign;
   controls?: ReactNode;
   children: ReactNode;
 }) {
@@ -189,7 +188,7 @@ function CampaignRow({
   );
 }
 
-function CampaignBody({ body }: { body: SubtreeCampaign }) {
+function CampaignBody({ body }: { body: HierarchyCampaign }) {
   const cycles = body.children;
   return (
     <ul className="sidebar-tree-children">
@@ -206,7 +205,7 @@ function CampaignBody({ body }: { body: SubtreeCampaign }) {
   );
 }
 
-function CycleRow({ cycle }: { cycle: SubtreeCycle }) {
+function CycleRow({ cycle }: { cycle: HierarchyCycle }) {
   const { navigate } = useWorkspace();
   const nodes = useNodeToggle();
   const open = nodes.isOpen(cycle.address);
@@ -235,9 +234,9 @@ function CycleRow({ cycle }: { cycle: SubtreeCycle }) {
   );
 }
 
-function CycleBody({ cycle }: { cycle: SubtreeCycle }) {
+function CycleBody({ cycle }: { cycle: HierarchyCycle }) {
   const rows = candidatesOf(cycle);
-  const unplaced = cycle.children.filter((c): c is SubtreeCampaign => c.entry_kind === "campaign");
+  const unplaced = cycle.children.filter((c): c is HierarchyCampaign => c.entry_kind === "campaign");
   const { live, retired } = splitRetired(rows);
   return (
     <>
@@ -275,7 +274,7 @@ function Twist({ open, onClick }: { open: boolean; onClick: () => void }) {
   );
 }
 
-function CycleRowLabel({ cycle }: { cycle: SubtreeCycle }) {
+function CycleRowLabel({ cycle }: { cycle: HierarchyCycle }) {
   const lift = figureOf(cycle, "lift")?.value ?? PLACEHOLDER;
   return (
     <span className="sidebar-tree-row">
@@ -288,7 +287,7 @@ function CycleRowLabel({ cycle }: { cycle: SubtreeCycle }) {
   );
 }
 
-function RetiredGroupRow({ cycle, group }: { cycle: SubtreeCycle; group: RetiredGroup }) {
+function RetiredGroupRow({ cycle, group }: { cycle: HierarchyCycle; group: RetiredGroup }) {
   const nodes = useNodeToggle();
   const key = `${cycle.address}/retired/${group.branch}`;
   const open = nodes.isOpen(key);

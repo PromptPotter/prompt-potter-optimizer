@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
-import type { Said, SubtreeCampaign, SubtreeCycle } from "@/lib/api/types";
+import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { cycleAt, indexLineage, tagValue, type LineageIndex } from "@/lib/derivations";
 import { lensOf, useMaskState, type MaskState } from "@/lib/state/scoring-mask";
@@ -12,13 +12,13 @@ import { createModuleStore } from "@/lib/state/module-store";
 import type { CyclePath } from "@/lib/ids";
 import { useWorkspace } from "@/lib/state/workspace";
 
-type CampaignTree = ReadResult<SubtreeCampaign>;
+type CampaignTree = ReadResult<HierarchyCampaign>;
 
 // Keyed on the body it read: every reader of one tree shares one index.
-const indexed = new WeakMap<SubtreeCampaign, LineageIndex>();
+const indexed = new WeakMap<HierarchyCampaign, LineageIndex>();
 const NO_TREE = indexLineage(null);
 
-export function lineageIndexOf(tree: SubtreeCampaign | null): LineageIndex {
+export function lineageIndexOf(tree: HierarchyCampaign | null): LineageIndex {
   if (tree === null) return NO_TREE;
   let index = indexed.get(tree);
   if (!index) {
@@ -111,7 +111,7 @@ function useTree(key: TreeKey | null): CampaignTree {
 }
 
 interface ViewedLineage {
-  tree: SubtreeCampaign | null;
+  tree: HierarchyCampaign | null;
   treeRead: CampaignTree;
   index: LineageIndex;
   lens: string;
@@ -159,7 +159,7 @@ export function useViewedLineage(): ViewedLineage {
 }
 
 // The viewed leaf's cycle entry: its `state` is the one word and next step every surface reads.
-export function useViewedCycle(): SubtreeCycle | null {
+export function useViewedCycle(): HierarchyCycle | null {
   const { index } = useViewedLineage();
   const path = useWorkspace().viewed?.path ?? null;
   return useMemo(() => cycleAt(index, path), [index, path]);
@@ -167,7 +167,7 @@ export function useViewedCycle(): SubtreeCycle | null {
 
 // The cycle at *path* off its own campaign's tree: an act filed on it reads the read its path came
 // from, never the viewed cycle's (a compare channel's may be another campaign's, the exhibit's).
-export function useCycleAt(path: CyclePath | null): SubtreeCycle | null {
+export function useCycleAt(path: CyclePath | null): HierarchyCycle | null {
   const campaignId = path?.[0]?.campaignId ?? null;
   const tree = shownData(useLineageTree(campaignId ?? "", campaignId !== null));
   return useMemo(() => cycleAt(lineageIndexOf(tree), path), [tree, path]);

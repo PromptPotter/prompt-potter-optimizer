@@ -5,8 +5,8 @@ import type {
   HierarchyCandidate,
   LineageDivergence,
   RoundFacts,
-  SubtreeCampaign,
-  SubtreeCycle,
+  HierarchyCampaign,
+  HierarchyCycle,
 } from "@/lib/api/types";
 import { candidatesOf, figureOf, tagLabel, tagValue } from "@/lib/derivations";
 import { type CyclePath, pathOfAddress } from "@/lib/ids";
@@ -229,7 +229,7 @@ const forestWidth = (d: Density, maxCol: number): number =>
   d.leftPad + (maxCol + 1) * d.colW + d.rightPad;
 
 // A lane's name: a root by its dataset, any other cycle by its served card label.
-export const laneName = (cycle: SubtreeCycle): string =>
+export const laneName = (cycle: HierarchyCycle): string =>
   cycle.facts.mint === "root" ? (tagValue(cycle, "dataset") ?? cycle.label) : cycle.label;
 
 // A lane label in the mono face at --text-xs (11px, ~7px a character): up to three spawn glyphs, the
@@ -280,7 +280,7 @@ function pickWinner(cands: readonly HierarchyCandidate[]): HierarchyCandidate | 
   return cands.find((c) => standingElection(c, c.facts.reading.election).selected) ?? null;
 }
 
-const innerCycles = (cand: HierarchyCandidate): SubtreeCycle[] =>
+const innerCycles = (cand: HierarchyCandidate): HierarchyCycle[] =>
   cand.children.flatMap((c) => c.children);
 
 export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
@@ -292,7 +292,7 @@ export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
 }
 
 export interface LaneLayout {
-  cycle: SubtreeCycle;
+  cycle: HierarchyCycle;
   // The cycle's address, which is its `CyclePath` on the wire.
   cyclePathKey: string;
   candidates: HierarchyCandidate[];
@@ -313,12 +313,12 @@ export interface CladogramAnchor {
 }
 
 // The campaigns hung inside a cycle: off its candidates, and off the cycle where none claims one.
-const campaignsIn = (cycle: SubtreeCycle): SubtreeCampaign[] => [
+const campaignsIn = (cycle: HierarchyCycle): HierarchyCampaign[] => [
   ...candidatesOf(cycle).flatMap((c) => c.children),
   ...cycle.children.filter((c) => c.entry_kind === "campaign"),
 ];
 
-function pointAt(campaign: SubtreeCampaign, address: string): HierarchyCandidate | null {
+function pointAt(campaign: HierarchyCampaign, address: string): HierarchyCandidate | null {
   for (const cycle of campaign.children) {
     const own = candidatesOf(cycle).find((c) => c.address === address);
     if (own) return own;
@@ -333,7 +333,7 @@ function pointAt(campaign: SubtreeCampaign, address: string): HierarchyCandidate
 // The chain that PRODUCED the anchor is its served `main_line`, across forks and inner hosts; the
 // seed runs that measured it stay whole.
 export function extentKeys(
-  root: SubtreeCampaign,
+  root: HierarchyCampaign,
   anchor: CladogramAnchor,
 ): ReadonlySet<string> | null {
   const point = pointAt(root, anchor.address);
@@ -353,13 +353,13 @@ export function extentKeys(
 }
 
 // A lane stands while it, or a run hung inside it, holds a kept candidate.
-const holdsKept = (cycle: SubtreeCycle, keep: ReadonlySet<string>): boolean =>
+const holdsKept = (cycle: HierarchyCycle, keep: ReadonlySet<string>): boolean =>
   candidatesOf(cycle).some((c) => keep.has(c.address)) ||
   campaignsIn(cycle).some((inner) => inner.children.some((c) => holdsKept(c, keep)));
 
 // Lanes key on the cycle address, never a cycle id: inner cycle ids repeat across `.inner/` sandboxes.
 function lanes(
-  root: SubtreeCampaign,
+  root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
   keep: ReadonlySet<string> | null,
 ): {
@@ -371,7 +371,7 @@ function lanes(
   let nextRow = 0;
   let maxCol = 0;
   const visitCycle = (
-    cycle: SubtreeCycle,
+    cycle: HierarchyCycle,
     baseCol: number,
     anchor: string | null,
     parentKey: string | null,
@@ -413,7 +413,7 @@ function lanes(
   };
   // A fork shares its parent's round axis and hangs at its spawn candidate.
   const visitCampaign = (
-    campaign: SubtreeCampaign,
+    campaign: HierarchyCampaign,
     baseCol: number,
     anchor: string | null,
     parentKey: string | null,
@@ -542,7 +542,7 @@ interface FreedLayout {
 }
 
 function freed(
-  root: SubtreeCampaign,
+  root: HierarchyCampaign,
   expanded: ReadonlySet<string>,
   keep: ReadonlySet<string> | null,
   boxW: number | null,
@@ -654,7 +654,7 @@ function freed(
 export type TreePlacement =
   | { paired: readonly PairedRow[]; centers: readonly number[] }
   | {
-      freed: SubtreeCampaign;
+      freed: HierarchyCampaign;
       expanded: ReadonlySet<string>;
       keep: ReadonlySet<string> | null;
       boxW: number | null;

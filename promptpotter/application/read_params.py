@@ -58,7 +58,7 @@ from promptpotter.application.evidence.metric_catalogue import MEASURAND
 from promptpotter.application.evidence.read import Evidence, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
-from promptpotter.application.hierarchy import entries_version, list_hierarchy
+from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.holds import CouponStatus, coupon_status
 from promptpotter.application.jobs.machine_status import (
@@ -504,7 +504,7 @@ class HierarchySubtreeParams(
 
     def validated(self, caller: Caller) -> Validated:
         """Every store the TOP campaign's family spans: the body is built from all of them, a
-        scoring pass on one among its live jobs (`hierarchy.py::store_version`)."""
+        scoring pass on one among its live jobs (`hierarchy_listing.py::store_version`)."""
         stores = self.stores(caller)
         root = Subject.parse_address(self.address).root_campaign_id
         family = iter_family_cycles(stores, (stores.campaigns.campaign(root).root_hop,))

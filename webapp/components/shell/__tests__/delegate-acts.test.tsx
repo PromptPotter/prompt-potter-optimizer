@@ -32,10 +32,9 @@ function Read() {
 
 // The session's one probe answers the kinds too: they stand once it lands.
 async function view() {
-  // The listing's entry: the subtree's, less the facts only the deep read serves.
-  const { facts: f, ...entry } = subtreeCampaign({ address: "camp-1" });
-  const { label, short_label, root, root_label, live_cycle, lifecycle, runs_with } = f;
-  const facts = { label, short_label, root, root_label, live_cycle, lifecycle, runs_with };
+  // The listing's entry: the subtree's row, with the facts only the deep read serves null.
+  const entry = subtreeCampaign({ address: "camp-1" });
+  const facts = { ...entry.facts, deletable_stubs: null, filable: null, candidates: null };
   const listed: ListedCampaign = { ...entry, delete: LISTED_DELETE, children: [], facts };
   render(
     <InWorkspace>

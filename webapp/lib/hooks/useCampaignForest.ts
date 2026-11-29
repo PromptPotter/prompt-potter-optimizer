@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { commands } from "@/lib/api";
-import type { HierarchyCycle, SubtreeCampaign, DisplayMetric } from "@/lib/api/types";
+import type { HierarchyCycle, HierarchyCampaign, DisplayMetric } from "@/lib/api/types";
 import {
   candidatesAtPath,
   cycleAt,
@@ -27,7 +27,7 @@ interface LineageCleanup {
 }
 
 interface CampaignForest {
-  tree: SubtreeCampaign | null;
+  tree: HierarchyCampaign | null;
   valueByKey: ReadonlyMap<string, number | null>;
   metric: DisplayMetric;
   // The forks cut from each of the viewed cycle's candidates, by candidate address.
@@ -38,7 +38,7 @@ interface CampaignForest {
   treeFreed: boolean;
   setTreeFreed: (freed: boolean) => void;
   revealLane: (cycleKey: string) => void;
-  // What the tree draws, as the subtree read counts it (`SubtreeCampaignFacts.candidates`); null until read.
+  // What the tree draws, as the subtree read counts it (`CampaignFacts.candidates`); null until read.
   candidates: number | null;
   viewedHasRounds: boolean;
   // The viewed fork's parent as the tree serves it (`facts.spawn.parent`); null for a root.

@@ -178,9 +178,13 @@ curl -I https://$PUBLIC_HOSTNAME/api/v1/health
 ## Updating later — one command
 
 ```bash
-cd "$INSTALL_DIR/deploy-linux" && ./update.sh            # deploy-linux lives inside the repo
-cd "$INSTALL_DIR/deploy-linux" && ./update.sh v0.8.17    # a release: name its tag
+cd "$INSTALL_DIR/deploy-linux" && ./update.sh            # the tracked branch's tip: a preview's daily deploy
+cd "$INSTALL_DIR/deploy-linux" && ./update.sh v0.8.17    # a release: name its tag, the only way live moves
 ```
+
+**Live moves only at a release; daily work deploys to a [preview](#a-preview-beside-live).** Between the
+checkout and the restart, the running server reads the new tree's files for a few seconds, so every deploy
+is a short window of mismatched code. Keeping daily deploys on the preview limits live's windows to releases.
 
 It mirrors origin — the tracked branch's tip, or the tag, branch or commit you name, printed as
 `git describe` before anything else moves — refreshes deps, rebuilds the webapp and restarts the
@@ -238,6 +242,71 @@ knowing:
   once, since uvicorn takes a few seconds to bind. A red cross there means it really did not come up.
 - **`Permission denied`?** The exec bit didn't survive the clone — run `bash update.sh` once, and the
   pull it does restores `100755`.
+
+## A preview beside live
+
+A second instance on the same box tracks the branch you develop on, while live stays on the last release.
+It has its own checkout, port, unit, env file and data root, and shares live's tunnel and OAuth client.
+The scripts need no change; a second `deploy.config` drives them.
+
+**Its `deploy.config`.** Copy live's and change these values:
+
+```bash
+APP_NAME="myapp-preview"                     # unit, box key path
+SERVICE_NAME="myapp-preview"
+INSTALL_DIR="$HOME/myapp/preview/your-repo"
+BIND_PORT="8002"
+DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data would reshape it
+PUBLIC_HOSTNAME="preview.example.com"
+ALLOWED_ORIGINS="https://preview.example.com"
+BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which instance this is
+# BACKEND_DIR stays unset: a preview deploy never syncs or restarts the backend, or rewrites its token.
+```
+
+**Its `.env`.** Copy live's, then edit it:
+- Set `ALLOWED_ORIGINS` to the preview's origin.
+- Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
+- Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
+  root, so two instances otherwise double-book the machine and the provider key.
+- Delete the `ADMIN_BOT_*` and `N8N_*` lines, so the preview sends no notices or sign-ups into live's channels.
+
+**Steps.** Run these on the box, in order:
+
+```bash
+git clone --branch <your dev branch> "$REPO_URL" "$HOME/myapp/preview/your-repo"
+cd "$HOME/myapp/preview/your-repo/deploy-linux"
+$EDITOR deploy.config                                         # the values above
+install -m 600 "<live's INSTALL_DIR>/.env" ../.env && $EDITOR ../.env   # the edits above
+sudo install -d -o "$USER" -g "$USER" -m 700 /var/lib/myapp-preview
+install -d -m 700 /var/lib/myapp-preview/identity
+( umask 077; python3 -c 'import json, sys
+d = json.load(open(sys.argv[1])); d["google"]["redirect_uri"] = sys.argv[2]
+json.dump(d, open(sys.argv[3], "w"), indent=2)' \
+  "<live's DATA_DIR>/identity/oidc.json" \
+  "https://preview.example.com/api/v1/auth/callback/google" \
+  /var/lib/myapp-preview/identity/oidc.json )
+./bootstrap.sh && ./install-service.sh                        # the EMPTY-workspace warning is expected
+```
+
+Then do three things by hand:
+1. **OAuth console:** add `https://preview.example.com/api/v1/auth/callback/google` as a redirect URI on
+   live's client.
+2. **DNS:** add a proxied `CNAME` record named `preview` pointing at `<tunnel-uuid>.cfargotunnel.com`
+   (the UUID of the tunnel live runs, from `cloudflared tunnel list`).
+3. **Tunnel:** add one ingress rule before the closing `http_status:404` in `/etc/cloudflared/config.yml`,
+   then run `sudo systemctl restart cloudflared`:
+
+   ```yaml
+     - hostname: preview.example.com
+       service: http://127.0.0.1:8002
+   ```
+
+   Check it first with `cloudflared tunnel --config <edited copy> ingress validate`. Do **not** run
+   `install-tunnel.sh` for the preview: it rewrites the whole file with one hostname and drops live's.
+
+Never run `install-admin-bot.sh` for the preview either: one Telegram token cannot be polled twice.
+
+From then on, `./update.sh` in the preview's `deploy-linux/` deploys the dev branch's tip.
 
 ## Security posture
 

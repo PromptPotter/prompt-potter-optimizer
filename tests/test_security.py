@@ -96,7 +96,7 @@ from promptpotter.application.datasets.draft_campaign import new_draft, owned_dr
 from promptpotter.application.datasets.ingest import ingest_draft
 from promptpotter.application.datasets.tabular_ingest import IngestError
 from promptpotter.application.embedded_run import host_dispatcher
-from promptpotter.application.hierarchy import entries_version
+from promptpotter.application.hierarchy_listing import entries_version
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.host_surface import (
     HOST_TOOLS,
@@ -244,7 +244,6 @@ from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
     HierarchyCycle,
     RunAdmission,
-    SubtreeCampaign,
     entries_under,
 )
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, ScoringPass
@@ -1545,7 +1544,7 @@ def test_a_reader_is_offered_only_the_acts_its_capabilities_file(exhibit: _Exhib
                 served_dashboard(cycle.stores(Caller(reader)), hop).admission,
             ]
             assert len(admissions) == 3
-            assert isinstance(tree, SubtreeCampaign)
+            assert isinstance(tree, HierarchyCampaign)
             assert tree.facts.filable == kinds, "a reader was offered a kind its gate refuses"
             for admission in admissions:
                 refused = admission.refusal
@@ -2954,9 +2953,9 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     family = Subject(hop.campaign_id).address
     sweep = CleanupEmptyCyclesPayload(campaign_id=hop.campaign_id, cycle_id=fork.cycle_id)
 
-    def counted() -> int:
+    def counted() -> int | None:
         tree = hierarchy_subtree(built_stores, family, None, None, moment=None)
-        assert isinstance(tree, SubtreeCampaign)
+        assert isinstance(tree, HierarchyCampaign)
         return tree.facts.deletable_stubs
 
     assert counted() == 1

@@ -8,7 +8,7 @@ import { figureOf } from "@/lib/derivations";
 import {
   type CycleMint,
   type CycleSpawn,
-  type SubtreeCampaign,
+  type HierarchyCampaign,
   DISPLAY_METRIC_INFO,
   type DisplayMetric,
 } from "@/lib/api/types";
@@ -168,7 +168,7 @@ export function Forest({
   onLaneActivate,
   ctx,
 }: {
-  tree: SubtreeCampaign;
+  tree: HierarchyCampaign;
   valueByKey: ReadonlyMap<string, number | null>;
   metric: DisplayMetric;
   expanded: ReadonlySet<string>;

@@ -5,7 +5,7 @@ import type {
   CycleEntryFacts,
   LineArm,
   HierarchyCandidate,
-  SubtreeCycle,
+  HierarchyCycle,
   VerificationMark,
 } from "@/lib/api/types";
 import { encodeCyclePath } from "@/lib/ids";
@@ -65,7 +65,7 @@ const viewed = (kids: HierarchyCandidate[], line: LineArm[] = lineOf(kids)) => {
   const index = indexLineage(subtreeCampaign({ address: "camp__aaaaaa", children: [viewedNode] }));
   return { ...EMPTY, index, viewedNode, line };
 };
-const runsUnder = (runs: SubtreeCycle[]) =>
+const runsUnder = (runs: HierarchyCycle[]) =>
   arm("a", "C1.1", {}, {}, {
     children: [subtreeCampaign({ address: `${C}~inner__1`, children: runs })],
   });

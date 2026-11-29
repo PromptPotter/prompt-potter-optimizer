@@ -91,7 +91,7 @@ from promptpotter.application.head_to_head_price import (
     optimizer_round_price,
     priced_head_to_head,
 )
-from promptpotter.application.hierarchy import list_hierarchy
+from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.initialization import mint
 from promptpotter.application.initialization.mint import ForkLaunch
 from promptpotter.application.initialization.open_cycle import (

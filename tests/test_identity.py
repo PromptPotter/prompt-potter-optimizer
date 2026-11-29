@@ -144,7 +144,7 @@ from promptpotter.application.datasets.origin_resolve import (
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
-from promptpotter.application.hierarchy import entries_version, list_hierarchy
+from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.initialization import wiring
 from promptpotter.application.initialization.mint import (

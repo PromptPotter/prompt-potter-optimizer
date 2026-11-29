@@ -1,9 +1,9 @@
 import { VendorLogo } from "@/components/ui";
 import {
   type HierarchyCandidate,
-  type RowEntry,
+  type HierarchyEntry,
   type ListedCampaign,
-  type SubtreeCampaign,
+  type HierarchyCampaign,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
@@ -12,7 +12,7 @@ import { figureOf, tagLabel } from "@/lib/derivations";
 export function PhaseMark({
   entry,
 }: {
-  entry: Exclude<RowEntry, HierarchyCandidate>;
+  entry: Exclude<HierarchyEntry, HierarchyCandidate>;
 }) {
   const status = entry.state.status;
   return (
@@ -26,7 +26,7 @@ export function PhaseMark({
   );
 }
 
-export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | SubtreeCampaign }) {
+export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | HierarchyCampaign }) {
   const vendors = campaign.tags.filter((t) => t.kind === "vendor");
   const started = campaign.entry_kind === "campaign" ? campaign : null;
   // An unstarted campaign has no run: its lifecycle word stands where the rounds would.

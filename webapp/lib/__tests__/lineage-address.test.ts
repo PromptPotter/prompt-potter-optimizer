@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { SubtreeCampaign } from "@/lib/api/types";
+import type { HierarchyCampaign } from "@/lib/api/types";
 import { armAt, candidatesAtPath, indexLineage } from "@/lib/derivations";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
 import {
@@ -15,7 +15,7 @@ const FORK: CyclePath = [{ campaignId: "demo__aaaaaa", cycleId: "cycle_root_fork
 const R = encodeCyclePath(ROOT);
 const F = encodeCyclePath(FORK);
 
-const innerRun = (outer: CyclePath, cycleId: string, task: string | null): SubtreeCampaign => {
+const innerRun = (outer: CyclePath, cycleId: string, task: string | null): HierarchyCampaign => {
   const campaignId = `inner__${cycleId}`;
   return subtreeCampaign({
     address: `${encodeCyclePath(outer)}~${campaignId}`,
@@ -29,7 +29,7 @@ const innerRun = (outer: CyclePath, cycleId: string, task: string | null): Subtr
 };
 
 // Both cycles mint a C1.1: a fork's cells join on its own cycle's labels.
-function tree(task = "justlogic-d234/seed-0"): SubtreeCampaign {
+function tree(task = "justlogic-d234/seed-0"): HierarchyCampaign {
   const root = [
     hierarchyCandidate(R, { id: "root-c0", label: "C0" }, { children: [innerRun(ROOT, "inner_a", task)] }),
     hierarchyCandidate(

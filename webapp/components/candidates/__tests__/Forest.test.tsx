@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { CycleSpawn, HierarchyCandidate, SubtreeCycle } from "@/lib/api/types";
+import type { CycleSpawn, HierarchyCandidate, HierarchyCycle } from "@/lib/api/types";
 import { candidateSubject } from "@/lib/api/reads";
 import { encodeCyclePath } from "@/lib/ids";
 import {
@@ -44,7 +44,7 @@ const rootDup = cand(ROOT, 2, DUP);
 const forkDup = cand(FORK, 3, DUP);
 // The root's r2 diverges under the lens, naming the root's own `DUP` as its alternative.
 const rootCycle = cycle(ROOT, [cand(ROOT, 1, "a1"), cand(ROOT, 2, "a2", rootDup.address), rootDup], null);
-const forkCycle: SubtreeCycle = cycle(FORK, [cand(FORK, 2, "b2"), forkDup], {
+const forkCycle: HierarchyCycle = cycle(FORK, [cand(FORK, 2, "b2"), forkDup], {
   parent: ROOT,
   cut_round: 2,
   trigger: "operator_rewind",

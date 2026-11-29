@@ -17,8 +17,6 @@ import type {
   HierarchyRound,
   ReadPair,
   ServedDashboard,
-  SubtreeCampaign,
-  SubtreeCycle,
   UnreadPair,
 } from "./types.generated";
 
@@ -27,15 +25,13 @@ import type {
 export type ListedCampaign = HierarchyResponse["entries"][number];
 
 // What the forest and a bar draw: a run, or one candidate of one. Narrow on `entry_kind` once.
-export type LineageNode = SubtreeCycle | HierarchyCandidate;
+export type LineageNode = HierarchyCycle | HierarchyCandidate;
 
-// Any entry the listing serves, and (`RowEntry`) any a row or a card renders: a `SubtreeCycle`
-// extends its listing one, a `SubtreeCampaign` shares only its base (none of a listed row's acts).
-// A round is a node of the tree, never a row.
+// Any entry a row or a card renders, the listing's or the deep read's: one row type per level. A
+// round is a node of the tree, never a row.
 export type HierarchyEntry = HierarchyCampaign | HierarchyCycle | HierarchyCandidate;
-export type RowEntry = HierarchyEntry | SubtreeCampaign;
 // served: `domain/hierarchy.py::HierarchyEntry` — what `GET /hierarchy/{address}` answers.
-export type SubtreeEntry = SubtreeCampaign | SubtreeCycle | HierarchyRound | HierarchyCandidate;
+export type SubtreeEntry = HierarchyEntry | HierarchyRound;
 export type CycleMint = CycleEntryFacts["mint"];
 // served: `domain/paired_reading.py::PairedReading` — narrow on `state === "read"` once.
 export type PairedReading = ReadPair | UnreadPair;
@@ -50,7 +46,7 @@ export type CellStatus = CellsResponse["cells"][number]["status"];
 
 export type MeasuredUnit = ServedDashboard["measured_unit"];
 // served: `command_kinds.py::filable` — a kind the read's own reader may file.
-export type Filable = SubtreeCampaign["facts"]["filable"][number];
+export type Filable = NonNullable<HierarchyCampaign["facts"]["filable"]>[number];
 
 export type ActivityWindow = ActivityResponse["window"];
 export type ActivityGroupBy = NonNullable<ReadQueries["activity"]["group_by"]>;
