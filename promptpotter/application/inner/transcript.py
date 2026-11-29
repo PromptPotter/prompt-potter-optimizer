@@ -111,21 +111,15 @@ def inner_transcript(
 ) -> str:
     """Every round the inner run closed, read where it ran (*hop* in *sandbox*, this cycle's):
     what it was told, what each arm tried and how it measured."""
-    campaigns = None if sandbox is None else sandbox.campaigns
-    campaign = (
-        None if campaigns is None or hop is None else campaigns.load_campaign(hop.campaign_id)
-    )
-    live = campaign is not None and campaign.lifecycle_status != "deleted"
-    ended = (
-        None
-        if not live or campaigns is None or hop is None
-        else campaigns.last(hop, CycleFinalRecord)
-    )
-    if campaigns is None or hop is None or ended is None:
-        return (
-            "inner run: UNREADABLE — no campaign of this cycle's sandbox ran it; only this cell's "
-            "numbers remain."
-        )
+    unread = "inner run: UNREADABLE — no campaign of this cycle's sandbox ran it; only this cell's numbers remain."
+    if sandbox is None or hop is None:
+        return unread
+    campaigns = sandbox.campaigns
+    campaign = campaigns.load_campaign(hop.campaign_id)
+    if campaign is None or campaign.lifecycle_status == "deleted":
+        return unread
+    if (ended := campaigns.last(hop, CycleFinalRecord)) is None:
+        return unread
     head = _head(hop, ended.final, facts, floored=floored)
     scanned = campaigns.standing_rounds(hop, moment=None)
     closes = [scanned.rounds[n].close for n in sorted(scanned.rounds)]

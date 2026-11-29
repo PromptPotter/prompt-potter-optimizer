@@ -10,6 +10,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeSpendBound
 from promptpotter.domain.said import Tone
+from promptpotter.domain.scoring import PipelineData
 from promptpotter.shared.errors import PotterError
 from promptpotter.shared.extras import MissingExtraError
 from promptpotter.shared.worded import Worded
@@ -106,22 +107,6 @@ def data_envelope(body: dict[str, Any]) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-class CellEnvelopeSeconds(Protocol):
-    """The NUMBER only; the bound it puts in force is ``scoring/cell_envelope.py::CellEnvelope``."""
-
-    def __call__(self, sample: Sample, pipeline_params: PipelineParams, /) -> float: ...
-
-
-class CellHop(Protocol):
-    """The cycle one cell in flight runs, in the measuring cycle's own sandbox; ``None``: not yet one."""
-
-    def __call__(
-        self,
-        sample: Sample,
-        pipeline_params: PipelineParams,
-    ) -> CycleHop | None: ...
-
-
 class SessionProtocol(Protocol):
     """Also how this backend's error replies READ, so ``BackendClient`` parses no backend's envelope."""
 
@@ -153,6 +138,8 @@ class InProcessWorkload:
     # Where `experiment` was read: a local path a panel names resolves against it.
     experiment_dir: Path | None
     program: object | None
+    # The session's L4 spawn, laid by its scope (`scoring_scope.py::session_scope`).
+    spawn: Any = None
 
 
 PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program=None)
@@ -161,6 +148,17 @@ PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program
 InProcessRun = Callable[
     [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]],
     Awaitable[dict[str, Any]],
+]
+
+# The NUMBER only; the bound it puts in force is `scoring/cell_envelope.py::CellEnvelope`.
+CellEnvelopeSeconds = Callable[[InProcessWorkload, Sample, PipelineParams], float]
+# The cycle one cell in flight runs, in the measuring cycle's own sandbox; `None`: not yet one.
+CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
+# `(workload, the cell and the params it was sent with, its pipeline) -> what the run it ran said`,
+# read where it ran: `None` sent where no answer of this cycle's names them, `None` said where the
+# cell ran no run of its own.
+CellTranscript = Callable[
+    [InProcessWorkload, tuple[Sample, PipelineParams] | None, PipelineData], str | None
 ]
 
 # `(node name, node config, its priced pair, the run's experiment) -> what one run of that node can

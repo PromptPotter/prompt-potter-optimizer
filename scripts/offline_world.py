@@ -43,8 +43,10 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
+from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.pricing import (
     BUNDLED_PATH,
@@ -59,14 +61,13 @@ from promptpotter.infrastructure.llm.registry import (
     providers,
 )
 from promptpotter.infrastructure.llm.telemetry import current_round
-from promptpotter.infrastructure.run_scope import InnerSpawnContext, run_scope
+from promptpotter.infrastructure.run_scope import run_scope
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
 
     from promptpotter.application.optimizer_manifest import ManifestSelection
     from promptpotter.domain.bank import Sample
-    from promptpotter.domain.cycle_paths import CycleHop
     from promptpotter.infrastructure.store.stores import Stores
 
 # What the world answers, by version: an edit to any edge's answer bumps it, so a trace names its world.
@@ -439,13 +440,15 @@ def inner_cell(stores: Stores, hop: CycleHop) -> str:
 
 
 def _asker() -> str:
-    """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`."""
+    """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`, at the cycle
+    whose ledger its run binds (`<cycle dir>/.runtime/ledger.jsonl`)."""
     scope = run_scope()
     if scope.instrument is None:
         return ""
-    spawn, stores = scope.spawn, scope.account
-    assert isinstance(spawn, InnerSpawnContext) and stores is not None, "an inner run binds both"
-    return inner_cell(stores, spawn.inside[-1])
+    ledger, stores = scope.ledger, scope.account
+    assert isinstance(ledger, CycleEventLog) and stores is not None, "an inner run binds both"
+    cycle = ledger.path.parents[1]
+    return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
 
 
 class ByCallIdentity:

@@ -3,7 +3,7 @@ from __future__ import annotations
 from asyncio import CancelledError
 from collections.abc import AsyncIterator, Awaitable, Iterator
 from contextlib import asynccontextmanager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
 from promptpotter.application.bench.task_context import campaign_framing
@@ -11,13 +11,10 @@ from promptpotter.application.initialization.wiring import bind_cycle_session, b
 from promptpotter.application.pipeline_resolve import Resolution, cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.runner.inner.tasks import (
-    inner_spawn_of,
-)
 from promptpotter.application.scoring.classification import build_degradation_checks
 from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.judges.registry import build_evaluators
-from promptpotter.application.session import ScorerSetup, Session
+from promptpotter.application.session import ScorerSetup, Session, inner_spawn_of
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
@@ -63,7 +60,7 @@ def scorer_setup(
 
 def run_memory(session: Session) -> MemoryScope:
     """What a run on *session* remembers, by its purpose; an L4 cell keeps the scope its spawner
-    opened (`runner/inner/spawn.py::_run_inner_campaign`)."""
+    opened (`inner/spawn.py::_run_inner_campaign`)."""
     if isinstance(cell := run_scope().memory, ArmOf):
         return cell
     walks = CampaignWalks(session.store.campaigns, session.campaign_id)
@@ -81,13 +78,17 @@ def run_memory(session: Session) -> MemoryScope:
 @contextmanager
 def session_scope(session: Session) -> Iterator[RunScope]:
     """The scope's fields a session lays, spelled once for a run (`runner/entry.py::run_optimization`)
-    and a pass outside one: what it remembers, its grader cache and the spawn its cells take."""
-    # The spawn unconditional, and entered under the memory just scoped: its ruler reads it.
-    with (
-        scoped(memory=run_memory(session), judge_cache=session.store.judge_reuse),
-        scoped(spawn=inner_spawn_of(session)) as scope,
-    ):
-        yield scope
+    and a pass outside one: what it remembers and its grader cache; and on its client, for the
+    block, the spawn its cells take."""
+    client = session.backend_client
+    held = client.workload
+    # Entered under the memory just scoped: its ruler reads it.
+    with scoped(memory=run_memory(session), judge_cache=session.store.judge_reuse) as scope:
+        client.workload = replace(held, spawn=inner_spawn_of(session))
+        try:
+            yield scope
+        finally:
+            client.workload = held
 
 
 @contextmanager

@@ -481,7 +481,10 @@ BASELINE = {
     # bb-mint (−11): one framed mint at every door; a launch's ask is data (`admission.py::LaunchAsk`).
     # bb-mint (−1): an opening holds what its admission granted; each arm holds its own span.
     # bb-mint (−20): a launch door admits through one call; a request reads its config once.
-    "package_lines": 114802,
+    # bb-inner (−9): the spawn leaves the run scope for the session's workload; the connector's hooks
+    # are `Callable` rows beside `InProcessRun`.
+    # bb-cycle (+6): one `CycleState` fold; the dashboard's candidates keep the launch's own arm scope.
+    "package_lines": 114799,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -560,7 +563,8 @@ BASELINE = {
     # a draft is priced in `holds.py`, and `free_tier.py` ranks with the resolution it lays.
     # bb-mint (−1): `jobs/` imports nothing of INIT; the launch probes rank with `preflight.py`.
     # bb-mint (−1): a launch's bound sits beside the admission it bounds (`holds.py::launch_bound`).
-    "ladder_edges": 17,
+    # bb-inner (−3): bench and init reach an inner run through the connector, never `inner/`.
+    "ladder_edges": 14,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     # Ratcheted to the measured 16 at batch 6's landing: the cycle's folds moved to `domain` whole.
     "p_record": 16,

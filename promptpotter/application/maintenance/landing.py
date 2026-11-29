@@ -18,6 +18,7 @@ from pydantic import ConfigDict, Field, ValidationError
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
+from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing_key import landing_key
@@ -37,7 +38,6 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.optimizers import builtin_members
-from promptpotter.application.runner.inner import spawn
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry

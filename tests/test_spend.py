@@ -100,6 +100,8 @@ from promptpotter.application.initialization.open_cycle import (
     admit_and_hold,
 )
 from promptpotter.application.initialization.wiring import init_services, laid_session
+from promptpotter.application.inner import spawn
+from promptpotter.application.inner.tasks import enter_inner_cell
 from promptpotter.application.jobs import holds, interlock
 from promptpotter.application.jobs import registry as registry_mod
 from promptpotter.application.jobs.holds import (
@@ -138,8 +140,6 @@ from promptpotter.application.pipeline_resolve import Resolution, cycle_config, 
 from promptpotter.application.run_stop import budget_stop, panel_gate_tripped, run_end
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
-from promptpotter.application.runner.inner import spawn
-from promptpotter.application.runner.inner.tasks import enter_inner_cell
 from promptpotter.application.runner.loop import round_bounds
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.judges import call as judge_call
@@ -155,7 +155,7 @@ from promptpotter.application.served_dashboard import (
     current_caps,
     served_dashboard,
 )
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.config.paths import default_projects_root, jobs_dir
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -293,7 +293,6 @@ from promptpotter.infrastructure.llm.wallet import (
 )
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_scope import (
-    InnerSpawnContext,
     rescope,
     run_scope,
     scoped,
@@ -940,8 +939,8 @@ def test_the_last_skip_on_record_per_candidate_outlives_a_stop_and_a_rewind_drop
     assert standing_skips() == {}, "a regenerated round inherited a displaced skip"
 
 
-def _inner_seat(stores: Stores, seats: InnerCells) -> tuple[InnerSpawnContext, Sample]:
-    """An outer cycle's one seat, and the cell that asks it."""
+def _inner_seat(stores: Stores, seats: InnerCells) -> tuple[InProcessWorkload, Sample]:
+    """An outer cycle's one seat on the workload its spawn lays, and the cell that asks it."""
     owner = CycleHop(campaign_id="ppself__aaaaaa", cycle_id="cycle_deadbeef0000")
     spawning = InnerSpawnContext(
         stores=stores,
@@ -954,7 +953,8 @@ def _inner_seat(stores: Stores, seats: InnerCells) -> tuple[InnerSpawnContext, S
     )
     (seat,) = seats.cells
     pin = PinnedCell(cell=seat, instrument="i").pin()
-    return spawning, Sample(id=0, query=seat.id, ground_truth=None, source_pin=pin)
+    workload = InProcessWorkload(experiment=None, experiment_dir=None, program=None, spawn=spawning)
+    return workload, Sample(id=0, query=seat.id, ground_truth=None, source_pin=pin)
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -964,7 +964,7 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
     # A journey: the backend's hole is re-asked, and the re-ask rebases before the provider refuses.
     launched_bank(built_stores, offline, samples(40, "TRUE"))
     laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
-    spawning, cell = _inner_seat(
+    workload, cell = _inner_seat(
         built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
     )
     rounds: list[str] = []
@@ -992,11 +992,11 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
     monkeypatch.setattr(loop, "execute_round", _round)
     with (
         scoped(account=built_stores),
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl"), spawn=spawning),
+        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
         scoped(book=spend_book(1000.0), round=0),
         pytest.raises(CellSendRefusedError) as refused,
     ):
-        await spawn.run_inner_cycle(cell, {})
+        await spawn.run_inner_cycle(workload, cell, {})
     assert len(rounds) == 3 and rounds[1] != rounds[2], (
         f"no fork re-asked: {rounds}, {refused.value}"
     )
@@ -1011,7 +1011,7 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
 ) -> None:
     launched_bank(built_stores, offline, samples(40, "TRUE"))
     laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
-    spawning, cell = _inner_seat(
+    workload, cell = _inner_seat(
         built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
     )
     opened: list[object] = []
@@ -1023,14 +1023,15 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
     monkeypatch.setattr(spawn, "admit", _refused)
     with (
         scoped(account=built_stores),
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl"), spawn=spawning),
+        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
         scoped(book=spend_book(1000.0), round=0),
         pytest.raises(MachineBusyError),
     ):
-        await spawn.run_inner_cycle(cell, {})
+        await spawn.run_inner_cycle(workload, cell, {})
     asked = spawn.inner_campaign_id(LAUNCHED_DATASET, "i", {})
     assert (
-        sandbox_store(spawning.stores, spawning.inside[-1]).campaigns.load_campaign(asked) is None
+        sandbox_store(built_stores, workload.spawn.inside[-1]).campaigns.load_campaign(asked)
+        is None
     ), "a seat refused at its admission left its minted campaign"
     assert not opened, "a seat refused at its admission opened its observers"
 
@@ -1052,16 +1053,18 @@ async def test_a_cells_envelope_cancels_the_inner_campaign_it_spawned(
         return cycle_result([], 0.0, [])
 
     monkeypatch.setattr(spawn, "_run_inner_campaign", _hanging_inner)
-    spawning, cell = _inner_seat(built_stores, inner_cells("potter"))
+    workload, cell = _inner_seat(built_stores, inner_cells("potter"))
     with (
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl"), spawn=spawning),
+        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
         scoped(round=0),
     ):
         # The connector DECLARES the seconds, the scoring seam enforces them, as in `measure_sample`.
-        envelope = CellEnvelope(spawn.inner_cell_envelope_s(cell, {}), attempts=1, label=cell.query)
+        envelope = CellEnvelope(
+            spawn.cell_envelope_s(workload, cell, PipelineParams()), attempts=1, label=cell.query
+        )
         with pytest.raises(CellUnscoreableError):
             async with envelope:
-                await spawn.run_inner_cycle(cell, {})
+                await spawn.run_inner_cycle(workload, cell, {})
     assert started.is_set(), "the inner campaign never started — the envelope proved nothing"
     assert cancelled.is_set(), "the inner campaign outlived its envelope and kept spending"
 
@@ -2536,7 +2539,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
     with scoped(filed_as="bench"), scoped():
         enter_inner_cell(
-            _inner_seat(built_stores, inner_cells("potter"))[0], built_stores.campaigns, "c"
+            _inner_seat(built_stores, inner_cells("potter"))[0].spawn, built_stores.campaigns, "c"
         )
         mode = run_scope().instrument
         assert mode is not None

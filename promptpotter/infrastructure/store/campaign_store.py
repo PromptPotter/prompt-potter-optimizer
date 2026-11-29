@@ -38,7 +38,7 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     RESOLVED_RUN,
     STANDING_ROUNDS,
-    CycleFactsFold,
+    CycleState,
     ResolvedRun,
     StandingBudgetFold,
     StandingRounds,
@@ -207,7 +207,7 @@ class CampaignStore:
         lock = layout.producer_lock
 
         def ends(*, own_hold: bool) -> bool:
-            facts = LedgerIndex.of(layout.ledger).view(CycleFactsFold)
+            facts = LedgerIndex.of(layout.ledger).view(CycleState).facts
             if facts.minted is None or facts.ended is not None:
                 return False
             if reason is not StopReason.PRODUCER_VANISHED:
@@ -571,7 +571,7 @@ class CampaignStore:
         if minted.parent is None:
             make_dirs(self.campaign_root_dir(hop.campaign_id))
         make_dirs(self.cycle_dir(hop))
-        held = LedgerIndex.of(self.ledger(hop)).view(CycleFactsFold).minted
+        held = LedgerIndex.of(self.ledger(hop)).view(CycleState).facts.minted
         if held is None:
             self.append(hop, minted)
         elif held != minted.model_copy(update={"timestamp": held.timestamp}):
@@ -646,7 +646,7 @@ class CampaignStore:
         """The fork a supersede moved *hop*'s line to; ``None`` where its line is its own."""
         ledger = self.ledger(hop)
         until = None if moment is None else moment.span(ledger).until
-        return LedgerIndex.of(ledger).view(CycleFactsFold, until).superseded_by
+        return LedgerIndex.of(ledger).view(CycleState, until).facts.superseded_by
 
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, self.cycle_dir(hop))
@@ -676,7 +676,7 @@ class CampaignStore:
             return f"closed {len(own)} round(s) of its own — cycle ran real work"
         here = Path(os.path.normpath(cycle_dir))
         for other in self.campaign_cycle_dirs(hop.campaign_id):
-            minted = LedgerIndex.of(CycleLayout(other).ledger).view(CycleFactsFold).minted
+            minted = LedgerIndex.of(CycleLayout(other).ledger).view(CycleState).facts.minted
             if minted is not None and minted.parent_cycle_dir(other) == here:
                 return f"has descendant {other.name}"
         return None

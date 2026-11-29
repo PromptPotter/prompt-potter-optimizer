@@ -16,7 +16,7 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < A5  bench/
   < A6  initialization/, origin.py, preflight.py
   < A7  runner/
-  < A8  doors (commands/, embedded_run.py, queued_launch.py, runner/inner/, maintenance/, the members)
+  < A8  doors (commands/, embedded_run.py, queued_launch.py, inner/, maintenance/, the members)
         and what sits outside the backbone (views/, evidence/, served shapes, dataset editors)
   < presentation/
 ```
@@ -46,9 +46,10 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 - **An optimizer's state rides `Cycle` as typed `slices` (across rounds) and `outputs` (one round), reached through what a member declares on `NodeContext`**; a member's step never gets the `Cycle`.
 - **`checkin` is the bench's one llm node: two modes (decomposition, origin resolution), one output schema.** <!-- probe: git grep -cE "class \w*Checkin\w*Output\(" -- promptpotter/*.py <= 1 --> Resolution bills the draft's cycle ledger, decomposition the run's.
 
-## L4's machinery (`runner/inner/`)
+## L4's machinery (`inner/`)
 
 L4's law is `domain/l4/`; this package runs it, and the `promptpotter` connector's `in_process_run` delegates to `spawn.py::run_inner_cycle`.
+- **The spawn is the session's, never the run scope's**: `session.py::inner_spawn_of`, laid on its client's workload for its scope's block (`scoring_scope.py::session_scope`), so the bench and init reach an inner run only through the connector (`Connector.cell_hop`, `Connector.cell_transcript`).
 - **The inner campaign runs in its own `asyncio.Task`**, so the child's context copy carries the outer's pause inward. **The outer L1's mutations are laid into the cell's `optimization.nodes` at spawn**, reaching the inner optimizer only; a mutation no render can apply is banked as the cell's fault (`CellUnscoreableError`), never dropped.
 - **Sandboxes are a FLAT per-cycle registry** (`<workspace>/.inner/<key>/`), never nested, so the recursion stays re-entrant. The sandbox owner is the last of `inside`, the asker the last of `enclosing`; a fork moves only the asker.
 

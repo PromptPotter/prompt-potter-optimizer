@@ -61,6 +61,7 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     ElectionRecord,
@@ -221,7 +222,7 @@ def _init_formula(record: PhaseRecord) -> str | None:
     return None
 
 
-class CycleFactsFold:
+class _CycleFactsFold:
     records: ClassVar[RecordClasses] = get_args(_CycleFact)
 
     def __init__(self) -> None:
@@ -428,48 +429,65 @@ _RoundStep = (
     | ArmRecord
     | SampleScoredRecord
     | FoldBasisRecord
+    | RunPhaseRecord
+    | ProviderHoldRecord
+    | ProviderEasedRecord
 )
+_ROUND_STEPS: RecordClasses = get_args(_RoundStep)
 
 
-class _StandingFold:
-    records: ClassVar[RecordClasses] = get_args(_RoundStep)
+class CycleState:
+    """THE fold of a cycle's ledger: its own facts and the rounds it stands. `index.json`, the round
+    files and `dashboard.json`'s rounds, arms and holds are views of it; a new ledger fact edits it."""
+
+    records: ClassVar[RecordClasses] = tuple(
+        dict.fromkeys((*_CycleFactsFold.records, *_ROUND_STEPS))
+    )
 
     def __init__(self) -> None:
         self.at_offset = -1
-        self._held = StandingRounds.none()
-        self._arms = Narration()
+        self._facts = _CycleFactsFold()
+        # The rounds held now, never snapshotted: a view reads it at once and keeps none of it
+        # (`value` fills in its arms).
+        self.standing = StandingRounds.none()
+        # Every round's arms and the run's holds.
+        self.narration = Narration()
         self._cells: dict[tuple[int, ArmKey], dict[str, WalkedCell]] = {}
-        # Below the round last entered, a value shares an arm's cells: a later cell copies them first.
-        self._live: int | None = None
+        # The round last entered (a fork's cut, a re-entry's round): below it, a value shares an
+        # arm's cells, so a later cell copies them first.
+        self.live: int | None = None
+        # The entries taken, so a view re-reads its live round off a change, never off a record kind.
+        self.entries = 0
         # Each closed round's arms as its close left them, built once: a later record of one thaws it.
         self._frozen: dict[tuple[int, ArmKey], StandingArm] = {}
         # How far the live leg has re-read its round's read order.
         self._reread = 0
 
-    def feed(self, record: _RoundStep) -> None:
+    def feed(self, record: CycleRecord) -> None:
+        if isinstance(record, _CycleFactsFold.records):
+            self._facts.feed(cast("_CycleFact", record))
+        if isinstance(record, _ROUND_STEPS):
+            self._step(cast("_RoundStep", record))
+
+    def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
             # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's.
-            self._held = self._held._replace(entered=record.cut_round, rewound=record.cut_round)
+            if record.cut_round is not None:
+                self._enter(record.cut_round, rewound=True)
             return
-        if isinstance(record, FoldBasisRecord):
-            self._arms.read(self.at_offset, record)
+        if isinstance(
+            record, FoldBasisRecord | RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord
+        ):
+            # The basis a walk's rows fold under, and the holds a declaration starts or stops.
+            self.narration.read(self.at_offset, record)
             return
         rnd = record.round
         if rnd is None:
             return
-        held, offset = self._held, self.at_offset
+        held, offset = self.standing, self.at_offset
         match record:
             case RoundEnteredRecord():
-                rewound = rnd if record.rewound else None
-                self._held = held.displaced(rnd, rewound)._replace(
-                    entered=_earliest(held.entered, rnd),
-                    rewound=_earliest(held.rewound, rewound),
-                )
-                self._arms.enter(rnd)
-                self._cells = _before(self._cells, rnd)
-                self._frozen = _before(self._frozen, rnd)
-                self._live = rnd
-                self._reread = 0
+                self._enter(rnd, rewound=record.rewound)
             case ElectionRecord():
                 held.elections[rnd] = record
             case LevelSeriesRecord():
@@ -477,7 +495,7 @@ class _StandingFold:
             case DecisionRecord():
                 held.decisions.setdefault(rnd, []).append(record)
             case RoundClosedRecord():
-                self._arms.close(record, record.arms)
+                self.narration.close(record, record.arms)
                 # A restatement is its round WHOLE, so the ledger holding it owns every arm it never walked.
                 for arm_key in record.arms:
                     walked = record.cells.get(arm_key, ())
@@ -491,17 +509,17 @@ class _StandingFold:
                 held.proposals[rnd] = StandingProposal(record, offset)
             case ArmRecord():
                 self._frozen.pop((rnd, record.arm), None)
-                self._arms.announce(record)
+                self.narration.announce(record)
                 self._cells.setdefault((rnd, record.arm), {})
                 match record.state:
                     case Cut(reason=Skipped()):
-                        fold = self._arms.fold(rnd, record.arm)
+                        fold = self.narration.fold(rnd, record.arm)
                         held.skipped[rnd, record.arm] = 0 if fold is None else fold.walked
                     case Cut() | Measured():
                         held.skipped.pop((rnd, record.arm), None)
             case SampleScoredRecord():
                 # The arm's fold moved, so its frozen standing goes whether or not a cell was walked.
-                if (walking := self._arms.take(record)) is not None:
+                if (walking := self.narration.take(record)) is not None:
                     self._frozen.pop((rnd, walking), None)
                     self._read(held.reads.setdefault(rnd, []), (walking, record.position))
                 if (cell := _walked_cell(record)) is None:
@@ -518,6 +536,18 @@ class _StandingFold:
             case _:
                 assert_never(record)
 
+    def _enter(self, rnd: int, *, rewound: bool) -> None:
+        held, cut = self.standing, rnd if rewound else None
+        self.standing = held.displaced(rnd, cut)._replace(
+            entered=_earliest(held.entered, rnd), rewound=_earliest(held.rewound, cut)
+        )
+        self.narration.enter(rnd)
+        self._cells = _before(self._cells, rnd)
+        self._frozen = _before(self._frozen, rnd)
+        self.live = rnd
+        self._reread = 0
+        self.entries += 1
+
     def _read(self, order: list[tuple[ArmKey, int]], call: tuple[ArmKey, int]) -> None:
         if order[self._reread : self._reread + 1] != [call]:
             del order[self._reread :]
@@ -525,12 +555,14 @@ class _StandingFold:
         self._reread += 1
 
     def _shared(self, rnd: int) -> bool:
-        return self._live is not None and rnd < self._live
+        return self.live is not None and rnd < self.live
 
     def _standing_arm(self, rnd: int, key: ArmKey, *, copied: bool) -> StandingArm:
         cells = self._cells[rnd, key]
         return StandingArm(
-            self._arms.state(rnd, key), dict(cells) if copied else cells, self._arms.fold(rnd, key)
+            self.narration.state(rnd, key),
+            dict(cells) if copied else cells,
+            self.narration.fold(rnd, key),
         )
 
     def _freeze(self, rnd: int, keys: Iterable[ArmKey]) -> None:
@@ -538,9 +570,14 @@ class _StandingFold:
         for key in keys:
             self._frozen[rnd, key] = self._standing_arm(rnd, key, copied=True)
 
-    def value(self) -> StandingRounds:
+    def value(self) -> CycleView:
         """The aggregate plus the live round: a closed round's arms stand frozen at its close."""
-        held, frozen = self._held, self._frozen
+        held, frozen = self.standing, self._frozen
+        return CycleView(self._facts.value(), self._rounds(held, frozen))
+
+    def _rounds(
+        self, held: StandingRounds, frozen: dict[tuple[int, ArmKey], StandingArm]
+    ) -> StandingRounds:
         return held._replace(
             rounds=dict(held.rounds),
             proposals=dict(held.proposals),
@@ -549,7 +586,7 @@ class _StandingFold:
                 at: frozen[at]
                 if at in frozen
                 else self._standing_arm(*at, copied=not self._shared(at[0]))
-                for at in self._arms
+                for at in self.narration
             },
             passes={k: dict(taken) for k, taken in held.passes.items()},
             elections=dict(held.elections),
@@ -560,15 +597,16 @@ class _StandingFold:
         )
 
 
-_MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord)
-assert set(_MOVES_ROUNDS) <= set(_StandingFold.records)
+# The lines that move which rounds stand: a view of them re-reads the fold at each.
+MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord)
+assert set(MOVES_ROUNDS) <= set(CycleState.records)
 
 
 def moves_index(record: CycleRecord) -> bool:
     """Whether *record* moves a cycle's index (`CYCLE_INDEX`): a fact its fold takes, or a round that stands."""
     if isinstance(record, PhaseRecord):
         return _init_formula(record) is not None
-    return isinstance(record, (*CycleFactsFold.records, *_MOVES_ROUNDS))
+    return isinstance(record, (*_CycleFactsFold.records, *MOVES_ROUNDS))
 
 
 _Naming = SampleScoredRecord | RoundClosedRecord | RaceCatchUpRecord | PassGradedRecord
@@ -796,8 +834,15 @@ BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReadi
     ),
     OWN_RECORD,
 )
-STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(
-    _StandingFold, StandingRounds.none, lambda held, own, _: held.then(own), CHAIN
+
+
+class CycleView(NamedTuple):
+    facts: CycleFacts
+    rounds: StandingRounds
+
+
+STANDING_ROUNDS: Line[CycleView, StandingRounds] = Line(
+    CycleState, StandingRounds.none, lambda held, own, _: held.then(own.rounds), CHAIN
 )
 # Its OWN ledger, not the chain: a rebase fork stands on parent rounds it never closed.
 OWN_ROUNDS = replace(STANDING_ROUNDS, over=CYCLE)
@@ -810,43 +855,12 @@ class _IndexHeld(NamedTuple):
     cycle: CycleIndex | None
 
 
-class _IndexFold:
-    """A span's own facts with the rounds it stands on, folded off one feed."""
-
-    records: ClassVar[RecordClasses] = tuple(
-        dict.fromkeys((*CycleFactsFold.records, *_StandingFold.records))
-    )
-
-    def __init__(self) -> None:
-        self._facts = CycleFactsFold()
-        self._standing = _StandingFold()
-
-    @property
-    def at_offset(self) -> int:
-        return self._standing.at_offset
-
-    @at_offset.setter
-    def at_offset(self, at: int) -> None:
-        self._standing.at_offset = at
-
-    def feed(self, record: _CycleFact | _RoundStep) -> None:
-        if isinstance(record, CycleFactsFold.records):
-            self._facts.feed(cast("_CycleFact", record))
-        if isinstance(record, _StandingFold.records):
-            self._standing.feed(cast("_RoundStep", record))
-
-    def value(self) -> tuple[CycleFacts, StandingRounds]:
-        return self._facts.value(), self._standing.value()
-
-
-def _index_then(
-    held: _IndexHeld, own: tuple[CycleFacts, StandingRounds], span: NamedSpan
-) -> _IndexHeld:
+def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld:
     """A cycle's own facts are its own ledger's, the chain's last span; its rounds stand over the
     whole chain."""
-    facts, own_standing = own
+    facts = own.facts
     formula = facts.formula or held.formula
-    standing = held.standing.then(own_standing)
+    standing = held.standing.then(own.rounds)
     minted = facts.minted
     if minted is None:
         return _IndexHeld(formula, standing, None)
@@ -888,8 +902,8 @@ def _index_then(
 
 
 # A cycle's `index.json`: ``cycle`` is ``None`` before its own mint.
-CYCLE_INDEX: Line[tuple[CycleFacts, StandingRounds], _IndexHeld] = Line(
-    _IndexFold, lambda: _IndexHeld(None, StandingRounds.none(), None), _index_then, CHAIN
+CYCLE_INDEX: Line[CycleView, _IndexHeld] = Line(
+    CycleState, lambda: _IndexHeld(None, StandingRounds.none(), None), _index_then, CHAIN
 )
 
 
@@ -1132,12 +1146,10 @@ SCREENED = (
     _ArmActs,
     _LaunchClocks,
     StandingBudgetFold,
-    CycleFactsFold,
-    _StandingFold,
+    CycleState,
     _Answers,
     _Verification,
     BenchOpenFold,
     _PricedKeys,
     _Timeline,
-    _IndexFold,
 )

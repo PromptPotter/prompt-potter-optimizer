@@ -61,7 +61,7 @@ the gap this paper writes about. The bench's comparability run and budget dimens
 the matrix; what follows is what the paper needs beside them.
 
 1. **The unlock — nothing runs unattended before it.** The per-cell wall-clock and spend envelope and
-   the determinism clamp are still L4-private (`application/runner/inner/spawn.py`,
+   the determinism clamp are still L4-private (`application/inner/spawn.py`,
    `application/bench/llm_call.py`); lift both to every entry point. Declare the step schema
    (decision 6). The first unattended run is `noise-floor --k 3` on each wired harbor dataset, and
    it also fills the three harbor `campaign.yaml` `per_cell` cost anchors, which the local census

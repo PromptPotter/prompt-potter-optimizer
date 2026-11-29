@@ -1,14 +1,11 @@
-"""An outer dataset's ``panel``: its typed cells.
-
-The spawn context sits apart from ``spawn.py``: the runner publishes it on its way past, while a spawn reaches back DOWN into it."""
+"""An outer dataset's ``panel``: its typed cells, and a cell's entry under its spawn."""
 
 from __future__ import annotations
 
 import itertools
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
@@ -20,6 +17,7 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
+from promptpotter.application.session import InnerSpawnContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import (
     ArmGateMode,
@@ -37,21 +35,12 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.run_scope import (
-    UNBOUND,
-    InnerSpawnContext,
-    InstrumentMode,
-    rescope,
-    run_scope,
-)
+from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, PayloadInvalidError
-
-if TYPE_CHECKING:
-    from promptpotter.application.session import Session
 
 
 def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
@@ -358,40 +347,6 @@ def inner_instrument_config(
     )
 
 
-def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
-    """``None`` is a run measuring no definition; the run scope carries it (`run_scope.py`)."""
-    if session.dataset is None:
-        return None
-    client = session.backend_client
-    return InnerSpawnContext(
-        stores=session.store,
-        inside=(*session.store.campaigns.inside, session.hop),
-        enclosing=(*session.span.control.enclosing, session.store.campaigns.subject(session.hop)),
-        acting=session.span.control.acting,
-        purpose=session.purpose,
-        ruler=_round_zero_ruler(session),
-        cells=client.workload.experiment.cells(session.store)
-        if client.connector.self_optimization
-        else None,
-    )
-
-
-def _round_zero_ruler(session: Session) -> int:
-    """The version the cycle's round 0 closed on, off its close, so a resume and a replay pin the
-    one the first launch did; until round 0 closes, the clock the origin opens on."""
-    held = session.store.campaigns.standing_rounds(session.hop, moment=None).series.get(0)
-    return session.store.ruler.version() if held is None else held.stamp.version
-
-
-def inner_spawn_context() -> InnerSpawnContext | None:
-    if (spawn := run_scope().spawn) is UNBOUND:
-        raise RuntimeError(
-            "no inner-spawn context is scoped, so whether this run is an L4 outer is unknown: "
-            "the entry driving it scopes `inner_spawn_of` first"
-        )
-    return spawn
-
-
 def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> ArmOf:
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it returns."""
     # INSIDE the cell's own task, or the mode leaks to the spawner; before the cell's run binds its
@@ -402,14 +357,3 @@ def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_
     )
     rescope(instrument=mode, filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler)
-
-
-def retarget_inner_spawn(session: Session) -> None:
-    """Moves only the asker; the sandbox owner never follows a fork."""
-    ctx = inner_spawn_context()
-    if ctx is None:
-        return
-    asking = session.store.campaigns.subject(session.hop)
-    if ctx.enclosing[-1] == asking:
-        return
-    rescope(spawn=replace(ctx, enclosing=(*ctx.enclosing[:-1], asking)))

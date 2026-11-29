@@ -13,9 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from promptpotter.domain.campaign import DeterminismClamp, Purpose
-from promptpotter.domain.cycle_paths import CyclePath, Subject
-from promptpotter.domain.l4.cells import InnerCells
+from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.measurement_context import MeasuredPass
 
@@ -35,26 +33,6 @@ class Unbound(enum.Enum):
 
 
 UNBOUND: Literal[Unbound.UNBOUND] = Unbound.UNBOUND
-
-
-@dataclass(frozen=True)
-class InnerSpawnContext:
-    # The spawner's, so a cell resolves its dataset where the spawner does and its sandbox is built
-    # by the one builder (`stores.py::sandbox_store`), on the REAL shared root.
-    stores: Stores
-    # The chain the cell's sandbox sits in, ending at its owner: the spawner's cycle.
-    inside: CyclePath
-    # Outermost first, ending at the asker's: a pause filed on any of them stops the cell.
-    enclosing: tuple[Subject, ...]
-    # The commands the spawner's passes act for: a `cancel` of one stops the cell.
-    acting: tuple[str, ...]
-    # What the spawner is FOR: each cell declares it, so withholds what the spawner would.
-    purpose: Purpose
-    # The ruler version every cell of the spawner's cycle reads, plus its own lines since: the
-    # scale the cycle's round 0 was read on (`runner/inner/tasks.py::inner_spawn_of`).
-    ruler: int
-    # Resolved ONCE at publish: a per-cell read lets an edit split one run's cells.
-    cells: InnerCells | None = None
 
 
 @dataclass(frozen=True)
@@ -92,8 +70,6 @@ class RunScope:
     judge_cache: LLMReuseCache | None = None
     # What the archive remembers for the run; ``None`` is a scope nobody named, which a reader refuses.
     memory: MemoryScope | None = None
-    # An L4 outer's spawn; a bound ``None`` is a run with no cycle to spawn under.
-    spawn: InnerSpawnContext | None | Literal[Unbound.UNBOUND] = UNBOUND
     # The sender: whose keys, coupon, charges and rate share a send draws, and the book admitting it.
     account: Stores | None = None
     book: SpendBook | None = None

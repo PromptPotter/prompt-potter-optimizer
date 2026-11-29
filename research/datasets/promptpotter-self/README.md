@@ -1,7 +1,7 @@
 # PromptPotter-self — Optimizer-of-the-Optimizer
 
 A self-referential dataset: outer PromptPotter optimizes the **optimizer prompts** that drive the
-inner PromptPotter cycle. Connector boundary: `promptpotter/application/runner/inner/spawn.py`. What is true of L4:
+inner PromptPotter cycle. Connector boundary: `promptpotter/application/inner/spawn.py`. What is true of L4:
 [`docs/concepts/l4.md`](../../../docs/concepts/l4.md).
 
 Three members share one geometry, `family.yaml::panel`, and differ in their seats alone: `run/` is

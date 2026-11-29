@@ -46,10 +46,14 @@ from promptpotter.application.run_phase_control import (
     RunControl,
     close_dead_bench,
 )
-from promptpotter.application.runner.inner.tasks import retarget_inner_spawn
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import LaunchClock, Session, cycle_projections
+from promptpotter.application.session import (
+    LaunchClock,
+    Session,
+    cycle_projections,
+    retarget_inner_spawn,
+)
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
@@ -57,7 +61,7 @@ from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import CycleFactsFold
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
@@ -163,8 +167,8 @@ async def open_launch(
         campaign_config=campaign_config,
         dataset=dataset,
         resumed_ending=LedgerIndex.of(campaigns.ledger(session.hop))
-        .view(CycleFactsFold)
-        .resumed_ending,
+        .view(CycleState)
+        .facts.resumed_ending,
         optimizer=optimizer,
     )
 

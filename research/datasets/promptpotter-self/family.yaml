@@ -14,7 +14,7 @@ pipeline:
     - qwen/qwen3.8-27b:nitro
     - openai/gpt-oss-120b
   # No `nodes:` and no `pipelines:`: the graph is the inner optimizer's, which the connector serves
-  # (`runner/inner/tasks.py::InnerCells.pipeline`) — every llm node the manifest the cells run
+  # (`inner/tasks.py::InnerCells.pipeline`) — every llm node the manifest the cells run
   # declares, on that manifest's walks. A dataset here overlays it as any dataset overlays its backend.
 
 campaign:

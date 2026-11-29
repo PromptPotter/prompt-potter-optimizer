@@ -21,6 +21,14 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.open_cycle import HeldRun, admit
 from promptpotter.application.initialization.wiring import init_services, laid_session
+from promptpotter.application.inner.tasks import (
+    InnerTasks,
+    ResolvedInnerPanel,
+    enter_inner_cell,
+    inner_instrument_config,
+    panel_cell,
+)
+from promptpotter.application.inner.transcript import inner_transcript
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
@@ -28,15 +36,7 @@ from promptpotter.application.optimizer_manifest import (
 )
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.entry import run_held
-from promptpotter.application.runner.inner.tasks import (
-    InnerTasks,
-    ResolvedInnerPanel,
-    enter_inner_cell,
-    inner_instrument_config,
-    inner_spawn_context,
-    panel_cell,
-)
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
@@ -54,6 +54,8 @@ from promptpotter.domain.l4.proxies import (
     compute_outer_proxies,
     inner_cell_facts,
     inner_cell_report,
+    inner_facts_of,
+    outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
@@ -62,14 +64,10 @@ from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.results import RoundResult
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.run_scope import (
-    InnerSpawnContext,
-    run_scope,
-    scope_context,
-    scoped,
-)
+from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import (
@@ -77,7 +75,7 @@ from promptpotter.infrastructure.store.layout import (
     dataset_id_prefix,
     sandbox_owner_path,
 )
-from promptpotter.infrastructure.store.stores import Stores, sandbox_store
+from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, sandbox_store
 from promptpotter.shared.errors import (
     CellSendRefusedError,
     CellUnscoreableError,
@@ -126,8 +124,10 @@ class _InnerCell(NamedTuple):
     campaign_id: str
 
 
-def _resolve_inner_cell(sample: Sample, payload: dict[str, Any]) -> _InnerCell:
-    ctx = inner_spawn_context()
+def _resolve_inner_cell(
+    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]
+) -> _InnerCell:
+    ctx: InnerSpawnContext | None = workload.spawn
     if ctx is None:
         raise RuntimeError(
             "promptpotter connector: this run has no cycle to spawn an inner campaign under"
@@ -141,7 +141,7 @@ def _resolve_inner_cell(sample: Sample, payload: dict[str, Any]) -> _InnerCell:
 
 
 def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
-    """Inside a cell, never at `tasks.py::inner_spawn_of`, which fires for EVERY cycle."""
+    """Inside a cell, never at `session.py::inner_spawn_of`, which fires for EVERY cycle."""
     owned_by = ctx.inside[-1]
     owner = SandboxOwner(
         tenant_id=str(ctx.stores.tenant_id),
@@ -153,27 +153,35 @@ def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
     return sandbox
 
 
-def _banked_inner_rounds(store: CampaignStore, root: CycleHop) -> int:
-    index = store.load(store.live_cycle(root), moment=None)
-    return len(index.rounds) if index else 0
-
-
-def inner_cell_envelope_s(sample: Sample, payload: dict[str, Any]) -> float:
-    """``max(1, …)`` grants a fully-banked cycle the round it needs to replay and finalize."""
-    cell = _resolve_inner_cell(sample, payload)
+def _seated(
+    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
+) -> tuple[_InnerCell, CampaignStore, Campaign | None]:
+    """Through this connector's OWN adapter, so what reads a cell and the run spending it read one
+    payload: the cell, its sandbox's store and its campaign there, if it has one yet."""
+    cell = _resolve_inner_cell(workload, sample, promptpotter_wire_adapter(sample, pipeline_params))
     store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
-    campaign = store.load_campaign(cell.campaign_id)
-    banked = _banked_inner_rounds(store, campaign.root_hop) if campaign else 0
+    return cell, store, store.load_campaign(cell.campaign_id)
+
+
+def cell_envelope_s(
+    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
+) -> float:
+    """``max(1, …)`` grants a fully-banked cycle the round it needs to replay and finalize."""
+    cell, store, campaign = _seated(workload, sample, pipeline_params)
+    index = (
+        None if campaign is None else store.load(store.live_cycle(campaign.root_hop), moment=None)
+    )
+    banked = len(index.rounds) if index else 0
     rounds = _cells(cell.ctx).held(cell.cell).campaign.optimization.budget.rounds
     assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
     return OUTER_SAMPLE_WALL_S_PER_ROUND * max(1, (rounds + 1) - banked)
 
 
-def inner_cell_hop(sample: Sample, payload: dict[str, Any]) -> CycleHop | None:
+def cell_hop(
+    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
+) -> CycleHop | None:
     """The hop holding the cell's campaign line, as the outer cell's heartbeat names it."""
-    cell = _resolve_inner_cell(sample, payload)
-    store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
-    campaign = store.load_campaign(cell.campaign_id)
+    _, store, campaign = _seated(workload, sample, pipeline_params)
     return None if campaign is None else store.live_cycle(campaign.root_hop)
 
 
@@ -339,10 +347,12 @@ def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
         store.delete_campaign(cell.campaign_id, keep_results=False)
 
 
-async def run_inner_cycle(sample: Sample, payload: dict[str, Any]) -> dict[str, Any]:
+async def run_inner_cycle(
+    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]
+) -> dict[str, Any]:
     """One cell: an inner hop in the asker's sandbox, read by one law."""
     query = sample.query
-    cell = _resolve_inner_cell(sample, payload)
+    cell = _resolve_inner_cell(workload, sample, payload)
     minted: list[CycleHop] = []
     fresh = (
         sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns.load_campaign(
@@ -443,18 +453,24 @@ def promptpotter_wire_adapter(
 
 
 async def _in_process_run(
-    _workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object
+    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object
 ) -> dict[str, Any]:
-    return await run_inner_cycle(sample, payload)
+    return await run_inner_cycle(workload, sample, payload)
 
 
-def _cell_envelope_s(sample: Sample, pipeline_params: PipelineParams) -> float:
-    """Through this connector's OWN adapter, so the envelope and the run that spends it read one payload."""
-    return inner_cell_envelope_s(sample, promptpotter_wire_adapter(sample, pipeline_params))
-
-
-def _cell_hop(sample: Sample, pipeline_params: PipelineParams) -> CycleHop | None:
-    return inner_cell_hop(sample, promptpotter_wire_adapter(sample, pipeline_params))
+def _cell_transcript(
+    workload: InProcessWorkload,
+    sent: tuple[Sample, PipelineParams] | None,
+    pipeline: PipelineData,
+) -> str | None:
+    """The cell's inner campaign, read in THIS cycle's sandbox through its store."""
+    scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)
+    if scored is None or inner is None:
+        return None
+    ctx: InnerSpawnContext | None = workload.spawn
+    sandbox = None if ctx is None else inner_sandbox_store(ctx.stores, ctx.inside[-1])
+    hop = None if sandbox is None or sent is None else cell_hop(workload, *sent)
+    return inner_transcript(sandbox, hop, inner, floored=bool(scored.floored))
 
 
 CONNECTOR = Connector(
@@ -469,11 +485,12 @@ CONNECTOR = Connector(
     holds_own_sends=True,
     cancel_stops_billing=True,
     # Without it a throttle storm stretches one cell, a whole campaign, across the round measuring it.
-    cell_envelope_s=_cell_envelope_s,
+    cell_envelope_s=cell_envelope_s,
     # Every inner send is admitted and billed under the enclosing run's book.
     sent_spend_bound=None,
     cells_priced=True,
-    cell_hop=_cell_hop,
+    cell_hop=cell_hop,
+    cell_transcript=_cell_transcript,
     measured_unit="cell",
     required_observation_keys=(INNER_RESULT_KEY,),
     cell_terms=INNER_CELL_TERMS,

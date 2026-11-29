@@ -8,7 +8,7 @@ from __future__ import annotations
 import time
 from collections.abc import Callable
 from copy import copy
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from promptpotter.application.pipeline_resolve import RunResolution, drawn_partition
@@ -20,9 +20,10 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.fitness_fold import FoldBasis
+from promptpotter.domain.l4.cells import InnerCells
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
@@ -249,6 +250,65 @@ class Session(Launch):
             framing=framing,
             demo=self.state.scoring.partition.demo,
         )
+
+
+@dataclass(frozen=True)
+class InnerSpawnContext:
+    """An L4 outer's spawn: the session's scope lays it on its client's workload
+    (`scoring_scope.py::session_scope`), which hands it each cell the connector runs."""
+
+    # The spawner's, so a cell resolves its dataset where the spawner does and its sandbox is built
+    # by the one builder (`stores.py::sandbox_store`), on the REAL shared root.
+    stores: Stores
+    # The chain the cell's sandbox sits in, ending at its owner: the spawner's cycle.
+    inside: CyclePath
+    # Outermost first, ending at the asker's: a pause filed on any of them stops the cell.
+    enclosing: tuple[Subject, ...]
+    # The commands the spawner's passes act for: a `cancel` of one stops the cell.
+    acting: tuple[str, ...]
+    # What the spawner is FOR: each cell declares it, so withholds what the spawner would.
+    purpose: Purpose
+    # The ruler version every cell of the spawner's cycle reads, plus its own lines since: the
+    # scale the cycle's round 0 was read on (`_round_zero_ruler`).
+    ruler: int
+    # Resolved ONCE at publish: a per-cell read lets an edit split one run's cells.
+    cells: InnerCells | None = None
+
+
+def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
+    """``None`` is a run measuring no definition."""
+    if session.dataset is None:
+        return None
+    client = session.backend_client
+    return InnerSpawnContext(
+        stores=session.store,
+        inside=(*session.store.campaigns.inside, session.hop),
+        enclosing=(*session.span.control.enclosing, session.store.campaigns.subject(session.hop)),
+        acting=session.span.control.acting,
+        purpose=session.purpose,
+        ruler=_round_zero_ruler(session),
+        cells=client.workload.experiment.cells(session.store)
+        if client.connector.self_optimization
+        else None,
+    )
+
+
+def _round_zero_ruler(session: Session) -> int:
+    """The version the cycle's round 0 closed on, off its close, so a resume and a replay pin the
+    one the first launch did; until round 0 closes, the clock the origin opens on."""
+    held = session.store.campaigns.standing_rounds(session.hop, moment=None).series.get(0)
+    return session.store.ruler.version() if held is None else held.stamp.version
+
+
+def retarget_inner_spawn(session: Session) -> None:
+    """A fork's: it moves only the asker; the sandbox owner never follows a fork."""
+    client = session.backend_client
+    if (ctx := client.workload.spawn) is None:
+        return
+    asking = session.store.campaigns.subject(session.hop)
+    if ctx.enclosing[-1] != asking:
+        spawn = replace(ctx, enclosing=(*ctx.enclosing[:-1], asking))
+        client.workload = replace(client.workload, spawn=spawn)
 
 
 # What every cycle a run enters projects past its dashboard's checkout, in the order its line

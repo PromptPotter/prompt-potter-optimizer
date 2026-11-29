@@ -40,7 +40,6 @@ from promptpotter.application.optimizer_contract import (
     Transcript,
 )
 from promptpotter.application.optimizer_manifest import running_prompt
-from promptpotter.application.runner.inner.transcript import inner_transcript
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -51,10 +50,8 @@ from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
-from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
 from promptpotter.domain.opt_search_point import (
     OPERATOR_SOURCE,
     EvidenceGrounding,
@@ -71,6 +68,7 @@ from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
@@ -94,8 +92,6 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.run_scope import InnerSpawnContext, run_scope
-from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -405,39 +401,31 @@ class BenchTarget(_BenchRead, Target):
 
     def __init__(self, round_: RoundContext, member: NodeMember) -> None:
         super().__init__(round_, member)
-        self._inner_runs: dict[str, str] = {}
+        self._inner_runs: dict[str, str | None] = {}
 
     def transcript(self, cell: GradedCell) -> Transcript | None:
         pipeline = cell.facts.pipeline
-        scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)
-        if scored is None or inner is None:
-            trace = pipeline.reasoning_trace
-            return Transcript("MODEL REASONING", trace) if trace else None
-        seen = cell.facts.answer or cell.key
-        if seen not in self._inner_runs:
-            sandbox, hop = self._inner_run(cell)
-            self._inner_runs[seen] = inner_transcript(
-                sandbox, hop, inner, floored=bool(scored.floored)
-            )
-        return Transcript("INNER RUN", self._inner_runs[seen])
+        client = self._cycle.session.backend_client
+        if (read := client.connector.cell_transcript) is not None:
+            seen = cell.facts.answer or cell.key
+            if seen not in self._inner_runs:
+                self._inner_runs[seen] = read(client.workload, self._sent(cell), pipeline)
+            if (said := self._inner_runs[seen]) is not None:
+                return Transcript("INNER RUN", said)
+        trace = pipeline.reasoning_trace
+        return Transcript("MODEL REASONING", trace) if trace else None
 
-    def _inner_run(self, cell: GradedCell) -> tuple[Stores | None, CycleHop | None]:
-        """The cell's inner campaign, found by its content: the point that measured it, laid as
-        its connector sent it, in THIS cycle's sandbox; a replay another line measured has none."""
+    def _sent(self, cell: GradedCell) -> tuple[Sample, PipelineParams] | None:
+        """The cell as its connector sent it, found by its content: the point that measured it,
+        laid over its row; a replay another line measured names none."""
         session = self._cycle.session
-        spawn = run_scope().spawn
-        if not isinstance(spawn, InnerSpawnContext):
-            return None, None
-        sandbox = inner_sandbox_store(spawn.stores, spawn.inside[-1])
         archive = session.store.archive
         filed = None if cell.facts.answer is None else archive.answer(cell.facts.answer)
         entry = None if filed is None else archive.entry(filed.config_key, filed.dataset_hash)
-        hop_of = session.backend_client.connector.cell_hop
-        if entry is None or hop_of is None or sandbox is None:
-            return sandbox, None
+        if entry is None:
+            return None
         sample = session.bank.samples[session.bank.position_of[cell.key]]
-        wire = interpolate_pipeline_params(entry.pipeline_params, sample.model_dump())
-        return sandbox, hop_of(sample, wire)
+        return sample, interpolate_pipeline_params(entry.pipeline_params, sample.model_dump())
 
     @property
     def schema(self) -> PipelineSchema:

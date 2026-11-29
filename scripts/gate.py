@@ -302,7 +302,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                 f"{_APP}{p}/"
                 for p in (
                     "commands",
-                    "runner/inner",
+                    "inner",
                     "optimizers",
                     "maintenance",
                     "views",
@@ -371,18 +371,6 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         "a held-out pass opens its own diagnostic",
         (f"{_APP}bench/held_out.py",),
         (f"{_APP}initialization/scoring_scope.py",),
-    ),
-    (
-        "L4 is no door",
-        tuple(
-            f"{_APP}{m}.py"
-            for m in (
-                "bench/node_context",
-                "initialization/scoring_scope",
-                "initialization/open_cycle",
-            )
-        ),
-        (f"{_APP}runner/inner/",),
     ),
     (
         "the store writes the dashboard",

@@ -32,6 +32,8 @@ from promptpotter.application.initialization.open_cycle import (
     enter_cycle,
     open_launch,
 )
+from promptpotter.application.inner import spawn
+from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.jobs.launcher.opening import claim_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
@@ -46,12 +48,10 @@ from promptpotter.application.optimizers.potter.records import (
     Ladder,
 )
 from promptpotter.application.runner.entry import launch_scope, open_line
-from promptpotter.application.runner.inner import spawn
-from promptpotter.application.runner.inner.tasks import cell_optimizer
 from promptpotter.application.runner.loop import open_origin_round
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, mean_lift
-from promptpotter.application.session import Launch
+from promptpotter.application.session import InnerSpawnContext, Launch
 from promptpotter.config.paths import (
     default_projects_root,
     install_datasets_root,
@@ -91,7 +91,7 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, Optimize, Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.connector import PROBE_WORKLOAD
+from promptpotter.domain.connector import PROBE_WORKLOAD, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_result import CycleResult, WallClock
 from promptpotter.domain.failures import (
@@ -161,7 +161,7 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account, draws_on
 from promptpotter.infrastructure.producer_lock import hold_cycle
-from promptpotter.infrastructure.run_scope import InnerSpawnContext, scoped
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
@@ -862,8 +862,9 @@ async def inner_seat(
     pin = PinnedCell(cell=cell_seat, instrument="i").pin()
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
     # Under the outer run's book, as a cell's spawn reads it.
-    with scoped(account=stores), scoped(spawn=spawning, book=spend_book(1000.0)), scoped(round=0):
-        cell = spawn._resolve_inner_cell(asked, {"optimizer_prompt_overrides": overrides})
+    workload = InProcessWorkload(None, None, None, spawn=spawning)
+    with scoped(account=stores), scoped(book=spend_book(1000.0)), scoped(round=0):
+        cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
         async with (
             spawn._open_seat(cell, spawn.claim_sandbox(spawning)) as held,
             held.closing,

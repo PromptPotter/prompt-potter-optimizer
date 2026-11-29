@@ -527,7 +527,7 @@ async def _send_cell(
     client = session.backend_client
     bound = await _calls_bound(session, calls)
     # The run's wall clock bounds every cell, so one still open at its edge is cut.
-    budget_s = client.connector.cell_envelope_s(sample, wire_params)
+    budget_s = client.connector.cell_envelope_s(client.workload, sample, wire_params)
     if (left := require_spend_book(f"cell {sample.id}").clock_left()) is not None:
         if left <= 0.0:
             raise SendRefusedError(
@@ -547,7 +547,9 @@ async def _send_cell(
             CellBeat(sample.id),
             round_num=current_round(),
             start_monotonic=time.monotonic(),
-            inner_fn=None if cell_hop is None else functools.partial(cell_hop, sample, wire_params),
+            inner_fn=None
+            if cell_hop is None
+            else functools.partial(cell_hop, client.workload, sample, wire_params),
             on_suspend=envelope.on_suspend,
         )
     )

@@ -50,7 +50,7 @@ from promptpotter.domain.cycle_state import (
     OWN_ROUNDS,
     SCREENED,
     STANDING_ROUNDS,
-    CycleFactsFold,
+    CycleState,
 )
 from promptpotter.domain.money_fold import NO_MONEY, Money, MoneyFold, filed
 from promptpotter.domain.paired_reading import ArmKey
@@ -422,11 +422,13 @@ _HANDLER = "_handle_"
 
 class Projection:
     """A `LedgerFold` that writes, fed after its index's folds: its `records` are the arms its
-    `_handle_*(record: Arm)` methods annotate; it `derives` the file its fault leaves stale."""
+    `_handle_*(record: Arm)` methods annotate, and the arms of the fold it views (`takes`); it
+    `derives` the file its fault leaves stale."""
 
     #: The ``Cut`` folded to, stamped by its feeder. ``-1`` = nothing folded yet.
     at_offset: int = -1
     records: ClassVar[RecordClasses] = ()
+    takes: ClassVar[RecordClasses] = ()
     derives: ClassVar[str]
     _routes: ClassVar[dict[type[CycleRecord], Callable[[Any, Any], None]]] = {}
 
@@ -441,7 +443,7 @@ class Projection:
                 raise RuntimeError(f"{cls.__name__}.{name} handles {named}, no CycleRecord arm")
             routes[_ARMS_BY_NAME[named]] = handler
         cls._routes = routes
-        cls.records = tuple(routes)
+        cls.records = tuple(dict.fromkeys((*routes, *cls.takes)))
         LedgerIndex.readers(cls)
 
     def feed(self, record: CycleRecord) -> None:
@@ -809,13 +811,13 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
 
 def _supersede_line(cycle_dir: Path) -> list[LedgerSpan]:
     line = _own_ledger(cycle_dir)
-    while successor := LedgerIndex.of(line[-1].path).view(CycleFactsFold).superseded_by:
+    while successor := LedgerIndex.of(line[-1].path).view(CycleState).facts.superseded_by:
         line.append(LedgerSpan(CycleLayout(cycle_dir.parent / successor).ledger))
     return line
 
 
 def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
-    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(CycleFactsFold).minted
+    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(CycleState).facts.minted
     parent = None if minted is None else minted.parent
     lifted = parent is not None and sibling_cycle_id(parent) is None
     return fork_chain(cycle_dir) if lifted else _own_ledger(cycle_dir)
@@ -1050,7 +1052,7 @@ def _ran_by(cycle_dir: Path, round_num: int) -> Path:
     """The ledger of the cycle that RAN *round_num*: a fork's rounds below its cut are its parent's."""
     while True:
         ledger = CycleLayout(cycle_dir).ledger
-        minted = LedgerIndex.of(ledger).view(CycleFactsFold).minted
+        minted = LedgerIndex.of(ledger).view(CycleState).facts.minted
         entered = read_line(cycle_dir, OWN_ROUNDS).entered
         parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
         if parent is None or (entered is not None and round_num >= entered):

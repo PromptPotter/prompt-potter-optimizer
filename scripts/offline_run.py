@@ -159,6 +159,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import (
     CYCLE_INDEX,
     LEDGER_SPEND,
+    OWN_ROUNDS,
     STANDING_ROUNDS,
     WALKED_ANSWERS,
 )
@@ -192,9 +193,11 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.io import rmtree_robust, write_yaml
 from promptpotter.infrastructure.store.layout import (
+    ROUND_GLOB,
     CycleLayout,
     dataset_id_prefix,
     inner_sandboxes_dir,
+    round_number,
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.read_model import read_line
@@ -823,13 +826,15 @@ async def banked(
     }
     if unfenced := outside_the_fence(capture, harness.backend.truth):
         raise SystemExit(f"offline run: {name} sent a bank row outside the fence in {unfenced}")
+    for minted in sorted(cycle.parent.iterdir()):
+        _rounds_are_the_folds(minted)
     asked = harness.llm.inner
     BehaviourTrace(
         world=WORLD,
         decisions=decisions,
         requests={n: h for n, h in captured.items() if n not in asked},
+        cycle=cycle.name,
         inner_requests={n: h for n, h in captured.items() if n in asked},
-        derived=derived_files(cycle),
     ).write(out)
     return cycle
 
@@ -857,14 +862,15 @@ def _moved(now: Any, then: Any, path: str, depth: int) -> list[str]:
 class BehaviourTrace:
     """What one optimizer's run decided, canonical (`extract`), the race standings among them, and
     the hash of each optimizer request it sent, in the world `offline_world.py::WORLD` names; an
-    L4 outer's inner campaigns' requests apart from its own, as their decisions are; and the digest
-    of each file its cycles derive (`derived_files`), a second verdict no fingerprint reads."""
+    L4 outer's inner campaigns' requests apart from its own, as their decisions are; and the cycle
+    it ran, whose derived files (`derived_files`) the judge reads off disk at each comparison, a
+    second verdict no fingerprint reads."""
 
     world: str
     decisions: dict[str, Any]
     requests: dict[str, str]
+    cycle: str
     inner_requests: dict[str, str] = dataclasses.field(default_factory=dict)
-    derived: dict[str, dict[str, str]] = dataclasses.field(default_factory=dict)
 
     @classmethod
     def read(cls, workspace: Path) -> BehaviourTrace:
@@ -887,17 +893,13 @@ class BehaviourTrace:
             *sent("inner_requests", self.inner_requests, earlier.inner_requests),
         ]
 
-    def derived_moved(self, earlier: BehaviourTrace) -> list[str]:
-        """The derived files whose digest moved, by name; a cycle one side lacks, by its label."""
-        now, then = self.derived, earlier.derived
-        return sorted(
-            {
-                name if label in now and label in then else label
-                for label in now.keys() | then.keys()
-                for name in now.get(label, {}).keys() | then.get(label, {}).keys()
-                if now.get(label, {}).get(name) != then.get(label, {}).get(name)
-            }
-        )
+    def derived(self, workspace: Path) -> dict[str, dict[str, str]]:
+        """Its cycles' derived files as this tree's judge reads them, whatever tree ran them: a
+        digest stored at the run would compare two judges, and a judge fix would move every leg."""
+        found = list(workspace.glob(f"data/projects/*/campaigns/*/cycles/{self.cycle}"))
+        if len(found) != 1:
+            raise SystemExit(f"offline run: {workspace} holds {len(found)} cycles {self.cycle}")
+        return derived_files(found[0])
 
     def inner_half(self) -> list[Any]:
         """What an L4 cell's number reads: its inner campaigns alone, never the outer that asked."""
@@ -1933,6 +1935,20 @@ def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
     return out
 
 
+def _rounds_are_the_folds(cycle: Path) -> None:
+    """A cycle's round files are a view of its fold: each own round the fold stands, at its close.
+    A leg seated on a copied ledger checked out none, so it holds no file."""
+    own = {n: held.at_offset for n, held in read_line(cycle, OWN_ROUNDS).rounds.items()}
+    filed = {
+        round_number(p): json.loads(p.read_text(encoding="utf-8"))["at_offset"]
+        for p in (cycle / "rounds").glob(ROUND_GLOB)
+    }
+    if filed and filed != own:
+        raise SystemExit(
+            f"offline run: {cycle.name}'s round files {filed} are not its fold's {own}"
+        )
+
+
 def digests() -> dict[str, str]:
     check_every_treatment()
     out = {"estimator": BehaviourKeys.held().cell_estimator}
@@ -2374,12 +2390,25 @@ def moved_against(home: Path, earlier: Path, names: Sequence[str]) -> list[str]:
                 said.append(f"{leg}: against {earlier}: no base")
                 continue
             now, base = BehaviourTrace.read(trace.parent), BehaviourTrace.read(then.parent)
+            derived = derived_moved(now.derived(trace.parent), base.derived(then.parent))
             verdicts = [
                 "MOVED " + ", ".join(moved) if moved else "UNMOVED"
-                for moved in (now.moved(base), now.derived_moved(base))
+                for moved in (now.moved(base), derived)
             ]
             said.append(f"{leg}: against {earlier}: {verdicts[0]}; derived {verdicts[1]}")
     return said
+
+
+def derived_moved(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]]) -> list[str]:
+    """The derived files whose digest moved, by name; a cycle one side lacks, by its label."""
+    return sorted(
+        {
+            name if label in now and label in then else label
+            for label in now.keys() | then.keys()
+            for name in now.get(label, {}).keys() | then.get(label, {}).keys()
+            if now.get(label, {}).get(name) != then.get(label, {}).get(name)
+        }
+    )
 
 
 def read_straight(name: str, workspace: Path) -> int:

@@ -7,9 +7,9 @@ from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.session import SessionState
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRound
+from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS, StandingRound
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
-from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
+from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.results import RoundOutcome, RoundResult
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer, WalkedCell
 from promptpotter.infrastructure.store.archive_queries import walked_answers
@@ -123,35 +123,45 @@ def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Score
 
 
 class RoundFileProjection(Projection):
-    """The ONE writer of ``rounds/round_NNNN.json``: it writes what the round read answers, so a round
-    the read refuses has no file, and a disk fault is its ledger's warning as any projection's is."""
+    """The ONE writer of ``rounds/round_NNNN.json``, a view of the cycle's own standing rounds: at
+    each line that moves them (`MOVES_ROUNDS`) a round no longer standing loses its file and a round
+    whose close moved is written as the round read answers it, so a round the read refuses has no
+    file, and a disk fault is its ledger's warning as any projection's is."""
 
     derives = "rounds/round_NNNN.json"
+    takes = MOVES_ROUNDS
 
     def __init__(self, stores: Stores, hop: CycleHop, state: SessionState) -> None:
         self._stores, self._hop, self._state = stores, hop, state
         self._layout = stores.campaigns.layout(hop)
-        self._ledger = stores.campaigns.ledger(hop)
-        self._synced = False
+        # Each round's file by the offset of the close it holds; `None` until the first sync.
+        self._written: dict[int, int] | None = None
 
-    def _handle_round_entered(self, record: RoundEnteredRecord) -> None:
-        if not self._layout.rounds.exists():
-            return
-        for path in sorted(self._layout.rounds.glob(ROUND_GLOB)):
-            if (n := round_number(path)) is not None and n >= record.round:
+    def feed(self, record: CycleRecord) -> None:
+        if isinstance(record, MOVES_ROUNDS):
+            self._sync()
+
+    def _sync(self) -> None:
+        own = read_line(self._layout.cycle_dir, OWN_ROUNDS).rounds
+        rounds = self._layout.rounds
+        on_disk = sorted(rounds.glob(ROUND_GLOB)) if rounds.exists() else []
+        for path in on_disk:
+            if (n := round_number(path)) is not None and n not in own:
                 unlink_robust(path)
-
-    def _handle_round_closed(self, record: RoundClosedRecord) -> None:
-        self._check_out(record.round)
-
-    def _check_out(self, round_num: int) -> None:
-        wanted = {round_num}
-        if not self._synced:
-            own = read_line(self._layout.cycle_dir, OWN_ROUNDS).rounds
-            wanted |= {n for n in own if not self._layout.round_file(n).exists()}
-            self._synced = True
+        if self._written is None:
+            # A file a past process wrote holds its close; the line just landed is never written.
+            held = {round_number(path) for path in on_disk}
+            self._written = {
+                n: close.at_offset
+                for n, close in own.items()
+                if n in held and close.at_offset < self.at_offset
+            }
+        written = self._written = {n: at for n, at in self._written.items() if n in own}
         scorer = self._state.scoring.scorer
-        for n in sorted(wanted):
+        for n, close in own.items():
+            if written.get(n) == close.at_offset:
+                continue
+            written[n] = close.at_offset
             path = self._layout.round_file(n)
             try:
                 closed = closed_round(self._stores, self._hop, n, scorer, moment=None)

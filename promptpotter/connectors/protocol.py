@@ -14,8 +14,10 @@ from promptpotter.domain.connector import (
     AuthScheme,
     CellEnvelopeSeconds,
     CellHop,
+    CellTranscript,
     ConnectorExecution,
     InProcessRun,
+    InProcessWorkload,
     MeasuredUnit,
     PricedPair,
     ReplyReader,
@@ -95,7 +97,9 @@ def _in_the_request(_pipeline_params: PipelineParams) -> Delivery:
 def cell_envelope_of(seconds: float) -> CellEnvelopeSeconds:
     """One envelope for every cell of a backend whose cells do not vary in length."""
 
-    def envelope(_sample: Sample, _pipeline_params: PipelineParams) -> float:
+    def envelope(
+        _workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams
+    ) -> float:
         return seconds
 
     return envelope
@@ -202,6 +206,9 @@ class Connector:
 
     cell_hop: CellHop | None = None
     """Rides the cell's ONE heartbeat as an ADDRESS, so a cell that runs a whole campaign names it."""
+
+    cell_transcript: CellTranscript | None = None
+    """A cell that runs a whole campaign: what that run said, for the optimizer reading the cell."""
 
     cell_attempts: int = SEND_ATTEMPTS
     """Sends in all, the first included: only the backend knows what a resend costs."""

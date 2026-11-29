@@ -62,7 +62,16 @@ from factories import (
     spend_book,
     workspace,
 )
-from offline_run import DATASET, RAN_LINES, BehaviourTrace, Canon, _prose, _unvouched, unrun
+from offline_run import (
+    DATASET,
+    RAN_LINES,
+    BehaviourTrace,
+    Canon,
+    _prose,
+    _unvouched,
+    derived_moved,
+    unrun,
+)
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, ValidationError
 from world import Shared, World, mint_now, minted_now, shared_run
@@ -157,6 +166,17 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
+from promptpotter.application.inner import spawn
+from promptpotter.application.inner.spawn import (
+    CONNECTOR,
+    inner_campaign_id,
+    promptpotter_wire_adapter,
+)
+from promptpotter.application.inner.tasks import (
+    InnerTasks,
+    ResolvedInnerPanel,
+    inner_instrument_config,
+)
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import claim_cycle
@@ -168,6 +188,7 @@ from promptpotter.application.optimizer_contract import (
     MintFacts,
     Proposals,
     RoundSamples,
+    Target,
     unfit_pipeline,
 )
 from promptpotter.application.optimizer_manifest import (
@@ -226,21 +247,10 @@ from promptpotter.application.runner.entry import (
     declare_run_stop,
     run_optimization,
 )
-from promptpotter.application.runner.inner import spawn
-from promptpotter.application.runner.inner.spawn import (
-    CONNECTOR,
-    inner_campaign_id,
-    promptpotter_wire_adapter,
-)
-from promptpotter.application.runner.inner.tasks import (
-    InnerTasks,
-    ResolvedInnerPanel,
-    inner_instrument_config,
-)
 from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.walk import filed_entry
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.application.views.measurement_log import cells_scope, measurement_log
 from promptpotter.config import paths
 from promptpotter.config.paths import (
@@ -292,7 +302,7 @@ from promptpotter.domain.command_kinds import (
     ResolveOriginPayload,
     StartCheckinPayload,
 )
-from promptpotter.domain.connector import BackendUnreachableError
+from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
@@ -376,7 +386,7 @@ from promptpotter.infrastructure.projections.live_dashboard import (
     DashboardCheckout,
     fold_at,
 )
-from promptpotter.infrastructure.run_scope import InnerSpawnContext, scoped
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
@@ -1713,18 +1723,19 @@ def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
     ]:
         assert (_prose(line, canon) == _prose(base, canon)) is same, line
 
-    def trace(derived: dict[str, dict[str, str]]) -> BehaviourTrace:
-        return BehaviourTrace(world="w", decisions={}, requests={}, derived=derived)
-
-    then = trace({"<cycle>": {"index.json": "a", "dashboard.json": "b"}})
+    then = {"<cycle>": {"index.json": "a", "dashboard.json": "b"}}
     for now, moved in [
         ({"<cycle>": {"index.json": "a", "dashboard.json": "b"}}, []),
         ({"<cycle>": {"index.json": "a", "dashboard.json": "c"}}, ["dashboard.json"]),
         ({"<cycle>": {"index.json": "a"}}, ["dashboard.json"]),
-        ({**then.derived, "<cycle>/R1": {"index.json": "a"}}, ["<cycle>/R1"]),
+        ({**then, "<cycle>/R1": {"index.json": "a"}}, ["<cycle>/R1"]),
     ]:
-        assert trace(now).derived_moved(then) == moved, now
-    assert then.moved(trace({})) == [], "a derived file moved the decisions' verdict"
+        assert derived_moved(now, then) == moved, now
+
+    def trace(cycle: str) -> BehaviourTrace:
+        return BehaviourTrace(world="w", decisions={}, requests={}, cycle=cycle)
+
+    assert trace("a").moved(trace("b")) == [], "the cycle a trace ran moved the decisions' verdict"
 
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
@@ -3409,13 +3420,15 @@ def test_the_inner_door_refuses_a_continuing_seat_whose_connector_moved_as_the_c
     # The inner door asks it of a continuing seat before its session opens: the cell's fault.
     pin = PinnedCell(cell=moved.seat, instrument="i").pin()
     with (
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl"), spawn=moved.spawning),
+        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
         scoped(round=0),
         pytest.raises(CellUnscoreableError) as inner,
     ):
         asyncio.run(
             spawn.run_inner_cycle(
-                Sample(id=0, query=moved.seat.id, ground_truth=None, source_pin=pin), {}
+                InProcessWorkload(None, None, None, spawn=moved.spawning),
+                Sample(id=0, query=moved.seat.id, ground_truth=None, source_pin=pin),
+                {},
             )
         )
     refused_inner = inner.value.__cause__
@@ -5015,6 +5028,21 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     assert f"[l1_generate.instruction]\n{potter_base.instruction}" in shown, (
         "the potter cell's prompt was never shown beside the CAPO cell's"
     )
+
+
+@on_jumping_clock
+async def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox(
+    world: World,
+) -> None:
+    # Through the connector's door, on the spawn its session's scope lays, in the cycle that ran the
+    # cells (a re-opened copy's are another cycle's): unread, the optimizer is told only that.
+    async with _l4_round(world) as outer:
+        target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
+        said = [target.transcript(cell) for cell in outer.cycle.origin_round.results]
+    assert said, "vacuous — the origin measured no cell"
+    for read in said:
+        assert read is not None and read.heading == "INNER RUN", f"no inner run read: {read}"
+        assert read.text.startswith("inner run ") and "UNREADABLE" not in read.text, read.text
 
 
 @on_jumping_clock

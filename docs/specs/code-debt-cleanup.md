@@ -141,8 +141,8 @@ and `landing_key.py`; what it found is a row below).
   (capo/interrupted r1). Root: the audit's round end is its close. **Rides with:** N7. **Re-test:**
   bb-folds' `probes/fold_rounds.py` reads `RoundAudits` status differing on 0 cycles.
 - **A restated close seats no arms in the narration folds** (bb-folds, 11-28): `Narration.read` on a
-  restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `_StandingFold`
-  does (`cycle_state.py::_StandingFold`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
+  restating `RoundClosedRecord` (`narration.py:202-205`) never calls `close()`, as `CycleState`
+  does (`cycle_state.py::CycleState`). So `ActivityFeed` and `_RayTail` hold no members for a fork's branch
   round (1 offline cycle, potter/rebased r2). **Rides with:** N7, where one fold serves both.
   **Re-test:** `ActivityFeed` members differ on 0 cycles.
 - **The dashboard is rewritten ≈63 times a cycle** (s2-measure, 11-28): 5,257 creates over 84 cycles,
@@ -154,11 +154,6 @@ and `landing_key.py`; what it found is a row below).
   steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
-- **A sandbox's campaign store names one hop at any depth** (bb-store, 11-28):
-  `CampaignStore.in_sandbox(sandbox, owner)` builds `inside` as `(*self.inside, owner.hop)` while the
-  account trail walks every sandbox from the account's own store, so a depth-2 sandbox's subject lacks
-  its outer hop. Root: the owner file names its chain, or the walk descends (`stores.py::descend_store`).
-  **Rides with:** N11. **Re-test:** a depth-2 sandbox's trail line names both hops.
 - **`run_scope.py` types six handles that import it back** (bb-store, 11-28): `RunScope`'s `ledger`,
   `account`, `book`, `send_budget`, `judge_cache` and `memory` are `TYPE_CHECKING` imports on cycles (6
   of the 24). **Rides with:** N11, the scope cut to its seven fields. **Re-test:** `type_cycles` names no
@@ -219,15 +214,6 @@ read standing rounds off the ledger.
   **Rides with:** `area 03's chain` — **Re-test:** `git grep -n "to_thread, resume_with_divergence_check" --
   promptpotter/application/initialization/open_cycle.py` is empty. (item 79)
 
-- **An inner run's spawn is read off the ambient scope, so bench and init import `runner/inner/`**
-  (w11-runner census, 11-28): `promptpotter/application/bench/node_context.py::BenchTarget._inner_run`
-  finds a cell's sandbox through `run_scope().spawn`, answering `(None, None)` off an
-  `InnerSpawnContext`, and `initialization/scoring_scope.py::session_scope` builds `inner_spawn_of`
-  itself; `scoring_scope.py::run_memory` likewise prefers the ambient `ArmOf` — the root: the spawn
-  is a keyed field the runner hands its session, never a global read below it (bb-store's retype hands
-  the hook the experiment, not the session, so it stays) — **Rides with:** N11 — **Re-test:**
-  `git grep -n "^from promptpotter.application.runner" --
-  promptpotter/application/bench promptpotter/application/initialization` is empty.
 - **`declare_line_bench` re-derives its scorer and patches the live reading** (w11-runner census,
   11-28): `promptpotter/application/bench/line.py::declare_line_bench` builds
   `Resolution(config, …).scorer` beside the seated `session.state.scoring.scorer`, falls back from
@@ -239,17 +225,29 @@ read standing rounds off the ledger.
   `git grep -n "Resolution(config" -- promptpotter/application` is empty.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
-  `runner/inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
+  `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **A cycle's dashboard folds rounds beside the standing fold** (bb-fold, 11-28):
-  `projections/live_dashboard.py::LiveDashboardProjection` (≈400 lines of `_handle_*`) rebuilds round
-  summaries, arms and the election off records `domain/cycle_state.py::_StandingFold` and
-  `domain/narration.py::Narration` already fold, and `cycle_state.py::_IndexFold` feeds a second
-  `_StandingFold` for `index.json`: `dashboard.json`, `index.json` and the round file read three folds
-  of one cycle. Root: one `CycleState` fold in `domain`, each written file its view (N7 step b).
-  **Rides with:** bb-cycle. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
+- **The readout narrates rounds beside the cycle's fold** (bb-fold, 11-28; cut by bb-cycle, 11-29):
+  `application/views/readout.py::ReadoutProjection` holds a `Narration` of its own and renders each
+  close off its own `_handle_round_closed`, where the dashboard reads
+  `domain/cycle_state.py::CycleState.narration`: a projection joined mid-ledger holds no fold of the
+  lines before it. Root: the readout's rows are a view of the cycle's one fold (N7's tail).
+  **Rides with:** W. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
   promptpotter` is 0.
+- **Run limits are a fold dressed as a projection** (bb-cycle, 11-29):
+  `projections/live_dashboard.py::RunLimitsProjection` folds the wiring and standing budgets beside
+  `cycle_state.py::StandingBudgetFold` and writes nothing. Root: a `CycleState` field that
+  `run_limits_at` reads. **Rides with:** W. **Re-test:** `git grep -c "class RunLimitsProjection" --
+  promptpotter` is 0.
+- **A phase record moves the live round without an entry** (bb-cycle, 11-29):
+  `projections/live_dashboard.py::LiveDashboardProjection._move_to_round` advances the dashboard's live
+  round off a phase record, beside the fold's own round entry. Root: the live round is the fold's entry
+  alone. **Rides with:** W. **Re-test:** `git grep -c "_move_to_round" -- promptpotter` is 0.
+- **A facts-only read folds the rounds too** (bb-cycle, 11-29): `cycle_state.py::CycleState.value`
+  builds the rounds snapshot for every `.view(CycleState).facts` read (6 sites) that wants the facts
+  alone. Root: the facts have their own accessor on the one fold. **Rides with:** W. **Re-test:**
+  `git grep -c "view(CycleState).facts" -- promptpotter` is 0.
 - **A call's span starts at its landing less the duration its backend reported** (B6's parity proof,
   11-28; traced by bb-pass): the readout's `calls outside every phase:` line (`views/render/phase.py`,
   from `cycle_state.py::_unbracketed_call_seconds`) prints on one run of a tree and not the other. The
@@ -708,11 +706,11 @@ imports an optimizer package.
 ## 10 · L4
 
 **Target:** L4 is PromptPotter applied to itself through the `promptpotter` connector, one level deep; the law
-is `domain/l4/`, the machinery `runner/inner/`; sandboxes a flat per-cycle registry; identity is a built-in's
+is `domain/l4/`, the machinery `inner/`; sandboxes a flat per-cycle registry; identity is a built-in's
 behaviour key on the offline world, so a rename on a run line re-keys no cell. Goal (operator): early-round
 AUC.
 
-**Unexamined:** `runner/inner/tasks.py`, `domain/l4/proxies.py`, `runner/inner/spawn.py`
+**Unexamined:** `inner/tasks.py`, `domain/l4/proxies.py`, `inner/spawn.py`
 
 - **The paid L4 browser walk's stop was sized for one inner round** (reported):
   `research/datasets/promptpotter-self/e2e/dataset.yaml:30`'s `usd: 0.05` predates the depth-2 floor,
@@ -725,12 +723,12 @@ AUC.
   A node ran where it holds a `step_timings` key
   (`scoring/evaluators.py`), which core stamps with the terminal alone for an in-process run
   (`infrastructure/backend.py`); an inner node's calls sit on its run's ledger only
-  (`runner/inner/transcript.py`). **Decided 2026-11-27:** a node ran where its run's ledger holds a call
+  (`inner/transcript.py`). **Decided 2026-11-27:** a node ran where its run's ledger holds a call
   of it: the ledger is the trace. **Re-test:** a C0 on `promptpotter-self/run` offers no
   `l3_plan` field until one inner run calls it.
 - **No L4 fixture buys an outer cell ahead, so an L4 outer ending is unread** (tw-j link 1):
   `turns.py::run_walks`'s endings skip `land()` when `phase.cancels`, the connector's `cancel_stops_billing`,
-  which only the inner connector sets (`runner/inner/spawn.py::CONNECTOR`). So an inner cell that
+  which only the inner connector sets (`inner/spawn.py::CONNECTOR`). So an inner cell that
   arrived, was filed under its claim and was cut may stay the outer campaign's own memory, with no
   `UntakenBoughtRecord`. tw-j's e2e L4 fixture discarded 0 outer cells at press depth 4 and at 6
   seats: the path is unreached, not refuted. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg
@@ -740,7 +738,7 @@ AUC.
   tenant ruler's response rows: over 1 MB, and its only source is account data on the box, which the
   operator may wipe. **Decided 2026-11-27:** the corpus is the offline world's L4 leg outputs, committed under 1 MB. **Re-test:** the
   estimator's entry in the behaviour-key file names its key's inputs.
-- **An inner campaign's id is keyed by the instrument** (w9-trace): `runner/inner/spawn.py`'s
+- **An inner campaign's id is keyed by the instrument** (w9-trace): `inner/spawn.py`'s
   `inner_campaign_id` hashes the cell key, which carries the held estimator, and an L4 outer request
   quotes it, so a run that rewrites `behaviour_keys.json` is not at its fixed point and the next reads
   `potter/l4` requests MOVED once more. Root: the id is keyed by the cell's content. **Rides with:**
@@ -970,6 +968,12 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
+- **An L4 transcript fact opens its own outer** (bb-inner, 11-29):
+  `tests/test_identity.py::test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox`
+  runs an outer campaign of its own (2.3 s against `tests/CLAUDE.md`'s ≤ 2 s), because a re-opened
+  `l4_outer` copy is another cycle and its transcript reads UNREADABLE. Root: the shared L4 fixture hands
+  its cycle's sandbox to the fact. **Rides with:** the next chain touching `tests/world.py`'s L4 fixture.
+  **Re-test:** the fact runs ≤ 2 s.
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
   pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names
@@ -1098,7 +1102,7 @@ budgets.
     to the account allowance.
 
   Root: the world holds a cycle mid-walk. The inner stop rule becomes a pure function in
-  `application/runner/inner/spawn.py`, and a ceiling raise has a door. **Rides with:** area 14's chain,
+  `application/inner/spawn.py`, and a ceiling raise has a door. **Rides with:** area 14's chain,
   with w11-runner (the inner stop rule). **Re-test:** `git grep -c "state=Running()" -- tests` is 0,
   and test_spend patches no `execute_round`.
 - **A torn-bill fact takes 3.08 s** (w11-tests2):

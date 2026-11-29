@@ -19,6 +19,7 @@ from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_line import LedgerFold
 from promptpotter.domain.cycle_paths import CycleAt, CycleDir, CycleHop
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import (
     DashboardSample,
     LiveCandidate,
@@ -41,10 +42,7 @@ from promptpotter.domain.phases import CampaignPhase, DashboardState, RunPhase, 
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
-from promptpotter.domain.records.level_series import LevelSeriesRecord
-from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.llm_calls import (
     LLMCallProgressRecord,
     LLMCallRecord,
@@ -131,6 +129,7 @@ def sample_row(s: WalkedSample) -> DashboardSample:
 
 def build_candidate_rows(
     narration: Narration,
+    announced: list[ArmKey],
     round_num: int,
     samples: dict[ArmKey, list[WalkedSample]],
     election: Election | None,
@@ -139,7 +138,7 @@ def build_candidate_rows(
     """The narration's live round: each arm it announced at *round_num*, with the cells it walked."""
     arms = [
         (key, arm, narration.fold(round_num, key))
-        for key in narration.announced(round_num)
+        for key in announced
         if (arm := narration.state(round_num, key)).role.is_proposal
     ]
     cuts = panel_cuts([panel_counts(arm, fold) for _, arm, fold in arms])
@@ -389,27 +388,32 @@ def _opened(kind: MeasurementRole, arm: ArmName, rows: int) -> VerificationMark:
 
 
 class LiveDashboardProjection(Projection):
+    takes = CycleState.records
+
     def __init__(self) -> None:
         # No state stands before the first `RunWiringRecord`: what lands earlier waits here.
         self._unwired: list[CycleRecord] | None = []
         self.state: LiveDashboardState
         self._measurement_node: str
-        self._standings: dict[int, tuple[LevelSeries | None, RunStanding | None]] = {}
-        # Banked just before each close: the close takes its round's.
-        self._series: dict[int, LevelSeries] = {}
+        # The rounds that stand, and each entry: the dashboard's rounds are a view of the one fold.
+        self._cycle = CycleState()
+        self._entries = 0
+        # Every round's arms and the run's holds, as the fold narrates them.
+        self._narration = self._cycle.narration
+        # The live round the arms below are of, each with the cells it walked: the round the fold
+        # last entered, or a scoring phase moved to, past a relaunch.
+        self._live = 0
+        # Each round's held-out reading, kept until its round is entered again.
+        self._bench_readings: dict[int, BenchReading] = {}
         self._sticky_llm_calls: dict[str, tuple[int, NodeBlock]] = {}
         self._launch()
 
     def _launch(self) -> None:
-        # Every round's arms and the run's holds: a cell names an arm announced before its round.
-        self._narration = Narration()
-        # The live round the arms below are of, each with the cells it walked.
-        self._live = 0
+        # The arms this launch announced, by round: a launch shows none its own records never named.
+        self._announced: set[tuple[int, ArmKey]] = set()
         self._samples: dict[ArmKey, list[WalkedSample]] = {}
-        self._election: Election | None = None
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
-        self._bench_readings: dict[int, BenchReading] = {}
         self._around_bench: tuple[DashboardState, str | None] | None = None
         # Between a bench or verify bracket: its cells move no run state, and its rows so far.
         self._in_pass = False
@@ -428,17 +432,22 @@ class LiveDashboardProjection(Projection):
         return None if self._unwired is not None else self.composed()
 
     def feed(self, record: CycleRecord) -> None:
-        if type(record) not in self._routes:
-            return
+        if isinstance(record, CycleState.records):
+            self._cycle.at_offset = self.at_offset
+            self._cycle.feed(record)
         if self._unwired is not None:
-            if not isinstance(record, RunWiringRecord):
+            if type(record) in self._routes and not isinstance(record, RunWiringRecord):
                 self._unwired.append(record)
+            if not isinstance(record, RunWiringRecord):
                 return
             self.state = LiveDashboardState.declared(record)
             # Folded under the state it opens: a check-in bills its cycle before Start.
             unwired, self._unwired = self._unwired, None
             for held in unwired:
                 super().feed(held)
+        if self._cycle.entries != self._entries and (live := self._cycle.live) is not None:
+            self._entries = self._cycle.entries
+            self._enter(live)
         super().feed(record)
 
     def _set_state(self, name: DashboardState, *, step: str | None = None) -> None:
@@ -453,7 +462,6 @@ class LiveDashboardProjection(Projection):
         self._measurement_node = record.measurement_node
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
-        self._narration.read(self.at_offset, record)
         if self.state.declared_phase == record.state.run_phase:
             return
         self.state.declared_phase = record.state.run_phase
@@ -479,60 +487,21 @@ class LiveDashboardProjection(Projection):
         )
         self.state.recent_backend_warnings = [*self.state.recent_backend_warnings, warning][-10:]
 
-    def _handle_provider_hold(self, record: ProviderHoldRecord) -> None:
-        self._narration.read(self.at_offset, record)
-
-    def _handle_provider_eased(self, record: ProviderEasedRecord) -> None:
-        self._narration.read(self.at_offset, record)
-
-    def _handle_fold_basis(self, record: FoldBasisRecord) -> None:
-        self._narration.read(self.at_offset, record)
-
-    def _handle_round_entered(self, record: RoundEnteredRecord) -> None:
-        self._enter(record.round)
-
-    def _handle_cycle_minted(self, record: CycleMintedRecord) -> None:
-        # A fork's mint enters its cut: the rounds from it on are its own, never its parent line's.
-        if record.cut_round is not None:
-            self._enter(record.cut_round)
-
     def _enter(self, round_num: int) -> None:
-        s = self.state
-        s.round = round_num
-        s.rounds = [r for r in s.rounds if r.round < round_num]
-        self._standings = {n: held for n, held in self._standings.items() if n < round_num}
-        self._series = {n: held for n, held in self._series.items() if n < round_num}
-        self._stand()
-        self._narration.enter(round_num)
+        """The fold entered *round_num* (a fork's mint enters its cut): the live round is it."""
+        self.state.round = round_num
+        self._bench_readings = {n: r for n, r in self._bench_readings.items() if n < round_num}
         self._reset_live(round_num)
 
     def _reset_live(self, round_num: int) -> None:
         self._live = round_num
         self._samples = {}
-        self._election = None
-
-    def _stand(self) -> None:
-        """The run stands where its LATEST round's last statement says, whichever round was stated last."""
-        s = self.state
-        s.level_series, s.run_standing = (
-            self._standings[max(self._standings)] if self._standings else (None, None)
-        )
 
     def _move_to_round(self, round_num: int | None) -> None:
         if round_num is not None:
             self.state.round = round_num
         if self._live != self.state.round:
             self._reset_live(self.state.round)
-
-    def _handle_level_series(self, record: LevelSeriesRecord) -> None:
-        self._series[record.round] = record.series
-
-    def _handle_round_closed(self, record: RoundClosedRecord) -> None:
-        self._standings[record.round] = (self._series.get(record.round), record.run_standing)
-        self._stand()
-        prior = [r for r in self.state.rounds if r.round != record.round]
-        summary = self._with_bench(record.summary())
-        self.state.rounds = sorted([*prior, summary], key=lambda r: r.round)
 
     def _handle_phase(self, record: PhaseRecord) -> None:
         s = self.state
@@ -573,7 +542,7 @@ class LiveDashboardProjection(Projection):
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
         for reading in (record.bench.origin, record.bench.selected):
             if reading is not None:
-                self._place_bench(reading)
+                self._bench_readings[reading.round] = reading
 
     def _handle_pass_graded(self, record: PassGradedRecord) -> None:
         taken = record.verification
@@ -582,7 +551,7 @@ class LiveDashboardProjection(Projection):
             case None:
                 ended = opened.ended(scored=len(taken.cells), level=None, failed_as=record.state)
             case BenchReading():
-                self._place_bench(read)
+                self._bench_readings[read.round] = read
                 ended = opened.ended(scored=read.n, level=read.level, failed_as=None)
             case VerifyReading(fresh=fresh):
                 ended = opened.ended(scored=fresh.n, level=fresh.fitness, failed_as=None)
@@ -593,11 +562,8 @@ class LiveDashboardProjection(Projection):
                 )
         self._mark(ended)
 
-    def _handle_election(self, record: ElectionRecord) -> None:
-        self._election = record
-
     def _handle_arm(self, record: ArmRecord) -> None:
-        self._narration.announce(record)
+        self._announced.add((record.round, record.arm))
         if record.round != self._live:
             return
         # A walk ending: its sample launched INTO an armed window is a discard; one left open
@@ -613,11 +579,6 @@ class LiveDashboardProjection(Projection):
             m for m in self.state.verification if (m.kind, m.arm.key) != (mark.kind, mark.arm.key)
         ]
         self.state.verification = [*held, mark]
-
-    def _place_bench(self, reading: BenchReading) -> None:
-        # Kept, not only applied: the origin's reading lands before round 0's summary exists.
-        self._bench_readings[reading.round] = reading
-        self.state.rounds = [self._with_bench(r) for r in self.state.rounds]
 
     def _with_bench(self, r: RoundSummary) -> RoundSummary:
         reading = self._bench_readings.get(r.round)
@@ -657,7 +618,7 @@ class LiveDashboardProjection(Projection):
                 else DashboardState.BETWEEN_SAMPLES
             )
         # A pass no arm walks (a bench pass, a verify) moves the run's scalars, never the round's arms.
-        if (arm := self._narration.take(record)) is not None:
+        if (arm := record.arm) is not None:
             if record.round == self._live:
                 # Held with its grade: without it `blocks.py::sample_row` renders an ungraded cell MISS.
                 result = record.result
@@ -694,8 +655,13 @@ class LiveDashboardProjection(Projection):
             )
         )
 
+    def _live_arms(self) -> list[ArmKey]:
+        """The live round's arms in announcement order, those this launch announced."""
+        live = self._live
+        return [k for k in self._narration.announced(live) if (live, k) in self._announced]
+
     def _name(self, key: ArmKey) -> ArmName | None:
-        if key not in self._narration.announced(self._live):
+        if key not in self._live_arms():
             return None
         return arm_name(key, self._narration.state(self._live, key), self._live)
 
@@ -744,7 +710,7 @@ class LiveDashboardProjection(Projection):
 
     def composed(self) -> LiveDashboardState:
         """A snapshot: the fold replaces a field, never changes one in place, so what it shares stands."""
-        s = self.state
+        s, held = self.state, self._cycle.standing
         if any(self._flight):
             in_flight, allowed, most = self._flight
         else:
@@ -769,12 +735,24 @@ class LiveDashboardProjection(Projection):
             measurement_node=self._measurement_node,
             inner=self._inner,
             candidates=build_candidate_rows(
-                self._narration, self._live, self._samples, self._election, open_cells
+                self._narration,
+                self._live_arms(),
+                self._live,
+                self._samples,
+                held.elections.get(self._live),
+                open_cells,
             ),
             nodes=self._current_round_nodes(),
         )
+        # The run stands where its LATEST round's last statement says, whichever round was stated last.
+        last = held.last_closed
         return s.model_copy(
             update={
+                "rounds": [
+                    self._with_bench(held.rounds[n].close.summary()) for n in sorted(held.rounds)
+                ],
+                "level_series": None if last is None else held.series.get(last),
+                "run_standing": held.standing,
                 "at_offset": self.at_offset,
                 "current_round": current,
                 "active": active,
