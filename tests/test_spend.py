@@ -1363,19 +1363,17 @@ def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_ca
         StopLoop(StopReason.OPTIMIZER_ABORT, detail="l2: gone"),
     )
     crash = RuntimeError("boom")
-    # raise, admitted → its stop, a fault filed, its pause's cause, the cancel owed its asker
-    for exc, ran, reason, faulted, cause, owed in (
-        (crash, True, StopReason.CRASHED, True, PauseCause.INTERRUPT, None),
-        (crash, False, StopReason.NOT_ADMITTED, True, PauseCause.INTERRUPT, None),
-        (cancel, True, StopReason.PAUSED, False, PauseCause.CANCELLED, cancel),
-        (KeyboardInterrupt(), True, StopReason.PAUSED, False, PauseCause.INTERRUPT, None),
-        (abort, True, StopReason.OPTIMIZER_ABORT, False, PauseCause.INTERRUPT, None),
+    # raise → its stop, a fault filed, its pause's cause, the cancel owed its asker
+    for exc, reason, faulted, cause, owed in (
+        (crash, StopReason.CRASHED, True, PauseCause.INTERRUPT, None),
+        (cancel, StopReason.PAUSED, False, PauseCause.CANCELLED, cancel),
+        (KeyboardInterrupt(), StopReason.PAUSED, False, PauseCause.INTERRUPT, None),
+        (abort, StopReason.OPTIMIZER_ABORT, False, PauseCause.INTERRUPT, None),
     ):
-        end = run_end(exc, admitted=ran)
+        end = run_end(exc)
         said = (end.reason, end.error is not None, end.cause, end.owed)
         assert said == (reason, faulted, cause, owed), f"{exc!r} ended its run as {said}"
     assert run_end(abort).detail == abort.detail, "a layer's stop lost its own words"
-    assert run_end(crash, admitted=False).detail, "a launch that never ran ended unsaid"
 
 
 async def test_a_ctrl_c_at_the_launchs_first_await_pauses_it_on_the_wiring_it_declared(

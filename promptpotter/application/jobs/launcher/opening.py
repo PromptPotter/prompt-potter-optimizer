@@ -76,14 +76,15 @@ class Opening:
         held = self.job_registry.get(self.job_id)
         if held is not None and held.admitted and not held.released:
             release_run(self.stores, self.job_id)
-        admitted = self.job_registry.release(self.job_id, exc)
-        # An interrupt past the boundary is the pause flag's SYNTHETIC one, its pause declared.
+        # A raise before admission is its job's refused file alone; an interrupt past the boundary
+        # is the pause flag's SYNTHETIC one, its pause declared.
         if (
-            exc is not None
+            self.job_registry.release(self.job_id, exc)
+            and exc is not None
             and self._stamps is not None
             and not (self._running and launch_interrupted(exc))
         ):
-            self._stamp(exc, run_end(exc, admitted=admitted), self._stamps)
+            self._stamp(exc, run_end(exc), self._stamps)
         if exc is not None and self.cut is not None:
             self.cut.withdraw(self.stores, self.job_registry, exc)
 

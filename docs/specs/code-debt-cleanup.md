@@ -398,10 +398,6 @@ written under the gate.
   never calls it: `promptpotter.main` takes 2.6 s (`application/health.py` 0.82 s, `mcp` mounted at
   `/mcp` 0.64 s), and the CLI 0.45–0.68 s (`domain/command_kinds.py` 0.40–0.58 s). Door: fewer models
   built at import. **Rides with:** wave 6. **Re-test:** each child's wall is under 1.5 s.
-- **A fork's Confirm ignores the refusal its preview serves** (w11-walk, 11-27): with no key the fork
-  preview serves `refusal` `no_api_key` (`commands/launching.py::fork_preview`), yet Steer & fork's
-  "Confirm steered fork" stays enabled and its press answers 422 `no_api_key`. **Rides with:**
-  b5-refusal's browser link. **Re-test:** on the walk world with no key, Confirm is disabled.
 - **The run dock names no act a refusal bars** (w11-walk2, 11-28): on the walk world, open
   `justlogic.d234`, a finished run where nothing was pressed. Every view's run dock pins the cycle's
   served `admission.refusal` for its next act (more rounds), worded by
@@ -853,10 +849,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   each `ReadParams` row's wire fields and docstring become a `domain/` input model beside `ReadKind`, and
   `read_params.py` and the `views/render/*` flags read it. **Re-test:** a read declared by its row alone
   answers `--help` with its args.
-- **A browser act's control word is a local Record** (wr4-verbs, 11-29): `webapp/lib/derivations/run-phase.ts::ACT_CONTROL`
-  maps a kind to its button text in the browser. Now that an act's kind is any `CommandKind`, tsc no longer
-  refuses a missing entry. Root: the control word is a served column of the kind's row. **Re-test:**
-  `git grep -c ACT_CONTROL -- webapp/lib` is 0.
 
 ## 13 · Identity, accounts, access
 

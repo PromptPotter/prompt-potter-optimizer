@@ -4207,7 +4207,7 @@ def test_a_verifier_graded_charged_error_stays_paired_as_its_arms_miss() -> None
     )
 
 
-def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_stamped(
+def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_refused(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     drawn = mint.fresh_campaign_id
@@ -4224,9 +4224,11 @@ def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_stamped(
         asyncio.run(world.head_to_head({"p": "potter", "c": "capo"}, "torn", rows=60))
     (first,) = world.stores.campaigns.list_campaigns(lifecycle="all")
     hop = CycleHop(campaign_id=first.campaign_id, cycle_id=first.root_cycle_id)
+    # Never admitted to a run, so its job's refused file is its one home, read as its last claim.
     stops = [r for r in world.records(hop) if isinstance(r, RunPhaseRecord)]
-    assert stops and isinstance(stops[-1].state, Ended), (
-        "an arm minted before its sibling's raise was left unstamped"
+    assert not any(isinstance(r.state, Ended) for r in stops), "a refusal stamped its cycle"
+    assert world.stores.campaigns.run_state(hop).refused_with is not None, (
+        "an arm minted before its sibling's raise read as never claimed"
     )
 
 

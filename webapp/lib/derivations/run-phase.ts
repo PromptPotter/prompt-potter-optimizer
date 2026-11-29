@@ -18,23 +18,11 @@ export function isStopReason(v: unknown): v is StopReason {
   return typeof v === "string" && v in STOP_REASON_INFO;
 }
 
-// The control that presses each kind an act names; an act's kind is any command kind's row.
-const ACT_CONTROL: Partial<Record<NonNullable<NextAct["kind"]>, string>> = {
-  "start-run": "Resume run",
-  "set-limits": "Run limits",
-  "verify-candidate": "Verify",
-  "mint-campaign": "New campaign",
-  "fork-cycle": "Steer-fork",
-  "submit-arms": "Submit arms",
-  "revoke-api-token": "Revoke",
-};
-
-/** An act past a stop in the browser's words: the control it presses and the field it fills, or
- * the declared field set, or the file read. */
+/** An act past a stop in the browser's words: its kind and the field it fills, or the file read. */
 function actText(act: NextAct): string {
   if (act.reads) return `read ${act.reads}`;
   const field = act.field && (act.value !== "" ? `${act.field} (${act.value})` : act.field);
-  return [act.kind && ACT_CONTROL[act.kind], field].filter(Boolean).join(" ");
+  return [act.kind, field].filter(Boolean).join(" ");
 }
 
 /** *said*, then the acts past it in the browser's words: a stop's or a refusal's. */

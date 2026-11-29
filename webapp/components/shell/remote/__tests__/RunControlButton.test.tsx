@@ -38,7 +38,19 @@ const view = (cycleId: string) =>
 
 const PAUSING = /will pause after the current sample/;
 
-describe("RunControlButton — a pause answers on the cycle it was sent from", () => {
+// A stopped cycle whose last claim, a Start, was refused: it still offers a start.
+const REFUSED_WORDS = "Runs need an openrouter key: add one on the Account tab.";
+const REFUSED = fixture("ServedDashboard", {
+  admission: {
+    ...SERVED.ServedDashboard.admission,
+    offers: "start",
+    refusal: null,
+    refused_with: { code: "no_api_key", message: REFUSED_WORDS, details: {}, next_acts: [], notes: [] },
+  },
+});
+let served: typeof RUNNING = RUNNING;
+
+describe("RunControlButton — the dock words the cycle it views", () => {
   beforeEach(() => {
     vi.stubGlobal("EventSource", FakeStream);
     vi.stubGlobal("fetch", async (url: string) => {
@@ -46,7 +58,7 @@ describe("RunControlButton — a pause answers on the cycle it was sent from", (
       if (path.endsWith("/auth/me"))
         return Response.json({ tenant_id: "t", user_id: "u" });
       return path.endsWith("/dashboard")
-        ? Response.json(RUNNING)
+        ? Response.json(served)
         : new Response(null, { status: 404 });
     });
     clearReadCache(true);
@@ -58,6 +70,19 @@ describe("RunControlButton — a pause answers on the cycle it was sent from", (
     window.history.replaceState(null, "", window.location.pathname);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    served = RUNNING;
+  });
+
+  it("words how the last claim ended, from `refused_with`, beside the Start it still offers", async () => {
+    served = REFUSED;
+    view("A");
+    render(
+      <InWorkspace>
+        <RunControlButton />
+      </InWorkspace>,
+    );
+    expect(await screen.findByText(REFUSED_WORDS)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Start run" })).toBeTruthy();
   });
 
   const answers: [

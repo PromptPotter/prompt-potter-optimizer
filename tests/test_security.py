@@ -127,7 +127,7 @@ from promptpotter.application.jobs.launcher.admission import (
     request_jobs,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec
-from promptpotter.application.jobs.launcher.opening import destroying, refuse_taken_cycle
+from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
 from promptpotter.application.jobs.reaper import (
     reclaim_orphan_sandboxes,
@@ -4654,8 +4654,8 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
 
 
 async def test_a_start_refused_on_an_existing_cycle_reads_on_that_cycle(world: World) -> None:
-    # Its release files the refusal its run never declared: the cycle serves it as its last
-    # claim's ending, and a later claim of the cycle clears it.
+    # Its release files the refusal its run never declared, its one home: the cycle declares no
+    # stop, serves it as its last claim's ending, and a later claim of the cycle clears it.
     hop = await world.minted()
     stores = world.stores
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 2)
@@ -4666,8 +4666,11 @@ async def test_a_start_refused_on_an_existing_cycle_reads_on_that_cycle(world: W
         return job
 
     def refused_then_claimed() -> None:
-        refused = start()
-        assert not registry.release(refused.job_id, NoApiKeyError(provider="openai", key="K"))
+        opening = Opening.of(stores, registry, start())
+        opening.owns(hop)
+        refusal = NoApiKeyError(provider="openai", key="K")
+        opening.__exit__(type(refusal), refusal, None)
+        assert stores.campaigns.run_state(hop).stop is None, "a refusal stamped its cycle's stop"
         tree = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(stores))
         [cycle] = [e for e in entries_under(tree) if isinstance(e, HierarchyCycle)]
         ended = cycle.state.admission.refused_with

@@ -18,11 +18,17 @@ const PAUSE_ICON = (
 export function RunControlButton() {
   const run = useRunControl();
   if (!run) return null;
+  // How the last claim ended, unless the next act's refusal already says it.
+  const refused =
+    run.refusedNote && run.refusedNote !== run.noneReason ? (
+      <Said tone="warn" label={run.refusedNote} live />
+    ) : null;
 
   if (run.noneReason) {
     return (
       <div className="run-ctl" role="group" aria-label="Run control">
         <Said tone="warn" label={run.noneReason} live />
+        {refused}
       </div>
     );
   }
@@ -58,6 +64,7 @@ export function RunControlButton() {
       {run.pausing && run.running ? (
         <Said tone="warn" label={run.pausingNote} live />
       ) : null}
+      {refused}
       <FailureLine failure={run.failure} />
     </div>
   );

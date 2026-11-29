@@ -41,8 +41,6 @@ RUN_STOPS = (StopLoop, SendRefusedError)
 # `SystemExit` and `GeneratorExit` still pass.
 RUN_ENDS = (Exception, KeyboardInterrupt, asyncio.CancelledError)
 
-_UNHELD = "the launch was interrupted before it held a run"
-
 
 def _reason(exc: BaseException) -> StopReason:
     match exc:
@@ -65,30 +63,26 @@ def _reason(exc: BaseException) -> StopReason:
             return StopReason.CRASHED
 
 
-def run_end(exc: BaseException, *, admitted: bool = True) -> RunEnd:
+def run_end(exc: BaseException) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
-    send's sentence), its error record where it failed, and the cancel still owed. A raise before
-    its launch was *admitted* to a run is NOT_ADMITTED, its fault filed as the only words of why."""
-    reason = _reason(exc) if admitted else StopReason.NOT_ADMITTED
-    info = STOP_REASON_INFO[reason]
+    send's sentence), its error record where it failed, and the cancel still owed."""
+    info = STOP_REASON_INFO[reason := _reason(exc)]
+    detail = exc.detail if isinstance(exc, StopLoop) else ""
     if isinstance(exc, SendRefusedError):
         detail = refusal_words(exc)
-    else:
-        detail = exc.detail if isinstance(exc, StopLoop) else ""
     error = None
-    if info.outcome is StopOutcome.FAILED or not admitted:
-        trace = "".join(traceback.format_exception(exc)) if info.has_traceback else None
+    if info.outcome is StopOutcome.FAILED:
         error = ErrorRecord.raised(
             exc,
             kind=type(exc).__name__,
             stop_reason=reason,
-            traceback=trace,
+            traceback="".join(traceback.format_exception(exc)) if info.has_traceback else None,
             round=current_round(),
         )
     cancelled = isinstance(exc, asyncio.CancelledError)
     return RunEnd(
         reason,
-        detail=detail or ("" if admitted else _UNHELD),
+        detail=detail,
         error=error,
         fork=exc.fork if isinstance(exc, StopLoop) else None,
         cause=PauseCause.CANCELLED if cancelled else PauseCause.INTERRUPT,

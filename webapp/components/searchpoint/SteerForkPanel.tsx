@@ -12,7 +12,7 @@ import { type NodePrompt, type ParamIntent, STEER_OUTSIDE_INFO } from "@/lib/api
 import { useRound } from "@/lib/hooks/useRound";
 import { encodeCyclePath, pathRoot, type CyclePath } from "@/lib/ids";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { phaseWalks, searchPoint } from "@/lib/derivations";
+import { phaseWalks, refusalText, searchPoint } from "@/lib/derivations";
 import type { SelectedCandidate } from "@/lib/types";
 import type { PipelineAt } from "@/lib/hooks/useConnector";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
@@ -63,7 +63,10 @@ export function SteerForkPanel({
   // The fork runs the candidate's own record; only the operator's edit is a steer.
   const preview = useRead(forkPreviewRead(path, pickedOverlay ?? {}));
   const checking = preview.status === "loading";
-  const refused = readyData(preview)?.steer === "refused";
+  const previewed = readyData(preview);
+  const refused = previewed?.steer === "refused";
+  // What the fork's launch meets, as a Start's refusal: Confirm would only answer it.
+  const launchRefusal = previewed?.refusal ?? null;
 
   // Refs, not state: a blur firing just before the Confirm click is already reflected.
   const editedPrompts = useRef<Record<string, NodePrompt> | null>(null);
@@ -163,6 +166,7 @@ export function SteerForkPanel({
 
       <LimitReconcile path={path} onChange={(l) => (limits.current = l)} />
 
+      {launchRefusal ? <Said tone="warn" label={refusalText(launchRefusal)} /> : null}
       <FailureLine failure={cmd.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
@@ -174,7 +178,7 @@ export function SteerForkPanel({
             type="button"
             className="steer-fork-confirm"
             onClick={confirm}
-            disabled={pending || checking || refused}
+            disabled={pending || checking || refused || launchRefusal !== null}
           >
             {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
           </button>

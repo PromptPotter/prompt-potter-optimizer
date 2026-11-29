@@ -78,7 +78,6 @@ class StopReason(enum.StrEnum):
     REBASED = "rebased_to_fork"
     PRODUCER_VANISHED = "producer_vanished"
     INPUT_REFUSED = "input_refused"
-    NOT_ADMITTED = "not_admitted"
 
 
 class WalkEnd(enum.StrEnum):
@@ -782,10 +781,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
                 NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value=""),
                 NextAct(kind=CommandKind.START_RUN),
             ),
-        ),
-        # A JOB's ending, never a cycle's: the launch left before it held a run.
-        StopReason.NOT_ADMITTED: StopReasonInfo(
-            "Not admitted", StopOutcome.HALTED, StopCategory.LIMIT, False, "", False, ()
         ),
         # Declared by the REAPER; mid-round because a vanished process died at an arbitrary point.
         StopReason.PRODUCER_VANISHED: StopReasonInfo(

@@ -17667,8 +17667,7 @@
           "optimizer_timeout",
           "rebased_to_fork",
           "producer_vanished",
-          "input_refused",
-          "not_admitted"
+          "input_refused"
         ],
         "title": "StopReason",
         "type": "string"

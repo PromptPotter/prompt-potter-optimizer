@@ -16,8 +16,9 @@ interface RunControl {
   failure: CommandFailure | null;
   label: string;
   noneReason: string | null;
-  // served: `dash.stop`; null while the cycle has not stopped.
+  // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
   stopNote: string | null;
+  refusedNote: string | null;
   toggle: () => void;
   // Launch the cycle for *rounds* closed rounds, then pause it as `stepped`; null while it runs.
   step: ((rounds: number) => void) | null;
@@ -82,6 +83,7 @@ export function useRunControl(): RunControl | null {
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
     stopNote: stop ? stopNote(stop, admission?.stop_acts ?? []) : null,
+    refusedNote: refusalText(admission?.refused_with ?? null),
     toggle,
     step: action === null || action === "pause" ? null : step,
   };
