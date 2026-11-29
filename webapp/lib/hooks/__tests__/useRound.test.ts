@@ -6,24 +6,36 @@ import { roundRead } from "@/lib/api/reads";
 import type { RoundView } from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
 import { clearReadCache, reaskRead } from "@/lib/read-cache";
-import { roundOfArms } from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace as wrapper } from "@/lib/test-utils/in-workspace";
 
 const path = [{ campaignId: "c1", cycleId: "root" }];
 
 // The account's feed, driven by the test: a live claim stamps the store's version every tick.
 const tick = (version: number): void =>
-  FakeStream.opened.findLast((f) => f.readyState !== FakeStream.CLOSED)?.frame("store:", version);
+  FakeStream.opened
+    .findLast((f) => f.readyState !== FakeStream.CLOSED)
+    ?.frame("store:", version);
 
-const A = { key: "a", label: "C1.0" };
-const B = { key: "b", label: "C1.1" };
+const arm = (key: string, label: string) =>
+  fixture("ServedArm", {
+    reading: fixture("ArmReading", { arm: { round: 1, key, label } }),
+  });
+const A = arm("a", "C1.0");
+const B = arm("b", "C1.1");
 // The server's two halves: in flight as announced, filed in rank order with its headline. Neither
 // lists the parent the round re-read (`cycle_reads.py::served_round`).
-const IN_FLIGHT: RoundView = { ...roundOfArms(1, [A, B]), unfiled: true };
-const FILED: RoundView = {
-  ...roundOfArms(1, [B, A]),
-  headline: roundOfArms(1, [B]).candidates[0]!.reading,
-};
+const IN_FLIGHT: RoundView = fixture("RoundView", {
+  round: 1,
+  candidates: [A, B],
+  unfiled: true,
+});
+const FILED: RoundView = fixture("RoundView", {
+  round: 1,
+  candidates: [B, A],
+  headline: B.reading,
+  unfiled: false,
+});
 
 describe("useRound — a round reads the round read alone, in flight and filed", () => {
   let served: RoundView;
@@ -34,10 +46,12 @@ describe("useRound — a round reads the round read alone, in flight and filed",
     FakeStream.opened = [];
     vi.stubGlobal("EventSource", FakeStream);
     vi.stubGlobal("fetch", async (url: string) => {
-      if (url.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
+      if (url.endsWith("/auth/me"))
+        return Response.json({ tenant_id: "t", user_id: "u" });
       const asking = new URL(url, "http://x").pathname;
       // The workspace's own reads (the listing, the active pointer) answer nothing here.
-      if (!asking.includes("/rounds/")) return new Response(null, { status: 404 });
+      if (!asking.includes("/rounds/"))
+        return new Response(null, { status: 404 });
       asked.push(asking);
       return Response.json(served);
     });
@@ -52,7 +66,8 @@ describe("useRound — a round reads the round read alone, in flight and filed",
   });
 
   const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
-  const keys = (arms: { reading: { arm: { key: string } } }[]) => arms.map((a) => a.reading.arm.key);
+  const keys = (arms: { reading: { arm: { key: string } } }[]) =>
+    arms.map((a) => a.reading.arm.key);
 
   it("a round that files mid-view keeps its arms and their count, read off one descriptor", async () => {
     const { result } = renderHook(() => useRound(path, 1), { wrapper });
@@ -75,7 +90,9 @@ describe("useRound — a round reads the round read alone, in flight and filed",
   });
 
   it("an arm's start is one object per answer, so an editor seeded off it keeps its edit", async () => {
-    const { result, rerender } = renderHook(() => useRound(path, 1), { wrapper });
+    const { result, rerender } = renderHook(() => useRound(path, 1), {
+      wrapper,
+    });
     await settle();
     const seeded = result.current.start("a");
     expect(seeded).not.toBeNull();

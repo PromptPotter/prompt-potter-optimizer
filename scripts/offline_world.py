@@ -1193,6 +1193,52 @@ def served() -> Router:
     return world
 
 
+def served_reads(root: Path) -> dict[str, list[Any]]:
+    """What the app answers over the run in data root *root*, by read kind: the listing, its first
+    campaign's and line cycle's subtrees, the cycle's steps, dashboard and every round, the
+    campaign's pipeline and the coupon. Served in this world (`served`) as the local operator, over
+    a copy of *root*, so no read lands the run's own root (`build_ts_types.py --served`)."""
+    import os
+    import shutil
+    import tempfile
+
+    from fastapi.testclient import TestClient
+
+    from promptpotter.application.read_params import PARAMS_FOR_READ
+    from promptpotter.main import app
+
+    routes = {kind.value: model.route for kind, model in PARAMS_FOR_READ.items()}
+    answers: dict[str, list[Any]] = {}
+    served()
+    settings.PROMPTPOTTER_AUTH = "off"
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
+        os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, Path(scratch) / "data"))
+        with TestClient(app) as client:
+
+            def read(kind: str, **query: Any) -> Any:
+                def slot(m: re.Match[str]) -> str:
+                    return str(query.pop(m.group(1)))
+
+                path = re.sub(r"\{(\w+)(?::path)?\}", slot, routes[kind])
+                answer = client.get(f"/api/v1{path}", params=query)
+                if answer.status_code != 200:
+                    raise SystemExit(f"served_reads: {kind} answered {answer.status_code}")
+                answers.setdefault(kind, []).append(answer.json())
+                return answers[kind][-1]
+
+            campaign = read("hierarchy")["entries"][0]
+            line = campaign["facts"]["live_cycle"]
+            cycle = {"campaign_id": campaign["address"], "cycle_id": line.rpartition("::")[2]}
+            for address in (campaign["address"], line):
+                read("hierarchy-subtree", address=address)
+            read("hierarchy-steps", address=line)
+            for round_num in range(read("cycle-dashboard", **cycle)["round"] + 1):
+                read("cycle-round", **cycle, round_num=round_num)
+            read("campaign-pipeline", campaign_id=campaign["address"])
+            read("coupon")
+    return answers
+
+
 def run_child(code: str, *argv: str) -> None:
     """A spawned child's world (`held`), which *code* reads as `world`. A send no route answered
     fails the child at its exit, whatever *code* did."""

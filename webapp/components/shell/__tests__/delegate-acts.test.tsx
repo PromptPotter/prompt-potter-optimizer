@@ -1,16 +1,31 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Filable, ListedCampaign } from "@/lib/api/types";
+import {
+  COMMAND_KINDS,
+  type Filable,
+  type ListedCampaign,
+} from "@/lib/api/types";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { clearReadCache } from "@/lib/read-cache";
 import { ThreadProvider } from "@/lib/state/chat-thread";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
-import { LISTED_DELETE, OWNER_FILABLE, subtreeCampaign } from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { CampaignMenu } from "../sidebar/CampaignMenu";
 
 // A `/grant` delegate reads the delegator's account with narrowed kinds (`/auth/me`'s `filable`).
-const LIFECYCLE: Filable[] = ["rename-campaign", "archive-campaign", "unarchive-campaign", "delete-campaign"];
+const LIFECYCLE: Filable[] = [
+  "rename-campaign",
+  "archive-campaign",
+  "unarchive-campaign",
+  "delete-campaign",
+];
 
 let probes = 0;
 
@@ -32,10 +47,11 @@ function Read() {
 
 // The session's one probe answers the kinds too: they stand once it lands.
 async function view() {
-  // The listing's entry: the subtree's row, with the facts only the deep read serves null.
-  const entry = subtreeCampaign({ address: "camp-1" });
-  const facts = { ...entry.facts, deletable_stubs: null, filable: null, candidates: null };
-  const listed: ListedCampaign = { ...entry, delete: LISTED_DELETE, children: [], facts };
+  // The listing's entry, which serves null the facts only the deep read serves.
+  const listed: ListedCampaign = fixture("HierarchyCampaign", {
+    address: "camp-1",
+    children: [],
+  });
   render(
     <InWorkspace>
       <ThreadProvider>
@@ -60,7 +76,7 @@ describe("a delegate is offered only the campaign acts its grant files", () => {
   });
 
   it("the owner renames, archives and deletes", async () => {
-    serve(OWNER_FILABLE);
+    serve([...COMMAND_KINDS]);
     await view();
     fireEvent.click(screen.getByRole("button", { name: "Campaign actions" }));
     for (const item of ["Rename", "Archive", "Delete"]) {
@@ -69,8 +85,10 @@ describe("a delegate is offered only the campaign acts its grant files", () => {
   });
 
   it("a delegate without `lifecycle` is offered none of them", async () => {
-    serve(OWNER_FILABLE.filter((kind) => !LIFECYCLE.includes(kind)));
+    serve([...COMMAND_KINDS].filter((kind) => !LIFECYCLE.includes(kind)));
     await view();
-    expect(screen.queryByRole("button", { name: "Campaign actions" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Campaign actions" }),
+    ).toBeNull();
   });
 });

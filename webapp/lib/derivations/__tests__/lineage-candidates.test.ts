@@ -1,24 +1,81 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_LINEAGE, indexLineage, mainLineOf, withdrawnUnder } from "../lineage-candidates";
-import type { CycleMint, HierarchyCandidate, HierarchyCycle } from "@/lib/api/types";
 import {
-  subtreeCampaign,
-  hierarchyCandidate,
-  subtreeCycle,
-  roundsOf,
-  supersededTag,
-} from "@/lib/test-fixtures";
+  EMPTY_LINEAGE,
+  indexLineage,
+  mainLineOf,
+  withdrawnUnder,
+} from "../lineage-candidates";
+import type {
+  CandidateFacts,
+  CycleMint,
+  HierarchyCandidate,
+  HierarchyCycle,
+} from "@/lib/api/types";
+import { fixture } from "@/lib/test-fixtures";
 
 const C = "camp__aaaaaa::cyc_root";
 const FORK = "camp__aaaaaa::cyc_root_fork";
 const INNER = `${C}~inner__1::cyc_inner`;
 
-const cycle = (address: string, cands: HierarchyCandidate[], mint: CycleMint = "root") =>
-  subtreeCycle({ address, children: roundsOf(address, cands) }, { mint });
-const campaign = (address: string, cycles: HierarchyCycle[]) =>
-  subtreeCampaign({ address, children: cycles });
+// Candidate *id* of *cycle*'s round *round*, keyed *key*, its served edges laid in *facts*.
+function cand(
+  cycle: string,
+  id: string,
+  {
+    round = 0,
+    key = id,
+    label = id,
+    ...facts
+  }: Partial<CandidateFacts> & {
+    round?: number;
+    key?: string;
+    label?: string;
+  } = {},
+  over: Partial<HierarchyCandidate> = {},
+): HierarchyCandidate {
+  const c = fixture("HierarchyCandidate", {
+    address: `${cycle}/r${round}/${key}`,
+    parent: `${cycle}/r${round}`,
+    label,
+    ...over,
+  });
+  c.facts = {
+    ...c.facts,
+    individual: id,
+    main_line: [],
+    descends_from: null,
+    donor: null,
+    ...facts,
+  };
+  c.facts.reading.arm = { round, key, label };
+  return c;
+}
 
-const at = (cycle: string, round: number, key: string) => `${cycle}/r${round}/${key}`;
+const cycle = (
+  address: string,
+  cands: HierarchyCandidate[],
+  mint: CycleMint = "root",
+) => {
+  const rounds = [...new Set(cands.map((c) => c.facts.reading.arm.round))].sort(
+    (x, y) => x - y,
+  );
+  const children = rounds.map((round) =>
+    fixture("HierarchyRound", {
+      address: `${address}/r${round}`,
+      parent: address,
+      children: cands.filter((c) => c.facts.reading.arm.round === round),
+      facts: { round, elects_on: "fitness" },
+    }),
+  );
+  const c = fixture("HierarchyCycle", { address, children });
+  c.facts.mint = mint;
+  return c;
+};
+const campaign = (address: string, cycles: HierarchyCycle[]) =>
+  fixture("HierarchyCampaign", { address, children: cycles });
+
+const at = (cycle: string, round: number, key: string) =>
+  `${cycle}/r${round}/${key}`;
 const C0 = at(C, 0, "C0");
 const R11 = at(C, 1, "R1.1");
 const F11 = at(INNER, 0, "F1.1");
@@ -27,16 +84,20 @@ const F11 = at(INNER, 0, "F1.1");
 // The one individual repeats across cycles (`F1.1` re-proposes `R1.1`'s id), so only an address keys.
 function family() {
   const inner = campaign(`${C}~inner__1`, [
-    cycle(INNER, [hierarchyCandidate(INNER, { id: "R1.1", key: "F1.1", descends_from: R11 })], "inner"),
+    cycle(
+      INNER,
+      [cand(INNER, "R1.1", { key: "F1.1", descends_from: R11 })],
+      "inner",
+    ),
   ]);
   return indexLineage(
     campaign("camp__aaaaaa", [
       cycle(C, [
-        hierarchyCandidate(C, { id: "C0" }),
-        hierarchyCandidate(C, { id: "R1.1", round: 1, descends_from: C0 }, { children: [inner] }),
-        hierarchyCandidate(C, { id: "R1.2", round: 1, descends_from: C0 }),
-        hierarchyCandidate(C, { id: "R2.1", round: 2, descends_from: R11 }),
-        hierarchyCandidate(C, { id: "X2.2", round: 2, descends_from: C0, donor: F11 }),
+        cand(C, "C0"),
+        cand(C, "R1.1", { round: 1, descends_from: C0 }, { children: [inner] }),
+        cand(C, "R1.2", { round: 1, descends_from: C0 }),
+        cand(C, "R2.1", { round: 2, descends_from: R11 }),
+        cand(C, "X2.2", { round: 2, descends_from: C0, donor: F11 }),
       ]),
     ]),
   );
@@ -47,7 +108,9 @@ const under = (edited: string[], index = family()) =>
 
 describe("withdrawnUnder", () => {
   it("takes the whole line under an edited point, across cycles and through a donor", () => {
-    expect(under([R11])).toEqual([at(C, 2, "R2.1"), at(C, 2, "X2.2"), R11, F11].sort());
+    expect(under([R11])).toEqual(
+      [at(C, 2, "R2.1"), at(C, 2, "X2.2"), R11, F11].sort(),
+    );
   });
 
   it("takes only itself under a losing arm", () => {
@@ -70,8 +133,8 @@ describe("withdrawnUnder", () => {
     const cyclic = indexLineage(
       campaign("c", [
         cycle(C, [
-          hierarchyCandidate(C, { id: "A", descends_from: b }),
-          hierarchyCandidate(C, { id: "B", descends_from: a }),
+          cand(C, "A", { descends_from: b }),
+          cand(C, "B", { descends_from: a }),
         ]),
       ]),
     );
@@ -80,15 +143,24 @@ describe("withdrawnUnder", () => {
 });
 
 describe("mainLineOf", () => {
-  const origin = hierarchyCandidate(C, { id: "C0" });
+  const origin = cand(C, "C0");
   // A supersede left one individual on two candidates: the line names the address, so the id decides nothing.
-  const retired = hierarchyCandidate(
+  const retired = cand(
     C,
-    { id: "R1.1", round: 1, label: "retired" },
-    { tags: [supersededTag(FORK)] },
+    "R1.1",
+    { round: 1, label: "retired" },
+    {
+      tags: [
+        fixture("HierarchyTag", {
+          kind: "superseded",
+          value: FORK,
+          label: "retired",
+        }),
+      ],
+    },
   );
-  const live = hierarchyCandidate(FORK, { id: "R1.1", round: 1, label: "live" });
-  const head = hierarchyCandidate(C, { id: "R3.1", round: 3 });
+  const live = cand(FORK, "R1.1", { round: 1, label: "live" });
+  const head = cand(C, "R3.1", { round: 3 });
   head.facts.main_line = [
     { round: 0, candidates: [origin.address] },
     { round: 1, candidates: [live.address] },
@@ -98,7 +170,7 @@ describe("mainLineOf", () => {
   ];
   const index = indexLineage(
     campaign("camp__aaaaaa", [
-      cycle(C, [origin, retired, hierarchyCandidate(C, { id: "R1.2", round: 1 }), head]),
+      cycle(C, [origin, retired, cand(C, "R1.2", { round: 1 }), head]),
       cycle(FORK, [live], "fork"),
     ]),
   );

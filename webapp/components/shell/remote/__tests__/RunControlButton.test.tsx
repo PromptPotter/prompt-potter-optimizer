@@ -1,4 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeStream } from "@/lib/__tests__/fake-stream";
 import { DEFAULT_VIEWS, NO_KEYS, formatAddress } from "@/lib/address";
@@ -6,15 +12,27 @@ import { commands } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { clearIncidents } from "@/lib/diagnostics";
 import { clearReadCache } from "@/lib/read-cache";
-import { dash } from "@/lib/test-fixtures";
+import { SERVED, fixture } from "@/lib/test-fixtures";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { RunControlButton } from "../RunControlButton";
+
+// A cycle still running, which offers a pause.
+const RUNNING = fixture("ServedDashboard", {
+  run_phase: "running",
+  stop_reason: null,
+  stop: null,
+  admission: { ...SERVED.ServedDashboard.admission, offers: "pause" },
+});
 
 // The viewed cycle, the link the test moves; both cycles run, so each offers a pause.
 const view = (cycleId: string) =>
   act(() => {
     const path = [{ campaignId: "c", cycleId }];
-    window.history.replaceState(null, "", formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+    window.history.replaceState(
+      null,
+      "",
+      formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+    );
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
 
@@ -25,8 +43,11 @@ describe("RunControlButton — a pause answers on the cycle it was sent from", (
     vi.stubGlobal("EventSource", FakeStream);
     vi.stubGlobal("fetch", async (url: string) => {
       const path = new URL(url, "http://x").pathname;
-      if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
-      return path.endsWith("/dashboard") ? Response.json(dash()) : new Response(null, { status: 404 });
+      if (path.endsWith("/auth/me"))
+        return Response.json({ tenant_id: "t", user_id: "u" });
+      return path.endsWith("/dashboard")
+        ? Response.json(RUNNING)
+        : new Response(null, { status: 404 });
     });
     clearReadCache(true);
   });
@@ -39,13 +60,22 @@ describe("RunControlButton — a pause answers on the cycle it was sent from", (
     vi.unstubAllGlobals();
   });
 
-  const answers: [string, (settle: { resolve: (v: never) => void; reject: (e: unknown) => void }) => void][] = [
+  const answers: [
+    string,
+    (settle: {
+      resolve: (v: never) => void;
+      reject: (e: unknown) => void;
+    }) => void,
+  ][] = [
     ["landed", (s) => s.resolve({} as never)],
     ["refused", (s) => s.reject(new ApiError(409, "/commands/pause"))],
   ];
   for (const [answered, answer] of answers) {
     it(`paints nothing on B when A's pause settles ${answered} after the view moved`, async () => {
-      let settle!: { resolve: (v: never) => void; reject: (e: unknown) => void };
+      let settle!: {
+        resolve: (v: never) => void;
+        reject: (e: unknown) => void;
+      };
       vi.spyOn(commands, "pause").mockReturnValue(
         new Promise<never>((resolve, reject) => (settle = { resolve, reject })),
       );
@@ -61,7 +91,11 @@ describe("RunControlButton — a pause answers on the cycle it was sent from", (
       await act(async () => answer(settle));
       expect(screen.queryByText(PAUSING)).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
-      expect((await screen.findByRole("button", { name: "Pause run" })).hasAttribute("disabled")).toBe(false);
+      expect(
+        (await screen.findByRole("button", { name: "Pause run" })).hasAttribute(
+          "disabled",
+        ),
+      ).toBe(false);
     });
   }
 });

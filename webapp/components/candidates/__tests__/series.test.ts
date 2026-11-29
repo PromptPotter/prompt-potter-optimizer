@@ -6,15 +6,24 @@ import {
   whiskerBands,
   type SeriesCtx,
 } from "../series";
-import type { VerificationMark } from "@/lib/api/types";
+import type { ArmReading, VerificationMark } from "@/lib/api/types";
 import type { ArmBar, CandidateBar } from "@/lib/types";
-import { armReading, estimate, hierarchyCandidate, ownLevel } from "@/lib/test-fixtures";
+import { SERVED, fixture } from "@/lib/test-fixtures";
+
+// A bar not yet scored: no level and no cache share served.
+const unscored = {
+  own: null,
+  samples: { ...SERVED.ArmReading.samples, cached_share: null },
+};
+const own = (fitness: number) =>
+  fixture("OwnLevel", { fitness: fixture("Estimate", { value: fitness }) });
 
 function bar(
-  reading: Parameters<typeof armReading>[0] = {},
+  reading: Partial<ArmReading> = {},
   over: Partial<ArmBar> = {},
 ): CandidateBar {
-  const node = hierarchyCandidate("camp::cycle_a", { id: "a", reading: armReading(reading) });
+  const node = fixture("HierarchyCandidate");
+  node.facts.reading = fixture("ArmReading", { ...unscored, ...reading });
   return {
     key: "k",
     idx: 0,
@@ -44,7 +53,7 @@ const ctx = (over: Partial<SeriesCtx> = {}): SeriesCtx => ({
 const spec = (key: string) => CANDIDATE_SERIES.find((s) => s.key === key)!;
 
 describe("a missing value renders as a gap or a floor, never as a measurement", () => {
-  const started = [bar({ own: { ...ownLevel(0.5), composite: null } })];
+  const started = [bar({ own: { ...own(0.5), composite: null } })];
 
   it("floors the composite and the mask once scoring has begun", () => {
     for (const key of ["composite", "mask"]) {
@@ -64,8 +73,13 @@ describe("a missing value renders as a gap or a floor, never as a measurement", 
   it("reads its own served number and nothing else", () => {
     const v = bar(
       {
-        own: ownLevel(0.7),
-        samples: { cached: 3, scored: 6, cached_share: 0.25 },
+        own: own(0.7),
+        samples: {
+          ...SERVED.ArmReading.samples,
+          cached: 3,
+          scored: 6,
+          cached_share: 0.25,
+        },
       },
       { overlap: { rate: 0.5, n: 4 } },
     );
@@ -98,23 +112,29 @@ describe("the series facts the chart cannot re-derive", () => {
 describe("what is on screen", () => {
   it("shows the overlap bars at BOTH on-rungs, and only when a reading exists", () => {
     const withReading = [bar({}, { overlap: { rate: 0.5, n: 4 } })];
-    const on = (c: Partial<SeriesCtx>) => activeSeries(ctx(c)).map((s) => s.key);
+    const on = (c: Partial<SeriesCtx>) =>
+      activeSeries(ctx(c)).map((s) => s.key);
     expect(on({ showOverlap: true, views: withReading })).toContain("overlap");
     expect(on({ showOverlap: true, views: [bar()] })).not.toContain("overlap");
-    expect(on({ showOverlap: false, views: withReading })).not.toContain("overlap");
+    expect(on({ showOverlap: false, views: withReading })).not.toContain(
+      "overlap",
+    );
   });
 });
 
 describe("the confidence band", () => {
   it("draws the served band only on the bar that produced it", () => {
-    const anchors = (c: Partial<SeriesCtx>) => whiskerBands(ctx(c)).map((b) => b.anchor);
+    const anchors = (c: Partial<SeriesCtx>) =>
+      whiskerBands(ctx(c)).map((b) => b.anchor);
     expect(anchors({})).toEqual(["fitness"]);
     const both: Partial<SeriesCtx> = {
       displayMetric: "composite",
       metrics: new Set(["fitness", "composite"]),
     };
     expect(anchors(both)).toEqual(["fitness"]);
-    expect(anchors({ displayMetric: "composite", metrics: new Set(["composite"]) })).toEqual([]);
+    expect(
+      anchors({ displayMetric: "composite", metrics: new Set(["composite"]) }),
+    ).toEqual([]);
   });
 
   it("puts a verify on its fresh cells alone, under the band those cells produced", () => {
@@ -124,7 +144,7 @@ describe("the confidence band", () => {
       state: "done",
       rows: 6,
       scored: 6,
-      level: estimate(0.5, [0.2, 0.8]),
+      level: fixture("Estimate", { value: 0.5, ci_lo: 0.2, ci_hi: 0.8 }),
       failed_as: null,
     };
     const running: VerificationMark = {
@@ -132,11 +152,11 @@ describe("the confidence band", () => {
       kind: "bench",
       state: "running",
       scored: 3,
-      level: estimate(0.4),
+      level: fixture("Estimate", { value: 0.4, ci_lo: null, ci_hi: null }),
     };
     const views = [
-      bar({ own: ownLevel(0.75) }, { verify, bench: running }),
-      bar({ own: ownLevel(0.6) }),
+      bar({ own: own(0.75) }, { verify, bench: running }),
+      bar({ own: own(0.6) }),
     ];
     expect(seriesColumn(spec("verify"), views)).toEqual([0.5, null]);
     expect(seriesColumn(spec("bench"), views)).toEqual([0.4, null]);

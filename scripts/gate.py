@@ -1653,6 +1653,7 @@ _TREE = ("",)
 _ENGINE = ("!webapp/",)
 _GATE = ("scripts/gate.py", "scripts/last_green.py", "scripts/processes.py")
 _GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
+_SERVED_VALUES = "webapp/lib/served-values.generated.ts"
 _ESTIMATE_WORDS = "webapp/lib/__tests__/estimate-words.generated.json"
 _SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
 _GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
@@ -1894,6 +1895,19 @@ def _offline_leg(home: Path, *flags: str) -> Callable[[Selection], Outcome]:
     return check
 
 
+def _offline_run(sel: Selection) -> Outcome:
+    """The offline run, then the served values its potter run answers, red where they moved
+    (`build_ts_types.py --served`): a served field added without regenerating them fails here."""
+    code, out = _offline_leg(_OFFLINE_HOME)(sel)
+    if code:
+        return code, out
+    root = long_path(_OFFLINE_HOME / "potter" / "data")
+    served = [sys.executable, "-X", "utf8", "scripts/build_ts_types.py", "--served", root]
+    rc, said = run(served, REPO)
+    rc, said = (rc, said) if rc else _rewrote(said)
+    return rc, f"{out}\n{said}".strip()
+
+
 def _equals_main(sel: Selection) -> Outcome:
     argv = [sys.executable, "scripts/offline_run.py", f"--against={sel.against}"]
     code, out = run(argv, REPO, PROMPTPOTTER_HOME=str(_OFFLINE_HOME))
@@ -2095,14 +2109,16 @@ CHECKS: tuple[Check, ...] = (
     # cut from the held keys, which it never writes (`offline_run.py::behaviour_keys`), so a green
     # it keeps vouches for the key file it reads; that file is no `writes`, which
     # would queue every engine reader behind this landing check.
+    # Its served values (`webapp/lib/served-values.generated.ts`) are no `writes` either, for the
+    # same reason: red where they moved.
     Check(
         OFFLINE_RUN,
         "py",
-        _offline_leg(_OFFLINE_HOME),
+        _offline_run,
         mb=1240,  # 986: 1017 at a child peak of 196 MB, 190 at tw-0 under the same slots
         tier="landing",
         slots=0.84 * min(OFFLINE_RUN_CHILDREN_MAX, _CORES),  # 3.34 at four children
-        reads=(*OFFLINE_RUN_READS, *_GATE),
+        reads=(*OFFLINE_RUN_READS, "scripts/build_ts_types.py", _SERVED_VALUES, *_GATE),
         builds=(str(_OFFLINE_HOME),),
     ),
     Check(

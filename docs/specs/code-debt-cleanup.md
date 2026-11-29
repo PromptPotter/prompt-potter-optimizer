@@ -62,10 +62,6 @@ else is wiped at a landing. The store holds no money rule and no served shape.
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
 and `landing_key.py`; what it found is a row below).
 
-- **A screened fold takes a start it ignores** (wr-fold, 11-29): `read_model.py::LedgerIndex._open` drops a
-  screened fold's `start` in silence. Root: a screened fold refuses a start. **Re-test:** opening a screened
-  fold with a start raises.
-
 - **The feed's version spans a whole store**: a campaign is a subject its writers stamp
   (`io.py::stamp`), and a subtree reads its family's campaigns alone (`Stores.stamps`), but every
   evidence and cells view still reads its store's whole stamp; the feed's tick lists each store's cycle
@@ -793,19 +789,12 @@ the served contract is generated and the browser derives nothing; mobile first.
   `git ls-files webapp/lib/derivations | grep -v __tests__ | xargs wc -l` falls by the served facts.
   w11-web3: `candidate-search-point.ts::nodeConfigs` still filters non-dict nodes out of
   `resolved_params`, and `node-config.ts::knobGroups` joins `knobs` to `node_config_schema` by key.
-- **A hand-kept mirror of the served shapes**: `webapp/lib/test-fixtures.ts` (666 lines, imported by 23
-  webapp files) hand-writes default builders for ~30 Python-served types (`configParam`,
-  `pairedReading`, `armReading`, `runStanding`, `dash`, `liveRow`, `roundDoc`, …). Since 2026-08-15 it
-  changed with `infrastructure/projections/live_dashboard.py` 53 times and `domain/dashboard_rows.py` 38 (`view.py` went,
-  14ee22b61): the repo's most frequent cross-language ripple. Action: the fixtures
-  are generated from the Python side as `scripts/build_ts_types.py` generates `types.generated.ts`,
-  their values read off the offline world's served run (`scripts/offline_world.py`), drift-checked by
-  the gate; the hand builders go. `tests/factories.py` (1,571 lines), its Python twin, co-changed with
-  `domain/results.py` 31 times and `domain/records/run_records.py` 33 times since 2026-06-01, and draws from the
-  same snapshot. **Rides with:** webd, whose Owns gain `scripts/offline_world.py`, the file shared with
-  tests-w, which owns it. **Re-test:** `webapp/lib/test-fixtures.ts` holds no
-  hand-written builder of a served type. w11-web3: `press-subject.test.tsx:36` still writes
-  `bench: {...} as never`.
+- **A hand-kept mirror of the served shapes, Python side**: the webapp's went (b5-fixtures: its
+  values are `webapp/lib/served-values.generated.ts`, read off the offline world's served run by
+  `scripts/offline_world.py::served_reads`). `tests/factories.py` (1,571 lines), its Python twin,
+  co-changed with `domain/results.py` 31 times and `domain/records/run_records.py` 33 times since
+  2026-06-01. Action: it draws from the same snapshot. **Rides with:** tests-w. **Re-test:**
+  `tests/factories.py` holds no hand-written default of a served type.
 - **Served fields the browser never reads**: 157 of the 926 field names in
   `webapp/lib/api/types.generated.ts` (17%) appear in no webapp source outside the generated types,
   fixtures and tests: the whole `campaign_config` (`halt_at_fitness`, `origin_gate`, `panel_gate`,
@@ -832,7 +821,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   replaces every entry object `lib/hooks/useRegistry.ts::useRegistry` indexes. The anti-rot pass
   re-finds them. **Rides with:** rel 3.
 - **The served contract is generated and the browser derives nothing (root E)**: `webapp/lib/derivations`
-  holds 44 files and 3,827 lines, about 1,780 of tests; `webapp/lib/test-fixtures.ts` 666 lines;
+  holds 44 files and 3,827 lines, about 1,780 of tests;
   `.facts.` 121/47 over `webapp/`. **Closes:** **The browser inks a served state from its own map**,
   **Adapters over a flat served shape**, **The browser recomputes engine facts**,
   **A hand-kept mirror of the served shapes**, **Served fields the browser never reads**. About 4,500

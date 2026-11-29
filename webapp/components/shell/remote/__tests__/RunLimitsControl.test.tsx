@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearReadCache } from "@/lib/read-cache";
-import { armedCaps } from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace, anonymous } from "@/lib/test-utils/in-workspace";
 import { RunLimitsControl } from "../RunLimitsControl";
 
@@ -13,8 +13,8 @@ describe("the finishing criteria read each cap against its own book", () => {
   });
 
   it("meters only a capped axis, and says what the allowance clamped", () => {
-    const { caps } = armedCaps([
-      {
+    const caps = [
+      fixture("CapReading", {
         axis: "usd",
         asked: 20,
         armed: 10,
@@ -23,8 +23,8 @@ describe("the finishing criteria read each cap against its own book", () => {
         count: null,
         fill: 0.045,
         clamped_by: "allowance",
-      },
-      {
+      }),
+      fixture("CapReading", {
         axis: "tokens",
         asked: null,
         armed: null,
@@ -33,16 +33,20 @@ describe("the finishing criteria read each cap against its own book", () => {
         count: null,
         fill: null,
         clamped_by: null,
-      },
-    ]);
+      }),
+    ];
     render(
       <InWorkspace>
         <RunLimitsControl caps={caps} overshoot={false} overshot={null} />
       </InWorkspace>,
     );
     const meters = screen.getAllByRole("meter");
-    expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual(["Spend used"]);
+    expect(meters.map((m) => m.getAttribute("aria-label"))).toEqual([
+      "Spend used",
+    ]);
     expect(meters[0]!.getAttribute("value")).toBe("0.045");
-    expect(screen.getByText(/asked \$20\.00 → armed \$10\.00: allowance/)).toBeTruthy();
+    expect(
+      screen.getByText(/asked \$20\.00 → armed \$10\.00: allowance/),
+    ).toBeTruthy();
   });
 });

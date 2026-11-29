@@ -1,9 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearReadCache } from "@/lib/read-cache";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
-import { OWNER_FILABLE, accountKey, couponStatus, providerRoute } from "@/lib/test-fixtures";
-import type { CouponStatus } from "@/lib/api/types";
+import { accountKey, fixture } from "@/lib/test-fixtures";
+import { COMMAND_KINDS, type CouponStatus } from "@/lib/api/types";
 import { ProviderKeys } from "../AccountKeysTab";
 
 interface Sent {
@@ -22,9 +29,14 @@ function serve(reply: () => Response): Sent[] {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
     if (url.endsWith("/auth/me")) {
       probes += 1;
-      return Response.json({ tenant_id: "t", user_id: "u", filable: OWNER_FILABLE });
+      return Response.json({
+        tenant_id: "t",
+        user_id: "u",
+        filable: [...COMMAND_KINDS],
+      });
     }
-    if ((init.method ?? "GET") === "GET") return new Response(null, { status: 404 });
+    if ((init.method ?? "GET") === "GET")
+      return new Response(null, { status: 404 });
     sent.push({
       method: init.method ?? "GET",
       url,
@@ -47,28 +59,45 @@ async function view(coupon: CouponStatus) {
   expect(probes).toBe(1);
 }
 
+// An account holding no key for *provider*, which the section offers a field for.
+const unheld = (provider: string) =>
+  fixture("CouponStatus", { routes: [fixture("ProviderRoute", { provider })] });
+
 describe("ProviderKeys", () => {
   beforeEach(() => clearReadCache(true));
 
   it("shows a held key by its last four alone, and removing it asks once before the command", async () => {
     const sent = serve(() => Response.json({ provider: "anthropic" }));
     await view(
-      couponStatus({
-        routes: [providerRoute("anthropic", accountKey("anthropic", "ab12")), providerRoute("openai")],
+      fixture("CouponStatus", {
+        routes: [
+          fixture("ProviderRoute", {
+            provider: "anthropic",
+            payer: "user",
+            key: accountKey("anthropic", "ab12"),
+          }),
+          fixture("ProviderRoute", { provider: "openai" }),
+        ],
       }),
     );
 
-    expect((await screen.findByLabelText("anthropic key ending ab12")).textContent).toBe("…ab12");
+    expect(
+      (await screen.findByLabelText("anthropic key ending ab12")).textContent,
+    ).toBe("…ab12");
     // The held provider offers no field to type into; the unheld one does.
     expect(screen.queryByLabelText("anthropic API key")).toBeNull();
     expect(await screen.findByLabelText("openai API key")).toBeTruthy();
 
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Remove the anthropic key" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Remove the anthropic key" }),
+      );
     });
     // One tap leaves the key held: the dialog names it, and only its own Remove sends.
     expect(sent).toEqual([]);
-    const asking = screen.getByRole("dialog", { name: "Remove the anthropic key …ab12?" });
+    const asking = screen.getByRole("dialog", {
+      name: "Remove the anthropic key …ab12?",
+    });
     await act(async () => {
       fireEvent.click(within(asking).getByRole("button", { name: "Remove" }));
     });
@@ -83,7 +112,7 @@ describe("ProviderKeys", () => {
 
   it("sends a pasted key once, on Enter, as the command body", async () => {
     const sent = serve(() => Response.json(accountKey("openai", "wxyz")));
-    await view(couponStatus());
+    await view(unheld("openai"));
 
     const field = await screen.findByLabelText("openai API key");
     expect(field.getAttribute("type")).toBe("password");
@@ -101,14 +130,15 @@ describe("ProviderKeys", () => {
   });
 
   it("renders the server's own sentence for a refused key", async () => {
-    const message = "A openai key is one unbroken string of at most 512 characters.";
+    const message =
+      "A openai key is one unbroken string of at most 512 characters.";
     serve(() =>
       Response.json(
         { code: "api_key_malformed", error_id: "e1", details: {}, message },
         { status: 422 },
       ),
     );
-    await view(couponStatus());
+    await view(unheld("openai"));
 
     const field = await screen.findByLabelText("openai API key");
     fireEvent.change(field, { target: { value: "sk-bad" } });

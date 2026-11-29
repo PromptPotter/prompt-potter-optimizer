@@ -3,12 +3,24 @@ import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { StartCheckinOptions } from "@/lib/api";
 import type { OptimizerSetup, NodeConfigParam } from "@/lib/api/types";
-import { configParam } from "@/lib/test-fixtures";
-import { HeadToHeadArms, startOptions, type HeadToHeadDraft } from "../HeadToHeadArms";
+import { fixture } from "@/lib/test-fixtures";
+import {
+  HeadToHeadArms,
+  startOptions,
+  type HeadToHeadDraft,
+} from "../HeadToHeadArms";
 
 function knob(key: string, value: number): NodeConfigParam {
   const description = `${key} of the arm`;
-  return configParam({ key, integer: true, description, summary: description, declared: value, value });
+  return fixture("NodeConfigParam", {
+    key,
+    kind: "number",
+    integer: true,
+    description,
+    summary: description,
+    declared: value,
+    value,
+  });
 }
 
 const SETUP: OptimizerSetup = {
@@ -26,7 +38,11 @@ const SETUP: OptimizerSetup = {
   model_capabilities: {},
 };
 
-function Harness({ onStart }: { onStart: (sent: StartCheckinOptions) => void }) {
+function Harness({
+  onStart,
+}: {
+  onStart: (sent: StartCheckinOptions) => void;
+}) {
   const [h2h, setH2h] = useState<HeadToHeadDraft>({ id: "duel", arms: [] });
   return (
     <>
@@ -37,7 +53,10 @@ function Harness({ onStart }: { onStart: (sent: StartCheckinOptions) => void }) 
         base="capo"
         setup={SETUP}
       />
-      <button type="button" onClick={() => onStart(startOptions({ budget: { usd: 2 } }, h2h))}>
+      <button
+        type="button"
+        onClick={() => onStart(startOptions({ budget: { usd: 2 } }, h2h))}
+      >
         Start
       </button>
     </>
@@ -56,7 +75,12 @@ describe("HeadToHeadArms", () => {
     const add = screen.getByRole("button", { name: "Add arm" });
     fireEvent.click(add);
     fireEvent.click(add);
-    commit(within(screen.getByRole("group", { name: "Arm capo-2" })).getByLabelText("Arm key"), "capo-b5");
+    commit(
+      within(screen.getByRole("group", { name: "Arm capo-2" })).getByLabelText(
+        "Arm key",
+      ),
+      "capo-b5",
+    );
     const b5 = screen.getByRole("group", { name: "Arm capo-b5" });
     commit(within(b5).getByLabelText("max_blocks"), "5");
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
@@ -67,7 +91,10 @@ describe("HeadToHeadArms", () => {
           { arm_key: "capo", optimization: { optimizer: "capo" } },
           {
             arm_key: "capo-b5",
-            optimization: { optimizer: "capo", nodes: { blocks: { config: { max_blocks: 5 } } } },
+            optimization: {
+              optimizer: "capo",
+              nodes: { blocks: { config: { max_blocks: 5 } } },
+            },
           },
         ],
         budget: { usd: 2 },
@@ -88,7 +115,12 @@ describe("HeadToHeadArms", () => {
     const onStart = vi.fn();
     render(<Harness onStart={onStart} />);
     fireEvent.click(screen.getByRole("button", { name: "Add arm" }));
-    fireEvent.click(within(screen.getByRole("group", { name: "Arm capo" })).getByRole("button", { name: "Remove" }));
+    fireEvent.click(
+      within(screen.getByRole("group", { name: "Arm capo" })).getByRole(
+        "button",
+        { name: "Remove" },
+      ),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Start" }));
     expect(onStart).toHaveBeenLastCalledWith({ budget: { usd: 2 } });
   });

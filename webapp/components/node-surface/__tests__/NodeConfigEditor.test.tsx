@@ -1,9 +1,15 @@
 import type { ReactNode } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { campaignPipelineRead } from "@/lib/api/reads";
 import { clearReadCache, reaskRead } from "@/lib/read-cache";
-import { configParam } from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { NodeConfigEditor } from "../NodeConfigEditor";
 
@@ -36,10 +42,19 @@ describe("NodeConfigEditor — a steer edit keys on its base's content", () => {
     clearReadCache(true);
     vi.stubGlobal("fetch", async (url: string) => {
       const path = new URL(url, "http://x").pathname;
-      if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
+      if (path.endsWith("/auth/me"))
+        return Response.json({ tenant_id: "t", user_id: "u" });
       if (path.endsWith("/pipeline")) {
         return Response.json({
-          node_config_schema: { n: [configParam({ key: "temperature", value: served })] },
+          node_config_schema: {
+            n: [
+              fixture("NodeConfigParam", {
+                key: "temperature",
+                kind: "number",
+                value: served,
+              }),
+            ],
+          },
           is_single_node: true,
         });
       }
@@ -52,7 +67,8 @@ describe("NodeConfigEditor — a steer edit keys on its base's content", () => {
   });
 
   const settle = () => act(() => new Promise((r) => setTimeout(r, 10)));
-  const answer = () => act(() => reaskRead(campaignPipelineRead(AT.campaignId, AT.subject).id));
+  const answer = () =>
+    act(() => reaskRead(campaignPipelineRead(AT.campaignId, AT.subject).id));
 
   it("survives a new answer whose base holds the same values, and resets on new values", async () => {
     render(editor());

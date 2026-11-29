@@ -6,24 +6,38 @@ import { DEFAULT_VIEWS, NO_KEYS, formatAddress } from "@/lib/address";
 import { commands } from "@/lib/api";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { clearReadCache } from "@/lib/read-cache";
-import { subtreeCampaign } from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 import { InWorkspace as wrapper } from "@/lib/test-utils/in-workspace";
 
 const useForestOf = ({ campaignId }: { campaignId: string }) =>
-  useCampaignForest({ campaignId, cycleId: "c0", path: null, displayMetric: "fitness" });
+  useCampaignForest({
+    campaignId,
+    cycleId: "c0",
+    path: null,
+    displayMetric: "fitness",
+  });
 
 describe("useCampaignForest — the lineage cleanup is the campaign's it was pressed on", () => {
   beforeEach(() => {
     // The viewed campaign A, whose served tree holds two deletable stubs.
     const path = [{ campaignId: "A", cycleId: "c0" }];
-    window.history.replaceState(null, "", formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }));
+    window.history.replaceState(
+      null,
+      "",
+      formatAddress({ subject: { path }, views: DEFAULT_VIEWS, keys: NO_KEYS }),
+    );
     vi.stubGlobal("EventSource", FakeStream);
     vi.stubGlobal("fetch", async (url: string) => {
       const asked = new URL(url, "http://x").pathname;
-      if (asked.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
-      if (!asked.endsWith("/hierarchy/A")) return new Response(null, { status: 404 });
-      const tree = subtreeCampaign({ address: "A" });
-      return Response.json({ ...tree, facts: { ...tree.facts, deletable_stubs: 2 } });
+      if (asked.endsWith("/auth/me"))
+        return Response.json({ tenant_id: "t", user_id: "u" });
+      if (!asked.endsWith("/hierarchy/A"))
+        return new Response(null, { status: 404 });
+      const tree = fixture("HierarchyCampaign", { address: "A" });
+      return Response.json({
+        ...tree,
+        facts: { ...tree.facts, deletable_stubs: 2 },
+      });
     });
     vi.spyOn(commands, "cleanup-empty-cycles").mockResolvedValue({} as never);
     clearReadCache(true);

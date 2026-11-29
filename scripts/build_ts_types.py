@@ -620,7 +620,206 @@ def _estimate_words() -> str:
     return f"[\n{rows}\n]\n"
 
 
+_VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
+# The types a webapp test's fixture stands on (`lib/test-fixtures.ts::fixture`): each one's value is
+# the first the offline world's served run answers, so none is hand-written.
+_SERVED_TYPES = (
+    *(
+        "ArmReading",
+        "ArmedCaps",
+        "CapReading",
+        "CouponStatus",
+        "CurrentRound",
+        "DashboardCandidate",
+    ),
+    *("DeleteAct", "Estimate", "HierarchyCampaign", "HierarchyCandidate", "HierarchyCycle"),
+    *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "LifetimeSpend"),
+    *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),
+    *("ProducerReading", "ProviderRoute", "ReadPair", "RoundHealth", "RoundView", "RunStanding"),
+    *("ServedArm", "ServedDashboard", "ServedRound", "VerificationMark"),
+)
+# A wall clock's readings, which no two runs share: each held at one value, so the file moves only
+# where the served shape or the world's decisions did.
+_CLOCKED = frozenset({"worked_s", "duration_s", "gap_before_s"})
+# The same readings spelled in a served sentence (`clock.py::duration_words`, a climb's time rate).
+_SPELLED_CLOCK = re.compile(r"(?<![\w.])\d+(?:\.\d+)?[smh](?!\w)")
+_STAMP = re.compile(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?")
+# A campaign's random suffix (`dataset__cf2bac`) and every id or hash of 12+ hex.
+_MINTED = re.compile(r"(?<=__)[0-9a-f]{6}\b|(?<![0-9a-zA-Z])[0-9a-f]{12,}(?![0-9a-zA-Z])")
+_SHORT = re.compile(r"(?<![0-9a-zA-Z])[0-9a-f]{6,11}(?![0-9a-zA-Z])")
+
+
+def _named(annotation: typing.Any) -> bool:
+    return isinstance(annotation, type) and (
+        typing.is_typeddict(annotation)
+        or dataclasses.is_dataclass(annotation)
+        or (issubclass(annotation, BaseModel) and bool(annotation.model_fields))
+    )
+
+
+def _bare(annotation: typing.Any) -> typing.Any:
+    while True:
+        if isinstance(annotation, typing.TypeAliasType):
+            annotation = annotation.__value__
+        elif isinstance(annotation, typing.NewType):
+            annotation = annotation.__supertype__
+        elif typing.get_origin(annotation) in (
+            typing.Annotated,
+            typing.Required,
+            typing.NotRequired,
+        ):
+            annotation = typing.get_args(annotation)[0]
+        else:
+            return annotation
+
+
+def _wire_hints(owner: type) -> dict[str, typing.Any]:
+    """A named type's keys on the wire, each with its annotation, as `_emit_interface` emits them."""
+    if issubclass(owner, BaseModel):
+        hints = typing.get_type_hints(owner, include_extras=True)
+        keys = {info.alias or n: hints.get(n, info.annotation) for n, info in _wire_fields(owner)}
+        return keys | {n: _computed_return_type(owner, n) for n in owner.model_computed_fields}
+    hints = typing.get_type_hints(owner)
+    if dataclasses.is_dataclass(owner):
+        return {f.name: hints[f.name] for f in dataclasses.fields(owner)}
+    return hints
+
+
+def _fits(annotation: typing.Any, value: object) -> bool:
+    """Whether *value* reads as *annotation* on the wire: a union's member is told by its keys."""
+    annotation = _bare(annotation)
+    origin, args = typing.get_origin(annotation), typing.get_args(annotation)
+    if annotation is typing.Any:
+        return True
+    if origin in (typing.Union, types.UnionType):
+        return any(_fits(a, value) for a in args)
+    if annotation is type(None) or value is None:
+        return annotation is type(None) and value is None
+    if annotation is bool or isinstance(value, bool):
+        return annotation is bool and isinstance(value, bool)
+    if annotation in (str, SecretStr):
+        return isinstance(value, str)
+    if annotation in (int, float):
+        return isinstance(value, int | float)
+    if origin is typing.Literal:
+        return value in [a.value if isinstance(a, enum.Enum) else a for a in args]
+    if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
+        return value in [m.value for m in annotation]
+    if origin in (list, set, frozenset, tuple, Sequence):
+        return isinstance(value, list)
+    if origin is dict:
+        return isinstance(value, dict)
+    if _named(annotation):
+        keys = _wire_hints(annotation)
+        return isinstance(value, dict) and all(
+            k in keys and (_named(_bare(keys[k])) or _fits(keys[k], v)) for k, v in value.items()
+        )
+    return True
+
+
+def _first_values(annotation: typing.Any, value: object, into: dict[str, object]) -> None:
+    """Each named type *value* holds, under *annotation*, filed by name with the first one met."""
+    annotation = _bare(annotation)
+    origin, args = typing.get_origin(annotation), typing.get_args(annotation)
+    if value is None:
+        return
+    if origin in (typing.Union, types.UnionType):
+        members = [a for a in args if a is not type(None) and _fits(a, value)]
+        if members:
+            _first_values(members[0], value, into)
+        return
+    if isinstance(annotation, type) and "__get_pydantic_json_schema__" in vars(annotation):
+        hooked: typing.Any = annotation
+        declared = hooked.__get_pydantic_json_schema__(
+            vars(hooked).get("__pydantic_core_schema__"), lambda schema: schema
+        )
+        if declared["type"] == "list":
+            origin, args = list, (declared["items_schema"]["cls"],)
+    if origin in (list, set, frozenset, Sequence) or (origin is tuple and args[1:] == (...,)):
+        for item in typing.cast("list[object]", value):
+            _first_values(args[0], item, into)
+    elif origin is tuple:
+        for member, item in zip(args, typing.cast("list[object]", value), strict=False):
+            _first_values(member, item, into)
+    elif origin is dict:
+        for item in typing.cast("dict[str, object]", value).values():
+            _first_values(args[1], item, into)
+    elif _named(annotation):
+        into.setdefault(annotation.__name__, value)
+        keys = _wire_hints(annotation)
+        for key, item in typing.cast("dict[str, object]", value).items():
+            _first_values(keys[key], item, into)
+
+
+class _Held:
+    """The run's clock and minted ids, each held at one spelling of its own shape, in the order
+    first met: an id keeps its length and its short form (`root ·4b32c6`), a stamp its order."""
+
+    def __init__(self, text: str) -> None:
+        stamps = sorted(set(_STAMP.findall(text)))
+        self.stamps = {
+            s: f"2026-01-01T00:{i // 60:02d}:{i % 60:02d}Z" for i, s in enumerate(stamps)
+        }
+        minted = dict.fromkeys(_MINTED.findall(text))
+        self.ids = {m: f"{i + 1:0{len(m)}x}" for i, m in enumerate(minted)}
+        self.short = {m[:n]: held[:n] for m, held in self.ids.items() for n in range(6, 12)}
+
+    def text(self, text: str) -> str:
+        text = _STAMP.sub(lambda m: self.stamps[m.group(0)], text)
+        text = _MINTED.sub(lambda m: self.ids[m.group(0)], text)
+        text = _SHORT.sub(lambda m: self.short.get(m.group(0), m.group(0)), text)
+        return _SPELLED_CLOCK.sub("0s", text)
+
+    def __call__(self, o: object, key: str = "") -> object:
+        if isinstance(o, dict):
+            return {
+                self.text(k): self(v, k) for k, v in typing.cast("dict[str, object]", o).items()
+            }
+        if isinstance(o, list):
+            # One of each: a fixture is a shape's example, never the run's whole tree.
+            return [self(v) for v in typing.cast("list[object]", o)[:1]]
+        if isinstance(o, str):
+            return self.text(o)
+        if isinstance(o, float):
+            return 0.0 if key in _CLOCKED else round(o, 6)
+        return o
+
+
+def served_values(root: Path) -> int:
+    """`webapp/lib/served-values.generated.ts`: one value per `_SERVED_TYPES` row, read off the
+    run in data root *root* as the app serves it (`offline_world.py::served_reads`)."""
+    from offline_world import served_reads
+
+    answer = {kind.value: returned(model.answer) for kind, model in PARAMS_FOR_READ.items()}
+    found: dict[str, object] = {}
+    for kind, answers in served_reads(root).items():
+        for value in answers:
+            _first_values(answer[kind], value, found)
+    if missing := [name for name in _SERVED_TYPES if name not in found]:
+        raise SystemExit(f"the offline world's served run holds no {missing}")
+    picked = {name: found[name] for name in _SERVED_TYPES}
+    held = _Held(json.dumps(picked, ensure_ascii=False))
+    values = typing.cast("dict[str, object]", held(picked))
+    rows = "".join(f"  {name}: {name};\n" for name in _SERVED_TYPES)
+    body = ",\n".join(
+        f"  {name}: {json.dumps(v, indent=1, ensure_ascii=False)}".replace("\n", "\n  ")
+        for name, v in values.items()
+    )
+    text = (
+        "// AUTOGENERATED by `scripts/build_ts_types.py --served <data root>` off the offline world's\n"
+        "// served run, which the gate's `offline-run` check regenerates — do not hand-edit.\n"
+        f'import type {{ {", ".join(_SERVED_TYPES)} }} from "@/lib/api/types";\n\n'
+        f"export interface ServedValues {{\n{rows}}}\n\n"
+        f"export const SERVED: ServedValues = {{\n{body},\n}};\n"
+    )
+    verb = "wrote" if replace_changed(_VALUES_PATH, text) else "unchanged"
+    print(f"{verb} {_VALUES_PATH.relative_to(REPO).as_posix()}")
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["--served"]:
+        return served_values(Path(sys.argv[2]))
     for root in _served_roots():
         _emit_type(root)
     command_contract = _emit_command_contract()

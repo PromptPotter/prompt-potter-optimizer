@@ -23,15 +23,7 @@ import {
 } from "../lineage-tree";
 import { candidatesOf } from "@/lib/derivations";
 import { decodeCyclePath, encodeCyclePath } from "@/lib/ids";
-import {
-  armReading,
-  cycleTags,
-  subtreeCampaign,
-  hierarchyCandidate,
-  subtreeCycle,
-  ownLevel,
-  roundsOf,
-} from "@/lib/test-fixtures";
+import { fixture } from "@/lib/test-fixtures";
 
 type Rounds = (number | { n: number; held?: boolean })[];
 
@@ -46,25 +38,30 @@ function cands(
   rounds: Rounds,
   first = 1,
   above: readonly MainLineStep[] = [],
-): HierarchyCandidate[] {
+): HierarchyCandidate[][] {
   let crown: string | null = null;
   const line = [...above];
-  return rounds.flatMap((spec, ri) => {
+  return rounds.map((spec, ri) => {
     const r = typeof spec === "number" ? { n: spec } : spec;
     const round = first + ri;
     const from = crown;
     const made = Array.from({ length: r.n }, (_, i) => {
       const id = `c${round}_${i}`;
       const label = `C${round}.${i + 1}`;
-      const cand = hierarchyCandidate(cycle, {
-        id,
-        descends_from: from,
-        reading: armReading({
-          arm: { round, label, key: id },
-          own: ownLevel(0.5),
-          election: { held: true, selected: !r.held && i === r.n - 1 },
-        }),
+      const cand = fixture("HierarchyCandidate", {
+        address: `${cycle}/r${round}/${id}`,
+        parent: `${cycle}/r${round}`,
+        label,
       });
+      cand.facts.individual = id;
+      cand.facts.descends_from = from;
+      cand.facts.reading.arm = { round, label, key: id };
+      cand.facts.reading.election = {
+        held: true,
+        selected: !r.held && i === r.n - 1,
+        leading: false,
+        crown: null,
+      };
       cand.facts.main_line = [...line, { round, candidates: [cand.address] }];
       return cand;
     });
@@ -82,8 +79,18 @@ function cycle(
   first = 1,
   above: readonly MainLineStep[] = [],
 ): HierarchyCycle {
-  const children = roundsOf(address, cands(address, rounds, first, above));
-  return subtreeCycle({ address, tags: cycleTags(mint, "ds"), children }, { mint, spawn });
+  const children = cands(address, rounds, first, above).map((candidates, ri) =>
+    fixture("HierarchyRound", {
+      address: `${address}/r${first + ri}`,
+      parent: address,
+      children: candidates,
+      facts: { round: first + ri, elects_on: "fitness" },
+    }),
+  );
+  const c = fixture("HierarchyCycle", { address, parent: "camp", children });
+  c.facts.mint = mint;
+  c.facts.spawn = spawn;
+  return c;
 }
 
 // The candidate `c{round}_{i}` of *cycle*, by its address.
@@ -91,16 +98,24 @@ const anchor = (cycle: string, id: string) => ({
   address: `${cycle}/r${/^c(\d+)_/.exec(id)![1]}/${id}`,
 });
 
-const campaign = (address: string, cycles: HierarchyCycle[]): HierarchyCampaign =>
-  subtreeCampaign({ address, children: cycles });
+const campaign = (
+  address: string,
+  cycles: HierarchyCycle[],
+): HierarchyCampaign =>
+  fixture("HierarchyCampaign", { address, children: cycles });
 
 const winnerAt = (c: HierarchyCycle, round: number): HierarchyCandidate =>
   candidatesOf(c).find(
-    (n) => n.facts.reading.arm.round === round && n.facts.reading.election.selected,
+    (n) =>
+      n.facts.reading.arm.round === round && n.facts.reading.election.selected,
   )!;
 
 // A rewind of `parent` lifting its rounds through the round-`round` winner, numbering on from there.
-function forkAt(parent: HierarchyCycle, round: number, rounds: Rounds): HierarchyCycle {
+function forkAt(
+  parent: HierarchyCycle,
+  round: number,
+  rounds: Rounds,
+): HierarchyCycle {
   const spawn: CycleSpawn = {
     parent: parent.address,
     cut_round: round + 1,
@@ -121,8 +136,18 @@ function inner(
   rounds: Rounds,
   host: HierarchyCandidate | null = null,
 ) {
-  const address = encodeCyclePath([...decodeCyclePath(outer)!, { campaignId, cycleId }]);
-  const run = cycle(address, rounds, "inner", null, 1, host?.facts.main_line ?? []);
+  const address = encodeCyclePath([
+    ...decodeCyclePath(outer)!,
+    { campaignId, cycleId },
+  ]);
+  const run = cycle(
+    address,
+    rounds,
+    "inner",
+    null,
+    1,
+    host?.facts.main_line ?? [],
+  );
   return { run, campaign: campaign(`${outer}~${campaignId}`, [run]) };
 }
 
@@ -146,7 +171,8 @@ function hangOffWinner(
   return { ...parent, children };
 }
 
-const ids = (cs: readonly HierarchyCandidate[]) => cs.map((c) => c.facts.individual);
+const ids = (cs: readonly HierarchyCandidate[]) =>
+  cs.map((c) => c.facts.individual);
 
 // An unbounded box: the labelled (ROOMY) drawing always fits.
 const freed = (
@@ -162,7 +188,8 @@ describe("layout, freed: density", () => {
     const [end] = roomy.ends;
     // The drawing is as wide as its rightmost lane name runs.
     expect(roomy.width).toBeGreaterThan(end!.x + end!.name.length * 6);
-    const at = (boxW: number | null) => layout({ freed: tree, expanded: new Set(), keep: null, boxW });
+    const at = (boxW: number | null) =>
+      layout({ freed: tree, expanded: new Set(), keep: null, boxW });
     expect(at(roomy.width).d).toBe(ROOMY);
     expect(at(roomy.width - 1).d).toBe(DENSE);
     expect(at(roomy.width - 1).ends).toEqual([]);
@@ -172,8 +199,8 @@ describe("layout, freed: density", () => {
 
 describe("expandedLaneSpan", () => {
   it("is the widest round's candidate count, floored at 1", () => {
-    expect(expandedLaneSpan(cands(A, [3, 2, 4]))).toBe(4);
-    expect(expandedLaneSpan(cands(A, [1, 1]))).toBe(1);
+    expect(expandedLaneSpan(cands(A, [3, 2, 4]).flat())).toBe(4);
+    expect(expandedLaneSpan(cands(A, [1, 1]).flat())).toBe(1);
     expect(expandedLaneSpan([])).toBe(1);
   });
 });
@@ -181,7 +208,10 @@ describe("expandedLaneSpan", () => {
 describe("layout, freed: lanes", () => {
   it("collapsed: one row per cycle", () => {
     const a = cycle(A, [2, 2]);
-    const { totalLaneRows, laneByKey } = freed(campaign("camp", [a, forkAt(a, 1, [1])]), new Set());
+    const { totalLaneRows, laneByKey } = freed(
+      campaign("camp", [a, forkAt(a, 1, [1])]),
+      new Set(),
+    );
     expect(totalLaneRows).toBe(2);
     expect(laneByKey.get(A)!.laneSpan).toBe(1);
     expect(laneByKey.get(A)!.laneOffset).toBe(0);
@@ -218,7 +248,10 @@ describe("layout, freed: lanes", () => {
   it("an inner run starts one column right of its spawner; a fork shares its parent's axis", () => {
     const seed = inner(A, "inner_camp", "cycle_seed", [1]);
     const a = hangOffWinner(cycle(A, [2, 2]), 2, seed.campaign);
-    const { laneByKey } = freed(campaign("camp", [a, forkAt(a, 2, [1])]), new Set());
+    const { laneByKey } = freed(
+      campaign("camp", [a, forkAt(a, 2, [1])]),
+      new Set(),
+    );
     expect(laneByKey.get(A)!.baseCol).toBe(0);
     // Hung off round 2 (column 2) ⇒ the run's round 0 is column 3.
     expect(laneByKey.get(seed.run.address)!.baseCol).toBe(3);
@@ -246,7 +279,9 @@ describe("layout, freed: lanes", () => {
   });
 
   it("a fork lifting no round keeps its from-candidate's line, never its parent's", () => {
-    const C = encodeCyclePath([{ campaignId: "camp", cycleId: "cycle_a_fork_c" }]);
+    const C = encodeCyclePath([
+      { campaignId: "camp", cycleId: "cycle_a_fork_c" },
+    ]);
     const a = cycle(A, [2, 2, 2]);
     const spawn: CycleSpawn = {
       parent: B,
@@ -284,12 +319,25 @@ describe("layout, freed: lanes", () => {
   it("a point inside a seed cuts within it, and the sibling seeds are out", () => {
     const host = cycle(A, [1]);
     const mine = inner(A, "seed0", "cycle_seed", [1, 1, 1], winnerAt(host, 1));
-    const sibling = inner(A, "seed1", "cycle_seed", [1, 1, 1], winnerAt(host, 1));
-    const a = hangOffWinner(hangOffWinner(host, 1, mine.campaign), 1, sibling.campaign);
+    const sibling = inner(
+      A,
+      "seed1",
+      "cycle_seed",
+      [1, 1, 1],
+      winnerAt(host, 1),
+    );
+    const a = hangOffWinner(
+      hangOffWinner(host, 1, mine.campaign),
+      1,
+      sibling.campaign,
+    );
     const tree = campaign("camp", [a]);
     const keep = extentKeys(tree, anchor(mine.run.address, "c2_0"))!;
     const { laneByKey } = freed(tree, new Set(), keep);
-    expect(ids(laneByKey.get(mine.run.address)!.candidates)).toEqual(["c1_0", "c2_0"]);
+    expect(ids(laneByKey.get(mine.run.address)!.candidates)).toEqual([
+      "c1_0",
+      "c2_0",
+    ]);
     expect(laneByKey.has(sibling.run.address)).toBe(false);
     expect(ids(laneByKey.get(A)!.candidates)).toEqual(["c1_0"]);
   });
@@ -297,10 +345,15 @@ describe("layout, freed: lanes", () => {
   it("a point inside an inner run no candidate claims keeps its host's lane, and no round of it", () => {
     const loose = inner(A, "seed0", "cycle_seed", [1, 1, 1]);
     const host = cycle(A, [1, 1]);
-    const tree = campaign("camp", [{ ...host, children: [...host.children, loose.campaign] }]);
+    const tree = campaign("camp", [
+      { ...host, children: [...host.children, loose.campaign] },
+    ]);
     const keep = extentKeys(tree, anchor(loose.run.address, "c2_0"))!;
     const { laneByKey } = freed(tree, new Set(), keep);
-    expect(ids(laneByKey.get(loose.run.address)!.candidates)).toEqual(["c1_0", "c2_0"]);
+    expect(ids(laneByKey.get(loose.run.address)!.candidates)).toEqual([
+      "c1_0",
+      "c2_0",
+    ]);
     expect(ids(laneByKey.get(A)!.candidates)).toEqual([]);
   });
 
@@ -320,7 +373,9 @@ describe("layout, freed: placed", () => {
     expect(summary).toHaveLength(2);
     expect(summary.map((n) => n.round)).toEqual([1, 2]);
     // The lane's name sits past its last column, never over the last node's own label.
-    expect(ends.map((e) => e.x)).toEqual([summary.find((n) => n.round === 2)!.x + 40]);
+    expect(ends.map((e) => e.x)).toEqual([
+      summary.find((n) => n.round === 2)!.x + 40,
+    ]);
   });
 
   it("expanded: one node per candidate per round + winner→child chain segs", () => {
@@ -344,7 +399,9 @@ describe("layout, freed: placed", () => {
   it("expanded: a child hangs from its served main; donor and gene links reach their sources", () => {
     const base = one([1, 2, 1]);
     const ran = (round: number) =>
-      candidatesOf(base.children[0]!).filter((c) => c.facts.reading.arm.round === round);
+      candidatesOf(base.children[0]!).filter(
+        (c) => c.facts.reading.arm.round === round,
+      );
     const [early] = ran(1);
     const [loser, winner] = ran(2);
     const lane = base.children[0]!;
@@ -363,8 +420,16 @@ describe("layout, freed: placed", () => {
                     donor: early!.address,
                     donated_loci: ["n.persona"],
                     gene_sources: [
-                      { locus: "n.instruction", source: winner!.address, similarity: 0.9 },
-                      { locus: "n.instruction", source: loser!.address, similarity: 0.4 },
+                      {
+                        locus: "n.instruction",
+                        source: winner!.address,
+                        similarity: 0.9,
+                      },
+                      {
+                        locus: "n.instruction",
+                        source: loser!.address,
+                        similarity: 0.4,
+                      },
                     ],
                   },
                 })),
@@ -376,27 +441,44 @@ describe("layout, freed: placed", () => {
     const { nodes, segs } = freed(tree, new Set([A]));
     const at = (address: string) => nodes.find((n) => n.candKey === address)!;
     const child = nodes.find((n) => n.round === 3)!;
-    const into = segs.filter((s) => s.y2 === child.y && s.x2 === child.x - ROOMY.candStub);
+    const into = segs.filter(
+      (s) => s.y2 === child.y && s.x2 === child.x - ROOMY.candStub,
+    );
     const from = (variant: string) =>
       into.filter((s) => s.variant === variant).map((s) => [s.x1, s.y1]);
 
-    expect(from("chain")).toEqual([[at(loser!.address).x, at(loser!.address).y]]);
-    expect(from("donor")).toEqual([[at(early!.address).x, at(early!.address).y]]);
-    expect(from("gene")).toEqual([[at(winner!.address).x, at(winner!.address).y]]);
+    expect(from("chain")).toEqual([
+      [at(loser!.address).x, at(loser!.address).y],
+    ]);
+    expect(from("donor")).toEqual([
+      [at(early!.address).x, at(early!.address).y],
+    ]);
+    expect(from("gene")).toEqual([
+      [at(winner!.address).x, at(winner!.address).y],
+    ]);
   });
 
   it("a fork's stem anchors to the exact candidate it was cut from", () => {
     const a = cycle(A, [2, 3]);
-    const { segs, spineByKeyRound } = freed(campaign("camp", [a, forkAt(a, 2, [1])]), new Set([A]));
+    const { segs, spineByKeyRound } = freed(
+      campaign("camp", [a, forkAt(a, 2, [1])]),
+      new Set([A]),
+    );
     const parentR2Winner = spineByKeyRound.get(`${A}::r2`)!;
     const forkStem = segs.find(
-      (s) => s.variant === "fork" && s.x1 === parentR2Winner.x && s.y1 === parentR2Winner.y,
+      (s) =>
+        s.variant === "fork" &&
+        s.x1 === parentR2Winner.x &&
+        s.y1 === parentR2Winner.y,
     );
     expect(forkStem).toBeTruthy();
   });
 
   it("expanded: a held round advances nothing; the next round chains from the last winner", () => {
-    const { nodes, segs, spineByKeyRound } = freed(one([{ n: 2 }, { n: 2, held: true }, { n: 2 }]), new Set([A]));
+    const { nodes, segs, spineByKeyRound } = freed(
+      one([{ n: 2 }, { n: 2, held: true }, { n: 2 }]),
+      new Set([A]),
+    );
 
     const r1winner = spineByKeyRound.get(`${A}::r1`)!;
     // A held round's spine entry is the retained parent, so a cycle cut there still anchors.
@@ -428,16 +510,26 @@ describe("layout, freed: placed", () => {
   });
 
   it("a lone candidate in a round that crowned nobody is not promoted", () => {
-    const { nodes } = freed(one([{ n: 1 }, { n: 1, held: true }]), new Set([A]));
+    const { nodes } = freed(
+      one([{ n: 1 }, { n: 1, held: true }]),
+      new Set([A]),
+    );
     expect(nodes.find((n) => n.round === 2)!.isWinner).toBe(false);
     expect(nodes.find((n) => n.round === 1)!.isWinner).toBe(true);
   });
 
   it("single expanded cycle reproduces the intraloop spine (the 'cool one')", () => {
-    const { maxCol, nodes, spineByKeyRound } = freed(one([2, 2, 1]), new Set([A]));
+    const { maxCol, nodes, spineByKeyRound } = freed(
+      one([2, 2, 1]),
+      new Set([A]),
+    );
     expect(nodes).toHaveLength(5);
-    expect(spineByKeyRound.get(`${A}::r1`)!.x).toBe(ROOMY.leftPad + 1 * ROOMY.colW);
-    expect(spineByKeyRound.get(`${A}::r3`)!.x).toBe(ROOMY.leftPad + 3 * ROOMY.colW);
+    expect(spineByKeyRound.get(`${A}::r1`)!.x).toBe(
+      ROOMY.leftPad + 1 * ROOMY.colW,
+    );
+    expect(spineByKeyRound.get(`${A}::r3`)!.x).toBe(
+      ROOMY.leftPad + 3 * ROOMY.colW,
+    );
     expect(maxCol).toBe(3);
     const r1 = nodes.filter((n) => n.round === 1).sort((a, b) => a.y - b.y);
     expect(r1[1]!.y - r1[0]!.y).toBe(LANE_H);
@@ -447,11 +539,22 @@ describe("layout, freed: placed", () => {
 
 // ---- PAIRED
 
-const NO_DESCENT = { descends_from: null, donor: null, donated_loci: [], gene_sources: [] };
-const gene = (source: string) => ({ locus: `n.${source}`, source, similarity: 0.5 });
+const NO_DESCENT = {
+  descends_from: null,
+  donor: null,
+  donated_loci: [],
+  gene_sources: [],
+};
+const gene = (source: string) => ({
+  locus: `n.${source}`,
+  source,
+  similarity: 0.5,
+});
 
 // Each candidate is served as descending from the newest crown before it, as a mutation of the line.
-function spine(rounds: { round: number; n: number; winner: number | null }[]): PairedRow[] {
+function spine(
+  rounds: { round: number; n: number; winner: number | null }[],
+): PairedRow[] {
   const rows: PairedRow[] = [];
   let crown: string | null = null;
   for (const r of rounds) {
@@ -474,7 +577,8 @@ function spine(rounds: { round: number; n: number; winner: number | null }[]): P
 }
 
 // As chart.js's `offset:true` category scale produces them.
-const centers = (n: number): number[] => Array.from({ length: n }, (_, i) => (i + 0.5) / n);
+const centers = (n: number): number[] =>
+  Array.from({ length: n }, (_, i) => (i + 0.5) / n);
 const paired = (rows: readonly PairedRow[], cs = centers(rows.length)) =>
   layout({ paired: rows, centers: cs });
 const depthRows = (ys: number[]) => new Set(ys).size;
@@ -506,7 +610,9 @@ describe("layout, paired under the bars", () => {
     ]);
     const g = paired(rows);
 
-    expect(g.beams.map((b) => [b.x1f, b.x2f])).toEqual([[g.nodes[0]!.xf, g.nodes.at(-1)!.xf]]);
+    expect(g.beams.map((b) => [b.x1f, b.x2f])).toEqual([
+      [g.nodes[0]!.xf, g.nodes.at(-1)!.xf],
+    ]);
     expect(g.height).toBe(FIRST_ROW_Y + BOTTOM_PAD);
   });
 
@@ -518,7 +624,10 @@ describe("layout, paired under the bars", () => {
     ]);
     const child = rows.find((r) => r.address === "r2_0")!;
     child.descent = { ...child.descent!, gene_sources: [gene("r1_0")] };
-    const ys = (variant: string) => paired(rows).beams.filter((b) => b.variant === variant).map((b) => b.y);
+    const ys = (variant: string) =>
+      paired(rows)
+        .beams.filter((b) => b.variant === variant)
+        .map((b) => b.y);
 
     expect(Math.min(...ys("gene"))).toBeGreaterThan(Math.max(...ys("chain")));
   });
@@ -541,7 +650,8 @@ describe("layout, paired under the bars", () => {
     const chains = g.beams.filter((b) => b.variant === "chain");
 
     expect(chains).toHaveLength(3);
-    const xOf = (address: string) => g.nodes.find((n) => n.address === address)!.xf;
+    const xOf = (address: string) =>
+      g.nodes.find((n) => n.address === address)!.xf;
     for (const k of ["r2_0", "r2_1"]) {
       const parent = rows.find((r) => r.address === k)!.descent!.descends_from!;
       const [lo, hi] = [xOf(parent), xOf(k)].sort((a, b) => a - b);
@@ -556,12 +666,16 @@ describe("layout, paired under the bars", () => {
       { round: 2, n: 1, winner: 0 },
     ]);
     const child = rows.find((r) => r.address === "r2_0")!;
-    child.descent = { ...child.descent!, gene_sources: [gene("r1_0"), gene("r1_1")] };
+    child.descent = {
+      ...child.descent!,
+      gene_sources: [gene("r1_0"), gene("r1_1")],
+    };
     const g = paired(rows);
     const genes = g.beams.filter((b) => b.variant === "gene");
 
     expect(genes).toHaveLength(1);
-    const xOf = (address: string) => g.nodes.find((n) => n.address === address)!.xf;
+    const xOf = (address: string) =>
+      g.nodes.find((n) => n.address === address)!.xf;
     expect([genes[0]!.x1f, genes[0]!.x2f]).toEqual([xOf("r1_0"), xOf("r2_0")]);
   });
 
@@ -573,9 +687,14 @@ describe("layout, paired under the bars", () => {
       { round: 3, n: 1, winner: 0 },
     ]);
     const child = rows.find((r) => r.address === "r3_0")!;
-    child.descent = { ...child.descent!, donor: "r0_0", gene_sources: [gene("r0_0"), gene("r1_0")] };
+    child.descent = {
+      ...child.descent!,
+      donor: "r0_0",
+      gene_sources: [gene("r0_0"), gene("r1_0")],
+    };
     const g = paired(rows);
-    const xOf = (address: string) => g.nodes.find((n) => n.address === address)!.xf;
+    const xOf = (address: string) =>
+      g.nodes.find((n) => n.address === address)!.xf;
     const span = (variant: string) =>
       g.beams.filter((b) => b.variant === variant).map((b) => [b.x1f, b.x2f]);
 
@@ -646,7 +765,9 @@ describe("layout, one tree two ways", () => {
     const freedEdges = f.segs
       .filter((s) => s.variant === "chain")
       .flatMap((s) => {
-        const kid = f.nodes.find((n) => n.y === s.y2 && n.x - ROOMY.candStub === s.x2);
+        const kid = f.nodes.find(
+          (n) => n.y === s.y2 && n.x - ROOMY.candStub === s.x2,
+        );
         const from = at.get(`${s.x1},${s.y1}`);
         return kid && from ? [`${from}>${kid.candKey}`] : [];
       });
