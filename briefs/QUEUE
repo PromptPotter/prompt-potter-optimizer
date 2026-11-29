@@ -26,3 +26,9 @@ w-rounds2
 w-passes
 w-select
 w-status
+wr-read
+wr-fold
+wr-holds
+wr-delta
+wr-config
+wr-scorer
