@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EMPTY_LINEAGE, indexLineage, mainLineOf, withdrawnUnder } from "../lineage-candidates";
-import type { CycleMint, HierarchyCandidate, SubtreeCycle } from "@/lib/api/types";
+import type { CycleMint, HierarchyCandidate, HierarchyCycle } from "@/lib/api/types";
 import {
   subtreeCampaign,
   hierarchyCandidate,
@@ -15,7 +15,7 @@ const INNER = `${C}~inner__1::cyc_inner`;
 
 const cycle = (address: string, cands: HierarchyCandidate[], mint: CycleMint = "root") =>
   subtreeCycle({ address, children: roundsOf(address, cands) }, { mint });
-const campaign = (address: string, cycles: SubtreeCycle[]) =>
+const campaign = (address: string, cycles: HierarchyCycle[]) =>
   subtreeCampaign({ address, children: cycles });
 
 const at = (cycle: string, round: number, key: string) => `${cycle}/r${round}/${key}`;

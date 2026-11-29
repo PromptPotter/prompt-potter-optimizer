@@ -3,7 +3,6 @@ import {
   type HierarchyCycle,
   type LineArm,
   type LineageNode,
-  type SubtreeCycle,
   type VerificationMark,
   DISPLAY_METRIC_INFO,
   type DisplayMetric,
@@ -40,7 +39,7 @@ export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
   return viewedNode?.entry_kind === "candidate" && childNodes(viewedNode).length > 0;
 }
 
-type Row = { node: SubtreeCycle; arm: null } | { node: HierarchyCandidate; arm: LineArm };
+type Row = { node: HierarchyCycle; arm: null } | { node: HierarchyCandidate; arm: LineArm };
 
 interface CandidateBarsInput {
   index: LineageIndex;

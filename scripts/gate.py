@@ -316,7 +316,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "embedded_run",
                     "queued_launch",
                     "served_dashboard",
-                    "hierarchy",
+                    "hierarchy_listing",
                     "hierarchy_subtree",
                     "pipeline_responses",
                     "account_activity",
@@ -338,7 +338,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "notices",
                     "origin_listing",
                     "path_patch",
-                    "power",
+                    "power_notice",
                     "read_params",
                     "read_workers",
                 )

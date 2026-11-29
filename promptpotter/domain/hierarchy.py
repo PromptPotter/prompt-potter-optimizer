@@ -223,6 +223,22 @@ class CampaignFacts(FrozenModel):
     runs_with: CampaignRunsWith | None = Field(
         description="What the root cycle runs with; null where its pipeline did not resolve."
     )
+    # What only the subtree read knows: it scans every sibling's ledger. The listing serves null.
+    deletable_stubs: int | None = Field(
+        description="How many cycles `cleanup-empty-cycles` deletes here now "
+        "(`opening.py::deletable_stubs`, the command's own list: no held stub counts); 0 where "
+        "its reader may not file it. Null in the listing, which scans no sibling ledger."
+    )
+    filable: list[CommandKind] | None = Field(
+        description="The kinds this read's reader may file (`command_kinds.py::filable`): what "
+        "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by. "
+        "Null in the listing."
+    )
+    candidates: int | None = Field(
+        ge=0,
+        description="The candidates this read serves under the campaign, at every depth it "
+        "reads: the count the lineage tree draws. Null in the listing, which reads no candidate.",
+    )
 
 
 class CycleSpawn(FrozenModel):
@@ -268,48 +284,25 @@ class CycleEntryFacts(FrozenModel):
     verify: PassAdmission | None = Field(
         description="Whether `verify-candidate` on this cycle is admitted now; null under a moment."
     )
-
-
-class SubtreeCampaignFacts(CampaignFacts):
-    """What only the subtree read knows: it scans every sibling's ledger."""
-
-    deletable_stubs: int = Field(
-        description="How many cycles `cleanup-empty-cycles` deletes here now "
-        "(`opening.py::deletable_stubs`, the command's own list: no held stub counts); none "
-        "where its reader may not file it."
-    )
-    filable: list[CommandKind] = Field(
-        description="The kinds this read's reader may file (`command_kinds.py::filable`): what "
-        "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by."
-    )
-    candidates: int = Field(
-        ge=0,
-        description="The candidates this read serves under the campaign, at every depth it "
-        "reads: the count the lineage tree draws.",
-    )
-
-
-class SubtreeCycleEntryFacts(CycleEntryFacts):
-    """What only the subtree read knows: it reads every candidate, under the request's lens."""
-
+    # What only the subtree read knows: it reads every candidate, under the request's lens. The
+    # listing reads no candidate, so it serves each null.
     lens_criterion: str | None = Field(
         description="The `per_cell` formula this cycle was read under for the request's lens — "
         "a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a "
-        "fork applying the lens carries as `scoring.per_cell`. Null without one."
+        "fork applying the lens carries as `scoring.per_cell`. Null without one, and in the listing."
     )
     lens_shift: LensShift | None = Field(
         description="How the request's lens reorders this cycle's candidates. Null without a "
-        "lens, and where it ranked none of them."
+        "lens, where it ranked none of them, and in the listing."
     )
-
     origin: str | None = Field(
         description="The address of the arm the cycle's standing is paired against: the "
         "round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 "
-        "before it measured its own."
+        "before it measured its own, and in the listing."
     )
     from_candidate: str | None = Field(
         description="The address of the candidate a fork hangs from: the arm its mint record "
-        "names, on the cycle of its parent's line that ran it. Null on a root."
+        "names, on the cycle of its parent's line that ran it. Null on a root, and in the listing."
     )
 
 
@@ -531,21 +524,27 @@ class HierarchyCycle(_RunEntry):
         description="The run's pinned line from what no clock reads (`run_said`): a producer's "
         "row is its dashboard's alone. Null where nothing needs the operator."
     )
+    children: list[
+        Annotated[HierarchyRound | HierarchyCampaign, Field(discriminator="entry_kind")]
+    ] = Field(
+        description="Its rounds in round order, then any inner campaign its sandbox holds "
+        "that no candidate's spawn stamp names — that one says so among its `lines`. Empty in "
+        "the listing, which reads no round."
+    )
 
 
-class _CampaignEntry(_RunEntry):
+class HierarchyCampaign(_RunEntry):
     """A campaign at any depth: its state and line stats are its line cycle's."""
 
     entry_kind: Literal["campaign"] = "campaign"
-
-
-class HierarchyCampaign(_CampaignEntry):
-    """A campaign as the listing serves it, with the Delete its row offers."""
-
     facts: CampaignFacts
-    delete: DeleteAct = DeleteAct.of(CommandKind.DELETE_CAMPAIGN)
+    delete: DeleteAct | None = Field(
+        DeleteAct.of(CommandKind.DELETE_CAMPAIGN),
+        description="The Delete a listed row offers; null under the subtree read, where an inner "
+        "campaign is deleted with its outer, never on its own.",
+    )
     children: Sequence[HierarchyCycle] = Field(
-        description="Its cycles to `?depth=`, root first; none at depth 0."
+        description="Its cycles, root first: in the listing to `?depth=`, none at depth 0."
     )
 
 
@@ -554,7 +553,7 @@ class HierarchyCandidate(_HierarchyEntry):
 
     entry_kind: Literal["candidate"] = "candidate"
     facts: CandidateFacts
-    children: list[SubtreeCampaign]
+    children: list[HierarchyCampaign]
 
 
 class HierarchyRound(_HierarchyNode):
@@ -563,26 +562,6 @@ class HierarchyRound(_HierarchyNode):
     entry_kind: Literal["round"] = "round"
     facts: RoundFacts
     children: list[HierarchyCandidate] = Field(description="In slot order.")
-
-
-class SubtreeCycle(HierarchyCycle):
-    """A cycle as the subtree read serves it: its rounds under it."""
-
-    facts: SubtreeCycleEntryFacts
-    children: list[
-        Annotated[HierarchyRound | SubtreeCampaign, Field(discriminator="entry_kind")]
-    ] = Field(
-        description="Its rounds in round order, then any inner campaign its sandbox holds "
-        "that no candidate's spawn stamp names — that one says so among its `lines`."
-    )
-
-
-class SubtreeCampaign(_CampaignEntry):
-    """A campaign as the subtree read serves it: every level under it, and no act of a listed
-    row's (an inner campaign is deleted with its outer, never on its own)."""
-
-    facts: SubtreeCampaignFacts
-    children: Sequence[SubtreeCycle] = Field(description="Its cycles, root first.")
 
 
 class StepFacts(FrozenModel):
@@ -629,7 +608,7 @@ class HierarchySteps(FrozenModel):
 
 
 HierarchyEntry = Annotated[
-    SubtreeCampaign | SubtreeCycle | HierarchyRound | HierarchyCandidate,
+    HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate,
     Field(discriminator="entry_kind"),
 ]
 

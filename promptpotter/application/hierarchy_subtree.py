@@ -13,7 +13,7 @@ from difflib import SequenceMatcher
 from functools import cached_property, lru_cache
 from typing import Any, Literal, NamedTuple
 
-from promptpotter.application.hierarchy import (
+from promptpotter.application.hierarchy_listing import (
     CycleReads,
     campaign_cycle_reads,
     campaign_entry,
@@ -34,9 +34,12 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.hierarchy import (
+    CampaignFacts,
     CandidateFacts,
     CandidateStanding,
+    CycleEntryFacts,
     GeneSource,
+    HierarchyCampaign,
     HierarchyCandidate,
     HierarchyCycle,
     HierarchyEntry,
@@ -44,10 +47,6 @@ from promptpotter.domain.hierarchy import (
     HierarchyTag,
     MainLineStep,
     RoundFacts,
-    SubtreeCampaign,
-    SubtreeCampaignFacts,
-    SubtreeCycle,
-    SubtreeCycleEntryFacts,
     entries_under,
 )
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
@@ -56,7 +55,6 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
-from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.lineage_queries import (
     MAX_CYCLE_DEPTH,
     CycleArm,
@@ -233,7 +231,7 @@ class _Candidate:
     # The read it was read in: its cycle's head, or one as of a fork's cut for an arm since re-run.
     read_in: _Read
     status: _Status = "live"
-    inner: list[SubtreeCampaign] = field(default_factory=list)
+    inner: list[HierarchyCampaign] = field(default_factory=list)
     descends_from: _Candidate | None = None
     donor: _Candidate | None = None
     donated_loci: list[str] = field(default_factory=list)
@@ -346,7 +344,7 @@ class _ListedCycle:
     ran: dict[tuple[int, ArmKey], _Candidate] = field(default_factory=dict)
     candidates: list[_Candidate] = field(default_factory=list)
     # Inner campaigns no arm of one of its rounds asked for.
-    unplaced: list[SubtreeCampaign] = field(default_factory=list)
+    unplaced: list[HierarchyCampaign] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host.
     hangs_from: _Candidate | None = None
 
@@ -427,13 +425,6 @@ def unplaced_reason(spawned: SpawnedBy | None, *, asker_listed: bool) -> str:
     return f"No candidate holds it: {asked}, so it hangs under the cycle."
 
 
-def _fields(entry: FrozenModel, into: type[FrozenModel]) -> dict[str, Any]:
-    """What `into` declares of the listed `entry`: a listed row's acts stay on the listing."""
-    return {
-        name: getattr(entry, name) for name in into.model_fields if name in type(entry).model_fields
-    }
-
-
 def _standing(c: _Candidate, *, stood_on: bool) -> CandidateStanding:
     match c.status:
         case _Retired():
@@ -458,7 +449,7 @@ class _Build:
         *,
         depth: int,
         host: _Candidate | None,
-    ) -> SubtreeCampaign:
+    ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
         index_of = {hop.cycle_id: index for hop, index, _ in held.cycles}
         cycles = [
@@ -474,28 +465,25 @@ class _Build:
         kinds = filable(stores.identity)
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
-        return SubtreeCampaign(
-            **_fields(entry, SubtreeCampaign)
+        # A round's candidates, each with its inner campaigns', and any unclaimed inner.
+        candidates = sum(
+            (r.facts.candidates or 0)
+            if isinstance(r, HierarchyCampaign)
+            else sum(1 + sum(i.facts.candidates or 0 for i in k.children) for k in r.children)
+            for c in children
+            for r in c.children
+        )
+        facts = CampaignFacts(
+            **dict(entry.facts)
             | {
-                "children": children,
-                "facts": SubtreeCampaignFacts(
-                    **_fields(entry.facts, SubtreeCampaignFacts),
-                    deletable_stubs=len(deletable_stubs(stores, campaign.root_hop))
-                    if cleans
-                    else 0,
-                    filable=list(kinds),
-                    # A round's candidates, each with its inner campaigns', and any unclaimed inner.
-                    candidates=sum(
-                        r.facts.candidates
-                        if isinstance(r, SubtreeCampaign)
-                        else sum(
-                            1 + sum(i.facts.candidates for i in k.children) for k in r.children
-                        )
-                        for c in children
-                        for r in c.children
-                    ),
-                ),
+                "deletable_stubs": len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
+                "filable": list(kinds),
+                "candidates": candidates,
             }
+        )
+        # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
+        return HierarchyCampaign(
+            **dict(entry) | {"children": children, "delete": None, "facts": facts}
         )
 
     def _place(self, stores: Stores, cycles: list[_ListedCycle], host: _Candidate | None) -> None:
@@ -579,7 +567,7 @@ class _Build:
                 )
             )
 
-    def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> SubtreeCycle:
+    def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:
         head = cycle.head
         crowned = [
             c for c in cycle.candidates if c.status == "live" and c.arm.reading.election.selected
@@ -613,20 +601,17 @@ class _Build:
                 )
             )
         hung = cycle.hangs_from
-        return SubtreeCycle(
-            **_fields(cycle.entry, SubtreeCycle)
+        facts = CycleEntryFacts(
+            **dict(cycle.entry.facts)
             | {
-                "children": [*rounds, *cycle.unplaced],
-                "facts": SubtreeCycleEntryFacts(
-                    **_fields(cycle.entry.facts, SubtreeCycleEntryFacts),
-                    origin=head.crown(0) if 0 in head.owner.candidates else None,
-                    from_candidate=None
-                    if cycle.index.fork is None or hung is None
-                    else hung.address,
-                    lens_criterion=None,
-                    lens_shift=None,
-                ),
+                "origin": head.crown(0) if 0 in head.owner.candidates else None,
+                "from_candidate": None
+                if cycle.index.fork is None or hung is None
+                else hung.address,
             }
+        )
+        return HierarchyCycle(
+            **dict(cycle.entry) | {"children": [*rounds, *cycle.unplaced], "facts": facts}
         )
 
     def _candidate(
@@ -679,8 +664,8 @@ class _Build:
 
 
 def _restamped(
-    root: SubtreeCampaign, stamp: Callable[[HierarchyEntry], dict[str, Any]]
-) -> SubtreeCampaign:
+    root: HierarchyCampaign, stamp: Callable[[HierarchyEntry], dict[str, Any]]
+) -> HierarchyCampaign:
     """The tree rebuilt bottom-up, each entry updated with what *stamp* says of it."""
 
     def walk(entry: HierarchyEntry) -> HierarchyEntry:
@@ -688,16 +673,16 @@ def _restamped(
         return entry.model_copy(update={"children": children, **stamp(entry)})
 
     rebuilt = walk(root)
-    assert isinstance(rebuilt, SubtreeCampaign)
+    assert isinstance(rebuilt, HierarchyCampaign)
     return rebuilt
 
 
 def _read_under(
-    root: SubtreeCampaign,
+    root: HierarchyCampaign,
     lens: Lens | None,
     samples: frozenset[int] | None,
     moment: Moment | None,
-) -> SubtreeCampaign:
+) -> HierarchyCampaign:
     """Every cycle says what re-read its stats, so a frozen copy never passes as the record."""
     samples = read_samples(lens, samples)
     # Every cycle is cut at the moment's wall clock; its offset is only the viewed leaf's line.
@@ -734,7 +719,7 @@ def _read_under(
     )
     return _restamped(
         root,
-        lambda e: {"lines": [*e.lines, read_under]} if isinstance(e, SubtreeCycle) else {},
+        lambda e: {"lines": [*e.lines, read_under]} if isinstance(e, HierarchyCycle) else {},
     )
 
 
@@ -782,7 +767,7 @@ def subtree_moment(
     return Moment(layout.ledger, at)
 
 
-def subtree_cycle(stores: Stores, path: CyclePath) -> SubtreeCycle:
+def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     """One cycle and its rounds, unlensed and at the head: only its own campaign is built."""
     stores.campaigns.campaign(path[0].campaign_id)
     inside, hop = path[:-1], path[-1]

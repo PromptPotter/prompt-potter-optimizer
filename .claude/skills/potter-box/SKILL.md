@@ -30,9 +30,18 @@ or a value's hash, never a value. An edit lands only when the operator restarts 
 install dir). **`update.sh` force-matches tracked files to origin**, destroying hand edits — run
 `git status --porcelain` there first.
 
+**Live moves only at a release** (`/potter-release` step 4: the release branch, then its tag). Daily work deploys to the
+**preview**, a second instance that tracks `release/next`:
+- unit `promptpotter-preview`, serving `127.0.0.1:8002` at `https://preview.promptpotter.com`;
+- its own checkout, `.env` and data root `/var/lib/promptpotter-preview`;
+- only the host signs in (`MAX_ACCOUNTS=0`), and one run at a time (`MACHINE_RUN_CAPACITY=1`), on live's provider key.
+
+How a preview is set up and what it must never share: [`deploy-linux/README.md`](../../../deploy-linux/README.md)
+§ A preview beside live.
+
 ```bash
-ssh -t potter-box 'cd ~/potter/prompt-potter-optimizer/deploy-linux && ./update.sh'           # main; a release deploys here before its tag
-ssh -t potter-box 'cd ~/potter/prompt-potter-optimizer/deploy-linux && ./update.sh v0.8.17'   # back to a named tag
+ssh -t potter-box 'cd ~/potter/preview/prompt-potter-optimizer/deploy-linux && ./update.sh'    # preview: release/next's tip
+ssh -t potter-box 'cd ~/potter/prompt-potter-optimizer/deploy-linux && ./update.sh v0.8.17'    # live: a release branch or tag, never a bare ./update.sh
 ```
 
 ## TermNorm runs in a window on the box's own display — open it first, every time

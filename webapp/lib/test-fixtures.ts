@@ -14,11 +14,10 @@ import type {
   CurrentRound,
   DashboardCandidate,
   Filable,
-  SubtreeCampaign,
   HierarchyCampaign,
   HierarchyCandidate,
-  SubtreeCycle,
-  SubtreeCycleEntryFacts,
+  HierarchyCycle,
+  CycleEntryFacts,
   HierarchyRound,
   HierarchyState,
   HierarchyStep,
@@ -424,9 +423,9 @@ export function cycleTags(mint: CycleMint, dataset?: string): HierarchyTag[] {
 }
 
 export function subtreeCycle(
-  over: Partial<SubtreeCycle> & Pick<SubtreeCycle, "address">,
-  facts: Partial<SubtreeCycleEntryFacts> = {},
-): SubtreeCycle {
+  over: Partial<HierarchyCycle> & Pick<HierarchyCycle, "address">,
+  facts: Partial<CycleEntryFacts> = {},
+): HierarchyCycle {
   return {
     ...envelope(),
     parent: null,
@@ -460,15 +459,15 @@ export function subtreeCycle(
 }
 
 // What a listed campaign's row deletes; a subtree's campaign serves no act of its own.
-export const LISTED_DELETE: HierarchyCampaign["delete"] = {
+export const LISTED_DELETE: NonNullable<HierarchyCampaign["delete"]> = {
   kind: "delete-campaign",
   says: "Remove a campaign for good.",
   keep_results: null,
 };
 
 export function subtreeCampaign(
-  over: Partial<SubtreeCampaign> & Pick<SubtreeCampaign, "address">,
-): SubtreeCampaign {
+  over: Partial<HierarchyCampaign> & Pick<HierarchyCampaign, "address">,
+): HierarchyCampaign {
   const root = `${over.address}::cycle_root`;
   return {
     ...envelope(),
@@ -490,6 +489,7 @@ export function subtreeCampaign(
       filable: OWNER_FILABLE,
       candidates: 0,
     },
+    delete: null,
     ...over,
   };
 }

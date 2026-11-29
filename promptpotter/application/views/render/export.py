@@ -13,7 +13,7 @@ from typing import Any, assert_never
 from promptpotter.application.views.render.primitives import bench_readout
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
-from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyRound, SubtreeCycle
+from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     PairedReading,
@@ -74,7 +74,7 @@ class ExportFiles:
 
 def export_files(
     tier: ExportTier,
-    cycle: SubtreeCycle,
+    cycle: HierarchyCycle,
     provenance: ExportProvenance,
     *,
     unit: MeasuredUnit,
@@ -135,7 +135,7 @@ def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
     ]
 
 
-def _live(cycle: SubtreeCycle) -> list[HierarchyCandidate]:
+def _live(cycle: HierarchyCycle) -> list[HierarchyCandidate]:
     """The live side of each supersede cut: a retired tail doubles its round."""
     return [
         c
@@ -146,7 +146,7 @@ def _live(cycle: SubtreeCycle) -> list[HierarchyCandidate]:
     ]
 
 
-def chat_text(cycle: SubtreeCycle, unit: MeasuredUnit) -> str:
+def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
     """One block per candidate in round order, every number a served one under its served name."""
     arms = _live(cycle)
     label_of = {c.address: c.label for c in arms}
@@ -255,7 +255,7 @@ _CYCLE_ADDRESS: dict[str, Any] = {
 }
 
 
-def candidate_records(cycle: SubtreeCycle) -> list[dict[str, Any]]:
+def candidate_records(cycle: HierarchyCycle) -> list[dict[str, Any]]:
     """One flat record per candidate, its reading keyed by the names the API serves it under."""
     return [
         {
@@ -273,7 +273,7 @@ def candidate_records(cycle: SubtreeCycle) -> list[dict[str, Any]]:
     ]
 
 
-def candidates_jsonl(cycle: SubtreeCycle) -> str:
+def candidates_jsonl(cycle: HierarchyCycle) -> str:
     return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in candidate_records(cycle))
 
 

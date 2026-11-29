@@ -2403,6 +2403,46 @@
         "additionalProperties": false,
         "description": "A campaign's typed facts, for a pane or a route argument; its rows read the envelope.",
         "properties": {
+          "candidates": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The candidates this read serves under the campaign, at every depth it reads: the count the lineage tree draws. Null in the listing, which reads no candidate.",
+            "title": "Candidates"
+          },
+          "deletable_stubs": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many cycles `cleanup-empty-cycles` deletes here now (`opening.py::deletable_stubs`, the command's own list: no held stub counts); 0 where its reader may not file it. Null in the listing, which scans no sibling ledger.",
+            "title": "Deletable Stubs"
+          },
+          "filable": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/CommandKind"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The kinds this read's reader may file (`command_kinds.py::filable`): what an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by. Null in the listing.",
+            "title": "Filable"
+          },
           "label": {
             "anyOf": [
               {
@@ -2457,7 +2497,10 @@
           "root_label",
           "live_cycle",
           "lifecycle",
-          "runs_with"
+          "runs_with",
+          "deletable_stubs",
+          "filable",
+          "candidates"
         ],
         "title": "CampaignFacts",
         "type": "object"
@@ -5171,9 +5214,56 @@
             ],
             "description": "The column the cycle's newest election elected on; null before its first."
           },
+          "from_candidate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of the candidate a fork hangs from: the arm its mint record names, on the cycle of its parent's line that ran it. Null on a root, and in the listing.",
+            "title": "From Candidate"
+          },
+          "lens_criterion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `per_cell` formula this cycle was read under for the request's lens — a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a fork applying the lens carries as `scoring.per_cell`. Null without one, and in the listing.",
+            "title": "Lens Criterion"
+          },
+          "lens_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LensShift"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the request's lens reorders this cycle's candidates. Null without a lens, where it ranked none of them, and in the listing."
+          },
           "mint": {
             "$ref": "#/components/schemas/CycleMint",
             "description": "How the cycle was minted; the `mint` tag renders it."
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The address of the arm the cycle's standing is paired against: the round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 before it measured its own, and in the listing.",
+            "title": "Origin"
           },
           "rounds_closed": {
             "description": "Rounds closed AFTER the origin.",
@@ -5240,7 +5330,11 @@
           "spend",
           "bench",
           "curve",
-          "verify"
+          "verify",
+          "lens_criterion",
+          "lens_shift",
+          "origin",
+          "from_candidate"
         ],
         "title": "CycleEntryFacts",
         "type": "object"
@@ -8672,7 +8766,7 @@
       },
       "HierarchyCampaign": {
         "additionalProperties": false,
-        "description": "A campaign as the listing serves it, with the Delete its row offers.",
+        "description": "A campaign at any depth: its state and line stats are its line cycle's.",
         "properties": {
           "address": {
             "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
@@ -8680,7 +8774,7 @@
             "type": "string"
           },
           "children": {
-            "description": "Its cycles to `?depth=`, root first; none at depth 0.",
+            "description": "Its cycles, root first: in the listing to `?depth=`, none at depth 0.",
             "items": {
               "$ref": "#/components/schemas/HierarchyCycle"
             },
@@ -8688,12 +8782,20 @@
             "type": "array"
           },
           "delete": {
-            "$ref": "#/components/schemas/DeleteAct",
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeleteAct"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": {
               "keep_results": "Keep its manifest, reports and summary trace; delete only what resuming, auditing and mirroring it needs.",
               "kind": "delete-campaign",
               "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
-            }
+            },
+            "description": "The Delete a listed row offers; null under the subtree read, where an inner campaign is deleted with its outer, never on its own."
           },
           "entry_kind": {
             "const": "campaign",
@@ -8777,7 +8879,7 @@
           },
           "children": {
             "items": {
-              "$ref": "#/components/schemas/SubtreeCampaign"
+              "$ref": "#/components/schemas/HierarchyCampaign"
             },
             "title": "Children",
             "type": "array"
@@ -8853,6 +8955,28 @@
             "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
             "title": "Address",
             "type": "string"
+          },
+          "children": {
+            "description": "Its rounds in round order, then any inner campaign its sandbox holds that no candidate's spawn stamp names — that one says so among its `lines`. Empty in the listing, which reads no round.",
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "campaign": "#/components/schemas/HierarchyCampaign",
+                  "round": "#/components/schemas/HierarchyRound"
+                },
+                "propertyName": "entry_kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/HierarchyRound"
+                },
+                {
+                  "$ref": "#/components/schemas/HierarchyCampaign"
+                }
+              ]
+            },
+            "title": "Children",
+            "type": "array"
           },
           "climb": {
             "anyOf": [
@@ -8943,7 +9067,8 @@
           "span",
           "facts",
           "climb",
-          "said"
+          "said",
+          "children"
         ],
         "title": "HierarchyCycle",
         "type": "object"
@@ -17986,467 +18111,6 @@
         "title": "SubmittedArm",
         "type": "object"
       },
-      "SubtreeCampaign": {
-        "additionalProperties": false,
-        "description": "A campaign as the subtree read serves it: every level under it, and no act of a listed\nrow's (an inner campaign is deleted with its outer, never on its own).",
-        "properties": {
-          "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
-            "title": "Address",
-            "type": "string"
-          },
-          "children": {
-            "description": "Its cycles, root first.",
-            "items": {
-              "$ref": "#/components/schemas/SubtreeCycle"
-            },
-            "title": "Children",
-            "type": "array"
-          },
-          "entry_kind": {
-            "const": "campaign",
-            "default": "campaign",
-            "title": "Entry Kind",
-            "type": "string"
-          },
-          "facts": {
-            "$ref": "#/components/schemas/SubtreeCampaignFacts"
-          },
-          "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
-            "items": {
-              "$ref": "#/components/schemas/Figure"
-            },
-            "title": "Figures",
-            "type": "array"
-          },
-          "label": {
-            "description": "The display name.",
-            "title": "Label",
-            "type": "string"
-          },
-          "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
-            "items": {
-              "$ref": "#/components/schemas/Said"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "parent": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
-            "title": "Parent"
-          },
-          "span": {
-            "$ref": "#/components/schemas/HierarchySpan"
-          },
-          "state": {
-            "$ref": "#/components/schemas/HierarchyState"
-          },
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/HierarchyTag"
-            },
-            "title": "Tags",
-            "type": "array"
-          }
-        },
-        "required": [
-          "address",
-          "parent",
-          "label",
-          "tags",
-          "figures",
-          "lines",
-          "state",
-          "span",
-          "facts",
-          "children"
-        ],
-        "title": "SubtreeCampaign",
-        "type": "object"
-      },
-      "SubtreeCampaignFacts": {
-        "additionalProperties": false,
-        "description": "What only the subtree read knows: it scans every sibling's ledger.",
-        "properties": {
-          "candidates": {
-            "description": "The candidates this read serves under the campaign, at every depth it reads: the count the lineage tree draws.",
-            "minimum": 0.0,
-            "title": "Candidates",
-            "type": "integer"
-          },
-          "deletable_stubs": {
-            "description": "How many cycles `cleanup-empty-cycles` deletes here now (`opening.py::deletable_stubs`, the command's own list: no held stub counts); none where its reader may not file it.",
-            "title": "Deletable Stubs",
-            "type": "integer"
-          },
-          "filable": {
-            "description": "The kinds this read's reader may file (`command_kinds.py::filable`): what an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by.",
-            "items": {
-              "$ref": "#/components/schemas/CommandKind"
-            },
-            "title": "Filable",
-            "type": "array"
-          },
-          "label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The operator's own name for it; null where none was given, and the envelope's `label` falls back to the dataset.",
-            "title": "Label"
-          },
-          "lifecycle": {
-            "$ref": "#/components/schemas/LifecycleStatus"
-          },
-          "live_cycle": {
-            "description": "The live cycle's address: the root, or the fork a supersede handed the line to.",
-            "title": "Live Cycle",
-            "type": "string"
-          },
-          "root": {
-            "description": "The root cycle's address.",
-            "title": "Root",
-            "type": "string"
-          },
-          "root_label": {
-            "description": "The root cycle's served `label`.",
-            "title": "Root Label",
-            "type": "string"
-          },
-          "runs_with": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CampaignRunsWith"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "What the root cycle runs with; null where its pipeline did not resolve."
-          },
-          "short_label": {
-            "description": "Its name where runs stand side by side: `label`, else its dataset and the suffix that tells two runs of it apart.",
-            "title": "Short Label",
-            "type": "string"
-          }
-        },
-        "required": [
-          "label",
-          "short_label",
-          "root",
-          "root_label",
-          "live_cycle",
-          "lifecycle",
-          "runs_with",
-          "deletable_stubs",
-          "filable",
-          "candidates"
-        ],
-        "title": "SubtreeCampaignFacts",
-        "type": "object"
-      },
-      "SubtreeCycle": {
-        "additionalProperties": false,
-        "description": "A cycle as the subtree read serves it: its rounds under it.",
-        "properties": {
-          "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
-            "title": "Address",
-            "type": "string"
-          },
-          "children": {
-            "description": "Its rounds in round order, then any inner campaign its sandbox holds that no candidate's spawn stamp names — that one says so among its `lines`.",
-            "items": {
-              "discriminator": {
-                "mapping": {
-                  "campaign": "#/components/schemas/SubtreeCampaign",
-                  "round": "#/components/schemas/HierarchyRound"
-                },
-                "propertyName": "entry_kind"
-              },
-              "oneOf": [
-                {
-                  "$ref": "#/components/schemas/HierarchyRound"
-                },
-                {
-                  "$ref": "#/components/schemas/SubtreeCampaign"
-                }
-              ]
-            },
-            "title": "Children",
-            "type": "array"
-          },
-          "climb": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The lead line (`RunStanding.climb`): the selection's lift vs origin and vs parent, then per search dollar, per candidate tested and in worked time per unit. Its detail is the measurand they all read in. Null until the lift vs origin is read."
-          },
-          "entry_kind": {
-            "const": "cycle",
-            "default": "cycle",
-            "title": "Entry Kind",
-            "type": "string"
-          },
-          "facts": {
-            "$ref": "#/components/schemas/SubtreeCycleEntryFacts"
-          },
-          "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
-            "items": {
-              "$ref": "#/components/schemas/Figure"
-            },
-            "title": "Figures",
-            "type": "array"
-          },
-          "label": {
-            "description": "The display name.",
-            "title": "Label",
-            "type": "string"
-          },
-          "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
-            "items": {
-              "$ref": "#/components/schemas/Said"
-            },
-            "title": "Lines",
-            "type": "array"
-          },
-          "parent": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
-            "title": "Parent"
-          },
-          "said": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The run's pinned line from what no clock reads (`run_said`): a producer's row is its dashboard's alone. Null where nothing needs the operator."
-          },
-          "span": {
-            "$ref": "#/components/schemas/HierarchySpan"
-          },
-          "state": {
-            "$ref": "#/components/schemas/HierarchyState"
-          },
-          "tags": {
-            "items": {
-              "$ref": "#/components/schemas/HierarchyTag"
-            },
-            "title": "Tags",
-            "type": "array"
-          }
-        },
-        "required": [
-          "address",
-          "parent",
-          "label",
-          "tags",
-          "figures",
-          "lines",
-          "state",
-          "span",
-          "facts",
-          "climb",
-          "said",
-          "children"
-        ],
-        "title": "SubtreeCycle",
-        "type": "object"
-      },
-      "SubtreeCycleEntryFacts": {
-        "additionalProperties": false,
-        "description": "What only the subtree read knows: it reads every candidate, under the request's lens.",
-        "properties": {
-          "bench": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchScore"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The campaign's bench, on the cycle holding the line, read whole at the head; null on every other cycle (the line's reads `held_elsewhere` there) and under a moment."
-          },
-          "curve": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchCurve"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The line's held-out curve and its area, where `bench` is served and the line banked an origin pass; null otherwise."
-          },
-          "elects_on": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/DisplayMetric"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The column the cycle's newest election elected on; null before its first."
-          },
-          "from_candidate": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The address of the candidate a fork hangs from: the arm its mint record names, on the cycle of its parent's line that ran it. Null on a root.",
-            "title": "From Candidate"
-          },
-          "lens_criterion": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The `per_cell` formula this cycle was read under for the request's lens — a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a fork applying the lens carries as `scoring.per_cell`. Null without one.",
-            "title": "Lens Criterion"
-          },
-          "lens_shift": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LensShift"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How the request's lens reorders this cycle's candidates. Null without a lens, and where it ranked none of them."
-          },
-          "mint": {
-            "$ref": "#/components/schemas/CycleMint",
-            "description": "How the cycle was minted; the `mint` tag renders it."
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The address of the arm the cycle's standing is paired against: the round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 before it measured its own.",
-            "title": "Origin"
-          },
-          "rounds_closed": {
-            "description": "Rounds closed AFTER the origin.",
-            "title": "Rounds Closed",
-            "type": "integer"
-          },
-          "spawn": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CycleSpawn"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null on a root, and on a cycle cut from another tree."
-          },
-          "spend": {
-            "$ref": "#/components/schemas/MeteredSpend",
-            "description": "Its line's bill at the moment: its fork prefix's, then its own ledger's (`read_model.py::CHAIN`), what its dashboard's spend folds."
-          },
-          "standing": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RunStanding"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Null before round 0 closes."
-          },
-          "task": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The outer panel cell an L4 inner cycle measures.",
-            "title": "Task"
-          },
-          "verify": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PassAdmission"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Whether `verify-candidate` on this cycle is admitted now; null under a moment."
-          }
-        },
-        "required": [
-          "mint",
-          "spawn",
-          "task",
-          "standing",
-          "rounds_closed",
-          "elects_on",
-          "spend",
-          "bench",
-          "curve",
-          "verify",
-          "lens_criterion",
-          "lens_shift",
-          "origin",
-          "from_candidate"
-        ],
-        "title": "SubtreeCycleEntryFacts",
-        "type": "object"
-      },
       "TagKind": {
         "enum": [
           "dataset",
@@ -25222,19 +24886,19 @@
                 "schema": {
                   "discriminator": {
                     "mapping": {
-                      "campaign": "#/components/schemas/SubtreeCampaign",
+                      "campaign": "#/components/schemas/HierarchyCampaign",
                       "candidate": "#/components/schemas/HierarchyCandidate",
-                      "cycle": "#/components/schemas/SubtreeCycle",
+                      "cycle": "#/components/schemas/HierarchyCycle",
                       "round": "#/components/schemas/HierarchyRound"
                     },
                     "propertyName": "entry_kind"
                   },
                   "oneOf": [
                     {
-                      "$ref": "#/components/schemas/SubtreeCampaign"
+                      "$ref": "#/components/schemas/HierarchyCampaign"
                     },
                     {
-                      "$ref": "#/components/schemas/SubtreeCycle"
+                      "$ref": "#/components/schemas/HierarchyCycle"
                     },
                     {
                       "$ref": "#/components/schemas/HierarchyRound"

@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type {
   CycleMint,
   CycleSpawn,
-  SubtreeCampaign,
+  HierarchyCampaign,
   HierarchyCandidate,
   MainLineStep,
-  SubtreeCycle,
+  HierarchyCycle,
 } from "@/lib/api/types";
 import {
   DENSE,
@@ -81,7 +81,7 @@ function cycle(
   spawn: CycleSpawn | null = null,
   first = 1,
   above: readonly MainLineStep[] = [],
-): SubtreeCycle {
+): HierarchyCycle {
   const children = roundsOf(address, cands(address, rounds, first, above));
   return subtreeCycle({ address, tags: cycleTags(mint, "ds"), children }, { mint, spawn });
 }
@@ -91,16 +91,16 @@ const anchor = (cycle: string, id: string) => ({
   address: `${cycle}/r${/^c(\d+)_/.exec(id)![1]}/${id}`,
 });
 
-const campaign = (address: string, cycles: SubtreeCycle[]): SubtreeCampaign =>
+const campaign = (address: string, cycles: HierarchyCycle[]): HierarchyCampaign =>
   subtreeCampaign({ address, children: cycles });
 
-const winnerAt = (c: SubtreeCycle, round: number): HierarchyCandidate =>
+const winnerAt = (c: HierarchyCycle, round: number): HierarchyCandidate =>
   candidatesOf(c).find(
     (n) => n.facts.reading.arm.round === round && n.facts.reading.election.selected,
   )!;
 
 // A rewind of `parent` lifting its rounds through the round-`round` winner, numbering on from there.
-function forkAt(parent: SubtreeCycle, round: number, rounds: Rounds): SubtreeCycle {
+function forkAt(parent: HierarchyCycle, round: number, rounds: Rounds): HierarchyCycle {
   const spawn: CycleSpawn = {
     parent: parent.address,
     cut_round: round + 1,
@@ -127,10 +127,10 @@ function inner(
 }
 
 function hangOffWinner(
-  parent: SubtreeCycle,
+  parent: HierarchyCycle,
   round: number,
-  child: SubtreeCampaign,
-): SubtreeCycle {
+  child: HierarchyCampaign,
+): HierarchyCycle {
   const children = parent.children.map((rnd) =>
     rnd.entry_kind === "round" && rnd.facts.round === round
       ? {
@@ -150,7 +150,7 @@ const ids = (cs: readonly HierarchyCandidate[]) => cs.map((c) => c.facts.individ
 
 // An unbounded box: the labelled (ROOMY) drawing always fits.
 const freed = (
-  tree: SubtreeCampaign,
+  tree: HierarchyCampaign,
   expanded: ReadonlySet<string>,
   keep: ReadonlySet<string> | null = null,
 ) => layout({ freed: tree, expanded, keep, boxW: Infinity });

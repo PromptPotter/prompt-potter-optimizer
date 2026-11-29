@@ -61,7 +61,7 @@ from promptpotter.application.evidence.subjects import (
     authorship_of,
     scenario_said,
 )
-from promptpotter.application.hierarchy import campaign_short_label
+from promptpotter.application.hierarchy_listing import campaign_short_label
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
@@ -147,7 +147,7 @@ class RankedEdit(StrictModel):
 
     sp_hash: str
     campaign_id: str
-    # Its campaign subject's `label` (`hierarchy.py::campaign_short_label`).
+    # Its campaign subject's `label` (`hierarchy_listing.py::campaign_short_label`).
     campaign_label: str
     label: str
     provenance: list[EffectProvenance]
@@ -353,7 +353,7 @@ class _Head(NamedTuple):
     chain: list[_ChainPoint] | None = None
 
 
-class _CycleFacts(NamedTuple):
+class _CycleBasis(NamedTuple):
     # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
     arm_id: str
     instrument_id: str
@@ -370,7 +370,7 @@ class _SubjectRead(NamedTuple):
     head: _Head
     channels: dict[str, dict[str, float]]
     bench_channels: dict[str, dict[str, float]]
-    cycle: _CycleFacts
+    cycle: _CycleBasis
 
 
 def subject_evidence(
@@ -570,11 +570,11 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
         head,
         channels,
         cell_channels(head.point.bench),
-        _cycle_facts(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)),
+        _cycle_basis(at.stores, CampaignCycle(at.campaign, head.cycle_dir.name)),
     )
 
 
-def _member(spec: Subject, head: _Head, cycle: _CycleFacts) -> SubjectMember:
+def _member(spec: Subject, head: _Head, cycle: _CycleBasis) -> SubjectMember:
     hop = CycleHop(campaign_id=spec.campaign_id, cycle_id=head.cycle_dir.name)
     point = head.point
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
@@ -806,7 +806,7 @@ def _spend_to_round(by_round: Mapping[int, SpendRollup]) -> dict[str, float]:
     return out
 
 
-def _cycle_facts(stores: Stores, at: CampaignCycle) -> _CycleFacts:
+def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
@@ -822,7 +822,7 @@ def _cycle_facts(stores: Stores, at: CampaignCycle) -> _CycleFacts:
             n_min=opt.elimination_n_min,
         )
     )
-    return _CycleFacts(
+    return _CycleBasis(
         arm_id=campaign.treatment.digest,
         instrument_id=instrument_id,
         scale=scale,
@@ -842,7 +842,7 @@ def _reading_row(
     compiled: CompiledExpression,
     channels: dict[str, dict[str, float]],
     bench_channels: dict[str, dict[str, float]],
-    cycle: _CycleFacts,
+    cycle: _CycleBasis,
     *,
     metric: MetricSpec,
     include_winner_chain: bool,

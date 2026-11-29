@@ -25,7 +25,7 @@ A data-backed surface is `anon` (public preview, demo content), `auth_empty` (no
 
 ## The served hierarchy
 
-**Every surface that lists, switches, docks or heads a run renders ONE entry family**, the `domain/hierarchy.py::_HierarchyEntry` subclasses (`HierarchyCampaign`, `HierarchyCycle`; the deep read's `HierarchyEntry` union), minted by `application/hierarchy.py` and `application/hierarchy_subtree.py` alone; their `figures`, `lines` and a cycle's `climb` (the lead line: the selection's lift vs origin and vs parent, then its rates) render as served.
+**Every surface that lists, switches, docks or heads a run renders ONE entry family**, the `domain/hierarchy.py::_HierarchyEntry` subclasses (`HierarchyCampaign`, `HierarchyCycle`; the deep read's `HierarchyEntry` union), minted by `application/hierarchy_listing.py` and `application/hierarchy_subtree.py` alone; their `figures`, `lines` and a cycle's `climb` (the lead line: the selection's lift vs origin and vs parent, then its rates) render as served.
 
 - **One tag exception, `mint`**, served typed as `facts.mint`. <!-- probe: git grep -cE "tagValue\(.*mint" -- webapp == 0 -->
 - **One run-state derivation**: a campaign's `state` IS its line cycle's. <!-- probe: git grep -cE "HierarchyState\.of\(" -- promptpotter == 2 --> <!-- probe: git grep -cE "RunStatus\.of\(" -- promptpotter == 2 --> The listing serves `attached` and no clock, so it answers 304 between writes.

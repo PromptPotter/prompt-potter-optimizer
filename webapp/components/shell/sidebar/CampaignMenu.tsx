@@ -45,11 +45,12 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     );
   };
 
-  // The listing serves what Delete files: the dialog presses it and decides nothing.
+  // The listing serves what Delete files, on every row it lists (only the deep read serves none):
+  // the dialog presses it and decides nothing.
   const act = campaign.delete;
   const runDelete = () => {
     setConfirmDelete(false);
-    if (act.kind === "discard-draft") {
+    if (act?.kind === "discard-draft") {
       void cmd.run(
         "delete",
         () => commands["discard-draft"]({ draft_id: campaign.address }),
@@ -71,7 +72,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
   const archived = !unstarted && campaign.facts.lifecycle === "archived";
   const renames = !unstarted && files("rename-campaign");
   const archives = !unstarted && files(archived ? "unarchive-campaign" : "archive-campaign");
-  const deletes = files(act.kind);
+  const deletes = act !== null && files(act.kind);
   if (!renames && !archives && !deletes) return null;
 
   return (
@@ -180,8 +181,8 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
           </>
         }
       >
-        <p>{act.says}</p>
-        {act.keep_results !== null && (
+        <p>{act?.says}</p>
+        {act?.keep_results != null && (
           <p>
             <Switch label="Keep its results" checked={keepResults} onChange={() => setKeepResults(!keepResults)} />
             Keep its results: {act.keep_results}

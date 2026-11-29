@@ -10,7 +10,7 @@ from promptpotter.application import health
 from promptpotter.application.account import trails_since
 from promptpotter.application.app_visits import due_digest, mark_told
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.power import PowerLevel, power_change
+from promptpotter.application.power_notice import PowerLevel, power_change
 from promptpotter.application.views.trail import trail_fields
 from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings

@@ -57,11 +57,6 @@ settle before L4 spends.
 
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   layers. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0.
-- **Names collide across layers**: two modules each named `hierarchy.py` and
-  `power.py`; `cycle_state.py::CycleFacts` beside
-  `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
-  describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
-  `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the two.
 
 ## 02 · Store, ledger, projections, landing
 
@@ -157,6 +152,12 @@ and `landing_key.py`; what it found is a row below).
   `account`, `book`, `send_budget`, `judge_cache` and `memory` are `TYPE_CHECKING` imports on cycles (6
   of the 24). **Rides with:** N11, the scope cut to its seven fields. **Re-test:** `type_cycles` names no
   row from `run_scope.py`.
+- **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
+  resets the checkout, syncs and builds, and only then stops the server. For 10–47 s the old process reads
+  the new tree's assets. On 11-26 an outside user's results view answered 500 for 45 s, because the old
+  server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
+  Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
+  the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
 
 ## 03 · Runner, round, bench
 
@@ -653,6 +654,11 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **GEPA's sampler writes its Pareto set** (wr2-origin, 11-29): `gepa/members.py::Minibatch.draw` writes
+  `ParetoSet` on its first draw (`:181`), so the set is fixed by whichever round draws first rather than by INIT.
+  A draw that writes optimizer state cannot be asked twice, and a round-0 draw would fix round 1's set. Root: the
+  Pareto set is seeded in `run_init`, and `draw` only reads it. **Re-test:** `Minibatch.draw` writes no
+  `optimizer_state` key.
 - **A catalogue lists a lever the wire withholds** (wv-judge, 11-29):
   `dispatch/injections/catalogues.py::_r_pipeline_param_catalogue` lists `output_schema_field_names` on any node
   once it is unlocked. `l1_wire_schema.py::_nested_param_property` grafts the lever only on a `NODE_LAYOUTS` node,
@@ -727,13 +733,7 @@ consumer; the lineage tree is a read model that decides nothing; a value is its 
 never a copy of history.
 
 **Unexamined:** `views/render/phase.py`, `render/export.py`,
-`render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy.py`, `hierarchy_subtree.py`
-
-- **A listing's subtree restates its rows as three twins** (wr2-fold, 11-29): `domain/hierarchy.py::SubtreeCampaign`,
-  `::SubtreeCycle` and `::SubtreeCampaignFacts` extend the listing's campaign, cycle and facts rows to serve
-  a subtree. Root: the subtree is the listing's rows with a scope, so it is one served shape. The merge
-  reshapes the listing's OpenAPI schema, the generated TS and the webapp's readers, and moves no data.
-  **Re-test:** `git grep -c "class Subtree" -- promptpotter/domain/hierarchy.py` is 0.
+`render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy_listing.py`, `hierarchy_subtree.py`
 
 - **A population column reads the overlay as the arm** (wr-delta, 11-29): `views/render/ansi.py::render_population`
   builds an arm's column as its parent's flat map plus `arm.overlay` plus the child's prompts, so a field the
@@ -765,7 +765,7 @@ never a copy of history.
   `/sessions/active` answer has one shape.
 - **A follower reads with the host's whole `Stores`** (tv-2's access review): `exhibit.py::exhibit_stores`
   serves every host store, so the exhibit's ETag folds the host's command log, drafts and every
-  campaign (`application/hierarchy.py::entries_version`), an activity side channel; the raw cycle and campaign
+  campaign (`application/hierarchy_listing.py::entries_version`), an activity side channel; the raw cycle and campaign
   files a follower reads carry the host's `issued_by` principal (`ForkSpec`, `RebaseRequest`). The
   descent, the moment and the root are refused off the exhibit (landing 89's fix pass), each a
   check. Action: a `Stores` narrowed to the exhibit's campaign, so no read can name another, and the
@@ -801,6 +801,12 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **The TS row union borrows the Python deep-read union's name** (wr3-subtree, 11-29): `webapp/lib/api/types.ts`'s
+  `HierarchyEntry` is the listing's row union, while `domain/hierarchy.py::HierarchyEntry` is the deep-read union
+  (TS `SubtreeEntry`). Separately, `CampaignMenu.tsx` guards a null `delete` that the listing never serves,
+  because `ListedCampaign` reuses the deep-read row type. Root: the TS names follow the generated Python names,
+  and a listed row is typed by what the listing serves. **Re-test:** each union keeps one name in Python and TS,
+  and no listing reader guards a null the listing never serves.
 - **The host door's import closure loads the LLM client** (w11-web3 census, 11-28; w11-cli, 11-28):
   `host_surface.py` imports `commands/dispatcher.py`, whose `initialization/open_cycle.py` →
   `initialization/mint.py` imports `bench/task_context.py` (`campaign_framing`, `checkin_provider`, `commit_task_framing`,
@@ -943,6 +949,11 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
+- **A readout's fitness terms print in arrival order** (wave-2 parity, 11-29): `potter/l4`'s outer readout
+  printed its fitness terms in three orders across three homes of near-equal trees: `held_out_lift` and `floored`
+  move among the other terms. `domain/arm_reading.py::fitness_terms_text` prints the mapping in insertion order,
+  which is whichever cell carried the term first. Root: the fold keys its term means in the formula's declared
+  order. **Re-test:** two offline runs of one tree print the `potter/l4` term lines in one order.
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
   pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names

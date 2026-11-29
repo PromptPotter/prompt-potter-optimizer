@@ -328,6 +328,10 @@ def cycle_entry(
         bench=bench,
         curve=curve,
         verify=None if moment is not None else cycle_verify(stores, at),
+        lens_criterion=None,
+        lens_shift=None,
+        origin=None,
+        from_candidate=None,
     )
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
@@ -359,6 +363,7 @@ def cycle_entry(
             run.run_phase,
             index.rounds[-1].health if index.rounds else None,
         ),
+        children=[],
     )
 
 
@@ -504,6 +509,9 @@ def campaign_entry(
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,
             runs_with=runs_with,
+            deletable_stubs=None,
+            filable=None,
+            candidates=None,
         ),
     )
 

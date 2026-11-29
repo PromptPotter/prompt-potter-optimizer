@@ -2,7 +2,6 @@
 import { useState } from "react";
 import { useViewedCycle, useViewedDatasetName } from "@/lib/state/lineage";
 import { useWorkspace } from "@/lib/state/workspace";
-import { entryAlone } from "@/lib/derivations";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
 import { useCheckinSubject } from "@/lib/state/ingest-flow";
 import { IngestComposer, useIngestItems } from "@/components/ingest/IngestConversation";
@@ -47,7 +46,8 @@ export function ChatPane() {
     // The identity check stops a cycle switch filing another cycle under this one's ending.
     if (runKey && prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle) {
       // Read under a mask or a moment, the served caveat already names which.
-      threads.appendRun(runKey, cycle.address, entryAlone(cycle));
+      // The cycle's row alone: a frozen item holds none of the entries under it.
+      threads.appendRun(runKey, cycle.address, { ...cycle, children: [] });
     }
   }
 

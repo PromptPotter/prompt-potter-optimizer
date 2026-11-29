@@ -277,7 +277,7 @@ BASELINE = {
     # the paper ablates join; net of the bench's crowning bar, `BarRead`, `cells_read`, `theta_point`
     # and the high-water L2/L3 read beside the stall stream (`HighWater`).
     # rebase-line (+13): a fork's line served whole: the candidates its bars lead with below its
-    # cut (`SubtreeCycleEntryFacts.inherited`), and its Spend figure billing its chain.
+    # cut (`CycleEntryFacts.inherited`), and its Spend figure billing its chain.
     # v0.8.21 (−134): the three migrations v0.8.20 landed on the box go, with the retired claim row.
     # w7-small (+12): health probes only the offer's connectors (`offer_connectors`), and a sandbox
     # owner names its own hop (`SandboxOwner.hop`).
@@ -383,7 +383,7 @@ BASELINE = {
     # Set to the measured count at the w10 landing.
     # w11-store (+157) set 114204; plugin −31, scoring −186, config +61, access +50, connectors −40
     # (each its report's count): set to the measured count once they landed (−140).
-    # w11-web (+17): the subtree read serves `SubtreeCampaignFacts.candidates`, the count the
+    # w11-web (+17): the subtree read serves `CampaignFacts.candidates`, the count the
     # lineage tree draws, in place of the browser's count of forked cycles.
     # w11-spend (+31): the sub-cent rule and its assert, the money fold's own module header and
     # imports, and the spend book's constructor.
@@ -403,7 +403,7 @@ BASELINE = {
     # w11-reads (+56): a line's cells keyed once per individual (`LineCells`), one pair read per
     # head-to-head request, a restatement's narration, and a follower's tail ending at its switch.
     # w11-tests4 (+7): `spawning.py::command`, the one door the offline world swaps so a launch's
-    # child runs in it (+5); `hierarchy.py::store_version` skips a launch not yet landed (+2).
+    # child runs in it (+5); `hierarchy_listing.py::store_version` skips a launch not yet landed (+2).
     # w11-store2 (+5): a `Line` names the ledgers that answer for it (`LineScope`, +50), against the
     # landing key's import walk and the hub's definition writer going (−45).
     # w11-config2 (+80): an unreachable source refuses typed, a refused finding is served with its
@@ -513,7 +513,9 @@ BASELINE = {
     # wr2-standing (−1): the line fold owns the run standing; a close stamps only its `LineOutlay`
     # (`run_standing`, `Cycle.standing`, `closed_round`, `lives_after` go; the +1 is the outlay's
     # carriage). The second wave: −448 (114,064).
-    "package_lines": 114064,
+    # wr3-subtree (−28): a served subtree is the listing's rows (the three `Subtree*` twins go; the
+    # subtree-only facts are the listing row's nullable fields).
+    "package_lines": 114036,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

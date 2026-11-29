@@ -14,14 +14,14 @@ from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
+    HierarchyCampaign,
     HierarchyCandidate,
+    HierarchyCycle,
     HierarchyEntry,
     HierarchyRound,
     LensShift,
     LineageDivergence,
     RankMove,
-    SubtreeCampaign,
-    SubtreeCycle,
     entries_under,
 )
 from promptpotter.domain.pipeline_schema import NodeKind
@@ -45,13 +45,13 @@ def _abort_suppress(variant: str) -> frozenset[str]:
 
 
 def _mask_records(
-    stores: Stores, root: SubtreeCampaign, samples: frozenset[int] | None, lens: Lens | None
+    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None
 ) -> dict[CyclePath, MaskRecord]:
     """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling sandboxes."""
     out: dict[CyclePath, MaskRecord] = {}
     seen: set[tuple[CyclePath, str]] = set()
     for cycle in entries_under(root):
-        if not isinstance(cycle, SubtreeCycle):
+        if not isinstance(cycle, HierarchyCycle):
             continue
         path = Subject.parse_address(cycle.address).path
         if (campaign := (path[:-1], path[-1].campaign_id)) in seen:
@@ -139,7 +139,7 @@ class _Overlay:
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
 
     def apply(self, entry: HierarchyEntry) -> HierarchyEntry:
-        if not isinstance(entry, SubtreeCycle):
+        if not isinstance(entry, HierarchyCycle):
             return entry.model_copy(update={"children": [self.apply(c) for c in entry.children]})
         path = Subject.parse_address(entry.address).path
         # The cycle's own candidates, never an inner campaign's under them.
@@ -207,10 +207,10 @@ def read_samples(lens: Lens | None, samples: frozenset[int] | None) -> frozenset
 
 def lensed(
     stores: Stores,
-    root: SubtreeCampaign,
+    root: HierarchyCampaign,
     lens: Lens | None,
     samples: frozenset[int] | None,
-) -> SubtreeCampaign:
+) -> HierarchyCampaign:
     """The subtree as the request's lens and sample mask read it."""
     samples = read_samples(lens, samples)
     verdict = (
@@ -224,5 +224,5 @@ def lensed(
         subset_size=len(samples) if samples else None,
     )
     out = overlay.apply(root)
-    assert isinstance(out, SubtreeCampaign)
+    assert isinstance(out, HierarchyCampaign)
     return out

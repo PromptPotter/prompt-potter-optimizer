@@ -24,7 +24,7 @@ import {
   type HealthResponse,
   type DatasetPipelineResponse,
   type HardSamplesScope,
-  type SubtreeCampaign,
+  type HierarchyCampaign,
   type ActivityWindow,
   type ActivityGroupBy,
   type HierarchySteps,
@@ -603,7 +603,7 @@ export function subtreeRead(
   address: string,
   mask: SubtreeMask | "seeding" | null,
   moment: SubtreeMoment | null,
-): ReadDescriptor<SubtreeCampaign> {
+): ReadDescriptor<HierarchyCampaign> {
   const keep = `subtree${SEP}${address}`;
   if (mask === "seeding") {
     return {

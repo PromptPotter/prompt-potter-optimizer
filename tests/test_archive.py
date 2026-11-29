@@ -59,7 +59,7 @@ from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
-from promptpotter.application.hierarchy import list_hierarchy
+from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
     LineOwners,
     Reach,
@@ -145,10 +145,10 @@ from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
     HierarchyCandidate,
+    HierarchyCycle,
     HierarchyEntry,
     HierarchyRound,
     MainLineStep,
-    SubtreeCycle,
     entries_under,
 )
 from promptpotter.domain.job import CampaignLaunch
@@ -2041,7 +2041,7 @@ def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain
     with displaced.reading() as stores:
         tree = hierarchy_subtree(stores, Subject(fork.campaign_id).address, None, None, moment=None)
         dash = served_dashboard(stores, fork)
-    cycles = {e.address: e for e in entries_under(tree) if isinstance(e, SubtreeCycle)}
+    cycles = {e.address: e for e in entries_under(tree) if isinstance(e, HierarchyCycle)}
     below = [
         c.address
         for rnd in cycles[Subject.of((parent,)).address].children
@@ -2188,7 +2188,7 @@ def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(
     line_stood = [
         e
         for cycle in entries_under(subtree)
-        if isinstance(cycle, SubtreeCycle)
+        if isinstance(cycle, HierarchyCycle)
         for rnd in cycle.children
         if isinstance(rnd, HierarchyRound)
         for e in rnd.children
@@ -2550,7 +2550,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
         if fork.parent != trunk.cycle_id:
             return started(forks[fork.parent])
         hung = cycles[_cycle_of(fork.hop)]
-        assert isinstance(hung, SubtreeCycle) and hung.facts.from_candidate is not None
+        assert isinstance(hung, HierarchyCycle) and hung.facts.from_candidate is not None
         steered_at = Subject.parse_address(hung.facts.from_candidate).round
         assert steered_at is not None
         return fork.cut or steered_at

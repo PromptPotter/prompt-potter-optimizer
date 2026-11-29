@@ -1,8 +1,8 @@
 import type {
   HierarchyCandidate,
   LineageNode,
-  SubtreeCampaign,
-  SubtreeCycle,
+  HierarchyCampaign,
+  HierarchyCycle,
   SubtreeEntry,
   SubjectReading,
   DisplayMetric,
@@ -54,18 +54,18 @@ export function selectedNodeOf(node: HierarchyCandidate, cycleId: string): Selec
 }
 
 export interface LineageIndex {
-  byAddress: ReadonlyMap<string, SubtreeCampaign | SubtreeCycle | HierarchyCandidate>;
+  byAddress: ReadonlyMap<string, HierarchyCampaign | HierarchyCycle | HierarchyCandidate>;
   // Every cycle at any depth, a campaign's root first.
-  cycles: readonly SubtreeCycle[];
+  cycles: readonly HierarchyCycle[];
   candidates: readonly HierarchyCandidate[];
 }
 
 export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [], candidates: [] };
 
-export function indexLineage(root: SubtreeCampaign | null): LineageIndex {
+export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (!root) return EMPTY_LINEAGE;
-  const byAddress = new Map<string, SubtreeCampaign | SubtreeCycle | HierarchyCandidate>();
-  const cycles: SubtreeCycle[] = [];
+  const byAddress = new Map<string, HierarchyCampaign | HierarchyCycle | HierarchyCandidate>();
+  const cycles: HierarchyCycle[] = [];
   const candidates: HierarchyCandidate[] = [];
   const visit = (entry: SubtreeEntry): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
@@ -77,12 +77,12 @@ export function indexLineage(root: SubtreeCampaign | null): LineageIndex {
   return { byAddress, cycles, candidates };
 }
 
-export function cycleAt(index: LineageIndex, path: CyclePath | null): SubtreeCycle | null {
+export function cycleAt(index: LineageIndex, path: CyclePath | null): HierarchyCycle | null {
   const entry = path ? index.byAddress.get(encodeCyclePath(path)) : undefined;
   return entry?.entry_kind === "cycle" ? entry : null;
 }
 
-function cycleOf(index: LineageIndex, node: LineageNode): SubtreeCycle | null {
+function cycleOf(index: LineageIndex, node: LineageNode): HierarchyCycle | null {
   if (node.entry_kind === "cycle") return node;
   const entry = index.byAddress.get(cycleAddressOf(node.address));
   return entry?.entry_kind === "cycle" ? entry : null;
@@ -115,7 +115,7 @@ export function candidatesAtPath(index: LineageIndex, path: CyclePath | null): H
 }
 
 // A cycle's candidates, round by round in slot order; not the inner campaigns it holds unplaced.
-export function candidatesOf(cycle: SubtreeCycle): HierarchyCandidate[] {
+export function candidatesOf(cycle: HierarchyCycle): HierarchyCandidate[] {
   return cycle.children.flatMap((c) => (c.entry_kind === "round" ? c.children : []));
 }
 
