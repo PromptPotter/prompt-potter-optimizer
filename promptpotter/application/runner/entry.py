@@ -22,6 +22,7 @@ from promptpotter.application.bench.line import (
     own_level,
     read_curve,
 )
+from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.mint import ExistingCycle
 from promptpotter.application.initialization.open_cycle import (
     PreparedRun,
@@ -437,7 +438,8 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
             # Asked here alone, under the claim: the admitting process opened nothing of the cycle.
             # A refusal is the job's, never the cycle's stop: the cycle keeps the one it had.
             refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(spec.hop)).campaign)
-            opened = await closing.enter_async_context(ExistingCycle(at, Budget()).open(opening))
+            request = ExistingCycle(at, campaign_dataset(stores, at.campaign), Budget())
+            opened = await closing.enter_async_context(request.open(opening))
             opening.owns(spec.hop)
             _, result = await _run_opened(opening, opened, mode=spec.mode, budget=spec.budget)
     except (KeyboardInterrupt, asyncio.CancelledError):

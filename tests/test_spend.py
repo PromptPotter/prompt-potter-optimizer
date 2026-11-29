@@ -90,7 +90,7 @@ from promptpotter.application.datasets.authored import (
     runnable_definition,
 )
 from promptpotter.application.datasets.draft_campaign import new_draft
-from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.head_to_head_price import (
     optimizer_round_price,
     priced_head_to_head,
@@ -1616,7 +1616,9 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     root, fork_a = _line(world, 1, ran_24)
     bill(root, 0.25)
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
-    request = ForkLaunch(_at(built_stores, root), asked, CycleStart(), Budget(usd=0.5))
+    at = _at(built_stores, root)
+    dataset = campaign_dataset(built_stores, at.campaign)
+    request = ForkLaunch(at, dataset, asked, CycleStart(), Budget(usd=0.5))
     forking = admit(request, RunMode(), stores=built_stores, job_registry=shared, inline=Inline())
     (opening,) = forking.openings
     asyncio.run(admit_and_hold(request, opening))

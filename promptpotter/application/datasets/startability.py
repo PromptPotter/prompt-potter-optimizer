@@ -32,6 +32,7 @@ from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
@@ -70,6 +71,11 @@ def offered_dataset(stores: Stores, name: str) -> RunnableDefinition:
     if not offered(stores, name):
         raise dataset_not_found(stores, name)
     return runnable_definition(resolve_dataset(stores, name))
+
+
+def campaign_dataset(stores: Stores, campaign: Campaign) -> RunnableDefinition:
+    """Where an existing campaign's dataset resolves, read, once where its request is built."""
+    return runnable_definition(resolve_dataset(stores, campaign.dataset_name))
 
 
 def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:

@@ -12,6 +12,7 @@ from promptpotter import connectors
 from promptpotter.application.config_map import KNOBS, NODES_PATH, bench_defaults_pin
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    DatasetDefinition,
     RunnableDefinition,
     dataset_campaign_layers,
     dataset_experiment,
@@ -112,7 +113,6 @@ from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_s
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
-    ResolvedDataset,
     declared_pipelines,
     resolve_dataset,
 )
@@ -495,7 +495,7 @@ class Resolution:
     # The bank it grades, where held: a launch's, or a draft's once its Start would draw one.
     bank: Bank | None = None
     # A launch's dataset that ships starting prompts: the `origin_prompt` layer renders them.
-    prompted_by: ResolvedDataset | None = None
+    prompted_by: DatasetDefinition | None = None
 
     @property
     def grading(self) -> Grading:

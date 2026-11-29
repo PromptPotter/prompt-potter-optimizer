@@ -119,6 +119,7 @@ from promptpotter.application.datasets.authored import (
     campaign_file_block,
     dataset_campaign_block,
     declare_run,
+    draft_definition,
     effective_config,
     load_dataset_campaign_config,
     read_dataset_definition,
@@ -145,7 +146,6 @@ from promptpotter.application.datasets.origin_resolve import (
     build_origin_consultation,
     raised_commands,
 )
-from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
@@ -160,6 +160,7 @@ from promptpotter.application.initialization.mint import (
     fresh_campaign_id,
     resolve_cycle_plan,
     resolve_resume,
+    upload_documents,
 )
 from promptpotter.application.initialization.open_cycle import drain_cycle, enter_cycle
 from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
@@ -297,7 +298,7 @@ from promptpotter.domain.campaign_config import (
     OptimizerChoice,
     refuse_code_defaults,
 )
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     ArmRequest,
@@ -1086,7 +1087,7 @@ def test_the_unframed_ablation_renders_no_framing_resumed_or_not(built_stores: S
     built_stores.tenant_datasets.save_task_context(
         "gsm8k", TaskDecomposition(domain="grade-school arithmetic")
     )
-    gsm8k = resolve_dataset(built_stores, "gsm8k")
+    gsm8k = read_dataset_definition(resolve_dataset(built_stores, "gsm8k"))
     framed = defaulted_config({"optimization": {"degradation_threshold": 0.05}})
     unframed = framed.model_copy(update={"task_framing": "off"})
     assert campaign_framing(built_stores, framed, gsm8k).domain == "grade-school arithmetic", (
@@ -2215,12 +2216,12 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     assert (temperature.value, temperature.source) == (0.3, "dataset"), (
         "an upload's node edit reads as another layer than the definition its Start writes"
     )
-    assert isinstance(knobbed.basis, UploadBasis)
-    commit_upload_definition(
-        built_stores,
-        knobbed,
-        source=upload_source(knobbed, knobbed.basis),
-        pipeline=upload_laid,
+    documents = upload_documents(built_stores, knobbed, upload_laid)
+    assert documents is not None
+    planned_on = draft_definition(built_stores, knobbed, documents)
+    commit_upload_definition(built_stores, knobbed, documents)
+    assert planned_on == runnable_definition(resolve_dataset(built_stores, knobbed.slug)), (
+        "a check-in plans on another definition than its landing writes"
     )
     named = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name=knobbed.slug))
     by_name = owned_draft(built_stores, named.draft_id)
@@ -4777,9 +4778,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     )
 
     async def opened_schema() -> object:
-        async with init_mint.open_checkin(
-            built_stores, draft.draft_id, served, overlays=[]
-        ) as opened:
+        async with init_mint.open_checkin(built_stores, draft.draft_id, served) as opened:
             return opened.session.pipeline_read.declared_schema()
 
     assert asyncio.run(opened_schema()) == draft_pipeline(built_stores, draft, served).declared, (
@@ -4801,6 +4800,7 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
         uploaded.patch(
             column_query="q",
             column_ground_truth="a",
+            raw_task_description="Tag each row.",
             config={"optimization": {"optimizer": "potter", "nodes": starved}},
         ),
     )
@@ -4846,6 +4846,39 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     assert (
         sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file()) == held_before
     ), "a refused Start recorded a cut"
+
+
+def test_an_uploads_start_selects_once_and_lands_nothing_before_its_first_plan(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores
+) -> None:
+    # A landing that refused each config before writing selected the optimizer its plan selects again.
+    rows = "".join(f"query {i},{i % 3}\n" for i in range(40)).encode()
+    landed = asyncio.run(
+        ingest.ingest_draft(stores=built_stores, blob=b"q,a\n" + rows, filename="rows.csv")
+    )
+    draft = owned_draft(built_stores, landed.draft_id).patch(
+        column_query="q", column_ground_truth="a", raw_task_description="Tag each row."
+    )
+    built_stores.drafts.write_draft(draft)
+    served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
+    selections: list[object] = []
+
+    def selecting(choice: OptimizerChoice) -> ManifestSelection:
+        selections.append(choice)
+        return select_optimizer(choice)
+
+    monkeypatch.setattr(init_mint, "select_optimizer", selecting)
+
+    async def first_plan() -> None:
+        async with init_mint.open_checkin(built_stores, draft.draft_id, served) as opened:
+            session, config = laid_session(opened.session, opened.layers)
+            resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+
+    asyncio.run(first_plan())
+    assert len(selections) == 1, f"a Start selected {len(selections)} times before its first plan"
+    assert not built_stores.tenant_datasets.dataset_dir(draft.slug).exists(), (
+        "a Start landed its definition before its plan passed"
+    )
 
 
 def test_a_critique_cluster_says_what_it_holds_before_its_id_list_opens() -> None:

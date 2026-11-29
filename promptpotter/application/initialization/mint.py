@@ -9,8 +9,6 @@ from copy import copy
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from pydantic import JsonValue
-
 from promptpotter.application.bench.fork import (
     cut_operator_fork,
     fork_config,
@@ -28,13 +26,11 @@ from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
     declare_run,
+    draft_definition,
     effective_config,
-    read_dataset_definition,
-    runnable_definition,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
 from promptpotter.application.datasets.draft_campaign import mint_draft_id, owned_draft
-from promptpotter.application.datasets.loaders import cut_bank
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.wiring import (
@@ -105,7 +101,6 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
@@ -121,10 +116,7 @@ from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
-    claim_own_definition,
     own_definition,
-    read_dataset_framing,
-    resolve_dataset,
     write_own_definition,
 )
 from promptpotter.infrastructure.store.draft_store import DraftClaim
@@ -780,7 +772,7 @@ def _description_to_decompose(
         return task_text
     if session.dataset is None or committed_task_context(session.store, session.dataset):
         return None
-    return read_dataset_framing(session.dataset).description or None
+    return session.dataset.framing.description or None
 
 
 async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -> list[CyclePlan]:
@@ -839,6 +831,8 @@ class LaunchRequest:
 
     __slots__ = ()
     budget: Budget
+    # Resolved and read once, where the request is built (`commands/launching.py`).
+    dataset: RunnableDefinition
 
     @property
     def at(self) -> CampaignCycle | None:
@@ -863,7 +857,7 @@ class LaunchRequest:
 
     @property
     def dataset_name(self) -> str:
-        raise NotImplementedError
+        return self.dataset.name
 
     @property
     def holder(self) -> CampaignLaunch | EmbeddedRun | InnerRun:
@@ -872,15 +866,17 @@ class LaunchRequest:
             return EmbeddedRun(self.dataset_name)
         return CampaignLaunch(self.dataset_name)
 
-    def connector(self, stores: Stores) -> Connector:
+    @property
+    def connector(self) -> Connector:
         """Its campaign's, as minted; else its definition's."""
         if self.campaign is not None:
             return CONNECTORS.get(self.campaign.connector)
-        return runnable_definition(resolve_dataset(stores, self.dataset_name)).owner
+        return self.dataset.owner
 
-    def endpoint(self, stores: Stores) -> str | None:
+    @property
+    def endpoint(self) -> str | None:
         """The definition's, as the run's session reads it."""
-        return runnable_definition(resolve_dataset(stores, self.dataset_name)).endpoint
+        return self.dataset.endpoint
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         """The budget its config declares and what that config sends, read once."""
@@ -911,7 +907,6 @@ class LaunchRequest:
 
 @dataclass(frozen=True, slots=True)
 class FreshMint(LaunchRequest):
-    # Resolved and read once, where the request is built (`commands/launching.py::mint_campaign`).
     dataset: RunnableDefinition
     budget: Budget
     layers: ConfigLayers
@@ -919,23 +914,13 @@ class FreshMint(LaunchRequest):
     step_rounds: int | None = None
     hosted: Hosted | None = field(default=None)  # a field: the shape's inherited one is no default
 
-    @property
-    def dataset_name(self) -> str:
-        return self.dataset.name
-
-    def connector(self, _stores: Stores) -> Connector:
-        return self.dataset.owner
-
-    def endpoint(self, _stores: Stores) -> str | None:
-        return self.dataset.endpoint
-
     def campaign_config(self, stores: Stores) -> CampaignConfig:
         """Bound to no node: what the mint admits and sends reads no pipeline."""
-        return laid_config(stores, self.layers, connector=self.connector(stores), schema=None)[0]
+        return laid_config(stores, self.layers, connector=self.connector, schema=None)[0]
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         config = self.campaign_config(stores)
-        return config.optimization.budget, sends_on(stores, config, self.connector(stores))
+        return config.optimization.budget, sends_on(stores, config, self.connector)
 
     @asynccontextmanager
     async def open(self, opening: Opening) -> AsyncIterator[Session]:
@@ -964,13 +949,10 @@ class FreshMint(LaunchRequest):
 @dataclass(frozen=True, slots=True)
 class ExistingCycle(LaunchRequest):
     at: CampaignCycle = field()  # a field: the shape's inherited `at` is no default
+    dataset: RunnableDefinition
     budget: Budget
     step_rounds: int | None = None
     hosted: Hosted | None = field(default=None)
-
-    @property
-    def dataset_name(self) -> str:
-        return self.at.campaign.dataset_name
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         budget = cycle_config(stores, self.at).config.optimization.budget
@@ -979,7 +961,7 @@ class ExistingCycle(LaunchRequest):
     @asynccontextmanager
     async def open(self, opening: Opening) -> AsyncIterator[Session]:
         """The cycle on disk, bound and drift-checked, in the process its run runs in."""
-        async with bind_cycle_session(opening.stores, self.at) as session:
+        async with bind_cycle_session(opening.stores, self.at, self.dataset) as session:
             yield resumed_session(resolve_resume(session, self.at.campaign, session.bank.samples))
 
 
@@ -989,13 +971,10 @@ class ForkLaunch(LaunchRequest):
     `stand` cuts the child, so a refused fork writes nothing."""
 
     parent: CampaignCycle
+    dataset: RunnableDefinition
     payload: ForkCyclePayload
     start: CycleStart  # as `parse_cycle_start` froze it; `operator_start` lays it for the cut
     budget: Budget
-
-    @property
-    def dataset_name(self) -> str:
-        return self.parent.campaign.dataset_name
 
     @property
     def holder(self) -> CampaignLaunch:
@@ -1012,7 +991,7 @@ class ForkLaunch(LaunchRequest):
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         start = operator_start(stores, self.payload, self.start)
         config = fork_config(stores, self.parent, start).config
-        return config.optimization.budget, sends_on(stores, config, self.connector(stores))
+        return config.optimization.budget, sends_on(stores, config, self.connector)
 
     def stand(self, opening: Opening) -> ExistingCycle:
         """Cut under its admission's gate, its share landed on the child: no sibling admitted after
@@ -1020,7 +999,8 @@ class ForkLaunch(LaunchRequest):
         # Its exit withdraws the cut until the fork takes it.
         cut = opening.cut = cut_operator_fork(opening.stores, self.payload, self.start)
         opening.land(cut.child)
-        return ExistingCycle(self.parent._replace(cycle_id=cut.child.cycle_id), self.budget)
+        child = self.parent._replace(cycle_id=cut.child.cycle_id)
+        return ExistingCycle(child, self.dataset, self.budget)
 
 
 @dataclass(frozen=True, slots=True)
@@ -1030,7 +1010,7 @@ class InnerSeat(LaunchRequest):
 
     plan: CyclePlan
     campaign_id: str
-    dataset_name: str = field()  # a field: the shape's inherited `dataset_name` is no default
+    dataset: RunnableDefinition
     at: CampaignCycle | None = field()
     budget: Budget = field(default_factory=Budget)
 
@@ -1056,28 +1036,31 @@ class InnerSeat(LaunchRequest):
         yield minted
 
 
-def commit_upload_definition(
-    stores: Stores,
-    draft: DraftFile,
-    *,
-    source: dict[str, Any],
-    pipeline: Resolution,
-) -> None:
-    """Called once the cut *source* names passed every mint refusal: a refused Start takes no slug.
-    Writes the definition, its ``campaign`` the draft's layers laid (`ConfigLayers.block`): the
-    dataset's block from here on, as a shipped dataset's `dataset.yaml::campaign` is."""
+def upload_documents(
+    stores: Stores, draft: DraftFile, pipeline: Resolution
+) -> dict[str, Any] | None:
+    """What an upload's Start writes as its definition (`write_own_definition`'s documents), built
+    once: its session parses them (`authored.py::draft_definition`), its landing writes them.
+    ``None`` for a reused dataset, which writes no definition."""
+    if isinstance(basis := draft.basis, DatasetBasis):
+        return None
     drafted = draft_source(stores, draft)
-    write_own_definition(
-        stores,
-        draft.slug,
-        source=source,
-        pipeline=drafted.local,
-        campaign=drafted.layers.block(),
-        description=draft.confirmed_task(),
-        framing=draft_task_context(draft),
-        origin=draft.committed_prompts(pipeline.chain),
-    )
-    persist_origin_answer_terms(stores, draft.slug, draft)
+    return {
+        "source": upload_source(draft, basis),
+        "pipeline": drafted.local,
+        # The draft's layers laid (`ConfigLayers.block`): the dataset's block from here on, as a
+        # shipped dataset's `dataset.yaml::campaign` is.
+        "campaign": drafted.layers.block(),
+        "description": draft.confirmed_task(),
+        "framing": draft_task_context(draft),
+        "origin": draft.committed_prompts(pipeline.chain),
+    }
+
+
+def commit_upload_definition(
+    stores: Stores, draft: DraftFile, documents: Mapping[str, Any]
+) -> None:
+    write_own_definition(stores, draft.slug, **documents)
 
 
 def persist_origin_answer_terms(stores: Stores, slug: str, draft: DraftFile) -> None:
@@ -1101,10 +1084,12 @@ class CheckinStart(LaunchRequest):
     def holder(self) -> CampaignLaunch:
         return CampaignLaunch(self.dataset_name, draft_id=self.claim.draft_id)
 
-    def connector(self, _stores: Stores) -> Connector:
+    @property
+    def connector(self) -> Connector:
         return self.served.connector
 
-    def endpoint(self, _stores: Stores) -> str | None:
+    @property
+    def endpoint(self) -> str | None:
         return self.served.endpoint
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
@@ -1113,9 +1098,9 @@ class CheckinStart(LaunchRequest):
 
     @asynccontextmanager
     async def open(self, opening: Opening) -> AsyncIterator[Session]:
-        """Nothing before the slot is HELD touches the draft: it lands, mints and closes here."""
+        """Nothing before the slot is HELD touches the draft: it plans, lands, mints and closes here."""
         stores, draft_id = opening.stores, self.claim.draft_id
-        async with open_checkin(stores, draft_id, self.served, overlays=[{}]) as opened:
+        async with open_checkin(stores, draft_id, self.served) as opened:
             session, config = laid_session(opened.session, opened.layers)
             plan = resolve_cycle_plan(
                 session,
@@ -1124,83 +1109,51 @@ class CheckinStart(LaunchRequest):
                 session.bank.samples,
                 origin_override=opened.origin_override,
             )
+            await asyncio.to_thread(opened.land)
             (minted,) = [c async for c in mint([plan], openings=(opening,), adopting=draft_id)]
             yield minted
 
 
-def _land_draft(
-    stores: Stores,
-    draft: DraftFile,
-    pipeline: Resolution,
-    overlays: Sequence[Mapping[str, JsonValue]],
-) -> dict[str, NodePrompt] | None:
-    """An upload's definition lands once its cut passed every mint refusal of each config the
-    Start runs (the draft's, under each overlay), so a refused Start takes no slug. One its own
-    upload landed is a Start refused after landing: the retry lands the draft again. Answers the
-    origin an authored check-in over an existing dataset overrides."""
-    params, chain = pipeline.params, pipeline.chain
-    basis = draft.basis
-    if isinstance(basis, DatasetBasis):
-        persist_origin_answer_terms(stores, basis.dataset, draft)
-        # An origin authored over an existing slug writes no dataset: only the override carries it.
-        # `committed_prompts` rather than the raw map, or the label enumeration is lost.
-        return (
-            {step: NodePrompt(fields=f) for step, f in draft.committed_prompts(chain).items()}
-            if draft.authored_prompts()
-            else None
-        )
-    source = upload_source(draft, basis)
-    # The writer's own claim, asked before the mint's refusals: a held name is refused as itself,
-    # and one the account holds is new to this upload unless its own earlier landing wrote it.
-    own = own_definition(stores, draft.slug)
-    held = None if own is None else read_dataset_definition(own)
-    claim_own_definition(
-        stores, draft.slug, new=held is not None and held.source != Source.of(source)
-    )
-    rows = cut_bank(stores, source)
-    layers = draft_source(stores, draft).layers
-    for overlay in overlays:
-        config, _ = laid_config(
-            stores, layers.over(overlay), connector=pipeline.connector, schema=pipeline.declared
-        )
-        refuse_unrunnable(
-            config,
-            rows,
-            params,
-            chain,
-            stores=stores,
-            connector=pipeline.connector,
-        )
-    commit_upload_definition(stores, draft, source=source, pipeline=pipeline)
-    return None
-
-
 @dataclass(frozen=True, slots=True)
 class OpenedCheckin:
-    """A Start's draft past its landing, with the session and layers every arm of it declares on."""
+    """A Start's draft, its session on the definition it would land, and the layers every arm of
+    it declares on: planned before anything lands."""
 
     draft: DraftFile
     session: Launch
     layers: ConfigLayers
     origin_override: dict[str, NodePrompt] | None
+    # An upload's definition, as its landing writes it (`upload_documents`).
+    documents: Mapping[str, Any] | None
+
+    def land(self) -> None:
+        """Called once every plan passed its refusals: a refused Start takes no slug and writes no
+        answer terms. One its own upload landed is a Start refused after landing: the retry lands
+        the draft again."""
+        stores = self.session.store
+        if self.documents is not None:
+            commit_upload_definition(stores, self.draft, self.documents)
+        persist_origin_answer_terms(stores, self.draft.dataset_name, self.draft)
 
 
 @asynccontextmanager
 async def open_checkin(
-    stores: Stores,
-    draft_id: str,
-    served: ServedPipeline,
-    *,
-    overlays: Sequence[Mapping[str, JsonValue]],
+    stores: Stores, draft_id: str, served: ServedPipeline
 ) -> AsyncIterator[OpenedCheckin]:
-    """*overlays* are what each campaign the Start mints lays over the draft's `optimization`;
-    *served* is the Start's one backend read, its readiness checked at the admission."""
+    """*served* is the Start's one backend read, its readiness checked at the admission."""
     draft = owned_draft(stores, draft_id)
     pipeline = draft_pipeline(stores, draft, served)
-    # Off the loop: the landing re-reads the kept upload and writes the draft's definition.
-    origin_override = await asyncio.to_thread(_land_draft, stores, draft, pipeline, overlays)
-    dataset = runnable_definition(resolve_dataset(stores, draft.dataset_name))
+    documents = upload_documents(stores, draft, pipeline)
+    # Off the loop: the slug's claim reads every tier.
+    dataset = await asyncio.to_thread(draft_definition, stores, draft, documents)
+    # An origin authored over an existing slug writes no dataset: only the override carries it.
+    # `committed_prompts` rather than the raw map, or the label enumeration is lost.
+    override = None
+    if isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
+        prompts = draft.committed_prompts(pipeline.chain)
+        override = {step: NodePrompt(fields=fields) for step, fields in prompts.items()}
     async with init_services(
         dataset, identity=stores.identity, stores=stores, served=served
     ) as session:
-        yield OpenedCheckin(draft, session, draft_source(stores, draft).layers, origin_override)
+        layers = draft_source(stores, draft).layers
+        yield OpenedCheckin(draft, session, layers, override, documents)

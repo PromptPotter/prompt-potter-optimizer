@@ -15,7 +15,6 @@ from promptpotter.application.datasets.authored import (
     ConfigLayers,
     RunnableDefinition,
     dataset_experiment,
-    runnable_definition,
 )
 from promptpotter.application.datasets.loaders import (
     build_panel,
@@ -27,7 +26,6 @@ from promptpotter.application.datasets.prompts import (
     has_dataset_prompts,
     pipeline_node_overlay,
 )
-from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -61,7 +59,6 @@ from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
-from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext
@@ -183,7 +180,7 @@ async def session_bank(
             code="dataset_not_found",
         )
     # Unioned with the ground-truth answers, never replacing them: every label stays rankable.
-    return bank, read_answer_terms_file(dataset.directory)
+    return bank, dataset.answer_terms
 
 
 @asynccontextmanager
@@ -271,12 +268,14 @@ async def _session(
 
 
 @asynccontextmanager
-async def bind_cycle_session(stores: Stores, at: CampaignCycle) -> AsyncIterator[Session]:
+async def bind_cycle_session(
+    stores: Stores, at: CampaignCycle, dataset: RunnableDefinition
+) -> AsyncIterator[Session]:
     """Bound, never configured: a resume's drift refusal reads the schema before the config lands.
     Its backend client closes as the block exits."""
     async with _session(
         stores,
-        runnable_definition(resolve_dataset(stores, at.campaign.dataset_name)),
+        dataset,
         CONNECTORS.get(at.campaign.connector),
         identity=stores.identity,
     ) as launch:

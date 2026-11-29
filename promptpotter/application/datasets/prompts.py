@@ -3,11 +3,11 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any, Literal, NamedTuple
 
+from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import PipelineNode
-from promptpotter.infrastructure.store.dataset_access import ResolvedDataset, read_dataset_origin
 from promptpotter.shared.errors import PayloadInvalidError
 
 
@@ -23,11 +23,11 @@ def pipeline_node_overlay(pipeline: Mapping[str, Any]) -> dict[str, NodeCall]:
     return out
 
 
-def has_dataset_prompts(dataset: ResolvedDataset) -> bool:
-    return bool(read_dataset_origin(dataset))
+def has_dataset_prompts(dataset: DatasetDefinition) -> bool:
+    return bool(dataset.origin)
 
 
-def _authored_fields(dataset: ResolvedDataset, node: str, authored: object) -> dict[str, str]:
+def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) -> dict[str, str]:
     if not isinstance(authored, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in authored.items()
     ):
@@ -39,9 +39,9 @@ def _authored_fields(dataset: ResolvedDataset, node: str, authored: object) -> d
     return dict(authored)
 
 
-def origin_prompts(dataset: ResolvedDataset, steps: Collection[str]) -> dict[str, NodePrompt]:
+def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
     """Every starting prompt ``origin.yaml`` authors on a node of *steps*, as authored."""
-    origin = read_dataset_origin(dataset)
+    origin = dataset.origin
     return {
         node: NodePrompt(fields=_authored_fields(dataset, node, origin[node]))
         for node in steps
@@ -50,7 +50,7 @@ def origin_prompts(dataset: ResolvedDataset, steps: Collection[str]) -> dict[str
 
 
 def declared_origin_prompts(
-    dataset: ResolvedDataset, nodes: Sequence[PipelineNode]
+    dataset: DatasetDefinition, nodes: Sequence[PipelineNode]
 ) -> dict[str, NodePrompt]:
     """Refuses a field its node does not declare: it would render nowhere."""
     authored = origin_prompts(dataset, [node.name for node in nodes])
@@ -75,7 +75,7 @@ class StartingPrompts(NamedTuple):
 
 
 def starting_prompts(
-    dataset: ResolvedDataset | None, nodes: Sequence[PipelineNode]
+    dataset: DatasetDefinition | None, nodes: Sequence[PipelineNode]
 ) -> StartingPrompts:
     """Each node's served start (`NodePromptInfo.start`) with the dataset's ``origin.yaml`` laid
     over it, field by field."""

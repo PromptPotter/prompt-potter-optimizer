@@ -161,15 +161,10 @@ async def dataset_arms(
     return DatasetArms(session, ConfigLayers.of(dataset, stated), closing)
 
 
-async def checkin_arms(
-    stores: Stores, claim: DraftClaim, request: HeadToHeadRequest, served: ServedPipeline
-) -> CheckinArms:
+async def checkin_arms(stores: Stores, claim: DraftClaim, served: ServedPipeline) -> CheckinArms:
     await refuse_unreachable(stores, None, served.connector, served.endpoint)
-    overlays = [request.declared_optimization(arm) for arm in request.arms]
     closing = AsyncExitStack()
-    opened = await closing.enter_async_context(
-        open_checkin(stores, claim.draft_id, served, overlays=overlays)
-    )
+    opened = await closing.enter_async_context(open_checkin(stores, claim.draft_id, served))
     return CheckinArms(claim, opened, closing)
 
 
@@ -224,9 +219,7 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
     its ask's share and its stand under one gate, what it was granted held on *opening*, answered
     with what it opens (`LaunchRequest.stand`)."""
     stores = opening.stores
-    await refuse_unreachable(
-        stores, request.dataset_name, request.connector(stores), request.endpoint(stores)
-    )
+    await refuse_unreachable(stores, request.dataset_name, request.connector, request.endpoint)
     ask = request.ask(stores)
 
     def admitted() -> LaunchRequest:
@@ -398,6 +391,8 @@ async def admit_head_to_head(
             session.bank.samples,
             origin_override=None if opened is None else opened.origin_override,
         )
+        if opened is not None:
+            await asyncio.to_thread(opened.land)
         # The arms share the session's dataset, so its connector.
         connector = session.backend_client.connector
         configs = [effective_config(plan.spec) for plan in plans]

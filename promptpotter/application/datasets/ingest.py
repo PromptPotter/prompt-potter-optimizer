@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from promptpotter.application.account import record_upload
-from promptpotter.application.datasets.authored import read_authored_dataset
+from promptpotter.application.datasets.authored import load_dataset_campaign_config
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import (
     PREVIEW_ROWS,
@@ -125,9 +125,8 @@ async def draft_from_dataset(
     bank = checkin_bank(stores, dataset)
     rows = labelled_rows(bank.samples)
 
-    authored = read_authored_dataset(dataset)
-    cc = authored.campaign_config
-    task = authored.task_description or None
+    cc = load_dataset_campaign_config(dataset)
+    task = dataset.framing.description or None
     # The dataset's block is the draft's basis: the draft sets only what the origin's declaration
     # laid on its nodes.
     config: dict[str, Any] = {}
@@ -164,7 +163,7 @@ async def draft_from_dataset(
                 node: dict(prompt.fields)
                 for node, prompt in origin_prompts(dataset, running).items()
             },
-            "answer_terms": authored.answer_terms,
+            "answer_terms": dataset.answer_terms,
         },
         provenance={} if task is None else {"task_description": Provenance.CONFIRMED},
     )

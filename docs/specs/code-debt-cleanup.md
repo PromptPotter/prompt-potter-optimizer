@@ -349,11 +349,10 @@ written under the gate.
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
-  each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
-  landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's
-  cycle config carries its selection. **Re-test:** one `select_optimizer` call
-  between a draft's Start and its first cycle plan.
+- **A campaign's cycle config does not carry its selection**: `initialization/mint.py::refuse_unrunnable`
+  and `CyclePlan`'s selection each call `select_optimizer` on the same config. Action: a campaign's cycle
+  config carries its selection. **Re-test:** `git grep -n "select_optimizer(" --
+  promptpotter/application/initialization/mint.py` is empty (2 now).
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
@@ -443,19 +442,11 @@ sole route for a backend tunable.
   cannot hold the `Connector` (the ladder ranks `connectors/` above it). Root: the draft holds a validated
   connector through one door. **Re-test:** `git grep -n "connector: str" -- promptpotter/domain/checkin_draft.py`
   is empty (1 now).
-- **A check-in lands before it plans because its definition's side files are read off disk** (b5-dataset,
-  11-29): `datasets/prompts.py::declared_origin_prompts`, `dataset_access.py::readable_task_context` and
-  `wiring.py::session_bank`'s `read_answer_terms_file` read `origin.yaml`, `task.md` and `answer_terms.txt`
-  by directory, so a draft-held `DatasetDefinition` cannot plan before `mint.py::_land_draft` writes them.
-  `authored.py::dataset_connector`, `dataset_campaign_layers` and `runnable_definition` read off disk too,
-  for callers already holding the definition. Root: the definition carries its origin, framing and answer
-  terms, read once. **Re-test:** `git grep -nw _land_draft -- promptpotter | wc -l` is 0 (2 now).
-- **An existing cycle's session resolves its campaign's dataset by name** (b5-dataset, 11-29):
-  `wiring.py::bind_cycle_session` and `mint.py::LaunchRequest.connector`/`endpoint` call `resolve_dataset`,
-  and each `inner/spawn.py` seat opening resolves again what `inner/tasks.py::resolve_cells` resolved
-  (`domain/l4/cells.py::InnerCell` cannot carry it). Root: `ExistingCycle`/`InnerSeat` carry the read
-  definition from where the request is built (`commands/launching.py`), as `FreshMint` does. **Re-test:**
-  `git grep -n "resolve_dataset(" -- promptpotter/application/initialization | wc -l` is 0 (4 now).
+- **A held definition's campaign layers are read off disk again** (b5-dataset, 11-29):
+  `authored.py::dataset_campaign_layers` takes a `ResolvedDataset` and re-reads its files, so
+  `ConfigLayers.of` and `pipeline_resolve.py::DraftSource.layers`, which hold the read definition, read
+  it twice. Root: a reader holding a `DatasetDefinition` takes its `campaign_layers`. **Re-test:**
+  `git grep -n "dataset_campaign_layers(self.dataset)" -- promptpotter` is empty (1 now).
 - **The L2 steer is a layer of no fold** (wr-config, 11-29): `potter/records.py::L2Memory.steered` /
   `steered_layout` / `steered_onto` hold `l1_generate`'s `temperature`, `n_variants` and `layout` beside its
   config, read by `l1.py::_generate`, `dispatch/prompts.py::node_layout` and `potter/members.py::L2Context`. Root: a

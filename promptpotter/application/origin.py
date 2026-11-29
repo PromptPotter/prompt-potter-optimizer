@@ -8,6 +8,7 @@ from promptpotter.application.bench.cycle import ArmWalk, Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
 from promptpotter.application.bench.task_context import campaign_framing
+from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
@@ -47,7 +48,7 @@ from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, ResolvedDataset
+from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -277,7 +278,7 @@ _START_LAYER_LINEAGE: dict[StartLayer, str] = {
 
 
 def resolve_origin_opt_search_point(
-    dataset: ResolvedDataset | None = None,
+    dataset: DatasetDefinition | None = None,
     *,
     start: CycleStart | None = None,
     pipeline_params: PipelineParams,

@@ -287,7 +287,7 @@ async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldLaunc
             # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
             raise CellUnscoreableError(str(refused), spent={}) from refused
         # Admitted BEFORE the mint, as every slotless door is: a refusal mints no seat.
-        seat = InnerSeat(plan, cell.campaign_id, cell.dataset, at)
+        seat = InnerSeat(plan, cell.campaign_id, dataset, at)
         admitted = await asyncio.to_thread(
             admit,
             seat,

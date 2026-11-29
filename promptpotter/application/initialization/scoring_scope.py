@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
 from promptpotter.application.bench.task_context import campaign_framing
+from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import Resolution, cycle_config
 from promptpotter.application.preflight import refuse_below_reasoning_floor
@@ -122,7 +123,7 @@ async def open_diagnostic(
     hop = at.hop
     cycle = cycle_config(stores, at)
     config = cycle.config
-    async with bind_cycle_session(stores, at) as bound:
+    async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
         # Its cycle's pause stops the pass; the loop's skip and look-ahead are the loop's to spend.
         session.span.control = RunControl(

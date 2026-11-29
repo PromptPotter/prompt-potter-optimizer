@@ -9,6 +9,7 @@ from pydantic import Field, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
+from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir
@@ -21,10 +22,6 @@ from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import default_routes
-from promptpotter.infrastructure.store.dataset_access import (
-    ResolvedDataset,
-    readable_task_context,
-)
 from promptpotter.infrastructure.store.stores import Stores
 
 ORIGIN_FIELD_MAX = 600
@@ -186,18 +183,25 @@ def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
 
 
 def campaign_framing(
-    stores: Stores, campaign_config: CampaignConfig, dataset: ResolvedDataset | None
+    stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition | None
 ) -> TaskDecomposition:
     if campaign_config.task_framing == "off":
         return TaskDecomposition()
     return committed_task_context(stores, dataset)
 
 
-def committed_task_context(stores: Stores, dataset: ResolvedDataset | None) -> TaskDecomposition:
-    """A PURE read, so identity may use it: a decomposition needs the cycle a mint is still computing."""
+def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) -> TaskDecomposition:
+    """A PURE read, so identity may use it: a decomposition needs the cycle a mint is still computing.
+    An upload's own framing wins; an install's yields to the one this tenant decomposed or edited,
+    which the read-only tier cannot hold. A blank record is absent; one over budget is refused here."""
     if dataset is None:
         return TaskDecomposition()
-    return readable_task_context(stores, dataset)
+    committed = dataset.framing.framing
+    decomposed = stores.tenant_datasets.load_task_context(dataset.name)
+    tiers = (committed, decomposed) if dataset.tier == "yours" else (decomposed, committed)
+    framing = next((held for held in tiers if held), TaskDecomposition())
+    framing.check_budget(source=f"{dataset.name}'s committed framing")
+    return framing
 
 
 def checkin_provider() -> str:

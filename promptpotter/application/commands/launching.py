@@ -18,7 +18,7 @@ from promptpotter.application.commands.dispatcher import (
 )
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_campaign import owned_draft
-from promptpotter.application.datasets.startability import offered_dataset
+from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.initialization.mint import (
     CheckinStart,
     ExistingCycle,
@@ -179,7 +179,8 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
     refused = None
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
-        fork = ForkLaunch(at, payload, parse_cycle_start(payload.start, stores, at), payload.budget)
+        start = parse_cycle_start(payload.start, stores, at)
+        fork = ForkLaunch(at, campaign_dataset(stores, at.campaign), payload, start, payload.budget)
         declared, sends = fork.declares(stores)
         asked, _ = declare_run_budget(
             declared, armed=fork.armed_budget(stores), requested=fork.budget
@@ -347,8 +348,13 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         # Refused before a slot is taken: a rewind past the last close is the operator's to fix.
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(hop, after)
+        at = dispatched.at
         request = ExistingCycle(
-            dispatched.at, payload.budget, step_rounds=payload.step_rounds, hosted=dispatcher.hosted
+            at,
+            campaign_dataset(stores, at.campaign),
+            payload.budget,
+            step_rounds=payload.step_rounds,
+            hosted=dispatcher.hosted,
         )
         admitted = await _admitted(dispatched, request, payload.mode)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
@@ -364,7 +370,9 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
     async def _apply_fork() -> Launched:
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
-        request = ForkLaunch(at, payload, start, payload.budget)
+        request = ForkLaunch(
+            at, campaign_dataset(stores, at.campaign), payload, start, payload.budget
+        )
         admitted = await _admitted(dispatched, request, payload.mode)
         held = _held_fork(dispatched, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
@@ -486,7 +494,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
 
     async def _admit_arms(request: HeadToHeadRequest) -> Admitted:
         # Its draft lands once every arm passed its refusals.
-        source = await checkin_arms(stores, claim, request, (await _ready())[1])
+        source = await checkin_arms(stores, claim, (await _ready())[1])
         return await admit_head_to_head(
             source,
             request,

@@ -1,19 +1,20 @@
 from __future__ import annotations
 
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
-from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
+from promptpotter.application.datasets.tabular_ingest import _dedup_terms, read_answer_terms_file
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Environment, RunSpec
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.layer_fold import (
@@ -32,12 +33,20 @@ from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     MATERIALIZED_PANEL,
     MATERIALIZED_PANEL_FILE,
+    DatasetFraming,
     ResolvedDataset,
     campaign_defaults,
+    claim_own_definition,
+    dataset_framing,
     definition_layers,
     definition_section,
     is_dataset_dir,
+    own_definition,
     read_dataset_framing,
+    read_dataset_origin,
+    render_framing_file,
+    resolve_dataset,
+    tenant_dataset,
 )
 from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
@@ -48,22 +57,6 @@ from promptpotter.shared.errors import (
     PayloadInvalidError,
     validation_reason,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class AuthoredDataset:
-    campaign_config: CampaignConfig
-    """The definition's validated ``campaign`` section, every layer laid on."""
-
-    task_description: str
-    """``task.md``'s body, stripped; ``""`` when the definition has none."""
-
-    answer_terms: tuple[str, ...]
-    """``answer_terms.txt`` — the per-pipeline origin's target list, part of
-    the origin spec (a ``candidate_source`` node ranks each query against it).
-    ``()`` when absent. The draft path carries this so reopening a dataset surfaces
-    its already-dropped library as FULFILLED (the origin HOLDS the value); the run
-    reads the same file directly for the term-index union."""
 
 
 def dataset_campaign_layers(dataset: ResolvedDataset) -> tuple[Layer[KnobLayer], ...]:
@@ -227,14 +220,6 @@ def selected_config(document: Mapping[str, Any]) -> CampaignConfig:
     return out
 
 
-def read_authored_dataset(dataset: ResolvedDataset) -> AuthoredDataset:
-    return AuthoredDataset(
-        campaign_config=load_dataset_campaign_config(dataset),
-        task_description=read_dataset_framing(dataset).description,
-        answer_terms=read_answer_terms_file(dataset.directory),
-    )
-
-
 @dataclass(frozen=True)
 class DatasetDefinition(ResolvedDataset):
     """A resolved dataset with the definition it read, once: every read past the seam takes it."""
@@ -248,6 +233,10 @@ class DatasetDefinition(ResolvedDataset):
     panel_dir: Path | None
     # What ``pipeline.connector`` names (`connector_of`), read once where the definition is.
     owner: Connector | None
+    # The side files, read with it: ``origin.yaml`` by node, ``task.md``, ``answer_terms.txt``.
+    origin: dict[str, dict[str, Any]]
+    framing: DatasetFraming
+    answer_terms: tuple[str, ...]
 
     @property
     def connector(self) -> str:
@@ -286,12 +275,30 @@ def with_node_templates(pipeline: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | None:
+    """*dataset*'s files, read (`parse_definition`); ``None`` where it holds no definition."""
+    if not is_dataset_dir(dataset.directory):
+        return None
+    return parse_definition(
+        dataset,
+        definition_layers(dataset),
+        origin=read_dataset_origin(dataset),
+        framing=read_dataset_framing(dataset),
+        answer_terms=read_answer_terms_file(dataset.directory),
+    )
+
+
+def parse_definition(
+    dataset: ResolvedDataset,
+    layers: Sequence[tuple[Path, Mapping[str, Any]]],
+    *,
+    origin: dict[str, dict[str, Any]],
+    framing: DatasetFraming,
+    answer_terms: tuple[str, ...],
+) -> DatasetDefinition:
     """Per section, root first: ``pipeline`` replaces its top-level keys and merges its nodes,
     ``campaign`` layers depth-first, ``source`` folds untyped, ``panel`` by ``panel_rule`` (the
     ``card`` is the listing's, `dataset_card`); its connector's node templates lie under the nodes (`with_node_templates`).
     A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
-    if not is_dataset_dir(dataset.directory):
-        return None
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}
     campaign: list[Layer[KnobLayer]] = []
@@ -299,7 +306,7 @@ def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | Non
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
     panel_dir: Path | None = None
-    for path, layer in definition_layers(dataset):
+    for path, layer in layers:
         pipeline = definition_section(layer, "pipeline")
         nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})
         top |= {k: v for k, v in pipeline.items() if k != "nodes"}
@@ -324,6 +331,9 @@ def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | Non
         panel or None,
         panel_dir,
         owner,
+        origin,
+        framing,
+        answer_terms,
     )
 
 
@@ -334,15 +344,50 @@ class RunnableDefinition(DatasetDefinition):
 
 def runnable_definition(dataset: ResolvedDataset) -> RunnableDefinition:
     """One naming its backend; raises typed: a bare ``ValueError`` becomes a 500 the webapp retries forever."""
-    path = dataset.directory / DEFINITION_FILE
-    definition = read_dataset_definition(dataset)
+    return _runnable(read_dataset_definition(dataset), dataset)
+
+
+def _runnable(definition: DatasetDefinition | None, dataset: ResolvedDataset) -> RunnableDefinition:
     if definition is None or definition.owner is None:
         raise PayloadInvalidError(
-            f"pipeline.connector missing or empty in {path}",
+            f"pipeline.connector missing or empty in {dataset.directory / DEFINITION_FILE}",
             code="pipeline_config_invalid",
             details={"dataset_dir": str(dataset.directory)},
         )
     return RunnableDefinition(**vars(definition))
+
+
+def draft_definition(
+    stores: Stores, draft: DraftFile, documents: Mapping[str, Any] | None
+) -> RunnableDefinition:
+    """What a check-in's Start runs on before anything lands: a reused dataset's definition, its
+    answer terms the draft's where the account owns it; an upload's parsed from *documents*, what
+    `dataset_access.py::write_own_definition` writes, so it equals its read-back."""
+    terms = _dedup_terms(draft.answer_terms)
+    if isinstance(draft.basis, DatasetBasis):
+        read = runnable_definition(resolve_dataset(stores, draft.basis.dataset))
+        owned = bool(terms) and own_definition(stores, read.name) is not None
+        return replace(read, answer_terms=terms) if owned else read
+    assert documents is not None, "an upload's Start writes its definition's documents"
+    # The writer's own claim, asked before the mint's refusals: a held name is refused as itself,
+    # and one the account holds is new to this upload unless its own earlier landing wrote it.
+    own = own_definition(stores, draft.slug)
+    held = None if own is None else read_dataset_definition(own)
+    new = held is not None and held.source != Source.of(documents["source"])
+    claim_own_definition(stores, draft.slug, new=new)
+    dataset = tenant_dataset(draft.slug, stores.tenant_datasets.dataset_dir(draft.slug))
+    leaf = dataset.directory / DEFINITION_FILE
+    written = {key: documents[key] for key in ("source", "pipeline", "campaign")}
+    framing = render_framing_file(documents["description"], documents["framing"])
+    parsed = parse_definition(
+        dataset,
+        [*((p, layer) for p, layer in definition_layers(dataset) if p != leaf), (leaf, written)],
+        origin=documents["origin"],
+        framing=dataset_framing(framing.encode("utf-8")),
+        # A landing without terms leaves the file an earlier one wrote.
+        answer_terms=terms or read_answer_terms_file(dataset.directory),
+    )
+    return _runnable(parsed, dataset)
 
 
 @dataclass(frozen=True)
@@ -379,10 +424,3 @@ def dataset_experiment(
         return None
     panel, directory = declared
     return PanelRead(connector.experiment(stores, panel), directory)
-
-
-def dataset_connector(dataset: ResolvedDataset) -> Connector | None:
-    """``None`` where the definition names no backend (`connector_of`); an unreadable layer
-    refuses by its path, as every read of the definition does."""
-    definition = read_dataset_definition(dataset)
-    return None if definition is None else definition.owner
