@@ -1,5 +1,5 @@
 """The browser sign-in: above admission, since the host's first one claims the terminal's tree
-under the gate every destroyer holds (`jobs/launcher/admission.py::destroying`)."""
+under the gate every destroyer holds (`jobs/launcher/opening.py::destroying`)."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from promptpotter.application.account import (
     SignInRefusal,
     sign_in,
 )
-from promptpotter.application.jobs.launcher.admission import destroying
+from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings

@@ -1301,7 +1301,7 @@ export interface SubtreeCampaignFacts {
   /** What the root cycle runs with; null where its pipeline did not resolve. */
   runs_with: CampaignRunsWith | null;
   /** How many cycles `cleanup-empty-cycles` deletes here now
-   * (`admission.py::deletable_stubs`, the command's own list: no held stub
+   * (`opening.py::deletable_stubs`, the command's own list: no held stub
    * counts); none where its reader may not file it. */
   deletable_stubs: number;
   /** The kinds this read's reader may file (`command_kinds.py::filable`): what an
@@ -5834,7 +5834,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "584d9998028d9078";
+export const SERVED_CONTRACT = "8d7f515ebb689be0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

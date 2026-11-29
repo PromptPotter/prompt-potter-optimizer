@@ -108,7 +108,7 @@ class SessionState:
     """What the runner moves on its bound cycle: a fork's starts as a copy of its parent's."""
 
     resumed_from_round: int = 1
-    # Seated once, before any cell is read: by run init (`runner/run_init.py`) or a pass's opener.
+    # Seated once, before any cell is read: by run init (`initialization/open_cycle.py`) or a pass's opener.
     scoring: ScorerSetup = field(init=False)
     # The ledger the seated scorer's basis was last filed on, and that basis: a re-seat or a fork
     # files it again.

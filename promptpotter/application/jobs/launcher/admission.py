@@ -4,42 +4,38 @@ import asyncio
 import time
 from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager
+from dataclasses import dataclass
 from functools import cmp_to_key
-from typing import TYPE_CHECKING, NamedTuple, NoReturn, assert_never
+from typing import NamedTuple, NoReturn, assert_never
 
 from promptpotter.application.account import account_of
-from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
+from promptpotter.application.datasets.authored import runnable_definition
+from promptpotter.application.jobs.holds import (
+    account_wallet,
+    admit_launch,
+    call_book,
+    declare_run_budget,
+    hold_moved,
+    hold_run,
+    launch_refusal,
+    move_campaign_money,
+    next_launch_budget,
+    sends_on,
+    share_campaign_ceiling,
+)
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
     claim_cycle,
     open_spend_book,
+    refuse_taken_cycle,
 )
-from promptpotter.application.jobs.quota import (
-    account_wallet,
-    admit_launch,
-    admitting_before,
-    call_book,
-    check_launch_quotas,
-    declare_run_budget,
-    launch_refusal,
-    next_launch_budget,
-    sends_on,
-    slot_rate,
-)
+from promptpotter.application.jobs.quota import admitting_before, check_launch_quotas, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.jobs.shares import (
-    hold_moved,
-    hold_run,
-    move_campaign_money,
-    share_campaign_ceiling,
-)
 from promptpotter.application.pipeline_resolve import (
     campaign_connector,
     cycle_config,
-    experiment_outside_run,
 )
 from promptpotter.application.run_phase_control import ProducerHold, close_dead_bench
-from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bench import CampaignRefusal
 from promptpotter.domain.campaign import (
     Campaign,
@@ -48,7 +44,6 @@ from promptpotter.domain.campaign import (
     ceiling_meter,
 )
 from promptpotter.domain.command_kinds import filable
-from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.hierarchy import RunAdmission
 from promptpotter.domain.job import (
@@ -65,10 +60,8 @@ from promptpotter.domain.job import (
 )
 from promptpotter.domain.phases import (
     PauseCause,
-    RunPhase,
     RunState,
 )
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import MONEY_AXES, NOTHING_METERED, Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
@@ -83,58 +76,11 @@ from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
-    CycleBusyError,
     MachineBusyError,
     PotterError,
 )
-from promptpotter.shared.extras import MissingExtraError, missing
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
-
-if TYPE_CHECKING:
-    from promptpotter.application.jobs.launcher.mint_and_start import LaunchRequest
-
-
-async def probe_backend(
-    connector: Connector, endpoint: str | None
-) -> BackendUnreachableError | MissingExtraError | None:
-    if connector.extra is not None and (absent := missing(connector.extra)):
-        return MissingExtraError(connector.extra, absent)
-    if (down := await connector.unreachable(endpoint)) is not None:
-        return BackendUnreachableError(connector.name, connector.base_url(endpoint), down)
-    return None
-
-
-async def refuse_unreachable(
-    stores: Stores, dataset_name: str | None, connector: Connector, endpoint: str | None
-) -> None:
-    """THE launch probe, asked at every door before anything mints: the backend *dataset_name*
-    runs on, then each backend a dataset its connector's own declaration nests runs on (an L4
-    panel's seats), each once. A check-in's draft names no dataset yet: its connector serves
-    uploads and owns no panel."""
-    nested = _nested_definitions(stores, dataset_name, connector)
-    pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
-    for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():
-        if (down := await probe_backend(backend, at)) is not None:
-            raise down
-
-
-def _nested_definitions(
-    stores: Stores, dataset_name: str | None, connector: Connector
-) -> list[RunnableDefinition]:
-    """Only a panel the connector declares in-process nests a dataset (`nested_datasets`); a
-    served backend's declaration is read past its probe."""
-    if dataset_name is None or not connector.owns_panel or connector.pipeline_declaration is None:
-        return []
-    dataset = resolve_dataset(stores, dataset_name)
-    declared = parse_pipeline_response(
-        connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset))
-    )
-    return [
-        runnable_definition(resolve_dataset(stores, nested))
-        for node in declared.declared_nodes
-        for nested in node.nested_datasets
-    ]
 
 
 class _DefinitionRead(NamedTuple):
@@ -201,7 +147,7 @@ def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
 
 def launch_preflight(stores: Stores, at: CampaignCycle) -> PotterError | None:
     """THE refusal a launch on *at* meets at its admission, asked with no slot: its campaign's
-    (`refuse_campaign`), then its sends' (`quota.py::launch_refusal`, which `admit_launch`
+    (`refuse_campaign`), then its sends' (`holds.py::launch_refusal`, which `admit_launch`
     raises), so the read offering a Start serves what its press answers."""
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
@@ -214,7 +160,7 @@ def launch_preflight(stores: Stores, at: CampaignCycle) -> PotterError | None:
 def refuse_campaign(stores: Stores, campaign: Campaign) -> None:
     """Asked of every run and pass on *campaign* before anything is queued, claimed, probed or
     bound: first under the slot door's gate (`request_jobs`) or, for a hosted resume, at its
-    slotless admission (`launch.py::admit`), and again past a queue's wait or a detached run's
+    slotless admission (`open_cycle.py::admit`), and again past a queue's wait or a detached run's
     handoff. The inner door asks `campaign_refusal` itself: its refusal is a cell's."""
     if (refused := campaign_refusal(stores, campaign)) is not None:
         raise refused
@@ -267,60 +213,6 @@ def request_jobs(
         return jobs
 
 
-@contextmanager
-def destroying(
-    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
-) -> Iterator[None]:
-    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's
-    cut, a landing's torn mint): under the admission gate, no cycle it destroys is taken, so no
-    launch or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every
-    cycle of *campaign_id*, listed under the gate."""
-    with job_registry.admission_gate():
-        cycle_ids = (
-            [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)]
-            if cycle_id is None
-            else [cycle_id]
-        )
-        for one in cycle_ids:
-            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one))
-        yield
-
-
-def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
-    """What `cleanup-empty-cycles` at *hop* deletes now, the count `/hierarchy` serves and the list
-    the command walks alike: its root's stub forks (`CampaignStore.stub_forks`) that no run or pass
-    holds (`refuse_taken_cycle`). The act asks again, under the gate (`destroying`)."""
-    free: list[CycleHop] = []
-    for stub in stores.campaigns.stub_forks(hop):
-        try:
-            refuse_taken_cycle(stores, stub)
-        except CycleBusyError:
-            continue
-        free.append(stub)
-    return free
-
-
-def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
-    """ONE check for launches, passes and destroyers alike, asked under the admission gate: the
-    cycle's holder (`holders.py::holder_of`)."""
-    if (held := stores.campaigns.holder(hop)) is None:
-        return
-    holder = held.job
-    status = (
-        RunPhase.SCORING.value
-        if holder is not None and isinstance(holder.holder, ScoringPass)
-        else stores.campaigns.run_state(hop).run_phase.value
-    )
-    raise CycleBusyError(
-        job_id="unregistered" if holder is None else holder.job_id,
-        status=status,
-        holder_user="" if holder is None else holder.user_id,
-        campaign_id=hop.campaign_id,
-        cycle_id=hop.cycle_id,
-        started_at=None if holder is None else holder.started_at,
-    )
-
-
 def refuse_as_busy(job_registry: JobRegistry, job: Job) -> NoReturn:
     # A REFUSAL takes its queue entry with it: one left behind starts the run later.
     job_registry.cancel_queued(job.job_id)
@@ -336,49 +228,47 @@ def _machine_busy(job_registry: JobRegistry) -> MachineBusyError:
     )
 
 
-async def admit_and_hold(
-    request: LaunchRequest, opening: Opening
-) -> tuple[HeldBudget, LaunchRequest]:
-    """The request's config is resolved IN here, in the process its run holds in (a queued one's,
-    past its wait), so the budget admitted is the one the run starts under; answered with what it
-    opens (`LaunchRequest.stand`)."""
-    stores, job_registry, job = opening.stores, opening.job_registry, opening.job
-    # A fresh mint has no cycle yet: nothing to claim, and no seed or standing ceiling to read.
-    at, campaign = request.at, request.campaign
-    await refuse_unreachable(
-        stores, request.dataset_name, request.connector(stores), request.endpoint(stores)
-    )
+@dataclass(frozen=True, slots=True)
+class LaunchAsk:
+    """What a launch asks its money admission, as data its request states
+    (`LaunchRequest.ask`) in the process its run holds in, a queued one's
+    past its wait, so the budget admitted is the one the run starts under. *at* is none where its
+    open mints the cycle: nothing to claim, and no seed or standing ceiling to read."""
+
+    holder: CampaignLaunch | EmbeddedRun | InnerRun
+    at: CampaignCycle | None
+    campaign: Campaign | None
+    declared: Budget
+    armed: Budget
+    requested: Budget
+    step_rounds: int | None
+    sends: tuple[Send, ...]
+
+
+@contextmanager
+def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
+    """*ask*'s share held under one admission gate, which its caller's stand shares: a sibling
+    admitted after it reads its share. Waits on the gate and scans every ledger: off the loop."""
     # An inner run's share is of what the enclosing run's book has left at its spawn.
-    enclosing = run_scope().book if isinstance(request.holder, InnerRun) else None
-    if isinstance(request.holder, InnerRun) and enclosing is None:
+    enclosing = run_scope().book if isinstance(ask.holder, InnerRun) else None
+    if isinstance(ask.holder, InnerRun) and enclosing is None:
         raise RuntimeError("an inner run spawns only under its enclosing run's book")
-    declared, asked = declare_run_budget(
-        request.declared_budget(stores),
-        armed=request.armed_budget(stores),
-        requested=request.budget,
-    )
-    sends = request.sends(stores)
-
-    def admitted() -> tuple[HeldBudget, LaunchRequest]:
-        # One gate over the share and the stand: a sibling admitted after it reads its share.
-        with job_registry.admission_gate():
-            held = admit_and_share(
-                declared,
-                asked,
-                stores=stores,
-                job_registry=job_registry,
-                job=job,
-                campaign=campaign,
-                hop=None if at is None else at.hop,
-                step_rounds=request.step_rounds,
-                sends=sends,
-                enclosing=enclosing,
-            )
-            opening.share = held.share
-            return held, request.stand(opening)
-
-    # Offloaded: the wallet read scans every cycle ledger and must not block the event loop.
-    return await asyncio.to_thread(admitted)
+    declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
+    with opening.job_registry.admission_gate():
+        held = admit_and_share(
+            declared,
+            asked,
+            stores=opening.stores,
+            job_registry=opening.job_registry,
+            job=opening.job,
+            campaign=ask.campaign,
+            hop=None if ask.at is None else ask.at.hop,
+            step_rounds=ask.step_rounds,
+            sends=ask.sends,
+            enclosing=enclosing,
+        )
+        opening.held = held
+        yield held
 
 
 def admit_and_share(
@@ -462,9 +352,9 @@ def admit_arms(
     stores: Stores,
     job_registry: JobRegistry,
     holder: CampaignLaunch | EmbeddedRun,
-) -> list[tuple[Opening, HeldBudget]]:
-    """Every arm's opening and share, each at its budget and sends, or none, under one gate. An
-    embedded host holds no slot (`slotless_opening`)."""
+) -> list[Opening]:
+    """Every arm's opening, each holding what its budget and sends were granted, or none, under
+    one gate. An embedded host holds no slot (`slotless_opening`)."""
     # Inside the gate, so no admission between reads the arms a refusal takes back.
     with job_registry.admission_gate(launching=True), ExitStack() as refused:
         openings = [
@@ -476,9 +366,8 @@ def admit_arms(
         arms = list(zip(openings, declared, strict=True))
         # In the order a wallet read ranks its siblings (`quota.py::admitting_before`): an arm
         # admitted before an earlier-ranked one still asked would read it contending.
-        held: dict[str, HeldBudget] = {}
         for opening, (budget, sends) in sorted(arms, key=cmp_to_key(_ranked)):
-            held[opening.job_id] = admit_and_share(
+            opening.held = admit_and_share(
                 budget,
                 Budget(),
                 stores=stores,
@@ -489,9 +378,8 @@ def admit_arms(
                 step_rounds=None,
                 sends=sends,
             )
-            opening.share = held[opening.job_id].share
         refused.pop_all()
-    return [(opening, held[opening.job_id]) for opening in openings]
+    return openings
 
 
 def _ranked(arm: tuple[Opening, object], other: tuple[Opening, object]) -> int:

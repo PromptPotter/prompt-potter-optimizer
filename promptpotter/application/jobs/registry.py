@@ -446,7 +446,7 @@ class JobRegistry:
         return starts
 
     def reap_orphans(self) -> list[Job]:
-        """`shares.py::reap_dead_runs`'s alone: releases each job whose producer is gone, moves a
+        """`holds.py::reap_dead_runs`'s alone: releases each job whose producer is gone, moves a
         release launched before today among the ended, and deletes an
         ended record released over `_ENDED_KEPT` ago. The jobs it released, as they stood. Its scans
         are off the gate, which takes each orphan alone, asked again: an adoption made it live."""

@@ -3,7 +3,7 @@ from __future__ import annotations
 from pydantic import Field
 
 from promptpotter import connectors
-from promptpotter.application.jobs.launcher.admission import probe_backend
+from promptpotter.application.preflight import probe_backend
 from promptpotter.domain.connector import (
     BackendReachability,
     ConnectorExecution,

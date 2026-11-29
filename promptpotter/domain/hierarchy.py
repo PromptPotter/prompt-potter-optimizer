@@ -276,7 +276,7 @@ class SubtreeCampaignFacts(CampaignFacts):
 
     deletable_stubs: int = Field(
         description="How many cycles `cleanup-empty-cycles` deletes here now "
-        "(`admission.py::deletable_stubs`, the command's own list: no held stub counts); none "
+        "(`opening.py::deletable_stubs`, the command's own list: no held stub counts); none "
         "where its reader may not file it."
     )
     filable: list[CommandKind] = Field(

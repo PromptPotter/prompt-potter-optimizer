@@ -8,7 +8,6 @@ from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import bench_origin, declare_line_bench
 from promptpotter.application.bench.node_context import walk_origin
-from promptpotter.application.bench.resume_and_fork.decisions import decision
 from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, origin_gate_tripped, run_end
 from promptpotter.application.runner.round import (
@@ -22,7 +21,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import repairable_holes
 from promptpotter.domain.phases import PauseCause, StopReason
-from promptpotter.domain.records.decision import OriginGatePass
+from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import append_record

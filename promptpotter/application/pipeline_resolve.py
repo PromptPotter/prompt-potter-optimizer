@@ -35,7 +35,6 @@ from promptpotter.application.free_tier import (
     free_tier_layers,
     free_tier_overlay,
 )
-from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.scoring.evaluators import NameOwner, refuse_unowned_terms
@@ -107,7 +106,6 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
 from promptpotter.infrastructure.llm.registry import default_routes
-from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     ResolvedDataset,
@@ -437,19 +435,13 @@ def laid_config(
     return LaidConfig(config, knob_layers)
 
 
-def _source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
+def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
     """The draft's config, bound to no node: what its Start admits and sends reads no pipeline."""
     return laid_config(stores, source.layers, connector=source.connector, schema=None).config
 
 
 def draft_config(stores: Stores, draft: DraftFile) -> CampaignConfig:
-    return _source_config(stores, draft_source(stores, draft))
-
-
-def draft_sends(stores: Stores, draft: DraftFile) -> tuple[Send, ...]:
-    """What a Start sends, and who pays each."""
-    source = draft_source(stores, draft)
-    return sends_on(stores, _source_config(stores, source), source.connector)
+    return source_config(stores, draft_source(stores, draft))
 
 
 def defaults_drift(campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:

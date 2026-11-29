@@ -64,6 +64,14 @@ class DecisionRecord(CycleRecord):
         return {**raw, "inputs": inputs}
 
 
+def decision(
+    inputs: DecisionInputs, outcome: Any, *, node: str | None, round: int | None = None
+) -> DecisionRecord:
+    """What *inputs* decided, filed where its caller keeps it: the cycle's pending decisions, the
+    run's ledger, or a parent's own as a fork's cut."""
+    return DecisionRecord(kind=inputs.kind, node=node, inputs=inputs, outcome=outcome, round=round)
+
+
 class ForkCutFrom(DecisionInputs, kind="fork_cut"):
     from_round: int
     fork: ForkSpec

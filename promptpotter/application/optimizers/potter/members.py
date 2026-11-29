@@ -632,7 +632,7 @@ async def _fire_layer[L: (L2Context, L3Plan)](
     ):
         raise StopLoop(StopReason.OPTIMIZER_ABORT, detail=f"{layer.layer_id}: {reason}")
     if isinstance(fork, RebaseRequest):
-        # The runner words its stop once the fork is cut (`fork_siblings.py::ForkCut.said`).
+        # The runner words its stop once the fork is cut (`bench/fork.py::rebased_detail`).
         raise StopLoop(StopReason.REBASED, fork=fork)
     return result
 

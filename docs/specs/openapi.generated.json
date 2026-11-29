@@ -18181,7 +18181,7 @@
             "type": "integer"
           },
           "deletable_stubs": {
-            "description": "How many cycles `cleanup-empty-cycles` deletes here now (`admission.py::deletable_stubs`, the command's own list: no held stub counts); none where its reader may not file it.",
+            "description": "How many cycles `cleanup-empty-cycles` deletes here now (`opening.py::deletable_stubs`, the command's own list: no held stub counts); none where its reader may not file it.",
             "title": "Deletable Stubs",
             "type": "integer"
           },

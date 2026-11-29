@@ -123,7 +123,7 @@ class Cycle:
     optimizer: ManifestSelection
     slices: SliceMap
     difficulty: DifficultyView
-    # Read once at the cycle's open (`runner/run_init.py::open_cycle`): what every round's earned blocks mine.
+    # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
     survey: CampaignSurvey
     # By round, what each round not yet closed has produced, which its close banks (`close_state`).
     outputs: dict[int, dict[str, RoundOutput]] = field(default_factory=dict)

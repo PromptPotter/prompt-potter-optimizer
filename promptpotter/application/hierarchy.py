@@ -6,11 +6,12 @@ from pathlib import Path
 
 from promptpotter.application.bench.line import cycle_bench, cycle_curve, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
+from promptpotter.application.jobs.holds import binding_run_limits
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import campaign_connector, resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
-from promptpotter.application.served_dashboard import binding_run_limits, run_said
+from promptpotter.application.served_dashboard import run_said
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
 from promptpotter.domain.bench import BenchCurve, BenchScore
 from promptpotter.domain.campaign import (

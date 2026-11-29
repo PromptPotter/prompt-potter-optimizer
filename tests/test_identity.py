@@ -65,7 +65,7 @@ from factories import (
 from offline_run import DATASET, RAN_LINES, BehaviourTrace, Canon, _prose, _unvouched, unrun
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, ValidationError
-from world import Shared, World, shared_run
+from world import Shared, World, mint_now, minted_now, shared_run
 
 from promptpotter.application.bench import llm_call as call_mod
 from promptpotter.application.bench.children import (
@@ -75,12 +75,12 @@ from promptpotter.application.bench.children import (
     overlay_failures,
 )
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.line import cycle_bench
-from promptpotter.application.bench.node_context import BenchContext
-from promptpotter.application.bench.resume_and_fork.fork_siblings import (
+from promptpotter.application.bench.fork import (
     cut_operator_fork,
     declare_steered_values,
 )
+from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.task_context import (
     CheckinOutput,
     OriginFinding,
@@ -135,7 +135,19 @@ from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.hierarchy import entries_version, list_hierarchy
+from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.initialization import wiring
+from promptpotter.application.initialization.mint import (
+    ConfigDriftError,
+    CyclePlan,
+    OriginIncompleteError,
+    arm_plans,
+    commit_upload_definition,
+    fresh_campaign_id,
+    resolve_cycle_plan,
+    resolve_resume,
+)
+from promptpotter.application.initialization.open_cycle import Inline, drain_cycle, enter_cycle
 from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
 from promptpotter.application.initialization.wiring import (
     JUDGE_INSTRUMENT_KEY,
@@ -146,25 +158,8 @@ from promptpotter.application.initialization.wiring import (
     laid_session,
 )
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.launcher import checkin as checkin_launch
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.launch import Inline
-from promptpotter.application.jobs.launcher.mint_and_start import (
-    OriginIncompleteError,
-    commit_upload_definition,
-)
 from promptpotter.application.jobs.launcher.opening import claim_cycle
-from promptpotter.application.jobs.mint import (
-    ConfigDriftError,
-    CyclePlan,
-    arm_plans,
-    fresh_campaign_id,
-    mint,
-    mint_arms,
-    mint_framed_cycle,
-    resolve_cycle_plan,
-    resolve_resume,
-)
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
@@ -242,7 +237,6 @@ from promptpotter.application.runner.inner.tasks import (
     ResolvedInnerPanel,
     inner_instrument_config,
 )
-from promptpotter.application.runner.run_init import drain_cycle, enter_cycle
 from promptpotter.application.scoring.formula.compiler import campaign_terms
 from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.query_loop import filed_entry
@@ -1097,11 +1091,8 @@ def test_a_task_text_on_the_unframed_ablation_pays_no_framing_and_writes_none(
     opened, rows_30, _, _, _ = decl
     built_stores.tenant_datasets.save_task_context("decl", TaskDecomposition(domain="claims"))
     unframed = declaration_of(opened, _connector_config(task_framing="off"), Optimize())
-    asyncio.run(
-        mint_framed_cycle(
-            opened, effective_config(unframed.spec), rows_30, task_text="Sort these claims."
-        )
-    )
+    plan = resolve_cycle_plan(opened, effective_config(unframed.spec), Optimize(), rows_30)
+    mint_now([plan], task_text="Sort these claims.")
     assert committed_task_context(built_stores, opened.dataset) == TaskDecomposition(
         domain="claims"
     ), "a task text on the unframed ablation paid a check-in and overwrote the committed framing"
@@ -2722,7 +2713,7 @@ def _minted(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
     """A campaign on *name* minted through the real door, nothing run, bound to its root cycle."""
     opened, config = _opened(stores, name, rows)
     plan = resolve_cycle_plan(opened, config, Optimize(), opened.bank.samples)
-    return mint(plan, campaign_id=fresh_campaign_id(opened), adopting=None).session
+    return mint_now([plan], campaign_id=fresh_campaign_id(opened))[0].session
 
 
 def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:
@@ -2907,7 +2898,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
         return asyncio.run(arm_plans(arming, door_layers, request, rows))
 
     # No dollar cap: a backend holding its own sends prices no cell before a run.
-    list(mint_arms(arm_of("a", Budget(usd=UNBOUNDED, rounds=2)), adopting=None))
+    mint_now(arm_of("a", Budget(usd=UNBOUNDED, rounds=2)))
     # An arm declared over another budget never joins its head-to-head, and takes no campaign.
     standing = stores.campaigns.list_campaigns(lifecycle="all")
     with pytest.raises(ConflictError):
@@ -2918,11 +2909,11 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     # Two acts on one fresh id each plan off no record: the second to mint is held to the first's
     # record, so one comparison never holds two shared parts.
     early = arm_of("x", Budget(usd=UNBOUNDED, rounds=3), h2h="race")
-    list(mint_arms(arm_of("y", Budget(usd=UNBOUNDED, rounds=2), h2h="race"), adopting=None))
+    mint_now(arm_of("y", Budget(usd=UNBOUNDED, rounds=2), h2h="race"))
     declared_race = stores.campaigns.load_head_to_head("race")
     assert declared_race is not None, "a fresh id's first mint declared no record"
     with pytest.raises(ConflictError):
-        list(mint_arms(early, adopting=None))
+        mint_now(early)
     assert stores.campaigns.load_head_to_head("race") == declared_race, (
         "an act that planned off no record rewrote the record another act minted under"
     )
@@ -2935,7 +2926,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     # An act on an id another act holds is refused before it pays or mints, never queued behind it.
     standing = stores.campaigns.list_campaigns(lifecycle="all")
     with stores.campaigns.head_to_head_held("race"), pytest.raises(ConflictError):
-        list(mint_arms(arm_of("z", Budget(usd=UNBOUNDED, rounds=2), h2h="race"), adopting=None))
+        mint_now(arm_of("z", Budget(usd=UNBOUNDED, rounds=2), h2h="race"))
     assert stores.campaigns.list_campaigns(lifecycle="all") == standing, (
         "an act on a held head-to-head minted a campaign"
     )
@@ -2955,9 +2946,7 @@ def test_a_replicate_is_numbered_at_the_mint_by_its_treatment_across_every_act(
             arms=[ArmRequest(arm_key=key, optimization=sent) for key, sent in arms],
             budget=Budget(usd=UNBOUNDED, rounds=2),
         )
-        minted = list(
-            mint_arms(asyncio.run(arm_plans(arming, door_layers, request, rows)), adopting=None)
-        )
+        minted = mint_now(asyncio.run(arm_plans(arming, door_layers, request, rows)))
         purposes: dict[str, Compare] = {}
         for cycle in minted:
             campaign = stores.campaigns.load_campaign(cycle.hop.campaign_id)
@@ -3053,7 +3042,7 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
         Compare(arm=Arm(head_to_head_id="h4", arm_key="a", replicate=1)),
     )
     planned = resolve_cycle_plan(opened, effective_config(l4_arm.spec), l4_arm.purpose, rows_30)
-    (minted,) = list(mint_arms([planned], adopting=None))
+    (minted,) = mint_now([planned])
     assert (
         cycle_config(stores, stores.campaigns.campaign_cycle(minted.hop)).config.model_dump()
         == effective_config(l4_arm.spec).model_dump()
@@ -3151,9 +3140,9 @@ class _Held(NamedTuple):
 @pytest.fixture
 def held(built_stores: Stores, decl: _Declared) -> _Held:
     # The door's campaign as the mint every entry takes lands it, its session bound to the root and
-    # scoring as its launch's run init sets it (`runner/run_init.py`).
-    opened, rows_30, _, door, _ = decl
-    minted = asyncio.run(mint_framed_cycle(opened, door, rows_30, task_text=None))
+    # scoring as its launch's run init sets it (`initialization/open_cycle.py`).
+    opened, _, _, door, _ = decl
+    (minted,) = asyncio.run(minted_now(opened, door))
     campaign = built_stores.campaigns.load_campaign(minted.hop.campaign_id)
     assert campaign is not None, "the mint stored no campaign"
     root = opened.bound(campaign.root_cycle)
@@ -3369,7 +3358,7 @@ def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -
     )
     sandboxed, inner_config = _opened(sandbox_store(stores, owner), "decl", decl.rows_30)
     plan = resolve_cycle_plan(sandboxed, inner_config, Optimize(), decl.rows_30)
-    mint(plan, campaign_id=inner_campaign_id("decl", "i", seats.own(inner_seat, {})), adopting=None)
+    mint_now([plan], campaign_id=inner_campaign_id("decl", "i", seats.own(inner_seat, {})))
     decl_definition = stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE
     as_minted = decl_definition.read_text(encoding="utf-8")
     write_yaml(decl_definition, {**_DECL, "pipeline": {"connector": "n8n"}})
@@ -3460,15 +3449,8 @@ def test_a_sandboxed_mint_moves_no_account_label(built_stores: Stores, decl: _De
     # An inner run reads the account's datasets and names none of its banks: the outer's mint does.
     stores = built_stores
     opened, rows_30, _, door, declared = decl
-    list(
-        mint_arms(
-            [
-                resolve_cycle_plan(
-                    opened, effective_config(declared.spec), declared.purpose, rows_30
-                )
-            ],
-            adopting=None,
-        )
+    mint_now(
+        [resolve_cycle_plan(opened, effective_config(declared.spec), declared.purpose, rows_30)]
     )
     labelled = stores.tenant_datasets.labels()
     assert "decl" in labelled, "a campaign's mint named no bank"
@@ -3482,7 +3464,7 @@ def test_a_sandboxed_mint_moves_no_account_label(built_stores: Stores, decl: _De
     assert inner_plan.declaration.spec.dataset_hash != labelled["decl"], (
         "the inner cut the same bank"
     )
-    list(mint_arms([inner_plan], adopting=None))
+    mint_now([inner_plan])
     assert stores.tenant_datasets.labels() == labelled, (
         "an inner mint moved the account's label off the bank its outer named"
     )
@@ -4679,7 +4661,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     )
 
     async def opened_schema() -> object:
-        async with checkin_launch.open_checkin(
+        async with init_mint.open_checkin(
             built_stores, draft.draft_id, served, overlays=[]
         ) as opened:
             return opened.session.pipeline_read.declared_schema()

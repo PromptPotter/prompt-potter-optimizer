@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
-from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, money_text, usd_text
+from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.money import (
     Bill,
@@ -387,7 +387,7 @@ class SpendBook(SpendMeter):
     def counted_words(self) -> str:
         """A ceiling stop's detail: the share and the count it read, by part."""
         said = _said(self.count(), CEILING_METER_LABELS[self.meters])
-        return f"the cycle's {money_text(self.allotment)} share counted {said}"
+        return f"the cycle's {budget_text(self.allotment)} share counted {said}"
 
     def exhausted(self) -> ErrorCategory | None:
         """The share run out net of the calls still out, the remainder a send's room reads."""

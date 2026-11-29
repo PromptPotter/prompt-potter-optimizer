@@ -1,12 +1,12 @@
 """Both kinds go through ``cleanup_stub_fork_if_empty``, whose refusals and spend banking bind, under
-the destroyers' one guard (`admission.py::destroying`)."""
+the destroyers' one guard (`opening.py::destroying`)."""
 
 from __future__ import annotations
 
 import contextlib
 
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle, RejectedError
-from promptpotter.application.jobs.launcher.admission import deletable_stubs, destroying
+from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
 from promptpotter.domain.command_kinds import CleanupEmptyCyclesPayload, DeleteCyclePayload
 from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.shared.errors import CycleBusyError

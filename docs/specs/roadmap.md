@@ -687,7 +687,7 @@ threads persist (a SURVIVOR); which writes skip the click; an in-house loop or a
 
 It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `change-run-limits` /
 `fork-cycle` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
-served menu and `application/jobs/quota.py::launch_bound`, the host's bound outranking his words.
+served menu and `application/jobs/holds.py::launch_bound`, the host's bound outranking his words.
 
 ## Embedding (M15)
 

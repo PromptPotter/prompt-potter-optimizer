@@ -38,7 +38,7 @@ def on_free_tier(stores: Stores) -> bool:
 
 
 def tier_ceiling(stores: Stores) -> float | None:
-    """The USD one launch may hold on the free tier: an admission bound (`quota.py::_admitted`),
+    """The USD one launch may hold on the free tier: an admission bound (`holds.py::_admitted`),
     so no operator axis lifts it. ``None`` off it."""
     return free_tier().ceiling_usd if on_free_tier(stores) else None
 

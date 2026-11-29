@@ -18,7 +18,7 @@ from pydantic import ConfigDict, Field, ValidationError
 from promptpotter import connectors
 from promptpotter.application import health
 from promptpotter.application.bench.export import ExportProjection
-from promptpotter.application.jobs.launcher.admission import destroying
+from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing_key import landing_key
 from promptpotter.application.maintenance.migrate import MIGRATIONS

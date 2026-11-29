@@ -4,13 +4,21 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 
 from promptpotter.application.config_map import check_couplings
+from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
+from promptpotter.application.free_tier import (
+    free_fence,
+    outside_free_tier,
+    outside_free_tier_refusal,
+)
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import ManifestSelection, checkin_manifest
+from promptpotter.application.pipeline_resolve import experiment_outside_run
 from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
@@ -27,11 +35,15 @@ from promptpotter.domain.phase_acts import (
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_overlay import fold_output_contract
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
+from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import MINT_FRESH, PayloadInvalidError
+from promptpotter.shared.extras import MissingExtraError, missing
 
 
 def _check_sp_budget_vs_dataset(
@@ -252,7 +264,7 @@ def optimizer_node_configs(selected: ManifestSelection) -> list[tuple[str, NodeC
 
 
 def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -> None:
-    """Over every node a pass sends to: a run's (`jobs/mint.py::refuse_unrunnable`), or a
+    """Over every node a pass sends to: a run's (`initialization/mint.py::refuse_unrunnable`), or a
     pipeline scored outside every run (`scoring_scope.py::arm_diagnostic_scoring`). An ABSENT
     ``max_tokens`` is the sanctioned default, never a violation."""
     refused: list[str] = []
@@ -337,3 +349,64 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
             code="model_unpriced",
         )
     return None
+
+
+def route_refusal(
+    config: CampaignConfig,
+    selected: ManifestSelection,
+    pipeline_params: PipelineParams,
+    schema: PipelineSchema,
+    *,
+    stores: Stores,
+    connector: Connector,
+) -> PayloadInvalidError | None:
+    """What a run's routes refuse, a model no rate prices, then a send the free tier does not
+    list: the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
+    unpriced = unpriced_refusal(unpriced_routes(config, selected, pipeline_params, schema))
+    if unpriced is not None or (fence := free_fence(stores, connector)) is None:
+        return unpriced
+    return outside_free_tier_refusal(
+        outside_free_tier(config, selected, pipeline_params, schema, fence)
+    )
+
+
+async def probe_backend(
+    connector: Connector, endpoint: str | None
+) -> BackendUnreachableError | MissingExtraError | None:
+    if connector.extra is not None and (absent := missing(connector.extra)):
+        return MissingExtraError(connector.extra, absent)
+    if (down := await connector.unreachable(endpoint)) is not None:
+        return BackendUnreachableError(connector.name, connector.base_url(endpoint), down)
+    return None
+
+
+async def refuse_unreachable(
+    stores: Stores, dataset_name: str | None, connector: Connector, endpoint: str | None
+) -> None:
+    """THE launch probe, asked at every door before anything mints: the backend *dataset_name*
+    runs on, then each backend a dataset its connector's own declaration nests runs on (an L4
+    panel's seats), each once. A check-in's draft names no dataset yet: its connector serves
+    uploads and owns no panel."""
+    nested = _nested_definitions(stores, dataset_name, connector)
+    pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
+    for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():
+        if (down := await probe_backend(backend, at)) is not None:
+            raise down
+
+
+def _nested_definitions(
+    stores: Stores, dataset_name: str | None, connector: Connector
+) -> list[RunnableDefinition]:
+    """Only a panel the connector declares in-process nests a dataset (`nested_datasets`); a
+    served backend's declaration is read past its probe."""
+    if dataset_name is None or not connector.owns_panel or connector.pipeline_declaration is None:
+        return []
+    dataset = resolve_dataset(stores, dataset_name)
+    declared = parse_pipeline_response(
+        connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset))
+    )
+    return [
+        runnable_definition(resolve_dataset(stores, nested))
+        for node in declared.declared_nodes
+        for nested in node.nested_datasets
+    ]

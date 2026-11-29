@@ -168,10 +168,13 @@ class Job:
             case _:
                 assert_never(self.holder)
 
-    def on_campaign(self, workspace: WorkspaceDir, campaign_id: str) -> bool:
-        """Landed there: before its LAND a job holds no share of any campaign's ceiling."""
-        on = self.hop is not None and self.hop.campaign_id == campaign_id
-        return on and self.workspace == str(workspace)
+    def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
+        """The cycle it landed on in *campaign_id*: before its LAND a job holds no share of any
+        campaign's ceiling."""
+        hop = self.hop
+        if hop is None or hop.campaign_id != campaign_id or self.workspace != str(workspace):
+            return None
+        return hop
 
     @property
     def admitted(self) -> bool:

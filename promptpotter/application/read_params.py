@@ -60,16 +60,12 @@ from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
 from promptpotter.application.hierarchy import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
+from promptpotter.application.jobs.holds import CouponStatus, coupon_status
 from promptpotter.application.jobs.machine_status import (
     MachineStatusResponse,
     served_machine_status,
 )
-from promptpotter.application.jobs.quota import (
-    CouponStatus,
-    QuotaStatus,
-    coupon_status,
-    quota_status,
-)
+from promptpotter.application.jobs.quota import QuotaStatus, quota_status
 from promptpotter.application.library import LibraryResponse, library
 from promptpotter.application.maintenance.archive_maintenance import (
     ArchiveDatasets,

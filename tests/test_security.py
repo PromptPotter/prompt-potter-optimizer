@@ -58,7 +58,7 @@ from fastapi.testclient import TestClient
 from offline_world import Router
 from pydantic import SecretStr, TypeAdapter, ValidationError
 from starlette.types import Message, Receive, Scope, Send
-from world import Shared, World, shared_run
+from world import Shared, World, minted_plans, shared_run
 
 from promptpotter.application import (
     account,
@@ -76,7 +76,7 @@ from promptpotter.application.account import (
     put_account_key,
     remove_account_key,
 )
-from promptpotter.application.bench.resume_and_fork.fork_siblings import cut_operator_fork
+from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.browser_sign_in import claim_box
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
@@ -110,29 +110,27 @@ from promptpotter.application.host_surface import (
     TaskResultOf,
     TaskStatusOf,
 )
-from promptpotter.application.jobs import mint as mint_module
+from promptpotter.application.initialization import mint as init_mint
+from promptpotter.application.initialization import open_cycle as init_open
+from promptpotter.application.initialization.group import AdmittedHeadToHead, CheckinArms
+from promptpotter.application.initialization.mint import (
+    CheckinStart,
+    fresh_campaign_id,
+    resolve_cycle_plan,
+)
+from promptpotter.application.initialization.open_cycle import Launched
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
-from promptpotter.application.jobs.launcher import launch as launcher_launch
 from promptpotter.application.jobs.launcher.admission import (
     PassStoppedError,
     admitted,
-    destroying,
     paid_call,
     paid_pass,
-    refuse_taken_cycle,
     request_jobs,
 )
-from promptpotter.application.jobs.launcher.checkin import CheckinStart
-from promptpotter.application.jobs.launcher.head_to_head import AdmittedHeadToHead, CheckinArms
 from promptpotter.application.jobs.launcher.held import JobSpec
-from promptpotter.application.jobs.launcher.launch import Launched
+from promptpotter.application.jobs.launcher.opening import destroying, refuse_taken_cycle
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
-from promptpotter.application.jobs.mint import (
-    fresh_campaign_id,
-    mint,
-    resolve_cycle_plan,
-)
 from promptpotter.application.jobs.reaper import (
     reclaim_orphan_sandboxes,
     sweep,
@@ -3492,9 +3490,9 @@ def test_a_job_v0_8_21_spelled_off_the_long_root_still_holds_its_campaign_past_t
     assert job.workspace != str(projects_root / "u"), "the job was spelled from the long root"
     staged = {one.path: one.data for one in MIGRATIONS["job workspaces"](projects_root, {})}
     landed = JobRegistry.as_staged(jobs_dir(projects_root), staged).get(job.job_id)
-    assert landed is not None and landed.on_campaign(WorkspaceDir(projects_root / "u"), "c"), (
-        "a run in flight across the landing lost its campaign"
-    )
+    assert (
+        landed is not None and landed.landed_on(WorkspaceDir(projects_root / "u"), "c") is not None
+    ), "a run in flight across the landing lost its campaign"
 
 
 def test_a_job_v0_8_21_wrote_with_its_cycle_as_two_strings_lands_on_its_hop_or_none(
@@ -4033,7 +4031,7 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
     await log.sender.dispatch(start)
     before = log.standing("moved")
     campaign_id = fresh_campaign_id(starting)
-    mint(plan, campaign_id=campaign_id, adopting=moved)
+    await minted_plans([plan], campaign_id=campaign_id, adopting=moved)
     # A Start's answer lost after its mint: its retry answers that launch, its draft gone.
     assert (*log.folded("start"), await log.retried("start", start)) == ("accepted", 1, "replayed")
     assert log.standing("moved") == before, "its draft's mint moved its command"
@@ -4392,7 +4390,7 @@ async def test_a_reopen_of_a_draft_its_queued_start_holds_serves_that_starts_sta
         await started()
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start, queued_start = await started()
-    assert isinstance(queued_start, launcher_launch.Admitted), "guard: the Start was not queued"
+    assert isinstance(queued_start, init_open.Admitted), "guard: the Start was not queued"
     reopened = await answered("draft", {"draft_id": draft["draft_id"]})
     assert reopened["start"] == {"stage": "queued", "command_id": start.command_id}, (
         "a reopen served another Start than the one holding its draft"
@@ -4416,7 +4414,7 @@ async def test_a_start_queued_and_handed_on_still_holds_its_draft_against_a_seco
     start = StartCheckinPayload(draft_id=draft["draft_id"])
     sender = CommandDispatcher(caller.stores, job_registry=full)
     queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).result
-    assert isinstance(queued, launcher_launch.Admitted) and queued.opening.job.queued, "guard"
+    assert isinstance(queued, init_open.Admitted) and queued.opening.job.queued, "guard"
     await queued.hand_over(queued.handed())
     with pytest.raises(ConflictError) as held:
         await sender.dispatch(CommandCall(start, "second", door=Door.HOST))
@@ -4617,7 +4615,7 @@ def test_the_daily_quota_counts_each_campaign_minted_today_never_a_resume_of_an_
     stores, registry = host_tenant.caller.stores, launches.registry
     user_id = str(stores.identity.user_id)
     with pytest.MonkeyPatch.context() as then:
-        then.setattr(mint_module, "utcnow_iso", lambda: "2026-01-01T00:00:00Z")
+        then.setattr(init_mint, "utcnow_iso", lambda: "2026-01-01T00:00:00Z")
         older = asyncio.run(_mint(stores, offline, tmp_path))
     fresh = asyncio.run(_mint(stores, offline, tmp_path))
     # A resume of the older campaign, then the fresh one's mint and its resume.
@@ -4657,7 +4655,7 @@ async def test_a_reaped_queued_launchs_retry_replays_it_and_its_task_reads_the_j
         ran = await CommandDispatcher(caller.stores, job_registry=queuing).dispatch(
             CommandCall(step, key, door=Door.HOST)
         )
-        assert isinstance(ran.result, launcher_launch.Launched)
+        assert isinstance(ran.result, init_open.Launched)
         launched = ran.result.launch
         assert launched.hop == step_hop, "a queued step recorded no cycle its job knew"
         if ending is None:
@@ -4694,7 +4692,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(
         CommandCall(step, door=Door.API)
     )
-    assert isinstance(asked.result, launcher_launch.Launched) and asked.result.held is None
+    assert isinstance(asked.result, init_open.Launched) and asked.result.held is None
     (queued,) = machine.list_queued()
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(machine.release, running.job_id)

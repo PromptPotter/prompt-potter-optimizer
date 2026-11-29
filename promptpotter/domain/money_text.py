@@ -51,7 +51,7 @@ def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: 
     return f"{said} ({count_text(count, label) or label})"
 
 
-def money_text(budget: Budget, *, on: Budget | None = None) -> str:
+def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
     """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
     face = budget if on is None else on
     said = [

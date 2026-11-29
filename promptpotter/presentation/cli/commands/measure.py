@@ -6,10 +6,10 @@ import argparse
 import logging
 
 from promptpotter.application.account import local_stores
-from promptpotter.application.bench.resume_and_fork.ab_replay import ab_replay_cycle
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import launched, named_campaign, resolve_cycle_id
+from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
 from promptpotter.application.views.render.primitives import bench_readout
 from promptpotter.config.logging import setup_logging

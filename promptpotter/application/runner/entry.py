@@ -11,6 +11,7 @@ from contextlib import AsyncExitStack, contextmanager
 from dataclasses import dataclass, replace
 
 from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
 from promptpotter.application.bench.line import (
     bank_campaign_result,
     bench_selection,
@@ -20,31 +21,34 @@ from promptpotter.application.bench.line import (
     own_level,
     read_curve,
 )
-from promptpotter.application.bench.resume_and_fork.fork_siblings import ForkCut, cut_run_fork
-from promptpotter.application.initialization.scoring_scope import session_scope
-from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.launcher.admission import refuse_campaign
-from promptpotter.application.jobs.launcher.held import HeldRun, JobSpec, stores_of
-from promptpotter.application.jobs.launcher.mint_and_start import ExistingCycle
-from promptpotter.application.jobs.launcher.opening import Opening
-from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.jobs.shares import declare_round_allowance
-from promptpotter.application.jobs.spawning import tell_spawner
-from promptpotter.application.optimizer_manifest import ManifestSelection
-from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
-from promptpotter.application.runner.loop import open_origin_round, run_round_loop
-from promptpotter.application.runner.round import flush_pending_decisions
-from promptpotter.application.runner.run_init import (
+from promptpotter.application.initialization.mint import ExistingCycle
+from promptpotter.application.initialization.open_cycle import (
+    HeldRun,
     PreparedRun,
     close_init,
     drain_cycle,
     enter_cycle,
     onto_fork,
-    open_cycle,
     open_launch,
+    open_line_cycle,
     start_launch,
 )
-from promptpotter.application.served_dashboard import fork_remainder, spend_counts
+from promptpotter.application.initialization.scoring_scope import session_scope
+from promptpotter.application.jobs.capacity import resolve_run_capacity
+from promptpotter.application.jobs.holds import (
+    declare_round_allowance,
+    fork_remainder,
+    spend_counts,
+)
+from promptpotter.application.jobs.launcher.admission import refuse_campaign
+from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
+from promptpotter.application.jobs.launcher.opening import ForkCut, Opening
+from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.jobs.spawning import tell_spawner
+from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
+from promptpotter.application.runner.loop import open_origin_round, run_round_loop
+from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER, user_data_root
@@ -252,10 +256,12 @@ def launch_scope(session: Session, config: CampaignConfig) -> Iterator[None]:
 
 async def open_line(prep: PreparedRun, *, session: Session, mode: RunMode) -> Cycle:
     """The line's cycle, INIT closed: a fork run init took is a cycle of its own."""
-    cycle, cut = await open_cycle(prep, session=session, mode=mode)
+    cycle, cut = await open_line_cycle(prep, session=session, mode=mode)
     if cut is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
-        declare_run_stop(session, RunEnd(StopReason.REBASED, detail=cut.said(session.store)))
+        declare_run_stop(
+            session, RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
+        )
         drain_cycle(session)
         cycle.session = await onto_fork(session, cut, prep=prep)
     close_init(cycle)
@@ -329,7 +335,7 @@ async def _run_single_cycle(
             cut, owed = await completing(
                 asyncio.to_thread(_cut_rebase_fork, prep, session, end.fork)
             )
-            onto, end = cut, replace(end, detail=cut[1].said(session.store), owed=owed)
+            onto, end = cut, replace(end, detail=rebased_detail(session.store, cut[1]), owed=owed)
     except RUN_ENDS as exc:
         # A pause leaves the pass owed, which the resume takes again; anything else that ends it
         # is the stop the cycle closes on, never an escape past `close_cycle`.

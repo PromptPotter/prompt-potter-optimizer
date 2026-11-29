@@ -23,7 +23,7 @@ from promptpotter.application.account import (
     registered_or_default_identity,
 )
 from promptpotter.application.datasets.startability import offer_connectors
-from promptpotter.application.jobs.launcher.admission import probe_backend
+from promptpotter.application.preflight import probe_backend
 from promptpotter.config.paths import (
     default_projects_root,
     source_checkout_root,

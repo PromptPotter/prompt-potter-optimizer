@@ -27,7 +27,6 @@ from promptpotter.application.bench.node_context import (
     line_series,
     reread_walk,
 )
-from promptpotter.application.bench.resume_and_fork.decisions import decision
 from promptpotter.application.optimizer_contract import (
     OPERATOR_SEAT,
     MeasuredRound,
@@ -68,7 +67,7 @@ from promptpotter.domain.phase_acts import (
 )
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
-from promptpotter.domain.records.decision import PanelCoverage
+from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.rounds import ArmRecord, ElectionRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord

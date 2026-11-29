@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from typing import Any
 
-from promptpotter.application.bench.resume_and_fork.fork_siblings import ForkCut
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
@@ -20,8 +19,7 @@ from promptpotter.application.commands.dispatcher import (
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import offered_dataset
-from promptpotter.application.jobs.launcher.checkin import CheckinStart
-from promptpotter.application.jobs.launcher.head_to_head import (
+from promptpotter.application.initialization.group import (
     AdmittedHeadToHead,
     HeadToHeadLaunched,
     admit_head_to_head,
@@ -29,8 +27,15 @@ from promptpotter.application.jobs.launcher.head_to_head import (
     dataset_arms,
     head_to_head_answer,
 )
-from promptpotter.application.jobs.launcher.held import HeldLaunch
-from promptpotter.application.jobs.launcher.launch import (
+from promptpotter.application.initialization.mint import (
+    CheckinStart,
+    ExistingCycle,
+    ForkLaunch,
+    FreshMint,
+    LaunchRequest,
+    assert_origin_ready,
+)
+from promptpotter.application.initialization.open_cycle import (
     Admitted,
     Asked,
     Inline,
@@ -38,12 +43,8 @@ from promptpotter.application.jobs.launcher.launch import (
     LaunchOutcome,
     admit,
 )
-from promptpotter.application.jobs.launcher.mint_and_start import (
-    ExistingCycle,
-    ForkLaunch,
-    FreshMint,
-    assert_origin_ready,
-)
+from promptpotter.application.jobs.launcher.held import HeldLaunch
+from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
@@ -195,6 +196,37 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
         require_capability(dispatcher.stores.identity, kind.capability, subject=f"command {kind}")
 
 
+async def _admitted[P: CommandPayload](
+    dispatched: Dispatched[P], request: LaunchRequest, mode: RunMode
+) -> Admitted:
+    """*request* admitted for the command it acts, off the loop: its sweep and its admission wait on
+    the gate."""
+    dispatcher = dispatched.dispatcher
+    return await asyncio.to_thread(
+        admit,
+        request,
+        mode,
+        stores=dispatcher.stores,
+        job_registry=dispatcher.job_registry,
+        inline=dispatcher.inline,
+        asked=Asked(dispatched.command_id, dispatched.door),
+    )
+
+
+async def _hand_over(
+    dispatcher: CommandDispatcher,
+    door: Door,
+    press: LookaheadPress | None,
+    admitted: Admitted,
+    holding: Awaitable[HeldLaunch] | None = None,
+) -> Launched:
+    """*admitted* handed where its run goes, at the depth *press* asks: *holding* is a held step
+    acting once the run is held (a fork's cut on its parent), else its hold."""
+    return await admitted.hand_over(
+        _held_at_depth(dispatcher, door, press, holding or admitted.handed())
+    )
+
+
 async def _held_at_depth(
     dispatcher: CommandDispatcher,
     door: Door,
@@ -290,22 +322,11 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         # Refused before a slot is taken: a rewind past the last close is the operator's to fix.
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(hop, after)
-        admitted = await asyncio.to_thread(
-            admit,
-            ExistingCycle(
-                dispatched.at,
-                payload.budget,
-                step_rounds=payload.step_rounds,
-                hosted=dispatcher.hosted,
-            ),
-            payload.mode,
-            stores=stores,
-            job_registry=dispatcher.job_registry,
-            inline=dispatcher.inline,
-            asked=Asked(dispatched.command_id, dispatched.door),
+        request = ExistingCycle(
+            dispatched.at, payload.budget, step_rounds=payload.step_rounds, hosted=dispatcher.hosted
         )
-        held = _held_at_depth(dispatcher, dispatched.door, payload.lookahead, admitted.handed())
-        return await admitted.hand_over(held)
+        admitted = await _admitted(dispatched, request, payload.mode)
+        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
     return _launch_applier(dispatcher, _apply_start, refused_on=hop)
 
@@ -318,19 +339,10 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
     async def _apply_fork() -> Launched:
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
-        admitted = await asyncio.to_thread(
-            admit,
-            ForkLaunch(at, payload, start, payload.budget),
-            payload.mode,
-            stores=stores,
-            job_registry=dispatcher.job_registry,
-            inline=dispatcher.inline,
-            asked=Asked(dispatched.command_id, dispatched.door),
-        )
+        request = ForkLaunch(at, payload, start, payload.budget)
+        admitted = await _admitted(dispatched, request, payload.mode)
         held = _held_fork(dispatched, admitted)
-        return await admitted.hand_over(
-            _held_at_depth(dispatcher, dispatched.door, payload.lookahead, held)
-        )
+        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
 
     return _launch_applier(dispatcher, _apply_fork)
 
@@ -391,17 +403,8 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
         )
         # Refused here, before a slot is asked for: a queued mint would refuse it only later.
         request.campaign_config(dispatcher.stores)
-        admitted = await asyncio.to_thread(
-            admit,
-            request,
-            RunMode(),
-            stores=dispatcher.stores,
-            job_registry=dispatcher.job_registry,
-            inline=dispatcher.inline,
-            asked=Asked(dispatched.command_id, dispatched.door),
-        )
-        held = _held_at_depth(dispatcher, dispatched.door, payload.lookahead, admitted.handed())
-        return await admitted.hand_over(held)
+        admitted = await _admitted(dispatched, request, RunMode())
+        return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
     return _launch_applier(dispatcher, _apply_mint)
 
@@ -451,15 +454,8 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
 
     async def _admit() -> Admitted:
         draft, served = await _ready()
-        return await asyncio.to_thread(
-            admit,
-            CheckinStart(claim, draft.dataset_name, start.budget, served),
-            RunMode(),
-            stores=stores,
-            job_registry=dispatcher.job_registry,
-            inline=dispatcher.inline,
-            asked=Asked(dispatched.command_id, dispatched.door),
-        )
+        request = CheckinStart(claim, draft.dataset_name, start.budget, served)
+        return await _admitted(dispatched, request, RunMode())
 
     async def _admit_arms(request: HeadToHeadRequest) -> AdmittedHeadToHead:
         # Its draft lands once every arm passed its refusals.
@@ -488,7 +484,7 @@ async def launched(
     depth it asked, as every door that waits on the launch takes it."""
     if isinstance(result, Admitted):
         press = payload.lookahead if isinstance(payload, LaunchPayload) else None
-        return await result.hand_over(_held_at_depth(dispatcher, door, press, result.handed()))
+        return await _hand_over(dispatcher, door, press, result)
     if isinstance(result, AdmittedHeadToHead):
         return await result.launched()
     assert isinstance(result, Launched | HeadToHeadLaunched), "a launch kind answers its launch"

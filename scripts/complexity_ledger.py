@@ -287,7 +287,7 @@ BASELINE = {
     # w7-line (+19): the dashboard serves `active`, `successor` and `line`, and each line arm its
     # open cells; `measuring_arm`, the race fold and the subtree's `inherited` go.
     # w7-open (+59): one `opening.py::Opening` per run, the `LaunchRequest` shape its five kinds
-    # share (the embedded and inner doors among them), and `jobs/shares.py` beside quota.
+    # share (the embedded and inner doors among them), and `jobs/holds.py` beside quota.
     # w7-gate (+6): `config/` gets its layering row, so first-run's `.env` write moves under
     # `application/` (`first_run.py::keep_api_key`), its prompt to the CLI that asks it.
     # w7-gate (+2): `health.py::webapp_bundle` hashes the worktree's `webapp/` in an index of its own.
@@ -349,7 +349,7 @@ BASELINE = {
     # w8-spine3 (−5): an invalid arm has no reason and the envelope no report; a decision is one
     # `DecisionRecord`; a race's priors are sheets of the session scorer.
     # w8-fork (+16): an in-run cut lands its job's share under the gate it cuts under
-    # (`fork_siblings.py::cut_run_fork`), whose signature forwards `cut_fork`'s.
+    # (`bench/fork.py::cut_run_fork`), whose signature forwards `cut_fork`'s.
     # w8-wallet (+12): a send past a reserve its ceiling sized halts as that ceiling, never as the
     # allowance (`SpendBook.reserve_is_own`, `RESERVE_PER_CEILING`); `slot_rate` folds two helpers.
     # w8-store2 (+24): the data root is spelled once, resolved and long (`paths.py::long_form`), so
@@ -476,7 +476,12 @@ BASELINE = {
     # `audit_trail.py` go.
     # bb-pass (+15): one pass driver (`search_point_scorer.py::drive_pass`, `pass_bracket`); the line
     # bench's verb leaves `scoring/` for `commands/measuring.py` with the imports its A8 rank carries.
-    "package_lines": 114931,
+    # bb-launch (−100): INIT is one package (one `mint`), the fork cut is the opening's, the hold tree.
+    # The four landed together (+3): their import blocks merged.
+    # bb-mint (−11): one framed mint at every door; a launch's ask is data (`admission.py::LaunchAsk`).
+    # bb-mint (−1): an opening holds what its admission granted; each arm holds its own span.
+    # bb-mint (−20): a launch door admits through one call; a request reads its config once.
+    "package_lines": 114802,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -524,17 +529,19 @@ BASELINE = {
     # Function-local imports of the package's own modules. The bare invocation's first-run check
     # is an application read, and `--help` loads no use case, so it is named as a string in `main()`.
     # l4-key-b (+1): `embedded_run.py::enter` imports the landing, as `run_job.py`'s entry does,
-    # since only an entry lands.
-    "deferred_imports": 7,
+    # since only an entry lands. Ratcheted to the measured 6 at batch 6's landing.
+    "deferred_imports": 6,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
     # bb-fence2 (37): the contract and the members import no bench. bb-session (36): a launch is
-    # no session, so `jobs/mint.py` no longer types one under a guard; (25) `run_observers.py`
+    # no session, so `initialization/mint.py` no longer types one under a guard; (25) `run_observers.py`
     # gone, each of its concepts in its owner, the projections registered at the landing.
     # bb-store (24): heartbeat no longer types the client (+1 from `run_scope` typing the ledger
     # its door reads); a campaign's spend is read off its workspace, not its store.
     # bb-resolve (−1): the resolver binds no session, so `session.py` imports it untyped.
     # bb-connectors (−1): the store imports no connector, so the protocol's `Stores` is no knot.
-    "type_cycles": 22,
+    # bb-launch (−3): the fork cut and the budget reads off `served_dashboard.py` sit below it.
+    # bb-mint (−1): admission reads a launch's ask as data, never its INIT request.
+    "type_cycles": 18,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
@@ -549,9 +556,14 @@ BASELINE = {
     # bb-fold (−4): the store folds money off `domain`, never `llm/`, and strips no keepsake.
     # bb-pass (−5): the held-out passes leave `scoring/` for `bench/held_out.py`, the line bench's
     # verb for `commands/`, and the measurement log for `views/`.
-    "ladder_edges": 35,
+    # bb-launch (−16): INIT code leaves `jobs/`; `served_dashboard.py`'s fork reads go to `holds.py`;
+    # a draft is priced in `holds.py`, and `free_tier.py` ranks with the resolution it lays.
+    # bb-mint (−1): `jobs/` imports nothing of INIT; the launch probes rank with `preflight.py`.
+    # bb-mint (−1): a launch's bound sits beside the admission it bounds (`holds.py::launch_bound`).
+    "ladder_edges": 17,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 21,
+    # Ratcheted to the measured 16 at batch 6's landing: the cycle's folds moved to `domain` whole.
+    "p_record": 16,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     # hubs-2 (-36): its 36 were `ledger_scan.py`'s folds and `live_dashboard.py`'s `_handle_*`
     # table, each reading its own subset (`_DISPATCHES`); no file mirrors the roster.

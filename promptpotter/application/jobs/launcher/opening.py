@@ -6,24 +6,27 @@ so no start site spells a release."""
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from types import TracebackType
-from typing import TYPE_CHECKING, Self
+from typing import Self
 
+from promptpotter.application.jobs.holds import hold_moved, release_run
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.jobs.shares import hold_moved, release_run
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job, LaunchMove
+from promptpotter.domain.fork import ForkDirection
+from promptpotter.domain.job import Job, LaunchMove, ScoringPass
+from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
+from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores
-
-if TYPE_CHECKING:
-    from promptpotter.application.bench.resume_and_fork.fork_siblings import ForkCut
+from promptpotter.shared.errors import CycleBusyError
 
 
 @dataclass(eq=False, slots=True)
@@ -40,8 +43,9 @@ class Opening:
     job_registry: JobRegistry
     job: Job
     cut: ForkCut | None = None
-    # What its admission shared it of its campaign's ceiling: its LAND files it on its cycle.
-    share: Budget | None = None
+    # What its admission granted it, its share of its campaign's ceiling included, which its LAND
+    # files on its cycle.
+    held: HeldBudget | None = None
     _stamps: CycleHop | None = None
     _running: bool = False
     _handed: bool = False
@@ -100,6 +104,13 @@ class Opening:
         """Its exit on *exc*, where the act that admitted it raised before any run held it."""
         await self.__aexit__(type(exc), exc, exc.__traceback__)
 
+    @property
+    def granted(self) -> HeldBudget:
+        """What its admission granted it, read only past that admission."""
+        if self.held is None:
+            raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
+        return self.held
+
     def owns(self, hop: CycleHop | None) -> None:
         """The cycle its job writes from here, which a raise stamps; ``None`` stamps none."""
         self._stamps = hop
@@ -107,15 +118,8 @@ class Opening:
     def land(self, hop: CycleHop) -> None:
         """Its job onto the cycle a mint wrote, once its ledger exists and before its campaign is
         listed, or onto a fork's cut, with the share its admission granted (`land_job`)."""
-        if self.share is None:
-            raise RuntimeError(f"job {self.job_id} lands before its admission shared it")
         self.owns(hop)
-        land_job(self.stores, self.job_registry, self.job_id, hop, self.share)
-
-    def land_cut(self, cut: ForkCut) -> None:
-        """The job onto the child a fork's admission cut, which its exit withdraws until taken."""
-        self.cut = cut
-        self.land(cut.child)
+        land_job(self.stores, self.job_registry, self.job_id, hop, self.granted.share)
 
     def take_cut(self) -> None:
         """The fork's act on its parent: from here its cut is the parent's line, never withdrawn."""
@@ -187,3 +191,84 @@ def open_spend_book(
         opened=opened,
         cycle=LiveCycle(stores.campaigns, hop) if live and hop is not None else None,
     )
+
+
+@contextmanager
+def destroying(
+    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
+) -> Iterator[None]:
+    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's
+    cut, a landing's torn mint): under the admission gate, no cycle it destroys is taken, so no
+    launch or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every
+    cycle of *campaign_id*, listed under the gate."""
+    with job_registry.admission_gate():
+        cycle_ids = (
+            [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)]
+            if cycle_id is None
+            else [cycle_id]
+        )
+        for one in cycle_ids:
+            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one))
+        yield
+
+
+def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
+    """What `cleanup-empty-cycles` at *hop* deletes now, the count `/hierarchy` serves and the list
+    the command walks alike: its root's stub forks (`CampaignStore.stub_forks`) that no run or pass
+    holds (`refuse_taken_cycle`). The act asks again, under the gate (`destroying`)."""
+    free: list[CycleHop] = []
+    for stub in stores.campaigns.stub_forks(hop):
+        try:
+            refuse_taken_cycle(stores, stub)
+        except CycleBusyError:
+            continue
+        free.append(stub)
+    return free
+
+
+def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
+    """ONE check for launches, passes and destroyers alike, asked under the admission gate: the
+    cycle's holder (`holders.py::holder_of`)."""
+    if (held := stores.campaigns.holder(hop)) is None:
+        return
+    holder = held.job
+    status = (
+        RunPhase.SCORING.value
+        if holder is not None and isinstance(holder.holder, ScoringPass)
+        else stores.campaigns.run_state(hop).run_phase.value
+    )
+    raise CycleBusyError(
+        job_id="unregistered" if holder is None else holder.job_id,
+        status=status,
+        holder_user="" if holder is None else holder.user_id,
+        campaign_id=hop.campaign_id,
+        cycle_id=hop.cycle_id,
+        started_at=None if holder is None else holder.started_at,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ForkCut:
+    """A fork cut and minted, its parent's line not yet moved: ``take`` is the fork's act on its
+    parent, ``withdraw`` deletes a cut whose launch was refused."""
+
+    parent: CycleHop
+    child: CycleHop
+    direction: ForkDirection
+
+    def take(self, stores: Stores) -> str:
+        # An offshoot's parent keeps running, hence the DIRECTION.
+        if self.direction is ForkDirection.SUPERSEDE:
+            stores.campaigns.mark_superseded(self.parent, self.child.cycle_id)
+        return self.child.cycle_id
+
+    def withdraw(self, stores: Stores, job_registry: JobRegistry, refusal: BaseException) -> None:
+        # A cleanup fault never masks *refusal*, which its caller re-raises: it rides it as a note.
+        child = self.child
+        try:
+            with destroying(stores, job_registry, child.campaign_id, cycle_id=child.cycle_id):
+                cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=child)
+        except Exception as fault:  # noqa: BLE001
+            refusal.add_note(
+                f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})"
+            )

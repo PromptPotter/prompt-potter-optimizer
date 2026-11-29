@@ -93,7 +93,7 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 @contextmanager
 def arm_diagnostic_scoring(session: Session, campaign_config: CampaignConfig) -> Iterator[None]:
     """The pass's scoring, under the scope a run on *session* would take, for the block."""
-    # A run is refused at its mint (`jobs/mint.py::refuse_unrunnable`); a pass outside one, here.
+    # A run is refused at its mint (`initialization/mint.py::refuse_unrunnable`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
         session.state.scoring = scorer_setup(session, campaign_config, partition=session.drawn)

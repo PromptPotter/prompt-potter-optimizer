@@ -22,7 +22,7 @@ from promptpotter.application.hierarchy import (
     caveat_row,
     superseded_tag,
 )
-from promptpotter.application.jobs.launcher.admission import deletable_stubs
+from promptpotter.application.jobs.launcher.opening import deletable_stubs
 from promptpotter.application.mask.tree_lens import lensed, read_samples
 from promptpotter.domain.arm_reading import (
     ARM_VERDICT_LABELS,

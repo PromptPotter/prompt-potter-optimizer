@@ -369,7 +369,7 @@ class StopSpend(FrozenModel):
     # The run's facts, banked: a read meters them (`metered`), so no word is banked.
     spent: SpendRollup
     meter: CeilingMeter
-    # The stopping cycle's book, and its campaign's: every cycle's (`served_dashboard.spend_counts`).
+    # The stopping cycle's book, and its campaign's: every cycle's (`jobs/holds.py::spend_counts`).
     cycle: SpendCount
     campaign: SpendCount
     cap: Budget

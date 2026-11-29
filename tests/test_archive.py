@@ -1,7 +1,7 @@
 """Lost or corrupted measurement.
 
 Owns `infrastructure/store/measurement_archive.py` and `archive_queries.py`,
-`application/maintenance/`, `application/bench/resume_and_fork/`, `application/origin.py` and
+`application/maintenance/`, `application/bench/{resume,fork}.py`, `application/origin.py` and
 `application/runner/loop.py`. A
 replay served to the wrong content, a paid row dropped, a fork that inherits the wrong origin.
 """
@@ -53,14 +53,8 @@ from offline_world import Router
 from world import Shared, World, shared_run
 
 from promptpotter.application.bench.difficulty import ruler_rows
-from promptpotter.application.bench.resume_and_fork import fork_siblings
-from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.bench.resume_and_fork.fork_siblings import (
-    ForkCut,
-    cut_operator_fork,
-    fork_edge,
-)
-from promptpotter.application.bench.resume_and_fork.replayers import replay_all_mismatches
+from promptpotter.application.bench.fork import cut_operator_fork, fork_edge
+from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import parse_cycle_start
@@ -81,10 +75,11 @@ from promptpotter.application.hierarchy_subtree import (
     supersede_line,
     unplaced_reason,
 )
+from promptpotter.application.initialization.open_cycle import Inline, Launched
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import opening as launch_opening
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.launch import Inline, Launched
+from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.archive_maintenance import (
     archive_datasets,
@@ -163,7 +158,7 @@ from promptpotter.domain.origin_panel import OriginPanel, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
-from promptpotter.domain.records.decision import OriginGatePass
+from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import (
     CycleMintedRecord,
     CycleStart,
@@ -1830,7 +1825,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
         raise OSError("the stub is held")
 
     monkeypatch.setattr(launch_opening, "claim_cycle", taken)
-    monkeypatch.setattr(fork_siblings, "cleanup_stub_fork_if_empty", held)
+    monkeypatch.setattr(launch_opening, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:
         asyncio.run(

@@ -67,14 +67,14 @@ from offline_world import (
     completion,
 )
 from pydantic import BaseModel, Field, SecretStr, ValidationError
-from world import Shared, World, shared_run
+from world import Shared, World, mint_now, minted_plans, shared_run
 
 from promptpotter import connectors
 from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, local_stores, set_coupon
 from promptpotter.application.account_activity import account_activity
+from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
-from promptpotter.application.bench.resume_and_fork.fork_siblings import cut_operator_fork
 from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
@@ -91,12 +91,32 @@ from promptpotter.application.head_to_head_price import (
     priced_head_to_head,
 )
 from promptpotter.application.hierarchy import list_hierarchy
+from promptpotter.application.initialization import mint
+from promptpotter.application.initialization.mint import ForkLaunch
+from promptpotter.application.initialization.open_cycle import (
+    HeldRun,
+    Inline,
+    admit,
+    admit_and_hold,
+)
 from promptpotter.application.initialization.wiring import init_services, laid_session
-from promptpotter.application.jobs import interlock, mint, quota
+from promptpotter.application.jobs import holds, interlock
 from promptpotter.application.jobs import registry as registry_mod
+from promptpotter.application.jobs.holds import (
+    account_wallet,
+    admit_launch,
+    change_budget,
+    coupon_status,
+    cycle_share,
+    declare_round_allowance,
+    declare_run_budget,
+    hold_moved,
+    hold_run,
+    sends_on,
+    stand_held_budget,
+)
 from promptpotter.application.jobs.launcher import held as held_mod
 from promptpotter.application.jobs.launcher.admission import (
-    admit_and_hold,
     admit_and_share,
     admit_arms,
     paid_call,
@@ -104,30 +124,12 @@ from promptpotter.application.jobs.launcher.admission import (
     request_jobs,
     slotless_opening,
 )
-from promptpotter.application.jobs.launcher.held import HeldLaunch, HeldRun, JobSpec
-from promptpotter.application.jobs.launcher.launch import Inline, admit
-from promptpotter.application.jobs.launcher.mint_and_start import ForkLaunch
+from promptpotter.application.jobs.launcher.held import HeldLaunch, JobSpec
 from promptpotter.application.jobs.launcher.opening import Opening, claim_cycle, open_spend_book
 from promptpotter.application.jobs.machine_status import machine_status
-from promptpotter.application.jobs.quota import (
-    QuotaExceededError,
-    RateLimitedError,
-    account_wallet,
-    admit_launch,
-    coupon_status,
-    declare_run_budget,
-    sends_on,
-)
+from promptpotter.application.jobs.quota import QuotaExceededError, RateLimitedError
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes, sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.jobs.shares import (
-    change_budget,
-    cycle_share,
-    declare_round_allowance,
-    hold_moved,
-    hold_run,
-    stand_held_budget,
-)
 from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
@@ -472,7 +474,7 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
     if layer is not None:
         config = config.overlaid(Layer("campaign", layer))
     plan = mint.resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    return mint.mint(plan, campaign_id=mint.fresh_campaign_id(session), adopting=None).session
+    return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0].session
 
 
 @pytest.fixture(scope="module")
@@ -1580,7 +1582,8 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     request = ForkLaunch(_at(built_stores, root), asked, CycleStart(), Budget(usd=0.5))
     forking = admit(request, RunMode(), stores=built_stores, job_registry=shared, inline=Inline())
-    held, _ = asyncio.run(admit_and_hold(request, forking.opening))
+    asyncio.run(admit_and_hold(request, forking.opening))
+    held = forking.opening.granted
     _, sibling = launch(fork_a, 1.0)
     assert share(sibling) == pytest.approx(1.0 - 0.25 - held.share.usd_amount), (
         "a sibling admitted after a fork's admission spends the fork's share: two cycles, two ceilings"
@@ -1696,7 +1699,7 @@ def _campaign_jobs(stores: Stores, registry: JobRegistry, campaign_id: str) -> l
     return [
         job
         for job in registry.list_holding_spend()
-        if job.on_campaign(stores.campaigns.workspace, campaign_id)
+        if job.landed_on(stores.campaigns.workspace, campaign_id) is not None
     ]
 
 
@@ -3950,7 +3953,7 @@ def test_a_grant_file_without_its_start_does_not_load() -> None:
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_reserve_its_ceiling_sized_halts_the_run_on_that_ceiling_never_the_allowance() -> None:
-    # `quota.py::_reserve` holds twice a $0.03 ceiling: sends its meter skips drew it, not the face.
+    # `holds.py::_reserve` holds twice a $0.03 ceiling: sends its meter skips drew it, not the face.
     send = SendBound(input_tokens=1, output_tokens=1, usd=0.04)
     for reserve, stop in ((0.06, StopReason.SPEND_BUDGET), (0.05, StopReason.HOST_ALLOWANCE)):
         book = spend_book(0.03, usd_reserve=reserve, meters="search_incurred")
@@ -4360,7 +4363,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(
         job_registry=JobRegistry.attach(host.jobs_dir),
         holder=EmbeddedRun("ds1"),
     )
-    assert all(held.admitted.usd == pytest.approx(0.1) for _, held in admitted), (
+    assert all(arm.granted.admitted.usd == pytest.approx(0.1) for arm in admitted), (
         "an arm was admitted at another arm's budget"
     )
 
@@ -4580,7 +4583,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     # Set-limits is an admission, so the reserves stand within the face.
     racer, racing, raced = _two_admitted_runs(tmp_path, offline)
     first_read, second_at_gate, go = threading.Event(), threading.Event(), threading.Event()
-    wallet_of, gate_of = quota.read_account_wallet, racing.admission_gate
+    wallet_of, gate_of = holds.read_account_wallet, racing.admission_gate
 
     def paused_wallet(**kwargs: Any) -> Any:
         read = wallet_of(**kwargs)
@@ -4607,7 +4610,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     first = threading.Thread(target=raise_on, args=(raced[0],))
     second = threading.Thread(target=raise_on, args=(raced[1],))
     with monkeypatch.context() as patched:
-        patched.setattr(quota, "read_account_wallet", paused_wallet)
+        patched.setattr(holds, "read_account_wallet", paused_wallet)
         patched.setattr(racing, "admission_gate", watched_racing_gate)
         first.start()
         assert first_read.wait(timeout=60), "the first raise never read the wallet"
@@ -4821,20 +4824,20 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
             tokens=10,
         )
     )
-    assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a live run's billed $0.10 was held twice: once billed, once inside its $0.20 reserve"
     )
     # Liveness is the book's: the run's end closes its hold, and a send it left open is then
     # unreported at its bound.
     biller.charges.append(_open_send("left", live.job_id, 0.05, forked_ledger))
-    assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a send open under a live run's reserve was held twice"
     )
     stamped = billing.get(live.job_id)
     assert stamped is not None
     with pytest.raises(RuntimeError), Opening(biller, billing, stamped):
         raise RuntimeError("the run raised")
-    assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.15), (
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.15), (
         "an ended run kept its reserve, or the send it left open went unread"
     )
 
@@ -4858,18 +4861,18 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_rea
     )
     _admitted(biller, billing, chat.job_id, Budget())
     biller.charges.append(_open_send("turn", chat.job_id, 0.04, "chat/events.jsonl"))
-    assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
         "a call on no run held nothing of the coupon"
     )
     # A dead producer's hold closes at the sweep, never at a read; every admission sweeps first.
     crashed = _slot(billing, biller, "sub-6", billed_hop)
     _admitted(biller, billing, crashed.job_id, Budget(usd=0.05))
-    assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.06)
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.06)
     unreported = money_on(biller.charges.path).unreported.host.unreported_usd
     with monkeypatch.context() as dead:
         dead.setattr(holders, "producer_alive", lambda *_: False)
         sweep(biller.projects_root)
-        assert quota.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
+        assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
             "a crashed run held the coupon past the sweep"
         )
     money = money_on(biller.charges.path)
@@ -5544,8 +5547,13 @@ def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mi
     monkeypatch.setattr(mint, "commit_task_framing", framed)
     with pytest.raises(PayloadInvalidError):
         asyncio.run(
-            mint.mint_framed_cycle(
-                framing, effective_config(declared.spec), rows, task_text="frame this"
+            minted_plans(
+                [
+                    mint.resolve_cycle_plan(
+                        framing, effective_config(declared.spec), Optimize(), rows
+                    )
+                ],
+                task_text="frame this",
             )
         )
     assert not draft_dirs(stores.campaigns.workspace), "an unminted framing left its ledger"
@@ -5567,7 +5575,7 @@ def test_a_mint_that_dies_before_its_commit_leaves_no_campaign_to_list_run_or_bi
     )
     with monkeypatch.context() as tearing, pytest.raises(OSError, match="torn"):
         tearing.setattr(type(stores.campaigns), "mint_cycle", _dies)
-        mint.mint(torn_plan, campaign_id="torn__000001", adopting=None)
+        mint_now([torn_plan], campaign_id="torn__000001")
     assert stores.campaigns.load_campaign("torn__000001") is None, (
         "a mint that died before its cycle left a campaign with none"
     )

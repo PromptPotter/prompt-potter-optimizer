@@ -3,22 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.resume_and_fork.decisions import decision
-from promptpotter.application.jobs.launcher.admission import destroying
-from promptpotter.application.jobs.launcher.opening import land_job
+from promptpotter.application.jobs.holds import cycle_share, fork_remainder, stand_held_budget
+from promptpotter.application.jobs.launcher.opening import ForkCut, land_job
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.jobs.shares import cycle_share, stand_held_budget
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
     declared_config,
     drawn_partition,
     permitted_narrowing,
 )
-from promptpotter.application.served_dashboard import fork_remainder
 from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
@@ -30,11 +26,10 @@ from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
-from promptpotter.domain.records.decision import ForkCutFrom
+from promptpotter.domain.records.decision import ForkCutFrom, decision
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.run_standing import line_reference
 from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     MINT_FRESH,
@@ -152,38 +147,12 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
     return line_reference(below, origin=origin)
 
 
-@dataclass(frozen=True, slots=True)
-class ForkCut:
-    """A fork cut and minted, its parent's line not yet moved: ``take`` is the fork's act on its
-    parent, ``withdraw`` deletes a cut whose launch was refused."""
-
-    parent: CycleHop
-    child: CycleHop
-    direction: ForkDirection
-
-    def said(self, stores: Stores) -> str:
-        """The parent's REBASED stop's detail: the fork its line continues on, as its mint holds it."""
-        minted = stores.campaigns.last(self.child, CycleMintedRecord)
-        assert minted is not None and minted.fork is not None, "a cut mints its fork"
-        by, reason = minted.fork.issued_by.display, minted.fork.reason
-        return f"forked at round {minted.cut_round} onto {self.child.cycle_id} by {by}: {reason}"
-
-    def take(self, stores: Stores) -> str:
-        # An offshoot's parent keeps running, hence the DIRECTION.
-        if self.direction is ForkDirection.SUPERSEDE:
-            stores.campaigns.mark_superseded(self.parent, self.child.cycle_id)
-        return self.child.cycle_id
-
-    def withdraw(self, stores: Stores, job_registry: JobRegistry, refusal: BaseException) -> None:
-        # A cleanup fault never masks *refusal*, which its caller re-raises: it rides it as a note.
-        child = self.child
-        try:
-            with destroying(stores, job_registry, child.campaign_id, cycle_id=child.cycle_id):
-                cleanup_stub_fork_if_empty(campaign_store=stores.campaigns, hop=child)
-        except Exception as fault:  # noqa: BLE001
-            refusal.add_note(
-                f"the fork's stub cycle {child.cycle_id} was kept: its withdrawal failed ({fault!r})"
-            )
+def rebased_detail(stores: Stores, cut: ForkCut) -> str:
+    """The parent's REBASED stop's detail: the fork its line continues on, as its mint holds it."""
+    minted = stores.campaigns.last(cut.child, CycleMintedRecord)
+    assert minted is not None and minted.fork is not None, "a cut mints its fork"
+    by, reason = minted.fork.issued_by.display, minted.fork.reason
+    return f"forked at round {minted.cut_round} onto {cut.child.cycle_id} by {by}: {reason}"
 
 
 def cut_fork(

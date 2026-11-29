@@ -18,19 +18,23 @@ from promptpotter.application.datasets.origin_readiness import (
     origin_readiness,
 )
 from promptpotter.application.hierarchy import draft_starts
-from promptpotter.application.jobs.mint import route_refusal
-from promptpotter.application.jobs.quota import account_wallet, launch_bound, launch_refusal
+from promptpotter.application.jobs.holds import (
+    account_wallet,
+    draft_sends,
+    launch_bound,
+    launch_refusal,
+)
 from promptpotter.application.pipeline_resolve import (
     DraftPipeline,
     ServedPipeline,
     draft_pipeline,
-    draft_sends,
     draft_served,
 )
 from promptpotter.application.pipeline_responses import (
     CampaignPipelineResponse,
     resolve_pipeline_for_draft,
 )
+from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
@@ -38,7 +42,7 @@ from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, Setup
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.money_text import money_text
+from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import (
@@ -369,7 +373,7 @@ def _blank_binds(declared: Budget) -> str:
     money = (
         "your account's allowance"
         if declared.usd is None and declared.tokens is None
-        else f"the campaign's {money_text(declared)} ceiling"
+        else f"the campaign's {budget_text(declared)} ceiling"
     )
     rounds = declared.rounds
     over = (

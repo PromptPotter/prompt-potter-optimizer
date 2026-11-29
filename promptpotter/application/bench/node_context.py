@@ -15,7 +15,6 @@ from promptpotter.application.bench.children import (
     placeholder_failures,
 )
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
-from promptpotter.application.bench.resume_and_fork.decisions import decision
 from promptpotter.application.intelligence.earned_blocks import (
     answer_space_signature,
     earned_blocks_for,
@@ -75,7 +74,7 @@ from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.decision import DecisionInputs
+from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,

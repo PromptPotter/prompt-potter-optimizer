@@ -4,7 +4,7 @@ each detached to its own process — or, for an embedded host, held for it to ru
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import assert_never
@@ -14,31 +14,29 @@ from promptpotter.application.datasets.authored import (
     effective_config,
     runnable_definition,
 )
-from promptpotter.application.initialization.wiring import init_services
-from promptpotter.application.jobs.launcher.admission import admit_arms, refuse_unreachable
-from promptpotter.application.jobs.launcher.checkin import OpenedCheckin, open_checkin
-from promptpotter.application.jobs.launcher.held import HeldRun
-from promptpotter.application.jobs.launcher.launch import LaunchOutcome
-from promptpotter.application.jobs.launcher.opening import Opening
-from promptpotter.application.jobs.mint import (
+from promptpotter.application.initialization.mint import (
     CyclePlan,
-    OpenedCycle,
+    OpenedCheckin,
     arm_plans,
-    mint_arms,
-    mint_framed_arms,
-    minted_off_loop,
+    mint,
+    open_checkin,
 )
-from promptpotter.application.jobs.quota import sends_on
+from promptpotter.application.initialization.open_cycle import HeldRun, LaunchOutcome
+from promptpotter.application.initialization.wiring import init_services
+from promptpotter.application.jobs.holds import sends_on
+from promptpotter.application.jobs.launcher.admission import admit_arms
+from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import ServedPipeline
+from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.session import Launch
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_kinds import HeadToHeadRequest
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.spend import Budget, HeldBudget
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.draft_store import DraftClaim
@@ -116,24 +114,6 @@ def _opened(source: ArmSource) -> tuple[Launch, ConfigLayers, OpenedCheckin | No
             assert_never(source)
 
 
-async def _mint(
-    source: ArmSource, plans: list[CyclePlan], openings: list[Opening]
-) -> AsyncIterator[OpenedCycle]:
-    """Each arm as it lands, its job naming its cycle first."""
-    match source:
-        case DatasetArms(session=session):
-            async for cycle in mint_framed_arms(session, plans, openings=openings):
-                yield cycle
-        case CheckinArms(opened=opened):
-            draft_id = opened.draft.draft_id
-            async for cycle in minted_off_loop(
-                mint_arms(plans, adopting=draft_id, openings=openings)
-            ):
-                yield cycle
-        case _:
-            assert_never(source)
-
-
 @dataclass(frozen=True, slots=True)
 class HeldArm:
     arm_key: str
@@ -157,38 +137,43 @@ class AdmittedHeadToHead(LaunchOutcome):
     source: ArmSource
     request: HeadToHeadRequest
     plans: list[CyclePlan]
-    admitted: list[tuple[Opening, HeldBudget]]
+    admitted: list[Opening]
 
     def as_launches(self) -> list[LaunchedJob]:
-        return [LaunchedJob.of(opening.job) for opening, _ in self.admitted]
+        return [LaunchedJob.of(opening.job) for opening in self.admitted]
 
     async def withdraw(self, exc: BaseException) -> None:
         """Every arm's slot given back and the source closed, where the act that admitted them
         raised before any minted."""
         async with self.source.closing:
-            for opening, _ in self.admitted:
+            for opening in self.admitted:
                 await opening.abandon(exc)
 
     async def minted(self) -> list[HeldArm]:
         """All arms minted, each job landed on its cycle as it lands, each arm's opening riding its
         own `HeldRun.closing`; a failure closes every arm, stamping every cycle minted before it."""
         closings = [AsyncExitStack() for _ in self.admitted]
-        minted: list[OpenedCycle] = []
         try:
             async with AsyncExitStack() as every:
-                for closing, (opening, _) in zip(closings, self.admitted, strict=True):
+                for closing, opening in zip(closings, self.admitted, strict=True):
                     closing.push_async_exit(opening)
                     every.push_async_exit(closing)
-                async for cycle in _mint(self.source, self.plans, [o for o, _ in self.admitted]):
-                    minted.append(cycle)
+                # A check-in's draft paid toward its first arm, which adopts it.
+                _, _, opened = _opened(self.source)
+                minting = mint(
+                    self.plans,
+                    openings=self.admitted,
+                    adopting=None if opened is None else opened.draft.draft_id,
+                )
+                minted = [cycle async for cycle in minting]
                 every.pop_all()
         finally:
             if isinstance(self.source, CheckinArms):
                 self.source.claim.release()
         # Each arm's session is the source's, which `launched` closes past every hand-off.
         return [
-            HeldArm(arm.arm_key, HeldRun.of(opening, cycle, held, closing, RunMode()))
-            for arm, (opening, held), cycle, closing in zip(
+            HeldArm(arm.arm_key, HeldRun.of(opening, cycle, closing, RunMode()))
+            for arm, opening, cycle, closing in zip(
                 self.request.arms, self.admitted, minted, closings, strict=True
             )
         ]
@@ -200,7 +185,7 @@ class AdmittedHeadToHead(LaunchOutcome):
             exits = await run_each(arms, lambda arm: arm.held.detach())
         launches = [
             LaunchedJob.of(opening.job, arm.held.session.hop)
-            for (opening, _), arm in zip(self.admitted, arms, strict=True)
+            for opening, arm in zip(self.admitted, arms, strict=True)
         ]
         return head_to_head_answer(self.request, launches, exits)
 
@@ -242,7 +227,7 @@ def _admit(
     stores: Stores,
     job_registry: JobRegistry,
     holder: CampaignLaunch | EmbeddedRun,
-) -> list[tuple[Opening, HeldBudget]]:
+) -> list[Opening]:
     sweep(stores.projects_root)
     return admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)
 

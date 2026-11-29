@@ -126,6 +126,7 @@ from promptpotter.application.host_surface import (
     TaskResultOf,
     TaskStatusOf,
 )
+from promptpotter.application.initialization import mint
 from promptpotter.application.initialization.scoring_scope import (
     open_diagnostic,
     scorer_setup,
@@ -135,7 +136,6 @@ from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.intelligence.rasch import (
     responses_of,
 )
-from promptpotter.application.jobs import mint
 from promptpotter.application.jobs.launcher.admission import (
     PassStoppedError,
     paid_pass,
@@ -4215,6 +4215,15 @@ def test_a_head_to_head_mint_raising_at_its_second_arm_leaves_the_first_stamped(
     stops = [r for r in world.records(hop) if isinstance(r, RunPhaseRecord)]
     assert stops and isinstance(stops[-1].state, Ended), (
         "an arm minted before its sibling's raise was left unstamped"
+    )
+
+
+def test_each_arm_of_a_head_to_head_pauses_its_own_cycle(world: World) -> None:
+    # One span across the arms paused whichever cycle the last arm armed, never the one asked.
+    ran = asyncio.run(world.head_to_head({"p": "potter", "c": "capo"}, "own", rounds=0))
+    paused = [r.session.span.control.cycle for r in ran]
+    assert paused == [world.stores.campaigns.subject(r.hop) for r in ran], (
+        "an arm's pause names a sibling's cycle: the arms share one launch span"
     )
 
 

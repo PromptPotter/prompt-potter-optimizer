@@ -45,11 +45,11 @@ settle before L4 spends.
 
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
   layers. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0.
-- **Names collide across layers**: two modules each named `head_to_head.py`, `hierarchy.py` and
+- **Names collide across layers**: two modules each named `hierarchy.py` and
   `power.py`; `cycle_state.py::CycleFacts` beside
   `evidence/read.py::_CycleFacts`. Root: a name is one thing; each pair renames the one that stopped
   describing its contents, with its doc and `CLAUDE.md` row. **Re-test:**
-  `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the three.
+  `git ls-files promptpotter | xargs -n1 basename | sort | uniq -d | grep -v __init__` loses the two.
 - **A closed round banks its election twice**: `runner/round.py` appends an `ElectionRecord` from
   `result.election`, and the round's `RoundClosedRecord` carries the same `Election` through
   `results.py::RoundOutcome.election`; `cycle_state.py` reads the first. Action: the ledger states the
@@ -173,7 +173,7 @@ read standing rounds off the ledger.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
-`resume_and_fork/resume.py`, `origin.py`, `bench/node_context.py`, `bench/cycle.py`,
+`bench/resume.py`, `origin.py`, `bench/node_context.py`, `bench/cycle.py`,
 `bench/line.py`
 
 - **A resume's wait is unattributed**: on the box a resume takes up to 72 s to be applied, while
@@ -184,7 +184,7 @@ read standing rounds off the ledger.
   `held.py::HeldLaunch`). Action: time `probe_backend`,
   `served_pipeline`, `ensure_model_capabilities` and the term push on the box for one paused cycle, then
   drop whichever one a resume re-does. **Rides with:** box (it needs the box measured), whose Owns gain
-  `runner/run_init.py` and `initialization/wiring.py`. **Re-test:** time `start-run` → its `applied`
+  `initialization/open_cycle.py` and `initialization/wiring.py`. **Re-test:** time `start-run` → its `applied`
   ack on a paused cycle.
 - **A max-press resume replays on timing** (ml-7): at press max the offline run's `capo/resumed` and
   `gepa/resumed` legs differ run to run on the base itself (capo-only rerun 3×: 3 of 3 moved), so
@@ -213,11 +213,11 @@ read standing rounds off the ledger.
   `git grep -n "BACKEND_HOLE" -- promptpotter/application` names `panel_gate_tripped` alone, and
   `stops` for SERVER agrees. (Item 522.)
 - **A resume's divergence check and its cut are one off-loop function** (w8-fork, 11-27):
-  `promptpotter/application/bench/resume_and_fork/resume.py::resume_with_divergence_check` — runs
-  whole under `asyncio.to_thread` (`runner/run_init.py`) only because its cut takes the gate —
+  `promptpotter/application/bench/resume.py::resume_with_divergence_check` — runs
+  whole under `asyncio.to_thread` (`initialization/open_cycle.py`) only because its cut takes the gate —
   the check and the cut are one function; the decision runs on the loop, the cut off it —
   **Rides with:** `area 03's chain` — **Re-test:** `git grep -n "to_thread, resume_with_divergence_check" --
-  promptpotter/application/runner/run_init.py` is empty. (item 79)
+  promptpotter/application/initialization/open_cycle.py` is empty. (item 79)
 
 - **An inner run's spawn is read off the ambient scope, so bench and init import `runner/inner/`**
   (w11-runner census, 11-28): `promptpotter/application/bench/node_context.py::BenchTarget._inner_run`
@@ -234,7 +234,8 @@ read standing rounds off the ledger.
   `passes` to `line_passes`, and `_replace`s `live_cycle_run`'s `selecting` / `ending` — the root:
   the launch's word is a field of the run it reads, and the scorer is the session's. bb-resolve (N9)
   found that `scorer_setup` builds the same beside `bound_resolution`, for the config the criterion lock
-  moved, so `Session` must carry the locked config — **Rides with:** W — **Re-test:**
+  moved, so `Session` must carry the locked config. `views/measurement_log.py:420` builds the same for
+  a served read's grades — **Rides with:** W — **Re-test:**
   `git grep -n "Resolution(config" -- promptpotter/application` is empty.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
@@ -369,7 +370,7 @@ only the run's spend book halts a run; an L4 inner cycle spends under its root's
 on the run that sent it; the payer is resolved per cell by `wallet.py::sending_key`; spend is the provider's
 bill.
 
-**Unexamined:** `infrastructure/llm/pricing.py`, `jobs/shares.py`, `jobs/quota.py`, `spend_book.py`,
+**Unexamined:** `infrastructure/llm/pricing.py`, `jobs/holds.py`, `jobs/quota.py`, `spend_book.py`,
 `domain/spend.py`
 
 - **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes`
@@ -405,10 +406,6 @@ bill.
   `anthropic`, so `host_key_attr("anthropic")` raises a `KeyError` and `wallet.py::cells_paid_by` would
   raise on an anthropic cell. Root: the wallet's providers include every provider a connector's container
   sends on, and the send is admitted in-module as `harbor.py::_installed_run` does.
-- **A landed job's cycle is asked twice** (w11-jobs3, 11-28): `shares.py::_refuse_unshared` tests
-  `other.hop is None` beside `Job.on_campaign`, which already implies it, only so the type narrows. Root:
-  `Job.on_campaign` answers the landed hop. **Rides with:** area 05's chain. **Re-test:** no `hop is None`
-  guard beside an `on_campaign` call.
 - **A free account's refusal reads as a raw sentence** (w11-walk2, 11-28): on an auth-on offline world,
   a free account's `not_on_free_tier` refusal
   (`promptpotter/application/free_tier.py::outside_free_tier_refusal`) opens in lower case and spells
@@ -434,26 +431,22 @@ launch moves only by a `LAUNCH_MOVES` row through `JobRegistry.move`; an entry p
 callable; every command is a `CommandRecord` filed by the sole `CommandDispatcher`; a job file is a survivor,
 written under the gate.
 
-**Unexamined:** `jobs/mint.py`, `commands/launching.py`, `commands/dispatcher.py`,
-`jobs/launcher/head_to_head.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
+**Unexamined:** `initialization/mint.py`, `commands/launching.py`, `commands/dispatcher.py`,
+`initialization/group.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **An arm's admission is held twice** (w11-jobs3, 11-28): `jobs/launcher/head_to_head.py::AdmittedHeadToHead.admitted`
-  pairs each `Opening` with its `HeldBudget`, while `Opening.share` already holds the share that budget
-  names; `opening.py::Opening.land_cut` is a two-line wrapper with one caller (`ForkLaunch.stand`). Root:
-  the opening carries what its admission granted, so the pair and the wrapper go. **Rides with:** area
-  06's chain. **Re-test:** `git grep -c "tuple\[Opening, HeldBudget\]" -- promptpotter` is 0.
-- **A check-in's cycle plan selects beside its landing's refusal**: `checkin.py::_land_draft` refuses
+- **Admission's money half sits outside the hold tree** (bb-mint, 11-29): `jobs/launcher/admission.py`
+  (602 lines) still books a launch's money (`admit_and_share`, `slotless_opening`, `paid_call`'s book)
+  beside the admission rule, while `jobs/holds.py` is the hold tree. Action: the money half moves to
+  `holds.py`, and admission asks the tree. **Rides with:** N13 (it draws a group hold down through
+  `holds.py`). **Re-test:** `wc -l promptpotter/application/jobs/launcher/admission.py` ≤ 400.
+- **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
   each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
   landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's
   cycle config carries its selection. **Held:** a `Session` over a draft-held `ResolvedDataset` (rk-rest
   cut it: `wiring.py::init_services`, `session_bank` and `dataset_experiment` read the landed
   definition off disk). **Re-test:** one `select_optimizer` call
   between a draft's Start and its first cycle plan.
-- **A head-to-head's arms share one launch span** (bb-session's landing): `session.py::LaunchSpan` holds
-  one control, flight and held budget for every arm, as at the base, unexamined; the next arm reused
-  the first's readout until `release` ended it. Root: an arm is a launch of its own. **Rides with:** N10
-  (`jobs/launcher/head_to_head.py`). **Re-test:** pausing one arm leaves the other's control running.
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
@@ -482,7 +475,7 @@ written under the gate.
   with no key, Steer & fork's "Confirm steered fork" is enabled and its press answers 422
   `no_api_key`; the cycle's own Start serves it (`admission.py::launch_preflight`), the fork preview's
   `steer` does not. Root: the preview asks `launch_preflight`'s send half of the fork's config
-  (`mint_and_start.py::ForkLaunch.sends`). **Rides with:** `area 06's chain` — **Re-test:** on the walk
+  (`initialization/mint.py::ForkLaunch.declares`). **Rides with:** `area 06's chain` — **Re-test:** on the walk
   world with no key, the fork preview serves `no_api_key` and Confirm is disabled.
   Walk #2 (11-28, 390×844): still. On `justlogic.d234`, tap C1.3, then Steer & fork. `fork-preview`
   answers `{"steer":"clean"}`, Confirm is enabled, and pressing it answers 422 `no_api_key`.
@@ -838,14 +831,13 @@ one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everythin
 the served contract is generated and the browser derives nothing; mobile first.
 
 - **The host door's import closure loads the LLM client** (w11-web3 census, 11-28; w11-cli, 11-28):
-  `host_surface.py` imports `commands/dispatcher.py`, whose `jobs/launcher/launch.py` →
-  `launcher/checkin.py` → `mint_and_start.py` → `datasets/draft_build.py` → `jobs/mint.py` imports
-  `bench/task_context.py` (`campaign_framing`, `checkin_provider`, `commit_task_framing`,
+  `host_surface.py` imports `commands/dispatcher.py`, whose `initialization/open_cycle.py` →
+  `initialization/mint.py` imports `bench/task_context.py` (`campaign_framing`, `checkin_provider`, `commit_task_framing`,
   `committed_task_context`), which imports `bench/llm_call.py`; so the stdio host fact in
   `tests/test_security.py` runs 2.2 s against the 2 s budget (2.4 s before `checkin_template` moved into
-  `optimizer_manifest.py`). Root: the framing `jobs/mint.py` reads lives below `bench/`, beside the
+  `optimizer_manifest.py`). Root: the framing `initialization/mint.py` reads lives below `bench/`, beside the
   manifest it reads. **Rides with:** area 05's chain. **Re-test:**
-  `git grep -c "bench.task_context" -- promptpotter/application/jobs/mint.py` is 0.
+  `git grep -c "bench.task_context" -- promptpotter/application/initialization/mint.py` is 0.
 - **A locked act's reason is written in the browser** (w11-web3 census, 11-28):
   `RunLimitsControl.tsx:190` and `AccountPreferencesTab.tsx:34` both spell "not yours to set", because
   `lib/hooks/useFiles.ts::useFiles` answers only a boolean from `filable`. Root: the served filable answer

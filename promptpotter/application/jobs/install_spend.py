@@ -6,7 +6,7 @@ import functools
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.application.jobs.quota import overrun
+from promptpotter.application.jobs.holds import overrun
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
 from promptpotter.infrastructure.identity.accounts import is_host_account
@@ -24,7 +24,7 @@ class AccountUsage(NamedTuple):
     email: str | None
     spent: PaidSpend
     face: Budget
-    # What the host's key drew past its face (`quota.py::overrun`).
+    # What the host's key drew past its face (`holds.py::overrun`).
     over: Budget
     campaigns: int
     cycles: int

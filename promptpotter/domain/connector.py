@@ -68,7 +68,7 @@ assert BACKEND_REACHABILITY_INFO.keys() == set(get_args(BackendReachability))
 def backend_reachability(
     down: BackendUnreachableError | MissingExtraError | None,
 ) -> BackendReachability:
-    """What the launch's own probe (`admission.py::probe_backend`) read, as one status."""
+    """What the launch's own probe (`preflight.py::probe_backend`) read, as one status."""
     match down:
         case None:
             return "live"

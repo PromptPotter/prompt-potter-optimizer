@@ -249,11 +249,15 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     ("A0 contract", (f"{_APP}optimizer_contract.py",)),
-    # Which values, which optimizer, which bank: the dataset READERS, while `datasets/` sits on two ranks.
+    # Which values, which optimizer, which bank: the dataset READERS, while `datasets/` sits on two ranks;
+    # a free account's tier is a layer the resolution lays.
     (
         "A1 resolution",
         (
-            *(f"{_APP}{m}.py" for m in ("pipeline_resolve", "optimizer_manifest", "config_map")),
+            *(
+                f"{_APP}{m}.py"
+                for m in ("pipeline_resolve", "optimizer_manifest", "config_map", "free_tier")
+            ),
             *(
                 f"{_APP}datasets/{m}.py"
                 for m in (
@@ -274,7 +278,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
         "A2 admission",
         (
             f"{_APP}jobs/",
-            *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "free_tier", "account")),
+            *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account")),
         ),
     ),
     ("A3 session", (f"{_APP}session.py",)),
@@ -364,24 +368,6 @@ _MEMBER_BARRED = ("config/settings.py",)
 # --edges` prints each edge under its row, so a move sees which it cut and deletes a row it emptied.
 _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
-        "resolution prices a draft",
-        (f"{_APP}pipeline_resolve.py",),
-        (f"{_APP}jobs/quota.py", f"{_APP}free_tier.py"),
-    ),
-    (
-        "INIT code in `jobs/`",
-        tuple(
-            f"{_APP}jobs/{m}.py"
-            for m in (
-                "mint",
-                "launcher/mint_and_start",
-                "launcher/checkin",
-                "launcher/head_to_head",
-            )
-        ),
-        (f"{_APP}initialization/",),
-    ),
-    (
         "a held-out pass opens its own diagnostic",
         (f"{_APP}bench/held_out.py",),
         (f"{_APP}initialization/scoring_scope.py",),
@@ -390,20 +376,13 @@ _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
         "L4 is no door",
         tuple(
             f"{_APP}{m}.py"
-            for m in ("bench/node_context", "initialization/scoring_scope", "runner/run_init")
-        ),
-        (f"{_APP}runner/inner/",),
-    ),
-    (
-        "the projection roster by import",
-        tuple(
-            f"{_APP}{m}.py"
             for m in (
-                "runner/entry",
-                "bench/resume_and_fork/fork_siblings",
+                "bench/node_context",
+                "initialization/scoring_scope",
+                "initialization/open_cycle",
             )
         ),
-        (f"{_APP}served_dashboard.py",),
+        (f"{_APP}runner/inner/",),
     ),
     (
         "the store writes the dashboard",
@@ -541,7 +520,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/jobs/launcher/opening.py::Opening._stamp::Exception": (
         "the stop's stamp never masks the fault being released"
     ),
-    "application/jobs/launcher/admission.py::deletable_stubs::CycleBusyError": (
+    "application/jobs/launcher/opening.py::deletable_stubs::CycleBusyError": (
         "a held stub is no deletable one"
     ),
     "application/jobs/reaper.py::_reap::NotFoundError": (

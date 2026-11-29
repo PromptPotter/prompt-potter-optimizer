@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.connector import CellConnector
-from promptpotter.domain.money_text import money_text, usd_text
+from promptpotter.domain.money_text import budget_text, usd_text
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
     NOTHING_METERED,
@@ -244,9 +244,9 @@ class AccountWallet(NamedTuple):
         cannot disagree with the arithmetic: what *what* declares against the face, what is drawn
         and held, the unpriced grace, what is left, and the send that draws it."""
         face, spent = self.coupon.face, self.coupon.spent
-        terms = [f"{money_text(self.coupon.drawn, on=face)} drawn of {money_text(face)}"]
+        terms = [f"{budget_text(self.coupon.drawn, on=face)} drawn of {budget_text(face)}"]
         if self.held != NOTHING_METERED:
-            terms.append(f"{money_text(self.held, on=face)} held by your running campaigns")
+            terms.append(f"{budget_text(self.held, on=face)} held by your running campaigns")
         if bill_is_floor(spent.unpriced_tokens) and face.usd is not None:
             terms.append(
                 f"{spent.unpriced_tokens:,} tokens no rate prices, so at most "
@@ -261,8 +261,8 @@ class AccountWallet(NamedTuple):
         asks = (
             f"nothing is left for {sends}"
             if declares is None
-            else f"{what} declares {money_text(declares, on=face)}, past the "
-            f"{money_text(self.headroom, on=face)} left for {sends}"
+            else f"{what} declares {budget_text(declares, on=face)}, past the "
+            f"{budget_text(self.headroom, on=face)} left for {sends}"
         )
         return HostAllowanceExhaustedError(
             f"The host's allowance: {'; '.join(terms)}, so {asks}.",

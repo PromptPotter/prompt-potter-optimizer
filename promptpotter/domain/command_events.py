@@ -177,7 +177,7 @@ class CommandAckRecord(FrozenModel):
 
 
 class CommandLanded(FrozenModel):
-    """A draft's mint adopted it as a cycle (`jobs/mint.py`): every command filed on ``subject``
+    """A draft's mint adopted it as a cycle (`initialization/mint.py`): every command filed on ``subject``
     reads as ``onto``'s, ahead of the cycle's own."""
 
     record_type: Literal["command_landed"] = "command_landed"

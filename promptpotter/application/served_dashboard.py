@@ -2,18 +2,20 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping
-from functools import reduce
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.application.jobs.holds import (
+    next_launch_limits,
+    rounds_remainder,
+    spend_counts,
+)
 from promptpotter.application.jobs.launcher.admission import admitted
-from promptpotter.application.jobs.quota import next_launch_budget
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import (
     UNARMED,
     CommandKind,
@@ -57,7 +59,6 @@ from promptpotter.domain.phases import (
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.money import CycleShareRecord
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO
-from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said, pinned
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.spend import (
@@ -75,8 +76,6 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.holders import claim_on
-from promptpotter.infrastructure.llm.spend_book import SpendMeter
 from promptpotter.infrastructure.projections.live_dashboard import (
     ActiveNode,
     DashboardFacts,
@@ -627,29 +626,6 @@ class _Present(NamedTuple):
     at: float
 
 
-def binding_run_limits(
-    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState
-) -> RunLimits | None:
-    """``None`` on a cycle that has declared no wiring yet."""
-    limits = stores.campaigns.run_limits(at)
-    return None if limits is None else _binding(stores, at, config, run, limits)
-
-
-def _binding(
-    stores: Stores,
-    at: CampaignCycle,
-    config: CampaignConfig | None,
-    run: RunState,
-    limits: RunLimits,
-) -> RunLimits:
-    """A next launch keeps the run's optimizer limits under the budget it would be admitted at."""
-    if config is not None and not run.producer.appending:
-        return limits.model_copy(
-            update={"budget": next_launch_budget(config, stores=stores, at=at)}
-        )
-    return limits
-
-
 def _allotment(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
     # The share the book opened over, or the reshare that last moved it; no run, no share.
     if not run.producer.appending:
@@ -711,27 +687,6 @@ def armed_caps(
     return caps, cycle
 
 
-def spend_counts(
-    stores: Stores, hop: CycleHop, meter: CeilingMeter
-) -> tuple[SpendCount, SpendCount]:
-    """This cycle's count, under the job holding it, and the count the caps bind on: the
-    campaign's bills (a deleted cycle's banked) and every cycle's count's other parts."""
-    books = {
-        cycle: SpendMeter(
-            charges=stores.charges,
-            hold_id=claim_on(stores.campaigns.ledger(cycle)) or "",
-            metered_on=stores.campaigns.ledger(cycle),
-            meters=meter,
-        ).count()
-        for cycle in {hop, *stores.campaigns.campaign_cycle_hops(hop.campaign_id)}
-    }
-    parts = reduce(SpendCount.plus, books.values())
-    billed = stores.campaigns.metered_spend(hop.campaign_id, meter)
-    return books[hop], SpendCount(
-        billed=billed, unreported=parts.unreported, set_aside=parts.set_aside, out=parts.out
-    )
-
-
 def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     """`armed_caps` read whole off the stores: what `set-limits` answers once it applied."""
     at = stores.campaigns.campaign_cycle(hop)
@@ -739,32 +694,15 @@ def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     config = cycle_config(stores, at).config
     # Unwired yet, it stands under what its operator armed, as its first launch will.
     wired = stores.campaigns.run_limits(at) or RunLimits(budget=stores.campaigns.armed_budget(at))
-    limits = _binding(stores, at, config, run, wired)
+    limits = next_launch_limits(stores, at, config, run, wired)
     caps, _ = armed_caps(
         stores,
         at,
         limits=limits,
         run=run,
-        rounds_closed=_remainder(stores, hop, limits).rounds_closed,
+        rounds_closed=rounds_remainder(stores, hop, limits).rounds_closed,
     )
     return caps
-
-
-def _remainder(stores: Stores, hop: CycleHop, limits: RunLimits | None) -> ForkRemainder:
-    return ForkRemainder.of(
-        rounds_closed=closed_after_origin(
-            list(stores.campaigns.standing_rounds(hop, moment=None).rounds)
-        ),
-        rounds=None if limits is None else limits.budget.rounds,
-    )
-
-
-def fork_remainder(stores: Stores, hop: CycleHop) -> ForkRemainder:
-    at = stores.campaigns.campaign_cycle(hop)
-    config = cycle_config(stores, at).config
-    return _remainder(
-        stores, hop, binding_run_limits(stores, at, config, stores.campaigns.run_state(hop))
-    )
 
 
 def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbreastStep:
@@ -1068,8 +1006,8 @@ def served_dashboard(
             spend_by_round=spend_by_round,
         )
     config = cycle_config(stores, seat).config
-    limits = _binding(stores, seat, config, run, folded)
-    remainder = _remainder(stores, hop, limits)
+    limits = next_launch_limits(stores, seat, config, run, folded)
+    remainder = rounds_remainder(stores, hop, limits)
     caps, spent = armed_caps(
         stores, seat, limits=limits, run=run, rounds_closed=remainder.rounds_closed
     )

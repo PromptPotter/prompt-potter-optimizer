@@ -42,10 +42,15 @@ from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
+from promptpotter.application.initialization.mint import (
+    CyclePlan,
+    OpenedCycle,
+    mint,
+    resolve_cycle_plan,
+)
+from promptpotter.application.initialization.open_cycle import Inline, Launched
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
 from promptpotter.application.initialization.wiring import init_services, laid_session
-from promptpotter.application.jobs.launcher.launch import Inline, Launched
-from promptpotter.application.jobs.mint import mint_framed_cycle
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import (
     manifest_directories,
@@ -56,6 +61,7 @@ from promptpotter.application.runner.entry import run_watched
 from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path, user_data_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
+from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import (
     ArmRequest,
@@ -78,7 +84,7 @@ from promptpotter.shared.plugin_registry import Registry
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from promptpotter.application.session import Session
+    from promptpotter.application.session import Launch, Session
     from promptpotter.domain.bank import Sample
     from promptpotter.domain.cycle_result import CycleResult
     from promptpotter.domain.records import CycleRecord
@@ -229,7 +235,7 @@ class World:
         return self._ran(session, result)
 
     async def minted(self, rows: int = 40) -> CycleHop:
-        """A fresh potter campaign minted as `run_campaign` mints it (`jobs/mint.py::mint_framed_cycle`),
+        """A fresh potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`),
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
         config = campaign_config("potter", 0, bench_trigger="at_end")
         self._lay(Script(config, rows, 0))
@@ -238,7 +244,7 @@ class World:
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             laid, config = laid_session(session, ConfigLayers.of(session.dataset, stated(config)))
-            running = await mint_framed_cycle(laid, config, laid.bank.samples, task_text=None)
+            (running,) = await minted_now(laid, config)
         return running.hop
 
     async def resume(
@@ -381,7 +387,7 @@ class World:
                 DATASET, identity=self.stores.identity, stores=self.stores
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
-                minted = await mint_framed_cycle(laid, config, laid.bank.samples, task_text=None)
+                (minted,) = await minted_now(laid, config)
                 with arm_diagnostic_scoring(minted.session, config):
                     yield minted.session
 
@@ -441,3 +447,28 @@ def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
         send_pacing.cache_clear()
     # A refused request reads as a provider error, which a journey can assert past unseen.
     assert not world.unrouted, f"a journey sent what the world does not answer: {world.unrouted}"
+
+
+async def minted_now(session: Launch, config: CampaignConfig) -> list[OpenedCycle]:
+    """An optimize run's plan minted as a fresh launch's door mints it, no job admitted."""
+    plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+    return await minted_plans([plan])
+
+
+async def minted_plans(
+    plans: list[CyclePlan],
+    *,
+    task_text: str | None = None,
+    adopting: str | None = None,
+    campaign_id: str | None = None,
+) -> list[OpenedCycle]:
+    """*plans* through `initialization/mint.py::mint`, each as it lands, no job admitted."""
+    minting = mint(plans, task_text=task_text, adopting=adopting, campaign_id=campaign_id)
+    return [cycle async for cycle in minting]
+
+
+def mint_now(
+    plans: list[CyclePlan], *, task_text: str | None = None, campaign_id: str | None = None
+) -> list[OpenedCycle]:
+    """`minted_plans` for a fact outside any loop."""
+    return asyncio.run(minted_plans(plans, task_text=task_text, campaign_id=campaign_id))

@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING
 
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.spawning import adopted, start
-from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import LaunchedAs
 from promptpotter.domain.run_mode import RunMode
@@ -28,9 +27,7 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 RUN_PROCESS = "promptpotter.application.runner.entry"
 
 if TYPE_CHECKING:
-    from promptpotter.application.jobs.mint import OpenedCycle
-    from promptpotter.application.optimizer_manifest import ManifestSelection
-    from promptpotter.application.session import Session
+    pass
 
 
 class JobSpec(LaunchedAs):
@@ -131,7 +128,7 @@ class HeldLaunch:
     hop: CycleHop
     budget: HeldBudget
     closing: AsyncExitStack
-    mode: RunMode  # `launch.py::Admitted.mode`'s: no door re-derives it
+    mode: RunMode  # `open_cycle.py::Admitted.mode`'s: no door re-derives it
 
     def job_spec(self) -> JobSpec:
         opening = self.opening
@@ -141,27 +138,3 @@ class HeldLaunch:
     async def detach(self) -> asyncio.Task[None]:
         async with self.closing:
             return await spawn_job(self)
-
-
-@dataclass(frozen=True, slots=True)
-class HeldRun(HeldLaunch):
-    """Held with its session bound to its cycle, here: by ``launch.py::hold``, or a head-to-head's
-    mint for an arm."""
-
-    session: Session
-    cycle: CycleConfig
-    optimizer: ManifestSelection
-
-    @classmethod
-    def of(
-        cls,
-        opening: Opening,
-        opened: OpenedCycle,
-        budget: HeldBudget,
-        closing: AsyncExitStack,
-        mode: RunMode,
-    ) -> HeldRun:
-        """The opened cycle is what it reads back as, which a detached run rebuilds: a mint lays
-        the one span it writes, a resume reads its line."""
-        held = (opened.hop, budget, closing, mode, opened.session, opened.cycle, opened.optimizer)
-        return cls(opening, *held)

@@ -17,7 +17,7 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.application.jobs.quota import next_launch_budget
+from promptpotter.application.jobs.holds import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import (

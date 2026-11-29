@@ -470,7 +470,7 @@ class CampaignStore:
         ]
 
     def _release_pointer(self, campaign_id: str) -> None:
-        """No cycle of *campaign_id* is taken: its command asked under `admission.py::destroying`."""
+        """No cycle of *campaign_id* is taken: its command asked under `opening.py::destroying`."""
         active = read_active_pointer(self._base_dir)
         if active is not None and active.campaign_id == campaign_id:
             clear_active_pointer(self._base_dir)
@@ -664,7 +664,7 @@ class CampaignStore:
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
         """What makes *hop* no stub; whether a run or a pass holds it is asked of each delete under
-        the admission gate (`admission.py::destroying`)."""
+        the admission gate (`opening.py::destroying`)."""
         cycle_dir = self.cycle_dir(hop)
         index = self.load(hop, moment=None)
         if index is None:
@@ -683,7 +683,7 @@ class CampaignStore:
 
     def stub_forks(self, hop: CycleHop) -> list[CycleHop]:
         """*hop*'s root's stub forks, never the active cycle; which of them a run or a pass holds
-        is the application's to ask (`admission.py::deletable_stubs`)."""
+        is the application's to ask (`opening.py::deletable_stubs`)."""
         root_id = self.campaign(hop.campaign_id).root_cycle_id
         active = read_active_pointer(self._base_dir)
         return [

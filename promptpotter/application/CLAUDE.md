@@ -9,8 +9,8 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < G   grading: scoring/{formula,judges}/, scoring/{evaluators,paired,race_protocol,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
-  < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, the datasets/ readers
-  < A2  jobs/, run_stop.py, run_phase_control.py, free_tier.py, account.py
+  < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers
+  < A2  jobs/, run_stop.py, run_phase_control.py, account.py
   < A3  session.py
   < A4  scoring/, intelligence/, mask/
   < A5  bench/
