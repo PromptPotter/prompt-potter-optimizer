@@ -638,6 +638,14 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **A catalogue lists a lever the wire withholds** (wv-judge, 11-29):
+  `dispatch/injections/catalogues.py::_r_pipeline_param_catalogue` lists `output_schema_field_names` on any node
+  once it is unlocked. `l1_wire_schema.py::_nested_param_property` grafts the lever only on a `NODE_LAYOUTS` node,
+  so on a non-potter target an unlocked fork's L1 is told about a lever it cannot emit. Root:
+  `bundle.py::offers_param` decides the rename without the node, so the catalogue and the wire disagree.
+  **Re-test:** in the rebased leg, the fork's L1 request lists the lever in its catalogue only where its wire
+  schema carries it.
+
 - **potter's L1 reads its parent's params twice** (wr-delta, 11-29): `optimizers/potter/l1.py::propose_l1_population`
   hands `parse_population` `parent_point.pipeline_params` beside `lineage.parent`. Root: `Parent.point` (a job
   point) stands in for the parent individual. **Re-test:** `parse_population` takes the parent once.
@@ -921,22 +929,6 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
-- **The rebased leg is unjudged and shows no unlock** (w-select, 11-29): `offline_run.py --against` judges
-  no `potter/rebased` leg, so its double fork went unjudged and was found by hand; and no offline node
-  offers `output_schema_field_names`, so a rebase's unlock never reaches an L1 request there. Action:
-  `--against` judges the leg, and the world's graph offers the rename on one node. **Re-test:** a rebased
-  fork's `l1_generate` request names the param, and `--against` lists `potter/rebased`.
-- **The judge reads two derived-file noises as moves** (w-money, 11-29): `offline_run.py::_shared` reads
-  `index.json` MOVED wherever a fork exists, its `superseded_by` a fork id hashed off the clock
-  (`bench/fork.py`); and `at_offset`, a byte offset, moves with any record reshape. Action: the judge
-  canonicalises fork ids and reads an address by what it names. **Re-test:** two runs of one tree read
-  every derived file UNMOVED, and a wipe that moves no decision moves no `rounds/*.json`.
-- **An L4 transcript fact opens its own outer** (bb-inner, 11-29):
-  `tests/test_identity.py::test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox`
-  runs an outer campaign of its own (2.3 s against `tests/CLAUDE.md`'s ≤ 2 s), because a re-opened
-  `l4_outer` copy is another cycle and its transcript reads UNREADABLE. Root: the shared L4 fixture hands
-  its cycle's sandbox to the fact. **Rides with:** the next chain touching `tests/world.py`'s L4 fixture.
-  **Re-test:** the fact runs ≤ 2 s.
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
   pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names

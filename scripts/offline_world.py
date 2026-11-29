@@ -46,6 +46,7 @@ from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
+from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.pricing import (
@@ -311,6 +312,15 @@ def prompt_node(name: str, start: Mapping[str, str]) -> dict[str, Any]:
 
 # What the rebase leg's L2 steers L1 onto (`L2Memory.steered_onto`): no other leg's L2 steers.
 L2_STEER = {"temperature": 0.5}
+# The rebase leg's graph: `llm_only` offering the rename lever, which its L2 unlocks for the fork's
+# L1 (`escalation.py::rebase_request`); no other leg's graph offers it.
+RENAMING_NODE = LLM_ONLY_NODE | {
+    "optimizer": {
+        **LLM_ONLY_NODE["optimizer"],
+        "param_keys": [*LLM_ONLY_NODE["optimizer"]["param_keys"], SCHEMA_RENAME_PARAM],
+        "param_types": {SCHEMA_RENAME_PARAM: "object"},
+    }
+}
 LISTED = 15
 
 WORDS = [

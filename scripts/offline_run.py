@@ -57,6 +57,7 @@ from offline_world import (
     LABELS,
     NOT_A_KEY,
     PROVIDER_KEYS,
+    RENAMING_NODE,
     WORDS,
     WORLD,
     ByCallIdentity,
@@ -169,6 +170,7 @@ from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_F
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.phases import RunPhase, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
@@ -188,11 +190,12 @@ from promptpotter.infrastructure.store.archive_queries import (
     load_population,
 )
 from promptpotter.infrastructure.store.dataset_access import (
+    FAMILY_FILE,
     MATERIALIZED_PANEL_FILE,
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import rmtree_robust, write_yaml
+from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, write_yaml
 from promptpotter.infrastructure.store.layout import (
     ROUND_GLOB,
     CycleLayout,
@@ -922,8 +925,25 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     (workspace / "requests").mkdir()
     llm = ByCallIdentity(workspace / "requests", text_templates(config))
     # A rewind lands on a round holding a θ level, which only a ruler spanning the rows gives.
-    install_network(Router(FakeLLM(llm), FakeBackend(samples, hardness=REBASE_HARDNESS)))
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    backend = FakeBackend(samples, hardness=REBASE_HARDNESS)
+    backend.nodes = {"llm_only": RENAMING_NODE}
+    install_network(Router(FakeLLM(llm), backend))
+    # The family as the wheel ships it, its node offering the graph's rename lever too.
+    family = DATASET.split("/")[0]
+    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family)
+    held = read_yaml(tier / FAMILY_FILE)
+    lever = RENAMING_NODE["optimizer"]
+    held["pipeline"]["nodes"]["llm_only"]["optimizer"] |= {
+        "param_keys": [
+            *held["pipeline"]["nodes"]["llm_only"]["optimizer"]["param_keys"],
+            SCHEMA_RENAME_PARAM,
+        ],
+        "param_types": lever["param_types"],
+    }
+    write_yaml(tier / FAMILY_FILE, held)
+    stores = build_stores(
+        default_identity(), projects_root=default_projects_root(), install_datasets_root=tier.parent
+    )
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
     banked: list[str] = []
@@ -970,10 +990,32 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     final = stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason
     if final in (None, StopReason.REBASED):
         raise SystemExit(f"offline run: the line still reads {final}")
-    sent = (json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*"))
+    sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
     if not any(L2_STEER.items() <= request.items() for request in sent):
         raise SystemExit(f"offline run: L2's steer {L2_STEER} reached no L1 send")
+    if not any(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent):
+        raise SystemExit(
+            f"offline run: a rebase's unlock offered {SCHEMA_RENAME_PARAM} to no L1 send"
+        )
     print(f"rebased {len(forks)} times, {spent} of {rounds} rounds spent, line ended {final}")
+    line = Path(stores.campaigns.cycle_dir(session.hop))
+    decisions = extract(line, None)
+    labels = _fork_labels(line)
+    # The fork count and what each fork unlocked, by the rounds its line was cut at.
+    decisions["rebase"] = {
+        labels[c.name]: _jsonl(c / ".runtime" / "ledger.jsonl")[0]["start"]["config_overrides"]
+        for c in line.parent.iterdir()
+        if c.name in labels
+    }
+    BehaviourTrace(
+        world=WORLD,
+        decisions=decisions,
+        requests={
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+            for p in sorted((workspace / "requests").iterdir())
+        },
+        cycle=line.name,
+    ).write(workspace)
     await hold_up_doors(stores, session.hop, list(cycles))
     spread_reads_the_selection(
         stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
@@ -1923,18 +1965,50 @@ def _shared(o: Any) -> Any:
     return _ANSWER.sub("<answer>", o) if isinstance(o, str) else o
 
 
+def _addresses(ledger: list[dict[str, Any]]) -> list[str]:
+    """Each ledger line by what it records, its kind and round and how many of them came before:
+    an offset is a line's index, which any record reshape moves."""
+    seen: Counter[tuple[Any, Any]] = Counter()
+    named = []
+    for r in ledger:
+        at = (r.get("record_type"), r.get("round"))
+        named.append(f"{at[0]}@{at[1]}#{seen[at]}")
+        seen[at] += 1
+    return named
+
+
+def _addressed(o: Any, own: list[str], parent: list[str]) -> Any:
+    """*o* with each ledger offset read as the line it names: `forked_at_offset` the parent's."""
+    if isinstance(o, list):
+        return [_addressed(v, own, parent) for v in o]
+    if not isinstance(o, dict):
+        return o
+    lines = {"at_offset": own, "forked_at_offset": parent}
+    return {
+        k: lines[k][v]
+        if k in lines and isinstance(v, int) and 0 <= v < len(lines[k])
+        else _addressed(v, own, parent)
+        for k, v in o.items()
+    }
+
+
 def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
     """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
-    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`; the
-    readout as a sorted set of `_prose` lines, as it prints walks in the order they return."""
+    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`, each
+    ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose`
+    lines, as it prints walks in the order they return."""
     forks = _fork_labels(cycle)
+    ledgers = {c.name: _jsonl(c / ".runtime" / "ledger.jsonl") for c in cycle.parent.iterdir()}
     out: dict[str, dict[str, str]] = {}
     for minted in sorted(cycle.parent.iterdir()):
-        canon = Canon(_id_map(_jsonl(minted / ".runtime" / "ledger.jsonl")), forks)
+        ledger = ledgers[minted.name]
+        canon = Canon(_id_map(ledger), forks)
+        parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
+        own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json"]
         files: dict[str, Any] = {
             p.relative_to(minted).as_posix(): canon(
-                _shared(json.loads(p.read_text(encoding="utf-8")))
+                _shared(_addressed(json.loads(p.read_text(encoding="utf-8")), own, above))
             )
             for p in [*shapes, *sorted((minted / "rounds").glob("*.json"))]
             if p.is_file()
