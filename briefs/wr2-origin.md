@@ -1,6 +1,14 @@
 # wr2-origin: round 0 is a round, walked by the round walk (cloud · Opus)
 
-**Binding.** You are bound by `briefs/common.md`, by `briefs/bb-shared.md` except its BASE, and by `briefs/wr2-shared.md`.
+**Binding.** You are bound by `briefs/common.md`, by `briefs/bb-shared.md` except its BASE, and by `briefs/wr2-shared.md`
+except its BASE and its "Running together" table; `briefs/wr3-shared.md` gives both, and you run beside the wr3 chains.
+
+**BASE.** `origin/base/w-wave2` at `5442906bd`; read `git log -9 5442906bd` first; equals-main runs against `5442906bd`.
+What the second wave moved under you:
+- wr2-end merged `_run_single_cycle` into `entry.py::_run_line`, so `open_origin_round` has one call site there.
+- wr2-standing deleted `node_context.py::closed_round`; `RoundClosedRecord.of(..., outlay=)` is the one close builder.
+- wr2-pairs rewrote `node_context.py::measure_as_parent` and the origin panel's pairs (`measure.py::measure_overlap`).
+- wr2-resolve made the session's `bound_resolution` the one resolution; `open_launch(session, budget=)`.
 
 **The operator's rule (2026-11-29, "unify it").** The origin (C0) is an individual like every candidate. It may
 differ only in:
@@ -27,7 +35,7 @@ value without a round-0 test, stop and report that member.
 - `runner/round.py::emit_origin_round` (≈9)
 - `bench/node_context.py::walk_origin`
 - `bench/cycle.py::Cycle.origin_cells` and `::Cycle.seat_origin`, together with `Cycle.origin_round` as a slot apart from
-  `Cycle.rounds`. There are 33 `origin_round` uses (`git grep -c "origin_round\b"`).
+  `Cycle.rounds`. There are 35 `origin_round` uses in `promptpotter/` at `5442906bd` (`git grep -c "origin_round\b"`).
 - `bench/line.py::bench_origin`
 - `runner/loop.py` builds round 0's context and its door apart from the loop's `while`.
 
@@ -68,12 +76,12 @@ Check these with `scripts/offline_run.py --against <BASE home>`.
 - `runner/loop.py`, `runner/round.py`, `origin.py`;
 - `bench/cycle.py`: the origin slot and its methods;
 - `bench/node_context.py::walk_origin`, `bench/line.py::bench_origin`;
-- `runner/entry.py`: its two call sites.
+- `runner/entry.py`: its call site in `_run_line`.
 
 **Done when:**
 - every old-code item is accounted for;
 - `git grep -nE "round_num == 0|round == 0|round_num > 0" -- promptpotter/application/runner promptpotter/application/bench`
-  gains no hit against `c2fa59f04`. List the hits that stand at `c2fa59f04`;
+  gains no hit against `5442906bd`. List the hits that stand at `5442906bd`;
 - the parity checks above hold;
 - package lines are measured, with every growth justified;
 - the full gate is green.
