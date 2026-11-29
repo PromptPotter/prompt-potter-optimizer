@@ -516,6 +516,19 @@ async def measure_sample(
         return _failed_row(sample, exc)
 
 
+def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
+    """The launch's wall clock bounds every cell, so one still open at its edge is cut; ``None``:
+    neither the connector nor the launch sets a clock."""
+    if (left := require_spend_book(f"cell {sample.id}").clock_left()) is None:
+        return own_s
+    if left <= 0.0:
+        raise SendRefusedError(
+            f"cell {sample.id}: the launch's wall clock is spent, so nothing was sent",
+            category=ErrorCategory.WALL_CLOCK,
+        )
+    return left if own_s is None else min(own_s, left)
+
+
 async def _send_cell(
     sample: Sample,
     session: Session,
@@ -526,17 +539,10 @@ async def _send_cell(
     query = sample.query
     client = session.backend_client
     bound = await _calls_bound(session, calls)
-    # The run's wall clock bounds every cell, so one still open at its edge is cut.
-    budget_s = client.connector.cell_envelope_s(client.workload, sample, wire_params)
-    if (left := require_spend_book(f"cell {sample.id}").clock_left()) is not None:
-        if left <= 0.0:
-            raise SendRefusedError(
-                f"cell {sample.id}: the launch's wall clock is spent, so nothing was sent",
-                category=ErrorCategory.WALL_CLOCK,
-            )
-        budget_s = min(budget_s, left)
     envelope = CellEnvelope(
-        budget_s,
+        cell_budget_s(
+            client.connector.cell_envelope_s(client.workload, sample, wire_params), sample
+        ),
         attempts=client.connector.cell_attempts,
         label=f"{sample.id}:{query[:40]}",
     )

@@ -13,7 +13,7 @@ from promptpotter.shared.errors import CellHaltedError
 class CellEnvelope:
     """Expiry raises ``CellHaltedError``: the cell was CUT, so no repair may re-buy a truncated trajectory."""
 
-    def __init__(self, budget_s: float, *, attempts: int, label: str) -> None:
+    def __init__(self, budget_s: float | None, *, attempts: int, label: str) -> None:
         self.budget_s = budget_s
         self.label = label
         self._budget = SendBudget(budget_s, attempts=attempts)

@@ -337,12 +337,6 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
-- **An L4 outer cell's clock gets back none of its inner run's held time** (b5-scope, 11-29):
-  `send_pacing.py::report_throttle_stall` gives back to the innermost `send_budget` alone. Before b5-scope an
-  inner optimizer or judge call's stall also reached the outer cell, while an inner cell's never did and
-  concurrent inner calls each billed the one outer clock. Root: decide what an outer cell's clock bounds;
-  if it is its inner run's provider working, the inner run's held time is given back once, as wall time.
-  **Re-test:** an L4 leg under throttling keeps its outer cell.
 
 ## 06 · Jobs, launch, commands
 

@@ -126,7 +126,8 @@ class Connector:
     wire_adapter: WireAdapter
 
     cell_envelope_s: CellEnvelopeSeconds
-    """Bounds the SUM of one cell's awaits; reaching it is ``ErrorCategory.HALTED``, never a zero."""
+    """Bounds the SUM of one cell's awaits; reaching it is ``ErrorCategory.HALTED``, never a zero.
+    ``None``: the cell has no clock of its own, and only the launch's wall clock bounds it."""
 
     sent_spend_bound: SentSpendBound | None
     """The bound THIS process sends the backend; ``None`` reads the served node's ``spend_bound``."""

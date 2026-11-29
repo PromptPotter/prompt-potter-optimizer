@@ -154,6 +154,7 @@ from promptpotter.application.scoring.judges import call as judge_call
 from promptpotter.application.scoring.judges.registry import build_evaluators
 from promptpotter.application.scoring.sample_measurement import (
     cell_billing,
+    cell_budget_s,
     emit_replayed_step_tokens,
     measure_sample,
     measured_cell_price,
@@ -1051,35 +1052,37 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
 
 @pytest.mark.usefixtures("run_bound")
 @on_jumping_clock
-async def test_a_cells_envelope_cancels_the_inner_campaign_it_spawned(
+async def test_an_outer_cell_outlasts_its_inner_runs_holds_and_the_launch_clock_cuts_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, built_stores: Stores
 ) -> None:
-    started, cancelled = asyncio.Event(), asyncio.Event()
+    held_s, ran = 24 * 3600.0, {"out": False, "cancelled": False}
 
-    async def _hanging_inner(_cell: Any, _minted: list[Any], _spawned_by: dict[str, Any]) -> Any:
-        """SWALLOWS the cancellation and returns normally: a stub that re-raises cannot catch that."""
-        started.set()
+    async def _inner(_cell: Any, _minted: list[Any], _spawned_by: dict[str, Any]) -> Any:
+        """Held a day by a throttled provider; SWALLOWS a cancel, which a re-raising stub cannot catch."""
         try:
-            await asyncio.Event().wait()
+            await asyncio.sleep(held_s)
+            ran["out"] = True
         except asyncio.CancelledError:
-            cancelled.set()
-        return cycle_result([], 0.0, [])
+            ran["cancelled"] = True
+        return cycle_result([], 0.0, []), [], "its rounds ran out"
 
-    monkeypatch.setattr(spawn, "_run_inner_campaign", _hanging_inner)
+    monkeypatch.setattr(spawn, "_run_inner_campaign", _inner)
     workload, cell = _inner_seat(built_stores, inner_cells("potter"))
-    with (
-        scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
-        scoped(round=0),
-    ):
-        # The connector DECLARES the seconds, the scoring seam enforces them, as in `measure_sample`.
-        envelope = CellEnvelope(
-            spawn.cell_envelope_s(workload, cell, PipelineParams()), attempts=1, label=cell.query
-        )
-        with pytest.raises(CellUnscoreableError):
-            async with envelope:
+    for launch_clock_s, cut in ((None, False), (30.0, True)):
+        ran.update(out=False, cancelled=False)
+        with (
+            scoped(account=built_stores),
+            scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
+            scoped(book=spend_book(None, usd_reserve=None, wall_clock_s=launch_clock_s), round=0),
+            pytest.raises(CellUnscoreableError) as raised,
+        ):
+            # As `_send_cell` lays it: the connector's own seconds, under the launch's wall clock.
+            own_s = spawn.CONNECTOR.cell_envelope_s(workload, cell, PipelineParams())
+            budget_s = cell_budget_s(own_s, cell)
+            async with CellEnvelope(budget_s, attempts=1, label=cell.query):
                 await spawn.run_inner_cycle(workload, cell, {})
-    assert started.is_set(), "the inner campaign never started — the envelope proved nothing"
-    assert cancelled.is_set(), "the inner campaign outlived its envelope and kept spending"
+        assert isinstance(raised.value, CellHaltedError) is cut, (launch_clock_s, raised.value)
+        assert ran == {"out": not cut, "cancelled": cut}, (launch_clock_s, ran)
 
 
 @pytest.fixture

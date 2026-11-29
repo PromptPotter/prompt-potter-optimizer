@@ -91,9 +91,6 @@ _REFUSALS: dict[StopReason | None, ErrorCategory] = {
     info.refuses: category for category, info in ERROR_CATEGORY_INFO.items() if info.refuses
 }
 
-# Per round, for ONE inner cell; never instrument-depth-dependent, or an outcome moves with what is in flight.
-OUTER_SAMPLE_WALL_S_PER_ROUND = 600.0
-
 Overrides = dict[str, dict[str, Any]]
 
 
@@ -165,17 +162,11 @@ def _seated(
 
 
 def cell_envelope_s(
-    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
-) -> float:
-    """``max(1, …)`` grants a fully-banked cycle the round it needs to replay and finalize."""
-    cell, store, campaign = _seated(workload, sample, pipeline_params)
-    index = (
-        None if campaign is None else store.load(store.live_cycle(campaign.root_hop), moment=None)
-    )
-    banked = len(index.rounds) if index else 0
-    rounds = _cells(cell.ctx).held(cell.cell).campaign.optimization.budget.rounds
-    assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
-    return OUTER_SAMPLE_WALL_S_PER_ROUND * max(1, (rounds + 1) - banked)
+    _workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams
+) -> None:
+    """No clock of its own: its inner run's rounds, spend, cells and calls bound it, and a second
+    clock measures only the provider's speed."""
+    return None
 
 
 def cell_hop(
@@ -484,7 +475,6 @@ CONNECTOR = Connector(
     max_cells_in_flight=MAX_CELLS_IN_FLIGHT,
     holds_own_sends=True,
     cancel_stops_billing=True,
-    # Without it a throttle storm stretches one cell, a whole campaign, across the round measuring it.
     cell_envelope_s=cell_envelope_s,
     # Every inner send is admitted and billed under the enclosing run's book.
     sent_spend_bound=None,
