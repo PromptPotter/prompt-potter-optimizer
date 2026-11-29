@@ -263,7 +263,7 @@ class NoApiKeyError(SendRefusedError):
 
     def __init__(self, *, provider: str, key: str) -> None:
         message = (
-            f"No {provider} key is held by this account or this box, so nothing was sent. Add "
+            f"No {provider} key is held by this account or this box. Add "
             f"your own {provider} key to this account, or the box's operator sets {key} and "
             "restarts the app."
         )

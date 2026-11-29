@@ -114,6 +114,10 @@ class RunAdmission(FrozenModel):
         "campaign refuses every launch (archived, its definition moved) or its line runs on in a "
         "fork."
     )
+    refused_with: Refusal | None = Field(
+        description="How the cycle's last claim ended before any run, with the acts its reader "
+        "files; null once a later job claims it."
+    )
 
     @staticmethod
     def launches(run: RunState) -> bool:
@@ -129,9 +133,8 @@ class RunAdmission(FrozenModel):
         launch_refusal: Refusal | None,
         filable: tuple[CommandKind, ...],
     ) -> RunAdmission:
-        """Read only through `admission.py::admitted`, which joins *launch_refusal*, what a launch
-        on the cycle meets (`admission.py::launch_preflight`), and *filable*, its reader's: a verb
-        either refuses is not offered."""
+        """Read only through `admission.py::admitted`, which joins *launch_refusal* (what a launch
+        on the cycle meets) and *filable* (its reader's): a verb either refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
         declined = run.pause_refusal if pausing else run.start_refusal
@@ -166,6 +169,8 @@ class RunAdmission(FrozenModel):
             refusal=refusal,
             payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()},
             stop_acts=acts,
+            refused_with=(ended := run.refused_with)
+            and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
         )
 
 

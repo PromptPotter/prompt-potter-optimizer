@@ -31,6 +31,7 @@ from promptpotter.application.backend_listing import (
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, read_command
+from promptpotter.application.commands.launching import fork_preview
 from promptpotter.application.cycle_addressing import (
     ActiveSessionResponse,
     followed_cycle,
@@ -90,7 +91,6 @@ from promptpotter.application.pipeline_responses import (
     ForkPreviewResponse,
     OptimizerRoster,
     campaign_config_map,
-    fork_preview,
     optimizer_roster,
     pipeline_subject,
     resolve_pipeline_at,

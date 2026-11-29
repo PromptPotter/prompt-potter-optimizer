@@ -75,6 +75,11 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
             continue
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
+            if (refused := cycle.state.admission.refused_with) is not None:
+                lines += [
+                    f"    refused: {refused.message}",
+                    *(f"    {a}" for a in acts_line(refused.next_acts)),
+                ]
             if (climb := cycle.climb) is not None:
                 lines.append(f"    {said_text(climb)}")
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
@@ -128,6 +133,8 @@ def dashboard(
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
     if dash.stop is not None:
         lines.append(dash.stop.said)
+    if (refused := admission.refused_with) is not None:
+        lines += [f"refused: {refused.message}", *acts_line(refused.next_acts)]
     if admission.refusal is None:
         lines.append(f"next: {admission.offers}")
     else:

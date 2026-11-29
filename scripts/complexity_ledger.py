@@ -412,7 +412,7 @@ BASELINE = {
     # `race_protocol.py::BlockRace`, +120) where each peer spelled its own (capo, gepa, levi -56).
     # w11-jobs3 (+9): a job file (a SURVIVOR) re-held as one `hop` by its one-shot migration
     # (`migrations/job_hops.py`, +24), against `UNRESOLVED_HOP` and the mint's split land going.
-    # w11-jobs3 (+1): `launch_preflight` resolves its config once and hands it to `sends_on`.
+    # w11-jobs3 (+1): a Start's preflight (`admission.py::admitted`) resolves its config once.
     # w11-web3 (+15): a key's removal answers the slot it emptied (`account.py::RemovedKey`) and
     # replays it, and refuses a key not held, where it answered a bare 202 either way.
     # w11-connectors3 (−7): each connector's tunables are its own `EnvBlock`, and harbor's panel
@@ -533,7 +533,9 @@ BASELINE = {
     # by the release or landing they wait on (`send_pacing.py::Wake`, `_SENDING`'s `freed`).
     # b5-scope (−33): the determinism clamp rides its call, a stall gives back to the scope's own send
     # budget, and a campaign's stub-fork cleanup is `CampaignStore`'s.
-    "package_lines": 113998,
+    # b5-refusal (+5): a launch's ending is filed once, at release, and a cycle serves its last claim's;
+    # one preflight serves a Start and a fork's preview; a released job's paths are all `holders.py`'s.
+    "package_lines": 114003,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

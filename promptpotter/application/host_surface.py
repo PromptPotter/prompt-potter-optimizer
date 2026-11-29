@@ -6,7 +6,7 @@ row that answers once — so no transport adds or drops one. A `HostSession` ser
 arguments as the row's own model off the event loop, and runs a command through the one dispatcher
 or a read through its `ReadParams.answer`. A kind its row answers as a task
 (`CommandKind.answering`) answers a `HostTask`, the MCP Tasks handle: its status is how its run
-ended (`command_reading.py::job_status`), a reaped job's included, its result the answer its one dispatch recorded, and its cancel each job's own
+ended (`command_reading.py::_on_cycle`), a reaped job's included, its result the answer its one dispatch recorded, and its cancel each job's own
 command. A task held at its arms gate asks for its input (`HostHold`), answered as `submit-arms`.
 Transports: in-process (call `answer`) and `presentation/mcp/`.
 """

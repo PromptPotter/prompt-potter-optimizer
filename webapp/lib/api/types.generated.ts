@@ -636,6 +636,9 @@ export interface RunAdmission {
    * campaign refuses every launch (archived, its definition moved) or its
    * line runs on in a fork. */
   stop_acts: NextAct[];
+  /** How the cycle's last claim ended before any run, with the acts its reader
+   * files; null once a later job claims it. */
+  refused_with: Refusal | null;
 }
 
 /** When an entry opened and last moved. */
@@ -4531,6 +4534,8 @@ export interface ForkPreviewResponse {
   steer: 'clean' | 'babysat' | 'refused';
   /** Each node's permitted models, the set `steer` is decided against */
   permitted: Record<string, string[]>;
+  /** What the fork's launch is refused with, as a Start's is; null where admitted. */
+  refusal: Refusal | null;
 }
 
 /** Built off the couplings the pre-run preflight warning reads, so no surface
@@ -5712,7 +5717,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "0fdc8106222e0f71";
+export const SERVED_CONTRACT = "995679ff99773e01";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

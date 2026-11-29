@@ -80,7 +80,7 @@ from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.browser_sign_in import claim_box
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import job_status, read_command
+from promptpotter.application.command_reading import _on_cycle, read_command
 from promptpotter.application.commands import cycle_cleanup, draft_editing, launching, measuring
 from promptpotter.application.commands.dispatcher import (
     Applier,
@@ -257,7 +257,6 @@ from promptpotter.domain.phases import (
     ProducerState,
     RunPhase,
     StopOutcome,
-    StopReading,
     StopReason,
 )
 from promptpotter.domain.prompt_block import (
@@ -396,6 +395,7 @@ from promptpotter.shared.errors import (
     CycleBusyError,
     FileUnreadableError,
     IdempotencyKeyReusedError,
+    NoApiKeyError,
     NotFoundError,
     PayloadInvalidError,
     PotterError,
@@ -4545,34 +4545,44 @@ def launches(host_tenant: _HostTenant) -> _Launches:
         )
         return job
 
-    def read(job: Job, *, held: bool = False, stop: StopReading | None = None) -> str:
+    def read(job: Job) -> str:
         read_back = registry.launched_by([job.job_id], principal_id=principal)
         assert read_back is not None, "a held job read as another's"
-        refused = registry.refusal(job.job_id)
-        return job_status(read_back[0], held=held, stop=stop, refused=refused)[0]
+        return _on_cycle(caller.stores, registry, read_back[0])[0][0]
 
     return _Launches(registry, launch, read)
 
 
-def test_a_task_reads_what_its_run_returned(launches: _Launches) -> None:
+def test_a_task_reads_what_its_run_returned(host_tenant: _HostTenant, launches: _Launches) -> None:
     # Its cycle's stop since its launch: a stepped pause done, a spent budget failed, an asked
     # pause cancelled; a gate's hold waiting on its caller.
-    registry, launch, read = launches
-    ended = {
-        (StopReason.PAUSED, True): "completed",
-        (StopReason.SPEND_BUDGET, False): "failed",
-        (StopReason.PAUSED, False): "cancelled",
-        (StopReason.TARGET_HIT, False): "completed",
-        (StopReason.CRASHED, False): "failed",
+    caller, (registry, launch, read) = host_tenant.caller, launches
+    ended: dict[Paused | Ended, str] = {
+        Paused(stop_reason=StopReason.PAUSED, cause=PauseCause.STEP): "completed",
+        Ended(stop_reason=StopReason.SPEND_BUDGET): "failed",
+        Paused(stop_reason=StopReason.PAUSED, cause=PauseCause.COMMAND): "cancelled",
+        Ended(stop_reason=StopReason.TARGET_HIT): "completed",
+        Ended(stop_reason=StopReason.CRASHED): "failed",
     }
-    for (reason, stepped), status in ended.items():
-        job = launch()
-        assert read(job) == "working" and read(job, held=True) == "input_required"
+    for i, (stop, status) in enumerate(ended.items()):
+        job, hop = launch(), CycleHop(campaign_id="c1", cycle_id=f"k{i}")
+        assert read(job) == "working"
         registry.move(job.job_id, LaunchMove.ADMIT)
-        registry.release(job.job_id)
-        cause = PauseCause.STEP if stepped else None
-        stop = StopReading(stop_reason=reason, cause=cause, detail="", at=job.created_at)
-        assert read(job, stop=stop) == status, f"a run that ended {reason} ({cause}) misread"
+        registry.move(job.job_id, LaunchMove.LAND, hop=hop)
+        run_dir = cycle_dir_for(caller.stores.campaigns.workspace, hop)
+        run_dir.mkdir(parents=True)
+        ledger = CycleEventLog.open(CycleDir(run_dir))
+        ledger.append(RunPhaseRecord(state=ArmsGate()))
+        hold_cycle(run_dir)
+        assert read(job) == "input_required", "a run held at its gate read as working"
+        release_cycle(run_dir)
+        ledger.append(RunPhaseRecord(state=stop))
+        if i % 2:
+            # Its producer died after its run said how it ended: the run's words stand.
+            registry._stamp(job.job_id, lambda _: {"producer_id": "1-dead"})
+        else:
+            registry.release(job.job_id)
+        assert read(job) == status, f"a run that ended {stop} misread"
 
 
 def test_every_jobs_cancel_is_resolved_before_any_is_dispatched(
@@ -4641,6 +4651,31 @@ def test_a_launch_whose_run_died_reads_failed_and_the_daily_quota_counts_only_wh
     assert quota.campaigns_today(caller.stores, registry, user_id) == 1, (
         "the daily quota counted a launch that spent nothing, or lost one that did"
     )
+
+
+async def test_a_start_refused_on_an_existing_cycle_reads_on_that_cycle(world: World) -> None:
+    # Its release files the refusal its run never declared: the cycle serves it as its last
+    # claim's ending, and a later claim of the cycle clears it.
+    hop = await world.minted()
+    stores = world.stores
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 2)
+    holder = CampaignLaunch(stores.campaigns.campaign(hop.campaign_id).dataset_name)
+
+    def start() -> Job:
+        (job,) = request_jobs(stores=stores, job_registry=registry, holder=holder, hop=hop)
+        return job
+
+    def refused_then_claimed() -> None:
+        refused = start()
+        assert not registry.release(refused.job_id, NoApiKeyError(provider="openai", key="K"))
+        tree = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(stores))
+        [cycle] = [e for e in entries_under(tree) if isinstance(e, HierarchyCycle)]
+        ended = cycle.state.admission.refused_with
+        assert ended is not None and ended.code == "no_api_key", "a refused Start read as unrun"
+        start()
+        assert stores.campaigns.run_state(hop).refused_with is None, "a later claim read refused"
+
+    await asyncio.to_thread(refused_then_claimed)
 
 
 def test_the_daily_quota_counts_each_campaign_minted_today_never_a_resume_of_an_older_one(

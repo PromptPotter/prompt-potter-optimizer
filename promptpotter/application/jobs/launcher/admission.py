@@ -13,8 +13,10 @@ from promptpotter.application.jobs.holds import (
     admit_arms_money,
     admit_call,
     admit_pass,
+    campaign_sends,
     hold_on,
     launch_money_refusal,
+    next_launch_budget,
 )
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
@@ -24,6 +26,7 @@ from promptpotter.application.jobs.launcher.opening import (
 )
 from promptpotter.application.jobs.quota import check_launch_quotas, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
+from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.run_phase_control import ProducerHold, close_dead_bench
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import (
@@ -46,10 +49,7 @@ from promptpotter.domain.job import (
     SlotHolder,
     launch_campaign,
 )
-from promptpotter.domain.phases import (
-    PauseCause,
-    RunState,
-)
+from promptpotter.domain.phases import PauseCause, RunState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -62,11 +62,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import (
-    ConflictError,
-    MachineBusyError,
-    PotterError,
-)
+from promptpotter.shared.errors import ConflictError, MachineBusyError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -125,21 +121,14 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
 
 
 def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
-    """*run*'s launch half with the refusal its launch meets and its reader's kinds joined (the
-    read's own `stores.identity`, capability-less on the exhibit): the acts every served read
-    offers, asked only where it offers a launch."""
-    refused = launch_preflight(stores, at) if RunAdmission.launches(run) else None
+    """*run*'s launch half with its reader's kinds joined (the read's own `stores.identity`) and,
+    where it offers a launch, the refusal its press meets: its campaign's, then its sends'."""
+    refused: PotterError | None = None
+    if RunAdmission.launches(run) and (refused := campaign_refusal(stores, at.campaign)) is None:
+        declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
+        refused = launch_money_refusal(stores, declared, campaign_sends(stores, at))
     joined = None if refused is None else Refusal.of(refused)
     return RunAdmission.of(run, launch_refusal=joined, filable=filable(stores.identity))
-
-
-def launch_preflight(stores: Stores, at: CampaignCycle) -> PotterError | None:
-    """THE refusal a launch on *at* meets at its admission, asked with no slot: its campaign's
-    (`refuse_campaign`), then its sends' (`holds.py::launch_money_refusal`), so the read
-    offering a Start serves what its press answers."""
-    if (refused := campaign_refusal(stores, at.campaign)) is not None:
-        return refused
-    return launch_money_refusal(stores, at)
 
 
 def refuse_campaign(stores: Stores, campaign: Campaign) -> None:

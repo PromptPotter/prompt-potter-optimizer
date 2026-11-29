@@ -19,7 +19,6 @@ from promptpotter.application.jobs.interlock import AdmissionGate
 from promptpotter.config.paths import (
     ENDED_JOBS_DIR,
     LIVE_JOBS_INDEX,
-    REFUSED_JOBS_DIR,
     UNSWEPT_DIR,
 )
 from promptpotter.config.settings import CODE_REVISION, settings
@@ -40,6 +39,7 @@ from promptpotter.domain.job import (
 )
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
+from promptpotter.infrastructure import holders
 from promptpotter.infrastructure.holders import in_flight, job_path, queued_path, read_job
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import (
@@ -52,6 +52,7 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
+    ConflictError,
     FileUnreadableError,
     PotterError,
     ServiceUnavailableError,
@@ -66,6 +67,11 @@ _ENDED_KEPT = timedelta(days=7)
 def _counted_on(job: Job, day: str) -> bool:
     """What the daily quota counts: a campaign launch of *day*; a scoring pass is load, never one."""
     return job.launched_on(day) and isinstance(job.holder, CampaignLaunch)
+
+
+def _died(job: Job) -> ConflictError:
+    ran = "ended" if job.started_at else "held the cycle"
+    return ConflictError(f"its producer died before its run {ran}")
 
 
 def launch_interrupted(exc: BaseException) -> bool:
@@ -194,8 +200,7 @@ class JobRegistry:
 
             def watch(job_id: str = job_id, child: subprocess.Popen[bytes] = child) -> None:
                 if not spawning.adopted(child):
-                    self.move(job_id, LaunchMove.END)
-                    self.promote()
+                    self.release(job_id, ConflictError("refused before its admission"))
 
             # A daemon: this process may exit first, and the sweep then ends a job never taken.
             threading.Thread(target=watch, name=f"job-{job_id}-promote", daemon=True).start()
@@ -220,7 +225,8 @@ class JobRegistry:
             job = self.get(job_id)
             if job is None or not job.queued:
                 return None
-            return self.move(job_id, LaunchMove.END)
+            withdrawn = ConflictError("withdrawn from the queue")
+            return None if self._end(job_id, withdrawn) is None else job
 
     def move(self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None) -> Job | None:
         """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND
@@ -294,38 +300,48 @@ class JobRegistry:
             return held
 
     def release(self, job_id: str, ended: BaseException | None = None) -> bool:
-        """Ends the job, answering whether its raise *ended* ends an admitted run, which the
-        cycle's declared stop reads (`opening.py::Opening`'s exit, `run_stop.py::run_end`): an
-        interrupt, or a raise once admitted, does; never where it was withdrawn from the queue,
-        refused (before its run started, or by its campaign at any point), or returned. How it
-        ended is its cycle's stop, never the job's (`command_reading.py`); a
-        refusal is filed beside it, before its release, so no reader finds it released unsaid. The
-        slot it frees promotes the queue's head."""
+        """Ends the job, answering whether its raise *ended* ends an admitted run, whose stop its
+        cycle declares (`opening.py::Opening`'s exit). Any other raise (queued, before its start,
+        by its campaign, past its producer) is filed beside it first, so no reader finds it
+        released unsaid (`run_state.py::derive_run_state`). Its slot promotes the queue's head."""
         with self.admission_gate():
-            job = self.get(job_id)
-            if job is None or job.released:
-                return False
-            refused = ended is not None and (
-                isinstance(ended, CampaignRefusedError)
-                or (job.started_at is None and not launch_interrupted(ended))
-            )
-            if refused and not job.queued:
-                said = ended if isinstance(ended, PotterError) else PotterError(str(ended))
-                write_json(self._refused_path(job_id), Refusal.of(said).model_dump(mode="json"))
-            self.move(job_id, LaunchMove.END)
+            declares = self._end(job_id, ended)
         self.promote()
+        return bool(declares)
+
+    def _end(self, job_id: str, ended: BaseException | None) -> bool | None:
+        """`release` under the gate it holds; ``None`` where the job is gone or already ended."""
+        job = self.get(job_id)
+        if job is None or job.released:
+            return None
+        refused = ended is not None and (
+            isinstance(ended, CampaignRefusedError)
+            or (job.started_at is None and not launch_interrupted(ended))
+            or not self.in_flight(job)
+        )
+        if refused:
+            said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended)))
+            write_json(holders.refused_path(self._dir, job_id), said.model_dump(mode="json"))
+        self.move(job_id, LaunchMove.END)
         return ended is not None and not refused and not job.queued
 
     def refusal(self, job_id: str) -> Refusal | None:
-        """What *job_id* was refused with, where its release refused it."""
-        return read_file(self._refused_path(job_id), Refusal.model_validate_json)
+        """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
+        if filed := read_file(holders.refused_path(self._dir, job_id), Refusal.model_validate_json):
+            return filed
+        if (job := self.get(job_id)) is None or job.released or self.in_flight(job):
+            return None
+        return Refusal.of(_died(job))
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
         """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it;
         ``None`` where any is unknown or another's launch. A live job whose producer is gone reads
         released here before the sweep releases it: a reader never waits on one that will not
         end."""
-        jobs = [self.get(job_id) or self._read(self._ended_path(job_id)) for job_id in job_ids]
+        jobs = [
+            self.get(job_id) or self._read(holders.ended_path(self._dir, job_id))
+            for job_id in job_ids
+        ]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         if not job_ids or len(known) != len(jobs):
             return None
@@ -455,7 +471,7 @@ class JobRegistry:
         reaped: list[Job] = []
         for path in self._dir.joinpath(ENDED_JOBS_DIR).glob("*.json"):
             if (ended := self._read(path)) is not None and (ended.released_at or "") < kept_from:
-                unlink_robust(self._refused_path(ended.job_id))
+                unlink_robust(holders.refused_path(self._dir, ended.job_id))
                 unlink_robust(path)
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         for job in self.list_all():
@@ -463,14 +479,14 @@ class JobRegistry:
                 self._persist(job)
             # A launch queued past the longest wait is withdrawn: nothing ran or was spent.
             if job.queued and job.created_at < waited_from:
-                self.move(job.job_id, LaunchMove.END)
+                self.cancel_queued(job.job_id)
                 continue
             if job.released or self.in_flight(job):
                 continue
             with self.admission_gate():
                 if self.in_flight(self.get(job.job_id) or job):
                     continue
-                if self.move(job.job_id, LaunchMove.END) is None:
+                if self._end(job.job_id, _died(job)) is None:
                     continue
             reaped.append(job)
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
@@ -482,7 +498,7 @@ class JobRegistry:
         count reads it: every release but today's campaign launches, which the daily quota counts
         off the jobs dir under the gate."""
         ended = job.released and not _counted_on(job, utcnow_iso()[:10])
-        path = self._ended_path(job.job_id) if ended else self._path(job.job_id)
+        path = holders.ended_path(self._dir, job.job_id) if ended else self._path(job.job_id)
         write_json(path, JOB_ADAPTER.dump_python(job, mode="json"))
         if ended:
             unlink_robust(self._path(job.job_id))
@@ -492,9 +508,3 @@ class JobRegistry:
 
     def _path(self, job_id: str) -> Path:
         return job_path(self._dir, job_id)
-
-    def _ended_path(self, job_id: str) -> Path:
-        return self._path(job_id).parent / ENDED_JOBS_DIR / f"{job_id}.json"
-
-    def _refused_path(self, job_id: str) -> Path:
-        return self._path(job_id).parent / REFUSED_JOBS_DIR / f"{job_id}.json"

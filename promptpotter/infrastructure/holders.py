@@ -9,7 +9,7 @@ from typing import ClassVar, NamedTuple, assert_never
 
 from pydantic import ValidationError
 
-from promptpotter.config.paths import QUEUED_JOBS_DIR
+from promptpotter.config.paths import ENDED_JOBS_DIR, QUEUED_JOBS_DIR, REFUSED_JOBS_DIR
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.job import JOB_ADAPTER, Job, ScoringPass
@@ -39,6 +39,16 @@ def job_path(jobs_dir: Path, job_id: str) -> Path:
 def queued_path(jobs_dir: Path, job_id: str) -> Path:
     """Where a queued job's ask is filed (`command_events.py::QueuedLaunch`)."""
     return job_path(jobs_dir, job_id).parent / QUEUED_JOBS_DIR / f"{job_id}.json"
+
+
+def refused_path(jobs_dir: Path, job_id: str) -> Path:
+    """Where a job's release files the ending no run of it declared (`JobRegistry.release`)."""
+    return job_path(jobs_dir, job_id).parent / REFUSED_JOBS_DIR / f"{job_id}.json"
+
+
+def ended_path(jobs_dir: Path, job_id: str) -> Path:
+    """Where a released job is kept once no count reads it (`JobRegistry._persist`)."""
+    return job_path(jobs_dir, job_id).parent / ENDED_JOBS_DIR / f"{job_id}.json"
 
 
 def read_job(path: Path, staged: bytes | None = None) -> Job | None:

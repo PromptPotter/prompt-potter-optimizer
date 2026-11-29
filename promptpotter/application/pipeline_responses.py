@@ -36,11 +36,9 @@ from promptpotter.application.pipeline_resolve import (
     cycle_config,
     drawn_partition,
     merge_outside_run,
-    permitted_narrowing,
     resolved,
     resolved_output_schemas,
     source_served,
-    steer_verdict,
 )
 from promptpotter.application.scoring.formula.compiler import split_scoring_block
 from promptpotter.domain.arms import Concluded
@@ -68,7 +66,6 @@ from promptpotter.domain.pipeline_overlay import (
     SteerOutside,
     SteerVerdict,
     normalize_model_id,
-    permitted_models_from_narrowing,
 )
 from promptpotter.domain.pipeline_params import laid_calls
 from promptpotter.domain.pipeline_schema import (
@@ -323,6 +320,9 @@ class ForkPreviewResponse(StrictModel):
     )
     permitted: dict[str, list[str]] = Field(
         description="Each node's permitted models, the set `steer` is decided against"
+    )
+    refusal: Refusal | None = Field(
+        description="What the fork's launch is refused with, as a Start's is; null where admitted."
     )
 
 
@@ -672,16 +672,6 @@ def resolve_pipeline_at(stores: Stores, campaign_id: str, at: str) -> CampaignPi
     # An inner searchpoint lives in the sandbox `;in=` names; the tenant tree answers for the OUTER.
     leaf = descend_store(stores, spec.inside)
     return resolve_pipeline_for_campaign(leaf, leaf.campaigns.campaign(campaign_id), at=spec)
-
-
-def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
-    """The verdict a fork cut at *hop* would meet, asked without forking."""
-    at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
-    narrowing = permitted_narrowing(stores, at)
-    return ForkPreviewResponse(
-        steer=steer_verdict(stores, narrowing, overlay),
-        permitted=permitted_models_from_narrowing(narrowing),
-    )
 
 
 def campaign_config_map(stores: Stores, campaign_id: str) -> ConfigMapResponse:

@@ -2706,7 +2706,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "Outlives its release to the end of its UTC day: the daily launch quota counts it. It holds\nwhat the quota, a landing and the live listings read, never how its run ended: that is its\ncycle's stop, or its command's refusal (`command_reading.py::job_status`).",
+        "description": "Outlives its release to the end of its UTC day: the daily launch quota counts it. It holds\nwhat the quota, a landing and the live listings read, never how its run ended: that is its\ncycle's stop, or the ending its release filed beside it (`JobRegistry.release`).",
         "properties": {
           "admitted_at": {
             "anyOf": [

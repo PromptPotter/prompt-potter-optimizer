@@ -38,6 +38,7 @@ from promptpotter.application.initialization.stages import (
     checkin_arms,
     dataset_arms,
 )
+from promptpotter.application.jobs.holds import declare_run_budget, launch_money_refusal
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -51,7 +52,10 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
     steer_verdict,
 )
-from promptpotter.application.pipeline_responses import resolve_pipeline_for_campaign
+from promptpotter.application.pipeline_responses import (
+    ForkPreviewResponse,
+    resolve_pipeline_for_campaign,
+)
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
@@ -78,9 +82,11 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
+from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema, narrowing_of
 from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
@@ -163,6 +169,27 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
         CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization
     )
     return start
+
+
+def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> ForkPreviewResponse:
+    """What a fork cut at *hop* would meet, asked without forking: its steer, then its press's preflight."""
+    at = CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
+    narrowing = permitted_narrowing(stores, at)
+    steer = steer_verdict(stores, narrowing, overlay)
+    refused = None
+    if steer != "refused":
+        payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
+        fork = ForkLaunch(at, payload, parse_cycle_start(payload.start, stores, at), payload.budget)
+        declared, sends = fork.declares(stores)
+        asked, _ = declare_run_budget(
+            declared, armed=fork.armed_budget(stores), requested=fork.budget
+        )
+        refused = launch_money_refusal(stores, asked, sends)
+    return ForkPreviewResponse(
+        steer=steer,
+        permitted=permitted_models_from_narrowing(narrowing),
+        refusal=None if refused is None else Refusal.of(refused),
+    )
 
 
 def _launch_applier(

@@ -798,12 +798,11 @@ def campaign_sends(stores: Stores, at: CampaignCycle) -> tuple[Send, ...]:
     return sends_on(stores, cycle_config(stores, at).config, CONNECTORS.get(at.campaign.connector))
 
 
-def launch_money_refusal(stores: Stores, at: CampaignCycle) -> SendRefusedError | None:
-    """The money half of a launch's refusal on *at*, asked with no slot: what `admit_launch`
-    raises."""
-    config = cycle_config(stores, at).config
-    declared = next_launch_budget(config, stores=stores, at=at)
-    sends = sends_on(stores, config, CONNECTORS.get(at.campaign.connector))
+def launch_money_refusal(
+    stores: Stores, declared: Budget, sends: tuple[Send, ...]
+) -> SendRefusedError | None:
+    """THE preflight a cycle's Start and a fork's preview ask, with no slot: what `admit_launch`
+    raises for a launch declaring *declared* and sending *sends*."""
     return launch_refusal(account_wallet(stores), declared, sends, stores=stores, refusing=None)
 
 

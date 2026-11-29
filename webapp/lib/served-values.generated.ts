@@ -862,7 +862,8 @@ export const SERVED: ServedValues = {
        "reads": "",
        "kind": "set-limits"
       }
-     ]
+     ],
+     "refused_with": null
     },
     "intervened": false
    },
@@ -957,7 +958,8 @@ export const SERVED: ServedValues = {
          "reads": "",
          "kind": "set-limits"
         }
-       ]
+       ],
+       "refused_with": null
       },
       "intervened": false
      },
@@ -1820,7 +1822,8 @@ export const SERVED: ServedValues = {
        "reads": "",
        "kind": "set-limits"
       }
-     ]
+     ],
+     "refused_with": null
     },
     "intervened": false
    },
@@ -2670,7 +2673,8 @@ export const SERVED: ServedValues = {
       "reads": "",
       "kind": "set-limits"
      }
-    ]
+    ],
+    "refused_with": null
    },
    "intervened": false
   },
@@ -4553,7 +4557,8 @@ export const SERVED: ServedValues = {
       "reads": "",
       "kind": "set-limits"
      }
-    ]
+    ],
+    "refused_with": null
    },
    "pause_waits_on": "the optimizer's step",
    "skip_refusal": "No searchpoint is being scored to skip.",

@@ -407,40 +407,18 @@ written under the gate.
   never calls it: `promptpotter.main` takes 2.6 s (`application/health.py` 0.82 s, `mcp` mounted at
   `/mcp` 0.64 s), and the CLI 0.45–0.68 s (`domain/command_kinds.py` 0.40–0.58 s). Door: fewer models
   built at import. **Rides with:** wave 6. **Re-test:** each child's wall is under 1.5 s.
-- **A fork's preview does not serve the refusal its launch meets** (w11-walk, 11-27): on the walk world
-  with no key, Steer & fork's "Confirm steered fork" is enabled and its press answers 422
-  `no_api_key`; the cycle's own Start serves it (`admission.py::launch_preflight`), the fork preview's
-  `steer` does not. Root: the preview asks `launch_preflight`'s send half of the fork's config
-  (`initialization/mint.py::ForkLaunch.declares`). **Rides with:** `area 06's chain` — **Re-test:** on the walk
-  world with no key, the fork preview serves `no_api_key` and Confirm is disabled.
-  Walk #2 (11-28, 390×844): still. On `justlogic.d234`, tap C1.3, then Steer & fork. `fork-preview`
-  answers `{"steer":"clean"}`, Confirm is enabled, and pressing it answers 422 `no_api_key`.
-- **A launch released refused reads as Detached, Start still offered** (w11-walk, 11-27): Start on
-  the auth-off offline world (key added) mints the cycle, its job is released refused
-  (`jobs/refused/<id>.json`: `backend_unreachable`), and `GET /hierarchy/<campaign>::<cycle>` serves
-  `run_phase` detached, `stop` null, `admission.refusal` null, offers `start`; the masthead says
-  "Detached · 0 of 5 · pending — The pass this reading waits on has not finished". On the walk world
-  "Run one round, then pause" shows "Starting" then falls back to "Rounds budget reached" with no word
-  of the same refusal. Expected: the cycle says how its launch ended. Root: the cycle's run state
-  (`promptpotter/domain/phases.py::ProducerReading`) reads the release's refusal as
-  `promptpotter/application/command_reading.py::job_status` does; a state the system enters but does not
-  report. One line with **A queued launch's ending files where an unasked one does**, whose root (a
-  launch's ending is its command's) serves it. **Rides with:** `area 06's chain` — **Re-test:** after
-  a refused launch the cycle's served state names the refusal's code.
-  Walk #2 (11-28): still. On the cold world, a check-in's Start mints `email-tagging__ed682a`, and its
-  job is released `backend_unreachable`. The cycle serves `detached` with `admission.refusal` null.
-  Once the key is removed, the dock shows the next launch's `no_api_key`, never the refusal the last
-  launch met.
-- **The run dock says a launch's refusal as a send that happened** (w11-walk2, 11-28): on the walk
-  world, open `justlogic.d234`, a finished run where nothing was pressed. Every view's run dock pins
-  "No openrouter key is held by this account or this box, so nothing was sent. Add your own openrouter
-  key …". That is the cycle's served `admission.refusal` for its next act (more rounds), worded by
+- **A fork's Confirm ignores the refusal its preview serves** (w11-walk, 11-27): with no key the fork
+  preview serves `refusal` `no_api_key` (`commands/launching.py::fork_preview`), yet Steer & fork's
+  "Confirm steered fork" stays enabled and its press answers 422 `no_api_key`. **Rides with:**
+  b5-refusal's browser link. **Re-test:** on the walk world with no key, Confirm is disabled.
+- **The run dock names no act a refusal bars** (w11-walk2, 11-28): on the walk world, open
+  `justlogic.d234`, a finished run where nothing was pressed. Every view's run dock pins the cycle's
+  served `admission.refusal` for its next act (more rounds), worded by
   `promptpotter/shared/errors.py::NoApiKeyError`, the error a send raises. At 390×844 the pinned line
   takes about a sixth of the screen under a 4-row masthead. Expected: the refusal names the act it
-  bars ("More rounds need an openrouter key"), in the dock's collapsed line. Seen: a past-tense send
-  outcome on every view. Root: a preflight refusal carries its act's own sentence, and the send-time
-  error keeps "nothing was sent". **Rides with:** `area 06's chain`. **Re-test:** the walk world's
-  finished campaign shows no "nothing was sent" before any press.
+  bars ("More rounds need an openrouter key"), in the dock's collapsed line. Root: a preflight refusal
+  carries its act's own sentence. **Rides with:** `area 06's chain`. **Re-test:** the walk world's
+  finished campaign's dock names the act its refusal bars.
 - **A check-in offers Propose on a draft it would refuse, and a failed propose speaks the parser**
   (w11-walk2, 11-28): on the cold world, upload a 10-row CSV, then press "Propose it from the rows".
   - With a key held, the offline world answers 503 `resolver_failed`: "origin resolver turn failed:
@@ -1004,6 +982,9 @@ budgets.
   `HoverCard` covered the ⋯ "Account tabs" fold for 60 s. Its root is fixed: content that moves under
   a resting mouse fires `pointerenter` and no `pointermove` (probed in Chromium), so a card now opens
   on a mouse that moved. Whether bb-commands' red was this spec is not known.
+  A third has a name too: b5-dataset's and b5-round0's cloud gates (11-29) each timed out
+  `cold/launch.spec.ts` "the resumed run is never live" under the full gate's load, on two disjoint
+  diffs, so the spec, not either chain.
 - **The touch walk drives a phone with a mouse** (found at main's red, 11-28): Playwright's `click()`
   sends `pointerType: "mouse"` under `hasTouch` + `isMobile`. So the `touch` project runs the mouse
   paths, never a tap's: `HoverCard`'s tap-to-open and `press.ts::ownPress` go unwalked on the

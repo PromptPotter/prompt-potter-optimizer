@@ -60,7 +60,7 @@ function decision(answers: boolean): ActivityDecision {
 function tree(campaignId: string, cycleId: string, filable: Filable[]) {
   const owner = filable.length > 0;
   const admission = owner
-    ? { offers: "pause" as const, refusal: null, payload: {}, stop_acts: [] }
+    ? { offers: "pause" as const, refusal: null, payload: {}, stop_acts: [], refused_with: null }
     : {
         offers: null,
         refusal: {
@@ -72,6 +72,7 @@ function tree(campaignId: string, cycleId: string, filable: Filable[]) {
         },
         payload: {},
         stop_acts: [],
+        refused_with: null,
       };
   const state = fixture("HierarchyState", { admission });
   const cycle = fixture("HierarchyCycle", {

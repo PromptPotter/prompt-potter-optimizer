@@ -120,7 +120,7 @@ JobHolder = Annotated[
 class Job:
     """Outlives its release to the end of its UTC day: the daily launch quota counts it. It holds
     what the quota, a landing and the live listings read, never how its run ended: that is its
-    cycle's stop, or its command's refusal (`command_reading.py::job_status`)."""
+    cycle's stop, or the ending its release filed beside it (`JobRegistry.release`)."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 

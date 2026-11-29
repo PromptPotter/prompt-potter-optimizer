@@ -7912,6 +7912,17 @@
             "title": "Permitted",
             "type": "object"
           },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the fork's launch is refused with, as a Start's is; null where admitted."
+          },
           "steer": {
             "description": "`clean` where the overlay stays inside what each node permits: its recorded schema's value spaces, the dataset's optimizer blocks among them, under the campaign's narrowing. Outside it — a responder never sanctioned, or a cost lever no permitted set can sanction — the fork is the babysit act: `babysat` for a caller holding `campaign.babysit` (the branch is graded C), `refused` for any other.",
             "enum": [
@@ -7925,7 +7936,8 @@
         },
         "required": [
           "steer",
-          "permitted"
+          "permitted",
+          "refusal"
         ],
         "title": "ForkPreviewResponse",
         "type": "object"
@@ -15546,6 +15558,17 @@
             ],
             "description": "Why the control offers none, with the acts past it; null where it offers one."
           },
+          "refused_with": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Refusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How the cycle's last claim ended before any run, with the acts its reader files; null once a later job claims it."
+          },
           "stop_acts": {
             "description": "The acts past the run's stop its reader files: no `start-run` where its campaign refuses every launch (archived, its definition moved) or its line runs on in a fork.",
             "items": {
@@ -15559,7 +15582,8 @@
           "offers",
           "refusal",
           "payload",
-          "stop_acts"
+          "stop_acts",
+          "refused_with"
         ],
         "title": "RunAdmission",
         "type": "object"

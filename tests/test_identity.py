@@ -74,7 +74,7 @@ from offline_run import (
     unrun,
 )
 from offline_world import LLM_ONLY_NODE, Router, prompt_node
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, SecretStr, ValidationError
 from world import Shared, World, mint_now, minted_now, shared_run
 
 from promptpotter.application.bench import llm_call as call_mod
@@ -100,7 +100,11 @@ from promptpotter.application.bench.task_context import (
 )
 from promptpotter.application.commands import launching, origin_resolving
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
-from promptpotter.application.commands.launching import dispatch_start_checkin, parse_cycle_start
+from promptpotter.application.commands.launching import (
+    dispatch_start_checkin,
+    fork_preview,
+    parse_cycle_start,
+)
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets import (
@@ -241,7 +245,6 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import (
     ForkPreviewResponse,
     campaign_config_map,
-    fork_preview,
     node_rows,
     resolve_pipeline_at,
 )
@@ -263,6 +266,7 @@ from promptpotter.config.paths import (
     default_projects_root,
     install_datasets_root,
 )
+from promptpotter.config.settings import settings
 from promptpotter.connectors import CONNECTORS, termnorm, upload_connector
 from promptpotter.connectors import harbor as harbor_connector
 from promptpotter.connectors.dbllmbench import DbllmbenchPanel
@@ -2613,7 +2617,7 @@ def test_a_node_permits_what_its_recorded_schema_serves_under_the_line(steered: 
     stores, root = steered.stores, steered.root.hop
     plain = {"llm_only": {"model": _MODELS[1]}}
     assert fork_preview(stores, root, plain) == ForkPreviewResponse(
-        steer="clean", permitted={"llm_only": _MODELS}
+        steer="clean", permitted={"llm_only": _MODELS}, refusal=None
     ), "a steer inside the served model list was graded the babysit act"
     assert fork_preview(stores, root, {"llm_only": {"model": "z"}}).steer != "clean", (
         "a model no layer permits forked clean"
@@ -2626,6 +2630,18 @@ def test_a_node_permits_what_its_recorded_schema_serves_under_the_line(steered: 
     # A launch at the fork answers to its line's narrowing: the root-only model is the babysit act.
     assert fork_preview(stores, steered.fork.hop, plain).steer != "clean", (
         "a steer outside its fork's narrowing read clean off the root's"
+    )
+
+
+def test_a_fork_preview_serves_the_refusal_its_press_meets(
+    steered: _Steered, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # No key pays the fork's sends: the preview refuses as the cycle's own Start does.
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.setattr(settings, key, SecretStr(""))
+    preview = fork_preview(steered.stores, steered.root.hop, {"llm_only": {"model": _MODELS[1]}})
+    assert preview.refusal is not None and preview.refusal.code == "no_api_key", (
+        "a fork's preview offered a launch its press refuses"
     )
 
 

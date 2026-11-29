@@ -25,7 +25,7 @@ from promptpotter.application.commands import (
     workspace_edits,
 )
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import dispatch_start_checkin
+from promptpotter.application.commands.launching import dispatch_start_checkin, fork_preview
 from promptpotter.application.cycle_addressing import SessionCtx, cycle_target
 from promptpotter.application.datasets.authored import (
     campaign_file_block,
@@ -37,7 +37,6 @@ from promptpotter.application.initialization.stages import HeldLaunch, Inline, L
 from promptpotter.application.jobs.machine_status import served_machine_status
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import path_patch
-from promptpotter.application.pipeline_responses import fork_preview
 from promptpotter.application.read_params import ReadParams
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.session import Session

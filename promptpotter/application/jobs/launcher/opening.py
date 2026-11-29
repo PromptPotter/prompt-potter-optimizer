@@ -83,7 +83,7 @@ class Opening:
             and self._stamps is not None
             and not (self._running and launch_interrupted(exc))
         ):
-            self._stamp(run_end(exc, admitted=admitted), self._stamps)
+            self._stamp(exc, run_end(exc, admitted=admitted), self._stamps)
         if exc is not None and self.cut is not None:
             self.cut.withdraw(self.stores, self.job_registry, exc)
 
@@ -137,16 +137,16 @@ class Opening:
         """The run's own process holds the job: it releases it there."""
         self._handed = True
 
-    def _stamp(self, end: RunEnd, stamps: CycleHop) -> None:
-        # Best-effort — it must never mask the raise.
-        try:  # noqa: SIM105
+    def _stamp(self, exc: BaseException, end: RunEnd, stamps: CycleHop) -> None:
+        # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
+        try:
             self.stores.campaigns.declare_stop(
                 stamps,
                 RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail),
                 error=end.error,
             )
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as fault:  # noqa: BLE001
+            exc.add_note(f"cycle {stamps.cycle_id}'s stop was not declared ({fault!r})")
 
 
 def slotless_opening(

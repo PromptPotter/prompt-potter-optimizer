@@ -18,13 +18,14 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
-from promptpotter.infrastructure.holders import holder_of
+from promptpotter.infrastructure.holders import claim_on, holder_of, refused_path
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
 from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
 from promptpotter.infrastructure.store.io import file_stat
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LineIndex, read_line
+from promptpotter.infrastructure.store.read_model import LineIndex, read_file, read_line
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.errors import FileKind
 
@@ -172,6 +173,10 @@ def derive_run_state(
     # a run whose lock is released and whose job has not ended yet stands for that run alone.
     holder = holder_of(jobs_dir, cycle_dir) if held else None
     hold = None if holder is None or holder.job is None else holder.job.job_id
+    # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
+    claim = None if held else claim_on(CycleLayout(cycle_dir).ledger)
+    path = None if claim is None else refused_path(jobs_dir, claim)
+    filed = None if path is None else read_file(path, Refusal.model_validate_json)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
         claimed=None if held else _claimed(cycle_dir, jobs_dir),
@@ -179,7 +184,7 @@ def derive_run_state(
         cycle_held=held,
         pass_held=held and pass_held(cycle_dir),
         graded=_graded(cycle_dir) if held else None,
-    )
+    )._replace(refused_with=filed)
 
 
 def producer_stamps(cycle_dir: Path, jobs_dir: Path) -> tuple[object, ...]:

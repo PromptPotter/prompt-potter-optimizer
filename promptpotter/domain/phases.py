@@ -293,6 +293,8 @@ class RunState(NamedTuple):
     held_at: str = ""
     # The fork a supersede moved this cycle's line to: a launch here would run the line twice.
     runs_on: str | None = None
+    # How its last claim ended before any run, as its release filed it; ``None`` once one claims it.
+    refused_with: Refusal | None = None
 
     @property
     def resumable(self) -> bool:
