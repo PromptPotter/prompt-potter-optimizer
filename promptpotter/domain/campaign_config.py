@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, Any, Literal, get_args
@@ -33,7 +33,6 @@ from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NodeCall, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import (
     KnobLayer,
-    KnobLayers,
     ManifestNodeOverlay,
     NodeSearchNarrowing,
 )
@@ -505,11 +504,18 @@ class LaidSpan(FrozenModel):
         return layers
 
 
-def node_config_stamps[N: str](stamps: Mapping[tuple[str, ...], N]) -> Iterator[tuple[str, str, N]]:
-    """Each ``optimization.nodes`` config key a layer laid: its node, its key and that layer."""
+def is_node_knob(path: tuple[str, ...]) -> bool:
+    """An optimizer node's config key: ``optimization.nodes.<node>.config.<key>``."""
+    return len(path) == 5 and path[:2] == ("optimization", "nodes")
+
+
+def node_knob_layers[N: str](stamps: Mapping[tuple[str, ...], N]) -> dict[str, dict[str, N]]:
+    """Per optimizer node, each config key a layer laid, and that layer."""
+    out: dict[str, dict[str, N]] = {}
     for path, layer in stamps.items():
-        if len(path) == 5 and path[:2] == ("optimization", "nodes"):
-            yield path[2], path[4], layer
+        if is_node_knob(path):
+            out.setdefault(path[2], {})[path[4]] = layer
+    return out
 
 
 class CycleConfig(FrozenModel):
@@ -544,27 +550,15 @@ class CycleConfig(FrozenModel):
             for span in self.spans
         )
 
-    def knob_layers(self, recorded: KnobLayers) -> dict[str, dict[str, KnobLayer]]:
-        """The layer that last set each optimizer-node key: a start of the line, else the one
-        *recorded* at the mint (`pipeline_resolve.py::laid_config`)."""
-        laid = {node: dict(held) for node, held in recorded.items()}
-        for node, key, _ in node_config_stamps(self._starts):
-            laid.setdefault(node, {})[key] = "start"
+    def stamps(self, recorded: Mapping[str, KnobLayer]) -> dict[tuple[str, ...], KnobLayer]:
+        """The layer that last set each knob, by its config path: a start of the line, else the
+        one *recorded* at the mint (`run_wiring.py::MintLaid.stamps`)."""
+        starts: dict[tuple[str, ...], KnobLayer] = dict.fromkeys(self.start_laid, "start")
+        laid = {path: layer for path, layer in starts.items() if is_node_knob(path)}
+        for dotted, layer in recorded.items():
+            path = tuple(dotted.split("."))
+            laid.setdefault(path, laid_by(CAMPAIGN_RULE, starts, path) or layer)
         return laid
-
-    def bench_layers(self, recorded: Mapping[str, KnobLayer]) -> dict[str, KnobLayer]:
-        """The layer that laid each bench knob, by its dotted path: a start of the line, else
-        the one *recorded* at the mint (`pipeline_resolve.py::laid_config`)."""
-        return {
-            dotted: "start"
-            if laid_by(CAMPAIGN_RULE, self._starts, tuple(dotted.split(".")))
-            else layer
-            for dotted, layer in recorded.items()
-        }
-
-    @property
-    def _starts(self) -> dict[tuple[str, ...], KnobLayer]:
-        return dict.fromkeys(self.start_laid, "start")
 
     @property
     def own_start(self) -> CycleStart | None:

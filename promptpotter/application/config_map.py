@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from pydantic import BaseModel
 
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob, CouplingSeverity
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.pool import DemoPool
@@ -243,8 +244,10 @@ def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
     return [*COUPLINGS, *_member_couplings(selected), *_draw_couplings(selected)]
 
 
-def check_couplings(config: CampaignConfig, selected: ManifestSelection) -> list[Coupling]:
-    return [c for c in declared_couplings(selected) if c.predicate(config)]
+def check_couplings(config: CampaignConfig) -> list[Coupling]:
+    return [
+        c for c in declared_couplings(select_optimizer(config.optimization)) if c.predicate(config)
+    ]
 
 
 # A coupling naming a knob that does not exist points the operator at one they cannot set.

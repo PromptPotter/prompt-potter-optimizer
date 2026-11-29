@@ -37,10 +37,10 @@ from promptpotter.domain.cycle_state import (
     CYCLE_METERED,
     OWN_ROUNDS,
     RESOLVED_RUN,
+    STANDING_ROSTER,
     STANDING_ROUNDS,
     CycleHolds,
     CycleState,
-    ResolvedRun,
     StandingRounds,
     moves_index,
 )
@@ -759,15 +759,18 @@ class CampaignStore:
         """Appended whenever this launch resolves other than the chain holds: a moved panel is
         banked as such, the landed roster standing (the readout says it at INIT's exit)."""
         doc = None if experiment is None else experiment.model_dump(mode="json", exclude_unset=True)
-        held = self.read(hop, RESOLVED_RUN)
-        moved = doc if held.experiment is not None and doc not in (None, held.experiment) else None
+        standing = self.read(hop, STANDING_ROSTER)
+        held = None if standing is None else standing.experiment
         record = ResolvedRunRecord(
             read=read,
-            experiment=None if moved is not None else doc,
+            experiment=doc if held is None else held,
             model_capabilities=model_capabilities,
-            moved_panel=moved,
+            moved_panel=doc if held is not None and doc not in (None, held) else None,
         )
-        if held.then(ResolvedRun.of(record)) != held:
+        last = self.read(hop, RESOLVED_RUN)
+        if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(
+            exclude={"timestamp"}
+        ):
             self.append(hop, record)
 
     def write_optimized_surface(self, hop: CycleHop, leaves: Sequence[ValueLeaf]) -> None:

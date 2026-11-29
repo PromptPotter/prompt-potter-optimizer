@@ -503,7 +503,11 @@ BASELINE = {
     # refusal word, `PassRefusal`.
     # wr2-fold (−17): `CycleState` folds the facts, the standing budget, the round audits and the chat
     # (`_CycleFactsFold`, `StandingBudgetFold`, `RoundAudits`, `ActivityFeed` go).
-    "package_lines": 114436,
+    # wr2-launch (−36): one share routine (`_share`); a campaign's holds are filed and restated by
+    # `hold_on`; `SpendMeter` folds into `SpendBook`; the gate is taken once per ask.
+    # wr2-resolve (−118): one `Resolution`, bound once (`RunResolution`, `DraftPipeline`, `LaidConfig`,
+    # `FoldedParams`, `ResolvedRun`, `OpenedCycle` and three forwards go); one stamp map, `MintLaid`.
+    "package_lines": 114282,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

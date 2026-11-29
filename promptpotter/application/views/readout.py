@@ -9,7 +9,7 @@ from typing import Literal
 from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.optimizer_contract import ReviewReading
-from promptpotter.application.pipeline_resolve import RunResolution
+from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
@@ -78,6 +78,7 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import (
     LEDGER_SPEND,
     RESOLVED_RUN,
+    STANDING_ROSTER,
     CycleState,
 )
 from promptpotter.domain.dashboard_rows import served_rounds
@@ -163,7 +164,7 @@ class ReadoutProjection(Projection):
     def __init__(
         self,
         stores: Stores,
-        res: RunResolution,
+        res: Resolution,
         dataset: ResolvedDataset | None,
         *,
         measured_unit: MeasuredUnit,
@@ -306,11 +307,13 @@ class ReadoutProjection(Projection):
         if (
             isinstance(act, InitClosed)
             and self._hop is not None
-            and (resolved := self._campaigns.read(self._hop, RESOLVED_RUN)).moved_panel is not None
+            and (resolved := self._campaigns.read(self._hop, RESOLVED_RUN)) is not None
+            and resolved.moved_panel is not None
+            and (standing := self._campaigns.read(self._hop, STANDING_ROSTER)) is not None
         ):
             self._write(
                 f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle "
-                f"{resolved.experiment_cycle_id} measured: its roster stands, and this run's "
+                f"{standing.cycle_id} measured: its roster stands, and this run's "
                 f"rows compare to none before · pin the backend's roster or start anew{RESET}"
             )
 

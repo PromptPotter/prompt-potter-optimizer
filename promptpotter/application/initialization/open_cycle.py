@@ -19,7 +19,6 @@ from promptpotter.application.initialization.mint import (
     CheckinStart,
     Hosted,
     LaunchRequest,
-    OpenedCycle,
 )
 from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.initialization.wiring import declare_run_wiring
@@ -40,7 +39,6 @@ from promptpotter.application.jobs.launcher.opening import (
 )
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.origin import CampaignOrigin, seat_campaign_origin
 from promptpotter.application.preflight import refuse_unreachable, run_preflight_checks
 from promptpotter.application.run_phase_control import (
@@ -59,7 +57,7 @@ from promptpotter.application.session import (
 )
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.command_kinds import Door
@@ -109,13 +107,9 @@ def start_launch(session: Session) -> None:
     )
 
 
-async def open_launch(
-    cycle: CycleConfig,
-    *,
-    session: Session,
-    budget: HeldBudget,
-) -> PreparedRun:
-    """The launch walks the search split its cycle drew."""
+async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
+    """The launch walks the search split its cycle drew, under what its session resolved."""
+    cycle = session.bound_resolution.cycle
     campaign_config = cycle.config
     partition = session.drawn
     dataset = list(partition.search)
@@ -345,7 +339,6 @@ async def _enter_init(
     instrument = None if inner is None else session.instrument_id
     warnings = run_preflight_checks(
         config,
-        select_optimizer(config.optimization),
         session,
         dataset,
         framing=origin.framing,
@@ -623,18 +616,15 @@ class HeldRun(HeldLaunch):
     mint for an arm."""
 
     session: Session
-    cycle: CycleConfig
 
     @classmethod
     def of(
         cls,
         opening: Opening,
-        opened: OpenedCycle,
+        opened: Session,
         closing: AsyncExitStack,
         mode: RunMode,
     ) -> HeldRun:
         """The opened cycle is what it reads back as, which a detached run rebuilds: a mint lays
         the one span it writes, a resume reads its line."""
-        return cls(
-            opening, opened.hop, opening.granted, closing, mode, opened.session, opened.cycle
-        )
+        return cls(opening, opened.hop, opening.granted, closing, mode, opened)

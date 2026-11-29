@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import replace
 from operator import attrgetter
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
@@ -21,10 +21,12 @@ from promptpotter.domain.cycle_line import (
     OWN_RECORD,
     SUPERSEDE_LINE,
     LastOf,
+    LedgerFold,
     Line,
     NamedSpan,
     RecordClasses,
     enclosing,
+    last,
     line_concat,
     line_union,
 )
@@ -36,7 +38,6 @@ from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
-from promptpotter.domain.pipeline_schema import CapabilityMenu
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.error import ErrorRecord
@@ -82,7 +83,6 @@ from promptpotter.domain.records.run_phase import (
     RunPhaseRecord,
 )
 from promptpotter.domain.records.run_wiring import (
-    PipelineRead,
     ResolvedRunRecord,
     RunWiringRecord,
     ScoringLockedRecord,
@@ -102,50 +102,6 @@ from promptpotter.domain.verification import (
 )
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-@dataclass(frozen=True)
-class ResolvedRun:
-    read: PipelineRead | None = None
-    experiment: dict[str, Any] | None = None
-    # The cycle whose ledger landed the roster that stands.
-    experiment_cycle_id: str | None = None
-    model_capabilities: CapabilityMenu = field(default_factory=dict)
-    # The LATEST resolve's moved roster (`ResolvedRunRecord.moved_panel`); a span resolving nothing keeps it.
-    moved_panel: dict[str, Any] | None = None
-
-    @classmethod
-    def of(cls, record: ResolvedRunRecord) -> ResolvedRun:
-        return cls(
-            record.read,
-            record.experiment,
-            model_capabilities=record.model_capabilities,
-            moved_panel=record.moved_panel,
-        )
-
-    def then(self, later: ResolvedRun) -> ResolvedRun:
-        first = self if self.experiment else later
-        latest = self if later.read is None else later
-        return ResolvedRun(
-            read=latest.read,
-            experiment=first.experiment,
-            experiment_cycle_id=first.experiment_cycle_id,
-            model_capabilities=later.model_capabilities or self.model_capabilities,
-            moved_panel=latest.moved_panel,
-        )
-
-
-class _ResolvedRun:
-    records: ClassVar[RecordClasses] = (ResolvedRunRecord,)
-
-    def __init__(self) -> None:
-        self._found = ResolvedRun()
-
-    def feed(self, record: ResolvedRunRecord) -> None:
-        self._found = self._found.then(ResolvedRun.of(record))
-
-    def value(self) -> ResolvedRun:
-        return self._found
 
 
 class _ArmActs:
@@ -881,13 +837,29 @@ class _Timeline:
         )
 
 
-def _resolved_then(held: ResolvedRun, own: ResolvedRun, span: NamedSpan) -> ResolvedRun:
-    if own.experiment is not None:
-        own = replace(own, experiment_cycle_id=span.cycle_id)
-    return held.then(own)
+class StandingRoster(NamedTuple):
+    """The roster every round measured: the chain's FIRST, and the cycle whose ledger landed it."""
+
+    cycle_id: str
+    experiment: dict[str, Any]
 
 
-RESOLVED_RUN = Line(_ResolvedRun, ResolvedRun, _resolved_then, CHAIN)
+def _roster_then(
+    held: StandingRoster | None, own: ResolvedRunRecord | None, span: NamedSpan
+) -> StandingRoster | None:
+    if held is not None or own is None or own.experiment is None:
+        return held
+    return StandingRoster(span.cycle_id, own.experiment)
+
+
+# What run init resolved: the chain's LAST read.
+RESOLVED_RUN = last(ResolvedRunRecord, CHAIN)
+STANDING_ROSTER: Line[ResolvedRunRecord | None, StandingRoster | None] = Line(
+    cast("Callable[[], LedgerFold[Any, ResolvedRunRecord | None]]", LastOf(ResolvedRunRecord)),
+    lambda: None,
+    _roster_then,
+    CHAIN,
+)
 # Every act that ran the campaign's arm off its declared comparison, oldest first.
 ARM_ACTS = line_concat(_ArmActs, CAMPAIGN)
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
@@ -1267,7 +1239,7 @@ SCREENED = (
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
     LastOf(ScoringLockedRecord),
-    _ResolvedRun,
+    LastOf(ResolvedRunRecord),
     _HoldsFold,
     _ArmActs,
     _LaunchClocks,

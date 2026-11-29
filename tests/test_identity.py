@@ -217,7 +217,6 @@ from promptpotter.application.optimizers.potter.validators import l1_shots_in_de
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.origin_listing import list_datasets, list_origins
 from promptpotter.application.pipeline_resolve import (
-    DraftPipeline,
     ParamLayers,
     Resolution,
     ServedPipeline,
@@ -227,18 +226,20 @@ from promptpotter.application.pipeline_resolve import (
     defaults_drift,
     draft_config,
     draft_pipeline,
-    draft_served,
+    draft_source,
     experiment_outside_run,
     laid_config,
     permitted_narrowing,
+    resolved,
     resolved_output_schemas,
     served_pipeline,
+    source_served,
 )
 from promptpotter.application.pipeline_responses import (
     ForkPreviewResponse,
     campaign_config_map,
-    draft_rows,
     fork_preview,
+    node_rows,
     resolve_pipeline_at,
 )
 from promptpotter.application.preflight import refuse_off_contract
@@ -496,7 +497,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         ]
     )
 
-    sent = ParamLayers(schema=schema).fold().params
+    sent = ParamLayers(schema=schema).fold()[0]
 
     def identity(judges: dict[str, JudgeSpec]) -> dict[str, dict[str, Any]]:
         return identity_layer(None, None, None, judges, schema.active_steps, base_url="")
@@ -2096,7 +2097,7 @@ class _KnobbedUpload(NamedTuple):
     draft_id: str
     knob_plan: DraftPatchPlan
     knobbed: DraftFile
-    upload_laid: DraftPipeline
+    upload_laid: Resolution
 
 
 @pytest.fixture
@@ -2138,7 +2139,9 @@ def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
     upload = owned_draft(built_stores, landed.draft_id)
     assert list(
         draft_pipeline(
-            built_stores, upload, asyncio.run(draft_served(built_stores, upload))
+            built_stores,
+            upload,
+            asyncio.run(source_served(built_stores, draft_source(built_stores, upload))),
         ).chain.active_steps
     ) == ["llm_only"]
     plan = asyncio.run(
@@ -2149,9 +2152,9 @@ def test_a_mode_pick_switches_an_upload_between_its_connectors_pipelines(
     assert list(laid.chain.active_steps) == ["web_search", "llm_only"], (
         "a check-in's mode pick left the upload on its connector's upload chain"
     )
-    assert laid.local["pipelines"] == {"default": ["web_search", "llm_only"]}, (
-        "the definition an upload's Start writes walks another chain than was picked"
-    )
+    assert draft_source(built_stores, picked).local["pipelines"] == {
+        "default": ["web_search", "llm_only"]
+    }, "the definition an upload's Start writes walks another chain than was picked"
 
 
 def test_a_check_in_offers_each_chain_under_one_mode_name() -> None:
@@ -2178,7 +2181,9 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     assert "pipeline_overlay" not in upload_laid.config.model_dump(exclude_defaults=True), (
         "an upload's check-in declares its definition's half into the campaign"
     )
-    temperature = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "temperature")
+    temperature = next(
+        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "temperature"
+    )
     assert (temperature.value, temperature.source) == (0.3, "dataset"), (
         "an upload's node edit reads as another layer than the definition its Start writes"
     )
@@ -2191,7 +2196,11 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     )
     named = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name=knobbed.slug))
     by_name = owned_draft(built_stores, named.draft_id)
-    again = draft_pipeline(built_stores, by_name, asyncio.run(draft_served(built_stores, by_name)))
+    again = draft_pipeline(
+        built_stores,
+        by_name,
+        asyncio.run(source_served(built_stores, draft_source(built_stores, by_name))),
+    )
     assert (again.config, again.params) == (upload_laid.config, upload_laid.params), (
         "a dataset named off an upload's Start declares or runs another config than its check-in"
     )
@@ -2202,7 +2211,9 @@ def test_a_resolvers_model_proposal_is_one_edit_its_turn_raises_and_never_applie
 ) -> None:
     # The proposal is the one edit at its node's config path, applied as any edit.
     _, _, knobbed, upload_laid = knobbed_upload
-    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
+    menu = next(
+        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
+    ).options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -2241,11 +2252,15 @@ def test_a_menu_offers_no_model_its_start_refuses_until_a_host_prices_it(
 ) -> None:
     # The API's sweep re-asks an unpriced route, whichever process answered it.
     _, knob_plan, knobbed, upload_laid = knobbed_upload
-    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
+    menu = next(
+        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
+    ).options
 
     def menu_now() -> list[str]:
         laid = draft_pipeline(built_stores, knobbed, knob_plan.served)
-        return next(r for r in draft_rows(laid)["llm_only"] if r.key == "model").options
+        return next(
+            r for r in node_rows(built_stores, laid)["llm_only"] if r.key == "model"
+        ).options
 
     unhosted = menu[-1]
     with monkeypatch.context() as aged:
@@ -2286,7 +2301,9 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
     # from the browser's empty Send or from a `new <file>` naming no task, and only the operator's
     # re-run buys one over it.
     draft_id, _, _, upload_laid = knobbed_upload
-    menu = next(r for r in draft_rows(upload_laid)["llm_only"] if r.key == "model").options
+    menu = next(
+        r for r in node_rows(built_stores, upload_laid)["llm_only"] if r.key == "model"
+    ).options
     model_found = OriginFinding(
         field="node.llm_only.model", proposed_value=menu[-1], confidence="high", evidence="row 1"
     )
@@ -2625,7 +2642,7 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
         connector=CONNECTORS.get("termnorm"),
         schema=None,
     )
-    assert laid.knob_layers["l1_generate"]["n_variants"] == "campaign", (
+    assert laid[1].stamps["optimization.nodes.l1_generate.config.n_variants"] == "campaign", (
         "an edit restating the dataset's value read as the dataset's"
     )
     # An install upgrade lays the knob at the dataset after the mint recorded it the campaign's.
@@ -2635,9 +2652,13 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
     nodes.setdefault("nodes", {})["l1_generate"] = {"config": {"n_variants": 5}}
     write_yaml(family, upgraded)
     root = steered.root
-    read = stores.campaigns.read(root.hop, RESOLVED_RUN).read
-    assert read is not None
-    recorded = read.knob_layers["l1_generate"]
+    record = stores.campaigns.read(root.hop, RESOLVED_RUN)
+    assert record is not None
+    recorded = {
+        dotted.rsplit(".", 1)[-1]: layer
+        for dotted, layer in record.read.laid.stamps.items()
+        if dotted.startswith("optimization.nodes.l1_generate.")
+    }
     sources = {
         knob.path.rsplit(".", 1)[-1]: knob.source
         for group in campaign_config_map(stores, root.campaign.campaign_id).groups
@@ -2672,7 +2693,7 @@ def test_a_bench_knob_names_the_layer_that_laid_it_even_at_the_default(
         "task_framing": "default",
         "origin_replicates": "default",
     }
-    assert {k: laid.bench_layers[k] for k in expected} == expected, (
+    assert {k: laid[1].stamps[k] for k in expected} == expected, (
         "a bench knob named another layer than the one that laid it"
     )
 
@@ -2751,7 +2772,7 @@ def _minted(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
     """A campaign on *name* minted through the real door, nothing run, bound to its root cycle."""
     opened, config = _opened(stores, name, rows)
     plan = resolve_cycle_plan(opened, config, Optimize(), opened.bank.samples)
-    return mint_now([plan], campaign_id=fresh_campaign_id(opened))[0].session
+    return mint_now([plan], campaign_id=fresh_campaign_id(opened))[0]
 
 
 def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:
@@ -3354,6 +3375,7 @@ def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(held:
         client.workload = replace(client.workload, experiment=panel)
         opened.record_resolved_run()
         resolved = opened.store.campaigns.read(hop, RESOLVED_RUN)
+        assert resolved is not None
         assert resolved.experiment == measured.model_dump(mode="json"), (
             "a later launch's roster displaced the one every round measured"
         )
@@ -3475,7 +3497,11 @@ def test_the_served_bench_offers_no_grade_on_a_moved_connector(
     bench_read = cycle_bench(
         stores,
         CampaignCycle(held_campaign, holder.cycle_id),
-        Resolution(bench_config, verifier_graded=False),
+        replace(
+            resolved(stores, CampaignCycle(held_campaign, holder.cycle_id)),
+            config=bench_config,
+            verifier_graded=False,
+        ),
     ).status
     assert (bench_read.can_run, bench_read.refusal) == (False, PassRefusal.CONNECTOR_MOVED), (
         "the served bench offers a grade on a connector its dataset no longer names"
@@ -3653,8 +3679,7 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     with pytest.raises(ScoringFormulaError):
         asyncio.run(
             run_optimization(
-                cycle,
-                session=bind_resolution(launch.opened, cycle),
+                bind_resolution(launch.opened, cycle),
                 mode=RunMode(),
                 budget=HeldBudget(
                     admitted=Budget(),
@@ -4704,7 +4729,7 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
 
     cut = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name="heldout"))
     draft = owned_draft(built_stores, cut.draft_id)
-    served = asyncio.run(draft_served(built_stores, draft))
+    served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
     content = build_origin_consultation(
         draft, draft_pipeline(built_stores, draft, served)
     ).user_content

@@ -18,7 +18,6 @@ from promptpotter.application.intelligence.hard_sample_sorter import (
 )
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import (
-    Resolution,
     cycle_config,
     drawn_partition,
     graded_scorer,
@@ -30,7 +29,7 @@ from promptpotter.application.scoring.closed_rounds import (
     cycle_bank,
 )
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
-from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer, Grading
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -336,9 +335,7 @@ def cycle_hard_samples(
     )
 
 
-def _dataset_view(stores: Stores, name: str, bank: Bank, graded: Resolution) -> HardSamples:
-    scorer = graded.scorer
-    n_min = graded.config.optimization.elimination_n_min
+def _dataset_view(stores: Stores, name: str, bank: Bank, scorer: Scorer, n_min: int) -> HardSamples:
 
     scope = RulerScope(scorer=scorer.id, dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
@@ -417,12 +414,14 @@ def _leaderboard_page(
     if hop is None:
         bank = _dataset_bank(cells.stores, resolve_dataset(cells.stores, cells.name))
         config = load_dataset_campaign_config(resolve_dataset(art_store, cells.name))
-        graded = Resolution(config, bank.verifier_graded)
-        view = _dataset_view(art_store, cells.name, bank, graded)
+        grading = Grading(scoring=config.scoring, judges=config.judges)
+        scorer = graded_scorer(grading, verifier_graded=bank.verifier_graded)
+        n_min = config.optimization.elimination_n_min
+        view = _dataset_view(art_store, cells.name, bank, scorer, n_min)
         selected = _selected(view, range(len(bank.samples)), max_unmeasured, limit)
         shown = {sid: bank.samples[sid] for sid in selected}
         wanted = {shown[sid].key: sid for sid in selected}
-        candidates, rows, headline = _dataset_cells(art_store, graded.scorer, bank, wanted)
+        candidates, rows, headline = _dataset_cells(art_store, scorer, bank, wanted)
     else:
         drawn = drawn_partition(art_store.campaigns, hop)
         at = art_store.campaigns.campaign_cycle(hop)

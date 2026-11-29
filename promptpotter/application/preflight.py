@@ -11,7 +11,11 @@ from promptpotter.application.free_tier import (
     outside_free_tier_refusal,
 )
 from promptpotter.application.optimizer_contract import unfit_pipeline
-from promptpotter.application.optimizer_manifest import ManifestSelection, checkin_manifest
+from promptpotter.application.optimizer_manifest import (
+    ManifestSelection,
+    checkin_manifest,
+    select_optimizer,
+)
 from promptpotter.application.pipeline_resolve import experiment_outside_run
 from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
@@ -86,13 +90,13 @@ def _check_task_context_present(
 
 def check_cap_funds_round(
     config: CampaignConfig,
-    selected: ManifestSelection,
     search: int,
     cell_usd: float | None,
     measured_cell_usd: float | None,
 ) -> CapUnderRound | None:
     """Priced at what a cell BILLED where the archive says; the ``cell_usd`` bound alone warns on every run."""
     cap = config.optimization.budget.usd
+    selected = select_optimizer(config.optimization)
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
     if cap is None or price is None:
         return None
@@ -135,7 +139,6 @@ def check_search_split_holds_round(selected: ManifestSelection, search: int) -> 
 
 def run_preflight_checks(
     config: CampaignConfig,
-    selected: ManifestSelection,
     session: Session,
     dataset: Sequence[Sample],
     *,
@@ -148,13 +151,14 @@ def run_preflight_checks(
     unread: Mapping[str, Exception],
 ) -> tuple[PreflightNote, ...]:
     """*unread* is each campaign the survey of earlier runs could not read, by its fault."""
+    selected = select_optimizer(config.optimization)
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
     novel = (
         instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     )
     found = [
         _check_sp_budget_vs_dataset(selected, dataset),
-        check_cap_funds_round(config, selected, len(dataset), cell_usd, measured_cell_usd),
+        check_cap_funds_round(config, len(dataset), cell_usd, measured_cell_usd),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, framing),
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
@@ -179,7 +183,7 @@ def run_preflight_checks(
                 relation=c.relation,
                 consequence=c.consequence,
             )
-            for c in check_couplings(config, selected)
+            for c in check_couplings(config)
         ),
     ]
     return tuple(note for note in found if note is not None)
@@ -188,7 +192,6 @@ def run_preflight_checks(
 def refuse_arm_below_round(
     arm: ArmSeat,
     config: CampaignConfig,
-    selected: ManifestSelection,
     *,
     search: int,
     cell_usd: float | None,
@@ -217,7 +220,7 @@ def refuse_arm_below_round(
             code="arm_unpriced",
             next_acts=(MINT_FRESH,),
         )
-    short = check_cap_funds_round(config, selected, search, cell_usd, measured_cell_usd)
+    short = check_cap_funds_round(config, search, cell_usd, measured_cell_usd)
     if short is None:
         return
     raise PayloadInvalidError(
@@ -321,7 +324,6 @@ def task_routes(pipeline_params: PipelineParams, schema: PipelineSchema) -> list
 
 def unpriced_routes(
     config: CampaignConfig,
-    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
 ) -> list[str]:
@@ -329,6 +331,7 @@ def unpriced_routes(
     ceiling only. An unreachable price list refuses nothing here."""
     if config.optimization.budget.usd is None:
         return []
+    selected = select_optimizer(config.optimization)
     routes = dict.fromkeys(task_routes(pipeline_params, schema))
     for cfg in (selected.node_config(n) for n in selected.llm_nodes):
         hosts = cfg.route_order
@@ -353,7 +356,6 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
 
 def route_refusal(
     config: CampaignConfig,
-    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
     *,
@@ -362,12 +364,10 @@ def route_refusal(
 ) -> PayloadInvalidError | None:
     """What a run's routes refuse, a model no rate prices, then a send the free tier does not
     list: the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
-    unpriced = unpriced_refusal(unpriced_routes(config, selected, pipeline_params, schema))
+    unpriced = unpriced_refusal(unpriced_routes(config, pipeline_params, schema))
     if unpriced is not None or (fence := free_fence(stores, connector)) is None:
         return unpriced
-    return outside_free_tier_refusal(
-        outside_free_tier(config, selected, pipeline_params, schema, fence)
-    )
+    return outside_free_tier_refusal(outside_free_tier(config, pipeline_params, schema, fence))
 
 
 async def probe_backend(

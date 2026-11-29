@@ -139,7 +139,7 @@ from promptpotter.application.maintenance.archive_maintenance import purge_cold_
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import Resolution, cycle_config, laid_config
+from promptpotter.application.pipeline_resolve import cycle_config, laid_config, resolved
 from promptpotter.application.run_stop import budget_stop, panel_gate_tripped, run_end
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
@@ -476,7 +476,7 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
     if layer is not None:
         config = config.overlaid(Layer("campaign", layer))
     plan = mint.resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0].session
+    return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0]
 
 
 @pytest.fixture(scope="module")
@@ -1963,7 +1963,7 @@ def _planned_arms(stores: Stores) -> tuple[HeadToHeadPlan, list[Any], list[Any]]
             on_disk.over(head.head_to_head.declared_optimization(arm)),
             connector=connectors.CONNECTORS.get("termnorm"),
             schema=None,
-        ).config
+        )[0]
         for head in plan.heads()
         for arm in head.head_to_head.arms
     ]
@@ -4156,9 +4156,7 @@ def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(
     refused_models = [
         what
         for run in (config, tiered)
-        for what in free_tier.outside_free_tier(
-            run, select_optimizer(run.optimization), launched, searched, boxed
-        )
+        for what in free_tier.outside_free_tier(run, launched, searched, boxed)
         if what.startswith("the task model")
     ]
     assert refused_models == ["the task model openai/dear"], (
@@ -4189,10 +4187,7 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(
         (layered, "none", ["llm_only"], keyed, 1),
     ):
         params = {"steps": steps, "llm_only": {"model": oss, "reasoning_effort": effort}}
-        selected = select_optimizer(run.optimization)
-        off = free_tier.outside_free_tier(
-            run, selected, PipelineParams.model_validate(params), schema, fence
-        )
+        off = free_tier.outside_free_tier(run, PipelineParams.model_validate(params), schema, fence)
         assert len(off) == outside, f"Start ran {off or params} on the free tier, or refused it"
     assert isinstance(free_tier.outside_free_tier_refusal(off), PayloadInvalidError)
 
@@ -4224,9 +4219,9 @@ def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(
     tiered_params = PipelineParams.model_validate(
         {"steps": ["llm_only"], "llm_only": {"model": oss, "reasoning_effort": "low"}}
     )
-    assert free_tier.outside_free_tier(
-        judged, select_optimizer(judged.optimization), tiered_params, schema, boxed
-    ) == ["the judge model openai/dear"], "a judge on a model the tier does not list ran free"
+    assert free_tier.outside_free_tier(judged, tiered_params, schema, boxed) == [
+        "the judge model openai/dear"
+    ], "a judge on a model the tier does not list ran free"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -5420,7 +5415,11 @@ def test_a_campaign_a_delete_tore_admits_no_pass_and_serves_its_bench_as_not_act
     served = cycle_bench(
         stores,
         CampaignCycle(torn_read, root_hop.cycle_id),
-        Resolution(graded_under, verifier_graded=False),
+        dataclasses.replace(
+            resolved(stores, CampaignCycle(torn_read, root_hop.cycle_id)),
+            config=graded_under,
+            verifier_graded=False,
+        ),
     ).status
     assert (served.can_run, served.refusal) == (False, PassRefusal.NOT_ACTIVE), (
         "the served bench offers a grade the pass's admission refuses"

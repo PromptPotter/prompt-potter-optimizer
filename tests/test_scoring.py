@@ -199,7 +199,6 @@ from promptpotter.application.optimizers.variation.members import (
     donor_take,
     most_donated,
 )
-from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.entry import build_cycle_result
@@ -1052,7 +1051,7 @@ def _judge_refuses(session: Session, name: str) -> bool:
     try:
         scorer_setup(
             session,
-            Resolution(config, session.bank.verifier_graded),
+            dataclasses.replace(session.bound_resolution, config=config),
             partition=partition_bank(session.bank.samples, config.dataset_split, seed=0),
         )
     except ValueError:
@@ -1659,7 +1658,7 @@ def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() ->
             "l1_generate": {"config": {"n_variants": n_variants}},
         }
         config = defaulted_config({"optimization": {"optimizer": "potter", "nodes": nodes}})
-        named = check_couplings(config, select_optimizer(config.optimization))
+        named = check_couplings(config)
         assert any(c.severity == "collision" for c in named) is collides, (
             f"ε {epsilon} over {n_variants} arms and their parent: the tie the check reads moved"
         )

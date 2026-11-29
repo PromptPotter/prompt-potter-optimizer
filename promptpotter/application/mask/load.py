@@ -11,7 +11,7 @@ from promptpotter.application.mask.record import (
     MaskRound,
     SpineCycle,
 )
-from promptpotter.application.pipeline_resolve import campaign_connector, declared_config, resolved
+from promptpotter.application.pipeline_resolve import declared_config, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
 from promptpotter.application.scoring.formula.compiler import (
     campaign_terms,
@@ -21,6 +21,7 @@ from promptpotter.application.scoring.formula.compiler import (
     split_scoring_block,
 )
 from promptpotter.application.scoring.judges.registry import judge_instrument
+from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arms import ArmState, arm_elimination, is_electable
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, start_layer
@@ -195,7 +196,7 @@ def load_mask_record(
             for sheet in (origin_file.held_rows.cells if origin_file else {}).values()
             for cell in sheet
         ]
-        terms = campaign_terms(campaign_connector(campaign))
+        terms = campaign_terms(CONNECTORS.get(campaign.connector))
         formula = realize_dials(
             parse_dials(lens.body, terms),
             _dial_anchors(declared_config(stores, campaign).config, origin_rows, terms),

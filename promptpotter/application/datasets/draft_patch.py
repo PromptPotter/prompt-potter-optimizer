@@ -16,13 +16,14 @@ from promptpotter.application.datasets.tabular_ingest import (
     parse_answer_terms,
 )
 from promptpotter.application.pipeline_resolve import (
-    DraftPipeline,
+    Resolution,
     ServedPipeline,
     draft_pipeline,
-    draft_served,
+    draft_source,
     resolved_output_schemas,
+    source_served,
 )
-from promptpotter.application.pipeline_responses import draft_rows
+from promptpotter.application.pipeline_responses import node_rows
 from promptpotter.application.scoring.evaluators import campaign_owners
 from promptpotter.application.scoring.formula.compiler import (
     DIALS_KEY,
@@ -84,7 +85,7 @@ async def plan_draft_patch(
         raise PayloadInvalidError(
             f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."
         )
-    held = await draft_served(stores, draft)
+    held = await source_served(stores, draft_source(stores, draft))
     if (
         patch.connector is not None
         and isinstance(draft.basis, UploadBasis)
@@ -95,7 +96,7 @@ async def plan_draft_patch(
             update={"connector": patch.connector, "chain": None}
         )
     served = (
-        await draft_served(stores, draft.patch(basis=changes["basis"]))
+        await source_served(stores, draft_source(stores, draft.patch(basis=changes["basis"])))
         if "basis" in changes
         else held
     )
@@ -128,7 +129,7 @@ async def plan_draft_patch(
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
-        rows = draft_rows(was)
+        rows = node_rows(stores, was)
         for node, intents in patch.node_narrowing.items():
             try:
                 narrowed[node] = narrowing_of(rows.get(node, []), intents).model_dump()
@@ -166,7 +167,7 @@ async def plan_draft_patch(
     )
 
 
-def _description_keys(pipeline: DraftPipeline) -> dict[str, list[str]]:
+def _description_keys(pipeline: Resolution) -> dict[str, list[str]]:
     """Per node, the description params of the output schema the draft's config folds."""
     return {
         node: [description_key(p) for p in description_paths(schema.json_schema)]

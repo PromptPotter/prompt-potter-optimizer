@@ -29,7 +29,8 @@ from promptpotter.application.pipeline_resolve import (
     cycle_config,
     declared_config,
     draft_pipeline,
-    draft_served,
+    draft_source,
+    source_served,
 )
 from promptpotter.connectors import upload_connector
 from promptpotter.domain.bench import partition_bank
@@ -99,7 +100,9 @@ async def ingest_draft(
         column_label_sets=_column_label_sets(list(table.headers), list(table.rows)),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
-    return await kept_draft_wire(stores, draft, await draft_served(stores, draft))
+    return await kept_draft_wire(
+        stores, draft, await source_served(stores, draft_source(stores, draft))
+    )
 
 
 async def draft_from_dataset(
@@ -116,7 +119,9 @@ async def draft_from_dataset(
         and origin_campaign is None
         and (reopened := _open_checkin_of(stores, dataset_name))
     ):
-        return await kept_draft_wire(stores, reopened, await draft_served(stores, reopened))
+        return await kept_draft_wire(
+            stores, reopened, await source_served(stores, draft_source(stores, reopened))
+        )
     bank = checkin_bank(stores, dataset)
     rows = labelled_rows(bank.samples)
 
@@ -149,7 +154,7 @@ async def draft_from_dataset(
         headers=["query", "ground_truth"],
         column_label_sets=_column_label_sets(["query", "ground_truth"], rows),
     )
-    served = await draft_served(stores, draft)
+    served = await source_served(stores, draft_source(stores, draft))
     running = draft_pipeline(stores, draft, served).chain.running
     draft = draft.apply_resolution(
         values={

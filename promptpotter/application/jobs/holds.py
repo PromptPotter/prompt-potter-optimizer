@@ -25,12 +25,12 @@ from promptpotter.application.jobs.quota import (
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
-    campaign_connector,
     cycle_config,
     draft_source,
     source_config,
 )
 from promptpotter.config.settings import settings
+from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Campaign, CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -794,7 +794,7 @@ def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCy
 
 def campaign_sends(stores: Stores, at: CampaignCycle) -> tuple[Send, ...]:
     """What a run or pass on *at* sends, under its resolved config and connector."""
-    return sends_on(stores, cycle_config(stores, at).config, campaign_connector(at.campaign))
+    return sends_on(stores, cycle_config(stores, at).config, CONNECTORS.get(at.campaign.connector))
 
 
 def launch_money_refusal(stores: Stores, at: CampaignCycle) -> SendRefusedError | None:
@@ -802,7 +802,7 @@ def launch_money_refusal(stores: Stores, at: CampaignCycle) -> SendRefusedError 
     raises."""
     config = cycle_config(stores, at).config
     declared = next_launch_budget(config, stores=stores, at=at)
-    sends = sends_on(stores, config, campaign_connector(at.campaign))
+    sends = sends_on(stores, config, CONNECTORS.get(at.campaign.connector))
     return launch_refusal(account_wallet(stores), declared, sends, stores=stores, refusing=None)
 
 
