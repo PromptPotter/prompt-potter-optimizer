@@ -43,7 +43,6 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
@@ -66,6 +65,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
+from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -382,10 +382,10 @@ async def run_inner_cycle(
             if fresh and minted:
                 _reclaim_forks_partial(cell, minted[0])
             raise
-        if result.stop_reason not in HEALED_HOLES:
+        if result.end.reason not in HEALED_HOLES:
             break
     said = f"its inner campaign {cell.campaign_id} stopped: {stopped}"
-    if (refused := _REFUSALS.get(result.stop_reason)) is not None:
+    if (refused := _REFUSALS.get(result.end.reason)) is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent={})
     try:
@@ -400,7 +400,7 @@ async def run_inner_cycle(
         # A summary line, not an answer to be matched: this cell carries no label, so add no hit/miss reader.
         INNER_RESULT_KEY: [f"inner:{query} {held}"],
         **inner_cell_report(inner_cell_facts(result), scored),
-        **({} if result.curve is None else {BENCH_ROWS_KEY: result.curve.rows}),
+        **({} if result.final.curve is None else {BENCH_ROWS_KEY: result.final.curve.rows}),
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),
         # No `step_tokens`: every call was billed as it settled, and returning it bills the cell twice.

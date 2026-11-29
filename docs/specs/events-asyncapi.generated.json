@@ -1942,11 +1942,8 @@
       },
       "CycleFinal": {
         "additionalProperties": false,
-        "description": "What `CycleFinalRecord` banks: the result no other record states. Its rounds are the\nledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop\ndeclaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`).",
+        "description": "What `CycleFinalRecord` banks: the result no other record states. Its rounds are the\nledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop\ndeclaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`); its bench, spend and\nstart the records stating each once, which `stop.py::CycleResult` reads back.",
         "properties": {
-          "bench": {
-            "$ref": "#/components/schemas/BenchScore"
-          },
           "curve": {
             "anyOf": [
               {
@@ -1971,16 +1968,6 @@
           },
           "fitness_unit": {
             "$ref": "#/components/schemas/MeasurandUnit"
-          },
-          "level_series": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LevelSeries"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "n_rounds_after_origin": {
             "title": "N Rounds After Origin",
@@ -2074,21 +2061,6 @@
             "title": "Scorer Id",
             "type": "string"
           },
-          "spend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpendRollup"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "started_at": {
-            "title": "Started At",
-            "type": "string"
-          },
           "wall_clock": {
             "$ref": "#/components/schemas/WallClock"
           }
@@ -2099,16 +2071,13 @@
           "fitness_unit",
           "result_round",
           "origin",
-          "level_series",
           "round_budget",
           "result_prompt_fields",
-          "started_at",
           "wall_clock",
           "rounds_to_separable",
           "rounds_to_improved",
           "prompt_hashes",
           "scorer_id",
-          "bench",
           "curve"
         ],
         "title": "CycleFinal",

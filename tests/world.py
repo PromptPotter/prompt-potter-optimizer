@@ -85,8 +85,8 @@ if TYPE_CHECKING:
 
     from promptpotter.application.session import Launch, Session
     from promptpotter.domain.bank import Sample
-    from promptpotter.domain.cycle_result import CycleResult
     from promptpotter.domain.records import CycleRecord
+    from promptpotter.domain.stop import CycleResult
     from promptpotter.infrastructure.store.stores import Stores
 
 

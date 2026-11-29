@@ -46,7 +46,7 @@ async def act_queued(ask: QueuedLaunch, dispatcher: CommandDispatcher) -> StopOu
         if isinstance(exc, Exception):
             return StopOutcome.FAILED
         raise
-    return stop_reason_outcome(result.stop_reason)
+    return stop_reason_outcome(result.end.reason)
 
 
 async def _main(ask: QueuedLaunch) -> StopOutcome | None:

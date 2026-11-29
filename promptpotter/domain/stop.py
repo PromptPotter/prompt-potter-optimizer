@@ -1,12 +1,17 @@
-"""The end of a run as ONE value (`RunEnd`), and the signal a raised stop carries to it (`StopLoop`).
-Which stop an end is, is decided once: `application/run_stop.py::run_end`."""
+"""The end of a run as ONE value (`RunEnd`), the signal a raised stop carries to it (`StopLoop`), and
+what a cycle's one close answers beside it (`CycleResult`). Which stop an end is, is decided once:
+`application/run_stop.py::run_end`; where it is declared, once: `runner/entry.py::close_cycle`."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from promptpotter.domain.bench import BenchScore
+from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.phases import PauseCause, StopReason
+from promptpotter.domain.ruler import LevelSeries
+from promptpotter.domain.spend_rollup import SpendRollup
 
 if TYPE_CHECKING:
     from promptpotter.domain.fork import RebaseRequest
@@ -44,3 +49,16 @@ class RunEnd:
     fork: RebaseRequest | None = None
     cause: PauseCause = PauseCause.INTERRUPT
     owed: BaseException | None = field(default=None, compare=False)
+
+
+@dataclass(frozen=True)
+class CycleResult:
+    """What a cycle's close answers: the end the loop returned (`run_stop.py::run_end`), the final
+    it banked, and what the cycle's folds read at the close."""
+
+    end: RunEnd
+    final: CycleFinal
+    bench: BenchScore
+    # The individual each round ended on, never the proposals; `None` on a cycle that never started.
+    level_series: LevelSeries | None
+    spend: SpendRollup

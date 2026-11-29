@@ -22,6 +22,7 @@ import urllib.error
 import urllib.request
 import uuid
 from collections.abc import Callable, Coroutine, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, NamedTuple, NoReturn, cast, get_args
 
@@ -187,7 +188,6 @@ from promptpotter.domain.command_kinds import (
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.cycle_state import LEDGER_SPEND, SPEND_BY_ROUND, STANDING_ROUNDS
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
@@ -245,7 +245,7 @@ from promptpotter.domain.spend import (
     TokenUsageKind,
 )
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.stop import CycleResult, StopLoop
 from promptpotter.infrastructure import docker_host, holders
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
@@ -2779,7 +2779,7 @@ async def test_a_cycles_row_says_the_sends_a_pause_cut_never_a_bare_bill(world: 
 def test_an_inner_campaign_whose_provider_reports_no_bill_is_not_a_free_cell() -> None:
     silent = SpendRollup()
     silent.bank(billed_call(node="n", input_tokens=10, output_tokens=5, rate_priced_usd=0.02))
-    facts = inner_cell_facts(cycle_result([0.4], 0.3, []).model_copy(update={"spend": silent}))
+    facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=silent))
     assert silent.total_used_usd == 0.0, "an unbilled inner cell vanished"
     inner_row = MeasuredCell(
         sample_key="k0",

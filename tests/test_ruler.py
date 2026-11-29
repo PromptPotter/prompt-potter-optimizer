@@ -59,7 +59,6 @@ from promptpotter.application.intelligence.rasch import (
 from promptpotter.application.scoring.paired import grade_measurands
 from promptpotter.application.scoring.round_analysis import compute_round_diagnostics
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.fitness_fold import compute_composite_fitness
 from promptpotter.domain.l4.proxies import (
@@ -87,6 +86,7 @@ from promptpotter.domain.ruler import (
     theta_caveat,
 )
 from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.errors import CellUnscoreableError
 from promptpotter.shared.identity import default_identity
@@ -711,9 +711,7 @@ def test_a_series_on_no_delta_scale_withholds_its_theta_lift_with_its_caveat(
         "a series on no δ scale read as one that differences"
     )
     ran = [round_result(1), round_result(2)]
-    withheld = inner_cell_facts(
-        cycle_result([0.40, 0.55], 0.30, ran).model_copy(update={"level_series": cold})
-    )
+    withheld = inner_cell_facts(replace(cycle_result([0.40, 0.55], 0.30, ran), level_series=cold))
     assert withheld.mean_round_delta is None, (
         "a reader asked the stamp, not the series' caveat, and differenced a cold series"
     )
@@ -784,7 +782,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
         cyc([0.40], rounds=tooling, stop_reason=StopReason.TOKEN_BUDGET),
         cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.50, None]),
         cyc([0.55], bench_origin=None),
-        (cyc([0.55])[0].model_copy(update={"curve": None}), []),
+        (replace(r := cyc([0.55])[0], final=r.final.model_copy(update={"curve": None})), []),
     ):
         with pytest.raises(CellUnscoreableError):
             compute_outer_proxies(*unscoreable)

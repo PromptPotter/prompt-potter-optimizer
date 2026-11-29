@@ -201,7 +201,6 @@ from promptpotter.application.optimizers.variation.members import (
 )
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
-from promptpotter.application.runner.entry import build_cycle_result
 from promptpotter.application.runner.measure import ReferencePairs
 from promptpotter.application.runner.round import (
     announce_opening,
@@ -237,7 +236,7 @@ from promptpotter.application.scoring.paired import (
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import score_search_point
-from promptpotter.application.session import LaunchClock, Session
+from promptpotter.application.session import Session
 from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import n8n
@@ -380,7 +379,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.stop import RunEnd, StopLoop
+from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -4930,7 +4929,7 @@ async def test_a_refusal_mid_walk_banks_the_cells_the_pass_held_never_zero_over_
 async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_composite_round(
     offline: Router,
 ) -> None:
-    # Its own line: the result it builds reads the run's `Cycle` (`entry.py::build_cycle_result`).
+    # Its own line: the result's round reads the run's `Cycle` (`entry.py::close_cycle`).
     cycle, origin_pass = await _banked_bench(offline)
     async with _bench_at(cycle.session.store, cycle.session.hop, origin_pass) as picked:
         session, head = picked.session, picked.head
@@ -4965,17 +4964,10 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         ), "guard: a higher-composite arm stood beside the declared pick"
         even = fmean(s.id % 2 == 0 for s in session.state.scoring.partition.bench)
         assert selected_accuracy.value == pytest.approx(even) and origin_fitness.value == 0.0
-        session.span.clock = LaunchClock.now()
-        result = build_cycle_result(
-            cycle,
-            session,
-            end=RunEnd(StopReason.ROUNDS_BUDGET),
-            finished_at="",
-            spend=None,
-            bench=bench,
-            selected=select_optimizer(cycle.config.optimization),
+        # The close banks the result's round as the cycle's declared selection (`close_cycle`).
+        assert cycle.selection.round == bench.selected.round == 1, (
+            "the result names the round graded"
         )
-        assert result.result_round == bench.selected.round == 1, "the result names the round graded"
 
 
 def _adopting_twice(picked: _Bench, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:

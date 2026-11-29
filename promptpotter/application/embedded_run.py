@@ -35,11 +35,11 @@ from promptpotter.domain.command_kinds import (
     StartRunPayload,
 )
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.dataset_access import write_own_definition
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError

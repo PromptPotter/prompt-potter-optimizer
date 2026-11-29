@@ -24,7 +24,7 @@ from promptpotter.application.views.render.primitives import (
 from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
 from promptpotter.domain.command_kinds import CommandKind, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
-from promptpotter.domain.cycle_result import CycleFinal, CycleResult
+from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
 from promptpotter.domain.paired_reading import Estimate, ReadingState, level_text
@@ -40,6 +40,7 @@ from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
+from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.errors import NextAct
 
 
@@ -240,7 +241,7 @@ def render_completion(
     campaign_dir: Path | None = None,
 ) -> str:
     # The outcome, never the member: more than one stop reason is PAUSED.
-    info = STOP_REASON_INFO[result.stop_reason]
+    info = STOP_REASON_INFO[result.end.reason]
     match info.outcome:
         case StopOutcome.PAUSED:
             title = f"{YELLOW}{BOLD}PAUSED{RESET} — resumable"
@@ -253,28 +254,27 @@ def render_completion(
         case _:
             assert_never(info.outcome)
 
-    headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
-    if result.result_fitness is not None:
-        fitness = level_text(result.result_fitness, result.fitness_unit)
-        headline += f"Selected     fitness {fitness} (round {result.result_round})"
+    headline = f"Rounds       {result.final.n_rounds_after_origin:<15d}"
+    if result.final.result_fitness is not None:
+        fitness = level_text(result.final.result_fitness, result.final.fitness_unit)
+        headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     fields: list[str] = [
-        *stop_lines(result.stop_reason),
+        *stop_lines(result.end.reason),
         f"Bench        {bench_readout(result.bench)}",
         headline,
     ]
-    if result.error is not None:
-        fields.append(f"Error        {result.error.kind}: {result.error.message}")
-        if result.error.detail:
-            fields.append(result.error.detail)
-    if result.spend is not None:
-        fields.append(f"Spend        {result.spend.billed_beside_incurred()}")
+    if (error := result.end.error) is not None:
+        fields.append(f"Error        {error.kind}: {error.message}")
+        if error.detail:
+            fields.append(error.detail)
+    fields.append(f"Spend        {result.spend.billed_beside_incurred()}")
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")
     if campaign_dir is not None:
         fields.append(f"Campaign     {campaign_dir.name}")
-    if result.cycle_id:
-        fields.append(f"Cycle ID     {result.cycle_id}")
+    if result.final.cycle_id:
+        fields.append(f"Cycle ID     {result.final.cycle_id}")
 
     wrapped = [
         line
@@ -282,7 +282,9 @@ def render_completion(
         for line in textwrap.wrap(field, width=BOX_WIDTH - 4, subsequent_indent=" " * 13)
     ]
     out = ["", _dbox_block(title, *wrapped)]
-    if overlay_block := render_pipeline_overlay(result.result_pipeline_params, pipeline_schema):
+    if overlay_block := render_pipeline_overlay(
+        result.final.result_pipeline_params, pipeline_schema
+    ):
         out.append("")
         out.append(overlay_block)
     if campaign_dir is not None:
@@ -290,7 +292,7 @@ def render_completion(
             "",
             f"Directory: {campaign_dir}",
             "  campaign.json          — manifest",
-            f"  cycles/{result.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds"
+            f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds"
             " + readout.log",
         ]
     return "\n".join(out)
