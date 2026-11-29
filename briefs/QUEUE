@@ -34,3 +34,10 @@ wr-config
 wr-scorer
 r0-round
 wv-judge
+wr2-fold
+wr2-launch
+wr2-twins
+wr2-resolve
+wr2-end
+wr2-pairs
+wr2-standing
