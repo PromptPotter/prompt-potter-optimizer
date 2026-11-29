@@ -69,6 +69,10 @@ else is wiped at a landing. The store holds no money rule and no served shape.
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
 and `landing_key.py`; what it found is a row below).
 
+- **A screened fold takes a start it ignores** (wr-fold, 11-29): `read_model.py::LedgerIndex._open` drops a
+  screened fold's `start` in silence. Root: a screened fold refuses a start. **Re-test:** opening a screened
+  fold with a start raises.
+
 - **The feed's version spans a whole store**: a campaign is a subject its writers stamp
   (`io.py::stamp`), and a subtree reads its family's campaigns alone (`Stores.stamps`), but every
   evidence and cells view still reads its store's whole stamp; the feed's tick lists each store's cycle
@@ -163,6 +167,14 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 runner only `Session.state`; one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **A resumed run's cycle is emptied under it** (W parity, 11-29): at `a94f68ad0` under a loaded desk, offline
+  `capo/pressed-resumed` exited 1 at `runner/entry.py::close_cycle` → `bench/line.py::bench_line` →
+  `pipeline_resolve.py::drawn_partition`: "cycle_cb299c43893b holds no bank partition". The cycle's directory was
+  empty while the run held it. The same leg is green at each of W's six remainder commits run alone. Suspected
+  root: a resume's opening or a landing deletes a cycle it reads as a stub (`jobs/launcher/opening.py::deletable_stubs`,
+  `destroying`) while the press's process still writes it. **Re-test:** the leg run 20× beside a CPU load
+  stays green, and a delete under a held cycle refuses.
+
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
 `bench/resume.py`, `origin.py`, `bench/node_context.py`, `bench/cycle.py`,
@@ -203,40 +215,43 @@ read standing rounds off the ledger.
   **Rides with:** `area 03's chain` — **Re-test:** `git grep -n "to_thread, resume_with_divergence_check" --
   promptpotter/application/initialization/open_cycle.py` is empty. (item 79)
 
-- **`declare_line_bench` re-derives its scorer and patches the live reading** (w11-runner census,
-  11-28): `promptpotter/application/bench/line.py::declare_line_bench` builds
-  `Resolution(config, …).scorer` beside the seated `session.state.scoring.scorer`, falls back from
-  `passes` to `line_passes`, and `_replace`s `live_cycle_run`'s `selecting` / `ending` — the root:
-  the launch's word is a field of the run it reads, and the scorer is the session's. bb-resolve (N9)
-  found that `scorer_setup` builds the same beside `bound_resolution`, for the config the criterion lock
-  moved, so `Session` must carry the locked config. `views/measurement_log.py:420` builds the same for
-  a served read's grades — **Rides with:** W — **Re-test:**
-  `git grep -n "Resolution(config" -- promptpotter/application` is empty.
+- **A dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner
+  census, 11-28; wr-scorer, 11-29): `promptpotter/application/views/measurement_log.py::_leaderboard_page`
+  builds `Resolution(config, …)` off the definition's config when the scope names no cycle, so a dials
+  definition is graded by the scorer no campaign ran, and there is no `ScoringLockedRecord` to read: each
+  campaign locks its own. The root is a decision of which scorer a cycleless read serves — **Rides
+  with:** W — **Re-test:** `git grep -n "Resolution(config" -- promptpotter/application` is empty.
+- **A launch's readout grades under the unlocked criterion** (wr-scorer, 11-29):
+  `views/readout.py::ReadoutProjection.on_cycle` folds `closed_rounds` with `session.bound_resolution.scorer`,
+  which in a launch that locks dials is the unlocked one while the run grades with the locked. Root: the
+  readout takes the session's seated scorer. **Rides with:** W. **Re-test:** `git grep -n "_res.scorer" --
+  promptpotter/application/views/readout.py` is empty.
+- **A launch's config is carried twice** (wr-scorer, 11-29): `runner/entry.py::run_optimization` and
+  `initialization/open_cycle.py::open_launch` take a `CycleConfig` beside `session.bound_resolution.cycle`.
+  Root: the session's resolution is the launch's config. **Rides with:** area 03's chain. **Re-test:**
+  `git grep -n "def run_optimization" -A2 -- promptpotter | grep -c CycleConfig` is 0.
+- **A cold dashboard read races its facts' first write** (wr-scorer, 11-29): `served_dashboard.py`'s
+  `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's
+  dashboard read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both
+  green on rerun. Suspected root: a read of a half-written banked file, or a model built before its class
+  completes. **Rides with:** area 11's chain. **Re-test:** a dashboard read during a launch's first write
+  answers the starting state, never a 500.
 - **A line's spent rounds are spelled at three sites** (w11-store, 11-28):
   `promptpotter/application/bench/line.py::line_round_budget`, `runner/entry.py` and
   `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **The readout narrates rounds beside the cycle's fold** (bb-fold, 11-28; cut by bb-cycle, 11-29):
-  `application/views/readout.py::ReadoutProjection` holds a `Narration` of its own and renders each
-  close off its own `_handle_round_closed`, where the dashboard reads
-  `domain/cycle_state.py::CycleState.narration`: a projection joined mid-ledger holds no fold of the
-  lines before it. Root: the readout's rows are a view of the cycle's one fold (N7's tail).
-  **Rides with:** W. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
-  promptpotter` is 0.
-- **Run limits are a fold dressed as a projection** (bb-cycle, 11-29):
-  `projections/live_dashboard.py::RunLimitsProjection` folds the wiring and standing budgets beside
-  `cycle_state.py::StandingBudgetFold` and writes nothing. Root: a `CycleState` field that
-  `run_limits_at` reads. **Rides with:** W. **Re-test:** `git grep -c "class RunLimitsProjection" --
-  promptpotter` is 0.
-- **A phase record moves the live round without an entry** (bb-cycle, 11-29):
-  `projections/live_dashboard.py::LiveDashboardProjection._move_to_round` advances the dashboard's live
-  round off a phase record, beside the fold's own round entry. Root: the live round is the fold's entry
-  alone. **Rides with:** W. **Re-test:** `git grep -c "_move_to_round" -- promptpotter` is 0.
-- **A facts-only read folds the rounds too** (bb-cycle, 11-29): `cycle_state.py::CycleState.value`
-  builds the rounds snapshot for every `.view(CycleState).facts` read (6 sites) that wants the facts
-  alone. Root: the facts have their own accessor on the one fold. **Rides with:** W. **Re-test:**
-  `git grep -c "view(CycleState).facts" -- promptpotter` is 0.
+- **A facts Line still builds the rounds snapshot** (wr-fold, 11-29): `CYCLE_FACTS` reads through `read_line` →
+  `LedgerIndex.view` → `CycleState.value`, so `bench/cycle.py`, `export.py`, `bench/line.py`, `hierarchy.py` and
+  `inner/transcript.py` build the rounds for the facts alone. Root: a Line reads its fold's `facts` through
+  `LedgerIndex.live`. **Rides with:** W. **Re-test:** no `CYCLE_FACTS` read reaches `.value()`.
+- **Two narrations beside the fold** (wr-fold, 11-29): `domain/activity.py::ActivityFeed` and
+  `family_ray_queries.py` each hold a `Narration()` beside `CycleState.narration`; the same root as § 01's "A close
+  stores the run standing because narration folds one ledger". **Rides with:** that row. **Re-test:**
+  `git grep -c "Narration()" -- promptpotter` is 1.
+- **The standing budget is folded twice** (wr-fold, 11-29): `cycle_state.py::StandingBudgetFold` and
+  `_RunLimitsFold` both fold `StandingBudgetRecord`. Root: the limits read the standing fold. **Rides with:** W.
+  **Re-test:** one fold takes `StandingBudgetRecord`.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -372,14 +387,6 @@ written under the gate.
 `initialization/group.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **A group's budget is no hold** (w-money, 11-29; wr-holds left three forks): a `Group` has a purpose, but the
-  draw-down under one group hold is unbuilt; each arm holds its own ceiling. The draw needs:
-  - a re-draw point at each member's origin bench, since an admission-time draw lets the first-ranked arm
-    take a bounded group whole;
-  - the act's `budget` threaded into the `Group` record at mint;
-  - `cycle_state.py::_HoldsFold` telling a member's ceiling from a claim by `hold_id == campaign_id`, not by
-    `parent is None`.
-  **Rides with:** W (operator: the draw's timing). **Re-test:** a compare group's arms draw down one `Hold` line.
 - **A hold is re-spelled at each restatement** (wr-holds, 11-29): `jobs/holds.py::change_budget` restates a
   job's hold with its own `Hold.unspent(job_id, bound, parent=…, resource=…)`, a third writer beside
   `hold_job`. Root: `Hold.restated(bound)`. **Re-test:** `git grep -c "Hold.unspent(" --
@@ -501,14 +508,20 @@ sole route for a backend tunable.
   the seam's answer (`ResolvedDataset` holding its read definition, `DraftSource`) is handed down, never a
   name. **Rides with:** area 07's chain, with area 02's (`dataset_access.py::ResolvedDataset`). **Re-test:**
   `git grep -c "definition_source(dataset)" -- promptpotter/application/datasets/loaders.py` is 0 (5 now).
-- **A knob's provenance is diffed, not read off the fold** (w11-config): `pipeline_responses.py::_knob_rows` calls a
-  bench knob `default` where its value equals `defaults.yaml`'s, so a campaign that states the default reads as
-  unstated. Root: the fold stamps each key's layer (`layer_fold.py::Laid`) and the map reads the stamp,
-  which needs the definition chain to stamp its `defaults.yaml` layer apart (`authored.py::_campaign_block`
-  lays every file as `dataset`) and the mint to record a bench key's stamp as it does a node key's
-  (`pipeline_resolve.py::LaidConfig`), a new mint field and so a wipe. **Rides with:** area 07's chain, with
-  area 02's (`application/datasets/authored.py`, `authored.py::DatasetDefinition`).
-  **Re-test:** `_knob_rows` reads no `campaign_defaults()` (1 now).
+- **The L2 steer is a layer of no fold** (wr-config, 11-29): `potter/records.py::L2Memory.steered` /
+  `steered_layout` / `steered_onto` hold `l1_generate`'s `temperature`, `n_variants` and `layout` beside its
+  config, read by `l1.py::_generate`, `dispatch/prompts.py::node_layout` and `potter/members.py::L2Context`. Root: a
+  contract slice (per node, the config a steering member laid) the bench lays as the last layer of
+  `optimization.nodes` before `select_optimizer`, so `NodeContext.knobs`, `Calls.levers` and the call settings
+  read it and `llm_call`'s `temperature=` goes. Open: `layout` is no lever of `l1_generate` (the steer needs its
+  own roster); `variants_this_round` caps a steer at 3× the knob (declare the cap on the knob); `Cycle.optimizer`
+  is cached per config, so a steered selection keys on the steer. **Rides with:** W. **Re-test:**
+  `git grep -nE "L2Memory.steered|steered_layout" -- promptpotter` is empty (2 now).
+- **A stamp per knob path is three hand-kept maps** (wr-config, 11-29): `run_wiring.py`'s `knob_layers` and
+  `bench_layers` are two maps of one fact, `session.py::Launch.bound` copies the mint's laid fields one by one,
+  and `pipeline_schema.py::ParamSource` admits `KnobLayer` only because `optimizer_setup` passes knob stamps as
+  param stamps. Root: the mint's laid half of `PipelineRead` is one typed part, one stamp type for the node
+  document. **Rides with:** the node-document row. **Re-test:** one stamp map on `run_wiring.py`.
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
   whose evidence is empty or that names an absent header, and serves none of them, while a finding

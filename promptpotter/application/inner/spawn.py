@@ -242,7 +242,7 @@ def _laid_seat(
     armed = instrument.overlaid(arm_layer(overrides))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
     return laid_session(
-        session, ConfigLayers({}, armed.model_dump(mode="json", exclude_unset=True))
+        session, ConfigLayers((), armed.model_dump(mode="json", exclude_unset=True))
     )
 
 

@@ -651,18 +651,24 @@ class LedgerIndex(_LedgerTail):
         start: LedgerFold[Any, V] | None = None,
     ) -> V:
         with self._lock:
-            self._open(fold, start)
-            if until is None or until >= self._lines:
-                self._feeder.vouch(fold)
-                return cast("LedgerFold[Any, V]", self._feeder.folds[fold]).value()
-            return cast("LedgerFold[Any, V]", self._prefix(fold, until)).value()
+            return cast("LedgerFold[Any, V]", self._slot(fold, until, start)).value()
 
-    def live[F: LedgerFold[Any, Any]](self, fold: Callable[[], F], *, start: F | None = None) -> F:
-        """The slot itself, fed on past this call: a field held off it reads each line as it lands."""
+    def live[F: LedgerFold[Any, Any]](
+        self, fold: Callable[[], F], until: int | None = None, *, start: F | None = None
+    ) -> F:
+        """The fold itself, no snapshot taken: to the end, the slot fed on past this call (a field
+        held off it reads each line as it lands); to *until*, a prefix never fed again."""
         with self._lock:
-            self._open(fold, start)
+            return cast("F", self._slot(fold, until, start))
+
+    def _slot(
+        self, fold: _Make, until: int | None, start: LedgerFold[Any, Any] | None
+    ) -> LedgerFold[Any, Any]:
+        self._open(fold, start)
+        if until is None or until >= self._lines:
             self._feeder.vouch(fold)
-            return cast("F", self._feeder.folds[fold])
+            return self._feeder.folds[fold]
+        return self._prefix(fold, until)
 
     def prefix[F: LedgerFold[Any, Any]](
         self, fold: Callable[[], F], until: int, *, start: F | None = None
@@ -811,13 +817,13 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
 
 def _supersede_line(cycle_dir: Path) -> list[LedgerSpan]:
     line = _own_ledger(cycle_dir)
-    while successor := LedgerIndex.of(line[-1].path).view(CycleState).facts.superseded_by:
+    while successor := LedgerIndex.of(line[-1].path).live(CycleState).facts.superseded_by:
         line.append(LedgerSpan(CycleLayout(cycle_dir.parent / successor).ledger))
     return line
 
 
 def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
-    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).view(CycleState).facts.minted
+    minted = LedgerIndex.of(CycleLayout(cycle_dir).ledger).live(CycleState).facts.minted
     parent = None if minted is None else minted.parent
     lifted = parent is not None and sibling_cycle_id(parent) is None
     return fork_chain(cycle_dir) if lifted else _own_ledger(cycle_dir)
@@ -1055,7 +1061,7 @@ def _ran_by(cycle_dir: Path, round_num: int) -> Path:
     """The ledger of the cycle that RAN *round_num*: a fork's rounds below its cut are its parent's."""
     while True:
         ledger = CycleLayout(cycle_dir).ledger
-        minted = LedgerIndex.of(ledger).view(CycleState).facts.minted
+        minted = LedgerIndex.of(ledger).live(CycleState).facts.minted
         entered = read_line(cycle_dir, OWN_ROUNDS).entered
         parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
         if parent is None or (entered is not None and round_num >= entered):

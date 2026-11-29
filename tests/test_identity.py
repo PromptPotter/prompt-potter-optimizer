@@ -2622,7 +2622,7 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
     on_dataset = defaulted_config(restated).model_dump(mode="json")
     laid = laid_config(
         stores,
-        ConfigLayers(on_dataset, restated),
+        ConfigLayers((Layer("dataset", on_dataset),), restated),
         connector=CONNECTORS.get("termnorm"),
         schema=None,
     )
@@ -2649,6 +2649,32 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
     assert "n_variants" in keys, "guard: the upgraded knob is one the mint recorded"
     assert {k: sources[k] for k in keys} == {k: recorded[k] for k in keys}, (
         "a knob named another layer than its mint recorded behind it"
+    )
+
+
+def test_a_bench_knob_names_the_layer_that_laid_it_even_at_the_default(
+    steered: _Steered,
+) -> None:
+    # The stamp, never a diff: an edit stating `defaults.yaml`'s own value is the edit's.
+    restated = {"run_seed": campaign_defaults()["run_seed"], "hard_sample_order": "info_gain"}
+    on_dataset = {"display_metric": campaign_defaults()["display_metric"]}
+    laid = laid_config(
+        steered.stores,
+        ConfigLayers(
+            (Layer("default", campaign_defaults()), Layer("dataset", on_dataset)), restated
+        ),
+        connector=CONNECTORS.get("termnorm"),
+        schema=None,
+    )
+    expected = {
+        "run_seed": "campaign",
+        "hard_sample_order": "campaign",
+        "display_metric": "dataset",
+        "task_framing": "default",
+        "origin_replicates": "default",
+    }
+    assert {k: laid.bench_layers[k] for k in expected} == expected, (
+        "a bench knob named another layer than the one that laid it"
     )
 
 
@@ -2818,7 +2844,7 @@ def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
     # A raw layer's null clears as a door's does: what is validated is what every mint runs.
     for knob in ("temperature", "max_tokens", "reasoning_effort", "transcripts"):
         raw = {"optimization": {"nodes": {"l1_critique": {"config": {knob: None}}}}}
-        config = ConfigLayers(campaign_defaults(), raw).config()
+        config = ConfigLayers.over_defaults(raw).config()
         declared = declare_run(
             config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p"
         )
@@ -2885,7 +2911,7 @@ def _arming(stores: Stores) -> tuple[Launch, ConfigLayers, list[Sample]]:
     split = {"dataset_split": {"bench": 5, "demo": 0, "tolerance": 0}}
     return (
         arming,
-        ConfigLayers({}, {**door.model_dump(mode="json", exclude_unset=True), **split}),
+        ConfigLayers((), {**door.model_dump(mode="json", exclude_unset=True), **split}),
         rows,
     )
 
@@ -3161,7 +3187,7 @@ def held(built_stores: Stores, decl: _Declared) -> _Held:
     root = opened.bound(campaign.root_cycle)
     bound = bind_resolution(root, cycle_config(built_stores, campaign.root_cycle))
     assert bound.drawn is not None, "the mint drew no partition"
-    bound.state.scoring = scorer_setup(bound, door, partition=bound.drawn)
+    bound.state.scoring = scorer_setup(bound, bound.bound_resolution, partition=bound.drawn)
     return _Held(bound, campaign)
 
 
@@ -3624,11 +3650,12 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
     offline.rates = {}
     # A formula naming no scoring helper refuses inside the run, past its observers' build.
     unscored = launch.config.model_copy(update={"scoring": "no_such_helper(predicted)"})
+    cycle = CycleConfig.laid(unscored, [])
     with pytest.raises(ScoringFormulaError):
         asyncio.run(
             run_optimization(
-                CycleConfig.laid(unscored, []),
-                session=launch.opened,
+                cycle,
+                session=bind_resolution(launch.opened, cycle),
                 mode=RunMode(),
                 budget=HeldBudget(
                     admitted=Budget(),

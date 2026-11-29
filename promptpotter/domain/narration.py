@@ -278,8 +278,10 @@ class Narration:
             self._arms[record.round, key] = _Announced(record.arms[key], NO_CELLS, None, fold)
 
     def enter(self, round_num: int) -> None:
-        """Every launch re-enters ``origin`` at round 0 to replay it."""
+        """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
+        every one past it, as the fold's standing rounds do."""
         self._arms = {at: held for at, held in self._arms.items() if at[0] < round_num}
+        self._closed = {n for n in self._closed if n < round_num}
         if self.round is not None and round_num != self.round:
             self._entered += 1
         self.round = round_num

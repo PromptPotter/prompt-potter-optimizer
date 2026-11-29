@@ -25,6 +25,7 @@ from promptpotter.domain.layer_fold import (
     ScalarAs,
     ScopedBy,
     fold_layers,
+    laid_by,
     rules_of,
 )
 from promptpotter.domain.origin_panel import NotSeparatedStall
@@ -504,9 +505,9 @@ class LaidSpan(FrozenModel):
         return layers
 
 
-def node_config_stamps[N: str](folded: Folded[N]) -> Iterator[tuple[str, str, N]]:
+def node_config_stamps[N: str](stamps: Mapping[tuple[str, ...], N]) -> Iterator[tuple[str, str, N]]:
     """Each ``optimization.nodes`` config key a layer laid: its node, its key and that layer."""
-    for path, layer in folded.stamps.items():
+    for path, layer in stamps.items():
         if len(path) == 5 and path[:2] == ("optimization", "nodes"):
             yield path[2], path[4], layer
 
@@ -519,8 +520,8 @@ class CycleConfig(FrozenModel):
     # One per ledger of the cycle's chain, its root's first and its own last.
     spans: tuple[LaidSpan, ...]
     start_overlay: dict[str, dict[str, Any]]
-    # Each (node, key) of ``optimization.nodes`` a start of the line laid.
-    start_knobs: frozenset[tuple[str, str]]
+    # Each path a start of the line laid.
+    start_laid: frozenset[tuple[str, ...]]
 
     @classmethod
     def laid(cls, declared: CampaignConfig, spans: Sequence[LaidSpan]) -> CycleConfig:
@@ -532,7 +533,7 @@ class CycleConfig(FrozenModel):
             config=CampaignConfig.model_validate(folded.document),
             spans=tuple(spans),
             start_overlay=lay_nodes(*(s.start.runs() for s in spans if s.start is not None)),
-            start_knobs=frozenset((node, key) for node, key, _ in node_config_stamps(folded)),
+            start_laid=frozenset(p for p, layer in folded.stamps.items() if layer == "start"),
         )
 
     def steers_outside(self, permitted: Mapping[str, NodeSearchNarrowing]) -> bool:
@@ -547,9 +548,23 @@ class CycleConfig(FrozenModel):
         """The layer that last set each optimizer-node key: a start of the line, else the one
         *recorded* at the mint (`pipeline_resolve.py::laid_config`)."""
         laid = {node: dict(held) for node, held in recorded.items()}
-        for node, key in self.start_knobs:
+        for node, key, _ in node_config_stamps(self._starts):
             laid.setdefault(node, {})[key] = "start"
         return laid
+
+    def bench_layers(self, recorded: Mapping[str, KnobLayer]) -> dict[str, KnobLayer]:
+        """The layer that laid each bench knob, by its dotted path: a start of the line, else
+        the one *recorded* at the mint (`pipeline_resolve.py::laid_config`)."""
+        return {
+            dotted: "start"
+            if laid_by(CAMPAIGN_RULE, self._starts, tuple(dotted.split(".")))
+            else layer
+            for dotted, layer in recorded.items()
+        }
+
+    @property
+    def _starts(self) -> dict[tuple[str, ...], KnobLayer]:
+        return dict.fromkeys(self.start_laid, "start")
 
     @property
     def own_start(self) -> CycleStart | None:

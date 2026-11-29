@@ -13,6 +13,7 @@ from dataclasses import dataclass, replace
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
 from promptpotter.application.bench.line import (
+    LaunchWord,
     bank_campaign_result,
     bench_selection,
     declare_line_bench,
@@ -187,10 +188,7 @@ def close_cycle(
     selected = select_optimizer(config.optimization)
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
-        banked = None if cycle is None else cycle.bench_passes
-        bench = declare_line_bench(
-            session, config, passes=banked, selecting=False, ending=end.reason
-        )
+        bench = declare_line_bench(session, config, launch=LaunchWord(ending=end.reason))
         cycle_result = build_cycle_result(
             cycle,
             session,

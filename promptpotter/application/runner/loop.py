@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
-from promptpotter.application.bench.line import bench_origin, declare_line_bench
+from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
 from promptpotter.application.bench.node_context import walk_origin
 from promptpotter.application.origin import lock_criterion
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, origin_gate_tripped, run_end
@@ -190,7 +190,7 @@ async def bench_line_origin(cycle: Cycle) -> None:
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
-    declare_line_bench(session, config, passes=cycle.bench_passes, selecting=True, ending=None)
+    declare_line_bench(session, config, launch=LaunchWord(ending=None))
 
 
 def pass_origin_gate(*, by: str) -> None:

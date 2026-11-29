@@ -27,10 +27,10 @@ from promptpotter.domain.cycle_line import (
     line_union,
 )
 from promptpotter.domain.cycle_result import WallClock
-from promptpotter.domain.dashboard_rows import RoundHealth
+from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.money_fold import Money, MoneyFold, filed
-from promptpotter.domain.narration import Narration
+from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
@@ -183,6 +183,28 @@ class StandingBudgetFold:
         return self._standing
 
 
+class _RunLimitsFold:
+    """The limits patched in order of arrival, ``None`` before the first wiring; the campaign's
+    ceiling rides its root's ledger (`CampaignStore.run_limits`)."""
+
+    def __init__(self) -> None:
+        self._held, self._wired = RunLimits(), False
+
+    def feed(self, record: RunWiringRecord | StandingBudgetRecord) -> None:
+        held = self._held
+        if isinstance(record, RunWiringRecord):
+            limits = record.optimizer_limits
+            self._held = RunLimits(budget=record.budget, overshoot=held.overshoot, optimizer=limits)
+            self._wired = True
+            return
+        over = record.overshoot if "overshoot" in record.model_fields_set else held.overshoot
+        budget = held.budget.over(record.budget)
+        self._held = RunLimits(budget=budget, overshoot=over, optimizer=held.optimizer)
+
+    def value(self) -> RunLimits | None:
+        return self._held if self._wired else None
+
+
 class CycleFacts(NamedTuple):
     minted: CycleMintedRecord | None = None
     ended: Ended | None = None
@@ -218,6 +240,7 @@ _CycleFact = (
     | RoundClosedRecord
     | ErrorRecord
 )
+_LIMITS = (RunWiringRecord, StandingBudgetRecord)
 
 
 def _init_formula(record: PhaseRecord) -> str | None:
@@ -442,17 +465,20 @@ class CycleState:
     files and `dashboard.json`'s rounds, arms and holds are views of it; a new ledger fact edits it."""
 
     records: ClassVar[RecordClasses] = tuple(
-        dict.fromkeys((*_CycleFactsFold.records, *_ROUND_STEPS))
+        dict.fromkeys((*_CycleFactsFold.records, *_ROUND_STEPS, *Narration.records, *_LIMITS))
     )
 
     def __init__(self) -> None:
         self.at_offset = -1
         self._facts = _CycleFactsFold()
+        self._limits = _RunLimitsFold()
         # The rounds held now, never snapshotted: a view reads it at once and keeps none of it
         # (`value` fills in its arms).
         self.standing = StandingRounds.none()
-        # Every round's arms and the run's holds.
+        # Every round's arms and the run's holds: each narrated line is read once, here.
         self.narration = Narration()
+        # The narration's row of the line last fed, which the readout writes.
+        self.said: Narrated | None = None
         self._cells: dict[tuple[int, ArmKey], dict[str, WalkedCell]] = {}
         # The round last entered (a fork's cut, a re-entry's round): below it, a value shares an
         # arm's cells, so a later cell copies them first.
@@ -465,8 +491,15 @@ class CycleState:
         self._reread = 0
 
     def feed(self, record: CycleRecord) -> None:
+        self.said = (
+            self.narration.read(self.at_offset, cast("NarratedRecord", record))
+            if isinstance(record, Narration.records)
+            else None
+        )
         if isinstance(record, _CycleFactsFold.records):
             self._facts.feed(cast("_CycleFact", record))
+        if isinstance(record, _LIMITS):
+            self._limits.feed(record)
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
 
@@ -474,13 +507,14 @@ class CycleState:
         if isinstance(record, CycleMintedRecord):
             # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's.
             if record.cut_round is not None:
+                self.narration.enter(record.cut_round)
                 self._enter(record.cut_round, rewound=True)
             return
         if isinstance(
             record, FoldBasisRecord | RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord
         ):
-            # The basis a walk's rows fold under, and the holds a declaration starts or stops.
-            self.narration.read(self.at_offset, record)
+            # The basis a walk's rows fold under, and the holds a declaration starts or stops: the
+            # narration's alone.
             return
         rnd = record.round
         if rnd is None:
@@ -508,7 +542,6 @@ class CycleState:
                 held.proposals[rnd] = StandingProposal(record, offset)
             case ArmRecord():
                 self._frozen.pop((rnd, record.arm), None)
-                self.narration.announce(record)
                 self._cells.setdefault((rnd, record.arm), {})
                 match record.state:
                     case Cut(reason=Skipped()):
@@ -518,7 +551,7 @@ class CycleState:
                         held.skipped.pop((rnd, record.arm), None)
             case SampleScoredRecord():
                 # The arm's fold moved, so its frozen standing goes whether or not a cell was walked.
-                if (walking := self.narration.take(record)) is not None:
+                if (walking := record.arm) is not None:
                     self._frozen.pop((rnd, walking), None)
                     self._read(held.reads.setdefault(rnd, []), (walking, record.position))
                 if (cell := _walked_cell(record)) is None:
@@ -540,7 +573,6 @@ class CycleState:
         self.standing = held.displaced(rnd, cut)._replace(
             entered=_earliest(held.entered, rnd), rewound=_earliest(held.rewound, cut)
         )
-        self.narration.enter(rnd)
         self._cells = _before(self._cells, rnd)
         self._frozen = _before(self._frozen, rnd)
         self.live = rnd
@@ -569,10 +601,19 @@ class CycleState:
         for key in keys:
             self._frozen[rnd, key] = self._standing_arm(rnd, key, copied=True)
 
+    @property
+    def facts(self) -> CycleFacts:
+        """Its own facts alone, no rounds snapshot built (`LedgerIndex.live`)."""
+        return self._facts.value()
+
+    @property
+    def limits(self) -> RunLimits | None:
+        return self._limits.value()
+
     def value(self) -> CycleView:
         """The aggregate plus the live round: a closed round's arms stand frozen at its close."""
         held, frozen = self.standing, self._frozen
-        return CycleView(self._facts.value(), self._rounds(held, frozen))
+        return CycleView(self.facts, self._rounds(held, frozen))
 
     def _rounds(
         self, held: StandingRounds, frozen: dict[tuple[int, ArmKey], StandingArm]

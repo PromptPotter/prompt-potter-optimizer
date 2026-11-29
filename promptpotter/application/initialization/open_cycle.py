@@ -149,7 +149,7 @@ async def open_launch(
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)
 
-    session.state.scoring = scorer_setup(session, campaign_config, partition=partition)
+    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=partition)
     if (book := run_scope().book) is not None and (
         cell := await cell_bound(session, session.pipeline_params)
     ) is not None:
@@ -167,7 +167,7 @@ async def open_launch(
         campaign_config=campaign_config,
         dataset=dataset,
         resumed_ending=LedgerIndex.of(campaigns.ledger(session.hop))
-        .view(CycleState)
+        .live(CycleState)
         .facts.resumed_ending,
     )
 

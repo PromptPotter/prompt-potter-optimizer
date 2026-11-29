@@ -6266,6 +6266,20 @@
         "additionalProperties": false,
         "description": "What run init read: the served pipeline with the dataset's definition laid on.",
         "properties": {
+          "bench_layers": {
+            "additionalProperties": {
+              "enum": [
+                "default",
+                "dataset",
+                "campaign",
+                "free_tier",
+                "start"
+              ],
+              "type": "string"
+            },
+            "title": "Bench Layers",
+            "type": "object"
+          },
           "dataset_overlay": {
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeCall"
@@ -6302,6 +6316,7 @@
             "additionalProperties": {
               "additionalProperties": {
                 "enum": [
+                  "default",
                   "dataset",
                   "campaign",
                   "free_tier",

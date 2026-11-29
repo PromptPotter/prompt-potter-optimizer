@@ -174,6 +174,7 @@ class Launch:
                     update={
                         "free_tier_overlay": minted.free_tier_overlay,
                         "knob_layers": minted.knob_layers,
+                        "bench_layers": minted.bench_layers,
                     }
                 ),
             },

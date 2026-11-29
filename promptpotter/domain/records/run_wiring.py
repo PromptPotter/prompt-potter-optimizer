@@ -111,6 +111,8 @@ class PipelineRead(FrozenModel):
     free_tier_overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # Per optimizer-node knob the declaration holds, the last layer that set it (`laid_config`).
     knob_layers: dict[str, dict[str, KnobLayer]] = Field(default_factory=dict)
+    # Per bench knob, by its dotted path, the layer that laid it (`laid_config`).
+    bench_layers: dict[str, KnobLayer] = Field(default_factory=dict)
 
     def declared_schema(self) -> PipelineSchema:
         """The chain as declared, before a line narrows it or a node is laid on its route."""

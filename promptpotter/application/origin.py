@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.bench.task_context import campaign_framing
@@ -69,7 +70,9 @@ def lock_criterion(cycle: Cycle, read: ReadArm) -> ReadArm:
     append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
     cycle.config = cycle.config.model_copy(update={"scoring": locked})
     session.state.scoring = scorer_setup(
-        session, cycle.config, partition=session.state.scoring.partition
+        session,
+        replace(session.bound_resolution, config=cycle.config),
+        partition=session.state.scoring.partition,
     )
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
