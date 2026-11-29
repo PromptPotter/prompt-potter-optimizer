@@ -62,7 +62,7 @@ from processes import (
 logger = logging.getLogger(__name__)
 
 _WEBAPP = REPO / "webapp"
-# The clone's one venv: a worktree or a pushed tip reads it in place, so a commit there builds none.
+# The clone's one venv: a worktree or an index's checkout reads it in place, so it builds none.
 _PINNED = clone_root() / ".venv"
 _REEXEC = "PROMPTPOTTER_GATE_REEXEC"
 
@@ -1699,6 +1699,9 @@ class Check:
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
     # Runs the engine though its kind is not `py`, so it runs in the pinned venv all the same.
     engine: bool = False
+    # Its verdict is the platform's: it runs paths, processes, signals, file locks or a venv build.
+    # CI's `windows` job runs these (`--platform-bound`); every other verdict is Linux's.
+    platform_bound: bool = False
 
     @property
     def pinned(self) -> bool:
@@ -2099,9 +2102,10 @@ CHECKS: tuple[Check, ...] = (
         mb=435,  # 38 MB above 397, the top of eight full gates on release/next (366 to 397)
         # Every script, as the suite imports them bare off pytest's `pythonpath`.
         reads=(*ENGINE_RUNTIME, "tests/", "scripts/"),
+        platform_bound=True,
     ),
     # The script keeps a green per optimizer, keyed on the sources that optimizer reaches, so a run
-    # by hand answers for it and a pushed tip reruns only the optimizers whose sources moved. It
+    # by hand answers for it and the next gate reruns only the optimizers whose sources moved. It
     # regenerates `behaviour_keys.json` and is red where it moved, or where a key would hash an id
     # cut from the held keys, which it never writes (`offline_run.py::behaviour_keys`), so a green
     # it keeps vouches for the key file it reads; that file is no `writes`, which
@@ -2112,11 +2116,12 @@ CHECKS: tuple[Check, ...] = (
         OFFLINE_RUN,
         "py",
         _offline_run,
-        mb=1240,  # 986: 1017 at a child peak of 196 MB, 190 at tw-0 under the same slots
+        mb=1280,  # the pool's legs peak at 1022 MB together at width 4 (×1.25)
         tier="landing",
         slots=0.84 * min(OFFLINE_RUN_CHILDREN_MAX, _CORES),  # 3.34 at four children
         reads=(*OFFLINE_RUN_READS, "scripts/build_ts_types.py", _SERVED_VALUES, *_GATE),
         builds=(str(_OFFLINE_HOME),),
+        platform_bound=True,
     ),
     Check(
         _CONTROLLED,
@@ -2126,6 +2131,7 @@ CHECKS: tuple[Check, ...] = (
         tier="landing",
         slots=1.5,  # 1.54, its two workspaces
         reads=(*OFFLINE_RUN_READS, *_GATE),
+        platform_bound=True,
     ),
     # "web" as only `playwright` reads its world, so `--py` runs none; it runs the engine, so a
     # `--web` gate runs in the pinned venv `walk` serves from.
@@ -2138,6 +2144,7 @@ CHECKS: tuple[Check, ...] = (
         engine=True,
         reads=(*OFFLINE_RUN_READS, *_GATE),
         builds=(_WALK_WORLD,),
+        platform_bound=True,
     ),
     Check(
         "optimizer-plugin",
@@ -2146,6 +2153,7 @@ CHECKS: tuple[Check, ...] = (
         mb=275,  # 218
         tier="landing",
         reads=(*OFFLINE_RUN_READS, f"{_EXAMPLE_PLUGIN_DIR}/", *_GATE),
+        platform_bound=True,
     ),
     Check(
         "equals-main",
@@ -2378,7 +2386,7 @@ _MEMORY_BEAT_S = 2.0
 
 # The one remote ref a push proves.
 _PROVEN_REF = "refs/heads/main"
-# What a checkout (a pushed tip, a commit's index) borrows from the clone's main tree, as it reads
+# What a checkout (a commit's index) borrows from the clone's main tree, as it reads
 # that tree's venv and greens: the web checks' packages, which a side worktree has none of.
 _BORROWED = ("webapp/node_modules",)
 # The temp dir is the machine's: the clone's tag keeps one clone's sweep off another's checkouts.
@@ -2474,52 +2482,36 @@ def _prove_index() -> int:
     return _proven_in(head.strip(), sys.argv[1:], files=files.strip())
 
 
-def _ci_of(commit: str) -> str:
-    """CI's word on the main a push lands on: this gate proves the desk's platform, and a red main
-    on another (a POSIX-only path) is read here or by no one."""
-    gh = shutil.which("gh")
-    if not gh:
-        return "unread — `gh` is not on PATH"
+def _ci_of(commit: str) -> str | None:
+    """CI's word on *commit*: `None` where the CI workflow's newest run on it concluded `success`,
+    which covers every job in it, Linux's and Windows'; else why a push of it is refused."""
     line = '.[] | "\\(.status) \\(.conclusion) \\(.url)"'
-    listed = [gh, "run", "list", "--workflow", "CI", "--commit", commit, "--limit", "1"]
-    rc, out = run([*listed, "--json", "status,conclusion,url", "-q", line], REPO)
+    listed = ["gh", "run", "list", "--workflow", "CI", "--commit", commit, "--limit", "1"]
+    try:
+        rc, out = run([*listed, "--json", "status,conclusion,url", "-q", line], REPO)
+    except FileNotFoundError:
+        return "`gh` is not on PATH"
     if rc:
-        return f"unread — {out.strip() or 'gh could not list its runs'}"
-    status, _, rest = out.strip().partition(" ")
+        return f"GitHub is unread: {out or 'gh could not list its runs'}"
+    status, _, rest = out.partition(" ")
     if not status:
-        return "no run"
+        return "CI has no run on it"
     conclusion, _, url = rest.partition(" ")
     if status != "completed":
-        return f"{status}, {url}"
-    if conclusion == "success":
-        return "green"
-    return f"RED ({conclusion}) — this push lands on it; read {url} first"
+        return f"CI's run is {status}, {url}"
+    return None if conclusion == "success" else f"CI's run concluded {conclusion}, {url}"
 
 
-def _prove_tips(refs: str, checks: Sequence[Check]) -> int:
+def _prove_tips(refs: str) -> int:
     # *refs* is git's pre-push stdin: `<local ref> <local sha> <remote ref> <remote sha>` a line.
     # Only main is proven: a branch is work in flight, proven when it lands. An all-zero local
-    # sha is a deletion: no tip to prove.
+    # sha is a deletion: no tip to prove. A tip is proven by CI's word on it: nothing runs here.
     pushed = [line.split() for line in refs.splitlines()]
     tips = sorted({sha for _, sha, ref, _ in pushed if ref == _PROVEN_REF and set(sha) != {"0"}})
-    for landed in {sha for _, _, ref, sha in pushed if ref == _PROVEN_REF and set(sha) != {"0"}}:
-        print(f"gate[push]: main's CI at {landed[:12]}: {_ci_of(landed)}")
-    missing = [str(clone_root() / rel) for rel in _BORROWED if not (clone_root() / rel).is_dir()]
-    if tips and missing and any(c.kind == "web" for c in checks):
-        print(
-            f"gate[push]: the web checks read {', '.join(missing)}, which is absent: `npm ci` there"
-        )
-        return 1
-    failed = 0
-    for tip in tips:
-        began = time.monotonic()
-        rc = _proven_in(tip, ["--only", ",".join(c.name for c in checks)])
-        verdict = "FAIL" if rc else "green"
-        print(
-            f"gate[push]: {tip[:12]} {verdict} in its own checkout, {time.monotonic() - began:.1f}s"
-        )
-        failed += bool(rc)
-    return 1 if failed else 0
+    refused = [(tip, why) for tip in tips if (why := _ci_of(tip)) is not None]
+    for tip, why in refused:
+        print(f"gate[push]: refused {tip}: {why}; read it with `gh pr checks`")
+    return 1 if refused else 0
 
 
 # The one list of the env every verdict is taken in; CI's and a release's gate build it too.
@@ -2613,6 +2605,8 @@ def _query(args: argparse.Namespace, sel: Selection) -> list[Check]:
     checks = (
         [c for c in CHECKS if c.name in asked]
         if asked
+        else [c for c in CHECKS if c.platform_bound]
+        if args.platform_bound
         else [
             c for c in CHECKS if c.kind in _kinds(args) and (c.tier == "commit" or not args.staged)
         ]
@@ -2712,7 +2706,7 @@ def _parser() -> argparse.ArgumentParser:
     scope.add_argument(
         "--push",
         action="store_true",
-        help="the pre-push hook: every CI check, in a clean checkout of the tip pushed to main",
+        help="the pre-push hook: CI's word on the tip pushed to main, which runs nothing here",
     )
     scope.add_argument(
         "--changed",
@@ -2721,6 +2715,11 @@ def _parser() -> argparse.ArgumentParser:
         "since the merge-base with the branch's upstream or nearest origin/land/*, named on stdout), "
         "and inside vitest and eslint "
         "only what owns one",
+    )
+    scope.add_argument(
+        "--platform-bound",
+        action="store_true",
+        help="the checks whose verdict is the platform's (CI's `windows` job)",
     )
     parser.add_argument(
         "--only",
@@ -2766,6 +2765,8 @@ def main() -> int:
             print(f"gate: the commit subject opens on a non-ASCII byte: {subject!r}")
             return 1
         return 0
+    if args.push:
+        return _prove_tips(sys.stdin.read())
 
     answer = sys.stdout
     if args.walk_world:
@@ -2777,23 +2778,28 @@ def main() -> int:
         parser.error(f"no such check: {', '.join(unknown)} (have: {', '.join(_NAMED)})")
     if args.against is None and any(_NAMED[name].kind == "parity" for name in asked):
         parser.error("equals-main reads the home `--against` names")
+    if args.platform_bound and (asked or _kinds(args) != {"py", "web"}):
+        parser.error("--platform-bound names its own checks: no --only, --py, --web or --release")
     if args.derived and args.against is None:
         parser.error("--derived judges equals-main, which reads the home `--against` names")
 
     sel = Selection.build(args.staged, args.changed)
     checks = _query(args, sel)
     # Over the very checks the run executes, builders included: `--web` runs walk-world, an engine run.
-    if not args.push and any(c.pinned for c in checks):
-        # A push re-execs nowhere: each checkout pins its own, and a path pinned here names this tree.
+    if any(c.pinned for c in checks):
         _reexec_pinned()
     if sel.note:
         print(sel.note)
-    if args.push:
-        return _prove_tips(sys.stdin.read(), checks)
     if args.staged and checks and not _tree_is_index():
         return _prove_index()
     kinds = "+".join(sorted(_kinds(args)))
-    label = "staged" if args.staged else kinds + ("/changed" * args.changed)
+    label = (
+        "staged"
+        if args.staged
+        else "platform-bound"
+        if args.platform_bound
+        else kinds + ("/changed" * args.changed)
+    )
     # A CI runner has no sibling to queue behind, so it takes the lock like a desk does.
     unqueued = all(c.tier == "commit" for c in checks)
     queue_behind_siblings(f"gate[{label}]", exempt=unqueued)

@@ -40,6 +40,22 @@ jobs:
       - name: Gate
         run: uv run --frozen python scripts/gate.py --py
 
+  # The checks whose verdict is the platform's (`Check.platform_bound`), on Windows, the
+  # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.
+  windows:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: true
+
+      - name: Gate
+        run: uv run --frozen python scripts/gate.py --platform-bound
+
   # The wheel is a shape we ship and never run. In a checkout `assets/webapp/` — a tree
   # the wheel serves — is read by no dev run and no test, and `pyproject.toml`'s
   # package-data list (delete it in a clean room and the wheel drops to ONE non-.py file)
