@@ -24,11 +24,8 @@ from promptpotter.domain.command_effects import (
     NoEffect,
     StandingEffect,
 )
-from promptpotter.domain.command_kinds import (
-    CommandKind,
-    CommandPayload,
-    Door,
-)
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.job import LaunchedAs
 from promptpotter.domain.refusal import Refusal
@@ -79,7 +76,7 @@ SpelledSubject = Annotated[str, AfterValidator(_reads_back)]
 def _recorded_shape(kind: CommandKind) -> type[CommandPayload]:
     """*kind*'s payload as its record keeps it: a field the dump excludes is held elsewhere (an
     upload's bytes in the upload store), so the record holds none of it."""
-    model = kind.payload_model
+    model = PAYLOAD_MODELS[kind]
     held_elsewhere: dict[str, Any] = {
         name: (None, Field(default=None, exclude=True))
         for name, info in model.model_fields.items()

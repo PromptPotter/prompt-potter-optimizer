@@ -13,10 +13,7 @@ from promptpotter.application.datasets.draft_build import (
 )
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import apply_draft_patch, plan_draft_patch
-from promptpotter.domain.command_kinds import (
-    DiscardDraftPayload,
-    EditDraftCampaignPayload,
-)
+from promptpotter.domain.command_payloads import DiscardDraftPayload, EditDraftCampaignPayload
 from promptpotter.infrastructure.store.stores import Stores
 
 

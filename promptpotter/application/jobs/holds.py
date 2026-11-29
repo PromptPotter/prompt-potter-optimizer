@@ -35,6 +35,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Campaign, CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkRemainder
@@ -93,11 +94,7 @@ from promptpotter.infrastructure.store.account_spend import account_bill, campai
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores, tenant_stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import (
-    BudgetUnenforceableError,
-    NextAct,
-    SendRefusedError,
-)
+from promptpotter.shared.errors import BudgetUnenforceableError, SendRefusedError
 
 
 def cycle_share(stores: Stores, job: Job) -> Budget:
@@ -179,7 +176,7 @@ def _share(
                         "binds every live cycle or none. Pause the other one, or move the "
                         "campaign's ceiling."
                     ),
-                    next_acts=(NextAct(kind="set-limits", field=f"budget.{axis}"),),
+                    next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
                 )
         beside = beside.plus(_held(held, stores.campaigns.cycle_metered(on, meter)))
     spent = stores.campaigns.metered_spend(campaign.campaign_id, meter)
@@ -198,7 +195,7 @@ def _share(
                 f"{budget_text(spent, on=ceiling)} {CEILING_METER_LABELS[meter]}{held_beside} the "
                 "campaign's ceiling."
             ),
-            next_acts=(NextAct(kind="set-limits"),),
+            next_acts=(NextAct(kind=CommandKind.SET_LIMITS),),
         )
     return left.bound_over(
         NOTHING_METERED if hop is None else stores.campaigns.cycle_metered(hop, meter)

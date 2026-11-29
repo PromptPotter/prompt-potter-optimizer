@@ -22,6 +22,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
@@ -46,7 +47,7 @@ from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import MINT_FRESH, PayloadInvalidError
+from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.extras import MissingExtraError, missing
 
 

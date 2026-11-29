@@ -50,7 +50,7 @@ from promptpotter.domain.arms import (
 )
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import repairable_holes
-from promptpotter.domain.command_kinds import SubmittedArm
+from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import (

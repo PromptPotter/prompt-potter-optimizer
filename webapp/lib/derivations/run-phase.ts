@@ -18,8 +18,8 @@ export function isStopReason(v: unknown): v is StopReason {
   return typeof v === "string" && v in STOP_REASON_INFO;
 }
 
-// The control that presses each act kind; tsc refuses a kind `NextAct` gains and this omits.
-const ACT_CONTROL: Record<Exclude<NextAct["kind"], "">, string> = {
+// The control that presses each kind an act names; an act's kind is any command kind's row.
+const ACT_CONTROL: Partial<Record<NonNullable<NextAct["kind"]>, string>> = {
   "start-run": "Resume run",
   "set-limits": "Run limits",
   "verify-candidate": "Verify",

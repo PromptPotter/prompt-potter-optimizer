@@ -7,7 +7,7 @@ import contextlib
 
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle, RejectedError
 from promptpotter.application.jobs.launcher.opening import deletable_stubs, destroying
-from promptpotter.domain.command_kinds import CleanupEmptyCyclesPayload, DeleteCyclePayload
+from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload
 from promptpotter.infrastructure.store.session_pointer import cleanup_stub_fork_if_empty
 from promptpotter.shared.errors import CycleBusyError
 

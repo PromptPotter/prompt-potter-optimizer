@@ -29,7 +29,7 @@ from promptpotter.application.scoring.walk import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.command_kinds import MAX_SPEED
+from promptpotter.domain.command_payloads import MAX_SPEED
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd

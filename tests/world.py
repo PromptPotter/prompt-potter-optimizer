@@ -62,12 +62,8 @@ from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import (
-    ArmRequest,
-    Door,
-    ForkCyclePayload,
-    HeadToHeadRequest,
-)
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.pipeline_manifest import prompt_key

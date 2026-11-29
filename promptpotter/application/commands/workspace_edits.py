@@ -24,7 +24,7 @@ from promptpotter.application.datasets.ingest import (
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_effects import DraftOpenedEffect
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_payloads import (
     AcceptTermsPayload,
     ArchiveCampaignPayload,
     BankSnippetPayload,

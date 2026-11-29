@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, PrivateAttr
 
-from promptpotter.domain.command_kinds import EditDraftCampaignPayload
+from promptpotter.domain.command_payloads import EditDraftCampaignPayload
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel

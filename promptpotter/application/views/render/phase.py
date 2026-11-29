@@ -22,7 +22,8 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
-from promptpotter.domain.command_kinds import CommandKind, CyclePayload
+from promptpotter.domain.command_kinds import NextAct
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
@@ -41,7 +42,6 @@ from promptpotter.domain.results_health import health_reading
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.domain.stop import CycleResult
-from promptpotter.shared.errors import NextAct
 
 
 def _spelled(act: NextAct) -> str:
@@ -56,7 +56,7 @@ def _spelled(act: NextAct) -> str:
         if act.field in CyclePayload.cli_spellings:
             return f"`{CyclePayload.cli_spelling(act.field)}{value}`"
         return f"`{act.field}: {act.value}`" if act.value else f"`{act.field}`"
-    model = CommandKind(act.kind).payload_model
+    model = PAYLOAD_MODELS[act.kind]
     spelled = model.cli_spelling(act.field) if act.field else ""
     if spelled and not spelled.startswith("-"):
         spelled = value.strip() or f"<{spelled}>"

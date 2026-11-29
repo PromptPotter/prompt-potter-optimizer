@@ -35,12 +35,8 @@ from promptpotter.application.views.render.maintenance import (
 )
 from promptpotter.config.paths import default_projects_root
 from promptpotter.connectors import CONNECTORS
-from promptpotter.domain.command_kinds import (
-    CommandKind,
-    CompactArchivePayload,
-    CyclePayload,
-    Door,
-)
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.presentation.cli.main import budget_from_args
 from promptpotter.shared.command_result import CommandResult
@@ -53,7 +49,7 @@ _ADDRESS = ("campaign_id", "cycle_id")
 async def cmd_command(args: argparse.Namespace) -> CommandResult:
     """Every verb `cli/main.py::command_verb` derives from a payload model runs here."""
     kind = next(kind for kind in CommandKind if kind.cli_verb == args.command)
-    model = kind.payload_model
+    model = PAYLOAD_MODELS[kind]
     stores = local_stores(tenant=args.tenant)
     fields: dict[str, Any] = {
         name: read_payload_file(value) if isinstance(value, Path) else value

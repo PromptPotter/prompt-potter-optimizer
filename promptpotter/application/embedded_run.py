@@ -22,8 +22,8 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.command_kinds import (
-    Door,
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
     HeadToHeadRequest,
     MintCampaignPayload,
     MintHeadToHeadPayload,

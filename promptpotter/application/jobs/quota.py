@@ -12,6 +12,7 @@ from promptpotter.application.account import account_of, account_or_opening
 from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import (
     CampaignLaunch,
@@ -26,12 +27,7 @@ from promptpotter.domain.job import (
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import (
-    LaunchRefusalReason,
-    NextAct,
-    PayloadInvalidError,
-    PotterError,
-)
+from promptpotter.shared.errors import LaunchRefusalReason, PayloadInvalidError, PotterError
 from promptpotter.shared.identity import (
     CAMPAIGN_BUDGET_CAP,
     IdentityContext,

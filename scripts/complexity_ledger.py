@@ -669,8 +669,9 @@ BASELINE = {
     # withdraw-bulletin (+1): `commands/bulletin_acts.py`, the one handler module of the three bulletin
     # kinds (post, withdraw, dismiss).
     # w8-launch (+2): `embedded_run.py` files the three launch kinds it holds; `cli/main.py` spells
-    # `start-checkin`'s draft as `new --draft`.
-    "p_command": 14,
+    # `start-checkin`'s draft as `new --draft`. wr4-verbs (+1): `phases.py`'s stop acts name their
+    # five kinds by the row, where they spelled the kind strings a Literal listed.
+    "p_command": 15,
     # The rows each file naming most of them leaves out.
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,
@@ -1242,7 +1243,7 @@ def compute_ledger() -> dict[str, int]:
     from promptpotter.application.maintenance.landing import complete_registries
     from promptpotter.application.optimizer_contract import NODE_MEMBERS, CycleRead, NodeContext
     from promptpotter.config.settings import Settings
-    from promptpotter.domain.command_kinds import CommandKind
+    from promptpotter.domain.command_payloads import PAYLOAD_MODELS
     from promptpotter.domain.record_kinds import RECORDS
 
     complete_registries()
@@ -1258,7 +1259,7 @@ def compute_ledger() -> dict[str, int]:
     )
     commands, commands_left_out = _enumerations(
         sites,
-        [_spelled(k.value, f"CommandKind.{k.name}", k.payload_model.__name__) for k in CommandKind],
+        [_spelled(k.value, f"CommandKind.{k.name}", m.__name__) for k, m in PAYLOAD_MODELS.items()],
     )
     priced: collections.Counter[str] = collections.Counter()
     for member in NODE_MEMBERS.table.values():

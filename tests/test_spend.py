@@ -173,11 +173,11 @@ from promptpotter.domain.campaign_config import (
 )
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchAnswer
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
     ArmRequest,
     ChangeRunLimitsPayload,
     DiscardDraftPayload,
-    Door,
     EditDraftCampaignPayload,
     ForkCyclePayload,
     HeadToHeadRequest,

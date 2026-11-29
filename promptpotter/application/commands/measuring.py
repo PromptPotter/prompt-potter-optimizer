@@ -23,10 +23,7 @@ from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
-from promptpotter.domain.command_kinds import (
-    HeldOutPayload,
-    VerifyCandidatePayload,
-)
+from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord

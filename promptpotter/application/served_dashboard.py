@@ -16,13 +16,8 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.command_kinds import (
-    UNARMED,
-    CommandKind,
-    LookaheadAbreast,
-    LookaheadCells,
-    filable,
-)
+from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     DASHBOARD,

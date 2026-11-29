@@ -126,9 +126,9 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import (
     CycleConfig,
 )
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import MINT_FRESH, Door
+from promptpotter.domain.command_payloads import (
     DeleteCampaignPayload,
-    Door,
     ForkCyclePayload,
     ForkStart,
     StartRunPayload,
@@ -169,6 +169,7 @@ from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
@@ -219,7 +220,6 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import (
-    MINT_FRESH,
     BadRequestError,
     ConflictError,
     FileKind,
@@ -1561,7 +1561,7 @@ def test_a_round_the_archive_lost_or_a_rewind_past_the_ledger_offers_a_resume_th
     taken = [
         cli_main._PARSER.parse_args(spelled.split())
         for refused in (lost.value, past.value)
-        for spelled in re.findall(r"`([^`]+)`", "".join(acts_line(refused.next_acts)))
+        for spelled in re.findall(r"`([^`]+)`", "".join(acts_line(Refusal.of(refused).next_acts)))
     ]
     assert [(t.command, t.resume_from_round) for t in taken] == [
         ("resume", last - 1),

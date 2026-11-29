@@ -5,11 +5,11 @@ from dataclasses import replace
 from promptpotter.application import account
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
 from promptpotter.config.paths import default_projects_root
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
     BlockEmailPayload,
     CommandPayload,
     DeleteAccountPayload,
-    Door,
     GrantDelegationPayload,
     RevokeDelegationPayload,
     SetCouponPayload,

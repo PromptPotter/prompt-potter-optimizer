@@ -20,6 +20,7 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose
+from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.fitness_fold import FoldBasis
@@ -38,7 +39,7 @@ from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.read_model import Projecting, Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import MINT_FRESH, ConflictError
+from promptpotter.shared.errors import ConflictError
 from promptpotter.shared.identity import IdentityContext, default_identity
 
 

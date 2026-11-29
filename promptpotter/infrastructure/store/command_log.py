@@ -23,10 +23,10 @@ from promptpotter.domain.command_events import (
     CommandRecord,
     CommandStatus,
 )
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_payloads import (
     UNARMED,
     CancelPayload,
-    CommandKind,
     LookaheadAbreast,
     LookaheadPress,
     LoopPayload,

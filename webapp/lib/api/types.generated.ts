@@ -30,13 +30,13 @@ export interface ErrorEnvelope {
  * the field. Each door words its own spelling from it: the terminal its verb
  * and flag (`views/render/phase.py::acts_line`), the API and the webapp the
  * kind, MCP the tool of that name; so no sentence beside it names a verb or a
- * flag. Each is one a door takes (`command_kinds.py::takes_act`), a stop's at
- * import and a refusal's at the gate. */
+ * flag. A field its kind's payload lacks is refused by the gate's refusal-
+ * words check. */
 export interface NextAct {
-  kind: '' | 'start-run' | 'set-limits' | 'verify-candidate' | 'mint-campaign' | 'fork-cycle' | 'submit-arms' | 'revoke-api-token';
   field: string;
   value: string | number | boolean;
   reads: string;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'bank-snippet' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token' | null;
 }
 
 export interface HealthResponse {
@@ -5567,7 +5567,7 @@ export type CommandSent<T, K extends keyof T> = { [P in K]: DeepPartial<T[P]> } 
   [P in Exclude<keyof T, K>]?: DeepPartial<T[P]>;
 };
 
-// Each JSON-posted kind's body IS its payload model (domain/command_kinds.py::CommandKind.payload_model).
+// Each JSON-posted kind's body IS its payload model (domain/command_payloads.py::PAYLOAD_MODELS).
 export interface CommandPayloads {
   "accept-terms": CommandSent<AcceptTermsPayload, "version">;
   "archive-campaign": CommandSent<ArchiveCampaignPayload, "campaign_id">;
@@ -5712,7 +5712,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "de510ef6f33432df";
+export const SERVED_CONTRACT = "c464cd46f8a224b5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5998,7 +5998,7 @@ export type LifecycleStatus = 'active' | 'archived' | 'deleted';
 // promptpotter.domain.cell_rows::HitSpread
 export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 
-// promptpotter.domain.command_kinds::ArchiveMode
+// promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
 // promptpotter.domain.dataset_start::StartBlock
@@ -6471,7 +6471,7 @@ export const VERIFY_WORDS: Record<'saturated', string> = {
   "saturated": "Every sample in the {dataset_name} search split is already measured for this config ({already_measured} total). Nothing to add.",
 };
 
-// Mirror of domain/command_kinds.py::ARCHIVE_MODE_INFO, in display order.
+// Mirror of domain/command_payloads.py::ARCHIVE_MODE_INFO, in display order.
 export const ARCHIVE_MODE_INFO: Record<ArchiveMode, ArchiveModeInfo> = {
   "compact": { label: "Compact", sentence: "Moves the fields nothing reads out of candidate runs into a compressed store beside them. Origin and round-parent runs are never touched — they serve almost every cache replay.", irreversible: false },
   "restore": { label: "Restore", sentence: "Puts every moved field back and drops the compressed copy.", irreversible: false },
@@ -6614,40 +6614,40 @@ export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
   "running": { label: "Running", glyph: "●", tone: "live", walks: true, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "scoring": { label: "Scoring", glyph: "◐", tone: "live", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
   "paused": { label: "Paused", glyph: "‖", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: "resume", refusal: { code: "run_stopping", message: "Stopping at its next checkpoint.", details: {}, next_acts: [], notes: [] } },
-  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"kind": "submit-arms", "field": "keep", "value": "the draft indexes to measure", "reads": ""}], notes: [] } },
+  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"field": "keep", "value": "the draft indexes to measure", "reads": "", "kind": "submit-arms"}], notes: [] } },
   "detached": { label: "Detached", glyph: "⊘", tone: "warn", walks: false, settled: false, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_detached", message: "Producer gone.", details: {}, next_acts: [], notes: [] } },
   "terminal": { label: "Ended", glyph: "?", tone: "quiet", walks: false, settled: true, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_ending", message: "Writing its last files.", details: {}, next_acts: [], notes: [] } },
 };
 
 // Mirror of domain/phases.py::STOP_REASON_INFO, in display order.
 export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
-  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.rounds", value: "more", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }, { kind: "", field: "", value: "", reads: "readout.log" }] },
+  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ field: "budget.rounds", value: "more", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "readout.log", kind: null }] },
   "target_hit": { label: "Target reached", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
-  "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ kind: "", field: "optimization.panel_gate", value: "off", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }] },
-  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far: raise it above what it already counts, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "above what the cap already counts", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.tokens", value: "above what is already spent", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "set-limits", field: "budget.wall_clock_s", value: "", reads: "" }] },
-  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }, { kind: "fork-cycle", field: "", value: "", reads: "" }] },
-  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined its input at run init, so nothing was searched. A spend cap under one round is raised in the run limits or met by narrowing the round's nodes; then resume.", grades_selection: false, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
+  "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }] },
+  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far: raise it above what it already counts, then resume.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the cap already counts", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what is already spent", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits" }] },
+  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "fork-cycle" }] },
+  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
+  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined its input at run init, so nothing was searched. A spend cap under one round is raised in the run limits or met by narrowing the round's nodes; then resume.", grades_selection: false, next_acts: [{ field: "budget.usd", value: "", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "not_admitted": { label: "Not admitted", outcome: "halted", category: "limit", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "producer_vanished": { label: "Producer vanished", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "render_error": { label: "Render error", outcome: "failed", category: "failure", has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
-  "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and scorer: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ kind: "start-run", field: "mode.on_divergence", value: "fork", reads: "" }] },
+  "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and scorer: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ field: "mode.on_divergence", value: "fork", reads: "", kind: "start-run" }] },
   "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 

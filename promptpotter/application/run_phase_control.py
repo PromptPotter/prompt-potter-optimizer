@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from promptpotter.domain.command_kinds import UNARMED, LookaheadPress, SubmitArmsPayload
+from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import BenchOpenFold
 from promptpotter.domain.phases import CampaignPhase, PauseCause

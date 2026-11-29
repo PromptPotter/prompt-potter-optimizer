@@ -34,6 +34,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import VERIFY_LEDGER
 from promptpotter.domain.paired_reading import (
@@ -64,7 +65,7 @@ from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import DiagnosticError, NextAct
+from promptpotter.shared.errors import DiagnosticError
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import difference_interval, paired_mean_t
 
@@ -313,7 +314,11 @@ async def verify_candidate(
                 f"and at {MAX_PASS_ROWS} per pass). "
                 "Ask for fewer, or verify again after more rounds.",
                 next_acts=(
-                    NextAct(kind="verify-candidate", field="samples", value=f"{budget} or fewer"),
+                    NextAct(
+                        kind=CommandKind.VERIFY_CANDIDATE,
+                        field="samples",
+                        value=f"{budget} or fewer",
+                    ),
                 ),
             )
         # The ruler the campaign's elections read now, less the candidate under verification.

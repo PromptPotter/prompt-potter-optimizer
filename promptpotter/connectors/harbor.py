@@ -39,6 +39,7 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import non_utf8_encoding
 from promptpotter.connectors.protocol import Connector, cell_envelope_of
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -85,7 +86,6 @@ from promptpotter.shared.errors import (
     ConflictError,
     ContextOverflowError,
     ErrorCategory,
-    NextAct,
     PayloadInvalidError,
     SendRefusedError,
     UngeneratedRequestError,

@@ -101,42 +101,16 @@ def is_provider_credit_refusal(detail: str) -> bool:
 type ActValue = str | int | float | bool
 
 
-class NextAct(BaseModel):
-    """A remedy past a stop or a refusal: a *kind* a door presses and the one payload field it
-    fills (dotted into a model); with no kind, a declared *field* the operator sets; or a file it
-    *reads*. *value* is the JSON scalar a `start-run`'s field takes, sent as typed; any other act's
-    describes what goes in the field. Each door words its own spelling from it:
-    the terminal its verb and flag (`views/render/phase.py::acts_line`), the API and the webapp the
-    kind, MCP the tool of that name; so no sentence beside it names a verb or a flag. Each is one a
-    door takes (`command_kinds.py::takes_act`), a stop's at import and a refusal's at the gate."""
+class PlainAct(BaseModel):
+    """What an error carries past it: an act no kind presses, a declared *field* set to *value* or
+    a file it *reads*; `domain/command_kinds.py::NextAct` is the act, naming the kind a door
+    presses by its row, and `domain/refusal.py::Refusal` serves every error's as that."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    kind: Literal[
-        "",
-        "start-run",
-        "set-limits",
-        "verify-candidate",
-        "mint-campaign",
-        "fork-cycle",
-        "submit-arms",
-        "revoke-api-token",
-    ] = ""
     field: str = ""
     value: ActValue = ""
     reads: str = ""
-
-    @property
-    def payload(self) -> dict[str, dict[str, ActValue]]:
-        """What a press sends beside the cycle's address, the roster `command_kinds.py::takes_act`
-        checks: a `start-run`'s dotted *field* filled with *value*; any other act's sends none."""
-        head, _, leaf = self.field.partition(".")
-        filled = self.kind == "start-run" and leaf and self.value != ""
-        return {head: {leaf: self.value}} if filled else {}
-
-
-#: The act past a cycle or campaign that cannot stand: a fresh campaign, on a dataset named.
-MINT_FRESH = NextAct(kind="mint-campaign", field="dataset_name")
 
 
 class PotterError(Exception):
@@ -149,7 +123,7 @@ class PotterError(Exception):
         *,
         code: str | None = None,
         details: dict[str, Any] | None = None,
-        next_acts: tuple[NextAct, ...] = (),
+        next_acts: tuple[PlainAct, ...] = (),
     ) -> None:
         super().__init__(message)
         if code is not None:
@@ -483,7 +457,7 @@ class ServiceUnavailableError(PotterError):
 _LANDED = (
     "Landing the data root drops run data this build cannot read, and names the migration a "
     "release owes a survivor.",
-    (NextAct(field="land-data"),),
+    (PlainAct(field="land-data"),),
 )
 
 
@@ -492,7 +466,7 @@ class FileKind(enum.Enum):
     here once."""
 
     def __init__(
-        self, code: str, http_status: int, remedy: str, acts: tuple[NextAct, ...] = ()
+        self, code: str, http_status: int, remedy: str, acts: tuple[PlainAct, ...] = ()
     ) -> None:
         self.code = code
         self.http_status = http_status

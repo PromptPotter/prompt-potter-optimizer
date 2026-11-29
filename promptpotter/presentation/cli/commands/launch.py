@@ -45,15 +45,14 @@ from promptpotter.application.views.render.phase import acts_line, render_comple
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
     ArmRequest,
     CancelPayload,
     CommandPayload,
     CyclePayload,
-    Door,
     EditDraftCampaignPayload,
     ForkCyclePayload,
     ForkStart,
@@ -72,6 +71,7 @@ from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phases import stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
@@ -185,7 +185,8 @@ def _ctrl_c(
         try:
             await dispatcher.dispatch(CommandCall(payload, door=Door.TERMINAL))
         except PotterError as exc:
-            for line in (refusal_words(exc), *acts_line(exc.next_acts)):
+            refused = Refusal.of(exc)
+            for line in (refused.message, *acts_line(refused.next_acts)):
                 print(f"  {line}", flush=True)
 
     async def stop() -> None:

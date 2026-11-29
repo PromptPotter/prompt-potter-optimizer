@@ -26,13 +26,14 @@ from promptpotter.application.preflight import (
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import MintHeadToHeadPayload
+from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_state import LINE_SPEND_BY_ROUND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NextAct, PayloadInvalidError
+from promptpotter.shared.errors import PayloadInvalidError
 
 
 class OptimizerRoundPrice(FrozenModel):
@@ -173,7 +174,9 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
             "cells the archive files.",
             code="cell_unpriced",
             next_acts=(
-                NextAct(kind="mint-campaign", field="dataset_name", value=plan.dataset_name),
+                NextAct(
+                    kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=plan.dataset_name
+                ),
             ),
         )
     names = {select_optimizer(c.optimization).name for c in configs}

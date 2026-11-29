@@ -26,15 +26,14 @@ from promptpotter.domain.command_events import (
     KeptRefusal,
     draft_subject,
 )
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import (
     COMMAND_ID_CHARS,
     CampaignPayload,
     CancelPayload,
     CommandAcceptedBody,
-    CommandKind,
     CommandPayload,
     CyclePayload,
-    Door,
     DraftPayload,
     LiveCyclePayload,
 )

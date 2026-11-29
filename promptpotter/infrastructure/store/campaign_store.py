@@ -19,6 +19,7 @@ from promptpotter.domain.campaign import (
     LifecycleFilter,
 )
 from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import (
@@ -117,7 +118,6 @@ from promptpotter.shared.errors import (
     ConflictError,
     FileKind,
     FileUnreadableError,
-    NextAct,
     NotFoundError,
 )
 
@@ -568,7 +568,7 @@ class CampaignStore:
             raise ConflictError(
                 f"cycle {hop.cycle_id} is minted already, on another seed or cut",
                 code="cycle_minted_otherwise",
-                next_acts=(NextAct(kind="fork-cycle"),),
+                next_acts=(NextAct(kind=CommandKind.FORK_CYCLE),),
             )
 
     def act(self, hop: CycleHop, act: ArmAct) -> None:
@@ -591,7 +591,7 @@ class CampaignStore:
             raise BadRequestError(
                 f"round {after_round} is not one the ledger completed: its completed rounds are "
                 f"{held}",
-                next_acts=(NextAct(kind="start-run"),),
+                next_acts=(NextAct(kind=CommandKind.START_RUN),),
             )
         return after_round + 1
 

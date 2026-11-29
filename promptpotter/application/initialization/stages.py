@@ -44,7 +44,8 @@ from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import QueuedLaunch
-from promptpotter.domain.command_kinds import Door, HeadToHeadRequest
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job

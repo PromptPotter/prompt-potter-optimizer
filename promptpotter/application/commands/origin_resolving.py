@@ -10,7 +10,7 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
 )
 from promptpotter.domain.checkin_draft import OriginResolution
-from promptpotter.domain.command_kinds import ResolveOriginPayload
+from promptpotter.domain.command_payloads import ResolveOriginPayload
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.errors import ConflictError, PotterError, ServiceUnavailableError
 

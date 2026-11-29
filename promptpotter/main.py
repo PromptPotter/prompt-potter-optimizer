@@ -40,7 +40,8 @@ from promptpotter.config.paths import (
     webapp_static_root,
 )
 from promptpotter.config.settings import APP_VERSION, non_utf8_encoding, settings
-from promptpotter.domain.command_kinds import CommandAcceptedBody, CommandKind, ReadKind
+from promptpotter.domain.command_kinds import CommandKind, ReadKind
+from promptpotter.domain.command_payloads import CommandAcceptedBody
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import MAX_UPLOAD_BYTES, RequestBody, StrictModel

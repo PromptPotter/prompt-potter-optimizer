@@ -18,7 +18,8 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.domain.arms import ArmState, Proposed
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
-from promptpotter.domain.command_kinds import ForkCyclePayload
+from promptpotter.domain.command_kinds import MINT_FRESH
+from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkSpec, ForkTrigger
@@ -31,11 +32,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.run_standing import line_reference
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import (
-    MINT_FRESH,
-    ConflictError,
-    PayloadInvalidError,
-)
+from promptpotter.shared.errors import ConflictError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import Principal, acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole

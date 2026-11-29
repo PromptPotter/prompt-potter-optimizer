@@ -140,18 +140,16 @@ from promptpotter.domain.bench import BenchScore, BenchTrigger
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
+from promptpotter.domain.command_payloads import (
     ArmRequest,
-    CommandKind,
     CommandPayload,
-    Door,
     ForkCyclePayload,
     HeadToHeadRequest,
     HeldOutPayload,
     LookaheadPress,
     MintCampaignPayload,
     PauseCyclePayload,
-    ReadKind,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
 )

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from promptpotter.config.paths import ACCOUNTS_LOCK
 from promptpotter.config.settings import LOCK_TIMEOUT, settings
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import (
     IdentityPaths,
@@ -29,7 +30,7 @@ from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFI
 from promptpotter.infrastructure.store.io import held_lock, move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
-from promptpotter.shared.errors import NextAct, UnauthorizedError
+from promptpotter.shared.errors import UnauthorizedError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import (
     OWNER_COMMAND_CAPABILITIES,

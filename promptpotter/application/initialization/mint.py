@@ -99,7 +99,8 @@ from promptpotter.domain.campaign_config import (
 )
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CommandLanded, draft_subject
-from promptpotter.domain.command_kinds import ArmRequest, ForkCyclePayload, HeadToHeadRequest
+from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
@@ -129,7 +130,7 @@ from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, NextAct, PayloadInvalidError
+from promptpotter.shared.errors import ConflictError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
@@ -395,7 +396,11 @@ class ConfigDriftError(ConflictError):
             },
             # A fresh campaign on the same dataset, which every door words.
             next_acts=(
-                NextAct(kind="mint-campaign", field="dataset_name", value=campaign.dataset_name),
+                NextAct(
+                    kind=CommandKind.MINT_CAMPAIGN,
+                    field="dataset_name",
+                    value=campaign.dataset_name,
+                ),
             ),
         )
 

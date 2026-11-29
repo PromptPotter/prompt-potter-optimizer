@@ -7,7 +7,8 @@ import asyncio
 from promptpotter.application.command_reading import launched_jobs, owned_command
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
 from promptpotter.application.commands.launching import launch_cancels
-from promptpotter.domain.command_kinds import CancelPayload, CommandKind
+from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_payloads import CancelPayload
 from promptpotter.shared.errors import TaskUncancellableError
 
 # A paid pass reads its cancel as its pause, by its own command id (`RunControl.acting`): it stops

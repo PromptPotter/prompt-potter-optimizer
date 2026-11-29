@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from promptpotter.application.commands.dispatcher import Applier, DispatchedToCycle
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_payloads import (
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,

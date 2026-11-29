@@ -191,7 +191,9 @@ from promptpotter.domain.command_events import (
     KeptRefusal,
     QueuedLaunch,
 )
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, ReadKind
+from promptpotter.domain.command_payloads import (
+    PAYLOAD_MODELS,
     AcceptTermsPayload,
     ArchiveCampaignPayload,
     ArmRequest,
@@ -200,14 +202,12 @@ from promptpotter.domain.command_kinds import (
     CancelPayload,
     CancelQueuedRunPayload,
     CleanupEmptyCyclesPayload,
-    CommandKind,
     CommandPayload,
     DeleteAccountPayload,
     DeleteCampaignPayload,
     DeleteCyclePayload,
     DiscardDraftPayload,
     DismissBulletinPayload,
-    Door,
     EditDraftCampaignPayload,
     ForkCyclePayload,
     HeadToHeadRequest,
@@ -216,7 +216,6 @@ from promptpotter.domain.command_kinds import (
     OpenDatasetDraftPayload,
     PauseCyclePayload,
     PostBulletinPayload,
-    ReadKind,
     SetApiKeyPayload,
     SetCampaignLabelPayload,
     SetSampleLookaheadPayload,
@@ -397,7 +396,6 @@ from promptpotter.shared.errors import (
     CycleBusyError,
     FileUnreadableError,
     IdempotencyKeyReusedError,
-    NextAct,
     NotFoundError,
     PayloadInvalidError,
     PotterError,
@@ -1565,7 +1563,7 @@ def test_a_scoped_reader_of_a_command_is_offered_only_the_acts_its_scope_files()
         MintCampaignPayload(dataset_name="d"), "2026-01-01T00:00:00Z", WORKSPACE_SUBJECT
     )
     owner.commands.append(refused)
-    past = NextAct(kind="start-run", field="mode.from_round", value=2)
+    past = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=2)
     owner.commands.append(
         CommandAckRecord(
             command_id=refused.command_id,
@@ -4221,7 +4219,7 @@ async def test_every_kind_replays_off_the_log_but_a_payload_holding_a_secret() -
         "a retried set-api-key under one key with another secret was answered as the first"
     )
     # A retry of any other kind answers by its row alone: one naming no replay it needs refuses.
-    assert all(replay_of(k) for k in CommandKind if not k.payload_model.unmatched)
+    assert all(replay_of(k) for k in CommandKind if not PAYLOAD_MODELS[k].unmatched)
 
 
 # 5. The host surface
@@ -4883,7 +4881,7 @@ async def test_a_task_held_on_a_2026_wire_asks_on_its_status_and_takes_its_answe
 def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payload(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    act = NextAct(kind="start-run", field="mode.from_round", value=2)
+    act = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=2)
     served = Refusal(code="c", message="m", details={}, next_acts=(act,)).model_dump(mode="json")
     pressed = NextAct.model_validate_json(json.dumps(served["next_acts"][0]))
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "off")
@@ -5138,6 +5136,14 @@ def test_a_command_a_bearer_filed_reads_back_under_its_token(token_box: _TokenBo
         assert filed.status_code == 200, filed.text
         read.append(token_box.browser.get(f"/api/v1/commands/{command_id}").json()["token_id"])
     assert read == [minted["token"]["id"], None], "a bearer's act read as its account's own"
+
+
+@pytest.mark.usefixtures("offline")
+def test_a_malformed_draft_name_is_refused_at_the_payload(token_box: _TokenBox) -> None:
+    # A name the mint would refuse never reaches the store as a draft's.
+    for name in ("../email-tagging", "Email Tagging", "email-tagging/"):
+        sent = _sent(token_box.browser, CommandKind.OPEN_DATASET_DRAFT, {"dataset_name": name})
+        assert sent.status_code == 422, f"{name!r} opened a draft: {sent.status_code}"
 
 
 def test_a_mint_past_an_accounts_live_tokens_is_refused_naming_the_revoke(

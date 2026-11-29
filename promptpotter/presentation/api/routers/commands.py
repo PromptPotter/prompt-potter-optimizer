@@ -26,12 +26,12 @@ from promptpotter.application.cycle_reads import (
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import (
     COMMAND_ID_CHARS,
+    PAYLOAD_MODELS,
     CommandAcceptedBody,
-    CommandKind,
     CommandPayload,
-    Door,
     IngestUploadPayload,
 )
 from promptpotter.presentation.api.deps import (
@@ -181,7 +181,7 @@ for _kind in CommandKind:
         _answers = command_answer(_kind)
         commands_router.add_api_route(
             f"/{_kind}",
-            _Dispatching(_kind.payload_model, _answers),
+            _Dispatching(PAYLOAD_MODELS[_kind], _answers),
             methods=["POST"],
             name=_kind,
             response_model=_answers or CommandAcceptedBody,

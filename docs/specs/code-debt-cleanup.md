@@ -36,21 +36,21 @@ settle before L4 spends.
   **Re-test:** each spec key appears in the file the offline run writes.
 
 - **The layering is fictional at runtime**: the package holds no function-local import and its
-  runtime file graph is acyclic, but 51 `TYPE_CHECKING` imports lie on a file-level cycle after
-  w11-records2 (57 at its base), so a type-only block hides each knot rather than cuts it. Every other
-  type-only import is hoisted, keeping only the two that keep `promptpotter --help` off httpx and
-  rich, the layer crossings and the Harbor extras. The knots left:
-  - the store hub and its parts: `stores` ↔ `session_pointer`, `account_spend`, `account_trail`,
-    `archive_queries`, `dataset_access`, `spend_book`, `run_scope`. A
-    narrower parameter cannot close these, so each part needs the protocol it reads in a module of
-    its own;
-  - the domain: `pipeline_params` and `search_point` ↔ `pipeline_schema` (area 07's files);
-  - bench ↔ the plugin contract: bench reads `optimizer_contract.py`'s `CycleRead`, member
-    protocols and `NODE_MEMBERS`, which name the bench's `NodeContext` and `RoundContext`. Moving
-    `CycleRead` alone re-formed runtime cycles.
+  runtime file graph is acyclic, but 10 `TYPE_CHECKING` imports lie on a file-level cycle, so a
+  type-only block hides each knot rather than cuts it. The knots left:
+  - the store hub, four: `account_trail` and `dataset_access` type `stores.Stores`, while
+    `session_pointer` and `spend_book` type `campaign_store.CampaignStore`. Each takes the whole hub
+    where it reads one part. A protocol per part only renames the hub (wr4-hub was built that way and
+    dropped). The root is that each part is handed the part it reads, which goes with `RunScope`'s
+    fields;
+  - the node document, two: `pipeline_params` and `search_point` type `pipeline_schema`;
+  - the close's `panel_precision`: `stop.py` types `domain/fork.py::RebaseRequest`;
+  - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it;
+  - potter's dispatch, two: `bundle.py` types `facade.py`, and `compose.py` types `bundle.py`.
 
   Action: each knot is cut at its root, held by `complexity_ledger.py::_type_cycles`. **Rides with:**
-  layers. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0.
+  the move that owns its files. **Re-test:** the `type_cycles` row of `BASELINE` falls to 0 with no
+  module added to cut it.
 
 ## 02 · Store, ledger, projections, landing
 
@@ -359,7 +359,7 @@ written under the gate.
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
   `git grep -n "class ForkProposal" -A20 -- promptpotter`.
-- **A fork's ask and its start are two kinds** (wr2-twins, 11-29): `domain/command_kinds.py::ForkStart` is the
+- **A fork's ask and its start are two kinds** (wr2-twins, 11-29): `domain/command_payloads.py::ForkStart` is the
   operator's ask: null clears, untyped wire strings and drawn `ParamIntent` rows.
   `commands/launching.py::parse_cycle_start` freezes it against the served pipeline into
   `domain/records/lineage.py::CycleStart`. One kind needs a pure "as asked" layer that `CycleConfig.laid`
@@ -437,12 +437,10 @@ written under the gate.
   sentence. Root: a paid act on a draft reads its refusal off the draft read, as Start does, and
   `resolver_failed` carries a typed cause, never the exception's text. **Rides with:** `area 06's
   chain`. **Re-test:** a keyless upload's Propose is disabled, and no served message holds "Pydantic".
-- **`shared/errors.py::NextAct.kind` is a hand Literal of seven kind strings** (bb-commands, 11-28). It is
-  a per-kind list outside the command row, because `shared` cannot import `domain`; `takes_act` checks it
-  at import. A malformed draft name also reaches the store: `OpenDatasetDraftPayload.dataset_name` is a
-  bare `str`, where both mint payloads take `DatasetName`. Root: an act names its kind by the row.
-  **Rides with:** N12's follow-up, or R1. **Re-test:** no kind string in `shared/`; a malformed draft name
-  is a 422.
+- **A withdrawn launch drops its stub delete's refusal** (wr4-hub, 11-29): `jobs/launcher/opening.py::withdraw`
+  ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
+  Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
+  **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
 
 ## 07 · Config, pipeline, datasets
 
@@ -880,8 +878,14 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A read verb is still written beside its row** (s2-reads1, 11-28): `cli/main.py::_read_verb` rows
   repeat each read's name, help and args, since the lazy `--help` imports no `application/` module.
   Action: the grammar (help from the docstring, args from the fields) moves into a domain-level table,
-  as `CommandKind`'s did, and the verb derives whole. **Re-test:** a read declared by its row alone
+  as `CommandKind`'s did, and the verb derives whole. wr4-verbs (11-29) designed it but did not build it:
+  each `ReadParams` row's wire fields and docstring become a `domain/` input model beside `ReadKind`, and
+  `read_params.py` and the `views/render/*` flags read it. **Re-test:** a read declared by its row alone
   answers `--help` with its args.
+- **A browser act's control word is a local Record** (wr4-verbs, 11-29): `webapp/lib/derivations/run-phase.ts::ACT_CONTROL`
+  maps a kind to its button text in the browser. Now that an act's kind is any `CommandKind`, tsc no longer
+  refuses a missing entry. Root: the control word is a served column of the kind's row. **Re-test:**
+  `git grep -c ACT_CONTROL -- webapp/lib` is 0.
 
 ## 13 · Identity, accounts, access
 
@@ -1053,4 +1057,8 @@ budgets.
   facts a table, the walk left to a leg. **Rides with:** the chain owning `application/runner/` beside
   area 14's chain. **Re-test:** `pytest --durations=10` lists no `offline` fact over 1 s on Linux, and
   `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.
+- **The judge's canon passes an unknown id raw** (wr4-judge, 11-29): `scripts/offline_run.py::Canon.s` returns
+  an unknown short hex unchanged (`self.short.get(m, m)`), so scorer ids such as `auto_cfba5044` reach every
+  potter key raw. No key reads them today. Root: the canon places an id by what the run minted, never by its
+  shape. **Re-test:** an id the run did not mint fails the canon.
 

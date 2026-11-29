@@ -46,6 +46,7 @@ from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import default_projects_root, jobs_dir, user_data_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import JOB_ADAPTER, Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
@@ -98,7 +99,7 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import tenant_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, NextAct, PotterError
+from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.named_rows import walked
 
 

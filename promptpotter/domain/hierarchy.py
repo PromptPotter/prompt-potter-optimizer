@@ -9,10 +9,8 @@ from pydantic import Field
 from promptpotter.domain.arm_reading import ArmReading, DisplayMetric
 from promptpotter.domain.bench import BenchCurve, BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
-from promptpotter.domain.command_kinds import (
-    CommandKind,
-    acts_filed,
-)
+from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction, acts_filed
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.fork import ForkDirection, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
@@ -20,7 +18,6 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
     STOP_REASON_INFO,
-    RunAction,
     RunState,
     StopReading,
     worded_refusal,
@@ -30,7 +27,7 @@ from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.shared.errors import ActValue, NextAct
+from promptpotter.shared.errors import ActValue
 
 type CycleMint = Literal["root", "fork", "inner"]
 type TagKind = Literal[
@@ -498,7 +495,7 @@ class DeleteAct(FrozenModel):
 
     @classmethod
     def of(cls, kind: DeleteKind) -> DeleteAct:
-        payload = kind.payload_model
+        payload = PAYLOAD_MODELS[kind]
         keep = payload.model_fields.get("keep_results")
         return cls(kind=kind, says=str(payload.__doc__), keep_results=keep and keep.description)
 

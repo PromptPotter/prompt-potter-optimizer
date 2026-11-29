@@ -9,8 +9,9 @@ from typing import Any, Self
 from pydantic import Field
 
 from promptpotter.domain.account_words import refusal_words
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import NextAct, PotterError
+from promptpotter.shared.errors import PotterError
 
 
 class Refusal(FrozenModel):
@@ -39,6 +40,10 @@ class Refusal(FrozenModel):
             code=refused.code,
             message=refusal_words(refused),
             details=refused.details,
-            next_acts=refused.next_acts,
+            # An error below `domain/` carries a kindless act, served as the act it is.
+            next_acts=tuple(
+                a if isinstance(a, NextAct) else NextAct(**a.model_dump())
+                for a in refused.next_acts
+            ),
             notes=tuple(getattr(refused, "__notes__", ())),
         )

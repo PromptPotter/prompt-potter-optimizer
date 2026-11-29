@@ -10,6 +10,7 @@ from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.campaign import Campaign
+from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
@@ -19,7 +20,7 @@ from promptpotter.infrastructure.store.session_pointer import (
     read_active_pointer,
 )
 from promptpotter.infrastructure.store.stores import Stores, descend_store
-from promptpotter.shared.errors import MINT_FRESH, BadRequestError, NextAct, NotFoundError
+from promptpotter.shared.errors import BadRequestError, NotFoundError
 
 
 def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:

@@ -14,7 +14,8 @@ from promptpotter.application.initialization.scoring_scope import open_diagnosti
 from promptpotter.application.views.render.primitives import bench_readout
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
-from promptpotter.domain.command_kinds import Door, HeldOutPayload, VerifyCandidatePayload
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState
 from promptpotter.domain.verification import VerifyReading

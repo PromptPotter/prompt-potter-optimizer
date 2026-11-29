@@ -27,6 +27,7 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
 from promptpotter.domain.campaign import LifecycleFilter
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_SEP
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_text import RATE_PRICED_LABEL
@@ -285,7 +286,7 @@ def _emit_command_contract() -> str:
     }
     sent, answered = [], []
     for kind in sorted(CommandKind):
-        model = kind.payload_model
+        model = PAYLOAD_MODELS[kind]
         route = vars(routes[kind.value])
         answered.append(f"  {json.dumps(kind.value)}: {_emit_type(route['response_model'])};")
         # A kind posted as a form has no JSON body to type.
@@ -305,7 +306,7 @@ def _emit_command_contract() -> str:
         "  [P in Exclude<keyof T, K>]?: DeepPartial<T[P]>;\n"
         "};\n\n"
         "// Each JSON-posted kind's body IS its payload model "
-        "(domain/command_kinds.py::CommandKind.payload_model).\n"
+        "(domain/command_payloads.py::PAYLOAD_MODELS).\n"
         "export interface CommandPayloads {\n" + "\n".join(sent) + "\n}\n\n"
         "// What each kind answers: its route's `response_model` "
         "(presentation/api/routers/commands.py).\n"

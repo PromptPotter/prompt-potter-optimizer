@@ -4,7 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, field_validator
 
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_payloads import (
     ArmRequest,
     HeadToHeadRequest,
     MintHeadToHeadPayload,

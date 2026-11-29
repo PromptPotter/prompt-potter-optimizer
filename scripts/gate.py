@@ -637,6 +637,7 @@ def _loaded_use_cases(out: str) -> Outcome:
 _HANDLER_PROBE = """
 import importlib
 from promptpotter.application.commands import dispatcher
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.presentation.cli import main as cli_main
 for table, package, rows in (
@@ -685,15 +686,37 @@ def _unbuilt_schemas(out: str) -> Outcome:
 
 
 # A refusal's sentence names no terminal verb or flag, as a stop's `next_step` does not: each
-# door spells the refusal's `next_acts` (`shared/errors.py::NextAct`). The CLI's own words are its.
-# Each act is one a door takes, as a stop's is at import (`command_kinds.py::takes_act`).
+# door spells the refusal's `next_acts` (`command_kinds.py::NextAct`). The CLI's own words are its.
+# Each act a stop or a refusal spells is one a door takes: its kind's payload has the field it fills,
+# and validates what it sends (a stop's act is built below the payload models, so it is checked here).
 _REFUSAL_PROBE = """
-import ast, re
+import ast, json, re
 from pathlib import Path
-from typing import get_args
-from promptpotter.domain.command_kinds import CommandKind, takes_act
+from pydantic import BaseModel, TypeAdapter, ValidationError
+from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.presentation.cli.main import VERBS
-from promptpotter.shared.errors import FileKind, NextAct
+from promptpotter.shared.errors import FileKind
+def fills(model, dotted):
+    for name in dotted.split("."):
+        if not (isinstance(model, type) and issubclass(model, BaseModel)):
+            return False
+        if (held := model.model_fields.get(name)) is None:
+            return False
+        model = held.annotation
+    return True
+def takes(act):
+    if act.kind is None:
+        return True
+    model = PAYLOAD_MODELS[act.kind]
+    if act.field and not fills(model, act.field):
+        return False
+    try:
+        for head, sent in act.payload.items():
+            TypeAdapter(model.model_fields[head].annotation).validate_json(json.dumps(sent))
+    except ValidationError:
+        return False
+    return True
 words = {k.value for k in CommandKind} | {v.name for v in VERBS}
 ticked, flag = re.compile(r"`+([^`]+)`+"), re.compile(r"(?<![\\w-])--[a-z]")
 def names_one(text):
@@ -713,7 +736,6 @@ while grown:
     fresh = {name for name, of in bases.items() if of & refusals} - refusals
     refusals |= fresh
     grown = bool(fresh)
-pressed = set()
 for path in paths:
     if path.as_posix().startswith("promptpotter/presentation/cli/"):
         continue
@@ -734,21 +756,21 @@ for path in paths:
     for call in ast.walk(tree):
         if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "NextAct":
             kw = {k.arg: k.value for k in call.keywords}
-            if isinstance(kw.get("kind"), ast.Constant):
-                pressed.add(kw["kind"].value)
+            if isinstance(named := kw.get("kind"), ast.Attribute):
+                kw["kind"] = ast.Constant(CommandKind[named.attr])
             # A value the call computes is left out; a constant one is checked as it is sent.
             if all(isinstance(v, ast.Constant) for a, v in kw.items() if a != "value"):
                 fixed = {a: v.value for a, v in kw.items() if isinstance(v, ast.Constant)}
-                if not takes_act(NextAct(**fixed)):
+                try:
+                    taken = takes(NextAct(**fixed))
+                except ValidationError:
+                    taken = False
+                if not taken:
                     print(f"  {path.as_posix()}:{call.lineno}: an act no door takes")
 # A file kind's remedy is a refusal's sentence too, worded once beside its acts.
 for kind in FileKind:
     if names_one(kind.remedy):
         print(f"  shared/errors.py::FileKind.{kind.name}: {kind.remedy[:90]!r}")
-# One roster: the kinds an act may name are the kinds the tree's acts press, each a command kind.
-rostered = set(get_args(NextAct.model_fields["kind"].annotation)) - {""}
-if drift := sorted(rostered ^ pressed) + sorted(rostered - {k.value for k in CommandKind}):
-    print(f"  shared/errors.py::NextAct.kind and the kinds acts press differ: {drift}")
 """
 
 

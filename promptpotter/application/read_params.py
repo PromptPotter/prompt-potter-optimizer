@@ -110,7 +110,8 @@ from promptpotter.application.views.measurement_log import (
 )
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope
-from promptpotter.domain.command_kinds import COMMAND_ID_CHARS, ReadKind
+from promptpotter.domain.command_kinds import ReadKind
+from promptpotter.domain.command_payloads import COMMAND_ID_CHARS
 from promptpotter.domain.cycle_paths import (
     CyclePath,
     Subject,

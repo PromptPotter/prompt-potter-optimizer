@@ -5,8 +5,9 @@ import asyncio
 from fastapi import FastAPI, Request
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from promptpotter.domain.command_kinds import NextAct
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, identity_of_carrier
-from promptpotter.shared.errors import NextAct, PotterError, UnauthorizedError
+from promptpotter.shared.errors import PotterError, UnauthorizedError
 from promptpotter.shared.identity import Carrier, IdentityContext
 
 SESSION_COOKIE_NAME = "promptpotter_session"

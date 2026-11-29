@@ -11,7 +11,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     reclaim_dataset,
     restore_measurement_archive,
 )
-from promptpotter.domain.command_kinds import ArchiveMode, CompactArchivePayload
+from promptpotter.domain.command_payloads import ArchiveMode, CompactArchivePayload
 
 #: Each mode's pass, every one called alike: the stores, the dataset it is scoped to, and `apply`.
 _PASS: dict[ArchiveMode, Callable[..., ArchiveReport]] = {

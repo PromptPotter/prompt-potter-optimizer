@@ -293,10 +293,9 @@ from promptpotter.domain.campaign_config import (
     refuse_code_defaults,
 )
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import (
     ArmRequest,
-    CommandKind,
-    Door,
     ForkCyclePayload,
     ForkStart,
     HeadToHeadRequest,

@@ -57,11 +57,10 @@ from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
 from promptpotter.domain.command_events import CommandEffect
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door
+from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
-    CommandKind,
     CommandPayload,
-    Door,
     ForkCyclePayload,
     ForkStart,
     HeadToHeadRequest,

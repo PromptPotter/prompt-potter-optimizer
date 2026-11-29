@@ -6,6 +6,7 @@ from dataclasses import replace
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.session import SessionState
 from promptpotter.domain.bank import Bank
+from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
@@ -18,7 +19,7 @@ from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
 from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_line
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import MINT_FRESH, NextAct, NotFoundError
+from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 
 
@@ -104,7 +105,9 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
         if len(taken) != len(walked):
             kept = {cell.key for cell in taken}
             # The origin has no round before it: only a fresh campaign measures it again.
-            before = NextAct(kind="start-run", field="mode.from_round", value=close.round - 1)
+            before = NextAct(
+                kind=CommandKind.START_RUN, field="mode.from_round", value=close.round - 1
+            )
             again = "a run resumed from before it" if close.round else "only a fresh campaign"
             raise NotFoundError(
                 f"round {close.round} of cycle {hop.cycle_id} closed on answers the measurement "

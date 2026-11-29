@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from promptpotter.application import bulletins
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_payloads import (
     DismissBulletinPayload,
     PostBulletinPayload,
     WithdrawBulletinPayload,

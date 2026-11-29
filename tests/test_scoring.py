@@ -277,10 +277,10 @@ from promptpotter.domain.cell_fold import (
 )
 from promptpotter.domain.cell_terms import CELL_TERMS, CellTerm
 from promptpotter.domain.command_events import CommandAckRecord
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_payloads import (
     CancelPayload,
     CommandPayload,
-    Door,
     HeldOutPayload,
     PauseCyclePayload,
     SkipSearchpointPayload,

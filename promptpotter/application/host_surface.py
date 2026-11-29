@@ -54,15 +54,13 @@ from promptpotter.application.read_params import (
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord, KeptRefusal
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
+from promptpotter.domain.command_payloads import (
+    PAYLOAD_MODELS,
     CancelPayload,
     CommandAcceptedBody,
-    CommandKind,
     CommandPayload,
-    Door,
-    ReadKind,
     SubmitArmsPayload,
-    filable,
 )
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
 from promptpotter.domain.strict_model import FrozenModel
@@ -111,7 +109,7 @@ class HostTool:
     @property
     def model(self) -> type[CommandPayload] | type[ReadParams]:
         if isinstance(self.kind, CommandKind):
-            return self.kind.payload_model
+            return PAYLOAD_MODELS[self.kind]
         return PARAMS_FOR_READ[self.kind]
 
     @property

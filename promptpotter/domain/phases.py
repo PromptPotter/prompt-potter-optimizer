@@ -6,10 +6,11 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
 
+from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import DiagnosticError, ErrorCategory, NextAct
+from promptpotter.shared.errors import DiagnosticError, ErrorCategory
 from promptpotter.shared.worded import Worded
 
 
@@ -365,10 +366,6 @@ class RunState(NamedTuple):
         return ""
 
 
-# ``resume`` and ``start`` both launch: a paused cycle's worker has exited.
-RunAction = Literal["pause", "resume", "start"]
-
-
 class RunPhaseInfo(NamedTuple):
     """What one run phase is, for every surface that names or tests it."""
 
@@ -449,7 +446,9 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             worded_refusal(
                 "run_held",
                 "Holding for you — the chat says what it waits on.",
-                NextAct(kind="submit-arms", field="keep", value="the draft indexes to measure"),
+                NextAct(
+                    kind=CommandKind.SUBMIT_ARMS, field="keep", value="the draft indexes to measure"
+                ),
             ),
         ),
         RunPhase.DETACHED: RunPhaseInfo(
@@ -550,8 +549,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "else read the review.",
             True,
             (
-                NextAct(kind="set-limits", field="budget.rounds", value="more"),
-                NextAct(kind="start-run"),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"),
+                NextAct(kind=CommandKind.START_RUN),
                 NextAct(reads="readout.log"),
             ),
         ),
@@ -583,7 +582,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             "Resuming picks it up at the next checkpoint.",
             False,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.PANEL_HOLE: StopReasonInfo(
             "Panel left holed",
@@ -595,7 +594,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (
                 NextAct(field="optimization.panel_gate", value="off"),
-                NextAct(kind="start-run"),
+                NextAct(kind=CommandKind.START_RUN),
             ),
         ),
         StopReason.ADAPTER_OWED: StopReasonInfo(
@@ -606,7 +605,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The round before's adapter landed nothing in its re-runs; resuming re-runs it before "
             "the next walk.",
             False,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.OPTIMIZER_ABORT: StopReasonInfo(
             "Optimizer abort",
@@ -616,7 +615,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The optimizer judged the run past recovering and said why: fix what it names, then "
             "resume, or start a fresh campaign.",
             True,
-            (NextAct(kind="start-run"), NextAct(kind="mint-campaign")),
+            (NextAct(kind=CommandKind.START_RUN), NextAct(kind=CommandKind.MINT_CAMPAIGN)),
         ),
         # The counter is CUMULATIVE across resume: a new ceiling must clear what it already counted.
         StopReason.SPEND_BUDGET: StopReasonInfo(
@@ -629,9 +628,11 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (
                 NextAct(
-                    kind="set-limits", field="budget.usd", value="above what the cap already counts"
+                    kind=CommandKind.SET_LIMITS,
+                    field="budget.usd",
+                    value="above what the cap already counts",
                 ),
-                NextAct(kind="start-run"),
+                NextAct(kind=CommandKind.START_RUN),
             ),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
@@ -643,9 +644,11 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (
                 NextAct(
-                    kind="set-limits", field="budget.tokens", value="above what is already spent"
+                    kind=CommandKind.SET_LIMITS,
+                    field="budget.tokens",
+                    value="above what is already spent",
                 ),
-                NextAct(kind="start-run"),
+                NextAct(kind=CommandKind.START_RUN),
             ),
         ),
         # Not SPEND_BUDGET: `set-limits` moves the campaign's ceiling, never the host's coupon.
@@ -657,7 +660,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The box's allowance for this account is spent: a resume sends on the account's own key, "
             "and a backend's sends still run on the box's key.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # A cell still open at the edge was cut; each launch's clock starts afresh.
         StopReason.WALL_CLOCK: StopReasonInfo(
@@ -668,8 +671,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Resuming runs another launch under the same clock; the run limits move it.",
             True,
             (
-                NextAct(kind="start-run"),
-                NextAct(kind="set-limits", field="budget.wall_clock_s", value=""),
+                NextAct(kind=CommandKind.START_RUN),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.wall_clock_s", value=""),
             ),
         ),
         StopReason.ORIGIN_GATE: StopReasonInfo(
@@ -682,7 +685,11 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The resume that proceeds runs the bench pass the halt skipped. An edited origin is a "
             "new campaign or an operator-steered fork at round 0: resuming refuses it.",
             False,
-            (NextAct(kind="start-run"), NextAct(kind="mint-campaign"), NextAct(kind="fork-cycle")),
+            (
+                NextAct(kind=CommandKind.START_RUN),
+                NextAct(kind=CommandKind.MINT_CAMPAIGN),
+                NextAct(kind=CommandKind.FORK_CYCLE),
+            ),
         ),
         StopReason.BACKEND_UNREACHABLE: StopReasonInfo(
             "Backend unreachable",
@@ -692,7 +699,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The unreached cell is a hole, not a score: restore the backend or the network it "
             "needs, then resuming re-measures it.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.BACKEND_HOLE: StopReasonInfo(
             "Backend left a cell unanswered",
@@ -702,7 +709,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The backend answered a cell with a server error it did not recover from, in the words "
             "it gave: resuming re-measures the round's holes.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Not SPEND_BUDGET: that ceiling is ours and `set-limits` moves it. This one is the provider's.
         StopReason.PROVIDER_CREDIT: StopReasonInfo(
@@ -713,7 +720,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Raise the provider key's limit or top up its credit, then resume; a refused cell is a "
             "hole it re-measures.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Not BACKEND_UNREACHABLE: the provider answered, with a refusal the run already waited out.
         StopReason.PROVIDER_THROTTLED: StopReasonInfo(
@@ -724,7 +731,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait "
             "out its quota, then resume; the refused cell is a hole it re-measures.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Not BACKEND_UNREACHABLE: the send was refused before it left, for want of a price.
         StopReason.PRICE_LIST_UNREACHABLE: StopReasonInfo(
@@ -736,7 +743,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "answer, so no send under the USD ceiling could be priced. Resume once it answers; a "
             "refused cell is a hole it re-measures.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Not SPEND_BUDGET: no ceiling was reached; the send has no price to hold.
         StopReason.NO_RATE: StopReasonInfo(
@@ -748,7 +755,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Run it on a provider and model the rate table prices, or drop the dollar cap and bound "
             "the run in tokens; then resume.",
             True,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         StopReason.CRASHED: StopReasonInfo(
             "Crashed",
@@ -758,7 +765,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The run raised an error it did not expect, and its traceback is kept; resuming re-runs "
             "from the last closed round.",
             False,
-            (NextAct(kind="start-run"),),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Not CRASHED: the run declined the operator's own input (`PayloadInvalidError`).
         StopReason.INPUT_REFUSED: StopReasonInfo(
@@ -769,7 +776,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The run declined its input at run init, so nothing was searched. A spend cap under one "
             "round is raised in the run limits or met by narrowing the round's nodes; then resume.",
             False,
-            (NextAct(kind="set-limits", field="budget.usd", value=""), NextAct(kind="start-run")),
+            (
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value=""),
+                NextAct(kind=CommandKind.START_RUN),
+            ),
         ),
         # A JOB's ending, never a cycle's: the launch left before it held a run.
         StopReason.NOT_ADMITTED: StopReasonInfo(
@@ -797,7 +807,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "A recorded decision no longer replays under the loaded optimizer and scorer: fork "
             "here to branch under them, or revert the change to continue.",
             False,
-            (NextAct(kind="start-run", field="mode.on_divergence", value="fork"),),
+            (NextAct(kind=CommandKind.START_RUN, field="mode.on_divergence", value="fork"),),
         ),
         StopReason.OPTIMIZER_TIMEOUT: StopReasonInfo(
             "Optimizer timeout",

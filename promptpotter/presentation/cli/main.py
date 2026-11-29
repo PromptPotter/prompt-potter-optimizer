@@ -20,10 +20,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import (
+from promptpotter.domain.command_kinds import CommandKind, NextAct, ReadKind
+from promptpotter.domain.command_payloads import (
+    PAYLOAD_MODELS,
     ArchiveMode,
     CampaignPayload,
-    CommandKind,
     CommandPayload,
     CyclePayload,
     ForkCyclePayload,
@@ -31,7 +32,6 @@ from promptpotter.domain.command_kinds import (
     LookaheadAbreast,
     LookaheadCells,
     LookaheadPress,
-    ReadKind,
     StartCheckinPayload,
     StartRunPayload,
 )
@@ -44,7 +44,7 @@ from promptpotter.domain.run_mode import OnDivergence
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import NextAct, PayloadInvalidError, PotterError
+from promptpotter.shared.errors import PayloadInvalidError, PotterError
 from promptpotter.shared.named_rows import imported
 
 
@@ -957,7 +957,7 @@ def _field_args(model: type[CommandPayload], name: str, field: FieldInfo) -> tup
 
 def command_verb(kind: CommandKind) -> Verb:
     """The kind's payload model IS the verb: its docstring the help, its fields the arguments."""
-    model = kind.payload_model
+    model = PAYLOAD_MODELS[kind]
     address: tuple[Arg, ...] = ()
     if issubclass(model, CyclePayload):
         cycle = ACTIVE_CYCLE if model.implied_target else Arg(*ACTIVE_CYCLE.flags, required=True)
@@ -997,7 +997,7 @@ def _unsaid(verb: Verb) -> list[str]:
     is an argument it takes."""
     if verb.read is not None:
         return []
-    models = [kind.payload_model for kind in CommandKind if kind.cli_verb == verb.name]
+    models = [PAYLOAD_MODELS[kind] for kind in CommandKind if kind.cli_verb == verb.name]
     if not models:
         return [] if verb.terminal_only else [f"`{verb.name}` dispatches no kind and says not why"]
     fields = {

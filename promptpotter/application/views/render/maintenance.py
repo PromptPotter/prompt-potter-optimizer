@@ -7,7 +7,7 @@ from collections import Counter
 from promptpotter.application.maintenance.archive_maintenance import ArchiveInventory, ArchiveReport
 from promptpotter.application.maintenance.landing import LandedStamp, Landing
 from promptpotter.application.maintenance.reset import ResetPlan
-from promptpotter.domain.command_kinds import ARCHIVE_MODE_INFO, ArchiveMode
+from promptpotter.domain.command_payloads import ARCHIVE_MODE_INFO, ArchiveMode
 
 _MB = 1024 * 1024
 

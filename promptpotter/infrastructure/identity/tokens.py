@@ -10,11 +10,12 @@ from typing import Any, NamedTuple
 
 from pydantic import ValidationError, field_serializer, field_validator
 
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import write_json, write_lock
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, FileKind, NextAct
+from promptpotter.shared.errors import ConflictError, FileKind
 from promptpotter.shared.identity import DELEGABLE_CAPABILITIES
 
 TOKEN_PREFIX = "pp_"
@@ -120,7 +121,7 @@ def mint_token(
                 code="tokens_full",
                 next_acts=(
                     NextAct(
-                        kind="revoke-api-token",
+                        kind=CommandKind.REVOKE_API_TOKEN,
                         field="token_id",
                         value="the id of a live token you no longer use",
                     ),
