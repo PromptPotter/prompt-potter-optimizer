@@ -250,11 +250,6 @@ read standing rounds off the ledger.
   of one cycle. Root: one `CycleState` fold in `domain`, each written file its view (N7 step b).
   **Rides with:** bb-cycle. **Re-test:** `git grep -cE "def _handle_round_(closed|entered)" --
   promptpotter` is 0.
-- **The offline judge still drops a ledger line's index** (bb-pass, 11-28):
-  `scripts/offline_run.py::_UNSHARED_KEYS` names it because flights were filed on a timer; they are
-  now filed at each read (`query_loop.py::_ScoringPhase.read`), and two runs of one tree gave equal
-  record sequences in 80 of 80 ledgers. Root: an index two runs share is compared. **Rides with:**
-  bb-walk. **Re-test:** the index leaves `_UNSHARED_KEYS` and `equals-main --derived` stays green.
 - **A call's span starts at its landing less the duration its backend reported** (B6's parity proof,
   11-28; traced by bb-pass): the readout's `calls outside every phase:` line (`views/render/phase.py`,
   from `cycle_state.py::_unbracketed_call_seconds`) prints on one run of a tree and not the other. The
@@ -263,15 +258,12 @@ read standing rounds off the ledger.
   `spend_book.py::Admission._write` files `Billed.duration_s` as the call's length (the offline host
   reports 1.0 s, a replay 10 ms rounded in `reuse_cache.py::LLMReuseCache.answer`), so the
   reconstructed start precedes the enter (0.95 s on the origin's first call). The offline judge drops
-  the line (`offline_run.py::_MISSED_CALLS`). Root: a call's span is the dispatch it measured, stamped
-  at send, never re-derived from a reported length. **Rides with:** bb-walk (W if the stamp needs a
-  record field). **Re-test:** `_MISSED_CALLS` goes and no leg's readout prints the line.
-- **A flight is filed at every read that moved it** (bb-pass's landing, 11-28): with the timer gone,
-  `query_loop.py::_ScoringPhase.read` and `land` file a `FlightRecord` whenever the reading moved:
-  441 → 18,323 records on the offline run, +23% ledger lines. If the in-flight reading derives from the
-  call records' spans, the record kind is a stored derivation. Root: its readers fold the spans, and
-  the kind goes. **Rides with:** bb-walk decides; deleting the kind is a reshape, so W. **Re-test:**
-  `git grep -c "FlightRecord(" -- promptpotter` is 0.
+  the line (`offline_run.py::_MISSED_CALLS`). `cycle_state.py::_call_spans` starts a call at `at -
+  duration_s`, and that duration is the backend's per-node `step_timings`
+  (`sample_measurement.py::_step_parts`) or a replay's banked one: a cell bills several nodes, so no
+  single duration is its send. Root: `TokenUsageRecord` carries its send stamp (`sent_at`, stamped at
+  `spend_book.py::Admission.__init__`) and `_call_spans` reads it. **Rides with:** W (a record field).
+  **Re-test:** `_MISSED_CALLS` goes and no leg's readout prints the line (63 of 84 do at dc59cdead).
 
 ## 04 · Scoring, fitness, statistics
 
@@ -282,17 +274,25 @@ optimizer node.
 
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/potter/row_policy.py`,
-`domain/fitness_fold.py`, `scoring/query_loop.py`, `domain/scoring.py`, `views/measurement_log.py`
+`domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
 
-- **A walk ended outside `land` names nothing it bought**: `query_loop.py::_ScoringPhase.discard` (a
-  cancel) and a crash write no `UntakenBoughtRecord` (only the land path, `query_loop.py:1271`), so those
-  paid cells stay the campaign's memory. Root: name the cell at its filing in `_acquire`. **Rides with:**
+- **A walk ended outside `land` names nothing it bought**: `turns.py::_ScoringPhase.discard` (a
+  cancel) and a crash write no `UntakenBoughtRecord` (only the land path, `turns.py::_ScoringPhase.land`), so those
+  paid cells stay the campaign's memory. Root: name the cell at its filing in `_acquire`; bb-walk
+  suspects a `landed` fact on the phase, with `discard` naming the ended walks' cells and never the ones
+  `keep_cut` keeps for the resume. No test door reaches an `UntakenBoughtRecord` yet. **Rides with:**
   area 04's chain. **Re-test:** a cancelled pressed walk's untaken cells are left out of its campaign's
   `SampleIndex`.
-- **A freed slot idles up to `HELD_POLL_S`**: `query_loop.py::_ScoringPhase.freed` polls a run waiting on
-  another run's landing (`asyncio.sleep(HELD_POLL_S)`, two sites). Root: no wake signal crosses phases.
-  **Rides with:** area 04's chain. **Re-test:** `git grep -c "sleep(HELD_POLL_S)" --
-  promptpotter/application/scoring/query_loop.py` is 0.
+- **A freed slot idles up to `HELD_POLL_S`** (flight-share, 11-18; root by bb-walk, 11-29):
+  `turns.py::_ScoringPhase.until` polls `client.room` while a run waits on another run's landing,
+  because only `infrastructure/backend.py::_SENDING` knows every phase on the machine. Root: the
+  backend client wakes its phases when a cell lands or a phase leaves `sending`. **Rides with:** a
+  chain owning `backend.py`. **Re-test:** `git grep -c "sleep(HELD_POLL_S)" --
+  promptpotter/application/scoring/turns.py` is 1 (the press poll only).
+- **A block race files an `ArmRecord` every turn** (bb-walk, 11-29): `runner/measure.py::_walk_population`
+  files one per turn (4 sites) instead of at the decision that moves an arm. Filing at the move drops
+  records from every raced leg's trace. **Rides with:** W. **Re-test:** an arm's record count equals its
+  moves on the offline run's raced legs.
 
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
@@ -351,12 +351,6 @@ optimizer node.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
   **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
-- **A freed slot waits on a poll** (flight-share, 11-18):
-  `promptpotter/application/scoring/query_loop.py::_ScoringPhase` — `freed` polls at `HELD_POLL_S`
-  while a run waits on another run's landing, so a freed slot can sit idle up to 0.25 s — the root:
-  no wake signal crosses phases — **Rides with:** `area 04's chain` — **Re-test:**
-  `git grep -n "HELD_POLL_S" -- promptpotter/application/scoring/query_loop.py` shows only sleeps,
-  no event wait.
 - **`Election.deciding_pair` is typed wider than it is** (w8-spine4, 11-27):
   `promptpotter/domain/results.py::Election` — `deciding_pair: PairedReading | None` though it is
   always a read pair, so `optimizers/potter/election.py` asserts `pair.state is READ` — the root: the field
@@ -735,7 +729,7 @@ AUC.
   of it: the ledger is the trace. **Re-test:** a C0 on `promptpotter-self/run` offers no
   `l3_plan` field until one inner run calls it.
 - **No L4 fixture buys an outer cell ahead, so an L4 outer ending is unread** (tw-j link 1):
-  `query_loop.py`'s endings skip `land()` when `phase.cancels`, the connector's `cancel_stops_billing`,
+  `turns.py::run_walks`'s endings skip `land()` when `phase.cancels`, the connector's `cancel_stops_billing`,
   which only the inner connector sets (`runner/inner/spawn.py::CONNECTOR`). So an inner cell that
   arrived, was filed under its claim and was cut may stay the outer campaign's own memory, with no
   `UntakenBoughtRecord`. tw-j's e2e L4 fixture discarded 0 outer cells at press depth 4 and at 6
@@ -1083,7 +1077,7 @@ budgets.
   `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
   `gepa/skipped` the most). So a key built from `unrun` can move on noise. bb-fold wrote the dashboard
   on the run's boundaries, not a timer: 3 of 57 now differ (`levi/every-adoption`, `levi/skipped`,
-  `capo-pobb/resumed`), in `query_loop.py` and where a `FlightRecord` lands (`run_phase_control.py`,
+  `capo-pobb/resumed`), in `turns.py` and where a `FlightRecord` lands (`run_phase_control.py`,
   the flight record row above). Root: what a walk runs waits on the wall clock. **Rides with:** N8,
   before any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
 - **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28): 101 of its

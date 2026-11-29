@@ -102,7 +102,7 @@ class _BenchPass(NamedTuple):
 
 def _shown_stale(cell: GradedCell) -> bool:
     """A stale answer shown while its cell is re-measured: no row of its walk, since a replay
-    taken is never deprecated (`QueryLoopState.replay`)."""
+    taken is never deprecated (`walk.py::WalkState.replay`)."""
     return cell.facts.cached and is_deprecated(cell.facts)
 
 

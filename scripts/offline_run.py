@@ -1863,16 +1863,13 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
 
 
 # What two runs of one tree never share in a derived file (two runs diffed raw, offline-run.md
-# § Proving parity): by its key a clock, a duration, or a ledger line index (the `flight` lines
-# before it are paced by the clock), a filed answer's address, and in the readout's prose a
+# § Proving parity): by its key a clock or a duration, a filed answer's address, and in the readout's prose a
 # duration, a date, a latency term, a path, a rule's width (it pads a duration) and which calls a
 # phase bracket missed (their clock spans decide it).
 _UNSHARED_KEYS = frozenset(
     {
         "at",
         "ts",
-        "at_offset",
-        "forked_at_offset",
         "created_at",
         "updated_at",
         "started_at",
@@ -2508,7 +2505,7 @@ def resumed_leg(name: str, home: Path, straight: str, leg: str, pause_after: int
 def arrived_leg(workspace: Path, leg: Future[int], pause_after: int) -> bool:
     """Potter's rolling race read in arrival order, paused inside a walk and resumed: before the
     pause some walk took a row ahead of one it sent earlier, and the resumed round reads first
-    every row the run filed, in that order (`query_loop.py::_ScoringPhase.filed_reads`). Its
+    every row the run filed, in that order (`turns.py::_ScoringPhase.filed_reads`). Its
     record is never held to the unpaused run's: the pause cuts the walk where it was pressed."""
     if rc := leg.result():
         print(f"potter: arrival order: FAILED (exit {rc}) -- {workspace / 'run.log'}")

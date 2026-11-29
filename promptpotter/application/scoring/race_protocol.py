@@ -1,4 +1,4 @@
-"""What a phase of walks asks its race (`query_loop.py::run_walks`), and when: ONE call,
+"""What a phase of walks asks its race (`turns.py::run_walks`), and when: ONE call,
 `Decider.decide`, on a view of every live walk, answered by the stops it cuts and the calls it
 sends. The phase keeps one queue of the calls sent; the trigger names when it asks."""
 

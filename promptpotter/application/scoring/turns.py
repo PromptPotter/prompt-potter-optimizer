@@ -1,94 +1,69 @@
+"""Walks in turn: one phase (`run_walks`) reads its race's calls one walk's turn at a time."""
+
 from __future__ import annotations
 
 import asyncio
-import contextvars
-import operator
 import sys
-import time
 from collections.abc import Callable, Hashable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, NamedTuple
 
-from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight
-from promptpotter.application.run_stop import budget_cut, budget_stop, is_budget_stop
+from promptpotter.application.run_stop import budget_cut, budget_stop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
     Decider,
     Race,
-    Trigger,
     View,
-    WalkView,
     next_block,
 )
-from promptpotter.application.scoring.sample_measurement import (
-    cell_bound,
-    emit_replayed_step_tokens,
-    measure_sample,
+from promptpotter.application.scoring.sample_measurement import cell_bound
+from promptpotter.application.scoring.walk import (
+    Acquired,
+    Walk,
+    WalkOpening,
+    WalkOutcome,
+    file_untaken_bought,
+    open_walk,
 )
 from promptpotter.application.session import Session
-from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.command_kinds import MAX_SPEED
-from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phases import (
-    ERROR_CATEGORY_INFO,
-    WalkEnd,
-)
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
+from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.provider import FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.records.sample_passes import (
-    RaceCatchUpRecord,
-    SampleScoredRecord,
-    SampleStartedRecord,
-)
-from promptpotter.domain.records.untaken import UntakenBoughtRecord
+from promptpotter.domain.records.sample_passes import RaceCatchUpRecord
 from promptpotter.domain.scoring import (
     MAX_PASS_ROWS,
     GradedCell,
-    MeasuredCell,
-    Scorer,
     WalkedCell,
 )
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
-from promptpotter.domain.validators import StopRule, StopSignal
 from promptpotter.infrastructure.backend import CELL
-from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
 from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     filed,
 )
-from promptpotter.infrastructure.llm.telemetry import (
-    bound_round,
-    claim_campaign_price,
-    current_round,
-)
-from promptpotter.infrastructure.run_scope import run_scope, scope_context
+from promptpotter.infrastructure.llm.telemetry import bound_round
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
-from promptpotter.infrastructure.store.io import KeyHold
-from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
-from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
-    ErrorCategory,
     PayloadInvalidError,
     SendRefusedError,
 )
-from promptpotter.shared.measurement_context import MeasuredPass, MeasurementRole
+from promptpotter.shared.measurement_context import MeasurementRole
 
 
 def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
     """``None`` where no cell is held whole (``Connector.holds_own_sends``)."""
-    held = [b for b in bounds if b is not None]
-    if not held:
+    if not (held := [b for b in bounds if b is not None]):
         return None
     outputs = [b.output_tokens for b in held]
     costs = [b.usd for b in held]
@@ -102,441 +77,12 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
 
 NEXT_CELL = "the next cell"
 
-MAX_CONSECUTIVE_ERRORS: int = 3
-
-
-_ABORTS_AT_ONCE: dict[ErrorCategory, WalkEnd] = {
-    ErrorCategory.CLIENT: WalkEnd.CLIENT_ERROR,
-    ErrorCategory.PARAMETER_REFUSED: WalkEnd.PARAMETER_REFUSED,
-    ErrorCategory.PIPELINE: WalkEnd.PIPELINE_ERROR,
-}
-
-
-@dataclass
-class QueryLoopResult:
-    """A decided walk: ``ended_on`` is ``None`` once it took every cell."""
-
-    results: list[GradedCell]
-    ended_on: WalkEnd | None = None
-    stop_signal: StopSignal | None = None
-
-
-@dataclass
-class QueryLoopState:
-    search_point: JobSearchPoint
-    session: Session
-    kind: MeasurementRole
-    # ``None`` where nothing is archived or the walk re-measures on purpose.
-    feed: ReplayFeed | None
-    # ``None``: the walk writes no sample record — it is no pass a live surface draws.
-    recorded: MeasuredPass | None
-    recorder: _ArchiveRecorder
-    # The archive's answers by sample key, first read when a row is first sent or taken, never at
-    # open: a row the walk never reaches costs no read.
-    filed: dict[str, FiledAnswer] | None = None
-    # By sample id, whether its replay is priced nothing (`rereads`), as first asked.
-    free: dict[int, bool] = field(default_factory=dict)
-
-    def advance(self) -> dict[str, FiledAnswer]:
-        """The archive's answers, what landed since the walk last read it folded in."""
-        filed = self.filed = {} if self.filed is None else self.filed
-        if self.feed is not None:
-            filed.update(self.feed.advance())
-        return filed
-
-    def replay(self, sample: Sample) -> MeasuredCell | None:
-        """Its archived answer, a deprecated one included: a pair is measured once."""
-        held = (self.advance() if self.filed is None else self.filed).get(sample.key)
-        return None if held is None else held.cell
-
-    def rereads(self, sample: Sample) -> bool:
-        """A replay the bound meter prices nothing for: it waits on no ceiling, takes no spend stop."""
-        if (free := self.free.get(sample.id)) is None:
-            book, feed = run_scope().book, self.feed
-            free = self.free[sample.id] = (
-                feed is not None
-                and self.replay(sample) is not None
-                and (book is None or book.replays_free(feed.cell_key(sample.key)))
-            )
-        return free
-
-    @property
-    def scorer(self) -> Scorer:
-        return self.session.state.scoring.scorer
-
-    def sample_scored(self, cell: GradedCell, sample: Sample, idx: int, total: int) -> None:
-        if (recorded := self.recorded) is None:
-            return
-        scored = SampleScoredRecord(
-            round=bound_round(),
-            individual_id=recorded.individual_id,
-            role=recorded.role,
-            sample_idx=idx,
-            sample_total=total,
-            position=sample.id,
-            result=cell,
-        )
-        # Its basis first, once per seated scorer on each ledger: every reader folds the row under it.
-        state, filing = self.session.state, (run_scope().ledger, self.session.state.scoring.basis)
-        filed = state.filed_basis is not None and all(map(operator.is_, state.filed_basis, filing))
-        state.filed_basis = filing
-        append_record(*(() if filed else (FoldBasisRecord(basis=filing[1]),)), scored)
-
-    def claim_price(self, sample: Sample) -> bool:
-        """True on its campaign's first reading of the cell, which this call claims: the one a
-        replay is metered on."""
-        return self.feed is None or claim_campaign_price(self.feed.cell_key(sample.key))
-
 
 def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
     """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms it."""
     ceiling = session.backend_client.connector.max_cells_in_flight
     asked = MAX_SPEED if PASSES[kind].max_speed else session.span.control.sample_lookahead()
     return effective_lookahead(asked, ceiling)
-
-
-@dataclass
-class _Acquired:
-    """Carries no side effect but a claimed cell's archive row, filed before its claim releases so a
-    waiter replays it: every other append, persist and ledger write belongs to :meth:`Walk.take`.
-    A claimed cell a cut discards stays filed, already paid."""
-
-    sample: Sample
-    result: GradedCell
-    fresh: bool
-
-
-def _returned(returned: list[tuple[int, int]], call: tuple[int, int], _: object) -> None:
-    returned.append(call)
-
-
-def _returned_row(cell: asyncio.Task[_Acquired]) -> GradedCell | None:
-    if not cell.done() or cell.cancelled() or cell.exception() is not None:
-        return None
-    return cell.result().result
-
-
-def _quiet(call: asyncio.Future[Any]) -> None:
-    # Retrieved, so a discarded call's own failure is not reported as unhandled.
-    if not call.cancelled():
-        call.exception()
-
-
-_CLAIM_POLL_S = 0.5
-
-
-async def _claim_cell(
-    sample: Sample, feed: ReplayFeed, ctx: QueryLoopState
-) -> tuple[MeasuredCell | None, KeyHold | None]:
-    waiting: asyncio.Task[None] | None = None
-    try:
-        while True:
-            claim = feed.claim(sample.key)
-            if claim is not None:
-                try:
-                    ctx.advance()
-                except BaseException:
-                    claim.release()
-                    raise
-                if (row := ctx.replay(sample)) is None:
-                    return None, claim
-                claim.release()
-                return row, None
-            if waiting is None:
-                waiting = asyncio.create_task(
-                    heartbeat(
-                        CellBeat(sample.id),
-                        round_num=current_round(),
-                        start_monotonic=time.monotonic(),
-                        detail_fn=lambda: "another run is measuring this cell",
-                    )
-                )
-            if ctx.session.span.control.pause_requested():
-                raise asyncio.CancelledError("claim wait aborted by a pause")
-            await asyncio.sleep(_CLAIM_POLL_S)
-    finally:
-        if waiting is not None:
-            waiting.cancel()
-
-
-async def _acquire(sample: Sample, ctx: QueryLoopState, claiming: set[int]) -> _Acquired:
-    cached = ctx.replay(sample)
-    claim: KeyHold | None = None
-    if cached is None and (feed := ctx.feed) is not None:
-        claiming.add(sample.id)
-        try:
-            cached, claim = await _claim_cell(sample, feed, ctx)
-        finally:
-            claiming.discard(sample.id)
-    if cached is not None:
-        return _Acquired(sample=sample, result=ctx.scorer.grade(cached.replayed()), fresh=False)
-
-    try:
-        result = await measure_sample(sample, ctx.session, ctx.search_point.pipeline_params)
-        graded = ctx.scorer.grade(result)
-        if claim is not None:
-            # The holder files the answer under its claim: the waiter it released replays it.
-            graded = ctx.recorder.take(graded)
-    finally:
-        if claim is not None:
-            claim.release()
-    return _Acquired(
-        sample=sample,
-        result=graded,
-        fresh=True,
-    )
-
-
-LaunchEvent = tuple["Sample", LookaheadWindow]
-
-
-@dataclass
-class Walk:
-    """A cell frees its slot when it RETURNS, not when taken; no walk reads another's state across an await."""
-
-    # Every row the walk may take, in the order it takes them: those taken, then its untaken in the
-    # order its race last chose. Its replay state covers them all.
-    order: list[Sample]
-    # How many of them it takes.
-    budget: int
-    ctx: QueryLoopState
-    checks: Sequence[StopRule]
-    # Copied once per cell: a cell's throttle give-back and envelope deadline bind to its task.
-    context: contextvars.Context
-    # Rows an operator's skip let this walk take, replayed on resumption.
-    skip_at: int | None = None
-    results: list[GradedCell] = field(default_factory=list)
-    consecutive_errors: int = 0
-    # Each cell out, then back, by its row's sample id: a decision that moves a row moves no cell.
-    running: dict[int, asyncio.Task[_Acquired]] = field(default_factory=dict)
-    # Sample ids of running cells still on another process's claim: every stop cancels them.
-    claiming: set[int] = field(default_factory=set)
-    finished: dict[int, asyncio.Task[_Acquired]] = field(default_factory=dict)
-    launched_at: dict[int, float] = field(default_factory=dict)
-    # Launch events of a walk measuring ahead of its turn; ``None`` once released.
-    held: list[LaunchEvent] | None = field(default_factory=list)
-    settling: Sample | None = None
-    outcome: QueryLoopResult | None = None
-    # Its cells out or back when it ended: what of them was bought, none of its turns took.
-    dropped: list[asyncio.Task[_Acquired]] = field(default_factory=list)
-
-    def view(self, out: int) -> WalkView:
-        """As its race decides on it, its first *out* untaken rows sent and not yet read."""
-        return WalkView(self.results, self.order[len(self.results) :], out, self.budget)
-
-    def rank(self, rows: Sequence[Sample]) -> None:
-        """Its untaken rows in the order its race chose: the choice drops no row, and a cell out or
-        back stays with its row, so a press re-buys and replays none."""
-        head = len(self.results)
-        # By slot, never by key: two rows of one content share a key.
-        assert sorted(s.id for s in rows) == sorted(s.id for s in self.order[head:]), (
-            "a race chose rows outside the walk's untaken pool"
-        )
-        # A copy: walks share the list they were opened on.
-        self.order = [*self.order[:head], *rows]
-
-    def unsent(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may still send, in the order it takes them: none taken, out or back, those
-        *decided* past its taken ones, then as many past them as *trigger* lets a press of *cells*."""
-        end = self.budget if self.skip_at is None else self.skip_at
-        head, close = len(self.results), len(self.results) + decided
-        out = {*self.running, *self.finished}
-        rows = [i for i in range(head, end) if self.order[i].id not in out]
-        past = sum(self.order[i].id in out for i in range(close, len(self.order)))
-        return [i for i in rows if i < close] + [i for i in rows if i >= close][
-            : trigger.ahead(cells, past)
-        ]
-
-    def sent(self) -> list[Sample]:
-        """The rows it took, then each one a cell is out or back on, in the order it takes them."""
-        head, out = len(self.results), {*self.running, *self.finished}
-        return [*self.order[:head], *(s for s in self.order[head:] if s.id in out)]
-
-    def launch(self, idx: int, armed: LookaheadWindow) -> tuple[Sample, asyncio.Task[_Acquired]]:
-        sample = self.order[idx]
-        # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
-        event: LaunchEvent = (sample, armed)
-        if self.held is not None:
-            self.held.append(event)
-        else:
-            self._started(event)
-        cell = asyncio.create_task(
-            _acquire(sample, self.ctx, self.claiming),
-            name=f"scoring:{sample.id}",
-            context=self.context.copy(),
-        )
-        self.running[sample.id] = cell
-        self.launched_at[sample.id] = time.time()
-        return sample, cell
-
-    def release(self) -> None:
-        held, self.held = self.held or [], None
-        for event in held:
-            self._started(event)
-
-    def _started(self, event: LaunchEvent) -> None:
-        if (recorded := self.ctx.recorded) is not None:
-            sample, armed = event
-            append_record(
-                SampleStartedRecord(
-                    round=bound_round(),
-                    individual_id=recorded.individual_id,
-                    role=recorded.role,
-                    sample_total=self.budget,
-                    position=sample.id,
-                    query_preview=sample.query,
-                    sample_lookahead=armed.cells,
-                    sample_abreast=armed.abreast,
-                )
-            )
-
-    def collect(self) -> None:
-        for sid in [sid for sid, cell in self.running.items() if cell.done()]:
-            self.finished[sid] = self.running.pop(sid)
-
-    def head(self) -> asyncio.Task[_Acquired] | None:
-        if self.settling is not None or len(self.results) >= len(self.order):
-            return None
-        return self.finished.get(self.order[len(self.results)].id)
-
-    def take(self, cell: asyncio.Task[_Acquired]) -> QueryLoopResult | None:
-        """The only writer of the rows; raises the cell's own error in its turn, never in its race."""
-        acq = cell.result()
-        idx = len(self.results)
-        del self.finished[acq.sample.id]
-        ctx, n = self.ctx, self.budget
-        first = ctx.claim_price(acq.sample)
-        if not acq.fresh and first:
-            pipeline = acq.result.facts.pipeline
-            emit_replayed_step_tokens(pipeline.step_tokens, pipeline.step_timings)
-
-        # Before the snapshot below, which names the cell by its answer's address.
-        taken = ctx.recorder.take(acq.result)
-        # Asked of every row, replays included: a replay carries the stop its measurement named.
-        category = taken.facts.error_category
-        stop = ERROR_CATEGORY_INFO[category].stops if category is not None else None
-        if stop is not None and is_budget_stop(stop):
-            # A refusal is never a row: the ceiling refused the cell, it measured nothing.
-            raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
-        self.results.append(taken)
-        if stop is not None:
-            raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
-
-        # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
-        if taken.facts.errored:
-            if reason := self._abort_reason(taken):
-                # The untouched tail is counted, never written as rows, which would keep the denominator full.
-                return QueryLoopResult(self.results, ended_on=reason)
-        else:
-            self.consecutive_errors = 0
-
-        ctx.sample_scored(taken, acq.sample, idx, n)
-        return None
-
-    def _abort_reason(self, result: GradedCell) -> WalkEnd | None:
-        cat = result.facts.error_category
-        if cat is not None and (at_once := _ABORTS_AT_ONCE.get(cat)) is not None:
-            return at_once
-        self.consecutive_errors += 1
-        if self.consecutive_errors >= MAX_CONSECUTIVE_ERRORS:
-            return WalkEnd.CONSECUTIVE_ERRORS
-        return None
-
-    def judge(self) -> QueryLoopResult | None:
-        """Cached rows are judged too, or a candidate its priors already dominate runs one extra real query."""
-        for check in self.checks:
-            if (signal := check.check(self.results)) is not None:
-                return QueryLoopResult(self.results, ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
-        return None
-
-    def horizon(self, last: int) -> int | None:
-        """The fewest rows at which a stop rule may cut, read off the rows up to index *last*."""
-        head = len(self.results)
-        if last < head:
-            return None
-        upcoming = [
-            (sample, _returned_row(cell) if (cell := self.finished.get(sample.id)) else None)
-            for sample in self.order[head : last + 1]
-        ]
-        stops = [check.earliest_stop(self.results, upcoming) for check in self.checks]
-        return min((m for m in stops if m is not None), default=None)
-
-    def rereads_ahead(self, start: int) -> int:
-        end = start
-        while end < self.budget and self.ctx.rereads(self.order[end]):
-            end += 1
-        return end - start
-
-    def sendable(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may send now at a press of *cells*, past its cells ahead of its head (out, or
-        back and not yet taken: a cut discards both): unsent, and index ``i`` only while no rule
-        can cut before ``i`` rows, so a cut wastes the press at most. ``fill`` sends from it and
-        ``flight`` serves it: one bound for both."""
-        room = max(cells - len(self.running) - len(self.finished), 0)
-        if not (sending := self.unsent(cells, decided, trigger)[:room]):
-            return []
-        horizon = self.horizon(sending[-1] - 2)
-        return [i for i in sending if horizon is None or i <= horizon]
-
-    def flight(self, cells: int, decided: int, trigger: Trigger) -> Flight:
-        out, settled = len(self.running), len(self.results) + len(self.finished)
-        sendable = self.sendable(cells, decided, trigger)
-        return Flight(out, out + len(sendable), self.budget - settled)
-
-    def bank(self, sure: int) -> list[Sample]:
-        """Only cells this walk was SURE to take: below its horizon, the *sure* rows its race's
-        decisions leave it and the first error."""
-        self.collect()
-        head = len(self.results)
-        sure = min(m for m in (self.budget, self.horizon(self.budget - 1), sure) if m is not None)
-        paid: list[Sample] = []
-        samples: list[Sample] = []
-        for sample in self.order[head:sure]:
-            if (cell := self.finished.get(sample.id)) is None:
-                continue
-            if cell.cancelled() or cell.exception() is not None:
-                continue
-            acq = cell.result()
-            if acq.result.facts.errored:
-                break
-            if acq.fresh:
-                paid.append(acq.sample)
-            samples.append(acq.sample)
-        for sample in paid:
-            self.ctx.claim_price(sample)
-        return samples
-
-    def end(
-        self, outcome: QueryLoopResult | None, *, cancel: bool
-    ) -> list[asyncio.Task[_Acquired]]:
-        """A cell in flight or returned-not-taken is DISCARDED: written, the rows depend on in-flight depth."""
-        self.outcome = outcome
-        for cell in self.finished.values():
-            _quiet(cell)
-        self.drop_claim_waits()
-        draining = list(self.running.values())
-        for cell in draining:
-            if cancel:
-                cell.cancel()
-            cell.add_done_callback(_quiet)
-        self.dropped += [*self.finished.values(), *draining]
-        self.running, self.finished = {}, {}
-        return draining
-
-    def untaken_bought(self) -> list[str]:
-        """The answers its dropped cells filed fresh: a replay or a cancelled call bought none."""
-        return [
-            answer
-            for cell in self.dropped
-            if (row := _returned_row(cell)) is not None
-            and cell.result().fresh
-            and (answer := row.facts.answer) is not None
-        ]
-
-    def drop_claim_waits(self) -> None:
-        for sid, cell in self.running.items():
-            if sid in self.claiming:
-                cell.cancel()
 
 
 @dataclass(frozen=True)
@@ -588,7 +134,7 @@ def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) 
     def commit() -> Sequence[GradedCell]:
         walk.collect()
         # Its one row taken, it is done.
-        verdict = walk.take(cell) or walk.judge() or QueryLoopResult(walk.results)
+        verdict = walk.take(cell) or walk.judge() or WalkOutcome(walk.results)
         walk.end(verdict, cancel=True)
         return walk.ctx.scorer.graded(verdict.results).cells
 
@@ -598,94 +144,6 @@ def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) 
         walk.end(None, cancel=True)
 
     return cell, commit, discard
-
-
-@dataclass
-class _ArchiveRecorder:
-    session: Session
-    search_point: JobSearchPoint
-    kind: MeasurementRole
-    entry: ArchiveEntry
-
-    def scores(self, results: Sequence[GradedCell]) -> ScoreSummary:
-        return self.session.state.scoring.basis.fold(results)
-
-    def provenance(self, facts: MeasuredCell) -> str:
-        return grade_answer(
-            self.kind,
-            facts,
-            self.session.bound_resolution.chain,
-            human_intervened=self.session.state.human_intervened,
-        )
-
-    def take(self, cell: GradedCell) -> GradedCell:
-        """Files a cell once, at whichever of its claim or take meets it first."""
-        if cell.facts.answer is not None:
-            return cell
-        (answer,) = self.session.store.archive.file_answers(
-            self.entry,
-            [(cell.facts, self.provenance(cell.facts))],
-            role=self.kind,
-            created_at=utcnow_iso(),
-            output_keys={
-                n.name: tuple(n.output_keys)
-                for n in self.session.bound_resolution.chain.running_nodes
-            },
-            grading=self.session.state.scoring.grading,
-        )
-        return cell.filed(replace(cell.facts, answer=answer))
-
-
-def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
-    """The entry *search_point*'s cells are filed under in *session*: its dataset, schema and cell
-    identity."""
-    return archive_entry(
-        search_point,
-        dataset_hash=session.bank.dataset_hash,
-        pipeline_schema=session.bound_resolution.chain,
-        cell_identity=session.cell_identity,
-    )
-
-
-class WalkOpening(NamedTuple):
-    """One walk of a pass: *rows* of *search_point*, *budget* of them taken (all, unset)."""
-
-    search_point: JobSearchPoint
-    rows: list[Sample]
-    measured: str | None
-    skip_at: int | None = None
-    budget: int | None = None
-
-
-def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
-    """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
-    Its rows are taken in the order its race chooses."""
-    search_point, dataset, measured, skip_at, budget = opening
-    store = session.store
-    entry = filed_entry(search_point, session)
-    row = PASSES[kind]
-    node_configs = [] if row.fresh else entry.node_configs
-    # No node configs, no cell identity: every such searchpoint would share one claim per sample.
-    feed = ReplayFeed(store.archive, node_configs) if node_configs else None
-    measuring = None if measured is None else MeasuredPass(measured, kind)
-    ctx = QueryLoopState(
-        search_point=search_point,
-        session=session,
-        kind=kind,
-        feed=feed,
-        recorded=measuring,
-        recorder=_ArchiveRecorder(
-            session=session, search_point=search_point, kind=kind, entry=entry
-        ),
-    )
-    return Walk(
-        order=dataset,
-        budget=len(dataset) if budget is None else budget,
-        ctx=ctx,
-        checks=[*session.state.scoring.degradation_checks] if row.checks else [],
-        context=scope_context(measured=measuring),
-        skip_at=skip_at,
-    )
 
 
 async def run_walks[K: Hashable](
@@ -746,7 +204,7 @@ async def run_walks[K: Hashable](
 
 @dataclass(frozen=True)
 class _TurnState:
-    head: asyncio.Task[_Acquired] | None
+    head: asyncio.Task[Acquired] | None
     settle: Sample | None
     settled: bool
     cut: bool
@@ -845,11 +303,8 @@ class _ScoringPhase[K: Hashable]:
         return cells + len(self.draining) + len(self.catching_out())
 
     def outstanding(self) -> set[asyncio.Future[Any]]:
-        calls = {call for call in self.draining if not call.done()}
-        for walking in self.racing().values():
-            calls.update(walking.running.values())
-        calls.update(self.catching_out())
-        return calls
+        racing = (call for walk in self.racing().values() for call in walk.running.values())
+        return {*(call for call in self.draining if not call.done()), *racing, *self.catching_out()}
 
     def decide(self) -> None:
         """The race's one call: the walks it cuts and those done are decided, and the calls it
@@ -866,11 +321,9 @@ class _ScoringPhase[K: Hashable]:
         )
         for i, walk in racing.items():
             if (signal := decision.stops.get(keys[i])) is not None:
-                verdict = QueryLoopResult(
-                    walk.results, ended_on=WalkEnd.STOP_RULE, stop_signal=signal
-                )
+                verdict = WalkOutcome(walk.results, ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
             elif len(walk.results) == walk.budget:
-                verdict = QueryLoopResult(walk.results)
+                verdict = WalkOutcome(walk.results)
             else:
                 continue
             self.draining.update(walk.end(verdict, cancel=self.cancels))
@@ -929,11 +382,15 @@ class _ScoringPhase[K: Hashable]:
         """A walk with no row is decided as the turn passes its place: where decisions close
         blocks, in walk order through the first; else before any call is sent."""
         while self.unwalked and self.unwalked[0] < before:
-            i = self.unwalked.pop(0)
+            self.close_unread(self.unwalked.pop(0), None, cancel=self.cancels)
+
+    def close_unread(self, i: int, ended_on: WalkEnd | None, *, cancel: bool) -> None:
+        """Walk *i* decided where no turn of its own reads it: it has no row, or a kept cut ends it."""
+        if i not in self.handed:
             self.hand(i)
-            if (walk := self.walks[i]) is not None:
-                walk.end(QueryLoopResult([]), cancel=self.cancels)
-            self.conclude(i)
+        if (walk := self.walks[i]) is not None:
+            walk.end(WalkOutcome(walk.results, ended_on=ended_on), cancel=cancel)
+        self.conclude(i)
 
     def next_turn(self) -> bool:
         """The turn passes to the walk whose call is read next, the first call out in the order
@@ -1002,7 +459,7 @@ class _ScoringPhase[K: Hashable]:
         assert walk is not None
         armed = _armed(self.session, walk.ctx.kind)
         if walk.skip_at is not None and len(walk.results) >= walk.skip_at:
-            return self.ends(walk, QueryLoopResult(walk.results, ended_on=WalkEnd.SKIP))
+            return self.ends(walk, WalkOutcome(walk.results, ended_on=WalkEnd.SKIP))
         now = self.turn_state(walk)
         if now.stopping and (now.cut or not now.keeping):
             return self.honour_stop(walk, now)
@@ -1050,12 +507,12 @@ class _ScoringPhase[K: Hashable]:
             if session.span.control.spend_skip():
                 # Stamped where a searchpoint is actually cut, never at the press.
                 session.act(ArmAct.SKIP)
-            return self.ends(walk, QueryLoopResult(walk.results, ended_on=WalkEnd.SKIP))
+            return self.ends(walk, WalkOutcome(walk.results, ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")
         raise now.tripped
 
-    def take_head(self, walk: Walk, head: asyncio.Task[_Acquired]) -> bool:
+    def take_head(self, walk: Walk, head: asyncio.Task[Acquired]) -> bool:
         sample = walk.order[len(walk.results)]
         self.read(self.turn, sample)
         if (verdict := walk.take(head)) is not None:
@@ -1065,7 +522,7 @@ class _ScoringPhase[K: Hashable]:
             return True
         return self.judged(walk)
 
-    def ends(self, walk: Walk, verdict: QueryLoopResult) -> bool:
+    def ends(self, walk: Walk, verdict: WalkOutcome) -> bool:
         self.draining.update(walk.end(verdict, cancel=self.cancels))
         self.conclude(self.turn)
         return self.next_turn()
@@ -1075,17 +532,17 @@ class _ScoringPhase[K: Hashable]:
             return self.ends(walk, verdict)
         if self.race is None and len(walk.results) == walk.budget:
             # No race decides it: it is done at its last row.
-            return self.ends(walk, QueryLoopResult(walk.results))
+            return self.ends(walk, WalkOutcome(walk.results))
         if self.trigger.each_read:
             self.decide()
         return self.next_turn()
 
     def held(self, walk: Walk) -> int:
         """A walk's own calls out: its cells, and the catch-ups started on its cells not yet settled."""
-        out = len(walk.running)
-        for sample in walk.sent()[max(0, len(walk.results) - 1) :]:
-            out += sum(not call.done() for call in self.catching_on(sample))
-        return out
+        settling = walk.sent()[max(0, len(walk.results) - 1) :]
+        return len(walk.running) + sum(
+            not call.done() for sample in settling for call in self.catching_on(sample)
+        )
 
     def others(self) -> int:
         """Calls out on this machine that every other run's phase holds."""
@@ -1130,19 +587,19 @@ class _ScoringPhase[K: Hashable]:
             if room <= 0:
                 break
             sample, cell = walk.launch(idx, armed)
-            cell.add_done_callback(partial(_returned, self.returned, (i, sample.id)))
+            cell.add_done_callback(partial(self.came, (i, sample.id)))
             room -= 1
             if self.catch_ups is not None:
                 room -= self.start_catch_ups(sample, min(room, self.affordable()))
 
-    async def pressed(self, armed: LookaheadWindow, kind: MeasurementRole) -> None:
-        """Polled: the press is a command another process records on the ledger, which no signal carries."""
-        while _armed(self.session, kind) == armed:  # noqa: ASYNC110 — a cross-process ledger wait
-            await asyncio.sleep(HELD_POLL_S)
+    def came(self, call: tuple[int, int], _: object) -> None:
+        self.returned.append(call)
 
-    async def freed(self) -> None:
-        """Polled: another run's cell lands on its own task, which this phase does not wait on."""
-        while self.client.room(self) <= 0:  # noqa: ASYNC110 — another run's calls
+    @staticmethod
+    async def until(moved: Callable[[], bool]) -> None:
+        """Polled: a press is a command another process records on the ledger, and another run's
+        cell lands on its own task, so neither reaches this phase as a signal."""
+        while not moved():  # noqa: ASYNC110 — a cross-process ledger wait, another run's calls
             await asyncio.sleep(HELD_POLL_S)
 
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
@@ -1160,9 +617,10 @@ class _ScoringPhase[K: Hashable]:
         watched = set[asyncio.Future[Any]](calls)
         polls: list[asyncio.Future[None]] = []
         if armed != effective_lookahead(MAX_SPEED, self.ceiling):
-            polls.append(asyncio.ensure_future(self.pressed(armed, walk.ctx.kind)))
+            pressed = partial(_armed, self.session, walk.ctx.kind)
+            polls.append(asyncio.ensure_future(self.until(lambda: pressed() != armed)))
         if full and self.others():
-            polls.append(asyncio.ensure_future(self.freed()))
+            polls.append(asyncio.ensure_future(self.until(lambda: self.client.room(self) > 0)))
         watched.update(polls)
         try:
             await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
@@ -1184,10 +642,7 @@ class _ScoringPhase[K: Hashable]:
             walking.collect()
         self.draining.clear()
         # Every call has landed: what the ended walks bought and none took is the campaign's to name.
-        if bought := sorted(
-            a for walk in self.walks if walk is not None for a in walk.untaken_bought()
-        ):
-            append_record(UntakenBoughtRecord(round=bound_round(), answers=bought))
+        file_untaken_bought(self.walks)
 
     def prior_cells(self, key: ArmKey) -> set[str]:
         if key not in self.prior_scored:
@@ -1291,14 +746,9 @@ class _ScoringPhase[K: Hashable]:
         self.caught_up(walk, taken)
 
     def keep_cut(self) -> None:
-        for i, walk in enumerate(self.walks):
-            if i in self.decided:
-                continue
-            if i not in self.handed:
-                self.hand(i)
-            if walk is not None:
-                walk.end(QueryLoopResult(walk.results, ended_on=WalkEnd.BUDGET), cancel=True)
-            self.conclude(i)
+        for i in range(len(self.walks)):
+            if i not in self.decided:
+                self.close_unread(i, WalkEnd.BUDGET, cancel=True)
 
     def discard(self) -> None:
         for walk in self.racing().values():
@@ -1313,7 +763,6 @@ class _ScoringPhase[K: Hashable]:
     def reading(self) -> Flight:
         book, cell = self.book, self.cell
         racing = self.racing()
-        walking = list(racing.values())
         parts = [
             walk.flight(_armed(self.session, walk.ctx.kind).cells, self.owed(i), self.trigger)
             for i, walk in racing.items()
@@ -1324,8 +773,8 @@ class _ScoringPhase[K: Hashable]:
         most = sum(p.most for p in parts) + winding
         if self.catch_ups is not None:
             catching = len(self.catching_out())
-            samples = {s.id: s for walk in walking for s in walk.order[: walk.budget]}
-            launched = {s.id for walk in walking for s in walk.sent()}
+            samples = {s.id: s for walk in racing.values() for s in walk.order[: walk.budget]}
+            launched = {s.id for walk in racing.values() for s in walk.sent()}
             owed = {sid: len(self.owed_catch_ups(s)) for sid, s in samples.items()}
             out_now += catching
             allowed += catching + sum(k for sid, k in owed.items() if sid in launched)
@@ -1347,10 +796,6 @@ class _ScoringPhase[K: Hashable]:
             allowed + others,
             most,
             waiting,
-            affordable=(
-                None
-                if book is None or cell is None or self.unbounded
-                else max(0, self.affordable())
-            ),
+            affordable=None if (room := self.affordable()) == sys.maxsize else max(0, room),
             cell_usd=None if book is None or cell is None else cell.usd,
         )

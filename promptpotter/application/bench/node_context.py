@@ -43,10 +43,10 @@ from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.runner.inner.transcript import inner_transcript
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
-from promptpotter.application.scoring.query_loop import filed_entry
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
 from promptpotter.application.scoring.search_point_scorer import pass_bracket, score_search_point
+from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import ArmRole, Proposal, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LivesConfig

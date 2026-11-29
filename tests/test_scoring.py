@@ -210,7 +210,8 @@ from promptpotter.application.runner.round import (
     panel_gate_on,
     post_round,
 )
-from promptpotter.application.scoring import closed_rounds, evaluators, query_loop
+from promptpotter.application.scoring import closed_rounds, evaluators
+from promptpotter.application.scoring import walk as walk_module
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.formula import compiler
@@ -4562,7 +4563,7 @@ async def test_a_cut_theta_round_reads_its_cold_parent_on_the_cells_the_archive_
                 require_spend_book("the cut").share = Budget(usd=0.0)
         return True
 
-    measure = vars(query_loop)["measure_sample"]
+    measure = vars(walk_module)["measure_sample"]
 
     async def unpriced(sample: Sample, at: Any, pipeline_params: Any) -> MeasuredCell:
         cell: MeasuredCell = await measure(sample, at, pipeline_params)
@@ -4572,7 +4573,7 @@ async def test_a_cut_theta_round_reads_its_cold_parent_on_the_cells_the_archive_
         unread = dataclasses.replace(cell.pipeline, target_prompt_chars=None)
         return dataclasses.replace(cell, pipeline=unread)
 
-    monkeypatch.setattr(query_loop, "measure_sample", unpriced)
+    monkeypatch.setattr(walk_module, "measure_sample", unpriced)
     with composed([*walk[:-1], "paired_election"]):
         async with _peer_round(
             workspace(), offline, name, composed_nodes, paid_then_cut, panel_gate="off"
@@ -4739,7 +4740,7 @@ async def _pause_mid_pass(
     """A pause sent as the bench pass walks its second cell; the last graded view it filed."""
     ledger, stores, hop = bench.ledger, bench.session.store, bench.session.hop
     pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="stop")
-    measure = vars(query_loop)["measure_sample"]
+    measure = vars(walk_module)["measure_sample"]
     walked: list[int] = []
     phases: list[RunPhase] = []
     acks: list[str] = []
@@ -4756,7 +4757,7 @@ async def _pause_mid_pass(
         return cell
 
     with monkeypatch.context() as patched:
-        patched.setattr(query_loop, "measure_sample", _stopped_mid_pass)
+        patched.setattr(walk_module, "measure_sample", _stopped_mid_pass)
         with pytest.raises(PassStoppedError):
             await _graded(bench)
     [*_, stopped_view] = [
@@ -4915,7 +4916,7 @@ async def test_a_refusal_mid_walk_banks_the_cells_the_pass_held_never_zero_over_
             raise SendRefusedError("no rate for this model", category=ErrorCategory.NO_RATE)
 
         with monkeypatch.context() as patched:
-            patched.setattr(query_loop, "measure_sample", _refused_mid_pass)
+            patched.setattr(walk_module, "measure_sample", _refused_mid_pass)
             no_rate = (await _graded(bench)).selections[bench.head.individual.id]
         assert no_rate.stop is not None and no_rate.stop.cause is StopReason.NO_RATE, (
             "a refused pass did not name its refusal"

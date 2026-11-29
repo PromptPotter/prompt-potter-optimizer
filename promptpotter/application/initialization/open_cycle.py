@@ -47,8 +47,8 @@ from promptpotter.application.run_phase_control import (
     close_dead_bench,
 )
 from promptpotter.application.runner.inner.tasks import retarget_inner_spawn
-from promptpotter.application.scoring.query_loop import NEXT_CELL
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
+from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import LaunchClock, Session, cycle_projections
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter

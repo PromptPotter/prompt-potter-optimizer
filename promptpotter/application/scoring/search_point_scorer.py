@@ -10,15 +10,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.scoring.query_loop import (
-    CatchUps,
-    PhaseEnd,
-    Turn,
-    Walk,
-    WalkOpening,
-    open_walk,
-    run_walks,
-)
+from promptpotter.application.scoring.turns import CatchUps, PhaseEnd, Turn, run_walks
+from promptpotter.application.scoring.walk import Walk, WalkOpening, open_walk
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -35,8 +28,8 @@ from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.application.scoring.query_loop import QueryLoopResult
     from promptpotter.application.scoring.race_protocol import Decider
+    from promptpotter.application.scoring.walk import WalkOutcome
     from promptpotter.application.session import Session
 
 
@@ -131,7 +124,7 @@ def _build_scoring_error_signal(results: Sequence[GradedCell]) -> BrokenSignal:
     )
 
 
-def _walk_stop_signal(batch: QueryLoopResult) -> StopSignal | None:
+def _walk_stop_signal(batch: WalkOutcome) -> StopSignal | None:
     """An unsignalled stop outside ``_UNSIGNALLED_ENDS`` becomes a CANDIDATE-scoped signal, never the round's."""
     ended_on = batch.ended_on
     if ended_on is None or batch.stop_signal is not None or ended_on in _UNSIGNALLED_ENDS:
@@ -177,7 +170,7 @@ async def score_search_points[K: Hashable](
 def _halted(walk: Walk, halt: BaseException) -> ScoredWalk:
     """The rows it took before *halt*: a spent ceiling is kept by its walk (`keep_cut`) instead."""
     sheet = walk.ctx.scorer.graded(walk.results)
-    return ScoredWalk(sheet, walk.ctx.recorder.scores(walk.results), None, None, halt)
+    return ScoredWalk(sheet, walk.ctx.scores(walk.results), None, None, halt)
 
 
 def reread_cells(
@@ -194,7 +187,7 @@ def close_walk(walk: Walk) -> ScoredWalk:
     outcome = walk.outcome
     assert outcome is not None, "close_walk needs a decided walk"
     results = outcome.results
-    scores = walk.ctx.recorder.scores(results)
+    scores = walk.ctx.scores(results)
     stopped = None if len(results) == walk.budget else outcome.ended_on
     sheet = walk.ctx.scorer.graded(results)
     return ScoredWalk(sheet, scores, _walk_stop_signal(outcome), stopped)

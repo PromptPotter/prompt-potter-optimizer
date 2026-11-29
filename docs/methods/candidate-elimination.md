@@ -119,7 +119,7 @@ many calls a rolling decision sends derives, the calls out keeping their seats. 
 says which returned row a decision reads next. `launch` reads them in the order they were sent, so
 the record is the press's invariant. `arrival` reads them as they come, files that order on the
 ledger (`cycle_state.py::StandingRounds.reads`), and a resume reads the order filed
-(`query_loop.py::run_walks`).
+(`turns.py::run_walks`).
 
 **The press sends ahead only under `batch`** (`Trigger.ahead`): there a call past the decided ones
 lands on rows the next decision may still take, so a cut wastes at most the press. Under `rolling`

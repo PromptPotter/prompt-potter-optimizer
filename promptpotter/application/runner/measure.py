@@ -33,13 +33,6 @@ from promptpotter.application.scoring.paired import (
     grade_measurands,
     read_pair,
 )
-from promptpotter.application.scoring.query_loop import (
-    CatchUps,
-    Turn,
-    Walk,
-    WalkOpening,
-    filed_entry,
-)
 from promptpotter.application.scoring.search_point_scorer import (
     SCORING_ERROR_ABORT,
     close_walk,
@@ -47,6 +40,8 @@ from promptpotter.application.scoring.search_point_scorer import (
     reread_cells,
     score_search_points,
 )
+from promptpotter.application.scoring.turns import CatchUps, Turn
+from promptpotter.application.scoring.walk import Walk, WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     Concluded,
     Cut,

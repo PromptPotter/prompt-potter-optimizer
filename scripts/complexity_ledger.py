@@ -247,7 +247,7 @@ BASELINE = {
     # information (`rasch.py::most_informative`, `theta_on_ruler`) and the sampler's pool it reads
     # (`RoundSamples.pool`); a `refused` coupling severity, so informative off `overlap` stops the mint.
     # ml-4 (+187): `race.py::_hand_out`, per_round's allocation of a block's calls by what each
-    # walk's next call tells, and `QueryLoopState`'s per-row reads, built when a row is first taken.
+    # walk's next call tells, and `walk.py::WalkState`'s per-row reads, built when a row is first taken.
     # ml-5 (+257): `rolling` dispatch, a decision on every returned row (`_ScoringPhase.roll`,
     # `arrive`), the calls it warrants (`race.py::_settles`), and the read order a resume replays.
     # ml-6 (its commit's count) and ml-fork (+30: `ForkDecline`, `ThetaCaveat.withholds`).
@@ -261,7 +261,7 @@ BASELINE = {
     # (`EliminationCut.of`, `RowKnobs.rows_ran`); a home listing no rates shares the floor's table.
     # tw-r2 (+84): what a walk bought and none took is named (`records/untaken.py`, its fold and
     # `Walk.untaken_bought`), so the running campaign leaves out its own press, nothing else.
-    # tw-r3 (+3): `_ArchiveRecorder._file` files only a cell no address names (one filing rule).
+    # tw-r3 (+3): `WalkState.file` files only a cell no address names (one filing rule).
     # tw-x (+22): the level series folds off the ruler, its scope and reach
     # (`difficulty.py::level_series_of`), so its rules are a table, not a seated session.
     # tw-j (+11): `node_context.py::closed_round` takes the three fields it reads, not the `Cycle`,
