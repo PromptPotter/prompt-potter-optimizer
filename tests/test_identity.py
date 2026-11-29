@@ -267,7 +267,6 @@ from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     BankPartition,
-    CampaignRefusal,
     DatasetSplit,
     PassRefusal,
     partition_bank,
@@ -3448,7 +3447,7 @@ def test_every_resume_door_refuses_a_campaign_whose_connector_moved(
         return refused.value.code
 
     for door in (terminal, embedded):
-        assert door() == CampaignRefusal.CONNECTOR_MOVED.value, (
+        assert door() == PassRefusal.CONNECTOR_MOVED.value, (
             f"the {door.__name__} resume ran a campaign on a connector its dataset no longer names"
         )
         _unprobed(offline, moved)
@@ -3474,7 +3473,7 @@ def test_the_inner_door_refuses_a_continuing_seat_whose_connector_moved_as_the_c
         )
     refused_inner = inner.value.__cause__
     assert isinstance(refused_inner, CampaignRefusedError), "the inner door refused no campaign"
-    assert refused_inner.refusal is CampaignRefusal.CONNECTOR_MOVED, (
+    assert refused_inner.refusal is PassRefusal.CONNECTOR_MOVED, (
         "the inner seat ran a campaign on a connector its dataset no longer names"
     )
     _unprobed(offline, moved)

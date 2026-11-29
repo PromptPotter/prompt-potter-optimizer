@@ -260,9 +260,9 @@ from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     COST_ABSENCE_WORDS,
     BenchTrigger,
-    CampaignRefusal,
     CostAbsence,
     DatasetSplit,
+    PassRefusal,
     PassStop,
     partition_bank,
 )
@@ -2152,7 +2152,7 @@ def test_a_bench_line_with_no_bank_says_why_it_reads_nothing() -> None:
         ({"ending": StopReason.CRASHED}, ReadingState.RUN_FAILED, True),
         ({}, ReadingState.NOT_ASKED, True),
         # A campaign its pass's admission refuses: no grade is offered.
-        ({"refused": CampaignRefusal.NOT_ACTIVE}, ReadingState.NOT_ASKED, False),
+        ({"refused": PassRefusal.NOT_ACTIVE}, ReadingState.NOT_ASKED, False),
         ({"held_by": "cyc_beside"}, ReadingState.HELD_ELSEWHERE, False),
     ):
         _check_bench_row(stores, None, run, state, can_run, None, (None, []), None)

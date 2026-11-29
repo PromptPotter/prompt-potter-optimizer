@@ -25,7 +25,7 @@ from promptpotter.application.jobs.launcher.opening import (
 from promptpotter.application.jobs.quota import check_launch_quotas, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.run_phase_control import ProducerHold, close_dead_bench
-from promptpotter.domain.bench import CampaignRefusal
+from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
@@ -102,20 +102,20 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     can-run answer serves its `refusal` (`bench/line.py::BenchLine.refused`)."""
     if not campaign.active:
         return CampaignRefusedError(
-            CampaignRefusal.NOT_ACTIVE,
+            PassRefusal.NOT_ACTIVE,
             f"campaign {campaign.campaign_id} is {campaign.lifecycle_status}, so nothing runs on "
             "it: restore it, or start a fresh campaign",
         )
     read = _definition_read(stores, campaign.dataset_name)
     if read.unread is not None:
         return CampaignRefusedError(
-            CampaignRefusal.DEFINITION_UNREAD,
+            PassRefusal.DEFINITION_UNREAD,
             f"campaign {campaign.campaign_id} runs on {campaign.dataset_name}, which reads as no "
             f"definition naming a connector, so nothing ran: {read.unread}",
         )
     if (named := read.connector) != campaign.connector:
         return CampaignRefusedError(
-            CampaignRefusal.CONNECTOR_MOVED,
+            PassRefusal.CONNECTOR_MOVED,
             f"campaign {campaign.campaign_id} was minted on {campaign.connector}, and "
             f"{campaign.dataset_name} now names {named}, so nothing ran: its measurements are "
             f"{campaign.connector}'s. Point {campaign.dataset_name} back at {campaign.connector}, "

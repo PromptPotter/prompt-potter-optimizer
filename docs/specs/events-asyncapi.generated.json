@@ -2280,10 +2280,9 @@
             "sample_started": "#/components/schemas/SampleStartedRecord",
             "scoring_locked": "#/components/schemas/ScoringLockedRecord",
             "spawned": "#/components/schemas/SpawnedRecord",
-            "spend_tombstone": "#/components/schemas/SpendTombstoneRecord",
             "standing_budget": "#/components/schemas/StandingBudgetRecord",
             "token_usage": "#/components/schemas/TokenUsageRecord",
-            "trail_tombstone": "#/components/schemas/TrailTombstoneRecord",
+            "tombstone": "#/components/schemas/TombstoneRecord",
             "untaken_bought": "#/components/schemas/UntakenBoughtRecord"
           },
           "propertyName": "record_type"
@@ -2404,16 +2403,13 @@
             "$ref": "#/components/schemas/SpawnedRecord"
           },
           {
-            "$ref": "#/components/schemas/SpendTombstoneRecord"
-          },
-          {
             "$ref": "#/components/schemas/StandingBudgetRecord"
           },
           {
             "$ref": "#/components/schemas/TokenUsageRecord"
           },
           {
-            "$ref": "#/components/schemas/TrailTombstoneRecord"
+            "$ref": "#/components/schemas/TombstoneRecord"
           },
           {
             "$ref": "#/components/schemas/UntakenBoughtRecord"
@@ -6608,10 +6604,9 @@
               "sample_started",
               "scoring_locked",
               "spawned",
-              "spend_tombstone",
               "standing_budget",
               "token_usage",
-              "trail_tombstone",
+              "tombstone",
               "untaken_bought",
               "stream_snapshot"
             ],
@@ -8630,72 +8625,6 @@
         "title": "SpendRollup",
         "type": "object"
       },
-      "SpendTombstoneRecord": {
-        "additionalProperties": false,
-        "description": "On the WORKSPACE ledger, so deleting a campaign's cycle cannot re-earn its ceiling; the\naccount's charges are `store/wallet_store.py::ChargeBook`'s, which no delete reaches.",
-        "properties": {
-          "campaign_id": {
-            "title": "Campaign Id",
-            "type": "string"
-          },
-          "cycle_id": {
-            "default": "",
-            "title": "Cycle Id",
-            "type": "string"
-          },
-          "inside": {
-            "default": [],
-            "items": {
-              "$ref": "#/components/schemas/CycleHop"
-            },
-            "title": "Inside",
-            "type": "array"
-          },
-          "metered": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/Budget"
-            },
-            "propertyNames": {
-              "enum": [
-                "bill",
-                "search_incurred"
-              ]
-            },
-            "title": "Metered",
-            "type": "object"
-          },
-          "record_type": {
-            "const": "spend_tombstone",
-            "default": "spend_tombstone",
-            "title": "Record Type",
-            "type": "string"
-          },
-          "spent": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/BankedSpend"
-            },
-            "propertyNames": {
-              "enum": [
-                "host",
-                "user"
-              ]
-            },
-            "title": "Spent",
-            "type": "object"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          }
-        },
-        "required": [
-          "campaign_id",
-          "spent",
-          "metered"
-        ],
-        "title": "SpendTombstoneRecord",
-        "type": "object"
-      },
       "StallEffect": {
         "enum": [
           "starts",
@@ -9243,20 +9172,9 @@
         "title": "TokenUsageRecord",
         "type": "object"
       },
-      "Tone": {
-        "enum": [
-          "quiet",
-          "success",
-          "live",
-          "attention",
-          "warn",
-          "danger"
-        ],
-        "type": "string"
-      },
-      "TrailTombstoneRecord": {
+      "TombstoneRecord": {
         "additionalProperties": false,
-        "description": "On the WORKSPACE ledger, so deleting a cycle cannot delete that its run stopped.",
+        "description": "On the WORKSPACE ledger, a destroyer's one commit: deleting a campaign's cycle can neither\nre-earn its ceiling nor delete that its run stopped. The account's charges are\n`store/wallet_store.py::ChargeBook`'s, which no delete reaches.",
         "properties": {
           "campaign_id": {
             "title": "Campaign Id",
@@ -9275,13 +9193,40 @@
             "title": "Inside",
             "type": "array"
           },
+          "metered": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Budget"
+            },
+            "propertyNames": {
+              "enum": [
+                "bill",
+                "search_incurred"
+              ]
+            },
+            "title": "Metered",
+            "type": "object"
+          },
           "record_type": {
-            "const": "trail_tombstone",
-            "default": "trail_tombstone",
+            "const": "tombstone",
+            "default": "tombstone",
             "title": "Record Type",
             "type": "string"
           },
+          "spent": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BankedSpend"
+            },
+            "propertyNames": {
+              "enum": [
+                "host",
+                "user"
+              ]
+            },
+            "title": "Spent",
+            "type": "object"
+          },
           "stops": {
+            "default": [],
             "items": {
               "$ref": "#/components/schemas/BankedStop"
             },
@@ -9295,10 +9240,22 @@
         },
         "required": [
           "campaign_id",
-          "stops"
+          "spent",
+          "metered"
         ],
-        "title": "TrailTombstoneRecord",
+        "title": "TombstoneRecord",
         "type": "object"
+      },
+      "Tone": {
+        "enum": [
+          "quiet",
+          "success",
+          "live",
+          "attention",
+          "warn",
+          "danger"
+        ],
+        "type": "string"
       },
       "Treatment": {
         "additionalProperties": false,

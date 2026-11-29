@@ -17234,10 +17234,9 @@
               "sample_started",
               "scoring_locked",
               "spawned",
-              "spend_tombstone",
               "standing_budget",
               "token_usage",
-              "trail_tombstone",
+              "tombstone",
               "untaken_bought",
               "stream_snapshot"
             ],

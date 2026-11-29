@@ -10,16 +10,13 @@ from promptpotter.domain.command_events import draft_of, subject_of
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
+from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
-from promptpotter.domain.records.workspace import (
-    AccountEventRecord,
-    BankedStop,
-    TrailTombstoneRecord,
-)
-from promptpotter.domain.spend import Budget, CeilingMeter
+from promptpotter.domain.records.workspace import AccountEventRecord, BankedStop, TombstoneRecord
+from promptpotter.domain.spend import ZERO_SPEND, Budget, CeilingMeter, KeySource, UserSpend
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.store.account_spend import bank_spend
+from promptpotter.infrastructure.store.account_spend import billed_spend, workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
 from promptpotter.infrastructure.store.layout import (
     inner_sandboxes_dir,
@@ -54,22 +51,16 @@ class _TrailView(NamedTuple):
     lines: tuple[TrailLine, ...]
     # The ledger's own abnormal stops, each declared state at its stamp: its cycle's to address.
     stops: tuple[tuple[Paused | Ended, str], ...]
-    banked: frozenset[Subject]
 
 
 class _Trail:
-    records: ClassVar[RecordClasses] = (
-        AccountEventRecord,
-        RunPhaseRecord,
-        TrailTombstoneRecord,
-    )
+    records: ClassVar[RecordClasses] = (AccountEventRecord, RunPhaseRecord, TombstoneRecord)
 
     def __init__(self) -> None:
         self._found: list[TrailLine] = []
         self._stops: list[tuple[Paused | Ended, str]] = []
-        self._banked: set[Subject] = set()
 
-    def feed(self, record: AccountEventRecord | RunPhaseRecord | TrailTombstoneRecord) -> None:
+    def feed(self, record: AccountEventRecord | RunPhaseRecord | TombstoneRecord) -> None:
         match record:
             case RunPhaseRecord(state=Paused() | Ended() as stop) if (
                 stop_reason_outcome(stop.stop_reason) is not StopOutcome.SUCCESS
@@ -79,8 +70,7 @@ class _Trail:
                 self._found.append(
                     TrailLine(record.timestamp, record.event, record.subject, record.user_id, "")
                 )
-            case TrailTombstoneRecord():
-                self._banked.add(record.subject)
+            case TombstoneRecord():
                 self._found.extend(_stop_line(record.inside, stop) for stop in record.stops)
             case RunPhaseRecord():
                 pass
@@ -88,7 +78,7 @@ class _Trail:
                 assert_never(record)
 
     def value(self) -> _TrailView:
-        return _TrailView(tuple(self._found), tuple(self._stops), frozenset(self._banked))
+        return _TrailView(tuple(self._found), tuple(self._stops))
 
 
 # A roster is per PROCESS (`LedgerIndex._screened`): once a read names this one, every ledger that
@@ -155,22 +145,30 @@ def bank_before_removal(
     subject: Subject,
     metered: dict[CeilingMeter, Budget],
 ) -> None:
-    """A campaign destroyer's one bank, filed at *subject*'s address, whose sandbox chain holds
-    the *ledgers*; a tombstone already standing is a crashed delete's, kept for the retry."""
-    bank_spend(workspace=workspace, ledgers=[*ledgers.values()], subject=subject, metered=metered)
-    stops = [stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)]
-    if not stops:
+    """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address,
+    whose sandbox chain holds the *ledgers*; a tombstone already standing is a crashed delete's,
+    kept for the retry. Written at nothing spent too: it is the delete's commit
+    (`WorkspaceBank.deleted`)."""
+    if subject in workspace_bank(workspace).subjects:
         return
-    log = CycleEventLog.open_workspace(workspace)
-    if subject not in LedgerIndex.of(log.path).view(_Trail).banked:
-        log.append(
-            TrailTombstoneRecord(
-                campaign_id=subject.campaign_id,
-                cycle_id=subject.cycle_id,
-                inside=subject.inside,
-                stops=tuple(stops),
-            )
+    spent = billed_spend(ledgers.values())
+    by_payer: dict[KeySource, UserSpend] = {"host": spent.host, "user": spent.user}
+    CycleEventLog.open_workspace(workspace).append(
+        TombstoneRecord(
+            campaign_id=subject.campaign_id,
+            cycle_id=subject.cycle_id,
+            inside=subject.inside,
+            spent={
+                paid_by: BankedSpend.of(part)
+                for paid_by, part in by_payer.items()
+                if part != ZERO_SPEND
+            },
+            metered=metered,
+            stops=tuple(
+                stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)
+            ),
         )
+    )
 
 
 def in_time_order(lines: Iterable[TrailLine]) -> list[TrailLine]:

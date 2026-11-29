@@ -228,9 +228,12 @@ class PassRefusal(StrEnum):
     INNER = "inner"
     NO_MANIFEST = "no_manifest"
     HELD_ELSEWHERE = "held_elsewhere"
-    # The campaign's own refusals serve `CampaignRefusal`'s values: one word at both doors.
+    # The campaign's own refusals, every run's and pass's on it, read off it and its dataset's
+    # definition alone (`admission.py::campaign_refusal`): admission refuses with the same word.
     NOT_ACTIVE = "campaign_not_active"
+    # Its dataset resolves to no definition naming a connector: gone, unoffered, or unreadable.
     DEFINITION_UNREAD = "definition_unread"
+    # Its dataset's definition now names another connector than the one it was minted on.
     CONNECTOR_MOVED = "connector_moved"
     NO_HOLDOUT = "no_holdout"
     IN_FLIGHT = "in_flight"
@@ -294,7 +297,7 @@ class PassAdmission(FrozenModel):
 def verify_admission(
     *,
     inner: bool,
-    refused: CampaignRefusal | None,
+    refused: PassRefusal | None,
     run: LiveCycleRun,
     files: bool,
 ) -> PassAdmission:
@@ -305,7 +308,7 @@ def verify_admission(
         if not files
         else PassRefusal.INNER
         if inner
-        else PassRefusal(refused.value)
+        else refused
         if refused is not None
         else PassRefusal.IN_FLIGHT
         if run.passing
@@ -347,7 +350,7 @@ def bench_status(
     bench_size: int,
     on_live_cycle: bool,
     inner: bool,
-    refused: CampaignRefusal | None,
+    refused: PassRefusal | None,
     held_by: str | None,
     origin: PassOutcome | None,
     selected: PassOutcome | None,
@@ -565,18 +568,3 @@ class BenchCurve(FrozenModel):
         if (self.area is None) is (self.state is ReadingState.READ):
             raise ValueError("a curve holds its area exactly where it reads")
         return self
-
-
-class CampaignRefusal(StrEnum):
-    """Why every run and pass on a campaign is refused, read off it and its dataset's definition
-    alone (`admission.py::campaign_refusal`): admission refuses with this code, and a served
-    can-run answer serves the same value (`PassRefusal`)."""
-
-    NOT_ACTIVE = "campaign_not_active"
-    # Its dataset resolves to no definition naming a connector: gone, unoffered, or unreadable.
-    DEFINITION_UNREAD = "definition_unread"
-    # Its dataset's definition now names another connector than the one it was minted on.
-    CONNECTOR_MOVED = "connector_moved"
-
-
-assert {r.value for r in CampaignRefusal} <= {r.value for r in PassRefusal}

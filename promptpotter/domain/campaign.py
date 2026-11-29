@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never
 
 from pydantic import Field
 
-from promptpotter.domain.bench import CampaignRefusal, DatasetSplit
+from promptpotter.domain.bench import DatasetSplit, PassRefusal
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
@@ -299,7 +299,7 @@ class CampaignRefusedError(ConflictError):
     """Every run and pass on its campaign is refused; its code is `refusal`'s. A job it ends reads
     refused however late it is asked (`jobs/registry.py::JobRegistry.release`)."""
 
-    def __init__(self, refusal: CampaignRefusal, message: str) -> None:
+    def __init__(self, refusal: PassRefusal, message: str) -> None:
         super().__init__(message, code=refusal.value)
         self.refusal = refusal
 

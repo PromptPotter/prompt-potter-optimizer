@@ -181,7 +181,7 @@ from promptpotter.config.paths import (
 )
 from promptpotter.config.settings import CODE_REVISION, TERMS_VERSION, settings
 from promptpotter.connectors import termnorm
-from promptpotter.domain.bench import CampaignRefusal
+from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError, Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob, StandingEffect
@@ -2582,7 +2582,7 @@ def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_befo
             for holder in (CampaignLaunch("ds1"), ScoringPass(MeasurementRole.BENCH)):
                 with pytest.raises(CampaignRefusedError) as archived:
                     request_jobs(stores=asker, job_registry=refusing, holder=holder, hop=hop)
-                assert archived.value.refusal is CampaignRefusal.NOT_ACTIVE, (
+                assert archived.value.refusal is PassRefusal.NOT_ACTIVE, (
                     f"an archived campaign's {holder} was admitted on room {room}"
                 )
             assert not refusing.list_all(), f"a refused act wrote a job on room {room}"
