@@ -111,7 +111,7 @@ transient abort are not second verdicts. An L1 validation failure reaches L1's o
 bounded where it is PRODUCED**; a composition site selects whole items, never cuts one —
 [`concepts/dispatch-hub.md`](concepts/dispatch-hub.md) § Every item that reaches an LLM carries an upper limit.
 
-### Four entities (outermost → innermost)
+### Five entities (outermost → innermost)
 
 - **Workspace** — the tenant's datastore at `projects/{tenant}/`.
 - **Dataset** — **its identity is its content, its name a label**.
@@ -119,6 +119,9 @@ bounded where it is PRODUCED**; a composition site selects whole items, never cu
   declaration is the `RunDeclaration`, written by every door through one `declare`.
 - **Cycle** — one node of that tree (root | fork). A check-in is a draft, never a cycle. On
   disk: [`operations/persistence-and-state.md`](operations/persistence-and-state.md).
+- **Group** — campaigns declared as one for a purpose, beside the campaigns it names
+  (`domain/campaign.py::Group`): a head-to-head is a group whose purpose is to compare, what its
+  arms declare alike.
 
 #### Two resolution seams
 

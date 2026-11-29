@@ -17,7 +17,6 @@ from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
-    CycleShareRecord,
     Hold,
     Lapse,
     Release,
@@ -49,7 +48,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     filed_kind,
     token_usage_record,
 )
-from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope, scoped
 from promptpotter.infrastructure.store.read_model import cycle_money, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
@@ -214,15 +213,10 @@ class LiveCycle(NamedTuple):
 
     def share(self) -> Budget:
         """The most the cycle may have metered of its campaign's ceiling, which a reshare moves."""
-        share = self.campaigns.last(self.hop, CycleShareRecord)
+        share = self.campaigns.holds(self.hop).claim
         if share is None:
             raise RuntimeError(f"no share landed on {self.hop} before its book opened")
-        return share.allotment
-
-
-# What an enclosing book files a nested run's sends as, as its ledger's copy of them does, where
-# the enclosing run's scope files its cells as no kind of their own (a bench pass files `bench`).
-_ENCLOSED: TokenUsageKind = "backend"
+        return share.bound
 
 
 class SpendMeter:
@@ -256,10 +250,11 @@ class SpendMeter:
         kind, above = hold.resource, hold.parent
         while above is not None and above != self.hold_id:
             parent = money.holds[above]
-            if parent.resource is None:
-                kind = _ENCLOSED
+            # A nested run's job files every send under it as the kind its spawner named.
+            if parent.node is None:
+                kind = parent.resource
             above = parent.parent
-        return None if above is None else (_ENCLOSED if kind is None else kind)
+        return None if above is None else kind
 
     def _spent(self, money: Money, *, host: bool) -> UserSpend:
         """What the share (*host*: the reserve, on the box's key) counts as spent and unreported:
@@ -288,8 +283,9 @@ class SpendMeter:
         *beside*'s are the caller's to count."""
         usd, tokens = 0.0, 0
         for hold in money.open.values():
-            kind = hold.resource or _ENCLOSED
-            if hold.parent != self.hold_id or hold.hold_id == self._aside_id or kind == beside:
+            if hold.parent != self.hold_id or hold.hold_id == self._aside_id:
+                continue
+            if (kind := hold.resource) is None or kind == beside:
                 continue
             if host or self.binds(kind):
                 held_usd, held_tokens = money.kept(hold, host=host)
@@ -345,9 +341,8 @@ class SpendBook(SpendMeter):
         # The ledger its run bills, armed at the run's start.
         self.ledger: CycleEventLog | None = None
         # A nested run's book: each send is admitted against it AND every book enclosing it, which
-        # files it as `enclosed_as`: the kind of the enclosing pass that spawned the run.
+        # files it as its job's hold names (`nested_kind`).
         self.enclosing: SpendBook | None = None
-        self.enclosed_as: TokenUsageKind = _ENCLOSED
 
     # Each read live: a running change moves the cycle's standing record and the job's hold.
     @property
@@ -367,6 +362,13 @@ class SpendBook(SpendMeter):
 
     def root(self) -> SpendBook:
         return self if self.enclosing is None else self.enclosing.root()
+
+    def nested_kind(self) -> TokenUsageKind:
+        """What the book enclosing this one files its sends as: the kind its spawning pass named
+        on this run's job hold (`nested_hold`)."""
+        if (kind := self._money().holds[self.hold_id].resource) is None:
+            raise RuntimeError(f"job {self.hold_id}'s hold names no kind its enclosing run files")
+        return kind
 
     def clock_left(self) -> float | None:
         """Seconds this launch may still run; ``None`` where no wall clock bounds it."""
@@ -504,7 +506,8 @@ class SpendBook(SpendMeter):
         while book is not None:
             if book.binds(kind) or book.enclosing is None:
                 yield book, kind
-            kind = book.enclosed_as
+            if book.enclosing is not None:
+                kind = book.nested_kind()
             book = book.enclosing
 
     def refuse_unless_room(
@@ -596,7 +599,7 @@ class SpendBook(SpendMeter):
             return None
         mode = run_scope().instrument
         return RootFiling(
-            kind=self.enclosed_as, round=current_round() if mode is None else mode.root_round
+            kind=self.nested_kind(), round=current_round() if mode is None else mode.root_round
         )
 
     def prices_sends(self) -> bool:
@@ -621,6 +624,12 @@ class SpendBook(SpendMeter):
     def money_left(self) -> Remainder:
         """What the allotment still admits past spend and holds: an enclosed run's whole ceiling."""
         return self._left(self._money(), host=False, beside=None)
+
+
+def nested_hold(job_id: str, bound: Budget, mode: InstrumentMode) -> Hold:
+    """A nested run's job hold, under its spawner's open cell or else its job, naming the kind the
+    spawner files the run's sends as (`InstrumentMode.kind`)."""
+    return Hold.unspent(job_id, bound, parent=draws_on(mode.enclosing), resource=mode.kind)
 
 
 def draws_on(book: SpendBook) -> str:

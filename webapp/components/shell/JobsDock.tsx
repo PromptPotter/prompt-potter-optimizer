@@ -3,7 +3,7 @@ import { useWorkspace } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { decodeCyclePath, encodeCyclePath } from "@/lib/ids";
 import { fmtAgo } from "@/lib/format";
-import { STATUS_MARK_INFO, type HierarchyCycle, type MachineSlot } from "@/lib/api/types";
+import { RUN_PHASE_INFO, type HierarchyCycle, type MachineSlot } from "@/lib/api/types";
 import { figureOf } from "@/lib/derivations";
 import { readyData } from "@/lib/hooks/useRead";
 import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
@@ -133,7 +133,7 @@ export function JobsDock() {
                 }}
               >
                 <span className="jobs-dock-row">
-                  <span className={cx("phase-chip", `tone-${STATUS_MARK_INFO[s.stage].tone}`)}>
+                  <span className={cx("phase-chip", `tone-${RUN_PHASE_INFO[s.stage].tone}`)}>
                     <span className="phase-dot" aria-hidden="true" />
                     {s.stage}
                   </span>

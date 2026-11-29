@@ -396,7 +396,7 @@
                             "diagnostics",
                             "escalation_panel",
                             "failing_samples",
-                            "l1_wounds",
+                            "l1_failures",
                             "measurand",
                             "mutation_memory",
                             "pipeline_param_catalogue",

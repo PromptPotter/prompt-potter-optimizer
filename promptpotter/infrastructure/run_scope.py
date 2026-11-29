@@ -37,20 +37,18 @@ UNBOUND: Literal[Unbound.UNBOUND] = Unbound.UNBOUND
 
 @dataclass(frozen=True)
 class InstrumentMode:
-    """An L4 inner cell's: ``root_round`` is its root's round, ``enclosed_as`` the spawner's kind,
-    which its sends' `RootFiling` names, and ``enclosing`` the spawner's book; the cell's own ledger
+    """An L4 inner cell's: ``root_round`` is its root's round, ``kind`` what the spawner files the
+    cell's sends as (its connector's cell, as the spawning pass files it), which the cell's job hold
+    and its sends' `RootFiling` name, and ``enclosing`` the spawner's book; the cell's own ledger
     files each call as itself (L4 is one level deep, `docs/concepts/l4.md` § Depth)."""
 
     root_round: int | None
-    enclosed_as: TokenUsageKind | None
-    enclosing: SpendBook | None = None
+    kind: TokenUsageKind
+    enclosing: SpendBook
 
     def nest(self, book: SpendBook) -> None:
         """*book*, the cell's run's own, admits each send against the spawner's too."""
-        if self.enclosing is None:
-            raise RuntimeError("a nested run spends only under its enclosing run's book")
         book.enclosing = self.enclosing
-        book.enclosed_as = self.enclosed_as or book.enclosed_as
 
 
 @dataclass(frozen=True)

@@ -31,7 +31,7 @@ from promptpotter.domain.cycle_paths import HOP_SEP, ID_COMPONENT_PATTERN, UNIT_
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.money_text import RATE_PRICED_LABEL
 from promptpotter.domain.paired_reading import UNIT_FORMATS, Estimate, EstimateForm
-from promptpotter.domain.phases import DashboardState, ProducerState, RunPhase
+from promptpotter.domain.phases import ProducerState, RunPhase
 from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
@@ -627,7 +627,6 @@ def main() -> int:
     emitted = {owner.__name__ for owner in _EXPORTED} | {
         "RunPhase",
         "ProducerState",
-        "DashboardState",
         "Tone",
     }
     # Before the blocks are collected: a model only a table's column reaches is exported too.
@@ -643,13 +642,6 @@ def main() -> int:
         _emit_enum_union(
             ProducerState,
             "What a cycle's producer is doing now (domain/phases.py::ProducerState).",
-        )
-    )
-    blocks.append(
-        _emit_enum_union(
-            DashboardState,
-            "The fine-grained activity axis, `dashboard.json::state` "
-            "(domain/phases.py::DashboardState).",
         )
     )
     blocks.append(_emit_lifecycle_filter())

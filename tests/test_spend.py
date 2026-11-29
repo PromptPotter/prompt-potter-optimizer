@@ -217,7 +217,6 @@ from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
-    CycleShareRecord,
     Hold,
     Lapse,
     PricedKeyRecord,
@@ -293,6 +292,7 @@ from promptpotter.infrastructure.llm.wallet import (
 )
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_scope import (
+    InstrumentMode,
     rescope,
     run_scope,
     scoped,
@@ -409,8 +409,8 @@ def _held(
 def _armed(stores: Stores, hop: CycleHop | None, held: HeldBudget) -> SpendBook:
     """A run's book, live on its job and its cycle's records where it has one; its share lands
     there first, as admission lands it, unless one already stands."""
-    if hop is not None and stores.campaigns.last(hop, CycleShareRecord) is None:
-        hold_moved(stores, hop, held.share)
+    if hop is not None and stores.campaigns.holds(hop).claim is None:
+        hold_moved(stores, hop, held.job_id, held.share)
     return open_spend_book(
         held,
         stores=stores,
@@ -1011,9 +1011,8 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
 ) -> None:
     launched_bank(built_stores, offline, samples(40, "TRUE"))
     laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
-    workload, cell = _inner_seat(
-        built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
-    )
+    seats = inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
+    workload, cell = _inner_seat(built_stores, seats)
     opened: list[object] = []
     monkeypatch.setattr(run_entry, "enter_cycle", lambda *a, **_kw: opened.append(a))
 
@@ -1028,7 +1027,7 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
         pytest.raises(MachineBusyError),
     ):
         await spawn.run_inner_cycle(workload, cell, {})
-    asked = spawn.inner_campaign_id(LAUNCHED_DATASET, "i", {})
+    asked = spawn.inner_campaign_id(LAUNCHED_DATASET, seats.cells[0], {})
     assert (
         sandbox_store(built_stores, workload.spawn.inside[-1]).campaigns.load_campaign(asked)
         is None
@@ -1380,7 +1379,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     def declare(budget: Budget) -> None:
         # Money binds on the cycle's share, the rest on its own axes: both records, both live.
         campaigns.append(hop, StandingBudgetRecord(budget=budget.only(CYCLE_AXES)))
-        hold_moved(built_stores, hop, budget.only(MONEY_AXES))
+        hold_moved(built_stores, hop, declared.job_id, budget.only(MONEY_AXES))
 
     CycleEventLog.open(CycleDir(cycle_dir)).append(billed_call(1.0, input_tokens=9_000))
     book = _armed(built_stores, hop, declared)
@@ -1401,7 +1400,9 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     )
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
     # Another PROCESS's reshare lands on the cycle's ledger, behind this process's own write of it.
-    CycleEventLog.open(CycleDir(cycle_dir)).append(CycleShareRecord(allotment=Budget(usd=0.50)))
+    CycleEventLog.open(CycleDir(cycle_dir)).append(
+        Hold.unspent(declared.job_id, Budget(usd=0.50), parent=hop.campaign_id)
+    )
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, (
         "a share another process moved was hidden from the running book"
     )
@@ -2165,7 +2166,7 @@ def test_with_overshoot_on_a_call_holds_its_nodes_mean_bill_in_the_run_after_the
     assert held("judge", 0.01) == worst.budget, "overshoot off still held a call below its worst"
     # An inner run arms no cycle of its own: its root's switch sizes its calls (decision 23).
     _change_run_limits(CommandDispatcher(built_stores, jobs), hop, Budget(), overshoot=True)
-    inner = spend_book(5.0, enclosing=book)
+    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
     held("judge", 0.02, inner)
     assert held("judge", 0.04, inner) == Budget(usd=0.02, tokens=100), (
         "an inner run held a call at its worst case under its root's overshoot switch"
@@ -2515,7 +2516,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     nested, benched = (CycleEventLog.open(CycleDir(inner_ledgers.cycle_dir(h))) for h in hops)
     book = spend_book(0.05, meters="search_incurred", metered_on=root.path)
     book.ledger = root
-    inner = spend_book(5.0, enclosing=book)
+    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
     price = telemetry.call_price(
         "optimizer",
         TokenAccount(input=10, output=5),
@@ -2537,16 +2538,13 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
         "a nested run's replay reached its root's search-incurred meter at another price"
     )
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
-    with scoped(filed_as="bench"), scoped():
+    with scoped(filed_as="bench"), scoped(book=book):
         enter_inner_cell(
             _inner_seat(built_stores, inner_cells("potter"))[0].spawn, built_stores.campaigns, "c"
         )
         mode = run_scope().instrument
         assert mode is not None
-        inner.enclosed_as = (
-            mode.enclosed_as or inner.enclosed_as
-        )  # as `InstrumentMode.nest` nests it
-        with _billing_on(benched, inner):
+        with _billing_on(benched, spend_book(5.0, nested=mode)):
             telemetry.emit_replay_usage(
                 node="cell",
                 usage=TokenAccount(input=10, output=5),
@@ -2667,6 +2665,33 @@ def test_a_rates_file_rewritten_under_a_live_reader_reprices_its_next_lookup(
         )
 
 
+def test_a_book_v0_8_21_wrote_with_a_nested_runs_holds_bills_and_files_the_same(
+    built_stores: Stores,
+) -> None:
+    # As v0.8.21 filed them: a nested run's job hold named no kind; a job's hold is the one with
+    # no node, so a call's node files under the nested job, the set-aside stays no job's.
+    def hold(
+        hold_id: str, parent: str | None, resource: TokenUsageKind | None, node: str | None
+    ) -> Hold:
+        return Hold(
+            hold_id=hold_id, parent=parent, key_source="host", bound=Budget(usd=1.0),
+            resource=resource, node=node, ledger="l" if node == "l1_generate" else None,
+        )  # fmt: skip
+
+    book = built_stores.charges
+    call = billed_call(0.1, hold_id="call").money
+    assert isinstance(call, Bill)
+    book.append(hold("outer", None, None, None), hold("aside", "outer", "bench", None))
+    book.append(hold("cell", "outer", "backend", "backend_cell"), hold("inner", "cell", None, None))
+    book.append(hold("call", "inner", "optimizer", "l1_generate"), call, Release(hold_id="aside"))
+    money = money_on(book.path)
+    assert account_bill(book).host.used_usd == pytest.approx(0.1), "a base book billed otherwise"
+    assert set(money.by_node) == {("inner", "l1_generate")}, (
+        "a call of a base book's nested run filed its node under another job"
+    )
+    assert money.drawn["outer"].host.used_usd == pytest.approx(0.1), "a bill skipped its job"
+
+
 @pytest.mark.usefixtures("run_bound")
 def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_ledger(
     tmp_path: Path, offline: Router
@@ -2676,7 +2701,7 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     book = spend_book(0.05)
     book.ledger = root
     nested = CycleEventLog(tmp_path / "nested.jsonl")
-    inner = spend_book(5.0, enclosing=book)
+    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
     inner.ledger = nested
     with _billing_on(nested, inner):
         jumping_clock(_owned_chat("inner", "nested"))
@@ -4310,7 +4335,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
     claim_cycle(metered, hop, job.job_id)
     assert job.holds_slot, "an empty box must hand out a slot, not a place in line"
     _admitted(metered, registry, job.job_id, Budget(usd=0.30, tokens=5_000_000))
-    hold_moved(metered, hop, Budget(usd=0.15, tokens=2_500_000))
+    hold_moved(metered, hop, job.job_id, Budget(usd=0.15, tokens=2_500_000))
     dispatcher = CommandDispatcher(metered, registry)
     _change_run_limits(dispatcher, hop, Budget(rounds=3))
     _change_run_limits(dispatcher, hop, Budget(tokens=1_000))
@@ -4328,7 +4353,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
     assert standing.budget == Budget(rounds=3), (
         "the standing record is written WHOLE: a spend move must carry the round cap it did not touch"
     )
-    assert metered.campaigns.read_campaign_ceiling(campaign).budget == Budget(tokens=1_000), (
+    assert metered.campaigns.read_campaign_ceiling(campaign) == Budget(tokens=1_000), (
         "a money ceiling landed on one cycle, not the campaign every cycle shares"
     )
     # An UNCAP lifts the campaign's ceiling; the account still binds it through the reservation.
@@ -4337,7 +4362,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
         "the armed ceiling is not what a stop fires at: the campaign's money and the cycle's own"
     )
     lifted, held = (
-        metered.campaigns.read_campaign_ceiling(campaign).budget,
+        metered.campaigns.read_campaign_ceiling(campaign),
         registry.get(job.job_id),
     )
     assert lifted == Budget(usd=UNBOUNDED, tokens=1_000), (
@@ -4396,7 +4421,7 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
     )
     claim_cycle(forker, fork, job.job_id)
     _admitted(forker, registry, job.job_id, Budget(usd=0.8))
-    hold_moved(forker, fork, Budget(usd=0.8))
+    hold_moved(forker, fork, job.job_id, Budget(usd=0.8))
     forker.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     allowance = account_of(forker)
     # A changed ceiling is admitted as a launch is: dollars its cells cannot be held to refuse.
@@ -4410,7 +4435,7 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
         )
     at = _at(forker, fork)
     change_budget(Budget(usd=5.0), stores=forker, job_registry=registry, at=at, sends=_CELLS)
-    caps = forker.campaigns.read_campaign_ceiling(at.campaign).budget
+    caps = forker.campaigns.read_campaign_ceiling(at.campaign)
     _, relaunched = admit_launch(
         declared=Budget(),
         user=allowance,
@@ -4515,7 +4540,7 @@ def test_a_door_reads_a_live_runs_bench_set_aside_as_its_book_stops_on_it(offlin
         _pay(ledger, 0.2, input_tokens=1_000, output_tokens=0)
     job, cell, bound = run_holding(stores, hop), uuid.uuid4().hex, Budget(usd=0.2, tokens=0)
     for record in (
-        Hold.of_job(job, Budget(usd=1.0, tokens=0), parent=None),
+        Hold.unspent(job, Budget(usd=1.0, tokens=0), parent=None),
         Hold(
             hold_id=cell,
             parent=job,
@@ -4575,7 +4600,7 @@ def _two_admitted_runs(
             hop=racing_hop,
         )
         _admitted(racer, racing, held_job.job_id, Budget(usd=0.0))
-        hold_moved(racer, racing_hop, Budget(usd=0.0))
+        hold_moved(racer, racing_hop, held_job.job_id, Budget(usd=0.0))
     return racer, racing, raced
 
 
@@ -4696,7 +4721,7 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
     )
     claim_cycle(own, at, job.job_id)
     _admitted(own, registry, job.job_id, Budget(usd=0.0))
-    hold_moved(own, at, Budget(usd=0.0))
+    hold_moved(own, at, job.job_id, Budget(usd=0.0))
     change_budget(
         Budget(usd=0.5), stores=own, job_registry=registry, at=_at(own, at), sends=_OWN_ONLY
     )

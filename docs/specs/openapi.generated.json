@@ -1171,9 +1171,29 @@
         "type": "object"
       },
       "ArmRequest-Output": {
-        "additionalProperties": {
-          "$ref": "#/components/schemas/JsonValue"
+        "additionalProperties": false,
+        "description": "One arm as asked: its key, and the optimizer it runs with that optimizer's knobs.",
+        "properties": {
+          "arm_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Arm Key",
+            "type": "string"
+          },
+          "optimization": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/JsonValue"
+            },
+            "description": "Laid over the dataset's own `optimization`: `optimizer` is required, and `halt_at_fitness` is refused, since every arm runs the head-to-head's budget to its end.",
+            "type": "object"
+          }
         },
+        "required": [
+          "arm_key",
+          "optimization"
+        ],
+        "title": "ArmRequest",
         "type": "object"
       },
       "ArmSamples": {
@@ -2703,6 +2723,21 @@
         },
         "title": "CampaignLayer",
         "type": "object"
+      },
+      "CampaignPhase": {
+        "description": "The bench's phases. An optimizer's own are its llm nodes' (``LlmNode.phase``).",
+        "enum": [
+          "init",
+          "origin",
+          "propose",
+          "measure",
+          "select",
+          "adapt",
+          "bench",
+          "verify"
+        ],
+        "title": "CampaignPhase",
+        "type": "string"
       },
       "CampaignPipelineResponse": {
         "additionalProperties": false,
@@ -5422,22 +5457,6 @@
         ],
         "title": "DashboardSample",
         "type": "object"
-      },
-      "DashboardState": {
-        "description": "The fine-grained activity vocabulary of ``dashboard.json::state``, apart from the run phase.",
-        "enum": [
-          "init",
-          "origin",
-          "proposing",
-          "scoring",
-          "between_samples",
-          "between_candidates",
-          "optimizer_step",
-          "bench",
-          "stopped"
-        ],
-        "title": "DashboardState",
-        "type": "string"
       },
       "DatasetIndexEntry": {
         "additionalProperties": false,
@@ -15630,10 +15649,16 @@
       },
       "RunStatus": {
         "additionalProperties": false,
-        "description": "How a run stands on a row: its phase, why it stopped, and the mark drawn beside it.",
+        "description": "How a run stands on a row: its phase, why it stopped, and the mark and words drawn for it.",
         "properties": {
-          "mark": {
-            "$ref": "#/components/schemas/StatusMark"
+          "glyph": {
+            "description": "A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived.",
+            "title": "Glyph",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
           },
           "run_phase": {
             "$ref": "#/components/schemas/RunPhase"
@@ -15648,12 +15673,17 @@
               }
             ],
             "description": "Null while the run has not stopped."
+          },
+          "tone": {
+            "$ref": "#/components/schemas/Tone"
           }
         },
         "required": [
           "run_phase",
           "stop_reason",
-          "mark"
+          "glyph",
+          "tone",
+          "label"
         ],
         "title": "RunStatus",
         "type": "object"
@@ -16179,7 +16209,7 @@
       },
       "ServedDashboard": {
         "additionalProperties": false,
-        "description": "A cycle's dashboard as it is SERVED: the fold's facts, and beside them what only the\nserving seam can say — the run phase and its producer, the controls armed now, the campaign's\nown meter, and every reading a surface would otherwise decide for itself. Nothing here reaches\ndisk, and every field is required: one builder (``_serve``) states them all, for the head and\nfor a replay alike. What the banked state holds as an INPUT to one of those readings\n(``LiveDashboardState``'s own fields) is not served beside it.",
+        "description": "A cycle's dashboard as it is SERVED: the fold's facts, and beside them what only the\nserving seam can say — the run phase and its producer, the controls armed now, the campaign's\nown meter, and every reading a surface would otherwise decide for itself. Nothing here reaches\ndisk, and every field is required: one builder (``_serve``) states them all, for the head and\nfor a replay alike. What the banked state holds as an INPUT to one of those readings\n(``LiveDashboard``'s own fields) is not served beside it.",
         "properties": {
           "active": {
             "anyOf": [
@@ -16413,9 +16443,13 @@
             "description": "The cycle's calls billed past their hold (`run_limits.overshoot`), off the account's charge book; null on a replay, which reads none."
           },
           "pause_waits_on": {
-            "description": "What a pause asked now waits on: the optimizer's step by its served name, else `state` worded (`DASHBOARD_STATE_PAUSE_WORDS`).",
+            "description": "What a pause asked now waits on: the optimizer's step by its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`).",
             "title": "Pause Waits On",
             "type": "string"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/CampaignPhase",
+            "default": "init"
           },
           "producer": {
             "$ref": "#/components/schemas/ProducerReading",
@@ -16490,10 +16524,6 @@
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
             "description": "The cycle's spend under the campaign's ceiling meter, a manifest fact no ledger record carries."
-          },
-          "state": {
-            "$ref": "#/components/schemas/DashboardState",
-            "default": "init"
           },
           "stop": {
             "anyOf": [
@@ -17171,11 +17201,9 @@
               "backend_warning",
               "bank_partition",
               "bench_scored",
-              "campaign_ceiling",
               "cell_beat",
               "cycle_final",
               "cycle_minted",
-              "cycle_share",
               "cycle_superseded",
               "decision",
               "error",
@@ -17391,37 +17419,6 @@
         ],
         "title": "StartRunPayload",
         "type": "object"
-      },
-      "StatusMark": {
-        "anyOf": [
-          {
-            "enum": [
-              "queued",
-              "starting",
-              "running",
-              "scoring",
-              "paused",
-              "gate",
-              "detached"
-            ],
-            "type": "string"
-          },
-          {
-            "enum": [
-              "success",
-              "halted",
-              "failed"
-            ],
-            "type": "string"
-          },
-          {
-            "enum": [
-              "archived",
-              "unknown"
-            ],
-            "type": "string"
-          }
-        ]
       },
       "StepFacts": {
         "additionalProperties": false,
@@ -18995,9 +18992,16 @@
             "type": "array"
           },
           "axis": {
-            "description": "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or an axis on the generator's own output rather than a pipeline param: ``l1_generate.output`` (parse/shape failures) or ``variant`` (a whole-candidate verdict: a no-op, duplicate or repeat mutation).",
-            "title": "Axis",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure of the generator's own output; null on a whole-candidate verdict (a no-op, duplicate or repeat mutation), which no one axis carries.",
+            "title": "Axis"
           },
           "reason": {
             "$ref": "#/components/schemas/ValidationReason"

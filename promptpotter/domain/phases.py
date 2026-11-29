@@ -27,6 +27,22 @@ class CampaignPhase(enum.StrEnum):
     VERIFY = "verify"
 
 
+#: What a pause asked in each phase waits on; an optimizer's open step is named by its own name.
+PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
+    {
+        CampaignPhase.INIT: "starting up",
+        CampaignPhase.ORIGIN: "scoring origin",
+        CampaignPhase.PROPOSE: "generating candidates",
+        CampaignPhase.MEASURE: "scoring samples",
+        CampaignPhase.SELECT: "the optimizer's step",
+        CampaignPhase.ADAPT: "the optimizer's step",
+        CampaignPhase.BENCH: "grading on the bench set",
+        CampaignPhase.VERIFY: "grading the verification pass",
+    }
+)
+assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
+
+
 class StopReason(enum.StrEnum):
     """Why a cycle's run ended or paused."""
 
@@ -50,7 +66,7 @@ class StopReason(enum.StrEnum):
     ORIGIN_GATE = "origin_gate"
     # Raised at the first cell the backend could not reach once its own retries were spent.
     BACKEND_UNREACHABLE = "backend_unreachable"
-    # PANEL_HOLE's, where a hole is the backend's (``SERVER``): the one re-measuring may heal.
+    # PANEL_HOLE's, where a hole's category holes on it (``ErrorCategoryInfo.holes``).
     BACKEND_HOLE = "backend_hole"
     PROVIDER_CREDIT = "provider_credit_exhausted"
     PROVIDER_THROTTLED = "provider_throttled"
@@ -357,6 +373,9 @@ class RunPhaseInfo(NamedTuple):
     """What one run phase is, for every surface that names or tests it."""
 
     label: str
+    # The mark drawn beside a run's row; a terminal run's is its stop outcome's (`StopOutcome.mark`).
+    glyph: str
+    tone: Tone
     walks: bool
     settled: bool
     awaits_operator: bool
@@ -378,6 +397,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
     {
         RunPhase.QUEUED: RunPhaseInfo(
             "Queued",
+            "…",
+            "quiet",
             False,
             False,
             False,
@@ -386,14 +407,28 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             worded_refusal("run_queued", f"Queued — {QUEUE_STARTS_ITSELF}."),
         ),
         RunPhase.STARTING: RunPhaseInfo(
-            "Starting", False, False, False, 1, None, worded_refusal("run_starting", "Starting up…")
+            "Starting",
+            "◌",
+            "live",
+            False,
+            False,
+            False,
+            1,
+            None,
+            worded_refusal("run_starting", "Starting up…"),
         ),
-        RunPhase.RUNNING: RunPhaseInfo("Running", True, False, False, 1, "pause", None),
+        RunPhase.RUNNING: RunPhaseInfo(
+            "Running", "●", "live", True, False, False, 1, "pause", None
+        ),
         # No loop walks it, so a skip or a look-ahead has nothing to spend; the one stop reaches it.
-        RunPhase.SCORING: RunPhaseInfo("Scoring", False, False, False, 1, "pause", None),
+        RunPhase.SCORING: RunPhaseInfo(
+            "Scoring", "◐", "live", False, False, False, 1, "pause", None
+        ),
         # Asked to pause, an attached producer runs on to its checkpoint.
         RunPhase.PAUSED: RunPhaseInfo(
             "Paused",
+            "‖",
+            "quiet",
             False,
             False,
             False,
@@ -404,6 +439,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
         # Blocked on the operator, so it leads the dock; its act answers the arms it holds for.
         RunPhase.GATE: RunPhaseInfo(
             "Holding",
+            "◆",
+            "attention",
             False,
             False,
             True,
@@ -417,6 +454,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
         ),
         RunPhase.DETACHED: RunPhaseInfo(
             "Detached",
+            "⊘",
+            "warn",
             False,
             False,
             False,
@@ -426,6 +465,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
         ),
         RunPhase.TERMINAL: RunPhaseInfo(
             "Ended",
+            "?",
+            "quiet",
             False,
             True,
             False,
@@ -450,37 +491,6 @@ def run_phase_label(run_phase: RunPhase, stop_reason: StopReason | None) -> str:
     return "—" if stop_reason is None else STOP_REASON_INFO[stop_reason].label
 
 
-class DashboardState(enum.StrEnum):
-    """The fine-grained activity vocabulary of ``dashboard.json::state``, apart from the run phase."""
-
-    INIT = "init"
-    ORIGIN = "origin"
-    PROPOSING = "proposing"
-    SCORING = "scoring"
-    BETWEEN_SAMPLES = "between_samples"
-    BETWEEN_CANDIDATES = "between_candidates"
-    OPTIMIZER_STEP = "optimizer_step"
-    BENCH = "bench"
-    STOPPED = "stopped"
-
-
-#: What a pause waits on, every state worded; a served `optimizer_step` names its step in place.
-DASHBOARD_STATE_PAUSE_WORDS: Worded[DashboardState, str] = Worded(
-    {
-        DashboardState.INIT: "starting up",
-        DashboardState.ORIGIN: "scoring origin",
-        DashboardState.PROPOSING: "generating candidates",
-        DashboardState.SCORING: "scoring samples",
-        DashboardState.BETWEEN_SAMPLES: "scoring samples",
-        DashboardState.BETWEEN_CANDIDATES: "scoring samples",
-        DashboardState.OPTIMIZER_STEP: "the optimizer's step",
-        DashboardState.BENCH: "grading on the bench set",
-        DashboardState.STOPPED: "the current round",
-    }
-)
-assert set(DASHBOARD_STATE_PAUSE_WORDS) == set(DashboardState)
-
-
 class StopOutcome(enum.StrEnum):
     """``PAUSED`` is the ONLY non-terminal outcome: the worker exited, the cycle keeps no ``finished_at``."""
 
@@ -494,6 +504,17 @@ class StopOutcome(enum.StrEnum):
         """All a shell, a CI wrapper or a spawning server reads; a pause exits as an interrupt does."""
         return {StopOutcome.FAILED: 1, StopOutcome.PAUSED: 130}.get(self, 0)
 
+    @property
+    def mark(self) -> tuple[str, Tone]:
+        """The glyph and tone a run this outcome ended is drawn with; a pause's is its phase's."""
+        marks: dict[StopOutcome, tuple[str, Tone]] = {
+            StopOutcome.SUCCESS: ("✓", "success"),
+            StopOutcome.HALTED: ("■", "warn"),
+            StopOutcome.FAILED: ("✕", "danger"),
+            StopOutcome.PAUSED: ("‖", "warn"),
+        }
+        return marks[self]
+
 
 class StopCategory(enum.StrEnum):
     SEARCH = "search"
@@ -505,19 +526,18 @@ class StopCategory(enum.StrEnum):
 
 
 class StopReasonInfo(NamedTuple):
-    """``halts_mid_round``: a round this reason CUTS is left on disk PARTIAL. No defaults, on purpose."""
+    """No defaults, on purpose."""
 
     label: str
     outcome: StopOutcome
     category: StopCategory
-    halts_mid_round: bool
     has_traceback: bool
     next_step: str
     grades_selection: bool
     next_acts: tuple[NextAct, ...]
 
 
-# `halts_mid_round` follows WHERE a stop is raised, never severity. `next_step` states the fact past
+# `next_step` states the fact past
 # the stop in every surface's words, naming no verb or file; `next_acts` are the acts it names.
 STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     {
@@ -525,7 +545,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Rounds budget reached",
             StopOutcome.SUCCESS,
             StopCategory.LIMIT,
-            False,
             False,
             "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; "
             "else read the review.",
@@ -537,32 +556,30 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             ),
         ),
         StopReason.TARGET_HIT: StopReasonInfo(
-            "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, False, "", True, ()
+            "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
         ),
         StopReason.LIVES_EXHAUSTED: StopReasonInfo(
-            "Out of lives", StopOutcome.SUCCESS, StopCategory.SEARCH, False, False, "", True, ()
+            "Out of lives", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
         ),
         StopReason.HARD_CAP: StopReasonInfo(
-            "Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, False, "", True, ()
+            "Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, "", True, ()
         ),
         StopReason.OPTIMIZER_EXHAUSTED: StopReasonInfo(
             "Optimizer out of moves",
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            False,
             "",
             True,
             (),
         ),
         StopReason.REBASED: StopReasonInfo(
-            "Rebased to fork", StopOutcome.SUCCESS, StopCategory.SEARCH, False, False, "", False, ()
+            "Rebased to fork", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", False, ()
         ),
         StopReason.PAUSED: StopReasonInfo(
             "Paused",
             StopOutcome.PAUSED,
             StopCategory.OPERATOR,
-            True,
             False,
             "Resuming picks it up at the next checkpoint.",
             False,
@@ -572,7 +589,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Panel left holed",
             StopOutcome.HALTED,
             StopCategory.LIMIT,
-            False,
             False,
             "The round is discarded, each hole named by its category and error: resuming re-measures "
             "them. The panel gate off elects on the holed panel.",
@@ -586,7 +602,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Adapter output owed",
             StopOutcome.PAUSED,
             StopCategory.FAILURE,
-            True,
             False,
             "The round before's adapter landed nothing in its re-runs; resuming re-runs it before "
             "the next walk.",
@@ -598,7 +613,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.SEARCH,
             False,
-            False,
             "The optimizer judged the run past recovering and said why: fix what it names, then "
             "resume, or start a fresh campaign.",
             True,
@@ -609,7 +623,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Spend budget reached",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
-            True,
             False,
             "The spend cap counts every launch so far: raise it above what it already counts, then "
             "resume.",
@@ -625,7 +638,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Token budget reached",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
-            True,
             False,
             "Raise the token cap above what is already spent, then resume.",
             True,
@@ -641,7 +653,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Host allowance used up",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
-            True,
             False,
             "The box's allowance for this account is spent: a resume sends on the account's own key, "
             "and a backend's sends still run on the box's key.",
@@ -653,7 +664,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Wall clock reached",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
-            True,
             False,
             "Resuming runs another launch under the same clock; the run limits move it.",
             True,
@@ -667,7 +677,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.OPERATOR,
             False,
-            False,
             "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the "
             "gate grades it again; an origin still unhealthy when resumed passes on that resume. "
             "The resume that proceeds runs the bench pass the halt skipped. An edited origin is a "
@@ -679,7 +688,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Backend unreachable",
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
-            True,
             False,
             "The unreached cell is a hole, not a score: restore the backend or the network it "
             "needs, then resuming re-measures it.",
@@ -691,7 +699,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            False,
             "The backend answered a cell with a server error it did not recover from, in the words "
             "it gave: resuming re-measures the round's holes.",
             True,
@@ -702,7 +709,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Provider out of credit",
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
-            True,
             False,
             "Raise the provider key's limit or top up its credit, then resume; a refused cell is a "
             "hole it re-measures.",
@@ -714,7 +720,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Provider rate-limited",
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
-            True,
             False,
             "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait "
             "out its quota, then resume; the refused cell is a hole it re-measures.",
@@ -726,7 +731,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Price list unreachable",
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
-            True,
             False,
             "Nothing was sent and the backend is untouched: the gateway's host price list did not "
             "answer, so no send under the USD ceiling could be priced. Resume once it answers; a "
@@ -739,7 +743,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "No rate under the spend cap",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
-            True,
             False,
             "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. "
             "Run it on a provider and model the rate table prices, or drop the dollar cap and bound "
@@ -752,7 +755,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             True,
-            True,
             "The run raised an error it did not expect, and its traceback is kept; resuming re-runs "
             "from the last closed round.",
             False,
@@ -763,7 +765,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Input refused",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
-            True,
             False,
             "The run declined its input at run init, so nothing was searched. A spend cap under one "
             "round is raised in the run limits or met by narrowing the round's nodes; then resume.",
@@ -772,14 +773,13 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         ),
         # A JOB's ending, never a cycle's: the launch left before it held a run.
         StopReason.NOT_ADMITTED: StopReasonInfo(
-            "Not admitted", StopOutcome.HALTED, StopCategory.LIMIT, False, False, "", False, ()
+            "Not admitted", StopOutcome.HALTED, StopCategory.LIMIT, False, "", False, ()
         ),
         # Declared by the REAPER; mid-round because a vanished process died at an arbitrary point.
         StopReason.PRODUCER_VANISHED: StopReasonInfo(
             "Producer vanished",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
-            True,
             False,
             "",
             False,
@@ -787,13 +787,12 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         ),
         # Like OPTIMIZER_TIMEOUT, caught by TYPE at the round loop: the closed rounds' selection stands.
         StopReason.RENDER_ERROR: StopReasonInfo(
-            "Render error", StopOutcome.FAILED, StopCategory.FAILURE, True, True, "", True, ()
+            "Render error", StopOutcome.FAILED, StopCategory.FAILURE, True, "", True, ()
         ),
         StopReason.DIVERGED: StopReasonInfo(
             "Diverged",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
-            False,
             False,
             "A recorded decision no longer replays under the loaded optimizer and scorer: fork "
             "here to branch under them, or revert the change to continue.",
@@ -804,7 +803,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Optimizer timeout",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
-            True,
             False,
             "",
             True,
@@ -851,28 +849,32 @@ def stop_refused(reason: StopReason, *, unmeasured: int | None = None) -> Diagno
 class ErrorCategoryInfo(NamedTuple):
     # The configuration under test answers for it, so a cell of it scores, never a hole.
     charged: bool
-    # The stop a refused send (`SendRefusedError`) or a banked hole of it ends the run on.
-    stops: StopReason | None
+    # The stop a refused send (`SendRefusedError`) of it ends the run on, replayed or fresh.
+    refuses: StopReason | None
+    # The stop a panel holed by it halts on, the hole a re-measure may heal; else `PANEL_HOLE`.
+    holes: StopReason | None
 
 
 ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
-    ErrorCategory.CLIENT: ErrorCategoryInfo(True, None),
-    ErrorCategory.PARAMETER_REFUSED: ErrorCategoryInfo(True, None),
-    ErrorCategory.SERVER: ErrorCategoryInfo(False, None),
-    ErrorCategory.CONNECTION: ErrorCategoryInfo(False, StopReason.BACKEND_UNREACHABLE),
-    ErrorCategory.PROVIDER_CREDIT: ErrorCategoryInfo(False, StopReason.PROVIDER_CREDIT),
-    ErrorCategory.PROVIDER_THROTTLED: ErrorCategoryInfo(False, StopReason.PROVIDER_THROTTLED),
-    ErrorCategory.SPEND_CEILING: ErrorCategoryInfo(False, StopReason.SPEND_BUDGET),
-    ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET),
-    ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE),
-    ErrorCategory.WALL_CLOCK: ErrorCategoryInfo(False, StopReason.WALL_CLOCK),
+    ErrorCategory.CLIENT: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.PARAMETER_REFUSED: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.SERVER: ErrorCategoryInfo(False, None, StopReason.BACKEND_HOLE),
+    ErrorCategory.CONNECTION: ErrorCategoryInfo(False, StopReason.BACKEND_UNREACHABLE, None),
+    ErrorCategory.PROVIDER_CREDIT: ErrorCategoryInfo(False, StopReason.PROVIDER_CREDIT, None),
+    ErrorCategory.PROVIDER_THROTTLED: ErrorCategoryInfo(False, StopReason.PROVIDER_THROTTLED, None),
+    ErrorCategory.SPEND_CEILING: ErrorCategoryInfo(False, StopReason.SPEND_BUDGET, None),
+    ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET, None),
+    ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE, None),
+    ErrorCategory.WALL_CLOCK: ErrorCategoryInfo(False, StopReason.WALL_CLOCK, None),
     ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(
-        False, StopReason.PRICE_LIST_UNREACHABLE
+        False, StopReason.PRICE_LIST_UNREACHABLE, None
     ),
-    ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE),
-    ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None),
-    ErrorCategory.HALTED: ErrorCategoryInfo(True, None),
-    ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None),
-    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None),
+    ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
+    ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
+    ErrorCategory.UNKNOWN: ErrorCategoryInfo(True, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
+#: The hole stops a re-measure may heal.
+HEALED_HOLES = frozenset(i.holes for i in ERROR_CATEGORY_INFO.values() if i.holes is not None)

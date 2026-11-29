@@ -1,4 +1,5 @@
-"""Money on a ledger: a hold and its charge-book lines, one answered send, and a cycle's budget and share."""
+"""Money on a ledger: a hold (a run's or a call's, a campaign's ceiling, a cycle's share of it) and
+the charge book's lines, one answered send, and a cycle's standing budget."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from promptpotter.domain.spend import (
     Budget,
     KeySource,
     TokenUsageKind,
+    UserSpend,
     bill_or_rate_usd,
     cycle_axes_only,
     money_axes_only,
@@ -48,36 +50,47 @@ class CallPrice(FrozenModel):
 
 
 class Hold(CycleRecord):
-    """A hold, filed on the book of what it holds: on the account's charge book a run's or a call's
-    money, open until a bill or a release closes it (a later hold of the same id restates its
-    bound); on a cycle's ledger a job's claim of that cycle, until its run declares itself or the
-    job dies (`infrastructure/holders.py`)."""
+    """A hold, filed on the book of what it holds (a later hold of the same id restates its
+    bound): on the account's charge book a run's or a call's money, open until a bill or a release
+    closes it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling (every move
+    through `jobs/holds.py::move_campaign_money`); on a cycle's ledger, drawing on its campaign's,
+    a job's claim of the cycle at its share of that ceiling (every move through `hold_moved`),
+    until its run declares itself or the job dies (`infrastructure/holders.py`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
-    # The hold it draws on: a call's its run's, an inner run's its enclosing run's; ``None`` draws
-    # on the account alone.
+    # The hold it draws on: a call's its run's, an inner run's its enclosing run's, a cycle's
+    # claim its campaign's ceiling; ``None`` draws on the account alone, or is that ceiling.
     parent: str | None
     key_source: KeySource
     # The most it and every hold under it may draw; ``None`` on an axis nothing bounds.
     bound: Budget
-    # The kind a call's or a cell's hold binds, as its run's share files it; ``None`` on a job's.
+    # The kind a call's or a cell's hold binds, as its run's share files it, and a nested run's
+    # job's the kind its spawning pass files the run's sends as; ``None`` on any other job's.
     resource: TokenUsageKind | None
-    # The node a call or a cell sends for; ``None`` on a job's.
+    # The node a call or a cell sends for; ``None`` on a job's (a nested run's too).
     node: str | None
     # The ledger a call's sends land on, relative to the account; ``None`` on a job's or a cell's.
     ledger: str | None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
-    def of_job(cls, job_id: str, bound: Budget, *, parent: str | None) -> Hold:
-        """A job's own hold, its id the job's: its sends draw on the box's key unless a call's says."""
+    def unspent(
+        cls,
+        hold_id: str,
+        bound: Budget,
+        *,
+        parent: str | None,
+        resource: TokenUsageKind | None = None,
+    ) -> Hold:
+        """A hold no call sends under: a job's own (its sends draw on the box's key unless a
+        call's says), a campaign's ceiling, a cycle's claim."""
         return cls(
-            hold_id=job_id,
+            hold_id=hold_id,
             parent=parent,
             key_source="host",
             bound=bound,
-            resource=None,
+            resource=resource,
             node=None,
             ledger=None,
         )
@@ -113,8 +126,43 @@ class Lapse(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class BankedSpend(FrozenModel):
+    """One wallet's `UserSpend`, as a tombstone banks it."""
+
+    used_usd: float
+    # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
+    rate_priced_usd: float
+    used_tokens: int
+    unpriced_tokens: int
+
+    @classmethod
+    def of(cls, spent: UserSpend) -> BankedSpend:
+        """Bills alone: an unreported send's cost stays on the account (`Lapse`), past any delete."""
+        return cls(
+            used_usd=spent.used_usd,
+            rate_priced_usd=spent.rate_priced_usd,
+            used_tokens=spent.used_tokens,
+            unpriced_tokens=spent.unpriced_tokens,
+        )
+
+    @property
+    def spend(self) -> UserSpend:
+        return UserSpend(**self.model_dump())
+
+
+class Refund(FrozenModel):
+    """A credit, never a hold's close: what the host's key billed on the holds whose ledger lies
+    under a run a landing dropped, given back to its account (`maintenance/landing.py`)."""
+
+    record_type: Literal["refund"] = "refund"
+    # The dropped run's directory, relative to the account, as `Hold.ledger` is.
+    unit: str
+    refunded: BankedSpend
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
-ChargeLine = Annotated[Hold | Bill | Release | Lapse, Field(discriminator="record_type")]
+ChargeLine = Annotated[Hold | Bill | Release | Lapse | Refund, Field(discriminator="record_type")]
 
 
 class RootFiling(FrozenModel):
@@ -199,8 +247,11 @@ class StandingBudgetRecord(CycleRecord):
 
     forks_inherit: ClassVar[bool] = False
     record_type: Literal["standing_budget"] = "standing_budget"
-    # The cycle axes an operator named; the money axes are the campaign's (`CampaignCeilingRecord`).
+    # The cycle axes an operator named; the money axes are the campaign's ceiling (`Hold`).
     budget: Budget = Budget()
+    # On a campaign's root: what the operator asked of each money axis its ceiling names, above
+    # the ceiling only where the account's allowance clamped it (`holds.py::clamped_change`).
+    asked: Budget = Budget()
     # RUN-scoped: the closed-round count at which the launch in flight pauses (``start-run {step_rounds}``).
     pause_at_round: int | None = None
     # On: a call holds its node's mean billed cost in the run, never its worst case (`SpendBook.expected`).
@@ -208,6 +259,7 @@ class StandingBudgetRecord(CycleRecord):
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
+    _money_axes = field_validator("asked")(money_axes_only)
 
     @model_serializer(mode="wrap")
     def _named_only(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
@@ -229,31 +281,9 @@ class StandingBudgetRecord(CycleRecord):
             for layer in (self, patch)
             for field in _PATCHED & layer.model_fields_set
         }
-        return StandingBudgetRecord(budget=self.budget.over(patch.budget), **named)
+        return StandingBudgetRecord(
+            budget=self.budget.over(patch.budget), asked=self.asked.over(patch.asked), **named
+        )
 
 
 _PATCHED = frozenset({"pause_at_round", "overshoot"})
-
-
-class CampaignCeilingRecord(CycleRecord):
-    """The money axes an operator named for the whole campaign (`set-limits`), LAST wins on its ROOT's
-    ledger, so every cycle of it reads one; every move lands through `jobs/holds.py::move_campaign_money`."""
-
-    record_type: Literal["campaign_ceiling"] = "campaign_ceiling"
-    budget: Budget
-    # What the operator asked of each axis `budget` names; lower there only where the account's
-    # allowance clamped it (`holds.py::clamped_change`).
-    asked: Budget
-    timestamp: str = Field(default_factory=utcnow_iso)
-
-    _money_axes = field_validator("budget", "asked")(money_axes_only)
-
-
-class CycleShareRecord(CycleRecord):
-    """The cycle's share of its campaign's ceiling, LAST wins and never inherited; every move lands through `hold_moved`."""
-
-    forks_inherit: ClassVar[bool] = False
-    record_type: Literal["cycle_share"] = "cycle_share"
-    # The most the cycle may have metered of its campaign's ceiling, in all.
-    allotment: Budget
-    timestamp: str = Field(default_factory=utcnow_iso)

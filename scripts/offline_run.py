@@ -155,8 +155,9 @@ from promptpotter.domain.command_kinds import (
     SkipSearchpointPayload,
 )
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
+    CYCLE_FACTS,
     CYCLE_INDEX,
     LEDGER_SPEND,
     OWN_ROUNDS,
@@ -949,7 +950,11 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     forks = [index for index in cycles.values() if index.parent_cycle_id is not None]
     if not forks:
         raise SystemExit("offline run: a fork that changes the config minted no fork")
-    ended = [index.stop_reason for index in forks]
+    ended = [
+        stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason
+        for hop, index in cycles.items()
+        if index.parent_cycle_id is not None
+    ]
     if any(r is None or stop_reason_outcome(r).exit_code for r in ended):
         raise SystemExit(f"offline run: a rebase's fork re-applied the operator's rewind: {ended}")
     spent = sum(
@@ -962,7 +967,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         raise SystemExit(
             f"offline run: the line's forks ran {spent} rounds on a budget of {rounds}"
         )
-    final = cycles[session.hop].stop_reason
+    final = stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason
     if final in (None, StopReason.REBASED):
         raise SystemExit(f"offline run: the line still reads {final}")
     sent = (json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*"))
@@ -1347,7 +1352,7 @@ async def run_controlled(
             f"arm {name}: memory holds only its own {len(walked)} filed answers, "
             f"none of {len(foreign_only)} foreign"
         )
-    record = stores.campaigns.load_head_to_head("h2h")
+    record = stores.campaigns.load_group("h2h")
     assert record is not None, "the arms joined no head-to-head"
     for name, (cycle, cid) in arms.items():
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
@@ -1574,11 +1579,12 @@ def _cycle_index(cycle: Path) -> CycleIndex:
 
 
 def _fork_labels(cycle: Path) -> dict[str, str]:
-    """Each fork of *cycle*'s campaign by the rounds its line was cut at: its id hashes the clock."""
+    """Each fork of *cycle*'s campaign by the rounds its line was cut at: its id hashes the clock.
+    Off each written `index.json`, so a home whose ledgers this build cannot read still labels."""
     parents: dict[str, tuple[str | None, int | None]] = {}
     for minted in cycle.parent.iterdir():
-        index = _cycle_index(minted)
-        parents[minted.name] = (index.parent_cycle_id, index.cut_round)
+        index = json.loads((minted / "index.json").read_text(encoding="utf-8"))
+        parents[minted.name] = (sibling_cycle_id(index["parent"]), index["cut_round"])
 
     def label(cycle_id: str) -> str:
         parent, cut = parents[cycle_id]
@@ -1849,7 +1855,12 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     ledger = _jsonl(cycle / ".runtime" / "ledger.jsonl")
     ids = _id_map(ledger)
     canon = Canon(ids, _fork_labels(cycle))
-    run = picked(_cycle_index(cycle).model_dump(mode="json"), INDEX)
+    facts = read_line(cycle, CYCLE_FACTS)
+    run = picked({
+        **_cycle_index(cycle).model_dump(mode="json"),
+        "stop_reason": facts.stop_reason,
+        "final": facts.final and facts.final.final.model_dump(mode="json"),
+    }, INDEX)  # fmt: skip
     run["bench"] = None if bench is None else picked(bench.model_dump(mode="json"), HELD_OUT)
     return {
         "run": canon(run),

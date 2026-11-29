@@ -8,34 +8,11 @@ from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.records.run_phase import Ended, Paused
-from promptpotter.domain.spend import Budget, CeilingMeter, KeySource, UserSpend
+from promptpotter.domain.spend import Budget, CeilingMeter, KeySource
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
-
-
-class BankedSpend(FrozenModel):
-    """One wallet's `UserSpend`, as a tombstone banks it."""
-
-    used_usd: float
-    # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
-    rate_priced_usd: float
-    used_tokens: int
-    unpriced_tokens: int
-
-    @classmethod
-    def of(cls, spent: UserSpend) -> BankedSpend:
-        """Bills alone: an unreported send's cost stays on the account (`Lapse`), past any delete."""
-        return cls(
-            used_usd=spent.used_usd,
-            rate_priced_usd=spent.rate_priced_usd,
-            used_tokens=spent.used_tokens,
-            unpriced_tokens=spent.unpriced_tokens,
-        )
-
-    @property
-    def spend(self) -> UserSpend:
-        return UserSpend(**self.model_dump())
 
 
 class SpendTombstoneRecord(CycleRecord):
@@ -84,7 +61,7 @@ class TrailTombstoneRecord(CycleRecord):
         return Subject(self.campaign_id, self.cycle_id, inside=self.inside)
 
 
-AccountEvent = Literal["uploaded", "request_refused", "operator_notified"]
+AccountEvent = Literal["uploaded", "request_refused"]
 
 
 HealthState = Literal["held", "broken", "unverified"]

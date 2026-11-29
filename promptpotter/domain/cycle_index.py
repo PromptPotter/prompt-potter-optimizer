@@ -1,28 +1,26 @@
 from __future__ import annotations
 
-from typing import Literal, NamedTuple
+from typing import Literal
 
 from pydantic import Field
 
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.campaign import LIFECYCLE_STATUS_LABELS, LifecycleStatus
 from promptpotter.domain.cycle_paths import sibling_cycle_id
-from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.dashboard_rows import RoundHealth
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.phases import (
+    RUN_PHASE_INFO,
     STOP_REASON_INFO,
     RunPhase,
-    StopOutcome,
+    RunState,
     StopReason,
     run_phase_label,
 )
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.run_standing import RunStanding, closed_after_origin
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.worded import Worded
 
 
 class IndexRound(FrozenModel):
@@ -39,7 +37,8 @@ class Intervention(FrozenModel):
 
 
 class CycleIndex(FrozenModel):
-    """Folded off the ledger; ``index.json`` is this written out for a human, and no code reads it."""
+    """Folded off the ledger; ``index.json`` is this written out for a human, and no code reads it.
+    Its stop, end and failure are the cycle's own records' (`cycle_state.py::CYCLE_FACTS`)."""
 
     cycle_id: str
     created_at: str
@@ -52,13 +51,6 @@ class CycleIndex(FrozenModel):
     spawned_by: SpawnedBy | None = None
     scorer_cell_formula: str | None = None
     interventions: list[Intervention] = Field(default_factory=list)
-    # ``final`` is banked only by the cycle's own runner: a reaped or superseded cycle ends with none.
-    stop_reason: StopReason | None = None
-    finished_at: str | None = None
-    interrupted_round: int | None = None
-    # The failed stop's, where the run stands on one.
-    error: ErrorRecord | None = None
-    final: CycleResult | None = None
     superseded_by: str | None = None
     rounds: list[IndexRound] = Field(default_factory=list)
     # Rounds an arm walked in that no close stands for yet.
@@ -86,75 +78,29 @@ class CycleIndex(FrozenModel):
         return closed_after_origin([r.round for r in self.rounds])
 
 
-# A live phase and a stop outcome ARE their marks: one spelling, the enum's.
-type StatusMark = (
-    Literal[
-        RunPhase.QUEUED,
-        RunPhase.STARTING,
-        RunPhase.RUNNING,
-        RunPhase.SCORING,
-        RunPhase.PAUSED,
-        RunPhase.GATE,
-        RunPhase.DETACHED,
-    ]
-    # A terminal run's outcome; `StopOutcome.PAUSED` is `RunPhase.PAUSED`'s mark.
-    | Literal[StopOutcome.SUCCESS, StopOutcome.HALTED, StopOutcome.FAILED]
-    | Literal["archived", "unknown"]
-)
-
-
-class StatusMarkInfo(NamedTuple):
-    glyph: str
-    tone: Tone
-
-
-STATUS_MARK_INFO: Worded[StatusMark, StatusMarkInfo] = Worded(
-    {
-        RunPhase.RUNNING: StatusMarkInfo("●", "live"),
-        RunPhase.SCORING: StatusMarkInfo("◐", "live"),
-        RunPhase.STARTING: StatusMarkInfo("◌", "live"),
-        RunPhase.QUEUED: StatusMarkInfo("…", "quiet"),
-        RunPhase.GATE: StatusMarkInfo("◆", "attention"),
-        RunPhase.PAUSED: StatusMarkInfo("‖", "quiet"),
-        RunPhase.DETACHED: StatusMarkInfo("⊘", "warn"),
-        StopOutcome.SUCCESS: StatusMarkInfo("✓", "success"),
-        StopOutcome.HALTED: StatusMarkInfo("■", "warn"),
-        StopOutcome.FAILED: StatusMarkInfo("✕", "danger"),
-        "archived": StatusMarkInfo("▫", "quiet"),
-        "unknown": StatusMarkInfo("?", "quiet"),
-    }
-)
-
-
 class RunStatus(FrozenModel):
-    """How a run stands on a row: its phase, why it stopped, and the mark drawn beside it."""
+    """How a run stands on a row: its phase, why it stopped, and the mark and words drawn for it."""
 
     run_phase: RunPhase
     stop_reason: StopReason | None = Field(description="Null while the run has not stopped.")
-    mark: StatusMark
+    glyph: str = Field(
+        description="A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived."
+    )
+    tone: Tone
+    label: str
 
     @classmethod
-    def of(
-        cls,
-        run_phase: RunPhase,
-        stop_reason: StopReason | None,
-        *,
-        lifecycle: LifecycleStatus,
-    ) -> RunStatus:
-        mark: StatusMark = "unknown"
+    def of(cls, run: RunState, *, lifecycle: LifecycleStatus) -> RunStatus:
+        """An ended run's stop is its declared ending; a paused or a scoring one has not stopped."""
+        run_phase = run.run_phase
+        ended = run_phase is RunPhase.TERMINAL and run.stop is not None
+        stop_reason = run.stop.stop_reason if ended and run.stop is not None else None
+        info = RUN_PHASE_INFO[run_phase]
+        glyph, tone, label = info.glyph, info.tone, run_phase_label(run_phase, stop_reason)
         if lifecycle == "archived":
-            mark = "archived"
-        elif run_phase is not RunPhase.TERMINAL:
-            mark = run_phase
-        elif (
-            stop_reason is not None
-            and (outcome := STOP_REASON_INFO[stop_reason].outcome) is not StopOutcome.PAUSED
-        ):
-            mark = outcome
-        return cls(run_phase=run_phase, stop_reason=stop_reason, mark=mark)
-
-    @property
-    def label(self) -> str:
-        if self.mark == "archived":
-            return LIFECYCLE_STATUS_LABELS["archived"]
-        return run_phase_label(self.run_phase, self.stop_reason)
+            glyph, tone, label = "▫", "quiet", LIFECYCLE_STATUS_LABELS["archived"]
+        elif stop_reason is not None:
+            glyph, tone = STOP_REASON_INFO[stop_reason].outcome.mark
+        return cls(
+            run_phase=run_phase, stop_reason=stop_reason, glyph=glyph, tone=tone, label=label
+        )

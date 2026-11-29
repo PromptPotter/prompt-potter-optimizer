@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from promptpotter.domain.cycle_result import CycleResult, WallClock
+from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
@@ -140,9 +140,7 @@ class CycleFinalRecord(CycleRecord):
     """Banked only where the cycle's own runner stops it; a later ``running`` retires it."""
 
     record_type: Literal["cycle_final"] = "cycle_final"
-    final: CycleResult
-    # The round the stop left unclosed; ``None`` for a stop at a boundary.
-    interrupted_round: int | None = None
+    final: CycleFinal
     timestamp: str = Field(default_factory=utcnow_iso)
 
 

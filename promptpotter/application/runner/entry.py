@@ -45,7 +45,7 @@ from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
 from promptpotter.application.jobs.launcher.opening import ForkCut, Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import open_origin_round, run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
@@ -70,7 +70,6 @@ from promptpotter.domain.phases import (
     stop_reason_outcome,
 )
 from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
-from promptpotter.domain.records.money import CycleShareRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -93,8 +92,8 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     assert limits is not None, "a run stops on the wiring it declared"
     budget = limits.budget
     meter = ceiling_meter(session.purpose)
-    # The cycle's share record, which its book reads live; none lands before admission's.
-    held = session.store.campaigns.last(session.hop, CycleShareRecord)
+    # The cycle's claim at its share, which its book reads live; none lands before admission's.
+    held = session.store.campaigns.holds(session.hop).claim
     cycle, campaign = spend_counts(session.store, session.hop, meter)
     spend = StopSpend(
         spent=session.store.campaigns.read(session.hop, LEDGER_SPEND).spend,
@@ -102,7 +101,7 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
         cycle=cycle,
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
-        share=Budget() if held is None else held.allotment.only(MONEY_AXES),
+        share=Budget() if held is None else held.bound.only(MONEY_AXES),
     )
     cause, detail = end.cause, end.detail
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
@@ -182,10 +181,10 @@ def close_cycle(
     *,
     config: CampaignConfig,
     rebasing: bool,
-    selected: ManifestSelection,
 ) -> CycleResult:
     """*rebasing*: the line continues onto a fork, whose close banks the launch's clock."""
     finished_at = utcnow_iso()
+    selected = select_optimizer(config.optimization)
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
         banked = None if cycle is None else cycle.bench_passes
@@ -217,8 +216,6 @@ def _finalize_run(
 ) -> None:
     info = STOP_REASON_INFO[end.reason]
     is_paused = info.outcome is StopOutcome.PAUSED
-    # Both needed: the table says the reason leaves a partial round, the loop whether one was open.
-    interrupted_round = end.open_round if info.halts_mid_round else None
     if not rebasing:
         # Before either declaration: a reader seeing the run stopped finds its clock banked.
         bank_campaign_result(
@@ -231,7 +228,7 @@ def _finalize_run(
         # A pause leaves the cycle ACTIVE: the PAUSED it declares must stay the last declaration read.
         session.store.campaigns.append(
             session.hop,
-            CycleFinalRecord(interrupted_round=interrupted_round, final=cycle_result),
+            CycleFinalRecord(final=cycle_result.banked()),
         )
     # Where every exit converges, rather than trusting each raise site: after what it banked, and
     # before the drain renders the artifacts that name the stop.
@@ -340,14 +337,13 @@ async def _run_single_cycle(
     except RUN_ENDS as exc:
         # A pause leaves the pass owed, which the resume takes again; anything else that ends it
         # is the stop the cycle closes on, never an escape past `close_cycle`.
-        end = run_end(exc, open_round=end.open_round)
+        end = run_end(exc)
     cycle_result = close_cycle(
         cycle,
         session,
         end,
         config=campaign_config,
         rebasing=onto is not None and end.owed is None,
-        selected=prep.optimizer,
     )
     if book is not None:
         # Past the stop record, which names what is left of it: no later run's book holds it.
@@ -443,7 +439,6 @@ async def run_optimization(
     session: Session,
     mode: RunMode,
     budget: HeldBudget,
-    optimizer: ManifestSelection,
 ) -> tuple[Session, CycleResult]:
     """*session*'s cycle MUST be entered (`enter_cycle`): its ledger is the run scope's, bound
     here before origin.
@@ -454,12 +449,7 @@ async def run_optimization(
     try:
         with launch_scope(session, campaign_config):
             try:
-                prep = await open_launch(
-                    cycle,
-                    session=session,
-                    budget=budget,
-                    optimizer=optimizer,
-                )
+                prep = await open_launch(cycle, session=session, budget=budget)
             except RUN_STOPS as stop:
                 outcome = _CycleOutcome(
                     session=session,
@@ -469,7 +459,6 @@ async def run_optimization(
                         run_end(stop),
                         config=campaign_config,
                         rebasing=False,
-                        selected=optimizer,
                     ),
                     onto=None,
                     cancelled=None,
@@ -518,7 +507,6 @@ async def run_held(
             held.cycle,
             mode=held.mode,
             budget=held.budget,
-            optimizer=held.optimizer,
             readout_sink=readout_sink,
         )
 
@@ -542,12 +530,7 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
             opened = await closing.enter_async_context(ExistingCycle(at, Budget()).open(opening))
             opening.owns(spec.hop)
             _, result = await _run_opened(
-                opening,
-                opened.session,
-                opened.cycle,
-                mode=spec.mode,
-                budget=spec.budget,
-                optimizer=opened.optimizer,
+                opening, opened.session, opened.cycle, mode=spec.mode, budget=spec.budget
             )
     except (KeyboardInterrupt, asyncio.CancelledError):
         return StopOutcome.PAUSED
@@ -563,7 +546,6 @@ async def _run_opened(
     *,
     mode: RunMode,
     budget: HeldBudget,
-    optimizer: ManifestSelection,
     readout_sink: Callable[[str], None] | None = None,
 ) -> tuple[Session, CycleResult]:
     """THE run of a held launch at every door, an inner seat's too: START, the run, its END, the
@@ -577,13 +559,7 @@ async def _run_opened(
     await asyncio.to_thread(enter_cycle, session)
     # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
     opening.running_on(session.hop)
-    return await run_optimization(
-        cycle,
-        session=session,
-        mode=mode,
-        budget=budget,
-        optimizer=optimizer,
-    )
+    return await run_optimization(cycle, session=session, mode=mode, budget=budget)
 
 
 if __name__ == "__main__":

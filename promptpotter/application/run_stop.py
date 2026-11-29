@@ -22,7 +22,6 @@ from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.shared.errors import (
-    ErrorCategory,
     OptimizerTimeoutError,
     PayloadInvalidError,
     PromptCompositionError,
@@ -50,7 +49,7 @@ def _reason(exc: BaseException) -> StopReason:
     match exc:
         case StopLoop():
             return exc.reason
-        case SendRefusedError() if (stop := ERROR_CATEGORY_INFO[exc.category].stops) is not None:
+        case SendRefusedError() if (stop := ERROR_CATEGORY_INFO[exc.category].refuses) is not None:
             return stop
         # A KeyboardInterrupt is the PAUSE FLAG's stop; an outer sample deadline cancels the same way.
         case KeyboardInterrupt() | asyncio.CancelledError():
@@ -67,7 +66,7 @@ def _reason(exc: BaseException) -> StopReason:
             return StopReason.CRASHED
 
 
-def run_end(exc: BaseException, *, open_round: int | None = None, admitted: bool = True) -> RunEnd:
+def run_end(exc: BaseException, *, admitted: bool = True) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
     send's sentence), its error record where it failed, and the cancel still owed. A raise before
     its launch was *admitted* to a run is NOT_ADMITTED, its fault filed as the only words of why."""
@@ -94,7 +93,6 @@ def run_end(exc: BaseException, *, open_round: int | None = None, admitted: bool
         error=error,
         fork=exc.fork if isinstance(exc, StopLoop) else None,
         cause=PauseCause.CANCELLED if cancelled else PauseCause.INTERRUPT,
-        open_round=open_round,
         owed=exc if cancelled else None,
     )
 
@@ -113,7 +111,7 @@ def budget_cut(exc: BaseException) -> StopLoop | None:
 def budget_stop(book: SpendBook) -> StopLoop | None:
     """Read between samples and at a round boundary, in the book's count; a SEND is the book's."""
     refused = book.exhausted()
-    if refused is None or (reason := ERROR_CATEGORY_INFO[refused].stops) is None:
+    if refused is None or (reason := ERROR_CATEGORY_INFO[refused].refuses) is None:
         return None
     return StopLoop(reason, detail="" if reason is StopReason.WALL_CLOCK else book.counted_words())
 
@@ -128,7 +126,7 @@ def panel_gate_tripped(
     holed_rows: Sequence[GradedCell], cut: StopLoop | None, mode: GateMode
 ) -> StopLoop | None:
     """A budget's cut stops in its own words; every other hole in its holed rows' category and error:
-    ``BACKEND_HOLE`` where one is the backend's, the hole a re-measure may heal, else ``PANEL_HOLE``."""
+    a holed category's own stop (``ErrorCategoryInfo.holes``), else ``PANEL_HOLE``."""
     if mode == "off":
         return None
     if cut is not None:
@@ -138,8 +136,8 @@ def panel_gate_tripped(
         return None
     # The first three: every door serves it, and an L4 outage holes every cell.
     more = f"; {len(said) - 3} more" if len(said) > 3 else ""
-    server = any(f.error_category is ErrorCategory.SERVER for f in facts)
-    reason = StopReason.BACKEND_HOLE if server else StopReason.PANEL_HOLE
+    holes = (ERROR_CATEGORY_INFO[f.error_category].holes for f in facts if f.error_category)
+    reason = next((stop for stop in holes if stop is not None), StopReason.PANEL_HOLE)
     return StopLoop(reason, detail="; ".join(said[:3]) + more)
 
 

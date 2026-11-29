@@ -47,8 +47,8 @@ from promptpotter.domain.money_text import metered_line, usd_text
 from promptpotter.domain.origin_panel import overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
-    DASHBOARD_STATE_PAUSE_WORDS,
     LOOKAHEAD_NO_RUN,
+    PHASE_PAUSE_WORDS,
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
     ProducerReading,
@@ -57,7 +57,6 @@ from promptpotter.domain.phases import (
     StopReading,
 )
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.money import CycleShareRecord
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO
 from promptpotter.domain.said import Said, pinned
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
@@ -79,7 +78,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.projections.live_dashboard import (
     ActiveNode,
     DashboardFacts,
-    LiveDashboardState,
+    LiveDashboard,
     WaitingOn,
     fold_at,
 )
@@ -371,7 +370,7 @@ class RoundAxis(StrictModel):
     )
 
 
-def _round_axis(state: LiveDashboardState, *, live: bool) -> RoundAxis:
+def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
     completed = [r.round for r in state.rounds if r.candidates]
     current = state.current_round.round
     in_flight = current if live and not state.round_closed() else None
@@ -383,7 +382,7 @@ def _round_axis(state: LiveDashboardState, *, live: bool) -> RoundAxis:
     )
 
 
-def _observed(state: LiveDashboardState, *, live: bool) -> ArmName | None:
+def _observed(state: LiveDashboard, *, live: bool) -> ArmName | None:
     current = state.current_round
     if live and (rows := current.candidates):
         return ([c for c in rows if c.open_cells] or rows)[-1].reading.arm
@@ -391,7 +390,7 @@ def _observed(state: LiveDashboardState, *, live: bool) -> ArmName | None:
     return closed[-1].candidates[-1].reading.arm if closed else None
 
 
-def _walk(state: LiveDashboardState, hop: CycleHop, *, live: bool) -> SampleWalk | None:
+def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | None:
     """The newest arm with a cell out, on the cells it took then those out; ``None`` where no
     arm walks: `current_round` rows linger after a stop."""
     current = state.current_round
@@ -411,7 +410,7 @@ class ServedDashboard(DashboardFacts):
     own meter, and every reading a surface would otherwise decide for itself. Nothing here reaches
     disk, and every field is required: one builder (``_serve``) states them all, for the head and
     for a replay alike. What the banked state holds as an INPUT to one of those readings
-    (``LiveDashboardState``'s own fields) is not served beside it."""
+    (``LiveDashboard``'s own fields) is not served beside it."""
 
     # The served rounds narrow the banked ones; nothing assigns through this list.
     rounds: list[ServedRound]  # type: ignore[assignment]
@@ -436,7 +435,7 @@ class ServedDashboard(DashboardFacts):
     )
     pause_waits_on: str = Field(
         description="What a pause asked now waits on: the optimizer's step by its served name, "
-        "else `state` worded (`DASHBOARD_STATE_PAUSE_WORDS`)."
+        "else the loop's `phase` worded (`PHASE_PAUSE_WORDS`)."
     )
     skip_refusal: str = Field(
         description="Why `skip-searchpoint` is refused, off the run (`RunState`), which no "
@@ -630,8 +629,8 @@ def _allotment(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
     # The share the book opened over, or the reshare that last moved it; no run, no share.
     if not run.producer.appending:
         return None
-    held = stores.campaigns.last(hop, CycleShareRecord)
-    return None if held is None else held.allotment
+    held = stores.campaigns.holds(hop).claim
+    return None if held is None else held.bound
 
 
 def _caps(
@@ -677,7 +676,7 @@ def armed_caps(
     caps = _caps(
         limits,
         meter,
-        asked=stores.campaigns.read_campaign_ceiling(campaign).asked,
+        asked=stores.campaigns.read_standing_budget(campaign.root_hop).asked,
         used={
             "rounds": rounds_closed,
             "wall_clock_s": None if started is None else max(0.0, time.time() - started),
@@ -718,7 +717,7 @@ def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbre
 
 
 def _lookahead(
-    state: LiveDashboardState,
+    state: LiveDashboard,
     *,
     run: RunState,
     standing: _Present | None,
@@ -822,7 +821,7 @@ def _lookahead(
 
 
 def _serve(
-    state: LiveDashboardState,
+    state: LiveDashboard,
     *,
     hop: CycleHop,
     skip_refusal: str,
@@ -895,9 +894,7 @@ def _serve(
         run_phase=run.run_phase,
         producer=run.producer,
         admission=admission,
-        pause_waits_on=state.optimizer_step
-        if state.state == "optimizer_step" and state.optimizer_step is not None
-        else DASHBOARD_STATE_PAUSE_WORDS[state.state],
+        pause_waits_on=state.optimizer_step or PHASE_PAUSE_WORDS[state.phase],
         skip_refusal=skip_refusal,
         stop=run.stop,
         overlap_line_round=None if line_round is None else line_round.round,

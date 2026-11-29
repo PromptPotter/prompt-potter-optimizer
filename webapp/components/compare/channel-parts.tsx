@@ -188,7 +188,8 @@ export function HeadlineBadges({ row }: { row: HeadToHeadRow }) {
     <span className="cmp-channel-badges">
       <GuardBadge guard={row.guard} />
       {row.bench_set === null && <Badge>no headline</Badge>}
-      {row.status.mark === "failed" && row.status.stop_reason !== null && (
+      {row.status.stop_reason !== null &&
+        STOP_REASON_INFO[row.status.stop_reason].outcome === "failed" && (
         <Badge tone="danger">{STOP_REASON_INFO[row.status.stop_reason].label}</Badge>
       )}
     </span>

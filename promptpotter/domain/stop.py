@@ -36,13 +36,11 @@ class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error
 @dataclass(frozen=True)
 class RunEnd:
     """How a run ended, as every door that closes it reads it. ``cause`` is a pause's, where no
-    ledger asked it; ``open_round`` the round it cut, ``None`` at a boundary; ``owed`` the cancel
-    still owed to its asker, re-raised past the close."""
+    ledger asked it; ``owed`` the cancel still owed to its asker, re-raised past the close."""
 
     reason: StopReason
     detail: str = ""
     error: ErrorRecord | None = None
     fork: RebaseRequest | None = None
     cause: PauseCause = PauseCause.INTERRUPT
-    open_round: int | None = None
     owed: BaseException | None = field(default=None, compare=False)

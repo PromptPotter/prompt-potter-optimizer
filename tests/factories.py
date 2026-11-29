@@ -160,9 +160,9 @@ from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account, draws_on
+from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account, nested_hold
 from promptpotter.infrastructure.producer_lock import hold_cycle
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
@@ -380,25 +380,20 @@ def spend_book(
     meters: CeilingMeter = "bill",
     wall_clock_s: float | None = None,
     metered_on: Path | None = None,
-    enclosing: SpendBook | None = None,
+    nested: InstrumentMode | None = None,
     **spent: Any,
 ) -> SpendBook:
-    """A run's book on the bound account, its job's hold the reserve (an enclosed run's draws on
-    its *enclosing* book's); *metered_on* meters a cycle's ledger, else what the job's hold drew."""
+    """A run's book on the bound account, its job's hold the reserve (a *nested* run's held and
+    nested as production nests it); *metered_on* meters a cycle's ledger, else what the job's
+    hold drew."""
     spent.setdefault("opened", time.monotonic())
     charges = bound_account("a test's book").charges
     job = f"job-{next(_JOBS)}"
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
     charges.append(
-        Hold(
-            hold_id=job,
-            parent=None if enclosing is None else draws_on(enclosing),
-            key_source="host",
-            bound=reserve if enclosing is None else Budget(),
-            resource=None,
-            node=None,
-            ledger=None,
-        )
+        Hold.unspent(job, reserve, parent=None)
+        if nested is None
+        else nested_hold(job, Budget(), nested)
     )
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
@@ -410,7 +405,8 @@ def spend_book(
         meters=meters,
         **spent,
     )
-    book.enclosing = enclosing
+    if nested is not None:
+        nested.nest(book)
     return book
 
 
@@ -679,12 +675,7 @@ async def launched(held: HeldRun, *, round_num: int) -> AsyncIterator[RoundConte
     await asyncio.to_thread(enter_cycle, running)
     try:
         with launch_scope(running, cycle_config.config):
-            prep = await open_launch(
-                cycle_config,
-                session=running,
-                budget=held.budget,
-                optimizer=held.optimizer,
-            )
+            prep = await open_launch(cycle_config, session=running, budget=held.budget)
             cycle = await open_line(prep, session=running, mode=RunMode())
             ended = await open_origin_round(cycle, prep.dataset, resumed_ending=None)
             assert ended is None, f"round 0's door ended the launch: {ended}"
@@ -862,9 +853,11 @@ async def inner_seat(
     )
     pin = PinnedCell(cell=cell_seat, instrument="i").pin()
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
-    # Under the outer run's book, as a cell's spawn reads it.
+    # Under the outer run's book, as a cell's spawn reads it (`tasks.py::enter_inner_cell`).
     workload = InProcessWorkload(None, None, None, spawn=spawning)
-    with scoped(account=stores), scoped(book=spend_book(1000.0)), scoped(round=0):
+    outer = spend_book(1000.0)
+    with scoped(account=stores), scoped(book=outer), scoped(round=0):
+        rescope(instrument=InstrumentMode(root_round=0, kind="backend", enclosing=outer))
         cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
         async with (
             spawn._open_seat(cell, spawn.claim_sandbox(spawning)) as held,

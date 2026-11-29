@@ -51,8 +51,6 @@ async def run_round_loop(
     """Round 1 on, past round 0's door."""
     round_num = session.state.resumed_from_round
     clean_rounds = max(session.state.resumed_from_round - 1, 0)
-    open_round: int | None = None
-
     try:
         while True:
             # SET on the config every reader holds, not merely compared: a moved cap reads one way.
@@ -72,10 +70,8 @@ async def run_round_loop(
                 return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
 
             with scoped(round=round_num):
-                open_round = round_num
                 append_record(RoundEnteredRecord(round=round_num))
                 walked = await execute_round(cycle, round_num)
-                open_round = None
                 cut = walked.cut
                 await post_round(cycle, walked, session)
                 clean_rounds += 1
@@ -86,15 +82,15 @@ async def run_round_loop(
             round_num += 1
 
     except RUN_ENDS as exc:
-        return loop_end_on(exc, cycle, open_round=open_round)
+        return loop_end_on(exc, cycle)
 
 
-def loop_end_on(exc: BaseException, cycle: Cycle, *, open_round: int | None) -> RunEnd:
+def loop_end_on(exc: BaseException, cycle: Cycle) -> RunEnd:
     """A run end raised inside a round, round 0's door's included: its cancel is handed back,
     never swallowed, for `runner/entry.py` to re-raise past the close."""
     # Before the finalize reads a selection or banks a decision: the stop may sit inside a round.
     cycle.unwind_unclosed()
-    return run_end(exc, open_round=open_round)
+    return run_end(exc)
 
 
 async def open_origin_round(
@@ -110,14 +106,12 @@ async def open_origin_round(
     launch it halts runs no pass; an origin it lets through is benched before its close (a
     replayed origin closed on the ledger already). ``None`` proceeds into round 1."""
     session = cycle.session
-    open_round: int | None = None
     ctx = RoundContext(cycle=cycle, round_num=0)
     try:
         run_init(ctx)
         if session.state.resumed_from_round > 1:
             await bench_line_origin(cycle)
             return None
-        open_round = 0
         await walk_round_zero(ctx, dataset)
         mode = cycle.config.optimization.origin_gate
         gated = (
@@ -133,7 +127,6 @@ async def open_origin_round(
                 origin = cycle.origin_round.head
                 assert origin is not None, "round 0 ends on its origin"
                 await measure_noise_floor(session, cycle.points.job(origin.individual), replicates)
-        open_round = None
         if not gated:
             return None
         if resumed_ending is not StopReason.ORIGIN_GATE:
@@ -146,7 +139,7 @@ async def open_origin_round(
         pass_origin_gate(by="resume")
         await bench_line_origin(cycle)
     except RUN_ENDS as exc:
-        return loop_end_on(exc, cycle, open_round=open_round)
+        return loop_end_on(exc, cycle)
     return None
 
 

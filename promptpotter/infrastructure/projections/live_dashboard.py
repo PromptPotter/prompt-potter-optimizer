@@ -38,7 +38,7 @@ from promptpotter.domain.phase_acts import (
     ProposeOpened,
     StepOpened,
 )
-from promptpotter.domain.phases import CampaignPhase, DashboardState, RunPhase, StopReason
+from promptpotter.domain.phases import CampaignPhase, RunPhase, StopReason
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
@@ -219,7 +219,8 @@ class DashboardFacts(StrictModel):
     # ``-1`` until the first record lands; the SSE snapshot parks its tail one past it.
     at_offset: int = -1
 
-    state: DashboardState = DashboardState.INIT
+    # Where the loop is: the phase it last entered; a stop is `stop_reason`.
+    phase: CampaignPhase = CampaignPhase.INIT
 
     stop_reason: StopReason | None = None
 
@@ -259,7 +260,7 @@ class DashboardFacts(StrictModel):
     current_round: CurrentRound
 
 
-class LiveDashboardState(DashboardFacts):
+class LiveDashboard(DashboardFacts):
     # Says "running" forever after a kill: the answer is ``ServedDashboard.run_phase``.
     declared_phase: RunPhase = RunPhase.RUNNING
     optimizer_step: str | None = None  # served only as `ServedDashboard.pause_waits_on`
@@ -306,7 +307,7 @@ class LiveDashboardState(DashboardFacts):
         return any(r.round == self.current_round.round and r.candidates for r in self.rounds)
 
     @classmethod
-    def declared(cls, wiring: RunWiringRecord) -> LiveDashboardState:
+    def declared(cls, wiring: RunWiringRecord) -> LiveDashboard:
         return cls(
             current_round=CurrentRound(measurement_node=wiring.measurement_node),
             **cls.launched(wiring),
@@ -323,7 +324,7 @@ class LiveDashboardState(DashboardFacts):
             "measured_unit": wiring.measured_unit,
             "defaults_drift": wiring.defaults_drift,
             "backend_revision": wiring.backend_revision,
-            "state": DashboardState.INIT,
+            "phase": CampaignPhase.INIT,
             "optimizer_step": None,
             "stop_reason": None,
             "error": None,
@@ -357,13 +358,6 @@ _MEASURING_PHASES = frozenset(
     {CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY}
 )
 
-# MEASURE, BENCH and optimizer steps are absent on purpose: sample records, a bracket and the step's act drive them.
-_PHASE_TO_STATE: dict[str, DashboardState] = {
-    CampaignPhase.INIT: DashboardState.INIT,
-    CampaignPhase.ORIGIN: DashboardState.ORIGIN,
-    CampaignPhase.PROPOSE: DashboardState.PROPOSING,
-}
-
 
 def _opened(kind: MeasurementRole, arm: ArmName, rows: int) -> VerificationMark:
     return VerificationMark(
@@ -377,7 +371,7 @@ class LiveDashboardProjection(Projection):
     def __init__(self) -> None:
         # No state stands before the first `RunWiringRecord`: what lands earlier waits here.
         self._unwired: list[CycleRecord] | None = []
-        self.state: LiveDashboardState
+        self.state: LiveDashboard
         self._measurement_node: str
         # The rounds that stand, and each entry: the dashboard's rounds are a view of the one fold.
         self._cycle = CycleState()
@@ -398,9 +392,8 @@ class LiveDashboardProjection(Projection):
         self._samples: dict[ArmKey, list[WalkedSample]] = {}
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
-        self._around_bench: tuple[DashboardState, str | None] | None = None
-        # Between a bench or verify bracket: its cells move no run state, and its rows so far.
-        self._in_pass = False
+        self._around_bench: tuple[CampaignPhase, str | None] | None = None
+        # The open bench or verify bracket's rows so far.
         self._pass_rows: list[GradedCell] = []
         self._flight: tuple[int, int, int] = (0, 0, 0)
         self._affordable: int | None = None
@@ -411,7 +404,7 @@ class LiveDashboardProjection(Projection):
         self._open_phases: dict[str, str] = {}
         self._inner: CycleHop | None = None
 
-    def value(self) -> LiveDashboardState | None:
+    def value(self) -> LiveDashboard | None:
         """`None`: no `RunWiringRecord` yet (a check-in still authoring its origin)."""
         return None if self._unwired is not None else self.composed()
 
@@ -424,7 +417,7 @@ class LiveDashboardProjection(Projection):
                 self._unwired.append(record)
             if not isinstance(record, RunWiringRecord):
                 return
-            self.state = LiveDashboardState.declared(record)
+            self.state = LiveDashboard.declared(record)
             # Folded under the state it opens: a check-in bills its cycle before Start.
             unwired, self._unwired = self._unwired, None
             for held in unwired:
@@ -434,12 +427,12 @@ class LiveDashboardProjection(Projection):
             self._enter(live)
         super().feed(record)
 
-    def _set_state(self, name: DashboardState, *, step: str | None = None) -> None:
-        self.state.state = name
+    def _set_phase(self, phase: CampaignPhase, *, step: str | None = None) -> None:
+        self.state.phase = phase
         self.state.optimizer_step = step
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
-        for name, value in LiveDashboardState.launched(record).items():
+        for name, value in LiveDashboard.launched(record).items():
             setattr(self.state, name, value)
         self.state.verification = self.state.orphaned()
         self._launch()
@@ -451,7 +444,6 @@ class LiveDashboardProjection(Projection):
         self.state.declared_phase = record.state.run_phase
         if isinstance(record.state, Ended):
             self.state.stop_reason = record.state.stop_reason
-            self._set_state(DashboardState.STOPPED)
         else:
             # A run declared again is past its failed stop, as `cycle_state.py::CycleFacts` folds it.
             self.state.error = None
@@ -493,25 +485,21 @@ class LiveDashboardProjection(Projection):
         act = record.act
         if record.phase == CampaignPhase.BENCH and record.step == "enter":
             # Stopped included: `held-out` opens a pass outside any run, and its exit hands the state back.
-            self._around_bench = (s.state, s.optimizer_step)
-            self._set_state(DashboardState.BENCH)
-        elif record.step == "enter" and s.state != DashboardState.STOPPED:
-            mapped = _PHASE_TO_STATE.get(record.phase)
-            if mapped is not None:
-                self._set_state(mapped)
-            elif isinstance(act, StepOpened):
-                self._set_state(DashboardState.OPTIMIZER_STEP, step=act.activity)
+            self._around_bench = (s.phase, s.optimizer_step)
+            self._set_phase(CampaignPhase.BENCH)
+        elif record.step == "enter" and s.stop_reason is None:
+            # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
+            phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
+            self._set_phase(phase, step=act.activity if isinstance(act, StepOpened) else None)
         match act:
             case InitOpened() | InitClosed():
                 s.composite_fitness_formula = act.formula.formula
             case PassOpened():
-                self._in_pass, self._pass_rows = True, []
+                self._pass_rows = []
                 self._mark(_opened(act.verification, act.arm, act.rows))
         self._open_phases.pop(record.phase, None)
         if record.step == "enter" and (node := self._phase_node(record)) is not None:
             self._open_phases[record.phase] = node
-        if record.step == "exit" and record.phase in (CampaignPhase.BENCH, CampaignPhase.VERIFY):
-            self._in_pass = False
         if record.phase == CampaignPhase.VERIFY and record.step == "exit":
             # A verify or a noise floor is graded inside its bracket; a bench pass after it.
             s.verification = s.orphaned(spare=MeasurementRole.BENCH)
@@ -521,7 +509,7 @@ class LiveDashboardProjection(Projection):
             and (around := self._around_bench) is not None
         ):
             self._around_bench = None
-            self._set_state(around[0], step=around[1])
+            self._set_phase(around[0], step=around[1])
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
         for reading in (record.bench.origin, record.bench.selected):
@@ -587,20 +575,11 @@ class LiveDashboardProjection(Projection):
             record.arm,
             record.sample_lookahead > 1 or record.sample_abreast != 1,
         )
-        if not self._in_pass:
-            self._set_state(DashboardState.SCORING)
 
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
-        qi, qt = record.sample_idx or 0, record.sample_total or 0
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
-        if not self._in_pass:
-            self._set_state(
-                DashboardState.BETWEEN_CANDIDATES
-                if qi + 1 >= qt
-                else DashboardState.BETWEEN_SAMPLES
-            )
         # A pass no arm walks (a bench pass, a verify) moves the run's scalars, never the round's arms.
         if (arm := record.arm) is not None:
             if record.round == self._live:
@@ -677,7 +656,7 @@ class LiveDashboardProjection(Projection):
             if fired_in == self.state.round
         }
 
-    def composed(self) -> LiveDashboardState:
+    def composed(self) -> LiveDashboard:
         """A snapshot: the fold replaces a field, never changes one in place, so what it shares stands."""
         s, held = self.state, self._cycle.standing
         if any(self._flight):
@@ -809,7 +788,7 @@ class RunLimitsProjection(Projection):
         return self._limits if self._wired else None
 
 
-def fold_at(cut: CycleAt) -> LiveDashboardState | None:
+def fold_at(cut: CycleAt) -> LiveDashboard | None:
     """`None`: the cut holds no `RunWiringRecord` yet (a check-in still authoring its origin)."""
     *prefix, own = fork_chain(cut.cycle)
     return LedgerIndex.of(own.path).view(

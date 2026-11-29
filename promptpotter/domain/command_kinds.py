@@ -8,7 +8,7 @@ import re
 from collections import ChainMap
 from collections.abc import Collection, Iterable, Mapping
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, get_args
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypeVar, get_args
 
 from pydantic import (
     BaseModel,
@@ -17,10 +17,8 @@ from pydantic import (
     JsonValue,
     PlainSerializer,
     SecretStr,
-    SerializerFunctionWrapHandler,
     TypeAdapter,
     ValidationError,
-    model_serializer,
     model_validator,
 )
 
@@ -1117,26 +1115,24 @@ class ResolveOriginPayload(DraftPayload, kind=CommandKind.RESOLVE_ORIGIN):
     )
 
 
+def sent(stated: BaseModel | None) -> dict[str, JsonValue]:
+    """The fields *stated* was sent with: a default there records a knob nobody set."""
+    return {} if stated is None else stated.model_dump(mode="json", exclude_unset=True)
+
+
+# The CommandRecord carries what was sent of a payload's part, never its defaults.
+_M = TypeVar("_M", bound=BaseModel)
+Sent = Annotated[_M, PlainSerializer(sent, return_type=dict[str, JsonValue])]
+
+
 class ArmRequest(StrictModel):
     """One arm as asked: its key, and the optimizer it runs with that optimizer's knobs."""
 
     arm_key: ArmName
-    optimization: OptimizationOverrides = Field(
+    optimization: Sent[OptimizationOverrides] = Field(
         description="Laid over the dataset's own `optimization`: `optimizer` is required, and "
         "`halt_at_fitness` is refused, since every arm runs the head-to-head's budget to its end."
     )
-
-    @property
-    def optimization_sent(self) -> dict[str, JsonValue]:
-        sent: dict[str, JsonValue] = self.optimization.model_dump(mode="json", exclude_unset=True)
-        return sent
-
-    @model_serializer(mode="wrap")
-    def _record_what_was_sent(self, handler: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
-        """The ``CommandRecord`` carries this dump; a default there records a knob nobody set."""
-        data: dict[str, JsonValue] = handler(self)
-        data["optimization"] = self.optimization_sent
-        return data
 
     @model_validator(mode="after")
     def _runs_the_head_to_heads_budget(self) -> ArmRequest:
@@ -1174,7 +1170,7 @@ class HeadToHeadRequest(StrictModel):
 
     def declared_optimization(self, arm: ArmRequest) -> dict[str, JsonValue]:
         budget = self.budget.model_dump(mode="json", exclude_unset=True)
-        return {**arm.optimization_sent, **({"budget": budget} if budget else {})}
+        return {**sent(arm.optimization), **({"budget": budget} if budget else {})}
 
     def seat(self, arm: ArmRequest) -> ArmSeat:
         """The mint numbers its replicate on the arms standing under its record lock."""
@@ -1203,14 +1199,6 @@ class StartCheckinPayload(LaunchPayload, DraftPayload, kind=CommandKind.START_CH
         return self
 
 
-# The CommandRecord carries what was sent: a default there records a knob nobody set.
-StatedCampaign = Annotated[
-    CampaignLayer,
-    PlainSerializer(
-        lambda stated: stated.model_dump(mode="json", exclude_unset=True),
-        return_type=dict[str, JsonValue],
-    ),
-]
 _STATED = (
     "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid "
     "over the defaults"
@@ -1223,7 +1211,7 @@ class MintHeadToHeadPayload(CommandPayload, kind=CommandKind.HEAD_TO_HEAD):
 
     dataset_name: DatasetName = Field(min_length=1, max_length=64)
     head_to_head: HeadToHeadRequest
-    campaign_config: StatedCampaign | None = Field(
+    campaign_config: Sent[CampaignLayer] | None = Field(
         default=None, description=f"{_STATED}, every arm's"
     )
     cli_spellings: ClassVar[Mapping[str, str]] = {
@@ -1240,12 +1228,12 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
     dataset_name: DatasetName = Field(min_length=1, max_length=64)
     budget: Budget = Budget()
     step_rounds: StepRounds = None
-    optimization: OptimizationOverrides | None = Field(
+    optimization: Sent[OptimizationOverrides] | None = Field(
         default=None,
         description="Laid over the dataset's own `optimization` before the mint freezes it; only "
         "the fields sent move anything",
     )
-    campaign_config: StatedCampaign | None = Field(
+    campaign_config: Sent[CampaignLayer] | None = Field(
         default=None, description=f"{_STATED}; `optimization` still lays over it"
     )
     task_text: str | None = Field(
@@ -1254,18 +1242,6 @@ class MintCampaignPayload(LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
         max_length=16384,
         description="The task description to frame from, in place of the dataset's own",
     )
-
-    @property
-    def optimization_sent(self) -> dict[str, JsonValue]:
-        opt = self.optimization
-        return {} if opt is None else opt.model_dump(mode="json", exclude_unset=True)
-
-    @model_serializer(mode="wrap")
-    def _record_what_was_sent(self, handler: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
-        """The ``CommandRecord`` carries this dump; a default there records a knob nobody set."""
-        data: dict[str, JsonValue] = handler(self)
-        data["optimization"] = self.optimization_sent or None
-        return data
 
 
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):

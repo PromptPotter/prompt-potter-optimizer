@@ -60,7 +60,8 @@ def individual_summary(
             allowed_str = ", ".join(vf.allowed[:3]) + (
                 f" (+{len(vf.allowed) - 3})" if len(vf.allowed) > 3 else ""
             )
-            out.append(f"{YELLOW}⚠{RESET} {vf.axis} = {vf.value!r}  ∉ [{allowed_str}]")
+            at = "" if vf.axis is None else f"{vf.axis} = "
+            out.append(f"{YELLOW}⚠{RESET} {at}{vf.value!r}  ∉ [{allowed_str}]")
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
         return IndividualSummary(

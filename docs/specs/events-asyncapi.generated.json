@@ -125,8 +125,7 @@
           "event": {
             "enum": [
               "uploaded",
-              "request_refused",
-              "operator_notified"
+              "request_refused"
             ],
             "title": "Event",
             "type": "string"
@@ -1379,34 +1378,6 @@
         "title": "CallPrice",
         "type": "object"
       },
-      "CampaignCeilingRecord": {
-        "additionalProperties": false,
-        "description": "The money axes an operator named for the whole campaign (`set-limits`), LAST wins on its ROOT's\nledger, so every cycle of it reads one; every move lands through `jobs/holds.py::move_campaign_money`.",
-        "properties": {
-          "asked": {
-            "$ref": "#/components/schemas/Budget"
-          },
-          "budget": {
-            "$ref": "#/components/schemas/Budget"
-          },
-          "record_type": {
-            "const": "campaign_ceiling",
-            "default": "campaign_ceiling",
-            "title": "Record Type",
-            "type": "string"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          }
-        },
-        "required": [
-          "budget",
-          "asked"
-        ],
-        "title": "CampaignCeilingRecord",
-        "type": "object"
-      },
       "CapUnderRound": {
         "additionalProperties": false,
         "description": "A USD cap under what one round can cost, priced on a billed cell where one is archived.",
@@ -1969,14 +1940,115 @@
         "title": "Cut",
         "type": "object"
       },
-      "CycleFinalRecord": {
+      "CycleFinal": {
         "additionalProperties": false,
-        "description": "Banked only where the cycle's own runner stops it; a later ``running`` retires it.",
+        "description": "What `CycleFinalRecord` banks: the result no other record states. Its rounds are the\nledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop\ndeclaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`).",
         "properties": {
-          "final": {
-            "$ref": "#/components/schemas/CycleResult"
+          "bench": {
+            "$ref": "#/components/schemas/BenchScore"
           },
-          "interrupted_round": {
+          "curve": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BenchCurve"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cycle_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cycle Id"
+          },
+          "fitness_unit": {
+            "$ref": "#/components/schemas/MeasurandUnit"
+          },
+          "level_series": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LevelSeries"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "n_rounds_after_origin": {
+            "title": "N Rounds After Origin",
+            "type": "integer"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnLevel"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prompt_hashes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Prompt Hashes",
+            "type": "object"
+          },
+          "result_fitness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Fitness"
+          },
+          "result_pipeline_params": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PipelineParams"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "result_prompt_fields": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Result Prompt Fields",
+            "type": "object"
+          },
+          "result_round": {
+            "title": "Result Round",
+            "type": "integer"
+          },
+          "resumed_from_round": {
+            "default": 1,
+            "title": "Resumed From Round",
+            "type": "integer"
+          },
+          "round_budget": {
+            "title": "Round Budget",
+            "type": "integer"
+          },
+          "rounds_to_improved": {
             "anyOf": [
               {
                 "type": "integer"
@@ -1985,8 +2057,69 @@
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Interrupted Round"
+            "title": "Rounds To Improved"
+          },
+          "rounds_to_separable": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rounds To Separable"
+          },
+          "scorer_id": {
+            "title": "Scorer Id",
+            "type": "string"
+          },
+          "spend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpendRollup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "started_at": {
+            "title": "Started At",
+            "type": "string"
+          },
+          "wall_clock": {
+            "$ref": "#/components/schemas/WallClock"
+          }
+        },
+        "required": [
+          "n_rounds_after_origin",
+          "result_fitness",
+          "fitness_unit",
+          "result_round",
+          "origin",
+          "level_series",
+          "round_budget",
+          "result_prompt_fields",
+          "started_at",
+          "wall_clock",
+          "rounds_to_separable",
+          "rounds_to_improved",
+          "prompt_hashes",
+          "scorer_id",
+          "bench",
+          "curve"
+        ],
+        "title": "CycleFinal",
+        "type": "object"
+      },
+      "CycleFinalRecord": {
+        "additionalProperties": false,
+        "description": "Banked only where the cycle's own runner stops it; a later ``running`` retires it.",
+        "properties": {
+          "final": {
+            "$ref": "#/components/schemas/CycleFinal"
           },
           "record_type": {
             "const": "cycle_final",
@@ -2115,11 +2248,9 @@
             "backend_warning": "#/components/schemas/BackendWarningRecord",
             "bank_partition": "#/components/schemas/PartitionRecord",
             "bench_scored": "#/components/schemas/BenchScoredRecord",
-            "campaign_ceiling": "#/components/schemas/CampaignCeilingRecord",
             "cell_beat": "#/components/schemas/CellBeatRecord",
             "cycle_final": "#/components/schemas/CycleFinalRecord",
             "cycle_minted": "#/components/schemas/CycleMintedRecord",
-            "cycle_share": "#/components/schemas/CycleShareRecord",
             "cycle_superseded": "#/components/schemas/CycleSupersededRecord",
             "decision": "#/components/schemas/DecisionRecord",
             "error": "#/components/schemas/ErrorRecord",
@@ -2177,9 +2308,6 @@
             "$ref": "#/components/schemas/BenchScoredRecord"
           },
           {
-            "$ref": "#/components/schemas/CampaignCeilingRecord"
-          },
-          {
             "$ref": "#/components/schemas/CellBeatRecord"
           },
           {
@@ -2187,9 +2315,6 @@
           },
           {
             "$ref": "#/components/schemas/CycleMintedRecord"
-          },
-          {
-            "$ref": "#/components/schemas/CycleShareRecord"
           },
           {
             "$ref": "#/components/schemas/CycleSupersededRecord"
@@ -2294,224 +2419,6 @@
             "$ref": "#/components/schemas/UntakenBoughtRecord"
           }
         ]
-      },
-      "CycleResult": {
-        "additionalProperties": false,
-        "description": "What `run_cycle` returns and `CycleFinalRecord` banks whole. Its rounds are the ledger's\ncloses, read back by their reader (`l4/proxies.py::floor_reason`), never banked twice.",
-        "properties": {
-          "bench": {
-            "$ref": "#/components/schemas/BenchScore"
-          },
-          "curve": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchCurve"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cycle_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Cycle Id"
-          },
-          "error": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ErrorRecord"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "finished_at": {
-            "title": "Finished At",
-            "type": "string"
-          },
-          "fitness_unit": {
-            "$ref": "#/components/schemas/MeasurandUnit"
-          },
-          "level_series": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LevelSeries"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "n_rounds_after_origin": {
-            "title": "N Rounds After Origin",
-            "type": "integer"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OwnLevel"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "prompt_hashes": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "title": "Prompt Hashes",
-            "type": "object"
-          },
-          "result_fitness": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Result Fitness"
-          },
-          "result_pipeline_params": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PipelineParams"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "result_prompt_fields": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Result Prompt Fields",
-            "type": "object"
-          },
-          "result_round": {
-            "title": "Result Round",
-            "type": "integer"
-          },
-          "resumed_from_round": {
-            "default": 1,
-            "title": "Resumed From Round",
-            "type": "integer"
-          },
-          "round_budget": {
-            "title": "Round Budget",
-            "type": "integer"
-          },
-          "rounds_to_improved": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rounds To Improved"
-          },
-          "rounds_to_separable": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rounds To Separable"
-          },
-          "scorer_id": {
-            "title": "Scorer Id",
-            "type": "string"
-          },
-          "spend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SpendRollup"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "started_at": {
-            "title": "Started At",
-            "type": "string"
-          },
-          "stop_reason": {
-            "$ref": "#/components/schemas/StopReason"
-          },
-          "wall_clock": {
-            "$ref": "#/components/schemas/WallClock"
-          }
-        },
-        "required": [
-          "n_rounds_after_origin",
-          "result_fitness",
-          "fitness_unit",
-          "result_round",
-          "origin",
-          "level_series",
-          "round_budget",
-          "result_prompt_fields",
-          "stop_reason",
-          "started_at",
-          "finished_at",
-          "wall_clock",
-          "rounds_to_separable",
-          "rounds_to_improved",
-          "prompt_hashes",
-          "scorer_id",
-          "bench",
-          "curve"
-        ],
-        "title": "CycleResult",
-        "type": "object"
-      },
-      "CycleShareRecord": {
-        "additionalProperties": false,
-        "description": "The cycle's share of its campaign's ceiling, LAST wins and never inherited; every move lands through `hold_moved`.",
-        "properties": {
-          "allotment": {
-            "$ref": "#/components/schemas/Budget"
-          },
-          "record_type": {
-            "const": "cycle_share",
-            "default": "cycle_share",
-            "title": "Record Type",
-            "type": "string"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          }
-        },
-        "required": [
-          "allotment"
-        ],
-        "title": "CycleShareRecord",
-        "type": "object"
       },
       "CycleStart": {
         "additionalProperties": false,
@@ -3603,7 +3510,7 @@
       },
       "Hold": {
         "additionalProperties": false,
-        "description": "A hold, filed on the book of what it holds: on the account's charge book a run's or a call's\nmoney, open until a bill or a release closes it (a later hold of the same id restates its\nbound); on a cycle's ledger a job's claim of that cycle, until its run declares itself or the\njob dies (`infrastructure/holders.py`).",
+        "description": "A hold, filed on the book of what it holds (a later hold of the same id restates its\nbound): on the account's charge book a run's or a call's money, open until a bill or a release\ncloses it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling (every move\nthrough `jobs/holds.py::move_campaign_money`); on a cycle's ledger, drawing on its campaign's,\na job's claim of the cycle at its share of that ceiling (every move through `hold_moved`),\nuntil its run declares itself or the job dies (`infrastructure/holders.py`).",
         "properties": {
           "bound": {
             "$ref": "#/components/schemas/Budget"
@@ -6654,11 +6561,9 @@
               "backend_warning",
               "bank_partition",
               "bench_scored",
-              "campaign_ceiling",
               "cell_beat",
               "cycle_final",
               "cycle_minted",
-              "cycle_share",
               "cycle_superseded",
               "decision",
               "error",
@@ -8790,6 +8695,10 @@
         "additionalProperties": false,
         "description": "A patch of a cycle's standing budget: it names the fields it changes and the rest stand, a\nlift spelled ``unbounded`` (`Budget`'s rule). Folded in order of arrival, PHYSICALLY, so a fork never\ninherits one.",
         "properties": {
+          "asked": {
+            "$ref": "#/components/schemas/Budget",
+            "default": {}
+          },
           "budget": {
             "$ref": "#/components/schemas/Budget",
             "default": {}
@@ -9588,9 +9497,16 @@
             "type": "array"
           },
           "axis": {
-            "description": "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or an axis on the generator's own output rather than a pipeline param: ``l1_generate.output`` (parse/shape failures) or ``variant`` (a whole-candidate verdict: a no-op, duplicate or repeat mutation).",
-            "title": "Axis",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure of the generator's own output; null on a whole-candidate verdict (a no-op, duplicate or repeat mutation), which no one axis carries.",
+            "title": "Axis"
           },
           "reason": {
             "$ref": "#/components/schemas/ValidationReason"

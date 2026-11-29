@@ -137,8 +137,11 @@ class _HoldFold:
             case RunPhaseRecord():
                 if self._found is not None:
                     self._found = self._found._replace(declared=True)
-            case Hold():
+            # A campaign's ceiling, drawing on nothing, claims no cycle.
+            case Hold() if record.parent is not None:
                 self._found = _CycleHold(record, declared=False)
+            case Hold():
+                pass
             case _:
                 assert_never(record)
 

@@ -59,6 +59,7 @@ from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
+    CYCLE_FACTS,
     CYCLE_SPEND,
     LAUNCH_CLOCKS,
     LINE_SPEND,
@@ -832,7 +833,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop) -> LiveCycleRun:
         passing=passing,
         # The bracket, not the lock alone: `held-out` reads this under its own pass's lock.
         pass_open=attached and LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold),
-        ending=None if index is None else index.stop_reason,
+        ending=stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason if named else None,
         selection=None if standing is None else standing.selection,
         rounds_closed=0 if standing is None else standing.rounds_closed,
     )

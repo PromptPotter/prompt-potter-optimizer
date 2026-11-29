@@ -622,22 +622,23 @@ def test_an_arm_no_render_can_apply_is_banked_as_its_cells_fault(offline: Router
     assert isinstance(refused, PayloadInvalidError) and refused.code == "optimizer_overlay"
 
 
-def test_the_inner_campaign_id_separates_candidates_and_cell_keys(built_stores: Stores) -> None:
+def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stores) -> None:
     capo = select_optimizer(bench_choice("capo"))
     every = frozenset(Presumption)
     c1 = {"l1_generate": {"instruction": "widen the axes"}}
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
-    ids = {inner_campaign_id(_INNER, "k", o) for o in (c1, c2, {}, _CAPO_MUTATED)}
+    k, j = Seat(kind="seat", id="k"), Seat(kind="seat", id="j", run_seed=1)
+    ids = {inner_campaign_id(_INNER, k, o) for o in (c1, c2, {}, _CAPO_MUTATED)}
     assert len(ids) == 4, (
         "two candidates differing only in one override field share a campaign — "
         "their measurements merge under one id with no error"
     )
     breaching = {"l1_critique": {"layout": {"thinking_style": ["no_such_panel"]}}}
-    assert inner_campaign_id(_INNER, "k", breaching) != inner_campaign_id(_INNER, "k", {}), (
+    assert inner_campaign_id(_INNER, k, breaching) != inner_campaign_id(_INNER, k, {}), (
         "a refused layout arm continued the floor arm's inner campaign"
     )
-    assert inner_campaign_id(_INNER, "k", c1) != inner_campaign_id(_INNER, "j", c1), (
-        "two cell keys share one inner campaign, so one cell's banked rows read as another's"
+    assert inner_campaign_id(_INNER, k, c1) != inner_campaign_id(_INNER, j, c1), (
+        "two cells share one inner campaign, so one cell's banked rows read as another's"
     )
     rewalked = capo.manifest.model_copy(update={"initial_population_walks": "alone"})
     assert replace(capo, manifest=rewalked).treatment(every, built_stores.block_packs).digest != (
@@ -2921,11 +2922,11 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     # record, so one comparison never holds two shared parts.
     early = arm_of("x", Budget(usd=UNBOUNDED, rounds=3), h2h="race")
     mint_now(arm_of("y", Budget(usd=UNBOUNDED, rounds=2), h2h="race"))
-    declared_race = stores.campaigns.load_head_to_head("race")
+    declared_race = stores.campaigns.load_group("race")
     assert declared_race is not None, "a fresh id's first mint declared no record"
     with pytest.raises(ConflictError):
         mint_now(early)
-    assert stores.campaigns.load_head_to_head("race") == declared_race, (
+    assert stores.campaigns.load_group("race") == declared_race, (
         "an act that planned off no record rewrote the record another act minted under"
     )
     assert [
@@ -2936,7 +2937,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
     ] == [declared_race.shared], "one comparison holds arms of two shared parts"
     # An act on an id another act holds is refused before it pays or mints, never queued behind it.
     standing = stores.campaigns.list_campaigns(lifecycle="all")
-    with stores.campaigns.head_to_head_held("race"), pytest.raises(ConflictError):
+    with stores.campaigns.group_held("race"), pytest.raises(ConflictError):
         mint_now(arm_of("z", Budget(usd=UNBOUNDED, rounds=2), h2h="race"))
     assert stores.campaigns.list_campaigns(lifecycle="all") == standing, (
         "an act on a held head-to-head minted a campaign"
@@ -3228,9 +3229,7 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
         "a moved bench defaults pin drifted nothing, or blamed another part"
     )
     for on_disk, served_drift in ((stale, drift), (held_campaign, None)):
-        declare_run_wiring(
-            replace(opened, campaign=on_disk), effective_config(declared.spec), selected=running
-        )
+        declare_run_wiring(replace(opened, campaign=on_disk), effective_config(declared.spec))
         served = fold_at(root_cut)
         assert served is not None and served.defaults_drift == served_drift, (
             "a launch past moved bench defaults served no drift, or one on its own served one"
@@ -3298,9 +3297,7 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
             "a resume under another grader than its cells were graded by ran, or named another leaf"
         )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
-    running = select_optimizer(effective_config(decl.declared.spec).optimization)
-    config = effective_config(decl.declared.spec)
-    declare_run_wiring(replace(opened, backend_revision=ran), config, selected=running)
+    declare_run_wiring(replace(opened, backend_revision=ran), effective_config(decl.declared.spec))
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
     assert refused(bumped, rows_30)["backend_revision_moved"], (
         "a resume on a backend that moved its revision under an unmoved origin ran"
@@ -3369,7 +3366,7 @@ def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -
     )
     sandboxed, inner_config = _opened(sandbox_store(stores, owner), "decl", decl.rows_30)
     plan = resolve_cycle_plan(sandboxed, inner_config, Optimize(), decl.rows_30)
-    mint_now([plan], campaign_id=inner_campaign_id("decl", "i", seats.own(inner_seat, {})))
+    mint_now([plan], campaign_id=inner_campaign_id("decl", inner_seat, seats.own(inner_seat, {})))
     decl_definition = stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE
     as_minted = decl_definition.read_text(encoding="utf-8")
     write_yaml(decl_definition, {**_DECL, "pipeline": {"connector": "n8n"}})
@@ -3421,6 +3418,7 @@ def test_the_inner_door_refuses_a_continuing_seat_whose_connector_moved_as_the_c
     pin = PinnedCell(cell=moved.seat, instrument="i").pin()
     with (
         scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
+        scoped(book=spend_book(1000.0)),
         scoped(round=0),
         pytest.raises(CellUnscoreableError) as inner,
     ):
@@ -3510,7 +3508,6 @@ class _Launch(NamedTuple):
     opened: Any
     campaign: Campaign
     config: Any
-    selected: Any
     ledger: CycleEventLog
     root_dir: CycleDir
 
@@ -3533,11 +3530,8 @@ def launch(built_stores: Stores, decl: _Declared, held: _Held) -> _Launch:
     root_dir = CycleDir(built_stores.campaigns.cycle_dir(campaign.root_hop))
     config = effective_config(decl.declared.spec)
     # The wiring a launch declares before its observers build.
-    selected = select_optimizer(config.optimization)
-    declare_run_wiring(opened, config, selected=selected)
-    return _Launch(
-        built_stores, opened, campaign, config, selected, CycleEventLog.open(root_dir), root_dir
-    )
+    declare_run_wiring(opened, config)
+    return _Launch(built_stores, opened, campaign, config, CycleEventLog.open(root_dir), root_dir)
 
 
 def test_a_pause_filed_while_a_launch_claims_or_folds_its_cycle_is_that_launchs_to_take(
@@ -3642,7 +3636,6 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
                     step_rounds=None,
                     share=Budget(),
                 ),
-                optimizer=launch.selected,
             )
         )
     assert launch.let_go(), "a run whose exit unwound kept its ledger's projections or its cycle"
@@ -3694,8 +3687,7 @@ def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
     opened, held_campaign = held
     hop = held_campaign.root_hop
     launched = effective_config(decl.declared.spec)
-    selected = select_optimizer(launched.optimization)
-    declare_run_wiring(opened, launched, selected=selected)
+    declare_run_wiring(opened, launched)
     root_dir = CycleDir(stores.campaigns.cycle_dir(hop))
     with scoped(ledger=CycleEventLog.open(root_dir)):
         stores.campaigns.declare_stop(hop, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
@@ -3713,7 +3705,7 @@ def test_an_arm_landing_in_the_unfiled_round_moves_the_round_reads_validator(
     opened, held_campaign = held
     hop = held_campaign.root_hop
     launched = effective_config(decl.declared.spec)
-    declare_run_wiring(opened, launched, selected=select_optimizer(launched.optimization))
+    declare_run_wiring(opened, launched)
     stood = entries_version([stores])
     arm_walk(CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))), [], individual="c0")
     assert entries_version([stores]) != stood, (
@@ -3756,7 +3748,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     sibling = CycleHop(campaign_id=held_campaign.campaign_id, cycle_id="cycle_sibling")
     stores.campaigns.mint_cycle(sibling)
-    declare_run_wiring(opened, launched, selected=select_optimizer(launched.optimization))
+    declare_run_wiring(opened, launched)
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
@@ -3835,8 +3827,7 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     opened, held_campaign = held
     launched = effective_config(decl.declared.spec)
     CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
-    selected = select_optimizer(launched.optimization)
-    declare_run_wiring(opened, launched, selected=selected)
+    declare_run_wiring(opened, launched)
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
     address = {"campaign_id": opened.hop.campaign_id, "cycle_id": opened.hop.cycle_id}
 
@@ -4147,7 +4138,7 @@ def test_each_carrier_writes_its_own_kind_and_a_write_off_it_is_refused_on_the_c
         overlay={"grade": {"instruction": "Answer."}},
         demo=(),
     )
-    assert sorted(f.axis for f in carried) == [
+    assert sorted(str(f.axis) for f in carried) == [
         "ghost",
         "grade.instruction",
         "grade.invented_field",
@@ -4234,7 +4225,7 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     _, _, off_roster = carried_writes(
         one_held, writer="operator", prompt_loci=stray, overlay={}, demo=None
     )
-    assert sorted(f.axis for f in off_roster) == ["ghost", "review.persona"], (
+    assert sorted(str(f.axis) for f in off_roster) == ["ghost", "review.persona"], (
         "an operator's arm writing off the roster was measured"
     )
     all_held = two.narrow(

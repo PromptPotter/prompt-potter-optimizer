@@ -193,9 +193,8 @@ class HierarchyState(FrozenModel):
         admission: RunAdmission,
     ) -> HierarchyState:
         """*admission* is *run*'s with its campaign's refusal joined (`admission.py::admitted`)."""
-        stop = None if index is None else index.stop_reason
         return cls(
-            status=RunStatus.of(run.run_phase, stop, lifecycle=lifecycle),
+            status=RunStatus.of(run, lifecycle=lifecycle),
             attached=run.producer.attached,
             stop=run.stop,
             admission=admission,

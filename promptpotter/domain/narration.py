@@ -6,7 +6,6 @@ from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 from promptpotter.domain.arms import ArmState, Cut, Measured, Proposed, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.cycle_index import STATUS_MARK_INFO
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
@@ -323,7 +322,7 @@ class Narration:
             outcome = STOP_REASON_INFO[stop.stop_reason].outcome
             if outcome is StopOutcome.FAILED:  # said by its error record
                 return None
-            tone: Tone = "warn" if outcome is StopOutcome.PAUSED else STATUS_MARK_INFO[outcome].tone
+            tone: Tone = outcome.mark[1]
             label = stop_said(stop.stop_reason, cause=stop.cause, detail="")
             return _Line(tone, label, stop.detail or None, "run")
         if (gate := self.gate) is None:

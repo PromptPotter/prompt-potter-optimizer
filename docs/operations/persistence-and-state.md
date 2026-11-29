@@ -2,9 +2,9 @@
 
 Work lives in `.promptpotter/`: one campaign per `campaigns/{campaign_id}/`, every cycle (root, forks) flat under its `cycles/`; a campaign is paused, resumed, rewound or forked, never finished.
 
-## Four entities on disk
+## Five entities on disk
 
-The on-disk shape of [`../architecture.md`](../architecture.md) § Four entities.
+The on-disk shape of [`../architecture.md`](../architecture.md) § Five entities.
 
 | Entity | On disk | Id |
 |---|---|---|
@@ -12,6 +12,7 @@ The on-disk shape of [`../architecture.md`](../architecture.md) § Four entities
 | Dataset | tenant upload `projects/{tenant}/datasets/{slug}/` first, then shipped template `promptpotter/assets/datasets/{name}/` | its content; the slug is a label |
 | Campaign | `campaigns/{campaign_id}/campaign.json` | a root's `{dataset}__{6 hex}`, fresh per `new` (`campaign_store.py::CampaignStore.claim_campaign_id`); an L4 inner campaign's `{dataset}__{12 hex}`, its content (`inner/spawn.py::inner_campaign_id`); a nested name's `/` is written `.` |
 | Cycle | `campaigns/{campaign_id}/cycles/{cycle_id}/` | `cycle_{content_hash[:12]}` (+ `_fork_`); a path resolves as `(campaign_id, cycle_id)` |
+| Group | `groups/{group_id}.json` | a head-to-head's id, its arms' `Arm.head_to_head_id` |
 
 ### The hierarchy address
 
@@ -98,7 +99,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### No control file; the budget rides the ledger
 
-`.runtime/` holds no control file. The standing budget is the cycle's own `standing_budget` patches folded in order of arrival, each naming only what it changes; its money axes are the campaign's, the last `campaign_ceiling` record on the ROOT's ledger.
+`.runtime/` holds no control file. The standing budget is the cycle's own `standing_budget` patches folded in order of arrival, each naming only what it changes; its money axes are the campaign's ceiling, the last `hold` drawing on nothing on the ROOT's ledger (what the operator asked of them stands in the root's `standing_budget`), and a cycle's share of that ceiling is the bound of the last job's `hold` claiming the cycle.
 
 Every call holds its worst case, so no ceiling is ever passed; `set-limits --overshoot on` (the standing record's `overshoot`, off by default) holds a call at its node's mean billed cost in the run once one has billed (`spend_book.py::SpendBook.expected`), a bill past it drawn on every hold above and served as the dashboard's `overshot`.
 

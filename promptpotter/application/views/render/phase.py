@@ -24,7 +24,7 @@ from promptpotter.application.views.render.primitives import (
 from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
 from promptpotter.domain.command_kinds import CommandKind, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
-from promptpotter.domain.cycle_result import CycleResult
+from promptpotter.domain.cycle_result import CycleFinal, CycleResult
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
 from promptpotter.domain.paired_reading import Estimate, ReadingState, level_text
@@ -305,7 +305,7 @@ def _by_node(by_kind: Mapping[str, Mapping[str, float]]) -> list[str]:
     return [f"{name} {_minutes(s)}" for s, name in sorted(rows, key=lambda row: -row[0])]
 
 
-def render_cycle_final(final: CycleResult) -> list[str]:
+def render_cycle_final(final: CycleFinal) -> list[str]:
     """An ended cycle's round clocks and its wall clock, the two denominators APART: from the
     ledger's first record, never a clean machine, so `init` is preflight, not setup."""
     clock = final.wall_clock
