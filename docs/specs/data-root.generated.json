@@ -1510,14 +1510,11 @@
         "properties": {
           "cells": {
             "items": {
-              "maxItems": 4,
-              "minItems": 4,
+              "maxItems": 3,
+              "minItems": 3,
               "prefixItems": [
                 {
                   "type": "integer"
-                },
-                {
-                  "type": "boolean"
                 },
                 {
                   "type": "boolean"

@@ -32,7 +32,7 @@ from promptpotter.domain.cycle_state import OWN_ROUNDS, StandingRounds
 from promptpotter.domain.fitness_fold import fold_cells
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, Scorer
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.infrastructure.store.stores import Stores
@@ -78,7 +78,7 @@ def load_lineage_spine(difficulty: DifficultyView) -> list[SpineCycle]:
     session = difficulty.session
     stores, scorer = session.store, session.state.scoring.scorer
     edges: list[tuple[str, CycleIndex, frozenset[int]]] = []
-    lines: list[list[RoundResult]] = []
+    lines: list[list[Round]] = []
     for hop, index in stores.campaigns.campaign_cycles(session.campaign_id):
         if not (rounds := closed_rounds(stores, hop, scorer, moment=None)):
             continue
@@ -120,7 +120,7 @@ def _masked(sheet: CellSheet, samples: frozenset[str]) -> CellSheet:
 
 
 def _arm_rows(
-    closed: RoundResult, samples: frozenset[str] | None
+    closed: Round, samples: frozenset[str] | None
 ) -> list[tuple[ArmKey, ArmState, CellSheet]]:
     out: list[tuple[ArmKey, ArmState, CellSheet]] = []
     for key, arm in closed.proposed.items():
@@ -130,7 +130,7 @@ def _arm_rows(
 
 
 def _parent(
-    closed: RoundResult,
+    closed: Round,
     samples: frozenset[str] | None,
     carried: CellSheet | None,
 ) -> CellSheet | None:
@@ -174,7 +174,7 @@ def load_mask_record(
     campaign = stores.campaigns.campaign(campaign_id)
 
     # Each cycle's WHOLE line off its chain: a lifted round is crowned where its parent ran it.
-    files: dict[str, dict[int, RoundResult]] = {}
+    files: dict[str, dict[int, Round]] = {}
     indexes: dict[str, CycleIndex] = {}
     lines: dict[str, StandingRounds] = {}
     for hop, index in stores.campaigns.campaign_cycles(campaign_id):
@@ -191,7 +191,9 @@ def load_mask_record(
         root = next((cid for cid in files if indexes[cid].parent_cycle_id not in files), None)
         origin_file = files[root].get(0) if root is not None else None
         origin_rows = [
-            cell for sheet in (origin_file.cells if origin_file else {}).values() for cell in sheet
+            cell
+            for sheet in (origin_file.held_rows.cells if origin_file else {}).values()
+            for cell in sheet
         ]
         terms = campaign_terms(campaign_connector(campaign))
         formula = realize_dials(

@@ -158,6 +158,7 @@ from promptpotter.domain.origin_panel import OriginPanel, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
+from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import (
     CycleMintedRecord,
@@ -166,10 +167,10 @@ from promptpotter.domain.records.lineage import (
     SpawnedBy,
 )
 from promptpotter.domain.records.money import CycleShareRecord, PricedKeyRecord
+from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
-from promptpotter.domain.records.sample_passes import SampleScoredRecord
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
@@ -208,7 +209,6 @@ from promptpotter.infrastructure.store.measurement_archive import (
     ArchiveFile,
     MeasurementArchive,
     ReplayFeed,
-    config_key,
     standing,
 )
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection
@@ -890,8 +890,9 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     return shared_run(tmp_path_factory, act)
 
 
-def _round(**kw: Any) -> RoundResult:
-    return RoundResult(
+def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
+    return Round(
+        sheets=RoundRows(cells=cells),
         **{
             "folds": {},
             "election": None,
@@ -899,7 +900,7 @@ def _round(**kw: Any) -> RoundResult:
             "health": degradation_health(),
             "optimizer_state": optimizer_state(),
         }
-        | kw
+        | kw,
     )
 
 
@@ -2361,7 +2362,7 @@ def _owned(
 
 
 def test_a_reread_stamps_the_latest_walk_of_its_individual() -> None:
-    def walk(rnd: int, role: MeasurementRole = MeasurementRole.PANEL) -> RoundResult:
+    def walk(rnd: int, role: MeasurementRole = MeasurementRole.PANEL) -> Round:
         at = ArmPosition(round=rnd, idx=0, total=1)
         return round_result(rnd, arms=[arm_state("a", position=at, role=role)])
 

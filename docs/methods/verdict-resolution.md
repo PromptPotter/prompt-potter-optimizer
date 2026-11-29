@@ -143,7 +143,7 @@ carry a pinned arm. In severity order:
 reads C0 and each declared pick on the fixed ORIGIN PANEL — per dataset, the cells the origin
 answered, every member topped up onto them once. Fixed, because a set re-chosen from what the line
 shared contracted as it grew. It is a rate, needing no ruler — readable when θ's scale has collapsed.
-The panel's rows also feed the race and the election beside each draw (`results.py::RoundResult.raced`), so it is a REUSED set and
+The panel's rows also feed the race and the election beside each draw (`domain/round.py::Round.raced`), so it is a REUSED set and
 
 the overlap reading is optimistic for every pick: **the unbiased headline is the bench.** Every
 surface renders this one reading.
@@ -200,7 +200,7 @@ and moves the line on to its leader closes `moved_uncrowned`. The close stamps
 `OverlapReading.stall` (`domain/origin_panel.py::RoundAdvance.stall`), which L1 patience,
 `rounds_without_advance` and the life bank read: `held` and `moved_uncrowned` stall; `not_separated`
 follows `OptimizationConfig.not_separated_stall` (`counts` the default, `resets`, `skips`), for every
-optimizer. Adoption is `improved`, the round crowned an arm (`RoundResult.improved`). A pick whose
+optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
 reading was not taken closes `unread` (neither reset nor stall); a panel with no pair lets the
 promotion stand alone (`advanced_unpaired`).
 

@@ -40,7 +40,6 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.lineage import (
     BABYSAT,
@@ -61,14 +60,17 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.records.passes import (
+    BenchScoredRecord,
+    PassGradedRecord,
+    SampleScoredRecord,
+)
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
-    ElectionRecord,
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
-    RoundStatement,
 )
 from promptpotter.domain.records.run_phase import (
     ArmsGate,
@@ -83,7 +85,7 @@ from promptpotter.domain.records.run_wiring import (
     RunWiringRecord,
     ScoringLockedRecord,
 )
-from promptpotter.domain.records.sample_passes import RaceCatchUpRecord, SampleScoredRecord
+from promptpotter.domain.round import Election
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import WalkedCell
@@ -291,7 +293,7 @@ class StandingArm(NamedTuple):
 
 
 class StandingRound(NamedTuple):
-    close: RoundStatement
+    close: RoundClosedRecord
     at_offset: int
 
 
@@ -320,8 +322,6 @@ class StandingRounds(NamedTuple):
     arms: dict[tuple[int, ArmKey], StandingArm]
     # Every pass no arm walks: a bench pass, an overlap top-up.
     passes: dict[_Pass, dict[str, WalkedCell]]
-    # No entry = never elected; elected-and-crowned-nobody is an entry with no selected arm.
-    elections: dict[int, ElectionRecord]
     # The δ scale's reading of the line at each close, banked beside it.
     series: dict[int, LevelSeries]
     # Keyed on the record's round STAMP, never ledger position: a round can close more than once.
@@ -337,7 +337,7 @@ class StandingRounds(NamedTuple):
 
     @classmethod
     def none(cls) -> StandingRounds:
-        return cls({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+        return cls({}, {}, {}, {}, {}, {}, {}, {}, {})
 
     def displaced(self, entered: int | None, rewound: int | None) -> StandingRounds:
         return self._replace(
@@ -346,7 +346,6 @@ class StandingRounds(NamedTuple):
             submitted=_before(self.submitted, rewound),
             arms=_before(self.arms, entered),
             passes=_before(self.passes, entered),
-            elections=_before(self.elections, entered),
             series=_before(self.series, entered),
             decisions=_before(self.decisions, entered),
             skipped=_before(self.skipped, rewound),
@@ -363,7 +362,6 @@ class StandingRounds(NamedTuple):
             submitted={**prefix.submitted, **later.submitted},
             arms={**prefix.arms, **later.arms},
             passes={**prefix.passes, **later.passes},
-            elections={**prefix.elections, **later.elections},
             series={**prefix.series, **later.series},
             decisions=prefix.decisions,
             skipped={**prefix.skipped, **later.skipped},
@@ -387,6 +385,11 @@ class StandingRounds(NamedTuple):
     @property
     def level_series(self) -> LevelSeries | None:
         return self.series[max(self.rounds)] if self.rounds else None
+
+    @property
+    def elections(self) -> dict[int, Election]:
+        """Each close's: no entry = never elected; elected-and-crowned-nobody has no selected arm."""
+        return {n: e for n, held in self.rounds.items() if (e := held.close.election) is not None}
 
     @property
     def crowns(self) -> dict[int, ArmKey]:
@@ -421,7 +424,6 @@ def _take(taken: dict[str, WalkedCell], cell: WalkedCell) -> None:
 _RoundStep = (
     CycleMintedRecord
     | RoundEnteredRecord
-    | ElectionRecord
     | LevelSeriesRecord
     | DecisionRecord
     | RoundClosedRecord
@@ -488,8 +490,6 @@ class CycleState:
         match record:
             case RoundEnteredRecord():
                 self._enter(rnd, rewound=record.rewound)
-            case ElectionRecord():
-                held.elections[rnd] = record
             case LevelSeriesRecord():
                 held.series[rnd] = record.series
             case DecisionRecord():
@@ -589,7 +589,6 @@ class CycleState:
                 for at in self.narration
             },
             passes={k: dict(taken) for k, taken in held.passes.items()},
-            elections=dict(held.elections),
             series=dict(held.series),
             decisions={n: list(made) for n, made in held.decisions.items()},
             skipped=dict(held.skipped),
@@ -609,12 +608,12 @@ def moves_index(record: CycleRecord) -> bool:
     return isinstance(record, (*_CycleFactsFold.records, *MOVES_ROUNDS))
 
 
-_Naming = SampleScoredRecord | RoundClosedRecord | RaceCatchUpRecord | PassGradedRecord
+_Naming = SampleScoredRecord | RoundClosedRecord | PassGradedRecord
 
 
 class _Answers:
-    """Every answer a ledger names — a slotted walk's, a close's rows, a catch-up's, a verify
-    pass's — displaced rounds included: what a campaign has walked, read through the extractors
+    """Every answer a ledger names — a slotted walk's (a catch-up's among them), a close's rows, a
+    verify pass's — displaced rounds included: what a campaign has walked, read through the extractors
     `line_walks` reads what STANDS through, so memory holds all evidence."""
 
     records: ClassVar[RecordClasses] = get_args(_Naming)
@@ -630,8 +629,6 @@ class _Answers:
             case RoundClosedRecord():
                 walks = record.walks()
                 walked = [cell for walk in walks for cell in walk.cells]
-            case RaceCatchUpRecord():
-                walked = list(record.cells.values())
             case PassGradedRecord(verification=banked):
                 walked = banked.cells
             case _:
@@ -725,6 +722,7 @@ class Timeline(NamedTuple):
     phases: list[tuple[float, str, int | None, str]]
     gates: list[tuple[float, bool]]
     closes: list[tuple[float, int]]
+    # ``(landed, kind, node, sent)`` per billed send.
     calls: list[tuple[float, str, str, float]]
     unworked: list[tuple[float, float]]
 
@@ -749,8 +747,8 @@ class _Timeline:
                 held.gates.append((at, isinstance(record.state, ArmsGate)))
             case RoundClosedRecord():
                 held.closes.append((at, record.round))
-            case TokenUsageRecord() if record.bill is not None:
-                held.calls.append((at, record.price.kind, record.node, record.duration_s))
+            case TokenUsageRecord() if (sent := epoch_seconds(record.sent_at)) is not None:
+                held.calls.append((at, record.price.kind, record.node, sent))
             case SampleScoredRecord():
                 facts = record.result.facts
                 if not facts.cached and (seconds := facts.pipeline.unworked_s) is not None:
@@ -963,9 +961,9 @@ def _call_spans(
     calls: list[tuple[float, str, str, float]], *, opened: float | None
 ) -> list[_CallSpan]:
     out: list[_CallSpan] = []
-    for at, kind, node, seconds in calls:
-        # A bill is stamped when it LANDS, so the span ends at its record.
-        start = at - seconds if opened is None else max(at - seconds, opened)
+    for at, kind, node, sent in calls:
+        # A bill is stamped when it LANDS, so the span ends at its record and starts at its send.
+        start = sent if opened is None else max(sent, opened)
         if start < at:
             out.append((kind, node, start, at))
     return out

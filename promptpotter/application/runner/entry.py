@@ -60,6 +60,7 @@ from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import LaunchMove
+from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import (
     SELF_PAUSE_CAUSE,
@@ -329,11 +330,11 @@ async def _run_single_cycle(
                     banked=cycle.bench_passes,
                     trigger=cycle.config.bench_trigger,
                 )
-        elif end.fork is not None and end.owed is None:
+        elif cycle is not None and end.fork is not None and end.owed is None:
             # Before the stop, which names the fork; off the loop: its reads wait on the line. A
             # cancel waits the cut out, so the stop names every child it minted.
             cut, owed = await completing(
-                asyncio.to_thread(_cut_rebase_fork, prep, session, end.fork)
+                asyncio.to_thread(_cut_rebase_fork, prep, session, end.fork, cycle.slices.held())
             )
             onto, end = cut, replace(end, detail=rebased_detail(session.store, cut[1]), owed=owed)
     except RUN_ENDS as exc:
@@ -375,12 +376,16 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
 
 
 def _cut_rebase_fork(
-    prep: PreparedRun, session: Session, rebase_req: RebaseRequest
+    prep: PreparedRun,
+    session: Session,
+    rebase_req: RebaseRequest,
+    learned: dict[str, StateSlice],
 ) -> tuple[PreparedRun, ForkCut]:
     """``config_overrides`` re-snapshot BEFORE the mint, so start and in-process config agree. The
-    fork's cap is what its line has left; its working state is the parent's latest, since the cut
-    rewinds the line, never what the optimizer learned on it. A re-election is the round it hangs
-    from, so the line continues from the arm a layer named. Untaken: `onto_fork` takes it."""
+    fork's cap is what its line has left; its working state is what the optimizer *learned* on
+    the line up to the fire that asked for the fork, since the cut rewinds the line, never that.
+    A re-election is the round it hangs from, so the line continues from the arm a layer named.
+    Untaken: `onto_fork` takes it."""
     parent = session.hop
     store = session.store.campaigns
     cut = rebase_req.fork_from_round
@@ -390,8 +395,6 @@ def _cut_rebase_fork(
         .under(rebase_req.config_overrides or ConfigOverrides())
     )
     prep = replace(prep, campaign_config=prep.campaign_config.overlaid(start_layer(overrides)))
-    held = store.standing_rounds(parent, moment=None).rounds
-    learned = held[max(held)].close.optimizer_state
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None and hung.election is not None else None
     fork = cut_run_fork(
@@ -407,7 +410,7 @@ def _cut_rebase_fork(
     branch = hung or store.standing_rounds(fork.child, moment=None).rounds[cut - 1].close
     store.append(
         fork.child,
-        branch.restated(branch.optimizer_state.model_copy(update={"slices": learned.slices})),
+        branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})),
     )
     return prep, fork
 

@@ -2122,7 +2122,6 @@
             "cycle_share": "#/components/schemas/CycleShareRecord",
             "cycle_superseded": "#/components/schemas/CycleSupersededRecord",
             "decision": "#/components/schemas/DecisionRecord",
-            "election": "#/components/schemas/ElectionRecord",
             "error": "#/components/schemas/ErrorRecord",
             "flight": "#/components/schemas/FlightRecord",
             "fold_basis": "#/components/schemas/FoldBasisRecord",
@@ -2138,7 +2137,6 @@
             "priced_key": "#/components/schemas/PricedKeyRecord",
             "provider_eased": "#/components/schemas/ProviderEasedRecord",
             "provider_hold": "#/components/schemas/ProviderHoldRecord",
-            "race_catch_up": "#/components/schemas/RaceCatchUpRecord",
             "race_standing": "#/components/schemas/RaceStandingRecord",
             "resolved_run": "#/components/schemas/ResolvedRunRecord",
             "round_closed": "#/components/schemas/RoundClosedRecord",
@@ -2200,9 +2198,6 @@
             "$ref": "#/components/schemas/DecisionRecord"
           },
           {
-            "$ref": "#/components/schemas/ElectionRecord"
-          },
-          {
             "$ref": "#/components/schemas/ErrorRecord"
           },
           {
@@ -2246,9 +2241,6 @@
           },
           {
             "$ref": "#/components/schemas/ProviderHoldRecord"
-          },
-          {
-            "$ref": "#/components/schemas/RaceCatchUpRecord"
           },
           {
             "$ref": "#/components/schemas/RaceStandingRecord"
@@ -3036,112 +3028,6 @@
           "elects_on"
         ],
         "title": "Election",
-        "type": "object"
-      },
-      "ElectionRecord": {
-        "additionalProperties": false,
-        "description": "A round's election, the moment it is held: the close carries the same one.",
-        "properties": {
-          "deciding_pair": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ReadPair"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on. Null where the selector banks none."
-          },
-          "electable": {
-            "title": "Electable",
-            "type": "integer"
-          },
-          "elects_on": {
-            "$ref": "#/components/schemas/DisplayMetric"
-          },
-          "ending": {
-            "$ref": "#/components/schemas/RoundEnding",
-            "description": "`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on this round's cells."
-          },
-          "leading": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the leader the line moved to, on a held round the challenger that came closest on the selector's own objective, at round 0 the origin. Rank 1 of `RoundView.candidates`. `null` where the selector could read no arm.",
-            "title": "Leading"
-          },
-          "parent": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RoundArm"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The candidate the line stood on entering the round, re-read on its cells: the arm every arm was read against, which a held round ends on; null at round 0, which reads none."
-          },
-          "record_type": {
-            "const": "election",
-            "default": "election",
-            "title": "Record Type",
-            "type": "string"
-          },
-          "reelection": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Reelection"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "round": {
-            "title": "Round",
-            "type": "integer"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          },
-          "verdict_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Verdict Reason"
-          },
-          "vs_reference": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/PairedReading"
-            },
-            "title": "Vs Reference",
-            "type": "object"
-          }
-        },
-        "required": [
-          "leading",
-          "ending",
-          "parent",
-          "electable",
-          "elects_on",
-          "round"
-        ],
-        "title": "ElectionRecord",
         "type": "object"
       },
       "Eliminated": {
@@ -6775,7 +6661,6 @@
               "cycle_share",
               "cycle_superseded",
               "decision",
-              "election",
               "error",
               "flight",
               "fold_basis",
@@ -6791,7 +6676,6 @@
               "priced_key",
               "provider_eased",
               "provider_hold",
-              "race_catch_up",
               "race_standing",
               "resolved_run",
               "round_closed",
@@ -7101,73 +6985,6 @@
           "reading"
         ],
         "title": "ProviderHoldRecord",
-        "type": "object"
-      },
-      "RaceCatchUpRecord": {
-        "additionalProperties": false,
-        "description": "The catch-up walks one just-measured cell of ``arm`` took, each prior's pass continued.",
-        "properties": {
-          "arm": {
-            "title": "Arm",
-            "type": "string"
-          },
-          "cells": {
-            "additionalProperties": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
-            },
-            "minProperties": 1,
-            "title": "Cells",
-            "type": "object"
-          },
-          "member": {
-            "title": "Member",
-            "type": "string"
-          },
-          "position": {
-            "title": "Position",
-            "type": "integer"
-          },
-          "record_type": {
-            "const": "race_catch_up",
-            "default": "race_catch_up",
-            "title": "Record Type",
-            "type": "string"
-          },
-          "round": {
-            "title": "Round",
-            "type": "integer"
-          },
-          "sample_key": {
-            "title": "Sample Key",
-            "type": "string"
-          },
-          "timestamp": {
-            "title": "Timestamp",
-            "type": "string"
-          }
-        },
-        "required": [
-          "round",
-          "arm",
-          "member",
-          "sample_key",
-          "position",
-          "cells"
-        ],
-        "title": "RaceCatchUpRecord",
         "type": "object"
       },
       "RaceStandingRecord": {
@@ -7480,7 +7297,7 @@
       },
       "RoundClosedRecord": {
         "additionalProperties": false,
-        "description": "A round's statement, and the run's clock: a close is its line's latest round, so its\nstanding is the run's. A round stated again is a restatement, which announces nothing: it is\nthe round WHOLE, so a repair's restatement makes its ledger the owner of every arm in it.",
+        "description": "A round's close, and the run's clock: the last close per round stands and IS the round, its\nrows filed as archive addresses. A close is its line's latest round, so its standing is the run's.\nA round closed again is a restatement, which announces nothing: it is the round WHOLE, so a\nrepair's restatement makes its ledger the owner of every arm in it.",
         "properties": {
           "arms": {
             "additionalProperties": {
@@ -7533,6 +7350,18 @@
             },
             "title": "Cells",
             "type": "object"
+          },
+          "controller_rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Controller Rule"
           },
           "election": {
             "anyOf": [
@@ -7787,7 +7616,6 @@
               "layer_parse_failure",
               "injection_budget_overrun",
               "derived_file_stale",
-              "adapter_landed_nothing",
               "cells_unbanked"
             ],
             "title": "Kind",
@@ -7993,7 +7821,7 @@
             "type": "integer"
           },
           "candidates_tested": {
-            "description": "The lift-per-candidate denominator: the proposals those rounds scored (`RoundOutcome.candidates_scored`), a re-read leader once per read.",
+            "description": "The lift-per-candidate denominator: the proposals those rounds scored (`Round.candidates_scored`), a re-read leader once per read.",
             "title": "Candidates Tested",
             "type": "integer"
           },
@@ -9452,6 +9280,18 @@
             ],
             "default": null,
             "title": "Round"
+          },
+          "sent_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sent At"
           },
           "served_by": {
             "anyOf": [

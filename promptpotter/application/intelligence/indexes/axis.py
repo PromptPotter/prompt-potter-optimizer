@@ -15,7 +15,7 @@ from promptpotter.domain.arms import is_leader_eligible
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
 from promptpotter.domain.pipeline_schema import LocusKind, PipelineSchema
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 
 
 def _is_forbidden_axis(axis: str) -> bool:
@@ -208,7 +208,7 @@ class AxisIndex:
             ),
         )
 
-    def refresh(self, rounds: Sequence[RoundResult]) -> None:
+    def refresh(self, rounds: Sequence[Round]) -> None:
         """An arm with no fitness is skipped: folded as 0.0 it manufactures ``effect_size``."""
         self._axis_values = defaultdict(lambda: defaultdict(list))
         self._axis_kinds = {}

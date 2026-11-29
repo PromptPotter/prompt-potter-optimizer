@@ -82,10 +82,10 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
-from promptpotter.domain.records.held_out import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.lineage import LaunchClockRecord
+from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.results import RoundOutcome, RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.run_standing import LineOutlay, declared_selection
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -191,11 +191,11 @@ def spent_on_line(rnd: int, cut_round: int | None) -> bool:
 class LineSpan(NamedTuple):
     """One cycle of a line: every round it stood on, and the round its fork cut at."""
 
-    rounds: list[RoundResult]
+    rounds: list[Round]
     cut_round: int | None
 
     @property
-    def own(self) -> list[RoundResult]:
+    def own(self) -> list[Round]:
         return [rr for rr in self.rounds if spent_on_line(rr.round, self.cut_round)]
 
 
@@ -218,7 +218,7 @@ def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
     return max(spent, cap + spent - sum(1 for rr in spans[-1].rounds if rr.round > 0))
 
 
-def _adopted(rr: RoundOutcome) -> tuple[int, Concluded] | None:
+def _adopted(rr: Round) -> tuple[int, Concluded] | None:
     if rr.election is None or rr.election.selected is None:
         return None
     head = rr.head
@@ -619,7 +619,7 @@ def graded(
 
 
 def _adoptions(
-    session: Session, rounds: Sequence[RoundOutcome], *, origin: str, trigger: BenchTrigger
+    session: Session, rounds: Sequence[Round], *, origin: str, trigger: BenchTrigger
 ) -> dict[str, tuple[ArmName, Concluded]]:
     """The final selection first, then under `every_adoption` each other one its line stood on, latest first; never the origin."""
     adopting = [_adopted(declared_selection(rounds))]
@@ -667,7 +667,7 @@ def reserve_selection_pass(cycle: Cycle, session: Session) -> None:
 
 async def bench_selection(
     session: Session,
-    rounds: Sequence[RoundOutcome],
+    rounds: Sequence[Round],
     *,
     points: PointContext,
     banked: BenchPasses,

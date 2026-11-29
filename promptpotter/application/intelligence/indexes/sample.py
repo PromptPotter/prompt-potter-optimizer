@@ -50,8 +50,8 @@ class SampleIndex:
 
     def _derive(
         self, graded: CellSheet, prior: SampleFoldRow | None
-    ) -> tuple[list[tuple[int, bool, bool, str | None]], list[tuple[int, str, str]]]:
-        cells: list[tuple[int, bool, bool, str | None]] = []
+    ) -> tuple[list[tuple[int, bool, str | None]], list[tuple[int, str, str]]]:
+        cells: list[tuple[int, bool, str | None]] = []
         new_samples = [] if prior is None else list(prior.new_samples)
 
         for cell in graded:
@@ -62,12 +62,11 @@ class SampleIndex:
                 new_samples.append((sid, facts.query, facts.ground_truth))
 
             hit = cell.hit
-            degraded = bool(facts.pipeline.diagnostics.warnings)
             # An errored row is not a bottleneck reading, so it carries no failure mode.
             failure_mode = (
                 None if (hit or facts.errored) else facts.pipeline.terminal_node or UNKNOWN_STEP
             )
-            cells.append((sid, hit, degraded, failure_mode))
+            cells.append((sid, hit, failure_mode))
 
         return cells, new_samples
 
@@ -80,7 +79,7 @@ class SampleIndex:
             if sid not in self._samples and sid in admitted:
                 self.register(Sample(id=sid, query=query, ground_truth=ground_truth))
 
-        for sid, hit, _degraded, failure_mode in row.cells:
+        for sid, hit, failure_mode in row.cells:
             if sid not in admitted:
                 continue
             self._hits[sid].append(hit)

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from itertools import pairwise
 from pathlib import Path
 
 from promptpotter.domain.arm_reading import fold_fitness_text
@@ -12,7 +11,7 @@ from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.lineage import CycleFinalRecord
-from promptpotter.domain.records.rounds import RoundStatement
+from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.ruler import LevelSeries, withheld
 from promptpotter.infrastructure.store.read_model import round_audits
@@ -68,7 +67,7 @@ def _steer(critique: CritiqueReadout | None) -> list[str]:
     return lines
 
 
-def _arm_line(close: RoundStatement, key: ArmKey) -> str:
+def _arm_line(close: RoundClosedRecord, key: ArmKey) -> str:
     arm = close.proposed[key]
     mechanism = _clip(arm.changes_description, MECHANISM_CAP) or "(no mechanism stated)"
     reasons = ", ".join(sorted({v.reason.value for v in arm.validation_failures}))
@@ -87,7 +86,7 @@ def _arm_line(close: RoundStatement, key: ArmKey) -> str:
     return f"  {arm.label} {outcome} {measured} — {mechanism}"
 
 
-def _elected(close: RoundStatement) -> str:
+def _elected(close: RoundClosedRecord) -> str:
     selected = None if close.election is None else close.election.selected
     if selected is None or selected not in close.arms:
         return "elected nothing"
@@ -128,11 +127,12 @@ def inner_transcript(
     audits = round_audits(Path(campaigns.cycle_dir(hop)), [c.round for c in closes])
     lines = [f"{head}; {len(closes) - 1} rounds closed past its origin"]
     series = scanned.series[closes[-1].round]
-    for (before, close), audit in zip(pairwise(closes), audits[1:], strict=True):
+    for close, audit in zip(closes[1:], audits[1:], strict=True):
         lines.append(
             f"R{close.round} {_level(series, close.round)}; {_elected(close)}; {_fired(audit)}"
         )
-        lines.extend(_steer(before.closed_state.feedback()))
+        # The critique its opening wrote, which its generator acted on.
+        lines.extend(_steer(close.closed_state.feedback()))
         lines.extend(_arm_line(close, key) for key in close.proposed)
         if not close.proposed:
             lines.append("  no arm proposed")

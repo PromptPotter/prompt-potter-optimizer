@@ -93,7 +93,7 @@ from promptpotter.domain.optimizer_state import (
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -405,7 +405,7 @@ class L1Stats:
 
 
 def compute_l1_stats(
-    rounds: list[RoundResult],
+    rounds: list[Round],
     *,
     behavior_results: list[list[CheckResult]],
     l2_behavior_results: list[list[CheckResult]] | None = None,
@@ -434,7 +434,7 @@ def compute_l1_stats(
 
 
 def review_reading(
-    rounds: list[RoundResult],
+    rounds: list[Round],
     audits: list[RoundAudit | None],
     *,
     context_object: list[str],
@@ -456,7 +456,7 @@ def review_reading(
     )
 
 
-def yield_facts(round_result: RoundResult) -> list[OptimizerFact]:
+def yield_facts(round_result: Round) -> list[OptimizerFact]:
     state = round_result.closed_state.output(L1Readout)
     if not state.l1_rejected:
         return []
@@ -473,28 +473,27 @@ def yield_facts(round_result: RoundResult) -> list[OptimizerFact]:
     ]
 
 
-def critique_facts(round_result: RoundResult) -> list[OptimizerFact]:
+def critique_facts(round_result: Round) -> list[OptimizerFact]:
     if not (critique := format_l1_critique_for_prompt(round_result.closed_state.feedback())):
         return []
     return [OptimizerFact(key="critique", label="Critique", text=critique, value=None, kind="note")]
 
 
 def _behavior_per_round(
-    rounds: list[RoundResult],
+    rounds: list[Round],
     audits: list[RoundAudit | None],
     context_object: list[str],
 ) -> tuple[list[list[CheckResult]], list[list[CheckResult]]]:
     l1_out: list[list[CheckResult]] = []
     l2_out: list[list[CheckResult]] = []
     prior_audits: list[RoundAudit] = []
-    # A round's generator reads the critique of the round BEFORE it.
-    read_critique: CritiqueReadout | None = None
     for round_data, audit in zip(rounds, audits, strict=True):
         payload = round_data.closed_state.output(L1Readout)
+        # The critique its opening wrote off the round before, which its generator read.
+        read_critique = round_data.closed_state.feedback() or {}
         clusters = tuple(
-            frozenset(c["sample_ids"]) for c in (read_critique or {}).get("failure_highlights", [])
+            frozenset(c["sample_ids"]) for c in read_critique.get("failure_highlights", [])
         )
-        read_critique = round_data.closed_state.feedback()
         if audit is None:
             l1_out.append([])
             l2_out.append([])
@@ -513,7 +512,7 @@ def _behavior_per_round(
 
 
 def _compute_round_1_verdict(
-    rounds: list[RoundResult],
+    rounds: list[Round],
     *,
     round_1_behavior: list[CheckResult],
 ) -> RoundOneVerdict:
@@ -539,12 +538,12 @@ def _compute_round_1_verdict(
     return "degraded"
 
 
-def _mean_yield_rate(rounds: list[RoundResult]) -> float | None:
+def _mean_yield_rate(rounds: list[Round]) -> float | None:
     yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
     return sum(yields) / len(yields) if yields else None
 
 
-def _top_lifts(rounds: list[RoundResult]) -> list[float]:
+def _top_lifts(rounds: list[Round]) -> list[float]:
     tops: list[float] = []
     for r in rounds:
         lifts = [

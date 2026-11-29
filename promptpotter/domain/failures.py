@@ -62,7 +62,7 @@ class ValidationReason(enum.StrEnum):
     REPEAT_VARIANT = "repeat_variant"
 
 
-# The collapses and the word for each, on every surface. In `domain/`: `RoundResult` counts them
+# The collapses and the word for each, on every surface. In `domain/`: `Round` counts them
 # and may not import their validator.
 COLLAPSE_WORDS: dict[ValidationReason, str] = {
     ValidationReason.NO_OP_VARIANT: "no-op",

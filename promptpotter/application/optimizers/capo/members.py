@@ -47,7 +47,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
@@ -229,9 +229,7 @@ class Blocks(optimizer_contract.Sampler):
             cells=n_blocks * knobs.block_size, block_size=knobs.block_size
         )
 
-    def round_facts(
-        self, selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         if round_result.round == 0:
             return []
         block_size = selected.knobs_of(self.name, BlocksKnobs).block_size
@@ -415,9 +413,7 @@ class PairedT(optimizer_contract.Eliminator):
 
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         if round_result.round == 0:
             return []
         arms = round_result.proposed

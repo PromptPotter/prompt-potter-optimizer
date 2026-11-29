@@ -42,7 +42,7 @@ from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSli
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs, ReplayContext, Replayed
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal
@@ -395,9 +395,7 @@ class Pareto(optimizer_contract.RankingSelector):
     elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         banked = round_result.closed_state
         if not (scores := banked.slice(ParetoScores).scores):
             return []

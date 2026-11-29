@@ -123,17 +123,18 @@ from promptpotter.domain.pipeline_schema import (
     NodePromptInfo,
     PipelineNode,
     PipelineSchema,
+    config_key,
 )
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, TokenUsageRecord
+from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
-from promptpotter.domain.records.sample_passes import SampleScoredRecord
-from promptpotter.domain.results import Election, RoundResult
+from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.ruler import (
     AbilityReading,
@@ -171,7 +172,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.io import read_yaml, write_json, write_yaml
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
-from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive, config_key
+from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.read_model import ledger_line
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.shared.identity import IdentityContext, default_identity
@@ -700,7 +701,7 @@ def cycle_ledger(cycle: Cycle) -> CycleEventLog:
 def set_cycle(
     cycle: Cycle,
     *,
-    line: Sequence[RoundResult] | None = None,
+    line: Sequence[Round] | None = None,
     population: Sequence[OptSearchPoint] | None = None,
     slices: Iterable[StateSlice] = (),
     standing: RunStanding | None = None,
@@ -986,10 +987,13 @@ def round_result(
     selected: str | None = None,
     arms: Sequence[ArmState] | None = None,
     voted: dict[str, Any] | None = None,
+    cells: Mapping[Any, CellSheet] | None = None,
+    panel_rows: Mapping[Any, CellSheet] | None = None,
     **overrides: Any,
-) -> RoundResult:
+) -> Round:
     """Each arm keyed by its individual, as `Parent.own_rows` reads it; *improved* selects the first
     measured arm unless *selected* names the pick; *voted* bends the election's other fields."""
+    panel_rows = dict(panel_rows or {})
     if parse_failure:
         candidates_scored = 0
     panel = candidates_scored + no_op + dup
@@ -1052,26 +1056,31 @@ def round_result(
                 ReadingState.NOT_HELD if rnd else ReadingState.SAME_INDIVIDUAL,
                 vote.ending,
             ),
-            raced=tuple(overrides.get("panel_rows", {})),
+            raced=tuple(panel_rows),
         ),
-        "cells": {
-            ArmKey(arm.individual.id): sheet(
-                measurement(
-                    sid,
-                    None,
-                    predicted="Uncertain" if i < collapsed or i < cut else t,
-                    ground_truth=t,
+        "sheets": RoundRows(
+            cells={
+                ArmKey(arm.individual.id): sheet(
+                    measurement(
+                        sid,
+                        None,
+                        predicted="Uncertain" if i < collapsed or i < cut else t,
+                        ground_truth=t,
+                    )
+                    for sid, t in enumerate(_TRUTH[:2] if i < cut else _TRUTH)
                 )
-                for sid, t in enumerate(_TRUTH[:2] if i < cut else _TRUTH)
-            )
-            for i, arm in enumerate(scored)
-        },
+                for i, arm in enumerate(scored)
+            }
+            if cells is None
+            else dict(cells),
+            panel=panel_rows,
+        ),
         "health": degradation_health(
             samples=samples, degraded_rate=degraded_rate, no_result=no_result
         ),
         "optimizer_state": optimizer_state(parse_failure=parse_failure),
     }
-    return RoundResult(**(base | overrides))
+    return Round(**(base | overrides))
 
 
 def member_rows(
@@ -1273,7 +1282,7 @@ def bench_curve(origin: float | None, levels: list[float | None]) -> BenchCurve:
 def cycle_result(
     levels: list[float | None],
     origin: float | None,
-    rounds: list[RoundResult],
+    rounds: list[Round],
     *,
     cost: float = 0.03,
     stop_reason: StopReason = StopReason.ROUNDS_BUDGET,

@@ -16,7 +16,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 **A lens is scored the way the run is.** `score:F` is the cycle's own scoring block with `per_cell = F` (the overrides a fork applying it carries), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's scorer.
 
-**The lens re-ranks the RECORD; `ab` re-runs the ELECTION.** The lens orders by `scoreboard_rank_key`; the election ranks θ-lift over the parent, which under another formula needs a re-fit against a re-calibrated ruler — `ab`'s job. Both stop at the first departure. `?samples=<id,…>` composes with a `score:` lens and re-scores the arms and the parent (`RoundResult.reference_rows`) alike.
+**The lens re-ranks the RECORD; `ab` re-runs the ELECTION.** The lens orders by `scoreboard_rank_key`; the election ranks θ-lift over the parent, which under another formula needs a re-fit against a re-calibrated ruler — `ab`'s job. Both stop at the first departure. `?samples=<id,…>` composes with a `score:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
 
 **The compare channel.** `GET /evidence` carries the same segments on a subject (`subject=cycle:<c>/<cy>;lens=score:<F>;samples=3,7`), the mask part of the subject KEY. One masked election decides each round, and the walk ends on the round the two part, served as one line; θ is not re-fitted, so the parting round is a boundary, not a verdict.
 

@@ -44,7 +44,7 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset, logistic
@@ -387,9 +387,7 @@ class MapElites(optimizer_contract.RankingSelector):
     elects_partial: ClassVar[bool] = False
     elects_on: ClassVar[DisplayMetric] = "composite"
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         state = round_result.closed_state
         if (calibration := state.slice(DescriptorCalibration).calibration) is None:
             return []
@@ -529,9 +527,7 @@ class LeviParadigmShift(optimizer_contract.Proposer):
     def arms(self, _selected: SelectedOptimizer) -> int:
         return 1
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         if round_result.closed_state.slice(DescriptorCalibration).calibration is None:
             return []
         # Calibration is round 1, and every round after it runs one paradigm shift.

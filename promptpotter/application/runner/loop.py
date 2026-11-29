@@ -74,19 +74,10 @@ async def run_round_loop(
             with scoped(round=round_num):
                 open_round = round_num
                 append_record(RoundEnteredRecord(round=round_num))
-
-                # The cap's half only; the controller's is known once the round is scored (`execute_round`).
-                is_final_round = cap is not None and clean_rounds + 1 >= cap
-
-                walked = await execute_round(cycle, round_num, is_final_round=is_final_round)
+                walked = await execute_round(cycle, round_num)
                 open_round = None
                 cut = walked.cut
-                await post_round(
-                    cycle,
-                    walked,
-                    session,
-                    is_final_round=is_final_round or cut is not None,
-                )
+                await post_round(cycle, walked, session)
                 clean_rounds += 1
                 # A hold refusal cuts a round while the ceiling still reads clear, so the cut speaks first.
                 tripped = cut or budget_stop(require_spend_book("a round boundary"))

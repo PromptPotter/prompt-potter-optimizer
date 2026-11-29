@@ -11,7 +11,7 @@ from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
-from promptpotter.domain.results import RoundOutcome, RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.strict_model import FrozenModel
@@ -225,7 +225,7 @@ def parent_level_series(result: CycleResult) -> list[float]:
     return [] if held is None else _held_forward(held[1], result)
 
 
-def _spoiled(rnd: RoundOutcome) -> bool:
+def _spoiled(rnd: Round) -> bool:
     """No proposal reached a cell, whatever the reply's failure: an empty panel is spoiled too."""
     return all(arm.invalid for arm in rnd.proposed.values())
 
@@ -237,16 +237,19 @@ class AbortOwner(StrEnum):
     UPSTREAM = "upstream"
 
 
-def abort_owner(rounds: Sequence[RoundResult]) -> AbortOwner:
+def abort_owner(rounds: Sequence[Round]) -> AbortOwner:
     """UPSTREAM where a round its line spent filed a cell the configuration does not answer for
     (`MeasuredCell.hole`): a fault no framing refinement fixes, whatever the abort said."""
     faulted = any(
-        cell.facts.hole for rnd in rounds for sheet in rnd.cells.values() for cell in sheet
+        cell.facts.hole
+        for rnd in rounds
+        for sheet in rnd.held_rows.cells.values()
+        for cell in sheet
     )
     return AbortOwner.UPSTREAM if faulted else AbortOwner.PROMPT
 
 
-def floor_reason(result: CycleResult, rounds: Sequence[RoundResult]) -> str | None:
+def floor_reason(result: CycleResult, rounds: Sequence[Round]) -> str | None:
     """Optimizer-prompt-OWNED, so FLOORED rather than excluded: it is reproducible, hence evidence.
     *rounds* are the rounds its line spent (`bench/line.py::LineSpan.own`)."""
     if result.stop_reason is StopReason.OPTIMIZER_ABORT:
@@ -271,7 +274,7 @@ def floor_words(stop: StopReason, spent: int) -> str:
     )
 
 
-def compute_outer_proxies(result: CycleResult, rounds: Sequence[RoundResult]) -> OuterSampleProxies:
+def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> OuterSampleProxies:
     """A floor is scored by the formula reading `floored`, never by a lift nobody measured. Past
     it, a SUCCESS ``StopOutcome`` or an upstream-owned abort is a measurement, its area read over
     the rounds it ran: any other cut-short run reads flawless to every aggregate."""

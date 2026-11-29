@@ -1,0 +1,100 @@
+"""A pass's records, one family: a cell opened, a cell scored, a pass graded, a race's standing
+over its cells and the bench a line declared. A pass's kind is its `pass_kinds.py::PASSES` row."""
+
+from __future__ import annotations
+
+from typing import Annotated, Literal, Self
+
+from pydantic import AfterValidator, Field, model_validator
+
+from promptpotter.domain.bench import BenchReading, BenchScore, BenchSubject
+from promptpotter.domain.paired_reading import ArmKey, ReadingState
+from promptpotter.domain.pass_kinds import PASSES
+from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.scoring import LedgerCell
+from promptpotter.domain.verification import NoiseBand, VerificationPass, VerifyReading
+from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.measurement_context import MeasurementRole
+
+
+class _Cell(CycleRecord):
+    """One cell of a pass: an ARM of the round where its `role`'s row says so."""
+
+    round: int
+    individual_id: str
+    role: MeasurementRole
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+    @property
+    def arm(self) -> ArmKey | None:
+        """The arm whose walk this cell continues; ``None`` for a pass no arm walks (a bench pass)."""
+        return ArmKey(self.individual_id) if PASSES[self.role].arm else None
+
+
+class SampleStartedRecord(_Cell):
+    record_type: Literal["sample_started"] = "sample_started"
+    sample_total: int
+    position: int
+    # Capped at the writer: the whole query is a dataset fact, in every measurement row.
+    query_preview: Annotated[str, AfterValidator(lambda q: q[:120])] = ""
+    # The look-ahead the walk ran under: cells out per candidate, candidates sending at once.
+    sample_lookahead: int = 1
+    sample_abreast: int | Literal["all"] = 1
+
+
+class SampleScoredRecord(_Cell):
+    """A re-banked row has no ``sample_idx``."""
+
+    record_type: Literal["sample_scored"] = "sample_scored"
+    sample_idx: int | None = None
+    sample_total: int | None = None
+    # The row's slot in the bank this cycle drew, as `SampleStartedRecord` names it: the cell carries none.
+    position: int
+    result: LedgerCell
+
+
+class RaceStandingRecord(CycleRecord):
+    """Archive-only, not divergence-gated; ``p_best`` is about the arm ``current`` alone."""
+
+    record_type: Literal["race_standing"] = "race_standing"
+    round: int
+    member: str
+    current: ArmKey
+    n_samples: int
+    p_best: float
+    paired_breakdown: dict[ArmKey, float]
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+class PassGradedRecord(CycleRecord):
+    """The pass is the fact, the reading a cache of one grading of it; ``reading`` is ``None``
+    exactly where ``state`` is not ``read``."""
+
+    record_type: Literal["pass_graded"] = "pass_graded"
+    verification: VerificationPass
+    # A bench pass's place on the line; `None` on a verify.
+    subject: BenchSubject | None
+    # A bench pass's allowance of unscored rows; `None` on a verify, which reads what it scored.
+    tolerance: int | None
+    # Set only on the origin's bench pass.
+    reserve_usd: float | None
+    reserve_tokens: int | None
+    reading: VerifyReading | BenchReading | NoiseBand | None
+    state: ReadingState
+    # Why an automatic verify the round owed was not sent; its pass then holds no cell.
+    refusal: str | None
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+    @model_validator(mode="after")
+    def _refused_reads_nothing(self) -> Self:
+        if self.refusal is not None and (self.reading is not None or self.verification.cells):
+            raise ValueError("a refused pass sent nothing, so it reads nothing")
+        return self
+
+
+class BenchScoredRecord(CycleRecord):
+    """The line's bench as a run declared it at its close."""
+
+    record_type: Literal["bench_scored"] = "bench_scored"
+    bench: BenchScore
+    timestamp: str = Field(default_factory=utcnow_iso)

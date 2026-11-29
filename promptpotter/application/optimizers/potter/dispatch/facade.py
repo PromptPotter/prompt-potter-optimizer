@@ -68,8 +68,8 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import EARNED_SOURCE, Access, BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.results import RoundResult
 from promptpotter.domain.results_health import evidence_starved_node
+from promptpotter.domain.round import Round
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import rounds_without_advance
@@ -200,7 +200,7 @@ class DispatchHub:
         return FilledPrompt(panels, injection_vars, rendered, injections)
 
 
-def _sample_keys(round_result: RoundResult) -> frozenset[str]:
+def _sample_keys(round_result: Round) -> frozenset[str]:
     return frozenset(cell.key for cell in round_result.results)
 
 
@@ -276,12 +276,12 @@ class PotterView:
         return self.ctx.read(Lineage).parent
 
     @functools.cached_property
-    def measured_rounds(self) -> Sequence[RoundResult]:
+    def measured_rounds(self) -> Sequence[Round]:
         """The round under render LAST."""
         return self.ctx.read(Lineage).rounds
 
     @property
-    def _latest(self) -> RoundResult:
+    def _latest(self) -> Round:
         return self.measured_rounds[-1]
 
     @functools.cached_property
@@ -318,7 +318,7 @@ class PotterView:
 
     @functools.cached_property
     def critique(self) -> CritiqueReadout | None:
-        return self.ctx.recall(Critique, self._latest.round).readout
+        return self.ctx.recall(Critique, self.ctx.round_num).readout
 
     @functools.cached_property
     def _l1_readout(self) -> L1Readout:

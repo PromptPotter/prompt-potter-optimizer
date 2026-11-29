@@ -5,7 +5,7 @@ from pydantic import Field
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.decision import DecisionRecord
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
@@ -40,7 +40,7 @@ class MaskRound(FrozenModel):
     candidates: list[MaskCandidate] = Field(default_factory=list)
     parent: MaskReading | None = None
     # Carried only under ``with_replay``.
-    round_data: RoundResult | None = None
+    round_data: Round | None = None
     decisions: list[DecisionRecord] = Field(default_factory=list)
 
 

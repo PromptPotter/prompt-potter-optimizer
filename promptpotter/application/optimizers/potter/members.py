@@ -132,8 +132,8 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeKind
 from promptpotter.domain.pool import BlockPool, DemoPool, Pool
 from promptpotter.domain.records.rounds import RoundWarningRecord
-from promptpotter.domain.results import OptimizerFact, RoundResult
 from promptpotter.domain.results_health import evidence_starved_node
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
@@ -271,7 +271,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     ) -> optimizer_contract.RoundOpening:
         knobs = ctx.knobs(L1GenerateKnobs)
         prior = ctx.round_num - 1
-        critiqued = ctx.round_num > 0 and bool(ctx.recall(Critique, prior).readout)
+        critiqued = ctx.round_num > 0 and bool(ctx.recall(Critique, ctx.round_num).readout)
         # A round the critique failed is said: the generate below runs without one.
         critique = "critique from round" if critiqued else "no critique from round"
         return optimizer_contract.RoundOpening(
@@ -284,14 +284,12 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
             replayed=bench.replayed,
         )
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         return yield_facts(round_result)
 
     def review(
         self,
-        rounds: list[RoundResult],
+        rounds: list[Round],
         audits: list[RoundAudit | None],
         *,
         context_object: list[str],
@@ -353,7 +351,7 @@ class PairedElection(optimizer_contract.Selector):
 
 
 class L1Critique(LayoutNode, optimizer_contract.Adapter):
-    """A malformed response is survived: the next walk re-runs it (`round.py::settle_owed_outputs`)."""
+    """The round's critique of the round before; a malformed response is re-run (`round.py::open_round`)."""
 
     name: ClassVar[str] = "l1_critique"
     knobs: ClassVar[type[StrictModel]] = TranscriptKnobs
@@ -366,9 +364,7 @@ class L1Critique(LayoutNode, optimizer_contract.Adapter):
     def consults(self) -> frozenset[type]:
         return frozenset({AdaptiveQueue, Escalation, L1Generate, PairedElection})
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         return critique_facts(round_result)
 
     async def adapt(self, ctx: NodeContext) -> None:
@@ -453,7 +449,6 @@ class L2Context(LayoutNode):
                 }
             )
         )
-        ctx.restate(L2Memory)
 
     def record(self, ladder: Ladder, fire: Fire) -> Ladder:
         assert fire.ask is not None, "only L3 heals"
@@ -532,7 +527,6 @@ class L3Plan(LayoutNode):
                 guard_breaches=list(result.l3_guard_breaches),
             )
         )
-        ctx.restate(L3Memory)
 
     def record(self, ladder: Ladder, fire: Fire) -> Ladder:
         return l3_fired(ladder, None if fire.ask is None else fire.ask.l3)
@@ -596,7 +590,6 @@ async def _run_transition[L: (L2Context, L3Plan)](
         ctx.read(Progress).phase(layer.phase.phase, "exit", StepClosed(facts={}, audit=None))
         return None
 
-    # Its memory, restated onto the closed round, since a resume or fork starts from there.
     layer.land(ctx, result)
     proposal = result.fork_proposal
     fork = (
@@ -624,7 +617,6 @@ async def _fire_layer[L: (L2Context, L3Plan)](
         return None
     result, fork = landed
     ctx.put(layer.record(ctx.slice(Ladder), fire))
-    ctx.restate(Ladder)
     # Present only where the reply schema offered it (`PotterView.terminate_offer`); never a
     # stand-in reason: a blank stop is not a decision.
     if result.terminate_proposal is not None and (
@@ -666,7 +658,7 @@ class Escalation(optimizer_contract.Controller):
             for knob, label, value in patiences
         )
 
-    def bank_round(self, ctx: NodeContext, round_result: RoundResult) -> str | None:
+    def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
         # Structural, not a stall: heals L2 now instead of burning l1_patience rounds.
         l1_mandatory_breach = any(

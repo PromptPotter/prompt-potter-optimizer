@@ -14,7 +14,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.shared.clock import utcnow_iso
 
 if TYPE_CHECKING:
-    from promptpotter.domain.results import RoundResult
+    from promptpotter.domain.round import Round
 
 
 class DecisionInputs(StatePart, kind=None):
@@ -24,7 +24,7 @@ class DecisionInputs(StatePart, kind=None):
 class ReplayContext(NamedTuple):
     """ONE round and no history, so a decision needing the cycle's is archived; the anchor rides the decision."""
 
-    round_data: RoundResult
+    round_data: Round
     decisions: list[DecisionRecord]
 
 

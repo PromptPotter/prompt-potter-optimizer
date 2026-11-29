@@ -24,7 +24,7 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.results import OptimizerFact, RoundResult
+from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.strict_model import StrictModel
 
 MatingPool = Literal["population", "measured"]
@@ -191,9 +191,7 @@ class Survival(optimizer_contract.Survivor):
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     knobs: ClassVar[type[StrictModel]] = SurvivalKnobs
 
-    def round_facts(
-        self, selected: SelectedOptimizer, round_result: RoundResult
-    ) -> list[OptimizerFact]:
+    def round_facts(self, selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
         if round_result.round == 0:
             return []
         kept = len(round_result.closed_state.population)

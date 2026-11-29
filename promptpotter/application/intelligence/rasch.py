@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import (
     CalibrationModel,
     DeltaRuler,
@@ -501,7 +501,7 @@ def observations_from_results(sheets_by_id: Mapping[str, CellSheet]) -> list[Obs
     ]
 
 
-def build_observations(rounds: Sequence[RoundResult]) -> list[Observation]:
+def build_observations(rounds: Sequence[Round]) -> list[Observation]:
     return [
         o
         for rr in rounds

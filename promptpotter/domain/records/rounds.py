@@ -15,7 +15,7 @@ from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.results import Election, RoundOutcome, RoundResult, round_walks
+from promptpotter.domain.round import Round, RoundRows, round_walks
 from promptpotter.domain.ruler import RulerReach
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import WalkedCell
@@ -33,10 +33,17 @@ class RoundEnteredRecord(CycleRecord):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
-class RoundStatement(RoundOutcome):
-    """A closed round as a ledger states it: the last statement per round stands and IS the round."""
+class RoundClosedRecord(Round, CycleRecord):
+    """A round's close, and the run's clock: the last close per round stands and IS the round, its
+    rows filed as archive addresses. A close is its line's latest round, so its standing is the run's.
+    A round closed again is a restatement, which announces nothing: it is the round WHOLE, so a
+    repair's restatement makes its ledger the owner of every arm in it."""
 
+    record_type: Literal["round_closed"] = "round_closed"
     optimizer_state: OptimizerState
+    # Neither is the close's own: it files its rows as addresses, and stands where it lands.
+    at_offset: None = Field(default=None, exclude=True)
+    sheets: None = Field(default=None, exclude=True)
     # Its arms' rows as archive addresses, in walk order, then its origin-panel rows by individual.
     cells: dict[ArmKey, list[WalkedCell]]
     panel_cells: dict[str, list[WalkedCell]]
@@ -50,21 +57,21 @@ class RoundStatement(RoundOutcome):
     @classmethod
     def of(
         cls,
-        line: Sequence[RoundResult],
+        line: Sequence[Round],
         position_of: Mapping[str, int],
         run_standing: RunStanding,
-        **own: Any,
     ) -> Self:
         rr = line[-1]
-        cells = rr.addresses()
+        rows = rr.held_rows
+        cells, panel = rows.addresses(), rows.panel_addresses()
         election = rr.election
         leading = (
             None if election is None or election.ending is RoundEnding.ADOPTED else election.leading
         )
-        panel = {key: rows.addresses() for key, rows in rr.panel_rows.items()}
         walked = {key for walk in (*cells.values(), *panel.values()) for key, _, _ in walk}
         return cls(
-            **{name: getattr(rr, name) for name in RoundOutcome.model_fields},
+            **{name: getattr(rr, name) for name in _STATED},
+            optimizer_state=rr.closed_state,
             cells=cells,
             panel_cells=panel,
             positions={key: position_of[key] for key in walked},
@@ -72,7 +79,15 @@ class RoundStatement(RoundOutcome):
             panel_precision=None
             if leading is None
             else panel_precision(rr.rows(leading).cells, line[0].results.cells),
-            **own,
+        )
+
+    def read_back(self, rows: RoundRows, at_offset: int) -> Round:
+        """This close as the round it states, holding the *rows* its addresses read back."""
+        return Round(
+            **{name: getattr(self, name) for name in _STATED},
+            optimizer_state=self.optimizer_state,
+            at_offset=at_offset,
+            sheets=rows,
         )
 
     def summary(self) -> RoundSummary:
@@ -107,18 +122,17 @@ class RoundStatement(RoundOutcome):
         return round_walks(self.cells, self.panel_cells)
 
     def restated(self, optimizer_state: OptimizerState) -> RoundClosedRecord:
-        """This round holding *optimizer_state*: what a member banks once the round has closed."""
-        body = {name: getattr(self, name) for name in RoundStatement.model_fields}
-        del body["timestamp"]
-        return RoundClosedRecord(**body | {"optimizer_state": optimizer_state})
+        """This round as a fork's branch states it on the child's ledger: holding what the line
+        learned (*optimizer_state*), with no rule left to act on, since its acts are in that state."""
+        body = {name: getattr(self, name) for name in RoundClosedRecord.model_fields}
+        del body["timestamp"], body["record_type"]
+        return RoundClosedRecord(
+            **body | {"optimizer_state": optimizer_state, "controller_rule": None}
+        )
 
 
-class RoundClosedRecord(RoundStatement, CycleRecord):
-    """A round's statement, and the run's clock: a close is its line's latest round, so its
-    standing is the run's. A round stated again is a restatement, which announces nothing: it is
-    the round WHOLE, so a repair's restatement makes its ledger the owner of every arm in it."""
-
-    record_type: Literal["round_closed"] = "round_closed"
+# The facts a close states of its round as the round holds them; the close adds its rows' addresses.
+_STATED = set(Round.model_fields) - {"optimizer_state", "at_offset", "sheets"}
 
 
 class WalkRead(FrozenModel):
@@ -165,8 +179,6 @@ RoundWarningKind = Literal[
     "injection_budget_overrun",
     # A projection that could not write its derived file: the line landed, the file is stale until its next write.
     "derived_file_stale",
-    # A round's adapter that raised: the next walk re-runs it first (`settle_owed_outputs`).
-    "adapter_landed_nothing",
     # A stopped walk whose returned cells could not be banked: a resume re-measures them.
     "cells_unbanked",
 ]
@@ -208,11 +220,3 @@ def stale_file_warning(file: str, offset: int, reason: str) -> RoundWarningRecor
         message=f"{file} could not take line {offset}; it is stale until its next write",
         detail={"file": file, "offset": offset, "reason": reason},
     )
-
-
-class ElectionRecord(Election, CycleRecord):
-    """A round's election, the moment it is held: the close carries the same one."""
-
-    record_type: Literal["election"] = "election"
-    round: int
-    timestamp: str = Field(default_factory=utcnow_iso)

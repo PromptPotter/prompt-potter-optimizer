@@ -34,7 +34,7 @@ PoBB is a **block race** (`potter/race.py::PoBBRace`): every arm walks the panel
 
 The **origin panel's top-up is one more stretch of the same race** (`runner/measure.py::read_origin_panel`): a cut there lands as the arm's `Cut`, which `runner/measure.py::panel_triggers` reads, so the monitor never buys it back.
 
-**The race and the election read one row set** (`results.py::RoundResult.raced`: the draw, then the origin-panel cells it lacks) **on one ruler**, the scale the round opened on; the round's cells join δ after its election, with what the origin panel's line bought after it (`results.py::RoundResult.closed_rows`), which no race read.
+**The race and the election read one row set** (`domain/round.py::Round.raced`: the draw, then the origin-panel cells it lacks) **on one ruler**, the scale the round opened on; the round's cells join δ after its election, with what the origin panel's line bought after it (`domain/round.py::Round.closed_rows`), which no race read.
 
 **Admission** (potter's `paired_election` `admission`) is the confidence `sign_test` and `e_process`
 read a separation at — never PoBB's ε, which says when to stop BUYING an arm, not when to promote
@@ -42,11 +42,11 @@ one. An `admission` below `sign_posterior(1, 0)` = 0.75 is refused, so one disco
 promotes. **A pick's crowning
 cells are its discordant wins over its bar**: there its rows are the luck the selection kept, so they
 stay out of every race it judges; a cell it tied on stays in the pool. They are read off the pairing
-the round banked (`results.py::Election.deciding_pair`, `election.py::crowning_cells`), on a crowned
+the round banked (`domain/round.py::Election.deciding_pair`, `election.py::crowning_cells`), on a crowned
 round alone. **Evidence is bought in one
 place, the round's race, up to the round's cap**: a leader short of the bar there is not crowned, a
 false negative the bar accepts. A round ends one of three ways (`origin_panel.py::RoundEnding`, filed
-as `results.py::Election.ending`; `run_standing.py::line_reference` reads it): crowned, moved onto its
+as `domain/round.py::Election.ending`; `run_standing.py::line_reference` reads it): crowned, moved onto its
 uncrowned leader, or held on its parent, the declared pick staying the last crown. Potter's
 `paired_election` `next_parent` picks between the last two:
 `not_lost` (the default) steps onto the round's leader unless the parent beat it, a neutral move on

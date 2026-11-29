@@ -18,6 +18,7 @@ from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAn
 from promptpotter.domain.l4.proxies import read_inner_report
 from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets_grade
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
+from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
 from promptpotter.infrastructure.store.io import (
@@ -101,14 +102,6 @@ assert all(
     for kind in ArchiveFile
     for key in ["f" * ADDRESS_HEX if kind.keyed else ""]
 ), "an archive kind names a file it does not enumerate, or a key holding a separator names one"
-
-
-def config_key(node_configs: NodeChain) -> str:
-    if not node_configs:
-        raise ValueError(
-            "a configuration naming no node has no archive address: its schema runs no chain"
-        )
-    return stable_hash(laid_chain(node_configs), length=ADDRESS_HEX)
 
 
 assert (

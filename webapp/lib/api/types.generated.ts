@@ -812,7 +812,7 @@ export interface RunStanding {
    * origin panel — the verdict clock. Never summed with `improved`. */
   advanced: number;
   /** The lift-per-candidate denominator: the proposals those rounds scored
-   * (`RoundOutcome.candidates_scored`), a re-read leader once per read. */
+   * (`Round.candidates_scored`), a re-read leader once per read. */
   candidates_tested: number;
   /** USD the SEARCH had incurred at this close, every cycle of the line read whole
    * (`SpendRollup.search_incurred_usd`); null on unpriced search tokens. */
@@ -1744,7 +1744,6 @@ export interface ServedDashboard {
    * expects; `None` where the connector checks none. A drift is served, never
    * refused. */
   backend_revision: BackendRevision | null;
-  catch_up_log: CatchUpLogEntry[];
   current_round: CurrentRound;
   sample_coverage: SampleCoverage;
   /** What binds the cycle (`CampaignStore.run_limits`): its launch's limits, its
@@ -2029,16 +2028,6 @@ export interface BackendRevision {
   expected: string;
   reported: string | null;
   unread: string | null;
-}
-
-/** One race catch-up: the priors eliminator ``member`` re-measured on one sample. */
-export interface CatchUpLogEntry {
-  member: string;
-  round: number;
-  arm: string;
-  label: string;
-  position: number;
-  prior_keys: string[];
 }
 
 /** The round in flight, rebuilt whole on every persist. */
@@ -2611,7 +2600,7 @@ export interface RoundAudit {
 /** One optimizer-loop degradation the self-healing rails recovered from. */
 export interface LoopWarning {
   ts: string;
-  kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'adapter_landed_nothing' | 'cells_unbanked';
+  kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked';
   severity: 'warning' | 'error';
   message: string;
   round: number | null;
@@ -2623,7 +2612,7 @@ export interface StampedEnvelope {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
   /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
-  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'campaign_ceiling' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_share' | 'cycle_superseded' | 'decision' | 'election' | 'error' | 'flight' | 'fold_basis' | 'health' | 'hold' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_catch_up' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'spend_tombstone' | 'standing_budget' | 'token_usage' | 'trail_tombstone' | 'untaken_bought' | 'stream_snapshot';
+  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'campaign_ceiling' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_share' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'health' | 'hold' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'spend_tombstone' | 'standing_budget' | 'token_usage' | 'trail_tombstone' | 'untaken_bought' | 'stream_snapshot';
   /** Target cycle the frame describes; redundant with the channel address but
    * stamped per-frame for fan-in demux. */
   cycle_id: string;
@@ -5834,7 +5823,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "8d7f515ebb689be0";
+export const SERVED_CONTRACT = "7623303156ac2cd5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

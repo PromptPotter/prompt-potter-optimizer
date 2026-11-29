@@ -25,12 +25,12 @@ from promptpotter.domain.paired_reading import (
     ReadPair,
 )
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import ROW_GRADES, CellSheet
 
 
 def crowning_cells(
-    rounds: Sequence[RoundResult], parent: str, key_of: Mapping[int, str]
+    rounds: Sequence[Round], parent: str, key_of: Mapping[int, str]
 ) -> frozenset[str]:
     """The cells *parent*'s crown was won on: those its fitness rose on over the arm the round's
     deciding pair read it against, on the cells that pair read (the measurand the crown is decided

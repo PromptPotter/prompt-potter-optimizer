@@ -17,7 +17,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     PipelineSchema,
 )
-from promptpotter.domain.results import RoundOutcome
+from promptpotter.domain.round import Round
 
 if TYPE_CHECKING:
     from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
@@ -128,7 +128,7 @@ class ElectionRow(NamedTuple):
     line moved on to uncrowned, and the best of the proposed arms left unelected, in the round's
     own rank."""
 
-    round: RoundOutcome
+    round: Round
     picked: ArmKey | None
     moved_to: ArmKey | None
     unelected: tuple[ArmKey, ...]
@@ -139,7 +139,7 @@ class ElectionRow(NamedTuple):
         return self.picked or self.moved_to
 
 
-def election_table_rows(rounds: Sequence[RoundOutcome]) -> list[ElectionRow]:
+def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
     rows: list[ElectionRow] = []
     for rr in rounds:
         if rr.election is None or rr.election.ending is RoundEnding.ADOPTED:
@@ -158,7 +158,7 @@ def election_table_rows(rounds: Sequence[RoundOutcome]) -> list[ElectionRow]:
     return rows[-ELECTION_ROUNDS_SHOWN:]
 
 
-def reelection_roster(rounds: Sequence[RoundOutcome], *, parent: str) -> dict[str, RoundArm]:
+def reelection_roster(rounds: Sequence[Round], *, parent: str) -> dict[str, RoundArm]:
     """By label, every arm the ELECTIONS panel lists, the one the line stands on now left out."""
     roster: dict[ArmKey, tuple[str, RoundArm]] = {}
     for row in election_table_rows(rounds):

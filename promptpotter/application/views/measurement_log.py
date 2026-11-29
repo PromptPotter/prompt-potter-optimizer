@@ -52,7 +52,7 @@ from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.fitness_fold import pooled_band
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerReach, RulerScope
 from promptpotter.domain.scoring import (
     NO_CELLS,
@@ -303,7 +303,7 @@ def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> 
 
 
 def cycle_hard_samples(
-    stores: Stores, hop: CycleHop, rounds: list[RoundResult], config: CampaignConfig
+    stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig
 ) -> HardSamples:
     """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's
     level series was read on, re-fit. It resolves nothing: the caller hands the closed rounds and

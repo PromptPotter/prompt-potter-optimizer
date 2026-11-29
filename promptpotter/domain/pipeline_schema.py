@@ -18,7 +18,7 @@ from promptpotter.domain.pipeline_params import (
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.value_tree import Delivery, ValueLeaf, visibility_of
-from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash
 from promptpotter.shared.worded import Worded
 
 # A locus's kind, decided by the roster: a prompt field, a prompt node's shots, or a config param.
@@ -56,6 +56,15 @@ NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
 SCHEMA_RENAME_PARAM: str = "output_schema_field_names"
 
 SCHEMA_DESCRIPTION_PREFIX: str = "output_schema_descriptions."
+
+
+def config_key(node_configs: NodeChain) -> str:
+    """A configuration's archive address: one hash of its chain, laid."""
+    if not node_configs:
+        raise ValueError(
+            "a configuration naming no node has no archive address: its schema runs no chain"
+        )
+    return stable_hash(laid_chain(node_configs), length=ADDRESS_HEX)
 
 
 def description_key(path: str) -> str:
@@ -1258,8 +1267,9 @@ class PipelineSchema(FrozenModel):
         return result
 
     def sp_hash(self, pipeline_params: PipelineParams) -> str:
-        configs = self.node_configs(pipeline_params)
-        return stable_hash(laid_chain(configs)) if configs else ""
+        """The archive address's prefix, so a stored `prompt_fields_id` joins; a schema running
+        no chain has none."""
+        return config_key(self.node_configs(pipeline_params))[:ID_HEX]
 
     def value_tree(self, *, prompt_delivery: Delivery) -> tuple[ValueLeaf, ...]:
         """``prompt_delivery`` is ``Connector.prompt_delivery``: a default would claim "always arrives"."""

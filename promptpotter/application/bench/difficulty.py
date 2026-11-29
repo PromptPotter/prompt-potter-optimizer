@@ -16,7 +16,7 @@ from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import is_prior_dominated
 from promptpotter.domain.measurement_provenance import meets_grade
-from promptpotter.domain.results import InRunCells, RoundResult
+from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.ruler import (
     AbilityReading,
     DeltaRuler,
@@ -158,7 +158,7 @@ def ruler_rows(
     return out
 
 
-def parent_line(rounds: Sequence[RoundResult]) -> set[str]:
+def parent_line(rounds: Sequence[Round]) -> set[str]:
     """The origin and every arm a round ended on since, by archive address: the individuals each
     round judges against, a held round's re-read parent and an uncrowned leader included."""
     return {head.config_key for rr in rounds if (head := rr.head) is not None}
@@ -194,14 +194,14 @@ class DifficultyView:
     def _read(self, reach: RulerReach, judged: Collection[str]) -> JudgingRuler:
         return _session_ruler(self.session, reach, judged, self.n_min)
 
-    def open_round(self, rounds: Sequence[RoundResult], reach: RulerReach) -> None:
+    def open_round(self, rounds: Sequence[Round], reach: RulerReach) -> None:
         """At the round's open, before its draw: the parent line is what the round judges so far."""
         self.judged = frozenset(parent_line(rounds))
         self.judging = self._read(reach, self.judged)
 
-    def fold(self, rr: RoundResult) -> None:
+    def fold(self, rr: Round) -> None:
         """After the round's election, which read the scale as the round opened: every cell the
-        round bought (`RoundResult.closed_rows`) reaches the next round's draw and θ."""
+        round bought (`Round.closed_rows`) reaches the next round's draw and θ."""
         session = self.session
         assert session.campaign_id, "an election runs inside a campaign"
         sheets = [
@@ -216,7 +216,7 @@ class DifficultyView:
             own=ruler_clock(session).own,
         )
 
-    def level_series(self, lines: Sequence[Sequence[RoundResult]]) -> list[LevelSeries]:
+    def level_series(self, lines: Sequence[Sequence[Round]]) -> list[LevelSeries]:
         session = self.session
         return level_series_of(
             session.store.ruler,
@@ -231,7 +231,7 @@ def level_series_of(
     store: RulerStore,
     scope: RulerScope,
     reach: RulerReach,
-    lines: Sequence[Sequence[RoundResult]],
+    lines: Sequence[Sequence[Round]],
     *,
     n_min: int,
 ) -> list[LevelSeries]:
@@ -247,7 +247,7 @@ def level_series_of(
     ]
 
 
-def _ended_on(rounds: Sequence[RoundResult]) -> tuple[dict[int, str], dict[str, CellSheet]]:
+def _ended_on(rounds: Sequence[Round]) -> tuple[dict[int, str], dict[str, CellSheet]]:
     """By round, the individual it ended on, and each one's decision rows on the line."""
     origin = rounds[0].election
     assert rounds[0].round == 0 and origin is not None, "round 0 elects the origin it adopted"

@@ -3220,49 +3220,6 @@
         "title": "CapReading",
         "type": "object"
       },
-      "CatchUpLogEntry": {
-        "additionalProperties": false,
-        "description": "One race catch-up: the priors eliminator ``member`` re-measured on one sample.",
-        "properties": {
-          "arm": {
-            "title": "Arm",
-            "type": "string"
-          },
-          "label": {
-            "title": "Label",
-            "type": "string"
-          },
-          "member": {
-            "title": "Member",
-            "type": "string"
-          },
-          "position": {
-            "title": "Position",
-            "type": "integer"
-          },
-          "prior_keys": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Prior Keys",
-            "type": "array"
-          },
-          "round": {
-            "title": "Round",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "member",
-          "round",
-          "arm",
-          "label",
-          "position",
-          "prior_keys"
-        ],
-        "title": "CatchUpLogEntry",
-        "type": "object"
-      },
       "Cell": {
         "additionalProperties": false,
         "description": "One answer opened — the detail panel's whole read.",
@@ -10326,7 +10283,6 @@
               "layer_parse_failure",
               "injection_budget_overrun",
               "derived_file_stale",
-              "adapter_landed_nothing",
               "cells_unbanked"
             ],
             "title": "Kind",
@@ -15570,7 +15526,7 @@
             "type": "integer"
           },
           "candidates_tested": {
-            "description": "The lift-per-candidate denominator: the proposals those rounds scored (`RoundOutcome.candidates_scored`), a re-read leader once per read.",
+            "description": "The lift-per-candidate denominator: the proposals those rounds scored (`Round.candidates_scored`), a re-read leader once per read.",
             "title": "Candidates Tested",
             "type": "integer"
           },
@@ -16281,13 +16237,6 @@
           "caps": {
             "$ref": "#/components/schemas/ArmedCaps",
             "description": "Every cap of `run_limits.budget` read against its own book (`armed_caps`); on a replay, the caps it stood under and no book read."
-          },
-          "catch_up_log": {
-            "items": {
-              "$ref": "#/components/schemas/CatchUpLogEntry"
-            },
-            "title": "Catch Up Log",
-            "type": "array"
           },
           "composite_fitness_anchors": {
             "anyOf": [
@@ -17229,7 +17178,6 @@
               "cycle_share",
               "cycle_superseded",
               "decision",
-              "election",
               "error",
               "flight",
               "fold_basis",
@@ -17245,7 +17193,6 @@
               "priced_key",
               "provider_eased",
               "provider_hold",
-              "race_catch_up",
               "race_standing",
               "resolved_run",
               "round_closed",

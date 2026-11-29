@@ -19,17 +19,16 @@ from promptpotter.domain.records.llm_calls import (
     LLMCallRecord,
     LLMCallStartRecord,
 )
+from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
-    RoundStatement,
     RoundWarningRecord,
 )
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
-from promptpotter.domain.records.sample_passes import SampleScoredRecord
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
@@ -272,7 +271,7 @@ class Narration:
         assert self.basis is not None, f"a round {record.round} row lands before its fold basis"
         return self.basis
 
-    def close(self, record: RoundStatement, keys: Iterable[ArmKey]) -> None:
+    def close(self, record: RoundClosedRecord, keys: Iterable[ArmKey]) -> None:
         """The statement is each arm's last record: its fold covers the reference reads too."""
         for key in keys:
             # No basis: the statement's fold stands, an arm it folds none for included.

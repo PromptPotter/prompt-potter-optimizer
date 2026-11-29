@@ -74,7 +74,7 @@ from promptpotter.domain.optimizer_state import (
     PARSE_FAILURE_TOOLING,
 )
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import (
     DeltaRuler,
     RulerOwn,
@@ -647,7 +647,7 @@ def traced() -> _Traced:
         # After its election, as `DifficultyView.fold` banks a round.
         rows = [
             (rr.arms[k].config_key, c.key, c.grade.objective)
-            for k, sh in rr.cells.items()
+            for k, sh in rr.held_rows.cells.items()
             for c in sh
         ]
         tenant.fold(_SCOPE, rows, campaign="run", own=None)
@@ -737,9 +737,9 @@ def cyc(
     levels: list[float | None],
     *,
     origin: float | None = 0.30,
-    rounds: list[RoundResult] | None = None,
+    rounds: list[Round] | None = None,
     **kw: Any,
-) -> tuple[CycleResult, list[RoundResult]]:
+) -> tuple[CycleResult, list[Round]]:
     """A finished cycle and the rounds its ledger closed, as `spawn.py` reads them."""
     ran = [round_result(i + 1) for i in range(len(levels))] if rounds is None else rounds
     return cycle_result(levels, origin, ran, **kw), ran
@@ -843,7 +843,7 @@ def test_an_inner_cycle_no_proposal_of_which_reached_a_cell_floors() -> None:
     owned = cyc([0.40], stop_reason=StopReason.OPTIMIZER_ABORT)
     floor = OuterSampleProxies(floored=1, held_out_lift=None, held_out_lift_se=None)
 
-    def failed(reason: ValidationReason, rnd: int) -> RoundResult:
+    def failed(reason: ValidationReason, rnd: int) -> Round:
         return round_result(rnd, parse_failure=reason)
 
     for spoiled in (
@@ -898,7 +898,7 @@ def test_panel_precision_separates_outer_cells_on_the_held_out_estimate_never_th
 
 
 def test_an_inner_cell_floors_on_the_rounds_its_line_spent() -> None:
-    def spoiled(rnd: int) -> RoundResult:
+    def spoiled(rnd: int) -> Round:
         return round_result(rnd, parse_failure=PARSE_FAILURE_MALFORMED)
 
     def proxies(spans: list[LineSpan]) -> OuterSampleProxies:
@@ -919,11 +919,11 @@ def test_an_inner_cell_floors_on_the_rounds_its_line_spent() -> None:
 
 
 def test_an_abort_floors_only_where_the_optimizer_prompt_owns_it() -> None:
-    def ran(*cells: Any) -> list[RoundResult]:
+    def ran(*cells: Any) -> list[Round]:
         sheet = scorer_of().sheet([cell.facts for cell in cells])
         return [round_result(1), round_result(2, cells={"x": sheet})]
 
-    def aborted(rounds: list[RoundResult]) -> OuterSampleProxies:
+    def aborted(rounds: list[Round]) -> OuterSampleProxies:
         result = cycle_result(
             [0.40, 0.55],
             0.30,

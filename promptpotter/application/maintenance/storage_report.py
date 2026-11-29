@@ -11,7 +11,7 @@ from pydantic import Field
 
 from promptpotter.config.paths import SHARED_CACHE_DIRS
 from promptpotter.domain.campaign import LifecycleStatus
-from promptpotter.domain.results import RoundResult
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import LEAF_INFO, Leaf, campaign_row
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
@@ -23,7 +23,7 @@ _SAMPLE_ROWS = list[dict[str, Any]]
 # Read off the round file's own model, so a row field declared there is counted here.
 _CONNECTOR_ROUND_KEYS = tuple(
     name
-    for name, field in RoundResult.model_fields.items()
+    for name, field in Round.model_fields.items()
     if field.annotation in (_SAMPLE_ROWS, dict[str, _SAMPLE_ROWS])
 )
 

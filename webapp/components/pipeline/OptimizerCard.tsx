@@ -18,7 +18,6 @@ import {
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
 import { KnobClashes, useKnobClashes } from "./KnobClashes";
-import { RaceCatchUp } from "./RaceCatchUp";
 import { RoundAxis } from "./RoundAxis";
 
 export function OptimizerCard() {
@@ -90,7 +89,6 @@ export function OptimizerCard() {
           tone="neutral"
         />
       </div>
-      <RaceCatchUp />
       <Dialog
         open={knobsOpen}
         title="Optimizer knobs"

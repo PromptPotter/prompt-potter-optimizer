@@ -10,7 +10,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS, StandingRound
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.results import RoundOutcome, RoundResult
+from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer, WalkedCell
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
@@ -75,7 +75,7 @@ def closed_rounds(
     *,
     before_round: int | None = None,
     moment: Moment | None,
-) -> list[RoundResult]:
+) -> list[Round]:
     """What a round IS to a resume, a fork and a served read; ``rounds/round_NNNN.json`` is a checkout of it."""
     return [
         _with_rows(stores, hop, held, scorer)
@@ -91,12 +91,12 @@ def closed_round(
     scorer: Scorer,
     *,
     moment: Moment | None,
-) -> RoundResult | None:
+) -> Round | None:
     held = stores.campaigns.standing_rounds(hop, moment=moment).rounds.get(round_num)
     return None if held is None else _with_rows(stores, hop, held, scorer)
 
 
-def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Scorer) -> RoundResult:
+def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Scorer) -> Round:
     def rows(cells: list[WalkedCell]) -> CellSheet:
         walked = {key for key, _, _ in cells}
         taken = walked_rows(stores, cells, scorer)
@@ -114,12 +114,11 @@ def _with_rows(stores: Stores, hop: CycleHop, held: StandingRound, scorer: Score
         return taken
 
     close = held.close
-    return RoundResult(
-        **{name: getattr(close, name) for name in RoundOutcome.model_fields},
-        at_offset=held.at_offset,
+    sheets = RoundRows(
         cells={k: rows(v) for k, v in close.cells.items()},
-        panel_rows={k: rows(v) for k, v in close.panel_cells.items()},
+        panel={k: rows(v) for k, v in close.panel_cells.items()},
     )
+    return close.read_back(sheets, held.at_offset)
 
 
 class RoundFileProjection(Projection):

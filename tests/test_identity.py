@@ -4622,7 +4622,7 @@ def test_no_held_out_row_reaches_the_index_the_optimizers_panels_read() -> None:
                 fk="formula",
                 sig=[],
                 graded=[],
-                cells=[(sid, True, False, None) for sid in held],
+                cells=[(sid, True, None) for sid in held],
                 new_samples=[(sid, f"claim {sid}", "TRUE") for sid in held],
             )
         )
