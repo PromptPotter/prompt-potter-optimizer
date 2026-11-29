@@ -237,9 +237,9 @@ class Kind(NamedTuple):
     @property
     def durable(self) -> bool:
         """Its write fsyncs file and directory (`io.py::complete_durable`): who an account is
-        and what the install is set with, which a power loss must not empty, and the bill, whose
-        lost line under-charges; run data stays fast."""
-        return self.fate is Fate.SURVIVOR or self.glob == CHARGES_FILE
+        and what the install is set with, which a power loss must not empty; run data stays fast,
+        and a charge line is durable by its record (`ChargeBook.append`)."""
+        return self.fate is Fate.SURVIVOR
 
     @property
     def per_line(self) -> bool:

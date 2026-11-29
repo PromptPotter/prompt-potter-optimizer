@@ -2088,7 +2088,7 @@ def test_concurrent_account_edits_and_an_acceptance_all_survive(built_stores: St
     assert read.terms_accepted_version == TERMS_VERSION, "an acceptance was lost to an edit"
 
 
-def test_a_survivors_write_and_a_bill_reach_the_disk_before_they_return(
+def test_a_survivors_write_reaches_the_disk_before_it_returns(
     built_stores: Stores, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     opened: dict[int, Path] = {}
@@ -2107,7 +2107,7 @@ def test_a_survivors_write_and_a_bill_reach_the_disk_before_they_return(
     with monkeypatch.context() as spied:
         spied.setattr(os, "open", open_)
         spied.setattr(os, "fsync", fsync)
-        user = account.account_of(built_stores)
+        account.account_of(built_stores)
         user_file = built_stores.base_dir / USER_FILE
         # Windows opens no directory to sync (`io.py::_sync_dir`): the replace is its last fsync.
         replaced, *directory = synced[-1 - (sys.platform != "win32") :]
@@ -2116,13 +2116,6 @@ def test_a_survivors_write_and_a_bill_reach_the_disk_before_they_return(
         )
         assert all(os.path.samefile(one, user_file.parent) for one in directory), (
             f"an account's directory was not synced after its replace: {synced}"
-        )
-        book = ChargeBook(built_stores.base_dir)
-        bill = billed_call(0.1, hold_id=user.user_id).money
-        assert isinstance(bill, Bill)
-        book.append(bill)
-        assert os.path.samefile(synced[-1], book.path), (
-            "a bill line returned before it reached the disk"
         )
         synced.clear()
         write_json(built_stores.base_dir / "run.json", {})

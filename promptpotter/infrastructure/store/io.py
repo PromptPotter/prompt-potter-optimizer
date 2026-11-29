@@ -916,23 +916,24 @@ _APPENDED: dict[str, tuple[int, int, int]] = {}
 _APPENDED_HELD = 4096
 
 
-def append_line(path: Path, line: bytes) -> range:
+def append_line(path: Path, line: bytes, *, durable: bool = False) -> range:
     """Reopened per call, never held: a held handle blocks a stub fork's delete on Windows.
 
     Under the lock no append is in flight, so an unterminated last line is a crashed one: it is cut
     back to the last newline before this line lands. No reader counted those bytes (`complete_lines`,
     `FileMark.end`), and the append that wrote them never returned. A file still ending where this
     process's last append left it is opened append-only: it ends on a line written whole.
-    A durable row's line is fsynced before it returns (`write_bytes`)."""
-    with appending(path) as put:
+    A durable row's line, or one its writer calls *durable*, is fsynced before it returns
+    (`write_bytes`); any other is flushed."""
+    with appending(path, durable=durable) as put:
         return put(line)
 
 
 @contextlib.contextmanager
-def appending(path: Path) -> Iterator[Callable[[bytes], range]]:
+def appending(path: Path, *, durable: bool = False) -> Iterator[Callable[[bytes], range]]:
     """`append_line` held: what is read of *path* under it is what the line lands after, so a
     writer refusing a line the file already holds refuses it inside the write."""
-    name, durable = long_form(path), _durable(path)
+    name, durable = long_form(path), durable or _durable(path)
     with write_lock(path):
         try:
             yield lambda line: _append_held(name, line + b"\n", durable=durable)

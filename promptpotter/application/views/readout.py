@@ -185,6 +185,8 @@ class ReadoutProjection(Projection):
         self._block_size = 1
         self._headed: set[int] = set()
         self._readout: Path | None = None
+        # The lines a feed has said so far, mirrored at its end; ``None`` outside a feed.
+        self._said: list[str] | None = None
         self._campaigns = session.store.campaigns
         # The cycle it reads, bound at each opening: its seated scorer is the one the run grades with.
         self._session: Session | None = None
@@ -222,13 +224,17 @@ class ReadoutProjection(Projection):
     def _write(self, line: str) -> None:
         if self._sink is not None:
             self._sink(line)
-        self._mirror(line)
+        if self._said is None:
+            self._mirror(line)
+        else:
+            self._said.append(line)
 
-    def _mirror(self, line: str) -> None:
-        if self._readout is None:
+    def _mirror(self, *lines: str) -> None:
+        """One locked append: a feed's lines land at its end, together."""
+        if self._readout is None or not lines:
             return
         try:
-            append_line(self._readout, strip_terminal(line).encode("utf-8"))
+            append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
         except (OSError, NotFoundError):
             # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a
             # run that stopped.
@@ -240,12 +246,17 @@ class ReadoutProjection(Projection):
         line (`Narration.restates`), never a round's block."""
         closed = record if isinstance(record, RoundClosedRecord) else None
         self._seated = self._seated or closed is not None
-        if isinstance(record, self._SAYS) or self.told.restated:
-            self._say()
-        elif closed is not None:
-            self._elected(closed.election)
-            self.on_round_complete(closed)
-        super().feed(record)
+        self._said = []
+        try:
+            if isinstance(record, self._SAYS) or self.told.restated:
+                self._say()
+            elif closed is not None:
+                self._elected(closed.election)
+                self.on_round_complete(closed)
+            super().feed(record)
+        finally:
+            said, self._said = self._said or [], None
+            self._mirror(*said)
 
     def _handle_phase(self, record: PhaseRecord) -> None:
         if record.phase == CampaignPhase.ORIGIN and record.step == "enter":

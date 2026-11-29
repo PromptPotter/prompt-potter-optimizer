@@ -14,7 +14,7 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 
 from promptpotter.config.paths import short_form
-from promptpotter.domain.records.money import ChargeLine
+from promptpotter.domain.records.money import ChargeLine, Hold, Refund
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.identity import sealing
@@ -181,9 +181,12 @@ class ChargeBook:
         self.path = account_dir / CHARGES_FILE
 
     def append(self, *lines: ChargeLine) -> None:
-        """One fact's *lines* in one locked write, so no crash or other writer lands between them."""
+        """One fact's *lines* in one locked write, so no crash or other writer lands between them.
+        A hold is fsynced before its send and a refund before its landing goes on, since either
+        lost under-charges or re-bills; a bill, release or lapse is flushed: lost to a crash, its
+        hold stands as the bill, never less than was spent (operator, 11-29)."""
         raw = "\n".join(line.model_dump_json() for line in lines).encode("utf-8")
-        append_line(self.path, raw)
+        append_line(self.path, raw, durable=any(isinstance(line, Hold | Refund) for line in lines))
 
     def held_on(self, ledger: Path) -> str:
         return Path(os.path.relpath(short_form(ledger), short_form(self.account_dir))).as_posix()

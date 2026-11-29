@@ -12,6 +12,7 @@ import contextlib
 import dataclasses
 import inspect
 import json
+import os
 import random
 import ssl
 import subprocess
@@ -224,11 +225,13 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, Pipeline
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.money import (
+    BankedSpend,
     Bill,
     CallPrice,
     Hold,
     Lapse,
     PricedKeyRecord,
+    Refund,
     Release,
     StandingBudgetRecord,
     TokenUsageRecord,
@@ -2066,6 +2069,33 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
 
 
 # 4. What a send is held at
+
+
+def test_a_hold_and_a_refund_are_fsynced_and_a_settle_is_flushed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A hold lost to a crash bills less than was spent; a settle lost leaves its hold as the bill.
+    book, hold = ChargeBook(tmp_path), Hold.unspent("h1", Budget(usd=0.2, tokens=0), parent=None)
+    spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0)
+    price = CallPrice(kind="backend", model=None, provider=None, cost_usd=0.1, rate_priced_usd=None)
+    bill = Bill(hold_id="h1", key_source="host", price=price, tokens=5)
+    fsyncs, real_fsync = list[int](), os.fsync
+
+    def spied(fd: int, *args: Any, **kwargs: Any) -> None:
+        fsyncs.append(fd)
+        real_fsync(fd, *args, **kwargs)
+
+    for lines, synced in [
+        ((hold,), 1),
+        ((bill, Release(hold_id="h1")), 0),
+        ((Lapse(hold_id="h1", bound=hold.bound),), 0),
+        ((Refund(unit="unit", refunded=spent),), 1),
+    ]:
+        fsyncs.clear()
+        with monkeypatch.context() as spy:
+            spy.setattr(os, "fsync", spied)
+            book.append(*lines)
+        assert len(fsyncs) == synced, f"{[line.record_type for line in lines]} fsynced {fsyncs}"
 
 
 @pytest.mark.usefixtures("run_bound")
