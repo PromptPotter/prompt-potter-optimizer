@@ -166,11 +166,6 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 runner only `Session.state`; one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
-- **The close presumes a wired run** (wr2-end, 11-29): `runner/entry.py::declare_run_stop` asserts
-  `run_limits`, so an interrupt during `open_launch`'s first await (`refresh_rates`, before
-  `declare_run_wiring`) raises `AssertionError` instead of pausing. Root: the wiring is declared before the
-  first await, or the stop derives its spend without limits. **Re-test:** a Ctrl+C at `refresh_rates`
-  exits 130, paused.
 - **A resumed run's cycle is emptied under it** (W parity, 11-29): at `a94f68ad0` under a loaded desk, offline
   `capo/pressed-resumed` exited 1 at `runner/entry.py::close_cycle` → `bench/line.py::bench_line` →
   `pipeline_resolve.py::drawn_partition`: "cycle_cb299c43893b holds no bank partition". The cycle's directory was
@@ -189,7 +184,7 @@ read standing rounds off the ledger.
   per schema, so the wait sits on the backend's network edges (every symbol is present, but the box
   half is unchecked; bac873699, landing 41, changed the TermNorm term push, so that candidate's cost may
   have moved). A detached resume opens its session once now, in its own process (w8-launch4,
-  `held.py::HeldLaunch`). Action: time `probe_backend`,
+  `stages.py::HeldLaunch`). Action: time `probe_backend`,
   `served_pipeline`, `ensure_model_capabilities` and the term push on the box for one paused cycle, then
   drop whichever one a resume re-does. **Rides with:** box (it needs the box measured), whose Owns gain
   `initialization/open_cycle.py` and `initialization/wiring.py`. **Re-test:** time `start-run` → its `applied`
@@ -393,18 +388,9 @@ callable; every command is a `CommandRecord` filed by the sole `CommandDispatche
 written under the gate.
 
 **Unexamined:** `initialization/mint.py`, `commands/launching.py`, `commands/dispatcher.py`,
-`initialization/group.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
+`jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **A launch is six stage types where three stages fit** (wr2-launch, 11-29): `Admitted`, `AdmittedHeadToHead`,
-  `Launched`, `HeadToHeadLaunched`, `HeldRun` and `HeldLaunch` stand for request, admission and opening.
-  `HeldRun` merges into `HeldLaunch` once the type lives in `initialization/` (`held.py` is A2 and cannot name
-  `Session`), with an optional session across ≈15 `.session`/`.cycle` reads (`runner/entry.py`,
-  `cli/commands/launch.py`, `inner/spawn.py`, `group.py`, factories, tests). `Admitted` and
-  `AdmittedHeadToHead` are one admission once the group mint flow reshapes; `Launched` and
-  `HeadToHeadLaunched` are one answer. `JobSpec` stays as the wire form, and `LaunchedAs` as the survivor
-  queued-launch shape. **Re-test:** `git grep -cE "class (Admitted|Launched|HeldRun|HeldLaunch|AdmittedHeadToHead)\b"
-  -- promptpotter` is 1, with `HeadToHeadLaunched` gone.
 - **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
   each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
   landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's

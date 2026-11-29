@@ -26,12 +26,8 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.loaders import cut_identity, definition_source
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import FreshMint, Hosted, run_spec
-from promptpotter.application.initialization.open_cycle import (
-    HeldRun,
-    admit,
-    enter_cycle,
-    open_launch,
-)
+from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
+from promptpotter.application.initialization.stages import HeldLaunch, admit
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.jobs.holds import hold_job, hold_on
@@ -655,7 +651,7 @@ async def opened_round(
         job_registry=JobRegistry.attach(stores.jobs_dir),
         inline=None,
     )
-    held = await admitted.held()
+    (held,) = await admitted.held()
     async with (
         held.closing,
         launched(held, round_num=round_num) as ctx,
@@ -664,14 +660,14 @@ async def opened_round(
 
 
 @asynccontextmanager
-async def launched(held: HeldRun, *, round_num: int) -> AsyncIterator[RoundContext]:
+async def launched(held: HeldLaunch, *, round_num: int) -> AsyncIterator[RoundContext]:
     """Run init on a held cycle as its door opens it, through round 0's door
     (`loop.py::open_origin_round`): round *round_num*, held open inside the launch's scope."""
-    running = held.session
+    running = held.opened()
     await asyncio.to_thread(enter_cycle, running)
     try:
         with launch_scope(running, running.bound_resolution.config):
-            prep = await open_launch(running, budget=held.budget)
+            prep = await open_launch(running, budget=held.opening.granted)
             cycle = await open_line(prep, session=running, mode=RunMode())
             ended = await open_origin_round(cycle, prep.dataset, resumed_ending=None)
             assert ended is None, f"round 0's door ended the launch: {ended}"

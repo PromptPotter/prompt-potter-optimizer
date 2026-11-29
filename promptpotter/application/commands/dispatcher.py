@@ -12,7 +12,7 @@ from pydantic import BaseModel, TypeAdapter
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.open_cycle import Inline, LaunchOutcome
+from promptpotter.application.initialization.stages import Admitted, Inline, Launched
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.views.render.phase import stop_next_lines
 from promptpotter.domain.campaign import CampaignCycle
@@ -207,10 +207,8 @@ class CommandOutcome[R, P: CommandPayload]:
     def answer(self) -> object:
         """What every door serves: the model its kind applies, else the filing it was accepted as."""
         if (answers := command_answer(self.payload.kind)) is LaunchAnswer:
-            assert isinstance(self.result, LaunchOutcome), "a launch kind answers its launch"
-            return LaunchAnswer(
-                command_id=self.accepted.command_id, launches=self.result.as_launches()
-            )
+            assert isinstance(self.result, Admitted | Launched), "a launch kind answers its launch"
+            return LaunchAnswer(command_id=self.accepted.command_id, launches=self.result.launches)
         return self.accepted if answers is None else self.result
 
 
@@ -300,7 +298,7 @@ def command_answer(kind: CommandKind) -> object | None:
     if isinstance(applied, TypeAliasType):
         applied = applied.__value__
     arms = get_args(applied) if get_origin(applied) in (Union, types.UnionType) else (applied,)
-    if all(isinstance(arm, type) and issubclass(arm, LaunchOutcome) for arm in arms):
+    if all(isinstance(arm, type) and issubclass(arm, Admitted | Launched) for arm in arms):
         return LaunchAnswer
     if all(
         arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms

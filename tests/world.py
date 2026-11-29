@@ -47,8 +47,8 @@ from promptpotter.application.initialization.mint import (
     mint,
     resolve_cycle_plan,
 )
-from promptpotter.application.initialization.open_cycle import Inline, Launched
 from promptpotter.application.initialization.scoring_scope import arm_diagnostic_scoring
+from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import (
@@ -275,8 +275,9 @@ class World:
             CommandCall(payload, door=Door.TERMINAL)
         )
         launched = dispatched.result
-        assert isinstance(launched, Launched) and launched.held is not None, launched
-        session, result = await run_watched(await launched.held, readout_sink=None)
+        assert isinstance(launched, Launched), launched
+        (held,) = launched.held
+        session, result = await run_watched(held, readout_sink=None)
         return self._ran(session, result)
 
     def edit_proposer(self) -> None:

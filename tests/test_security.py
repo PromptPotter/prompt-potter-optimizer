@@ -111,14 +111,12 @@ from promptpotter.application.host_surface import (
     TaskStatusOf,
 )
 from promptpotter.application.initialization import mint as init_mint
-from promptpotter.application.initialization import open_cycle as init_open
-from promptpotter.application.initialization.group import AdmittedHeadToHead, CheckinArms
 from promptpotter.application.initialization.mint import (
     CheckinStart,
     fresh_campaign_id,
     resolve_cycle_plan,
 )
-from promptpotter.application.initialization.open_cycle import Launched
+from promptpotter.application.initialization.stages import Admitted, Arms, CheckinArms, Launched
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
 from promptpotter.application.jobs.launcher.admission import (
@@ -4057,10 +4055,10 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
 
     async def started(_: object) -> Applier[Launched]:
         async def admitted() -> Launched:
-            return Launched(LaunchedJob(job_id="started", hop=None, what="the Start"), held=None)
+            return Launched([LaunchedJob(job_id="started", hop=None, what="the Start")])
 
         return Applier(
-            admitted, effect_fn=lambda ran: LaunchedEffect(launches=[ran.launch]), ack="accepted"
+            admitted, effect_fn=lambda ran: LaunchedEffect(launches=ran.launches), ack="accepted"
         )
 
     monkeypatch.setattr(launching, "start_checkin", started)
@@ -4427,14 +4425,14 @@ async def test_a_reopen_of_a_draft_its_queued_start_holds_serves_that_starts_sta
         await started()
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start, queued_start = await started()
-    assert isinstance(queued_start, init_open.Admitted), "guard: the Start was not queued"
+    assert isinstance(queued_start, Admitted), "guard: the Start was not queued"
     reopened = await answered("draft", {"draft_id": draft["draft_id"]})
     assert reopened["start"] == {"stage": "queued", "command_id": start.command_id}, (
         "a reopen served another Start than the one holding its draft"
     )
     await queued_start.withdraw(RuntimeError("left the queue"))
-    assert isinstance(queued_start.request, CheckinStart), "guard"
-    queued_start.request.claim.release()
+    assert isinstance(queued_start.asked, CheckinStart), "guard"
+    queued_start.asked.claim.release()
     assert (await answered("draft", {"draft_id": draft["draft_id"]}))["start"] is None, (
         "a withdrawn Start still held its reopened draft"
     )
@@ -4451,8 +4449,8 @@ async def test_a_start_queued_and_handed_on_still_holds_its_draft_against_a_seco
     start = StartCheckinPayload(draft_id=draft["draft_id"])
     sender = CommandDispatcher(caller.stores, job_registry=full)
     queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).result
-    assert isinstance(queued, init_open.Admitted) and queued.opening.job.queued, "guard"
-    await queued.hand_over(queued.handed())
+    assert isinstance(queued, Admitted) and queued.openings[0].job.queued, "guard"
+    await queued.launched()
     with pytest.raises(ConflictError) as held:
         await sender.dispatch(CommandCall(start, "second", door=Door.HOST))
     assert held.value.code == "draft_held", "a second Start landed beside a queued one"
@@ -4486,11 +4484,12 @@ async def test_a_head_to_head_start_withdrawn_unrun_closes_the_client_its_arms_o
         StartCheckinPayload(draft_id=draft["draft_id"], head_to_head=arms), "k", door=Door.HOST
     )
     admitted = (await dispatcher.dispatch(call)).result
-    assert isinstance(admitted, AdmittedHeadToHead), "guard: the arms were not admitted"
-    assert isinstance(admitted.source, CheckinArms), "guard"
-    client = admitted.source.opened.session.backend_client
+    assert isinstance(admitted, Admitted) and isinstance(admitted.asked, Arms), "guard"
+    source = admitted.asked.source
+    assert isinstance(source, CheckinArms), "guard"
+    client = source.opened.session.backend_client
     await admitted.withdraw(RuntimeError("the act raised past its answer"))
-    admitted.source.claim.release()
+    source.claim.release()
     assert client.http.is_closed, (
         "a head-to-head withdrawn before its launch left its arms' backend client open"
     )
@@ -4692,8 +4691,8 @@ async def test_a_reaped_queued_launchs_retry_replays_it_and_its_task_reads_the_j
         ran = await CommandDispatcher(caller.stores, job_registry=queuing).dispatch(
             CommandCall(step, key, door=Door.HOST)
         )
-        assert isinstance(ran.result, init_open.Launched)
-        launched = ran.result.launch
+        assert isinstance(ran.result, Launched)
+        (launched,) = ran.result.launches
         assert launched.hop == step_hop, "a queued step recorded no cycle its job knew"
         if ending is None:
             assert await asyncio.to_thread(queuing.cancel_queued, launched.job_id)
@@ -4729,7 +4728,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(
         CommandCall(step, door=Door.API)
     )
-    assert isinstance(asked.result, init_open.Launched) and asked.result.held is None
+    assert isinstance(asked.result, Launched) and not asked.result.held
     (queued,) = machine.list_queued()
     asks = _promoted(monkeypatch)
     await asyncio.to_thread(machine.release, running.job_id)

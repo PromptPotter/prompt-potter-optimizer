@@ -515,7 +515,10 @@ BASELINE = {
     # carriage). The second wave: −448 (114,064).
     # wr3-subtree (−28): a served subtree is the listing's rows (the three `Subtree*` twins go; the
     # subtree-only facts are the listing row's nullable fields).
-    "package_lines": 114036,
+    # wr3-launch (−93): a launch is three stages, one `Admitted` of N, one `HeldLaunch` (its session
+    # optional) and one `Launched` of N (`HeldRun`, `AdmittedHeadToHead`, `HeadToHeadLaunched`, `HeldArm`,
+    # `LaunchOutcome` and `group.py` go).
+    "package_lines": 113943,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

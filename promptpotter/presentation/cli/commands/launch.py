@@ -32,9 +32,8 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.head_to_head_price import ArmPrice, HeadToHeadPrice
-from promptpotter.application.initialization.group import HeadToHeadLaunched
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
-from promptpotter.application.initialization.open_cycle import HeldRun, Inline, Launched
+from promptpotter.application.initialization.stages import HeldLaunch, Inline, Launched
 from promptpotter.application.jobs.machine_status import served_machine_status
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import path_patch
@@ -138,13 +137,15 @@ def inline_launch(args: argparse.Namespace) -> Inline:
     return Inline(no_wait=args.no_wait)
 
 
-async def held_run(launched: object, dispatcher: CommandDispatcher) -> HeldRun | CommandResult:
+async def held_run(launched: object, dispatcher: CommandDispatcher) -> HeldLaunch | CommandResult:
     """The run held here; a launch queued on a full machine says its place in line, as
     `machine-status` words it, and ends this process: its own starts it when a slot frees."""
     assert isinstance(launched, Launched), "a launching command answers its launch"
-    if launched.held is not None:
-        return await launched.held
-    job_id = launched.launch.job_id
+    if launched.held:
+        (held,) = launched.held
+        return held
+    (launch,) = launched.launches
+    job_id = launch.job_id
     status = await asyncio.to_thread(
         served_machine_status, dispatcher.stores, dispatcher.job_registry
     )
@@ -153,7 +154,7 @@ async def held_run(launched: object, dispatcher: CommandDispatcher) -> HeldRun |
         f"Queued as job {job_id}: it starts in its own process when a slot frees. "
         f"Withdraw it: python -m promptpotter cancel-queued {job_id}"
     )
-    return CommandResult(data=launched.launch.model_dump(mode="json"), human="\n".join(lines))
+    return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
 
 
 def ctrl_c_pauses(
@@ -215,10 +216,10 @@ def _ctrl_c(
         signal.signal(signal.SIGINT, previous)
 
 
-async def run_inline(held: HeldRun) -> CycleResult:
-    hop = held.session.hop
+async def run_inline(held: HeldLaunch) -> CycleResult:
+    hop = held.hop
     pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
-    with ctrl_c_pauses(CommandDispatcher(held.session.store), [pause]):
+    with ctrl_c_pauses(CommandDispatcher(held.opened().store), [pause]):
         _, result = await run_watched(held, readout_sink=functools.partial(print, flush=True))
     return result
 
@@ -363,7 +364,7 @@ async def _hold_checkin(
     dispatcher: CommandDispatcher,
     draft_id: str,
     patch: EditDraftPatch | None,
-) -> HeldRun | CommandResult:
+) -> HeldLaunch | CommandResult:
     # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
     if patch is not None:
         await dispatcher.answer(
@@ -407,8 +408,8 @@ async def _hold_checkin(
         raise _said_incomplete(refused, last_turn, draft_id) from None
     _checkin_line("origin", f"complete — check-in {draft_id} started")
     held = await held_run(launched, dispatcher)
-    if isinstance(held, HeldRun):
-        _checkin_line("campaign", f"minted {held.session.campaign_id} from check-in {draft_id}")
+    if isinstance(held, HeldLaunch):
+        _checkin_line("campaign", f"minted {held.hop.campaign_id} from check-in {draft_id}")
     return held
 
 
@@ -486,7 +487,7 @@ async def mint_and_run(dispatcher: CommandDispatcher, mint: MintCampaignPayload)
     held = await held_run(launched, dispatcher)
     if isinstance(held, CommandResult):
         return held
-    _checkin_line("campaign", f"minted {held.session.campaign_id}")
+    _checkin_line("campaign", f"minted {held.hop.campaign_id}")
     return await _run_origin(held)
 
 
@@ -637,7 +638,7 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
         for _, hop in arms
     ]
     launched = outcome.result
-    assert isinstance(launched, HeadToHeadLaunched), "a terminal head-to-head is detached"
+    assert isinstance(launched, Launched), "a terminal head-to-head is detached"
     with ctrl_c_pauses(dispatcher, pauses):
         await asyncio.gather(*launched.exits)
     ended = [
@@ -658,8 +659,8 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
     )
 
 
-async def _run_origin(held: HeldRun) -> CommandResult:
-    session = held.session
+async def _run_origin(held: HeldLaunch) -> CommandResult:
+    session = held.opened()
     dataset_name = session.dataset_name or "?"
     _checkin_line(
         "backend",
@@ -715,13 +716,13 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkC
 
 async def _dispatch_held(
     args: argparse.Namespace, ctx: SessionCtx, payload: StartRunPayload | ForkCyclePayload
-) -> HeldRun | CommandResult:
+) -> HeldLaunch | CommandResult:
     """*ctx* follows the cycle the command answers (a fork) and stays put when the hold is refused."""
     dispatcher = CommandDispatcher(ctx.store, inline=inline_launch(args))
     outcome = await dispatcher.dispatch(CommandCall(payload, door=Door.TERMINAL))
     held = await held_run(outcome.result, dispatcher)
-    if isinstance(held, HeldRun):
-        ctx.cycle_id = held.session.hop.cycle_id
+    if isinstance(held, HeldLaunch):
+        ctx.cycle_id = held.hop.cycle_id
     return held
 
 
@@ -800,7 +801,7 @@ async def _resume(args: argparse.Namespace) -> CommandResult:
     if isinstance(held, CommandResult):
         return held
 
-    session = held.session
+    session = held.opened()
     logger.info(
         "Resuming cycle %s%s",
         ctx.cycle_id,

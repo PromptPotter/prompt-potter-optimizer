@@ -100,7 +100,7 @@ from promptpotter.application.embedded_run import (
 from promptpotter.application.evidence.head_to_head import GuardState, HeadToHead
 from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.initialization.open_cycle import Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.maintenance.landing import (
     check_every_treatment,
     complete_registries,
@@ -1428,8 +1428,9 @@ async def run_controlled(
         )
     )
     launched = forked.result
-    assert isinstance(launched, Launched) and launched.held is not None
-    await run_watched(await launched.held, readout_sink=print)
+    assert isinstance(launched, Launched)
+    (held,) = launched.held
+    await run_watched(held, readout_sink=print)
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
     row = next(r for r in after.rows if r.campaign_id == cid)
