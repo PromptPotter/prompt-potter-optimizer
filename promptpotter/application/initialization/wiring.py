@@ -28,7 +28,7 @@ from promptpotter.application.datasets.prompts import (
 )
 from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
 from promptpotter.application.free_tier import free_fence, free_tier_overlay
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     RunResolution,
     ServedPipeline,
@@ -289,12 +289,11 @@ async def bind_cycle_session(stores: Stores, at: CampaignCycle) -> AsyncIterator
         yield launch.bound(at)
 
 
-def declare_run_wiring(
-    session: Session, campaign_config: CampaignConfig, *, selected: ManifestSelection
-) -> None:
+def declare_run_wiring(session: Session, campaign_config: CampaignConfig) -> None:
     """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's, a
-    launch's or a fork's."""
+    launch's or a fork's, under the selection its config makes."""
     campaign = session.campaign
+    selected = select_optimizer(campaign_config.optimization)
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(

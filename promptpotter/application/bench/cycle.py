@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -13,13 +14,14 @@ from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import ReadArm, RoundSamples
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.scoring.round_analysis import head_health
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -53,8 +55,7 @@ def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:
     for hop in campaigns.campaign_cycle_hops(session.campaign_id):
         if hop == session.hop:
             continue
-        index = campaigns.load(hop, moment=moment)
-        reason = None if index is None else index.stop_reason
+        reason = campaigns.read(hop, CYCLE_FACTS, moment=moment).stop_reason
         if reason is None or stop_reason_outcome(reason) is not StopOutcome.SUCCESS:
             continue
         rounds = campaigns.standing_rounds(hop, moment=moment).rounds
@@ -119,8 +120,6 @@ def _assert_overlay_preserved(sp: JobSearchPoint, session_pipeline_params: Pipel
 class Cycle:
     session: Session
     config: CampaignConfig
-    # The launch's one selection (`runner/entry.py` scopes it): a manifest edit lands at the next launch.
-    optimizer: ManifestSelection
     slices: SliceMap
     difficulty: DifficultyView
     # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
@@ -157,21 +156,20 @@ class Cycle:
         framing: TaskDecomposition,
         session: Session,
         config: CampaignConfig,
-        optimizer: ManifestSelection,
         survey: CampaignSurvey,
     ) -> Cycle:
         sp = session.points(framing).job(origin.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
+        selected = select_optimizer(config.optimization)
         cycle = cls(
             session=session,
             config=config,
-            optimizer=optimizer,
-            slices=SliceMap(optimizer.slices),
+            slices=SliceMap(selected.slices),
             survey=survey,
             difficulty=DifficultyView.open(session, config, origin=origin.state.config_key),
             framing=framing,
         )
-        optimizer.refuse_pipeline(session.bound_resolution.chain)
+        selected.refuse_pipeline(session.bound_resolution.chain)
         cycle.seat_origin(origin, None)
         return cycle
 
@@ -188,6 +186,11 @@ class Cycle:
         if isinstance(purpose, Compare):
             seed = f"{seed}:{purpose.arm.replicate}"
         return random.Random(f"{seed}:{round_num}:{tag}")
+
+    @functools.cached_property
+    def optimizer(self) -> ManifestSelection:
+        """What the cycle's config selects, once per cycle: a manifest edit lands at its next."""
+        return select_optimizer(self.config.optimization)
 
     @property
     def origin_round(self) -> Round:

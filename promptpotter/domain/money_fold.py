@@ -275,7 +275,7 @@ class MoneyFold:
             self._drawn.pop(hold_id, None)
             self._cost.pop(hold_id, None)
             self._children.pop(hold_id, None)
-            if held.resource is None:
+            if held.node is None:
                 self._by_node = {k: v for k, v in self._by_node.items() if k[0] != hold_id}
             hold_id = held.parent
             if hold_id in self._children:
@@ -316,8 +316,8 @@ class MoneyFold:
                 overshot = self._overshot.get(call.ledger, NO_OVERSHOOT)
                 self._overshot = {**self._overshot, call.ledger: overshot.past(was, past)}
         job = call.parent
-        # A cell between a call and its job carries a resource; a job's hold carries none.
-        while job in self._holds and self._holds[job].resource is not None:
+        # A cell between a call and its job names a node; a job's hold names none.
+        while job in self._holds and self._holds[job].node is not None:
             job = self._holds[job].parent
         if job is not None and job in self._holds and call.node is not None:
             key = (job, call.node)

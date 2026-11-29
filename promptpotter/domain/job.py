@@ -24,13 +24,8 @@ def launch_campaign(holder: JobHolder, hop: CycleHop | None) -> str | None:
     return holder.campaign_id if isinstance(holder, CampaignLaunch) else None
 
 
-JobStage = LaunchStage | Literal[RunPhase.RUNNING]
-_JOB_STAGES: frozenset[RunPhase] = frozenset(
-    stage for arm in get_args(JobStage) for stage in get_args(arm)
-)
 SlotStage = Literal[RunPhase.STARTING, RunPhase.RUNNING]
 SLOT_STAGES: frozenset[RunPhase] = frozenset(get_args(SlotStage))
-assert SLOT_STAGES < _JOB_STAGES, "a slot stage no job can be in"
 
 
 @dataclass(frozen=True)
@@ -139,7 +134,7 @@ class Job:
     hop: CycleHop | None
     # WHAT holds (or waits for) the slot, or the spend alone.
     holder: JobHolder
-    stage: JobStage
+    stage: LaunchStage | Literal[RunPhase.RUNNING]
     created_at: str
     started_at: str | None
     # A release is its own act, never a fourth stage: `stage` stays where the launch got to.

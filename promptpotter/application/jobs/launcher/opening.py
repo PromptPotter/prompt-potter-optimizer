@@ -152,7 +152,7 @@ class Opening:
 def claim_cycle(stores: Stores, hop: CycleHop, job_id: str) -> None:
     """The job's hold on *hop*, on the cycle's ledger, filed where the job first names the cycle:
     it lives and dies with the job (`holders.py::holder_of`)."""
-    stores.campaigns.append(hop, Hold.of_job(job_id, Budget(), parent=None))
+    stores.campaigns.append(hop, Hold.unspent(job_id, Budget(), parent=hop.campaign_id))
 
 
 def land_job(
@@ -163,8 +163,7 @@ def land_job(
     gate, so no sibling reads the job on its campaign unshared."""
     with job_registry.admission_gate():
         job_registry.move(job_id, LaunchMove.LAND, hop=hop)
-        hold_moved(stores, hop, allotment)
-        claim_cycle(stores, hop, job_id)
+        hold_moved(stores, hop, job_id, allotment)
 
 
 def open_spend_book(

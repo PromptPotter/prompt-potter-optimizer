@@ -408,7 +408,7 @@ export function supersededTag(branch: string): HierarchyTag {
 
 export function hierarchyState(over: Partial<HierarchyState> = {}): HierarchyState {
   return {
-    status: { run_phase: "terminal", stop_reason: null, mark: "unknown" },
+    status: { run_phase: "terminal", stop_reason: null, glyph: "?", tone: "quiet", label: "—" },
     attached: false,
     stop: null,
     admission: { offers: null, refusal: null, payload: {}, stop_acts: [] },
@@ -555,7 +555,7 @@ export function dash(over: Partial<ServedDashboard> = {}): ServedDashboard {
     cycle_id: "cycle_0",
     // The pre-first-record offset the projection starts from.
     at_offset: -1,
-    state: "init",
+    phase: "init",
     run_phase: "running",
     stop_reason: null,
     round: 0,

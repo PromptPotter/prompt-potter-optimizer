@@ -37,7 +37,7 @@ from promptpotter.application.jobs.launcher.held import HeldLaunch, launched_as
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.origin import CampaignOrigin, seat_campaign_origin
 from promptpotter.application.preflight import refuse_unreachable, run_preflight_checks
 from promptpotter.application.run_phase_control import (
@@ -94,8 +94,6 @@ class PreparedRun:
     campaign_config: CampaignConfig
     dataset: list[Sample]
     resumed_ending: StopReason | None
-    # The launch's one selection, which every cycle of its line runs.
-    optimizer: ManifestSelection
 
 
 def start_launch(session: Session) -> None:
@@ -113,7 +111,6 @@ async def open_launch(
     *,
     session: Session,
     budget: HeldBudget,
-    optimizer: ManifestSelection,
 ) -> PreparedRun:
     """The launch walks the search split its cycle drew."""
     campaign_config = cycle.config
@@ -133,7 +130,7 @@ async def open_launch(
     )
     session.span.held = budget
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
-    declare_run_wiring(session, campaign_config, selected=optimizer)
+    declare_run_wiring(session, campaign_config)
     # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the
     # loop, under the gate.
     await asyncio.to_thread(
@@ -169,7 +166,6 @@ async def open_launch(
         resumed_ending=LedgerIndex.of(campaigns.ledger(session.hop))
         .view(CycleState)
         .facts.resumed_ending,
-        optimizer=optimizer,
     )
 
 
@@ -265,7 +261,7 @@ async def onto_fork(session: Session, cut: ForkCut, *, prep: PreparedRun) -> Ses
     session = session.bound(CampaignCycle(session.campaign, cut.child.cycle_id))
     await asyncio.to_thread(_rebased, session, cut)
     # A fork's config is already admitted, so it is wired as its projections open.
-    declare_run_wiring(session, prep.campaign_config, selected=prep.optimizer)
+    declare_run_wiring(session, prep.campaign_config)
     # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
     rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
     arm_run_controls(session)
@@ -332,7 +328,6 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
 
 async def _enter_init(
     config: CampaignConfig,
-    selected: ManifestSelection,
     dataset: list[Sample],
     session: Session,
     origin: CampaignOrigin,
@@ -347,7 +342,7 @@ async def _enter_init(
     instrument = None if inner is None else session.instrument_id
     warnings = run_preflight_checks(
         config,
-        selected,
+        select_optimizer(config.optimization),
         session,
         dataset,
         framing=origin.framing,
@@ -378,11 +373,10 @@ async def open_line_cycle(
     INIT stays open: its caller moves onto a fork first (`onto_fork`), then closes it (`close_init`).
     """
     origin, dataset, config = prep.origin, prep.dataset, prep.campaign_config
-    selected = prep.optimizer
     _init_cycle(session, resume_from_round_override=mode.from_round)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(config, selected, dataset, session, origin, survey)
+    await _enter_init(config, dataset, session, origin, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     replays = (
@@ -393,7 +387,6 @@ async def open_line_cycle(
         framing=origin.framing,
         session=session,
         config=config,
-        optimizer=selected,
         survey=survey,
     )
     # Off the loop: a divergence cuts under the admission gate.
@@ -628,7 +621,6 @@ class HeldRun(HeldLaunch):
 
     session: Session
     cycle: CycleConfig
-    optimizer: ManifestSelection
 
     @classmethod
     def of(
@@ -640,5 +632,6 @@ class HeldRun(HeldLaunch):
     ) -> HeldRun:
         """The opened cycle is what it reads back as, which a detached run rebuilds: a mint lays
         the one span it writes, a resume reads its line."""
-        session, cycle, optimizer = opened.session, opened.cycle, opened.optimizer
-        return cls(opening, opened.hop, opening.granted, closing, mode, session, cycle, optimizer)
+        return cls(
+            opening, opened.hop, opening.granted, closing, mode, opened.session, opened.cycle
+        )

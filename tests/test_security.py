@@ -147,7 +147,9 @@ from promptpotter.application.maintenance.landing import (
 )
 from promptpotter.application.maintenance.migrate import MIGRATIONS
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
-from promptpotter.application.optimizers.potter.dispatch.injections.wounds import _guard_evidence
+from promptpotter.application.optimizers.potter.dispatch.injections.l1_failures import (
+    _guard_evidence,
+)
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     unplaceable_edit,
@@ -235,6 +237,7 @@ from promptpotter.domain.cycle_paths import (
     WorkspaceDir,
     encode_cycle_path,
 )
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.hierarchy import (
@@ -318,7 +321,11 @@ from promptpotter.infrastructure.outbound import filed_notices
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store import io as store_io
-from promptpotter.infrastructure.store.account_spend import campaign_spend, workspace_bank
+from promptpotter.infrastructure.store.account_spend import (
+    account_bill,
+    campaign_spend,
+    workspace_bank,
+)
 from promptpotter.infrastructure.store.account_trail import RUN_STOPPED, TrailLine
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
@@ -2987,14 +2994,13 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     os.utime(ledger, (0, 0))
     registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
-    quiet = campaigns.load(hop, moment=None)
-    assert quiet is not None and quiet.stop_reason is None, "a quiet held producer was reaped"
+    quiet = campaigns.read(hop, CYCLE_FACTS, moment=None)
+    assert quiet.stop_reason is None, "a quiet held producer was reaped"
     assert built_stores.campaigns.mark_producer_vanished(hop) is False
     with pytest.raises(ConflictError):
         await asyncio.to_thread(hold_cycle, cycle_dir)
     await asyncio.to_thread(delete_refused, registry)
-    standing = campaigns.load(hop, moment=None)
-    assert standing is not None and standing.finished_at is None
+    assert campaigns.read(hop, CYCLE_FACTS, moment=None).ended_at is None
     # A fresh heartbeat with no lock held is still dead, and a pause it accepted before it died
     # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
     pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
@@ -3019,8 +3025,8 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     )
     campaigns.append(hop, RunPhaseRecord(state=Running()))
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
-    swept = campaigns.load(hop, moment=None)
-    assert swept is not None and swept.stop_reason is StopReason.PRODUCER_VANISHED
+    swept = campaigns.read(hop, CYCLE_FACTS, moment=None)
+    assert swept.stop_reason is StopReason.PRODUCER_VANISHED
     assert built_stores.campaigns.inbox(hop).pause is None, "a reaped cycle's pause still stood"
     ended_ledger = campaigns.ledger(hop).read_bytes()
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
@@ -3063,8 +3069,8 @@ def test_a_cycle_deleted_between_a_reap_writes_temporary_and_its_replace_leaves_
     assert unswept == [], f"a cycle deleted under the sweep aborted it: {unswept}"
     assert not campaigns.cycle_dir(deleted[0]).exists(), "the reap re-made the deleted cycle"
     (kept,) = set(hops) - set(deleted)
-    swept = campaigns.load(kept, moment=None)
-    assert swept is not None and swept.stop_reason is StopReason.PRODUCER_VANISHED
+    swept = campaigns.read(kept, CYCLE_FACTS, moment=None)
+    assert swept.stop_reason is StopReason.PRODUCER_VANISHED
 
 
 def test_only_a_producer_that_stopped_appending_while_it_still_owes_the_run_pins_a_line() -> None:
@@ -3419,6 +3425,38 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
     found = plan_landing(built_stores.projects_root, reset=False)
     assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"
     assert not found.refused, "a run file no live run reaches refused the landing"
+
+
+def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it_billed_there(
+    built_stores: Stores,
+) -> None:
+    campaigns, book = built_stores.campaigns, built_stores.charges
+    hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
+    ledger = laid_ledger(campaigns.cycle_dir(hop))
+    # A book as v0.8.21 wrote it: a call's hold on the dropped campaign's ledger, one off it.
+    for hold_id, cost, on in (("in", 0.25, book.held_on(ledger.path)), ("off", 0.5, None)):
+        bill = billed_call(cost, hold_id=hold_id).money
+        assert isinstance(bill, Bill)
+        hold = Hold(
+            hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
+            resource="optimizer", node="l1_generate", ledger=on,
+        )  # fmt: skip
+        book.append(hold, bill)
+    ledger.path.parent.mkdir(parents=True, exist_ok=True)
+    ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
+    before = account_bill(book).host.used_usd
+    planned = plan_landing(built_stores.projects_root, reset=False)
+    unit = campaigns.campaign_root_dir(hop.campaign_id)
+    assert [one.unit for one in planned.refunds] == [unit] and planned.runs, planned.said
+    applied = apply_landing(built_stores.projects_root, planned)
+    assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
+        "a landing that dropped a campaign kept its bills on the account's coupon"
+    )
+    assert f"refunded {book.account_dir.name} $0.2500" in applied.tally, applied.tally
+    again = apply_landing(
+        built_stores.projects_root, plan_landing(built_stores.projects_root, reset=False)
+    )
+    assert not again.refunds, "a landing refunded a campaign twice"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -4148,8 +4186,8 @@ async def test_a_loop_command_accepted_by_its_act_is_taken_by_its_loop_or_voided
     release_cycle(held[1])
     await asyncio.to_thread(sweep_dead_cycles, stores.projects_root)
     for dead in hops:
-        reaped = stores.campaigns.load(dead, moment=None)
-        assert reaped is not None and reaped.stop_reason is StopReason.PRODUCER_VANISHED, (
+        reaped = stores.campaigns.read(dead, CYCLE_FACTS, moment=None)
+        assert reaped.stop_reason is StopReason.PRODUCER_VANISHED, (
             f"{dead.campaign_id}: a dead loop's cycle was not reaped"
         )
     voided = ("voided", "cancelled", "cancelled", "-", 2)

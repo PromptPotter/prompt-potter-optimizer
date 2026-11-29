@@ -4,7 +4,6 @@ import {
   type RowEntry,
   type ListedCampaign,
   type SubtreeCampaign,
-  STATUS_MARK_INFO,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
@@ -15,14 +14,14 @@ export function PhaseMark({
 }: {
   entry: Exclude<RowEntry, HierarchyCandidate>;
 }) {
-  const mark = STATUS_MARK_INFO[entry.state.status.mark];
+  const status = entry.state.status;
   return (
     <span
-      className={`sidebar-tree-mark tone-${mark.tone}`}
+      className={`sidebar-tree-mark tone-${status.tone}`}
       role="img"
       aria-label={figureOf(entry, "state")?.value ?? undefined}
     >
-      {mark.glyph}
+      {status.glyph}
     </span>
   );
 }

@@ -19,11 +19,7 @@ from promptpotter.application.optimizer_manifest import (
 )
 from promptpotter.application.session import InnerSpawnContext
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import (
-    ArmGateMode,
-    CampaignConfig,
-    OptimizationConfig,
-)
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.pipeline_params import NodeCall
@@ -35,6 +31,8 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.backend import CELL
+from promptpotter.infrastructure.llm.telemetry import filed_kind
 from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -157,7 +155,7 @@ class InnerTasks(FrozenModel):
                     f"the panel's `inner_campaign` over {name!r} {refused}",
                     code="pipeline_config_invalid",
                 )
-            selected = select_optimizer(_inner_optimization(laid.optimization))
+            selected = select_optimizer(laid.optimization)
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
         return InnerCells(
             cells=tuple(self.tasks),
@@ -169,8 +167,13 @@ class InnerTasks(FrozenModel):
     def _laid(self, own: CampaignConfig) -> CampaignConfig:
         """*own* under the panel's one measurand and geometry, then its optimizer's `inner_nodes`
         over its nodes, the seat's controllers cleared: one grade and one ladder across a panel."""
-        laid = own.overlaid(Layer("seat", {"scoring": None}), Layer("panel", self.inner_campaign))
-        selected = select_optimizer(_inner_optimization(laid.optimization))
+        laid = own.overlaid(
+            Layer("seat", {"scoring": None}),
+            Layer("panel", self.inner_campaign),
+            # Last: an instrument cannot ask a human anything, so its cycle selects under no gate.
+            Layer("seat", {"optimization": {"arm_gate": "off"}}),
+        )
+        selected = select_optimizer(laid.optimization)
         declared = selected.schema.declared_nodes
         ladders = {node.name: None for node in declared if node.kind is NodeKind.CONTROLLER}
         own_nodes = self.inner_nodes.get(selected.name, {}).items()
@@ -252,9 +255,6 @@ class ResolvedInnerPanel(FrozenModel):
         ]
 
 
-INNER_ARM_GATE: ArmGateMode = "off"
-
-
 def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     """Why a seat's laid campaign reads no held-out area; ``None`` where it reads one."""
     rounds = laid.optimization.budget.rounds
@@ -265,11 +265,6 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     if laid.bench_trigger != "every_adoption":
         return f"lays `bench_trigger: {laid.bench_trigger}`, which grades no adoption but the last"
     return None
-
-
-def _inner_optimization(opt: OptimizationConfig) -> OptimizationConfig:
-    """An inner cycle's selection key: its nodes as laid, under the inner gate."""
-    return opt.model_copy(update={"arm_gate": INNER_ARM_GATE})
 
 
 def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
@@ -315,9 +310,8 @@ def inner_instrument_config(
         ),
         # No lives: the round budget is the width of the area its lift is read over.
         "lives": None,
-        # Each gate's await is unbounded, and an instrument cannot ask a human anything.
+        # Each gate's await is unbounded (*base* lays the arm gate's, `InnerTasks._laid`).
         "origin_gate": "off",
-        "arm_gate": INNER_ARM_GATE,
     }
     if not solver:
         raise ValueError("the inner pipeline declares no prompt node: no solver to pin")
@@ -351,9 +345,8 @@ def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it returns."""
     # INSIDE the cell's own task, or the mode leaks to the spawner; before the cell's run binds its
     # own round, so this still reads the spawner's: the root's, as the spawner is the root.
-    spawner = run_scope()
-    mode = InstrumentMode(
-        root_round=spawner.round, enclosed_as=spawner.filed_as, enclosing=spawner.book
-    )
-    rescope(instrument=mode, filed_as=None)
+    if (spawner := run_scope()).book is None:
+        raise RuntimeError("an inner run spawns only under its enclosing run's book")
+    kind = filed_kind(CELL.kind)
+    rescope(instrument=InstrumentMode(spawner.round, kind, spawner.book), filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler)

@@ -64,9 +64,9 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import MONEY_AXES, NOTHING_METERED, Budget, CeilingMeter, HeldBudget
-from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
+from promptpotter.infrastructure.llm.spend_book import SpendBook, nested_hold
 from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
     definition_version,
@@ -250,8 +250,8 @@ def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
     """*ask*'s share held under one admission gate, which its caller's stand shares: a sibling
     admitted after it reads its share. Waits on the gate and scans every ledger: off the loop."""
     # An inner run's share is of what the enclosing run's book has left at its spawn.
-    enclosing = run_scope().book if isinstance(ask.holder, InnerRun) else None
-    if isinstance(ask.holder, InnerRun) and enclosing is None:
+    nested = run_scope().instrument if isinstance(ask.holder, InnerRun) else None
+    if isinstance(ask.holder, InnerRun) and nested is None:
         raise RuntimeError("an inner run spawns only under its enclosing run's book")
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     with opening.job_registry.admission_gate():
@@ -265,7 +265,7 @@ def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
             hop=None if ask.at is None else ask.at.hop,
             step_rounds=ask.step_rounds,
             sends=ask.sends,
-            enclosing=enclosing,
+            nested=nested,
         )
         opening.held = held
         yield held
@@ -282,10 +282,10 @@ def admit_and_share(
     hop: CycleHop | None,
     step_rounds: int | None,
     sends: tuple[Send, ...],
-    enclosing: SpendBook | None = None,
+    nested: InstrumentMode | None = None,
 ) -> HeldBudget:
-    """THE admission of every run and pass, sending *sends*, and its hold on the account; an inner
-    run is admitted against what its *enclosing* book has left, whose hold binds what it sends.
+    """THE admission of every run and pass, sending *sends*, and its hold on the account; a
+    *nested* run is admitted against what its enclosing book has left, whose hold binds its sends.
     *campaign* is what it spends on, *hop* the cycle its share lands on: ``None`` until its cut
     or mint names one, which lands it (`opening.py::land_job`)."""
     meter: CeilingMeter = (
@@ -293,7 +293,7 @@ def admit_and_share(
     )
     campaign_id = None if campaign is None else campaign.campaign_id
     with job_registry.admission_gate():
-        if enclosing is None:
+        if nested is None:
             admitted, reserve = admit_launch(
                 declared=declared,
                 user=account_of(stores),
@@ -315,7 +315,7 @@ def admit_and_share(
                 if campaign_id is None
                 else stores.campaigns.metered_spend(campaign_id, meter)
             )
-            room = enclosing.money_left().bound_over(spent)
+            room = nested.enclosing.money_left().bound_over(spent)
             admitted, reserve = declared.over(_within(declared, room)), Budget()
             ceiling = admitted
         allotment = share_campaign_ceiling(
@@ -327,12 +327,13 @@ def admit_and_share(
             hop=hop,
             meter=meter,
         )
-        hold_run(
-            stores, job.job_id, reserve, parent=None if enclosing is None else draws_on(enclosing)
-        )
+        if nested is None:
+            hold_run(stores, job.job_id, reserve, parent=None)
+        else:
+            stores.charges.append(nested_hold(job.job_id, reserve, nested))
         job_registry.move(job.job_id, LaunchMove.ADMIT)
         if hop is not None:
-            hold_moved(stores, hop, allotment)
+            hold_moved(stores, hop, job.job_id, allotment)
         if campaign is not None:
             move_campaign_money(
                 asked, asked=asked, stores=stores, job_registry=job_registry, campaign=campaign

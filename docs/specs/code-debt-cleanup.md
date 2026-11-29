@@ -194,14 +194,6 @@ read standing rounds off the ledger.
   root: an arm's state is filed at the decision that moves it, not at every turn — **Rides with:**
   `area 03's chain` — **Re-test:** `git grep -n "ArmRecord(" -- promptpotter/application/runner/measure.py`
   shows `on_turn` filing one; a block_size=1 race's ledger holds one per arm per cell.
-- **A refused send's stop and a banked hole's stop share one field** (l4-words, 11-18):
-  `promptpotter/application/run_stop.py::panel_gate_tripped` — spells SERVER to `BACKEND_HOLE`
-  beside `domain/phases.py::ERROR_CATEGORY_INFO`, whose `stops` says `None` for SERVER — the root:
-  `stops` carries two meanings (a refused send's stop, a banked hole's stop); split them so one
-  table owns each. bb-stop (N5) left it: the two meanings agree on every category `stops` names, and a
-  split without W's field split would only add a duplicate column. **Rides with:** W. **Re-test:**
-  `git grep -n "BACKEND_HOLE" -- promptpotter/application` names `panel_gate_tripped` alone, and
-  `stops` for SERVER agrees. (Item 522.)
 - **A resume's divergence check and its cut are one off-loop function** (w8-fork, 11-27):
   `promptpotter/application/bench/resume.py::resume_with_divergence_check` — runs
   whole under `asyncio.to_thread` (`initialization/open_cycle.py`) only because its cut takes the gate —
@@ -338,23 +330,6 @@ bill.
   own calls too. Decided: a model keeps its pin only where its
   realized cache share and effective $/M beat running uncached. **Rides with:** tune 3. **Re-test:**
   the `spend by node:` block at each twin's `readout.log` stop (`render/ansi.py::render_spend_breakdown`).
-- **A nested spend book is wired beside the cell that nests it** (inner-1's report):
-  `tests/factories.py::spend_book(enclosing=…)` nests a book a second way beside
-  `run_scope.py::InstrumentMode.nest`; `spend_book.py::_ENCLOSED = "backend"` is what a nested book falls back to where its
-  spawner's pass names no kind. Root: `enter_inner_cell` nests the book (enclosing book and
-  kind together, every spawning pass naming its kind). `_ENCLOSED` is also
-  the hold tree's kind for a nested cell's hold with no resource (`SpendBook._filed`, `_out`), where
-  an outer search's inner cell IS its backend. **Decided 2026-11-27:** the spawning pass names a nested
-  cell's hold kind; an inner cell's is its connector's name, so no fallback is needed.
-  **Re-test:** `factories.spend_book` takes no `enclosing`; the nested-replay fact calls the
-  production nesting.
-- **A landing that drops other accounts' run data refunds nobody** (w11-spend, 11-28). On 11-26 a
-  deploy wiped a stranger's campaign, and the operator granted their coupon again by hand. The landing's
-  run-data wipe (`data_root.py`) folds the dropped campaigns' charges nowhere. **Operator,
-  2026-11-28: refund and notify at the landing.** Release each dropped account's charges for those
-  campaigns and post the notice through `outbound.py`. Run data stays wiped, not a SURVIVOR.
-  **Rides with:** before the backbone's wipe landing W (roadmap § The backbone overhaul). **Re-test:** a
-  landing that drops an account's campaign restores its coupon.
 - **dbllmbench's cells send on the box's key read off `settings`, not `sending_key`** (w9-payer):
   `connectors/dbllmbench.py:182,205` hand the container `settings.<KEY>`, so an account's own key never
   pays a dbllmbench cell, and `holds_own_sends=False` is what holds its payer at the box. Root: the
@@ -400,6 +375,18 @@ written under the gate.
   beside the admission rule, while `jobs/holds.py` is the hold tree. Action: the money half moves to
   `holds.py`, and admission asks the tree. **Rides with:** N13 (it draws a group hold down through
   `holds.py`). **Re-test:** `wc -l promptpotter/application/jobs/launcher/admission.py` ≤ 400.
+- **A job's hold has two writers** (w-money, 11-29): `jobs/holds.py::hold_run` writes a top-level run's hold
+  and `spend_book.py::nested_hold` a nested run's; `admission.py::admit_and_share` branches between them.
+  Action: one job-hold door that takes the nesting. **Rides with:** the admission row above.
+  **Re-test:** `admit_and_share` writes the job hold in one call, no branch.
+- **A group's budget is no hold** (w-money, 11-29): a `Group` has a purpose, but the draw-down under one
+  group hold is unbuilt; each arm holds its own ceiling. **Rides with:** N13. **Re-test:** a compare
+  group's arms draw down one `Hold` line.
+- **Preflight is handed a selection beside the config it selects from** (w-select, 11-29):
+  `preflight.py::run_preflight_checks(config, selected, …)`, `refuse_arm_below_round(config,
+  plan.optimizer, …)` and `mint.py::refuse_unrunnable(cycle.config, selected, …)` take both. Action: each
+  derives the selection from its config, as `Cycle.optimizer` does. **Re-test:** `git grep -nE
+  "\(\s*config, selected|plan\.optimizer," -- promptpotter` is empty.
 - **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
   each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
   landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's
@@ -478,14 +465,6 @@ written under the gate.
   sentence. Root: a paid act on a draft reads its refusal off the draft read, as Start does, and
   `resolver_failed` carries a typed cause, never the exception's text. **Rides with:** `area 06's
   chain`. **Re-test:** a keyless upload's Propose is disabled, and no served message holds "Pydantic".
-- **Launch payloads dump "only what was sent" three ways** (bb-commands, 11-28):
-  - `command_kinds.py::ArmRequest._record_what_was_sent`;
-  - `MintCampaignPayload._record_what_was_sent`, with their `optimization_sent`;
-  - the `StatedCampaign` PlainSerializer.
-
-  One `Annotated` serializer serves all three. Mint records `{}` as `None`, so folding it decides whether
-  recorded bytes move; any such move rides W. **Re-test:** one serializer, and
-  `git grep -c _record_what_was_sent -- promptpotter` is 0.
 - **`shared/errors.py::NextAct.kind` is a hand Literal of seven kind strings** (bb-commands, 11-28). It is
   a per-kind list outside the command row, because `shared` cannot import `domain`; `takes_act` checks it
   at import. A malformed draft name also reaches the store: `OpenDatasetDraftPayload.dataset_name` is a
@@ -641,16 +620,6 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
-- **A whole-candidate verdict books a placeholder axis** (w11-plugin census; w11-optim2 cut it to
-  this): `potter/validators.py::_collapse` books the no-op, duplicate and repeat verdicts under axis
-  `variant`, because `domain/failures.py::ValidationFailure`'s `axis` is a required `str`. Root: a
-  whole-candidate verdict names no axis, so `axis` is optional (a scoring-tolerance reshape: run data
-  wiped, L2's rendered failure JSON moves). **Rides with:** area 09's chain, with a domain/ owner.
-  **Re-test:** `git grep -c 'axis="variant"' -- promptpotter` is 0.
-- **"wound" survives in potter's dispatch hub** (w11-optim2, 11-28): `domain/wounds.py` became
-  `failures.py`, but `potter/dispatch/injections/wounds.py` and its `l1_wounds` injection keep the word.
-  Renaming the injection key re-keys potter, a measured move. **Rides with:** area 09's chain. **Re-test:**
-  `git grep -c wound -- promptpotter/application/optimizers` is 0.
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `capo/members.py::PairedTRace.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
@@ -704,11 +673,6 @@ AUC.
   tenant ruler's response rows: over 1 MB, and its only source is account data on the box, which the
   operator may wipe. **Decided 2026-11-27:** the corpus is the offline world's L4 leg outputs, committed under 1 MB. **Re-test:** the
   estimator's entry in the behaviour-key file names its key's inputs.
-- **An inner campaign's id is keyed by the instrument** (w9-trace): `inner/spawn.py`'s
-  `inner_campaign_id` hashes the cell key, which carries the held estimator, and an L4 outer request
-  quotes it, so a run that rewrites `behaviour_keys.json` is not at its fixed point and the next reads
-  `potter/l4` requests MOVED once more. Root: the id is keyed by the cell's content. **Rides with:**
-  area 10's chain. **Re-test:** two offline runs in a row read `potter/l4` UNMOVED.
 
 ## 11 · Served reads, views, evidence
 
@@ -920,10 +884,6 @@ survivor.
 **Unexamined:** none (w10-identity read `application/account.py`, `app_visits.py` and
 `infrastructure/identity/` against the Target).
 
-- **`operator_notified` has no writer** (s2-notices, 11-28): `domain/records/workspace.py::AccountEvent`
-  keeps `"operator_notified"` only so old workspace ledgers still read; `outbound.py::notify_operator`'s
-  notice log replaced its writer. **Rides with:** W's wipe, which drops the value from the literal.
-  **Re-test:** `git grep -c operator_notified -- promptpotter/domain` is 0.
 
 
 ## 14 · Gate, offline world, tests
@@ -934,6 +894,16 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
+- **The rebased leg is unjudged and shows no unlock** (w-select, 11-29): `offline_run.py --against` judges
+  no `potter/rebased` leg, so its double fork went unjudged and was found by hand; and no offline node
+  offers `output_schema_field_names`, so a rebase's unlock never reaches an L1 request there. Action:
+  `--against` judges the leg, and the world's graph offers the rename on one node. **Re-test:** a rebased
+  fork's `l1_generate` request names the param, and `--against` lists `potter/rebased`.
+- **The judge reads two derived-file noises as moves** (w-money, 11-29): `offline_run.py::_shared` reads
+  `index.json` MOVED wherever a fork exists, its `superseded_by` a fork id hashed off the clock
+  (`bench/fork.py`); and `at_offset`, a byte offset, moves with any record reshape. Action: the judge
+  canonicalises fork ids and reads an address by what it names. **Re-test:** two runs of one tree read
+  every derived file UNMOVED, and a wipe that moves no decision moves no `rounds/*.json`.
 - **An L4 transcript fact opens its own outer** (bb-inner, 11-29):
   `tests/test_identity.py::test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox`
   runs an outer campaign of its own (2.3 s against `tests/CLAUDE.md`'s ≤ 2 s), because a re-opened

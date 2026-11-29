@@ -388,7 +388,7 @@ class Walk:
         taken = ctx.file(acq.result)
         # Asked of every row, replays included: a replay carries the stop its measurement named.
         category = taken.facts.error_category
-        stop = ERROR_CATEGORY_INFO[category].stops if category is not None else None
+        stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
         if stop is not None and is_budget_stop(stop):
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
             raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")

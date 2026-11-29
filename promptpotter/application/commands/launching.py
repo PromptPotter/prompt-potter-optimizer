@@ -78,6 +78,7 @@ from promptpotter.domain.command_kinds import (
     SetSampleLookaheadPayload,
     StartCheckinPayload,
     StartRunPayload,
+    sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
@@ -395,7 +396,7 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
             dataset=dataset,
             budget=payload.budget,
             layers=ConfigLayers.of(dataset, payload.campaign_config).over(
-                payload.optimization_sent
+                sent(payload.optimization)
             ),
             task_text=payload.task_text,
             step_rounds=payload.step_rounds,

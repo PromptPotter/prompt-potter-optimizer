@@ -58,7 +58,7 @@ from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse
+from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse, Refund
 from promptpotter.domain.records.rounds import stale_file_warning
 from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit, RoundAudits
@@ -917,6 +917,9 @@ def charge_book_fold(raw: bytes) -> Money:
         if not line.strip():
             continue
         record = _CHARGE_LINE.validate_json(line)
+        # A credit moves no hold: `account_spend.py::account_bill` takes it.
+        if isinstance(record, Refund):
+            continue
         if isinstance(record, Hold):
             seen.add(record.hold_id)
         elif (

@@ -32,7 +32,7 @@ Configured per dataset via `{dataset}/dataset.yaml::campaign.scoring`:
 }
 ```
 
-**The scorer id is derived, never declared** — `compiler.py::auto_scorer_id` over everything that grades a cell; a run stamps the one it graded under at `index.json::final.scorer_id`.
+**The scorer id is derived, never declared** — `compiler.py::auto_scorer_id` over everything that grades a cell; a run stamps the one it graded under at its `cycle_final` record's `final.scorer_id`.
 
 Addressable namespace (`application/scoring/formula/compiler.py`): **builtins** — `SAFE_BUILTINS`, arithmetic and `math` only · **terms** — every per-sample evaluator in `_REGISTRY` (`application/scoring/evaluators.py`), banked into the row, and in a `per_cell` formula the core terms `domain/cell_terms.py::CELL_TERMS` names (`evaluators.py::CELL_TERM_META` is their served projection) plus the connector's own `Connector.cell_terms`, served on the campaign's pipeline answer and read off the row's `PipelineData.cell_report`; a campaign's own `judges` (§3) by their term keys, deliberately not in that registry · **matchers** — `MATCHERS` (`application/scoring/formula/matchers.py`), each one's `score` in the same namespace: the LABEL arm that reads answer prose and decides HIT/MISS. Names are stable, implementations may change — read the registry. Calls outside it are rejected at compile time.
 
@@ -87,7 +87,7 @@ Nothing on this path imports a server: `pip install promptpotter` is the engine,
 
 ## 5c. The export artifact
 
-`cycles/{id}/export.json` answers *what the run found, and how good it is*, for a reader that never opens the campaign tree; written by `bench/export.py::ExportProjection` as the run drains, off the ledger that stamps `index.json::final`, so both are projections of one ledger.
+`cycles/{id}/export.json` answers *what the run found, and how good it is*, for a reader that never opens the campaign tree; written by `bench/export.py::ExportProjection` as the run drains, off the ledger whose `cycle_final` record banks the result.
 
 ```python
 from promptpotter.domain.export import parse_prompt_export

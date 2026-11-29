@@ -58,7 +58,7 @@ from promptpotter.domain.l4.proxies import (
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -87,7 +87,7 @@ from promptpotter.shared.hashing import stable_hash
 # An inner cycle's budget is ROUNDS, never a spend or token cap: those trip on token counts, which jitter.
 
 _REFUSALS: dict[StopReason | None, ErrorCategory] = {
-    info.stops: category for category, info in ERROR_CATEGORY_INFO.items() if info.stops is not None
+    info.refuses: category for category, info in ERROR_CATEGORY_INFO.items() if info.refuses
 }
 
 # Per round, for ONE inner cell; never instrument-depth-dependent, or an outcome moves with what is in flight.
@@ -107,10 +107,10 @@ def _spawn_provenance(ctx: InnerSpawnContext, round_num: int, query: str) -> dic
     }
 
 
-def inner_campaign_id(dataset: str, key: str, overrides: Overrides) -> str:
-    """Content, never asker: the cell's key (`cell_key`) and the arm's edits, at a root cycle id's
-    width."""
-    edits = stable_hash([key, resolved_overrides(overrides)], length=12)
+def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides) -> str:
+    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits, at
+    a root cycle id's width."""
+    edits = stable_hash([cell.pin(), resolved_overrides(overrides)], length=12)
     return f"{dataset_id_prefix(dataset)}__{edits}"
 
 
@@ -136,7 +136,7 @@ def _resolve_inner_cell(
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
     dataset = cells.dataset(pinned.cell)
-    campaign_id = inner_campaign_id(dataset, pinned.instrument, arm)
+    campaign_id = inner_campaign_id(dataset, pinned.cell, arm)
     return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id)
 
 
@@ -382,7 +382,7 @@ async def run_inner_cycle(
             if fresh and minted:
                 _reclaim_forks_partial(cell, minted[0])
             raise
-        if result.stop_reason is not StopReason.BACKEND_HOLE:
+        if result.stop_reason not in HEALED_HOLES:
             break
     said = f"its inner campaign {cell.campaign_id} stopped: {stopped}"
     if (refused := _REFUSALS.get(result.stop_reason)) is not None:

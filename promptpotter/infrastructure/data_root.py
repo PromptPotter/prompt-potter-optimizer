@@ -38,7 +38,7 @@ from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
-from promptpotter.domain.campaign import Campaign, HeadToHeadRecord
+from promptpotter.domain.campaign import Campaign, Group
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER, QUEUED_LAUNCH
 from promptpotter.domain.cycle_paths import CycleHop
@@ -100,7 +100,7 @@ from promptpotter.infrastructure.store.io import (
     write_lock_name,
 )
 from promptpotter.infrastructure.store.layout import (
-    HEAD_TO_HEADS_DIR,
+    GROUPS_DIR,
     ROUND_GLOB,
     CampaignLayout,
     CycleLayout,
@@ -369,6 +369,8 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 _DATASETS = "datasets"
 _RUN, _WS = Fate.RUN, Scope.WORKSPACE
+# The account's charge book: a landing refunds on it what a run it drops billed.
+CHARGES = Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money))
 
 ACCOUNT_KINDS: tuple[Kind, ...] = (
     Kind("user", Scope.ACCOUNT, USER_FILE, _SURVIVOR, TypeAdapter(User)),
@@ -376,7 +378,7 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
     Kind("consent trail", Scope.ACCOUNT, CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
     Kind("grant", Scope.ACCOUNT, GRANT_FILE, _RUN, TypeAdapter(CouponGrant)),
     Kind("api keys", Scope.ACCOUNT, API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
-    Kind("charges", Scope.ACCOUNT, CHARGES_FILE, _RUN, FoldedLines(charge_book_fold, Money)),
+    CHARGES,
     Kind("bank", Scope.ACCOUNT, f"{BANKS_DIR}/*.json", Fate.CACHE, Parsed(read_bank, Bank)),
     # An upload definition's `source:` reads it.
     Kind("upload", Scope.ACCOUNT, f"{UPLOADS_DIR}/**", _RUN, Opaque("an uploaded file's bytes")),
@@ -593,13 +595,7 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
         Fate.RUN,
         COMMAND_LOG_ADAPTER,
     ),
-    Kind(
-        "head-to-head",
-        _WS,
-        f"{HEAD_TO_HEADS_DIR}/*.json",
-        Fate.RUN,
-        TypeAdapter(HeadToHeadRecord),
-    ),
+    Kind("group", _WS, f"{GROUPS_DIR}/*.json", Fate.RUN, TypeAdapter(Group)),
     Kind("ruler", _WS, RULER_FILE, Fate.RUN, TypeAdapter(RulerFold)),
     Kind(
         "materialized panel",
@@ -688,6 +684,8 @@ RETIRED_KINDS: tuple[Kind, ...] = (
     Kind("retired run file", _WS, "campaigns/*/**", Fate.RUN, _RETIRED),
     Kind("retired draft file", _WS, f"{_DRAFT}/**", Fate.RUN, _RETIRED),
     Kind("retired diagnostic", _WS, "diagnostics/*.json", Fate.RUN, _RETIRED),
+    # A head-to-head's record and its write lock: a group's, under `GROUPS_DIR`, now.
+    Kind("retired head-to-head", _WS, "head_to_heads/*", Fate.RUN, _RETIRED),
     # A workspace's model snapshot and override: the install's catalogue and cache hold a model now.
     Kind("retired model capabilities", _WS, ".cache/model_capabilities.json", Fate.RUN, _RETIRED),
     Kind("retired model capability override", _WS, "model_capabilities.yaml", Fate.RUN, _RETIRED),

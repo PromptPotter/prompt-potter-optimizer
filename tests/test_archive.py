@@ -140,7 +140,7 @@ from promptpotter.domain.cycle_paths import (
     CycleHop,
     Subject,
 )
-from promptpotter.domain.cycle_state import WALKED_ANSWERS
+from promptpotter.domain.cycle_state import CYCLE_FACTS, WALKED_ANSWERS
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
@@ -166,7 +166,7 @@ from promptpotter.domain.records.lineage import (
     CycleSupersededRecord,
     SpawnedBy,
 )
-from promptpotter.domain.records.money import CycleShareRecord, PricedKeyRecord
+from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
@@ -1757,7 +1757,11 @@ def test_a_rewind_its_launch_refuses_has_written_nothing_on_its_parent(
         index = store.load(hop, moment=None)
         assert index is not None
         cycles = sorted(d.name for d in store.campaign_cycle_dirs(hop.campaign_id))
-        return cycles, read_active_pointer(store.workspace), index.final
+        return (
+            cycles,
+            read_active_pointer(store.workspace),
+            store.read(hop, CYCLE_FACTS, moment=None).final,
+        )
 
     standing = parent_standing()
     # The backend unreachable, so the launch at round 2 refuses as it opens.
@@ -1795,7 +1799,7 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
         raise OSError("the write tore")
 
     # Its land (between the cut and the land), and its act on its parent (after its run is held).
-    for owner, name in ((launch_opening, "claim_cycle"), (type(store), "act")):
+    for owner, name in ((launch_opening, "hold_moved"), (type(store), "act")):
         with monkeypatch.context() as tearing:
             tearing.setattr(owner, name, torn)
             asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
@@ -1825,7 +1829,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
     def held(*_args: object, **_kwargs: object) -> None:
         raise OSError("the stub is held")
 
-    monkeypatch.setattr(launch_opening, "claim_cycle", taken)
+    monkeypatch.setattr(launch_opening, "hold_moved", taken)
     monkeypatch.setattr(launch_opening, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:
@@ -1856,10 +1860,11 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     assert drawn_partition(store, applied) == drawn_partition(store, hop), (
         "a redrawn holdout reads the fork's bench lift on rows its parent never held out"
     )
-    for kind in (RunPhaseRecord, CycleShareRecord):
-        assert store.last(hop, kind) is not None and store.last(applied, kind) is None, (
-            f"a fork read its parent's {kind.__name__}: its phase or its share is the parent's"
-        )
+    assert store.last(hop, RunPhaseRecord) is not None, "the parent ran no phase"
+    assert store.last(applied, RunPhaseRecord) is None, "a fork read its parent's phase"
+    assert store.holds(hop).claim is not None and store.holds(applied).claim is None, (
+        "a fork read its parent's share"
+    )
     # OPERATOR_REWIND is the rebase branch, the one that lifts rounds 0..N-1; it stands on the
     # pick the parent's line stood on into the cut.
     crowns = store.standing_rounds(hop, moment=None).crowns
@@ -2124,9 +2129,7 @@ def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(
     stores, cut = ran.stores, displaced.made.cut
 
     def ended() -> StopReason | None:
-        index = stores.campaigns.load(cut.parent, moment=None)
-        assert index is not None
-        return index.stop_reason
+        return stores.campaigns.read(cut.parent, CYCLE_FACTS, moment=None).stop_reason
 
     assert ended() is None, "guard: the cut's parent stands paused"
     # Held as a server-launched run holds it, from a lock of its own process.

@@ -38,7 +38,7 @@ def _rf_matches_current_config(rf: RuntimeFailure, pipeline_params: PipelinePara
 
 
 def _validation_block(b: PotterView) -> str:
-    """One round deep, because a wound heals in the round after it was made."""
+    """One round deep, because a failure is answered in the round after it was made."""
     if not b.measured_rounds:
         return ""
     last = b.measured_rounds[-1]
@@ -46,7 +46,9 @@ def _validation_block(b: PotterView) -> str:
     for vf in (vf for arm in last.arms.values() for vf in arm.validation_failures):
         allowed_str = ", ".join(vf.allowed[:5])
         lines[
-            f"  axis={vf.axis} value={vf.value!r} reason={vf.reason}"
+            "  "
+            + (f"axis={vf.axis} " if vf.axis is not None else "")
+            + f"value={vf.value!r} reason={vf.reason}"
             + (f" allowed=[{allowed_str}]" if allowed_str else "")
         ] = None
     if (parse := b.l1_parse_failure) is not None:
@@ -102,13 +104,13 @@ def _runtime_block(b: PotterView) -> str:
 
 
 @signal(
-    "l1_wounds",
+    "l1_failures",
     kind=InjectionKind.MEASUREMENT,
     # Uncapped: truncating mid-list would invite L1 to re-propose a dropped config.
     char_cap=None,
     citable=True,
 )
-def _r_l1_wounds(b: PotterView) -> list[Item]:
+def _r_l1_failures(b: PotterView) -> list[Item]:
     # One item per block: the composition fences the run, so no selection splits the pair across a tag.
     return [Item(blk, trusted=False) for blk in (_validation_block(b), _runtime_block(b)) if blk]
 

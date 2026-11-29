@@ -9,7 +9,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.cycle_state import LEDGER_SPEND, ClosedBenchFold
+from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND, ClosedBenchFold
 from promptpotter.domain.export import build_prompt_export
 from promptpotter.domain.run_standing import declared_selection
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
@@ -34,14 +34,15 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: ResolvedDataset |
     """An ended cycle's winner as its ledger states it; a pause or a cycle no round closed has none."""
     store, hop = stores.campaigns, at.hop
     index = store.load(hop, moment=None)
+    facts = store.read(hop, CYCLE_FACTS, moment=None)
     standing = store.standing_rounds(hop, moment=None)
     series = standing.level_series
     bench = LedgerIndex.of(store.ledger(hop)).view(ClosedBenchFold)
     if (
         index is None
-        or index.final is None
-        or index.stop_reason is None
-        or index.finished_at is None
+        or facts.final is None
+        or facts.stop_reason is None
+        or facts.ended_at is None
         or series is None
         or not standing.rounds
         or bench is None
@@ -63,8 +64,8 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: ResolvedDataset |
         dataset_name=at.campaign.dataset_name,
         dataset_hash=drawn.dataset_hash,
         treatment=at.campaign.treatment,
-        stop_reason=index.stop_reason,
-        finished_at=index.finished_at,
+        stop_reason=facts.stop_reason,
+        finished_at=facts.ended_at,
         formula=index.scorer_cell_formula,
         own=own_level(winner.results, scorer.fitness_unit),
         level=series.levels[winner.round],

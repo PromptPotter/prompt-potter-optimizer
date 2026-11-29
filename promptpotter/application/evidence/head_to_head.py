@@ -34,7 +34,7 @@ from promptpotter.domain.campaign import (
     CampaignCycle,
     Compare,
     DeterminismClamp,
-    HeadToHeadRecord,
+    Group,
     Purpose,
     StoppingRule,
     bench_set_of,
@@ -194,11 +194,11 @@ class GuardMember(NamedTuple):
     left_comparison: tuple[ArmAct, ...]
 
 
-def _joins(member: GuardMember, record: HeadToHeadRecord) -> bool:
+def _joins(member: GuardMember, record: Group) -> bool:
     purpose = member.purpose
     return (
         isinstance(purpose, Compare)
-        and purpose.arm.head_to_head_id == record.head_to_head_id
+        and purpose.arm.head_to_head_id == record.group_id
         and not member.left_comparison
     )
 
@@ -209,7 +209,7 @@ def _apart(values: Sequence[object]) -> bool:
 
 def pair_guard(
     members: Sequence[GuardMember],
-    record: HeadToHeadRecord | None,
+    record: Group | None,
     *,
     origin_read_apart: bool,
 ) -> PairGuard:
@@ -245,7 +245,7 @@ def pair_guard(
         sentence += f" Left its comparison by: {', '.join(left)}."
     return PairGuard(
         sentence=sentence,
-        head_to_head_id=None if record is None else record.head_to_head_id,
+        head_to_head_id=None if record is None else record.group_id,
         controlled=controlled,
         differs_on=differs_on,
     )
@@ -367,7 +367,7 @@ class HeadToHeadEntry(NamedTuple):
 
 class Grader(NamedTuple):
     scorer: Scorer
-    record: HeadToHeadRecord | None
+    record: Group | None
 
 
 class _Entry(NamedTuple):
@@ -380,7 +380,7 @@ class _Entry(NamedTuple):
     windows: list[tuple[float, float]]
 
 
-def _declared(campaigns: list[tuple[Stores, Campaign]]) -> HeadToHeadRecord | None:
+def _declared(campaigns: list[tuple[Stores, Campaign]]) -> Group | None:
     """The record most arms name; a tie goes to the oldest arm's, so *campaigns* is oldest first."""
     named = [
         (s, p.arm.head_to_head_id)
@@ -392,7 +392,7 @@ def _declared(campaigns: list[tuple[Stores, Campaign]]) -> HeadToHeadRecord | No
     ids = [h2h_id for _, h2h_id in named]
     h2h_id = max(dict.fromkeys(ids), key=ids.count)
     stores = next(s for s, named_id in named if named_id == h2h_id)
-    return stores.campaigns.load_head_to_head(h2h_id)
+    return stores.campaigns.load_group(h2h_id)
 
 
 def comparison_grader(campaigns: list[tuple[Stores, Campaign]]) -> Grader:
@@ -504,7 +504,7 @@ def _read_apart(graded: Sequence[_Entry], scorer: Scorer) -> _Apart:
     )
 
 
-def _guard(graded: Sequence[_Entry], record: HeadToHeadRecord | None, apart: _Apart) -> PairGuard:
+def _guard(graded: Sequence[_Entry], record: Group | None, apart: _Apart) -> PairGuard:
     return pair_guard(
         [g.member for g in graded],
         record,
@@ -553,13 +553,7 @@ def _read_alike(a: _Entry, b: _Entry, scorer: Scorer) -> bool:
 
 def _status(stores: Stores, campaign: Campaign) -> RunStatus:
     holder = stores.campaigns.live_cycle(campaign.root_hop)
-    index = stores.campaigns.load(holder, moment=None)
-    run = stores.campaigns.run_state(holder)
-    return RunStatus.of(
-        run.run_phase,
-        None if index is None else index.stop_reason,
-        lifecycle=campaign.lifecycle_status,
-    )
+    return RunStatus.of(stores.campaigns.run_state(holder), lifecycle=campaign.lifecycle_status)
 
 
 def _read(
@@ -567,7 +561,7 @@ def _read(
     campaign: Campaign,
     config: CampaignConfig,
     scorer: Scorer,
-    record: HeadToHeadRecord | None,
+    record: Group | None,
 ) -> _Entry:
     reading, stores = entry
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
@@ -663,7 +657,7 @@ def _read(
 
 
 def _contrasts(
-    graded: list[_Entry], record: HeadToHeadRecord | None, scorer: Scorer, apart: _Apart
+    graded: list[_Entry], record: Group | None, scorer: Scorer, apart: _Apart
 ) -> list[ArmContrast]:
     arms: dict[str, list[_Entry]] = {}
     for g in graded:
@@ -681,9 +675,7 @@ def _contrasts(
         at = [i for i, c in enumerate(read) if c.guard.state is state]
         lifts = in_family(
             [read[i].lift for i in at],
-            record.head_to_head_id
-            if record is not None and state is GuardState.CONTROLLED
-            else "bench",
+            record.group_id if record is not None and state is GuardState.CONTROLLED else "bench",
         )
         q_values = iter(bh_adjusted([lift.p_value for lift in lifts if lift is not None]))
         for i, lift in zip(at, lifts, strict=True):

@@ -135,7 +135,7 @@ def l1_config_not_in_runtime_failures(
     runtime_failures: Sequence[RuntimeFailure],
     pipeline_params: PipelineParams,
 ) -> list[ValidationFailure]:
-    """A wound convicts a ``(responder, param, value)``: one endpoint's 400 says nothing of the next model's."""
+    """A failure convicts a ``(responder, param, value)``: one endpoint's 400 says nothing of the next model's."""
     out_failures: list[ValidationFailure] = []
     for node_name, node_params in overlay.items():
         if not isinstance(node_params, dict):
@@ -190,7 +190,7 @@ def l1_prose_within_ceiling(
 
 
 def l1_inner_layout_applies(overlay: Mapping[str, Any]) -> list[ValidationFailure]:
-    """Convicted on the PROPOSAL: the apply site sits inside the inner task, below every wound channel."""
+    """Convicted on the PROPOSAL: the apply site sits inside the inner task, below every failure channel."""
     failures: list[ValidationFailure] = []
     for node_name, node_params in overlay.items():
         spec = NODE_LAYOUTS.get(node_name)
@@ -245,7 +245,7 @@ def lost_ideas(prior_rounds: Sequence[Round]) -> list[tuple[int, frozenset[str]]
 
 def _collapse(reason: ValidationReason, value: str, allowed: list[str]) -> ValidationFailure:
     """A whole-candidate verdict: booked under `variant`, the one axis no param path names."""
-    return ValidationFailure(axis="variant", value=value, allowed=allowed, reason=reason)
+    return ValidationFailure(axis=None, value=value, allowed=allowed, reason=reason)
 
 
 def detect_invariants(

@@ -38,8 +38,6 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, LifetimeSpend, budget_text
 from promptpotter.domain.phases import RunState
 from promptpotter.domain.records.money import (
-    CampaignCeilingRecord,
-    CycleShareRecord,
     Hold,
     Release,
     StandingBudgetRecord,
@@ -130,11 +128,12 @@ def share_campaign_ceiling(
 
 
 def cycle_share(stores: Stores, job: Job) -> Budget:
-    """A live job's share, off its cycle: admission lands it there before the job is on the campaign."""
-    record = None if job.hop is None else stores.campaigns.last(job.hop, CycleShareRecord)
-    if record is None:
+    """A live job's share, its claim's bound on its cycle: admission lands it there before the
+    job is on the campaign."""
+    claim = None if job.hop is None else stores.campaigns.holds(job.hop).claim
+    if claim is None or claim.hold_id != job.job_id:
         raise RuntimeError(f"job {job.job_id} holds spend on {job.hop} with no share landed there")
-    return record.allotment
+    return claim.bound
 
 
 def _held(share: Budget, own: Budget) -> Budget:
@@ -226,33 +225,37 @@ def _reshare_campaign_ceiling(
             if other.job_id != job.job_id:
                 beside = beside.plus(_held(held[other.job_id], own[other.job_id]))
         share = moved.less(spent, beside).bound_over(own[job.job_id])
-        hold_moved(stores, on, held[job.job_id].over(share.only(moved.named)))
+        hold_moved(stores, on, job.job_id, held[job.job_id].over(share.only(moved.named)))
 
 
-def hold_moved(stores: Stores, hop: CycleHop, allotment: Budget) -> None:
-    """THE move of a cycle's share: its record is the one store, which its running book reads live."""
-    held = stores.campaigns.last(hop, CycleShareRecord)
-    if held is not None and held.allotment == allotment:
+def hold_moved(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
+    """THE move of a cycle's share: *job_id*'s claim of the cycle restated at *share* of its
+    campaign's ceiling, the one store, which its running book reads live."""
+    claim = stores.campaigns.holds(hop).claim
+    if claim is not None and claim.hold_id == job_id and claim.bound == share:
         return
-    stores.campaigns.append(hop, CycleShareRecord(allotment=allotment))
+    stores.campaigns.append(hop, Hold.unspent(job_id, share, parent=hop.campaign_id))
 
 
 def move_campaign_money(
     money: Budget, *, asked: Budget, stores: Stores, job_registry: JobRegistry, campaign: Campaign
 ) -> None:
-    """THE move of a campaign's ceiling: stored as armed (``None`` lifts) beside what was *asked*
-    of the axes it moves, then re-shared."""
+    """THE move of a campaign's ceiling: its root's hold restated as armed (``None`` lifts), what
+    was *asked* of the axes it moves standing beside it on the root, then re-shared."""
     money = money.only(MONEY_AXES)
     if not money.named:
         return
+    campaigns, root = stores.campaigns, campaign.root_hop
     with job_registry.admission_gate():
-        prior = stores.campaigns.read_campaign_ceiling(campaign)
-        standing = CampaignCeilingRecord(
-            budget=prior.budget.over(money), asked=prior.asked.over(asked.only(money.named))
-        )
-        if (standing.budget, standing.asked) == (prior.budget, prior.asked):
+        prior = campaigns.read_campaign_ceiling(campaign)
+        was_asked = campaigns.read_standing_budget(root).asked
+        ceiling, now_asked = prior.over(money), was_asked.over(asked.only(money.named))
+        if (ceiling, now_asked) == (prior, was_asked):
             return
-        stores.campaigns.append(campaign.root_hop, standing)
+        if ceiling != prior:
+            campaigns.append(root, Hold.unspent(campaign.campaign_id, ceiling, parent=None))
+        if now_asked != was_asked:
+            campaigns.append(root, StandingBudgetRecord(asked=asked.only(money.named)))
         _reshare_campaign_ceiling(
             money, stores=stores, job_registry=job_registry, campaign=campaign
         )
@@ -284,7 +287,9 @@ def change_budget(
             )
             if job is not None:
                 hold = money_on(stores.charges.path).holds[job.job_id]
-                hold_run(stores, job.job_id, hold.bound.over(reserve), parent=hold.parent)
+                bound = hold.bound.over(reserve)
+                again = Hold.unspent(job.job_id, bound, parent=hold.parent, resource=hold.resource)
+                stores.charges.append(again)
         move_campaign_money(
             change, asked=requested, stores=stores, job_registry=job_registry, campaign=campaign
         )
@@ -301,17 +306,7 @@ def change_budget(
 def hold_run(stores: Stores, hold_id: str, bound: Budget, *, parent: str | None) -> None:
     """THE run's hold on its account, opened at admission and restated by a set-limits: the
     coupon's reserve for it, which its book and every other launch's wallet read."""
-    stores.charges.append(
-        Hold(
-            hold_id=hold_id,
-            parent=parent,
-            key_source="host",
-            bound=bound,
-            resource=None,
-            node=None,
-            ledger=None,
-        )
-    )
+    stores.charges.append(Hold.unspent(hold_id, bound, parent=parent))
 
 
 def release_run(stores: Stores, hold_id: str) -> None:

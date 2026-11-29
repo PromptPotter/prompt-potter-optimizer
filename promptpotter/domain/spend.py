@@ -547,6 +547,16 @@ class UserSpend(NamedTuple):
             self.rate_priced_usd + other.rate_priced_usd,
         )
 
+    def less(self, other: UserSpend) -> UserSpend:
+        return UserSpend(
+            self.used_usd - other.used_usd,
+            self.used_tokens - other.used_tokens,
+            self.unpriced_tokens - other.unpriced_tokens,
+            self.unreported_usd - other.unreported_usd,
+            self.unreported_tokens - other.unreported_tokens,
+            self.rate_priced_usd - other.rate_priced_usd,
+        )
+
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)
 

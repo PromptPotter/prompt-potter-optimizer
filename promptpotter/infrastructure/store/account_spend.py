@@ -11,8 +11,8 @@ from typing import ClassVar, NamedTuple
 from promptpotter.domain.cycle_line import CAMPAIGN, CYCLE, RecordClasses, enclosing
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.money_fold import bill_paid, still_held
-from promptpotter.domain.records.money import Bill, Hold
-from promptpotter.domain.records.workspace import BankedSpend, SpendTombstoneRecord
+from promptpotter.domain.records.money import BankedSpend, Bill, Hold, Refund
+from promptpotter.domain.records.workspace import SpendTombstoneRecord
 from promptpotter.domain.spend import (
     NOTHING_METERED,
     NOTHING_PAID,
@@ -66,18 +66,49 @@ class WorkspaceBank(NamedTuple):
 
 
 class _Bills:
-    """An account's bills, for the activity windows and a coupon's (`account_bill`'s *since*);
+    """An account's bills, the ledger each hold's sends land on, and its refunds: for the activity
+    windows, a coupon's (`account_bill`'s *since*) and a landing's refund (`billed_under`);
     opened by those reads alone, never by a send."""
 
-    records: ClassVar[RecordClasses] = (Bill,)
+    records: ClassVar[RecordClasses] = (Bill, Hold, Refund)
 
     def __init__(self) -> None:
         self._bills: list[Bill] = []
+        self._ledger_of: dict[str, str | None] = {}
+        self.refunds: list[Refund] = []
         # Per *since*: how many bills its sum has passed, and that sum.
         self._since: dict[str, tuple[int, PaidSpend]] = {}
 
-    def feed(self, bill: Bill) -> None:
-        self._bills.append(bill)
+    def feed(self, line: Bill | Hold | Refund) -> None:
+        match line:
+            case Bill():
+                self._bills.append(line)
+            case Hold():
+                self._ledger_of[line.hold_id] = line.ledger
+            case Refund():
+                self.refunds.append(line)
+
+    def billed_under(self, under: PurePosixPath, since: str | None) -> UserSpend:
+        """What the host's key billed, at or after *since*, on the holds whose ledger lies under *under*."""
+        start = None if since is None else datetime.fromisoformat(since)
+        billed = ZERO_SPEND
+        for bill in self._bills:
+            ledger = self._ledger_of.get(bill.hold_id)
+            if (
+                ledger is not None
+                and PurePosixPath(ledger).is_relative_to(under)
+                and (start is None or datetime.fromisoformat(bill.timestamp) >= start)
+            ):
+                billed = billed.plus(bill_paid(bill).host)
+        return billed
+
+    def refunded(self, since: str | None) -> UserSpend:
+        start = None if since is None else datetime.fromisoformat(since)
+        refunded = ZERO_SPEND
+        for refund in self.refunds:
+            if start is None or datetime.fromisoformat(refund.timestamp) >= start:
+                refunded = refunded.plus(refund.refunded.spend)
+        return refunded
 
     def value(self) -> _Bills:
         return self
@@ -159,19 +190,30 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
 
 def account_bill(charges: ChargeBook, *, since: str | None = None) -> PaidSpend:
     """Every send the account made, a deleted campaign's and an L4 sandbox's included: no delete
-    reaches a charge. *since* (a coupon's `CouponGrant.granted_at`) windows it: each bill at or
-    after it, and each unreported send held at or after it."""
+    reaches a charge, and a landing's refund is a line of its own, less. *since* (a coupon's
+    `CouponGrant.granted_at`) windows it: each bill, unreported send and refund at or after it."""
     money = money_on(charges.path)
+    bills = LedgerIndex.of(charges.path).view(_Bills)
     if since is None:
-        return money.spent.plus(money.unreported)
-    start = datetime.fromisoformat(since)
+        bill = money.spent.plus(money.unreported)
+    else:
+        start = datetime.fromisoformat(since)
 
-    def after(line: Hold) -> bool:
-        return datetime.fromisoformat(line.timestamp) >= start
+        def after(line: Hold) -> bool:
+            return datetime.fromisoformat(line.timestamp) >= start
 
-    billed = LedgerIndex.of(charges.path).view(_Bills).billed_since(since)
-    whole, unpriced = money.unreported_holds()
-    return billed.plus(still_held(filter(after, whole), filter(after, unpriced)))
+        whole, unpriced = money.unreported_holds()
+        bill = bills.billed_since(since).plus(
+            still_held(filter(after, whole), filter(after, unpriced))
+        )
+    return bill._replace(host=bill.host.less(bills.refunded(since)))
+
+
+def billed_under(charges: ChargeBook, root: Path, *, since: str | None) -> UserSpend:
+    """What the host's key billed the account, at or after *since*, for the sends that landed
+    under *root* (a run's directory): a landing that drops it refunds that (`Refund`)."""
+    under = PurePosixPath(charges.held_on(root))
+    return LedgerIndex.of(charges.path).view(_Bills).billed_under(under, since)
 
 
 def bank_spend(

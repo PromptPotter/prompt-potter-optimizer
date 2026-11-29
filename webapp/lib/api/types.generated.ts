@@ -592,13 +592,16 @@ export interface HierarchyState {
   intervened: boolean;
 }
 
-/** How a run stands on a row: its phase, why it stopped, and the mark drawn
- * beside it. */
+/** How a run stands on a row: its phase, why it stopped, and the mark and words
+ * drawn for it. */
 export interface RunStatus {
   run_phase: 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'terminal';
   /** Null while the run has not stopped. */
   stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'not_admitted' | null;
-  mark: 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'success' | 'halted' | 'failed' | 'archived' | 'unknown';
+  /** A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived. */
+  glyph: string;
+  tone: 'quiet' | 'success' | 'live' | 'attention' | 'warn' | 'danger';
+  label: string;
 }
 
 /** Why a cycle reads stopped: its declared stop, or an accepted pause not yet
@@ -1718,11 +1721,10 @@ export interface LineageDivergence {
  * would otherwise decide for itself. Nothing here reaches disk, and every
  * field is required: one builder (``_serve``) states them all, for the head
  * and for a replay alike. What the banked state holds as an INPUT to one of
- * those readings (``LiveDashboardState``'s own fields) is not served beside
- * it. */
+ * those readings (``LiveDashboard``'s own fields) is not served beside it. */
 export interface ServedDashboard {
   at_offset: number;
-  state: 'init' | 'origin' | 'proposing' | 'scoring' | 'between_samples' | 'between_candidates' | 'optimizer_step' | 'bench' | 'stopped';
+  phase: 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
   stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'not_admitted' | null;
   round: number;
   rounds: ServedRound[];
@@ -1761,7 +1763,7 @@ export interface ServedDashboard {
    * (`admission.py::admitted`), or the sentence where it offers none. */
   admission: RunAdmission;
   /** What a pause asked now waits on: the optimizer's step by its served name, else
-   * `state` worded (`DASHBOARD_STATE_PAUSE_WORDS`). */
+   * the loop's `phase` worded (`PHASE_PAUSE_WORDS`). */
   pause_waits_on: string;
   /** Why `skip-searchpoint` is refused, off the run (`RunState`), which no campaign
    * moves, and its reader (`command_kinds.py::filable`); empty where it is
@@ -2075,11 +2077,10 @@ export interface NodePrompt {
  * synthetic zero. */
 export interface ValidationFailure {
   /** The parameter path that failed, ``{node_name}.{param}`` (e.g.
-   * ``llm_only.model``), or an axis on the generator's own output rather than
-   * a pipeline param: ``l1_generate.output`` (parse/shape failures) or
-   * ``variant`` (a whole-candidate verdict: a no-op, duplicate or repeat
-   * mutation). */
-  axis: string;
+   * ``llm_only.model``), or ``l1_generate.output`` for a parse or shape
+   * failure of the generator's own output; null on a whole-candidate verdict
+   * (a no-op, duplicate or repeat mutation), which no one axis carries. */
+  axis: string | null;
   /** The offending value as rendered for the prompt; truncated to ≤300 chars for
    * raw LLM output. Always a string — original type is encoded into the
    * rendering when relevant. */
@@ -2612,7 +2613,7 @@ export interface StampedEnvelope {
   /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
   contract: string;
   /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
-  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'campaign_ceiling' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_share' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'health' | 'hold' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'spend_tombstone' | 'standing_budget' | 'token_usage' | 'trail_tombstone' | 'untaken_bought' | 'stream_snapshot';
+  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'flight' | 'fold_basis' | 'health' | 'hold' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'scoring_locked' | 'spawned' | 'spend_tombstone' | 'standing_budget' | 'token_usage' | 'trail_tombstone' | 'untaken_bought' | 'stream_snapshot';
   /** Target cycle the frame describes; redundant with the channel address but
    * stamped per-frame for fan-in demux. */
   cycle_id: string;
@@ -5656,9 +5657,6 @@ export type RunPhase = 'queued' | 'starting' | 'running' | 'scoring' | 'paused' 
 // What a cycle's producer is doing now (domain/phases.py::ProducerState).
 export type ProducerState = 'live' | 'idle' | 'wedged' | 'held' | 'silent' | 'claimed' | 'absent';
 
-// The fine-grained activity axis, `dashboard.json::state` (domain/phases.py::DashboardState).
-export type DashboardState = 'init' | 'origin' | 'proposing' | 'scoring' | 'between_samples' | 'between_candidates' | 'optimizer_step' | 'bench' | 'stopped';
-
 // `GET /hierarchy?lifecycle=` (domain/campaign.py::LifecycleFilter); absent = 'active'.
 export type LifecycleFilter = 'active' | 'archived' | 'deleted' | 'all';
 
@@ -5823,7 +5821,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7623303156ac2cd5";
+export const SERVED_CONTRACT = "551884e74ad033b3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6112,9 +6110,6 @@ export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 // promptpotter.domain.command_kinds::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
-// promptpotter.domain.cycle_index::StatusMark
-export type StatusMark = 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'success' | 'halted' | 'failed' | 'archived' | 'unknown';
-
 // promptpotter.domain.dataset_start::StartBlock
 export type StartBlock = 'verifier_graded' | 'empty' | 'missing_extra' | 'unreadable' | 'backend_unreachable' | 'source_unreachable';
 
@@ -6126,6 +6121,9 @@ export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_se
 
 // promptpotter.domain.paired_reading::CellSetName
 export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | 'measured_by_both';
+
+// promptpotter.domain.phases::CampaignPhase
+export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
 
 // promptpotter.domain.phases::StopReason
 export type StopReason = 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'not_admitted';
@@ -6212,11 +6210,6 @@ export interface BackendReachabilityInfo {
   tone: Tone;
 }
 
-export interface StatusMarkInfo {
-  glyph: string;
-  tone: Tone;
-}
-
 export interface ExportTierInfo {
   label: string;
   pasted: boolean;
@@ -6251,6 +6244,8 @@ export interface UnitFormat {
 
 export interface RunPhaseInfo {
   label: string;
+  glyph: string;
+  tone: Tone;
   walks: boolean;
   settled: boolean;
   awaits_operator: boolean;
@@ -6263,7 +6258,6 @@ export interface StopReasonInfo {
   label: string;
   outcome: StopOutcome;
   category: StopCategory;
-  halts_mid_round: boolean;
   has_traceback: boolean;
   next_step: string;
   grades_selection: boolean;
@@ -6601,22 +6595,6 @@ export const BACKEND_REACHABILITY_INFO: Record<'live' | 'unreachable' | 'missing
   "missing_extra": { label: "Python extra not installed", tone: "warn" },
 };
 
-// Mirror of domain/cycle_index.py::STATUS_MARK_INFO, in display order.
-export const STATUS_MARK_INFO: Record<StatusMark, StatusMarkInfo> = {
-  "running": { glyph: "●", tone: "live" },
-  "scoring": { glyph: "◐", tone: "live" },
-  "starting": { glyph: "◌", tone: "live" },
-  "queued": { glyph: "…", tone: "quiet" },
-  "gate": { glyph: "◆", tone: "attention" },
-  "paused": { glyph: "‖", tone: "quiet" },
-  "detached": { glyph: "⊘", tone: "warn" },
-  "success": { glyph: "✓", tone: "success" },
-  "halted": { glyph: "■", tone: "warn" },
-  "failed": { glyph: "✕", tone: "danger" },
-  "archived": { glyph: "▫", tone: "quiet" },
-  "unknown": { glyph: "?", tone: "quiet" },
-};
-
 // Mirror of domain/dashboard_rows.py::PRECISION_VERDICT_ADVICE, in display order.
 export const PRECISION_VERDICT_ADVICE: Record<'noise' | 'spread', string> = {
   "noise": "The panel is re-reading its own noise — sharpen the cells before buying more of them.",
@@ -6726,61 +6704,60 @@ export const UNIT_FORMATS: Record<MeasurandUnit, UnitFormat> = {
   "rounds": { scale: 1.0, digits: 1, prefix: "", suffix: "", lift_digits: 1, lift_word: "rounds", lift_name: "round", compact: false },
 };
 
-// Mirror of domain/phases.py::DASHBOARD_STATE_PAUSE_WORDS, in display order.
-export const DASHBOARD_STATE_PAUSE_WORDS: Record<DashboardState, string> = {
+// Mirror of domain/phases.py::PHASE_PAUSE_WORDS, in display order.
+export const PHASE_PAUSE_WORDS: Record<CampaignPhase, string> = {
   "init": "starting up",
   "origin": "scoring origin",
-  "proposing": "generating candidates",
-  "scoring": "scoring samples",
-  "between_samples": "scoring samples",
-  "between_candidates": "scoring samples",
-  "optimizer_step": "the optimizer's step",
+  "propose": "generating candidates",
+  "measure": "scoring samples",
+  "select": "the optimizer's step",
+  "adapt": "the optimizer's step",
   "bench": "grading on the bench set",
-  "stopped": "the current round",
+  "verify": "grading the verification pass",
 };
 
 // Mirror of domain/phases.py::RUN_PHASE_INFO, in display order.
 export const RUN_PHASE_INFO: Record<RunPhase, RunPhaseInfo> = {
-  "queued": { label: "Queued", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: null, refusal: { code: "run_queued", message: "Queued — it starts by itself when a slot frees.", details: {}, next_acts: [], notes: [] } },
-  "starting": { label: "Starting", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: null, refusal: { code: "run_starting", message: "Starting up…", details: {}, next_acts: [], notes: [] } },
-  "running": { label: "Running", walks: true, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
-  "scoring": { label: "Scoring", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
-  "paused": { label: "Paused", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: "resume", refusal: { code: "run_stopping", message: "Stopping at its next checkpoint.", details: {}, next_acts: [], notes: [] } },
-  "gate": { label: "Holding", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"kind": "submit-arms", "field": "keep", "value": "the draft indexes to measure", "reads": ""}], notes: [] } },
-  "detached": { label: "Detached", walks: false, settled: false, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_detached", message: "Producer gone.", details: {}, next_acts: [], notes: [] } },
-  "terminal": { label: "Ended", walks: false, settled: true, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_ending", message: "Writing its last files.", details: {}, next_acts: [], notes: [] } },
+  "queued": { label: "Queued", glyph: "…", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: null, refusal: { code: "run_queued", message: "Queued — it starts by itself when a slot frees.", details: {}, next_acts: [], notes: [] } },
+  "starting": { label: "Starting", glyph: "◌", tone: "live", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: null, refusal: { code: "run_starting", message: "Starting up…", details: {}, next_acts: [], notes: [] } },
+  "running": { label: "Running", glyph: "●", tone: "live", walks: true, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
+  "scoring": { label: "Scoring", glyph: "◐", tone: "live", walks: false, settled: false, awaits_operator: false, dock_priority: 1, action: "pause", refusal: null },
+  "paused": { label: "Paused", glyph: "‖", tone: "quiet", walks: false, settled: false, awaits_operator: false, dock_priority: 2, action: "resume", refusal: { code: "run_stopping", message: "Stopping at its next checkpoint.", details: {}, next_acts: [], notes: [] } },
+  "gate": { label: "Holding", glyph: "◆", tone: "attention", walks: false, settled: false, awaits_operator: true, dock_priority: 0, action: null, refusal: { code: "run_held", message: "Holding for you — the chat says what it waits on.", details: {}, next_acts: [{"kind": "submit-arms", "field": "keep", "value": "the draft indexes to measure", "reads": ""}], notes: [] } },
+  "detached": { label: "Detached", glyph: "⊘", tone: "warn", walks: false, settled: false, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_detached", message: "Producer gone.", details: {}, next_acts: [], notes: [] } },
+  "terminal": { label: "Ended", glyph: "?", tone: "quiet", walks: false, settled: true, awaits_operator: false, dock_priority: 3, action: "start", refusal: { code: "run_ending", message: "Writing its last files.", details: {}, next_acts: [], notes: [] } },
 };
 
 // Mirror of domain/phases.py::STOP_REASON_INFO, in display order.
 export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
-  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", halts_mid_round: false, has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.rounds", value: "more", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }, { kind: "", field: "", value: "", reads: "readout.log" }] },
-  "target_hit": { label: "Target reached", outcome: "success", category: "search", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
-  "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
-  "paused": { label: "Paused", outcome: "paused", category: "operator", halts_mid_round: true, has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", halts_mid_round: false, has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ kind: "", field: "optimization.panel_gate", value: "off", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", halts_mid_round: true, has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", halts_mid_round: false, has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }] },
-  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", halts_mid_round: true, has_traceback: false, next_step: "The spend cap counts every launch so far: raise it above what it already counts, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "above what the cap already counts", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", halts_mid_round: true, has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.tokens", value: "above what is already spent", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", halts_mid_round: true, has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", halts_mid_round: true, has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "set-limits", field: "budget.wall_clock_s", value: "", reads: "" }] },
-  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", halts_mid_round: false, has_traceback: false, next_step: "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }, { kind: "fork-cycle", field: "", value: "", reads: "" }] },
-  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", halts_mid_round: true, has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", halts_mid_round: false, has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", halts_mid_round: true, has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", halts_mid_round: true, has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", halts_mid_round: true, has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", halts_mid_round: true, has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "crashed": { label: "Crashed", outcome: "failed", category: "failure", halts_mid_round: true, has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
-  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", halts_mid_round: true, has_traceback: false, next_step: "The run declined its input at run init, so nothing was searched. A spend cap under one round is raised in the run limits or met by narrowing the round's nodes; then resume.", grades_selection: false, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
-  "not_admitted": { label: "Not admitted", outcome: "halted", category: "limit", halts_mid_round: false, has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
-  "producer_vanished": { label: "Producer vanished", outcome: "failed", category: "failure", halts_mid_round: true, has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
-  "render_error": { label: "Render error", outcome: "failed", category: "failure", halts_mid_round: true, has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
-  "diverged": { label: "Diverged", outcome: "failed", category: "failure", halts_mid_round: false, has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and scorer: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ kind: "start-run", field: "mode.on_divergence", value: "fork", reads: "" }] },
-  "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", halts_mid_round: true, has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "rounds_budget": { label: "Rounds budget reached", outcome: "success", category: "limit", has_traceback: false, next_step: "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; else read the review.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.rounds", value: "more", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }, { kind: "", field: "", value: "", reads: "readout.log" }] },
+  "target_hit": { label: "Target reached", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
+  "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ kind: "", field: "optimization.panel_gate", value: "off", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
+  "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }] },
+  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far: raise it above what it already counts, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "above what the cap already counts", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
+  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ kind: "set-limits", field: "budget.tokens", value: "above what is already spent", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
+  "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "set-limits", field: "budget.wall_clock_s", value: "", reads: "" }] },
+  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }, { kind: "mint-campaign", field: "", value: "", reads: "" }, { kind: "fork-cycle", field: "", value: "", reads: "" }] },
+  "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "provider_throttled": { label: "Provider rate-limited", outcome: "halted", category: "external", has_traceback: false, next_step: "Use your own key for that provider (OpenRouter BYOK), route to another host, or wait out its quota, then resume; the refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ kind: "start-run", field: "", value: "", reads: "" }] },
+  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined its input at run init, so nothing was searched. A spend cap under one round is raised in the run limits or met by narrowing the round's nodes; then resume.", grades_selection: false, next_acts: [{ kind: "set-limits", field: "budget.usd", value: "", reads: "" }, { kind: "start-run", field: "", value: "", reads: "" }] },
+  "not_admitted": { label: "Not admitted", outcome: "halted", category: "limit", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
+  "producer_vanished": { label: "Producer vanished", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
+  "render_error": { label: "Render error", outcome: "failed", category: "failure", has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
+  "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and scorer: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ kind: "start-run", field: "mode.on_divergence", value: "fork", reads: "" }] },
+  "optimizer_timeout": { label: "Optimizer timeout", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
 };
 
 // Mirror of domain/pipeline_schema.py::MOVABLE_AGENT_LABELS, in display order.
@@ -6959,7 +6936,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
-  [STATUS_MARK_INFO, ["running", "scoring", "starting", "queued", "gate", "paused", "detached", "success", "halted", "failed", "archived", "unknown"]],
   [PRECISION_VERDICT_ADVICE, ["noise", "spread"]],
   [SAMPLE_MOVEMENT_LABELS, ["new", "readded", "gained", "lost", "kept"]],
   [SAMPLE_MOVEMENT_TONE, ["new", "readded", "gained", "lost", "kept"]],
@@ -6971,7 +6947,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
-  [DASHBOARD_STATE_PAUSE_WORDS, ["init", "origin", "proposing", "scoring", "between_samples", "between_candidates", "optimizer_step", "bench", "stopped"]],
+  [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
   [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "price_list_unreachable", "no_rate", "crashed", "input_refused", "not_admitted", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],

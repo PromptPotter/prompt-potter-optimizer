@@ -160,18 +160,6 @@ class Environment(FrozenModel):
     target: dict[str, Any]
 
 
-class SharedPart(FrozenModel):
-    """What every arm of a head-to-head declares alike: the record its arms join on."""
-
-    dataset_hash: str
-    run_seed: int | None
-    # Only the loop keys `PINNED_LOOP_KEYS` names.
-    loop: dict[str, Any]
-    budget: Budget
-    environment: Environment
-    bench_defaults_pin: str
-
-
 class RunSpec(FrozenModel):
     """What a run runs, before what it is FOR: every part is what a layer named, never a default
     restated, beside ``bench_defaults_pin``, the bench defaults it is a delta over as they stood
@@ -186,15 +174,9 @@ class RunSpec(FrozenModel):
     environment: Environment
     bench_defaults_pin: str = Field(min_length=1)
 
-    def shared_part(self) -> SharedPart:
-        return SharedPart(
-            dataset_hash=self.dataset_hash,
-            run_seed=self.run_seed,
-            loop=_pinned(self.loop, PINNED_LOOP_KEYS),
-            budget=self.budget,
-            environment=self.environment,
-            bench_defaults_pin=self.bench_defaults_pin,
-        )
+    def shared_part(self) -> RunSpec:
+        """What every arm of a head-to-head declares alike: its loop is `PINNED_LOOP_KEYS`' only."""
+        return RunSpec(**{**dict(self), "loop": _pinned(self.loop, PINNED_LOOP_KEYS)})
 
 
 class RunDeclaration(FrozenModel):
@@ -264,16 +246,18 @@ class CampaignRunsWith(StrictModel):
     )
 
 
-class HeadToHeadRecord(FrozenModel):
-    """``head_to_heads/{id}.json``: what its arms declare alike, and the origin each resolved to —
-    an arm declaring another is refused at its mint."""
+class Group(FrozenModel):
+    """``groups/{id}.json``: campaigns declared as one, for its *purpose*. A head-to-head is a
+    group whose purpose is to compare: what its arms declare alike, and the origin each resolved
+    to; an arm declaring another is refused at its mint."""
 
-    head_to_head_id: str
+    group_id: str
+    purpose: Literal["compare"]
     created_at: str
     origin: str
     # What every arm's cells are graded under (`PartitionRecord.cell_identity`), beside its origin.
     cell_identity: CellIdentity
-    shared: SharedPart
+    shared: RunSpec
     # The tenant ruler's version at open: every arm reads it plus its own lines, never another arm's.
     ruler_version: int = Field(ge=0)
 

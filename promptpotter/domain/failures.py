@@ -75,13 +75,12 @@ class ValidationFailure(FrozenModel):
     """An L1 output that broke a parse-time invariant, scoring its candidate a synthetic zero."""
 
     # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
-    axis: str = Field(
+    axis: str | None = Field(
         description=(
             "The parameter path that failed, ``{node_name}.{param}`` "
-            "(e.g. ``llm_only.model``), or an axis on the generator's own "
-            "output rather than a pipeline param: ``l1_generate.output`` "
-            "(parse/shape failures) or ``variant`` (a whole-candidate verdict: a no-op, "
-            "duplicate or repeat mutation)."
+            "(e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure "
+            "of the generator's own output; null on a whole-candidate verdict (a no-op, "
+            "duplicate or repeat mutation), which no one axis carries."
         ),
     )
     value: str = Field(

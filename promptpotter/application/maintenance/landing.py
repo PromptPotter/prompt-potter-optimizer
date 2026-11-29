@@ -50,9 +50,12 @@ from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import JOB_ADAPTER, Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.records.money import BankedSpend, Refund
+from promptpotter.domain.spend import ZERO_SPEND
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure import projections
 from promptpotter.infrastructure.data_root import (
+    CHARGES,
     CHECKIN_SHADOW,
     KINDS,
     LANDED_SCHEMA_FILE,
@@ -69,6 +72,7 @@ from promptpotter.infrastructure.data_root import (
     unloadable_rows,
     unloadable_why,
 )
+from promptpotter.infrastructure.store.account_spend import billed_under
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
@@ -92,6 +96,7 @@ from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import tenant_stores
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ConflictError, NextAct, PotterError
 from promptpotter.shared.named_rows import walked
@@ -167,6 +172,22 @@ class RowDrops(NamedTuple):
         return f"{self.why.total()} row(s) of {kind.fate.value} {kind.name} {self.path}: {whys}"
 
 
+class Refunded(NamedTuple):
+    """A dropped run's refund to the account whose charge book billed it."""
+
+    book: ChargeBook
+    unit: Path
+    refund: Refund
+
+    @property
+    def said(self) -> str:
+        spent = self.refund.refunded
+        return (
+            f"refund {self.book.account_dir.name} ${spent.used_usd + spent.rate_priced_usd:.4f}"
+            f" ({spent.used_tokens:,} tokens) for {self.unit}"
+        )
+
+
 class LandingRefusal(NamedTuple):
     """What refuses a landing, the paths that do and its remedy."""
 
@@ -204,6 +225,8 @@ class Landing(NamedTuple):
     swaps: tuple[Path, ...]
     # The package version that last landed the root, where it is newer than this code's.
     newer: str | None
+    # One per dropped run (`runs`, `torn`) and account its host key billed for it.
+    refunds: tuple[Refunded, ...] = ()
 
     @property
     def refused(self) -> LandingRefusal | None:
@@ -260,6 +283,7 @@ class Landing(NamedTuple):
             *(f"drop {one.said}" for one in self.rows),
             *(f"drop {one.said}" for one in self.runs),
             *(f"delete {one.why}, its spend banked" for one in self.torn),
+            *(one.said for one in self.refunds),
             *(f"kept {one.why}" for one in self.kept),
             *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
         )
@@ -277,10 +301,38 @@ class Landing(NamedTuple):
                 *(f"dropped {n} {name}" for name, n in sorted(dropped.items())),
                 *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
                 *((f"deleted {len(self.torn)} torn mint(s)",) if self.torn else ()),
+                *(
+                    f"refunded {account} ${usd:.4f}"
+                    for account, usd in sorted(_refunded_by_account(self.refunds).items())
+                ),
                 *((f"kept {len(self.kept)} taken or minted since the plan",) if self.kept else ()),
                 *(() if self.reset is None else (f"reset {len(self.reset.drops):,} run file(s)",)),
             )
         )
+
+
+def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
+    by: dict[str, float] = {}
+    for one in refunds:
+        spent = one.refund.refunded
+        name = one.book.account_dir.name
+        by[name] = by.get(name, 0.0) + spent.used_usd + spent.rate_priced_usd
+    return by
+
+
+def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ...]:
+    """Each dropped run's host-billed sends, refunded to each account that paid for them since
+    its coupon's grant: the coupon draws from there (`wallet.py::read_coupon`)."""
+    refunds: list[Refunded] = []
+    for path in books:
+        book = ChargeBook(path.parent)
+        grant = GrantStore(path.parent).load()
+        since = None if grant is None else grant.granted_at
+        for unit in units:
+            if (billed := billed_under(book, unit, since=since)) != ZERO_SPEND:
+                refunded = Refund(unit=book.held_on(unit), refunded=BankedSpend.of(billed))
+                refunds.append(Refunded(book, unit, refunded))
+    return tuple(refunds)
 
 
 def _staged(projects_root: Path) -> dict[Path, Staged]:
@@ -386,6 +438,11 @@ def plan_landing(projects_root: Path, *, reset: bool) -> Landing:
     # By ancestry, never by pairing each file with each dropped unit: a landing that drops every
     # run over a real root otherwise holds every other entry for minutes.
     dropped = {*runs, *(one.path for one in torn)}
+    books = [
+        path
+        for path, found in found_at.items()
+        if found is not None and found.kind is CHARGES and not found.lock
+    ]
     for path, found in found_at.items():
         if path in gone or path in dropped or not dropped.isdisjoint(path.parents):
             continue
@@ -408,6 +465,9 @@ def plan_landing(projects_root: Path, *, reset: bool) -> Landing:
         tuple(unknown),
         tuple(unloadable),
         kept=(),
+        refunds=_refunds(
+            [p for p in books if p not in dropped and dropped.isdisjoint(p.parents)], [*dropped]
+        ),
         swaps=tuple(sorted({p.parent for p in found_at if p.parent.name == DEFINITION_SWAP_DIR})),
         newer=_newer(projects_root),
     )
@@ -542,8 +602,12 @@ def apply_landing(projects_root: Path, landing: Landing) -> Landing:
             with destroying(stores, registry, mint.path.name):
                 stores.campaigns.delete_campaign(mint.path.name, keep_results=False)
             torn.append(mint)
+        gone = {one.path for one in (*runs, *torn)}
+        refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
+        for refund in refunds:
+            refund.book.append(refund.refund)
     applied = landing._replace(
-        rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept)
+        rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds
     )
     stamp = LandedStamp(
         key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said

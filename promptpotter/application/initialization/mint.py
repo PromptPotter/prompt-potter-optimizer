@@ -80,12 +80,11 @@ from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
     Compare,
-    HeadToHeadRecord,
+    Group,
     Optimize,
     Purpose,
     RunDeclaration,
     RunSpec,
-    SharedPart,
 )
 from promptpotter.domain.campaign_config import (
     CampaignConfig,
@@ -197,9 +196,6 @@ class CyclePlan:
     origin: OptSearchPoint
     # What the origin's render splices in, which a mint's check-in may commit after the refusals.
     framing: TaskDecomposition
-    # The one selection every refusal was asked of: the mint hashes it into `Campaign.treatment`,
-    # declares its wiring under it, and the launch scopes it (`runner/entry.py::run_optimization`).
-    optimizer: ManifestSelection
     # What the cycle's chain and scorer admit, which its pools draw and `treatment` hashes.
     admits: frozenset[Presumption]
     partition: BankPartition
@@ -231,18 +227,21 @@ class CyclePlan:
         return root_cycle_id_of(self.origin_hash, self.declaration)
 
     @property
+    def optimizer(self) -> ManifestSelection:
+        """The selection every refusal was asked of: the mint hashes it into `Campaign.treatment`."""
+        return select_optimizer(self.cycle.config.optimization)
+
+    @property
     def treatment(self) -> Treatment:
         return self.optimizer.treatment(self.admits, self.session.store.block_packs)
 
 
 @dataclass(frozen=True)
 class OpenedCycle:
-    """A cycle a run starts on, minted or resumed: its session bound to it, under the selection
-    every refusal was asked of."""
+    """A cycle a run starts on, minted or resumed: its session bound to it."""
 
     cycle: CycleConfig
     session: Session
-    optimizer: ManifestSelection
 
     @property
     def hop(self) -> CycleHop:
@@ -252,7 +251,7 @@ class OpenedCycle:
     def resumed(cls, plan: CyclePlan) -> OpenedCycle:
         """A resume's plan, configured on the bound cycle it resumes (`resolve_resume`)."""
         assert isinstance(plan.session, Session), "a resume plans on its bound cycle"
-        return cls(plan.cycle, plan.session, plan.optimizer)
+        return cls(plan.cycle, plan.session)
 
 
 def run_spec(
@@ -335,7 +334,6 @@ def _planned(
             schema=schema,
         ),
         framing=campaign_framing(session.store, cycle.config, session.dataset),
-        optimizer=selected,
         admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
         # Slots in the session's bank, whichever rows of it the caller hands in.
@@ -478,9 +476,10 @@ def standing_arms(stores: Stores, h2h_id: str) -> dict[str, Campaign]:
     }
 
 
-def _record_of(plan: CyclePlan) -> HeadToHeadRecord:
-    return HeadToHeadRecord(
-        head_to_head_id=_arm_of(plan).head_to_head_id,
+def _record_of(plan: CyclePlan) -> Group:
+    return Group(
+        group_id=_arm_of(plan).head_to_head_id,
+        purpose="compare",
         created_at=utcnow_iso(),
         origin=plan.origin_hash,
         cell_identity=plan.drawn.cell_identity,
@@ -491,14 +490,14 @@ def _record_of(plan: CyclePlan) -> HeadToHeadRecord:
 
 
 def _refuse_off_record(
-    record: HeadToHeadRecord, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str
+    record: Group, plan: CyclePlan, arms: Mapping[str, str], *, stood_by: str
 ) -> None:
     """*stood_by* names what *record* is: the stored declaration, or this act's first arm."""
     arm = _arm_of(plan)
     shared = plan.spec.shared_part()
     differs = [
         name
-        for name in SharedPart.model_fields
+        for name in RunSpec.model_fields
         if getattr(record.shared, name) != getattr(shared, name)
     ]
     if record.origin != plan.origin_hash:
@@ -529,16 +528,16 @@ def _refuse_off_record(
         )
 
 
-def _declared_by(record: HeadToHeadRecord, arms: Mapping[str, str]) -> str:
+def _declared_by(record: Group, arms: Mapping[str, str]) -> str:
     held = ", ".join(f"{key}={cid}" for key, cid in sorted(arms.items())) or "no campaign left"
     return f"its record, declared {record.created_at} on origin {record.origin} (arms: {held})"
 
 
 def _held_to_record(
     plans: Sequence[CyclePlan],
-    stored: HeadToHeadRecord | None,
+    stored: Group | None,
     standing: Mapping[str, Campaign],
-) -> HeadToHeadRecord:
+) -> Group:
     """Every arm held to *stored*, else to this act's first arm, and to the arms *standing*."""
     first = _arm_of(plans[0])
     arms = {key: campaign.campaign_id for key, campaign in standing.items()}
@@ -592,7 +591,7 @@ async def arm_plans(
         )
     _held_to_record(
         plans,
-        session.store.campaigns.load_head_to_head(request.head_to_head_id),
+        session.store.campaigns.load_group(request.head_to_head_id),
         standing_arms(session.store, request.head_to_head_id),
     )
     for plan in plans:
@@ -679,7 +678,7 @@ def _minted(
     )
     session = session.bound(CampaignCycle(campaign, hop.cycle_id))
     session.record_resolved_run()
-    declare_run_wiring(session, plan.cycle.config, selected=plan.optimizer)
+    declare_run_wiring(session, plan.cycle.config)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; a sandbox's datasets are the account's.
@@ -687,17 +686,17 @@ def _minted(
         session.store.tenant_datasets.relabel(
             session.measured_dataset, declaration.spec.dataset_hash
         )
-    return OpenedCycle(cycle=plan.cycle, session=session, optimizer=plan.optimizer)
+    return OpenedCycle(cycle=plan.cycle, session=session)
 
 
 @contextmanager
-def _record_held(plans: Sequence[CyclePlan]) -> Iterator[HeadToHeadRecord | None]:
+def _record_held(plans: Sequence[CyclePlan]) -> Iterator[Group | None]:
     """An act's arms hold their head-to-head's record from before anything it pays through their mint."""
     first = plans[0]
     if not isinstance(first.purpose, ArmSeat):
         yield None
         return
-    with first.session.store.campaigns.head_to_head_held(_arm_of(first).head_to_head_id) as stored:
+    with first.session.store.campaigns.group_held(_arm_of(first).head_to_head_id) as stored:
         yield stored
 
 
@@ -706,7 +705,7 @@ def _mint_all(
     *,
     adopting: str | None,
     campaign_id: str | None,
-    stored: HeadToHeadRecord | None,
+    stored: Group | None,
     openings: Sequence[Opening],
 ) -> Iterator[OpenedCycle]:
     """Arms join their head-to-head on the framed plans they mint, each answered as it lands, so a
@@ -718,7 +717,7 @@ def _mint_all(
         standing = standing_arms(stores, _arm_of(first).head_to_head_id)
         record = _held_to_record(plans, stored, standing)
         if stored is None:
-            stores.campaigns.declare_head_to_head(record)
+            stores.campaigns.declare_group(record)
         plans = _numbered(plans, standing)
     for i, plan in enumerate(plans):
         yield _minted(
@@ -1009,7 +1008,7 @@ class ForkLaunch(LaunchRequest):
 
     def armed_budget(self, stores: Stores) -> Budget:
         # A fork inherits no standing budget of its parent's cycle.
-        return stores.campaigns.read_campaign_ceiling(self.parent.campaign).budget
+        return stores.campaigns.read_campaign_ceiling(self.parent.campaign)
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         start = operator_start(stores, self.payload, self.start)

@@ -23,7 +23,6 @@ from promptpotter.domain.cycle_line import (
     NamedSpan,
     RecordClasses,
     enclosing,
-    last,
     line_concat,
     line_union,
 )
@@ -53,8 +52,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedRecord,
 )
 from promptpotter.domain.records.money import (
-    CampaignCeilingRecord,
-    CycleShareRecord,
+    Hold,
     PricedKeyRecord,
     StandingBudgetRecord,
     TokenUsageRecord,
@@ -202,6 +200,11 @@ class CycleFacts(NamedTuple):
     @property
     def fork(self) -> ForkSpec | None:
         return None if self.minted is None else self.minted.fork
+
+    @property
+    def stop_reason(self) -> StopReason | None:
+        """The standing ending's; ``None`` while the cycle runs or stands paused."""
+        return None if self.ended is None else self.ended.stop_reason
 
 
 _CycleFact = (
@@ -780,13 +783,31 @@ RESOLVED_RUN = Line(_ResolvedRun, ResolvedRun, _resolved_then, CHAIN)
 ARM_ACTS = line_concat(_ArmActs, CAMPAIGN)
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
 LAUNCH_CLOCKS = line_concat(_LaunchClocks, SUPERSEDE_LINE)
-# The campaign's money axes, off its ROOT's ledger, which every cycle of it reads; none names none.
-CAMPAIGN_CEILING: Line[CampaignCeilingRecord | None, CampaignCeilingRecord] = Line(
-    last(CampaignCeilingRecord, CYCLE).fold,
-    lambda: CampaignCeilingRecord(budget=Budget(), asked=Budget()),
-    lambda held, own, _: held if own is None else own,
-    CYCLE,
-)
+
+
+class CycleHolds(NamedTuple):
+    """A cycle ledger's last holds (`Hold`): on a root, its campaign's ceiling, which every cycle of
+    it reads; the job that last claimed the cycle, at its share of that ceiling."""
+
+    ceiling: Hold | None = None
+    claim: Hold | None = None
+
+
+class _HoldsFold:
+    records: ClassVar[RecordClasses] = (Hold,)
+
+    def __init__(self) -> None:
+        self._held = CycleHolds()
+
+    def feed(self, hold: Hold) -> None:
+        self._held = self._held._replace(**{"ceiling" if hold.parent is None else "claim": hold})
+
+    def value(self) -> CycleHolds:
+        return self._held
+
+
+# The cycle's OWN holds: a fork's claim and share are its own, never its parent's.
+CYCLE_HOLDS = Line(_HoldsFold, CycleHolds, lambda _held, own, _: own, CYCLE)
 GRADED_PASSES = line_concat(_Verification, CHAIN)
 
 
@@ -862,7 +883,6 @@ def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld
     minted = facts.minted
     if minted is None:
         return _IndexHeld(formula, standing, None)
-    ended, final = facts.ended, facts.final
     return _IndexHeld(
         formula,
         standing,
@@ -877,11 +897,6 @@ def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld
             spawned_by=facts.spawned_by,
             scorer_cell_formula=formula,
             interventions=list(facts.interventions),
-            stop_reason=None if ended is None else ended.stop_reason,
-            finished_at=facts.ended_at,
-            interrupted_round=None if final is None else final.interrupted_round,
-            error=facts.error,
-            final=None if final is None else final.final,
             superseded_by=facts.superseded_by,
             rounds=[
                 IndexRound(
@@ -898,6 +913,11 @@ def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld
         ),
     )
 
+
+# A cycle's own facts: its mint, its standing stop and end, its failure and its final.
+CYCLE_FACTS: Line[CycleView, CycleFacts] = Line(
+    CycleState, CycleFacts, lambda _held, own, _span: own.facts, CYCLE
+)
 
 # A cycle's `index.json`: ``cycle`` is ``None`` before its own mint.
 CYCLE_INDEX: Line[CycleView, _IndexHeld] = Line(
@@ -1133,14 +1153,13 @@ def wall_clock_of(
 
 # Every screened fold of a cycle: `read_model.py` declares them on the ledger index roster.
 SCREENED = (
-    LastOf(CampaignCeilingRecord),
     LastOf(CycleMintedRecord),
-    LastOf(CycleShareRecord),
     LastOf(PartitionRecord),
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
     LastOf(ScoringLockedRecord),
     _ResolvedRun,
+    _HoldsFold,
     _ArmActs,
     _LaunchClocks,
     StandingBudgetFold,

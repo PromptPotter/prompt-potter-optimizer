@@ -151,7 +151,7 @@ BASELINE = {
     # (opened on a reply naming it, ended by DELETE / 404 / the SDK's idle timeout), since mcp 2.3
     # exposes no session-end hook and the sweep may no longer read its private `_server_instances`.
     # live-3 (+40 with its fix pass): the round read serves the round no file holds yet off the
-    # dashboard's fold (`RoundView.unfiled`, decided by `LiveDashboardState.unfiled`) and frames a
+    # dashboard's fold (`RoundView.unfiled`, decided by `LiveDashboard.unfiled`) and frames a
     # 304 on the leaf store, so no client stitches the two; `MeasurementRole.is_proposal` is the
     # one rule of a round's own arms.
     # store-2f/2g (+52): a write never re-makes the campaign or cycle a delete removed (`io.py::_created`
@@ -484,9 +484,13 @@ BASELINE = {
     # bb-inner (−9): the spawn leaves the run scope for the session's workload; the connector's hooks
     # are `Callable` rows beside `InProcessRun`.
     # bb-cycle (+6): one `CycleState` fold; the dashboard's candidates keep the launch's own arm scope.
-    # w-rounds (+10): one `Round`, its rows a composed `RoundRows` and the guard that refuses them
-    # off a statement; the election machinery it carries goes in the close-at-election link.
-    "package_lines": 114809,
+    # w-rounds (−122): one `Round` closed at its election; the restatements and `ElectionRecord` go.
+    # w-passes (−86): one pass family, a catch-up its prior's cell. w-select (−35).
+    # w-money (+101): a landing that drops a run refunds what it billed (`records/money.py::Refund`,
+    # +134); the ceiling and share as `Hold` lines, the nested kind on its hold, the group and one
+    # `Sent` serializer delete 33 between them.
+    # w-status (−84): status is three axes; `cycle_final` and `CycleIndex` restate no ending. W: −226.
+    "package_lines": 114573,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -568,8 +572,9 @@ BASELINE = {
     # bb-inner (−3): bench and init reach an inner run through the connector, never `inner/`.
     "ladder_edges": 14,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    # Ratcheted to the measured 16 at batch 6's landing: the cycle's folds moved to `domain` whole.
-    "p_record": 16,
+    # Ratcheted to the measured 16 at batch 6's landing: the cycle's folds moved to `domain` whole;
+    # 14 at W's money landing (the catch-up and election arms left their folds).
+    "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     # hubs-2 (-36): its 36 were `ledger_scan.py`'s folds and `live_dashboard.py`'s `_handle_*`
     # table, each reading its own subset (`_DISPATCHES`); no file mirrors the roster.

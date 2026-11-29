@@ -33,9 +33,10 @@ class WallClock(FrozenModel):
     unworked_s: float | None = None
 
 
-class CycleResult(StrictModel):
-    """What `run_cycle` returns and `CycleFinalRecord` banks whole. Its rounds are the ledger's
-    closes, read back by their reader (`l4/proxies.py::floor_reason`), never banked twice."""
+class CycleFinal(StrictModel):
+    """What `CycleFinalRecord` banks: the result no other record states. Its rounds are the
+    ledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop
+    declaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`)."""
 
     # The LINE's, origin-exclusive: every round its cycles ran, a rebase's discarded ones included.
     n_rounds_after_origin: int
@@ -53,9 +54,7 @@ class CycleResult(StrictModel):
     round_budget: int
     result_prompt_fields: dict[str, dict[str, str]]
     result_pipeline_params: PipelineParams | None = None
-    stop_reason: StopReason
     started_at: str
-    finished_at: str
     wall_clock: WallClock
     # `run_standing.py::round_clocks` over the cycle's own rounds past the origin.
     rounds_to_separable: int | None
@@ -66,8 +65,18 @@ class CycleResult(StrictModel):
     resumed_from_round: int = 1
     # ``None`` only on an init-crash before any observer wired up.
     spend: SpendRollup | None = None
-    # Set where the stop's ``STOP_REASON_INFO`` row is FAILED (``run_stop.py::run_end``).
-    error: ErrorRecord | None = None
     bench: BenchScore
     # ``None`` where the line banked no origin pass: `bench.status` says why.
     curve: BenchCurve | None
+
+
+class CycleResult(CycleFinal):
+    """What `run_cycle` returns: the banked result beside the stop that ended it."""
+
+    stop_reason: StopReason
+    finished_at: str
+    # Set where the stop's ``STOP_REASON_INFO`` row is FAILED (``run_stop.py::run_end``).
+    error: ErrorRecord | None = None
+
+    def banked(self) -> CycleFinal:
+        return CycleFinal(**{name: getattr(self, name) for name in CycleFinal.model_fields})

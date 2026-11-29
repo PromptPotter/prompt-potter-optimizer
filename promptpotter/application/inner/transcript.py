@@ -5,12 +5,13 @@ from pathlib import Path
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import Cut
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_result import CycleResult
+from promptpotter.domain.cycle_result import CycleFinal
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.records.lineage import CycleFinalRecord
+from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.ruler import LevelSeries, withheld
@@ -93,11 +94,13 @@ def _elected(close: RoundClosedRecord) -> str:
     return f"elected {close.arms[selected].label}"
 
 
-def _head(hop: CycleHop, final: CycleResult, facts: InnerCellFacts, *, floored: bool) -> str:
+def _head(
+    hop: CycleHop, stop: StopReason, final: CycleFinal, facts: InnerCellFacts, *, floored: bool
+) -> str:
     """The stop and the floor's words are its run's, read off the run; the levels, the cell's."""
-    head = f"inner run {hop.campaign_id}: stopped {final.stop_reason}"
+    head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
-        said = floor_words(final.stop_reason, final.n_rounds_after_origin)
+        said = floor_words(stop, final.n_rounds_after_origin)
         return f"{head}, scored at the floor: {said}"
     origin, lift = facts.bench_origin_level, facts.bench_final_lift
     if origin is not None and lift is not None:
@@ -117,9 +120,10 @@ def inner_transcript(
     campaign = campaigns.load_campaign(hop.campaign_id)
     if campaign is None or campaign.lifecycle_status == "deleted":
         return unread
-    if (ended := campaigns.last(hop, CycleFinalRecord)) is None:
+    ran = campaigns.read(hop, CYCLE_FACTS, moment=None)
+    if ran.final is None or ran.stop_reason is None:
         return unread
-    head = _head(hop, ended.final, facts, floored=floored)
+    head = _head(hop, ran.stop_reason, ran.final.final, facts, floored=floored)
     scanned = campaigns.standing_rounds(hop, moment=None)
     closes = [scanned.rounds[n].close for n in sorted(scanned.rounds)]
     if not closes:

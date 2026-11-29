@@ -26,13 +26,13 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
-from promptpotter.domain.cycle_index import STATUS_MARK_INFO, CycleIndex, RunStatus
+from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import (
     CycleHop,
     CyclePath,
     Subject,
 )
-from promptpotter.domain.cycle_state import LEDGER_SPEND
+from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
     CampaignFacts,
@@ -117,9 +117,7 @@ def _rounds_row(closed: int, cap: int | None) -> Figure:
 
 
 def _state_row(status: RunStatus) -> Figure:
-    return Figure(
-        key="state", tone=STATUS_MARK_INFO[status.mark].tone, label="State", value=status.label
-    )
+    return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
 def _spend_row(spent: MeteredSpend, unreported_usd: float) -> Figure:
@@ -351,7 +349,7 @@ def cycle_entry(
         ),
         facts=facts,
         said=run_said(
-            index.error,
+            stores.campaigns.read(hop, CYCLE_FACTS, moment=None).error,
             run.run_phase,
             index.rounds[-1].health if index.rounds else None,
         ),

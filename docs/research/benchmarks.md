@@ -272,7 +272,7 @@ clustered (arms differenced per cell, seeds averaged within it: `evidence` serve
 never a binomial SE; the Agentic Benchmark Checklist is filled and published as an appendix
 ([`external-constraints.md`](external-constraints.md) § The preprint).
 
-Beside it, two round counts from `index.json::final`: **`rounds_to_separable`** (first round whose
+Beside it, two round counts from the ledger's `cycle_final` record (`final`): **`rounds_to_separable`** (first round whose
 pick separates from the origin on the shared panel) — quote this — and **`rounds_to_improved`** (first
 round that crowned a winner on `lift > 0.0`, no interval). A claim not naming which it rests on is not
 a result.

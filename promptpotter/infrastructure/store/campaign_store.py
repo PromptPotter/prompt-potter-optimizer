@@ -15,7 +15,7 @@ from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
     CampaignEdit,
-    HeadToHeadRecord,
+    Group,
     LifecycleFilter,
 )
 from promptpotter.domain.campaign_config import LaidSpan
@@ -31,13 +31,14 @@ from promptpotter.domain.cycle_paths import (
 )
 from promptpotter.domain.cycle_state import (
     ARM_ACTS,
-    CAMPAIGN_CEILING,
     CAMPAIGN_METERED,
+    CYCLE_HOLDS,
     CYCLE_INDEX,
     CYCLE_METERED,
     OWN_ROUNDS,
     RESOLVED_RUN,
     STANDING_ROUNDS,
+    CycleHolds,
     CycleState,
     ResolvedRun,
     StandingBudgetFold,
@@ -56,7 +57,7 @@ from promptpotter.domain.records.lineage import (
     CycleMintedRecord,
     CycleSupersededRecord,
 )
-from promptpotter.domain.records.money import CampaignCeilingRecord, StandingBudgetRecord
+from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import (
@@ -99,7 +100,7 @@ from promptpotter.infrastructure.store.layout import (
     cycle_ledgers,
     dataset_id_prefix,
     dataset_of_campaign_id,
-    head_to_head_path,
+    group_path,
     read_sandbox_owner,
 )
 from promptpotter.infrastructure.store.read_model import (
@@ -299,9 +300,7 @@ class CampaignStore:
             ),
         )
 
-    def _read_declared[M: (Campaign, HeadToHeadRecord)](
-        self, path: Path, model: type[M]
-    ) -> M | None:
+    def _read_declared[M: (Campaign, Group)](self, path: Path, model: type[M]) -> M | None:
         return read_file(path, model.model_validate_json, FileKind.MANIFEST)
 
     def load_campaign(self, campaign_id: str) -> Campaign | None:
@@ -376,34 +375,29 @@ class CampaignStore:
         write_json(path, campaign.model_dump(mode="json"))
         return path
 
-    def load_head_to_head(self, head_to_head_id: str) -> HeadToHeadRecord | None:
-        return self._read_declared(
-            head_to_head_path(self._base_dir, head_to_head_id), HeadToHeadRecord
-        )
+    def load_group(self, group_id: str) -> Group | None:
+        return self._read_declared(group_path(self._base_dir, group_id), Group)
 
     @contextmanager
-    def head_to_head_held(self, head_to_head_id: str) -> Iterator[HeadToHeadRecord | None]:
-        """The standing record, held against every other act on *head_to_head_id* for the block:
-        what one act pays toward, declares and mints under it, no other plans past. Never waited
-        on, since the block pays: a second act is refused before its first paid call."""
-        path = head_to_head_path(self._base_dir, head_to_head_id)
+    def group_held(self, group_id: str) -> Iterator[Group | None]:
+        """The standing group, held against every other act on *group_id* for the block: what one
+        act pays toward, declares and mints under it, no other plans past. Never waited on, since
+        the block pays: a second act is refused before its first paid call."""
+        path = group_path(self._base_dir, group_id)
         lock = take_lock(path.with_name(write_lock_name(path.name)), wait_s=0)
         if lock is None:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {head_to_head_id}; nothing was "
-                "minted, so retry once it ends",
+                f"another act is minting arms of head-to-head {group_id}; nothing was minted, so "
+                "retry once it ends",
                 code="head_to_head_busy",
             )
         try:
-            yield self.load_head_to_head(head_to_head_id)
+            yield self.load_group(group_id)
         finally:
             lock.release()
 
-    def declare_head_to_head(self, record: HeadToHeadRecord) -> None:
-        write_json(
-            head_to_head_path(self._base_dir, record.head_to_head_id),
-            record.model_dump(mode="json"),
-        )
+    def declare_group(self, group: Group) -> None:
+        write_json(group_path(self._base_dir, group.group_id), group.model_dump(mode="json"))
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive
@@ -726,16 +720,21 @@ class CampaignStore:
         """Read live by the book at each send, so a running change binds its next one."""
         return LedgerIndex.of(self.ledger(hop)).view(StandingBudgetFold)
 
-    def read_campaign_ceiling(self, campaign: Campaign) -> CampaignCeilingRecord:
-        """Off the campaign's root, which every cycle of it reads."""
-        return self.read(campaign.root_hop, CAMPAIGN_CEILING)
+    def holds(self, hop: CycleHop) -> CycleHolds:
+        return self.read(hop, CYCLE_HOLDS)
+
+    def read_campaign_ceiling(self, campaign: Campaign) -> Budget:
+        """The money axes its ceiling names, off the campaign's root, which every cycle of it
+        reads; none names none."""
+        ceiling = self.holds(campaign.root_hop).ceiling
+        return Budget() if ceiling is None else ceiling.bound
 
     def campaign_cycle(self, hop: CycleHop) -> CampaignCycle:
         return CampaignCycle(self.campaign(hop.campaign_id), hop.cycle_id)
 
     def armed_budget(self, at: CampaignCycle) -> Budget:
         """The axes an operator named: the campaign's money and its cycle's own."""
-        return self.read_campaign_ceiling(at.campaign).budget.over(
+        return self.read_campaign_ceiling(at.campaign).over(
             self.read_standing_budget(at.hop).budget
         )
 
@@ -747,7 +746,7 @@ class CampaignStore:
         if folded is None:
             return None
         return folded.model_copy(
-            update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign).budget)}
+            update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))}
         )
 
     def write_resolved_run(

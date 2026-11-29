@@ -68,7 +68,7 @@ def run_memory(session: Session) -> MemoryScope:
         case Optimize():
             return OpenAt(walks)
         case Compare(arm=arm):
-            record = session.store.campaigns.load_head_to_head(arm.head_to_head_id)
+            record = session.store.campaigns.load_group(arm.head_to_head_id)
             assert record is not None, "an arm's mint declares its head-to-head"
             return ArmOf(walks, record.ruler_version)
         case _:
