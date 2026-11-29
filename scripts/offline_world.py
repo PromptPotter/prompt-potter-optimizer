@@ -61,6 +61,7 @@ from promptpotter.infrastructure.llm.registry import (
     openai_compat_spec,
     providers,
 )
+from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
@@ -454,7 +455,7 @@ def _asker() -> str:
     """Empty for the run's own call; an L4 cell's inner campaign by its `inner_cell`, at the cycle
     whose ledger its run binds (`<cycle dir>/.runtime/ledger.jsonl`)."""
     scope = run_scope()
-    if scope.instrument is None:
+    if (book := bound_book()) is None or book.enclosing is None:
         return ""
     ledger, stores = scope.ledger, account_stores("an inner run's cell")
     assert isinstance(ledger, CycleEventLog), "an inner run binds its ledger"

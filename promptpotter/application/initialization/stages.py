@@ -1,32 +1,21 @@
-"""A launch's three stages: its request (`mint.py::LaunchRequest`, or a head-to-head's `Arms`), its
-admission of one run or N arms (`Admitted`), and each opening held (`HeldLaunch`), answered as one
-`Launched` however many it ran: held here, detached to its own process, or queued."""
+"""A launch's three stages: its request (`mint.py::LaunchRequest`, one run or a head-to-head's N
+arms), its admission (`Admitted`), and each opening held (`HeldLaunch`), answered as one `Launched`
+however many it ran: held here, detached to its own process, or queued."""
 
 from __future__ import annotations
 
 import asyncio
-import contextlib
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import AbstractAsyncContextManager, AsyncExitStack, ExitStack
 from dataclasses import dataclass, field
 from typing import Any, assert_never
 
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    RunnableDefinition,
-    effective_config,
-)
+from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.initialization.mint import (
-    CheckinStart,
-    CyclePlan,
     Hosted,
     LaunchRequest,
-    OpenedCheckin,
-    arm_plans,
-    mint,
-    open_checkin,
+    MintAsk,
 )
-from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.jobs.holds import sends_on
 from promptpotter.application.jobs.launcher.admission import (
     admit_arms,
@@ -39,20 +28,14 @@ from promptpotter.application.jobs.launcher.held import JobSpec, launched_as, sp
 from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import ServedPipeline
 from promptpotter.application.preflight import refuse_unreachable
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import Session
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import QueuedLaunch
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.llm.wallet import Send
-from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -126,94 +109,6 @@ class Launched:
     exits: list[asyncio.Task[None]] = field(default_factory=list)
 
 
-@dataclass(frozen=True, slots=True)
-class DatasetArms:
-    """Arms on a committed dataset: a framing it still owes is paid once, for every arm. *closing*
-    closes what opened the session every arm shares, once the act ends."""
-
-    session: Launch
-    layers: ConfigLayers
-    closing: AsyncExitStack
-
-
-@dataclass(frozen=True, slots=True)
-class CheckinArms:
-    """Arms a check-in's Start mints: the draft's ledger bills the first, and the mint closes it.
-    Carries the claim, which refuses every edit of the draft until then."""
-
-    claim: DraftClaim
-    opened: OpenedCheckin
-    closing: AsyncExitStack
-
-
-type ArmSource = DatasetArms | CheckinArms
-
-
-async def dataset_arms(
-    stores: Stores, dataset: RunnableDefinition, stated: CampaignLayer | None
-) -> DatasetArms:
-    """*stated* is a declaration in place of the dataset's own (`ConfigLayers.of`)."""
-    await refuse_unreachable(stores, dataset.name, dataset.owner, dataset.endpoint)
-    closing = AsyncExitStack()
-    session = await closing.enter_async_context(
-        init_services(dataset, identity=stores.identity, stores=stores)
-    )
-    return DatasetArms(session, ConfigLayers.of(dataset, stated), closing)
-
-
-async def checkin_arms(stores: Stores, claim: DraftClaim, served: ServedPipeline) -> CheckinArms:
-    await refuse_unreachable(stores, None, served.connector, served.endpoint)
-    closing = AsyncExitStack()
-    opened = await closing.enter_async_context(open_checkin(stores, claim.draft_id, served))
-    return CheckinArms(claim, opened, closing)
-
-
-def _opened(source: ArmSource) -> tuple[Launch, ConfigLayers, OpenedCheckin | None]:
-    match source:
-        case DatasetArms(session=session, layers=layers):
-            return session, layers, None
-        case CheckinArms(opened=opened):
-            return opened.session, opened.layers, opened
-        case _:
-            assert_never(source)
-
-
-@dataclass(frozen=True, slots=True)
-class Arms:
-    """A head-to-head's request: every arm planned off one *source*, in *request*'s order."""
-
-    source: ArmSource
-    request: HeadToHeadRequest
-    plans: list[CyclePlan]
-
-    async def minted(self, openings: list[Opening]) -> list[HeldLaunch]:
-        """All arms minted, each job landed on its cycle as it lands, each arm's opening riding its
-        own `HeldLaunch.closing`; a failure closes every arm, stamping every cycle minted before it.
-        Each arm's session is the source's, which the admission's act closes past every hand-off."""
-        closings = [AsyncExitStack() for _ in openings]
-        try:
-            async with AsyncExitStack() as every:
-                for closing, opening in zip(closings, openings, strict=True):
-                    closing.push_async_exit(opening)
-                    every.push_async_exit(closing)
-                # A check-in's draft paid toward its first arm, which adopts it.
-                _, _, opened = _opened(self.source)
-                minting = mint(
-                    self.plans,
-                    openings=openings,
-                    adopting=None if opened is None else opened.draft.draft_id,
-                )
-                minted = [cycle async for cycle in minting]
-                every.pop_all()
-        finally:
-            if isinstance(self.source, CheckinArms):
-                self.source.claim.release()
-        return [
-            HeldLaunch(opening, cycle.hop, closing, RunMode(), cycle)
-            for opening, cycle, closing in zip(openings, minted, closings, strict=True)
-        ]
-
-
 async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequest:
     """The request's money admission, in the process its run holds in, past the launch probe:
     its ask's share and its stand under one gate, what it was granted held on *opening*, answered
@@ -231,26 +126,36 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
 
 
 async def hold(
-    request: LaunchRequest, opening: Opening, mode: RunMode, *, here: bool
-) -> HeldLaunch:
-    """THE way into a held run: past the queue and the money admission, then the request's cycle
-    opened, its session and the opening's exit riding the held run's ``closing``. One with no hop
-    yet mints it, so a refusal before then leaves nothing written and one after stamps the minted
-    cycle; an existing one is never stamped, and is opened only *here*, never twice: a detached
-    run opens it in its own process. A check-in's claim ends with this hold however it ends."""
+    request: LaunchRequest, openings: list[Opening], mode: RunMode, *, here: bool
+) -> list[HeldLaunch]:
+    """THE way into held runs: past the queue and a lone run's money admission (arms were granted
+    theirs at `admit`), then the request's cycles opened through the one mint, each opening's exit
+    riding its held run's ``closing``. One with no hop yet mints it, so a refusal before then
+    leaves nothing written and one after stamps every cycle minted; an existing one is never
+    stamped, and is opened only *here*, never twice: a detached run opens it in its own process.
+    A check-in's claim ends with this hold however it ends."""
+    closings = [AsyncExitStack() for _ in openings]
     try:
-        async with AsyncExitStack() as closing:
-            closing.push_async_exit(opening)
-            standing = await admit_and_hold(request, opening)
-            if standing.at is not None and not here:
-                return HeldLaunch(opening, standing.at.hop, closing.pop_all(), mode, None)
-            opened = await closing.enter_async_context(standing.open(opening))
+        async with AsyncExitStack() as every:
+            for closing, opening in zip(closings, openings, strict=True):
+                closing.push_async_exit(opening)
+                every.push_async_exit(closing)
+            standing = request
+            if (lone := openings[0]).held is None:
+                standing = await admit_and_hold(request, lone)
+                if standing.at is not None and not here:
+                    every.pop_all()
+                    return [HeldLaunch(lone, standing.at.hop, closings[0], mode, None)]
             # The opened cycle is what it reads back as, which a detached run rebuilds: a mint
             # lays the one span it writes, a resume reads its line.
-            return HeldLaunch(opening, opened.hop, closing.pop_all(), mode, opened)
+            opened = await closings[0].enter_async_context(standing.open(openings))
+            every.pop_all()
     finally:
-        if isinstance(request, CheckinStart):
-            request.claim.release()
+        request.release()
+    return [
+        HeldLaunch(opening, session.hop, closing, mode, session)
+        for opening, session, closing in zip(openings, opened, closings, strict=True)
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,7 +164,7 @@ class Admitted:
     its slot, or, for one run alone, its place in the queue; nothing of any cycle is written yet."""
 
     openings: list[Opening]
-    asked: LaunchRequest | Arms
+    asked: LaunchRequest
     mode: RunMode
     inline: Inline | None
 
@@ -269,9 +174,7 @@ class Admitted:
 
     def _source(self) -> AbstractAsyncContextManager[object]:
         """What opened the session every arm shares, closed once the act ends."""
-        if isinstance(self.asked, Arms):
-            return self.asked.source.closing
-        return contextlib.nullcontext()
+        return self.asked.closing
 
     async def withdraw(self, exc: BaseException) -> None:
         """Each slot or place given back, where the act that admitted it raised before any run
@@ -283,21 +186,13 @@ class Admitted:
                 else:
                     await opening.abandon(exc)
 
-    async def _holding(self, *, here: bool) -> list[HeldLaunch]:
-        match self.asked:
-            case Arms() as arms:
-                return await arms.minted(self.openings)
-            case request:
-                (opening,) = self.openings
-                return [await hold(request, opening, self.mode, here=here)]
-
     async def held(self) -> list[HeldLaunch]:
         """Each run held here: past the queue, the money admission and its cycle's session."""
-        return await self._holding(here=True)
+        return await hold(self.asked, self.openings, self.mode, here=True)
 
     async def handed(self) -> list[HeldLaunch]:
         """Held for where each run goes: inline, its session opened here; else in its own process."""
-        return await self._holding(here=self.inline is not None)
+        return await hold(self.asked, self.openings, self.mode, here=self.inline is not None)
 
     async def run_here[T](self, act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
         """*act* on each run held here, in order, inside what opened them (a host's arms)."""
@@ -313,8 +208,7 @@ class Admitted:
         if any(opening.job.queued for opening in self.openings):
             if holding is not None:
                 holding.close()
-            if isinstance(self.asked, CheckinStart):
-                self.asked.claim.release()
+            self.asked.release()
             return Launched(self.launches)
         async with self._source():
             held = await (self.handed() if holding is None else holding)
@@ -335,9 +229,21 @@ def admit(
     """Call AFTER everything a person types: a slot held across an interactive check-in is lost.
     Every slotted launch first reclaims what a dead producer left, so the machine it counts is
     live; its sweep and its admission wait on the gate, so every async door offloads it once. A
-    queued one files its ask and waits on disk; its process asks its campaign again."""
+    queued one files its ask and waits on disk; its process asks its campaign again. A
+    head-to-head's arms, planned (`LaunchRequest.planned`), take slots and money under one gate,
+    all or none, never queued: each binds on what it declared alone, and none is held inline."""
     hop = None if request.at is None else request.at.hop
-    match holder := request.holder:
+    holder = request.holder
+    if isinstance(request.cycle, MintAsk) and request.cycle.arms is not None:
+        assert not isinstance(holder, InnerRun), "an inner seat asks no head-to-head"
+        sweep(stores.projects_root)
+        configs = [
+            (effective_config(p.spec), p.session.backend_client.connector) for p in request.plans
+        ]
+        asks = [(c.optimization.budget, sends_on(stores, c, on)) for c, on in configs]
+        openings = admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)
+        return Admitted(openings, request, mode, None)
+    match holder:
         case CampaignLaunch() if inline is not None and inline.claimed is not None:
             opening = Opening.of(stores, job_registry, inline.claimed)
             with ExitStack() as refused:
@@ -369,48 +275,3 @@ def admit(
         case _:
             assert_never(holder)
     return Admitted([opening], request, mode, inline)
-
-
-async def admit_head_to_head(
-    source: ArmSource,
-    request: HeadToHeadRequest,
-    *,
-    job_registry: JobRegistry,
-    holder: CampaignLaunch | EmbeddedRun,
-) -> Admitted:
-    """Every arm planned and admitted before any is minted. Each arm's budget is its own
-    declaration's, so an arm binds on what it declared alone. A refusal closes *source*, whose
-    session nothing else would close."""
-    session, layers, opened = _opened(source)
-    async with AsyncExitStack() as refused:
-        refused.push_async_exit(source.closing)
-        plans = await arm_plans(
-            session,
-            layers,
-            request,
-            session.bank.samples,
-            origin_override=None if opened is None else opened.origin_override,
-        )
-        if opened is not None:
-            await asyncio.to_thread(opened.land)
-        # The arms share the session's dataset, so its connector.
-        connector = session.backend_client.connector
-        configs = [effective_config(plan.spec) for plan in plans]
-        asks = [
-            (config.optimization.budget, sends_on(session.store, config, connector))
-            for config in configs
-        ]
-        # Off the loop, once: the sweep and the admission wait on the gate and scan every ledger.
-        admitted = await asyncio.to_thread(_admit, asks, session.store, job_registry, holder)
-        refused.pop_all()
-    return Admitted(admitted, Arms(source, request, plans), RunMode(), None)
-
-
-def _admit(
-    asks: list[tuple[Budget, tuple[Send, ...]]],
-    stores: Stores,
-    job_registry: JobRegistry,
-    holder: CampaignLaunch | EmbeddedRun,
-) -> list[Opening]:
-    sweep(stores.projects_root)
-    return admit_arms(asks, stores=stores, job_registry=job_registry, holder=holder)

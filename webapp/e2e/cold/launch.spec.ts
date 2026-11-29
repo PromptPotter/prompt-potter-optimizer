@@ -65,13 +65,22 @@ test("Start runs the round live, and it pauses, resumes and forks", async ({ pag
   await expect(resume, "a pause pressed mid-round never landed").toBeVisible({ timeout: 120_000 });
   await shot(page, "03-paused");
 
+  // The resumed run walks on: live, or already past the rounds it paused at, since the offline world
+  // can close the last rounds before the dock renders "Pause run".
+  const [run] = await campaigns(request);
+  const closed = async () => roundsOf(await dashboard(request, run!)).length;
+  const pausedAt = await closed();
   await resume.click();
-  await expect(pause, "the resumed run is never live").toBeVisible({ timeout: 120_000 });
+  await expect
+    .poll(async () => (await pause.isVisible()) || (await closed()) > pausedAt, {
+      message: "the resumed run never walked on",
+      timeout: 120_000,
+    })
+    .toBeTruthy();
   await shot(page, "04-resumed");
 
   // A fork off a candidate the ended run measured: the campaign's tree gains it, and it runs its round.
   await expect(pause, "the resumed run never ended its rounds").toBeHidden({ timeout: 300_000 });
-  const [run] = await campaigns(request);
   const tree = async () => (await request.get(`/api/v1/hierarchy/${run!.id}`)).text();
   await page.getByRole("button", { name: "Dashboard" }).click();
   await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();

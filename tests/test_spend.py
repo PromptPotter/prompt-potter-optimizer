@@ -97,7 +97,7 @@ from promptpotter.application.head_to_head_price import (
 )
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.initialization import mint, open_cycle, stages
-from promptpotter.application.initialization.mint import ForkLaunch
+from promptpotter.application.initialization.mint import ForkAsk, LaunchRequest
 from promptpotter.application.initialization.stages import (
     HeldLaunch,
     Inline,
@@ -302,7 +302,6 @@ from promptpotter.infrastructure.llm.wallet import (
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_scope import (
     rescope,
-    run_scope,
     scoped,
 )
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
@@ -1616,7 +1615,7 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     at = _at(built_stores, root)
     dataset = campaign_dataset(built_stores, at.campaign)
-    request = ForkLaunch(at, dataset, asked, CycleStart(), Budget(usd=0.5))
+    request = LaunchRequest(dataset, Budget(usd=0.5), ForkAsk(at, asked, CycleStart()))
     forking = admit(request, RunMode(), stores=built_stores, job_registry=shared, inline=Inline())
     (opening,) = forking.openings
     asyncio.run(admit_and_hold(request, opening))
@@ -2572,12 +2571,10 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     )
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
     with scoped(filed_as="bench"), scoped(book=book):
-        enter_inner_cell(
+        _, spawner = enter_inner_cell(
             _inner_seat(built_stores, inner_cells("potter"))[0].spawn, built_stores.campaigns, "c"
         )
-        mode = run_scope().instrument
-        assert mode is not None
-        with _billing_on(benched, spend_book(5.0, spawner=book, kind=mode.kind)):
+        with _billing_on(benched, spend_book(5.0, spawner=book, kind=spawner.kind)):
             telemetry.emit_replay_usage(
                 node="cell",
                 usage=TokenAccount(input=10, output=5),

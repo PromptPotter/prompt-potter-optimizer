@@ -52,10 +52,10 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
 from promptpotter.infrastructure.llm.pricing import refresh_rates
-from promptpotter.infrastructure.llm.spend_book import bound_book, filed, require_spend_book
+from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book, filed
 from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
-from promptpotter.infrastructure.run_scope import rescope, run_scope
+from promptpotter.infrastructure.run_scope import held, rescope
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer
 from promptpotter.infrastructure.store.stores import Stores
@@ -154,9 +154,9 @@ def arm_run_controls(session: Session) -> None:
         live=True,
     )
     book.ledger = billing_ledger("the run's book")
-    # A nested run (an L4 inner cell) arms inside its spawner's scope, whose book admits it too.
-    if run_scope().instrument is not None:
-        book.enclosing = require_spend_book("an inner run's book")
+    # A nested run (an L4 inner cell) arms in its spawner's book, which admits it too.
+    if (spawner := session.span.spawner) is not None:
+        book.enclosing, book.root_round = held(spawner.book, SpendBook), spawner.root_round
     rescope(book=book)
     store = session.store
     session.span.control = replace(

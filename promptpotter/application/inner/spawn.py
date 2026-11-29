@@ -1,6 +1,4 @@
-"""Instrument mode rides `run_scope.py::RunScope.instrument` alone, laid by `tasks.py::enter_inner_cell`.
-
-The recursion's connector; the connector table loads it by name, so no backend package imports the application."""
+"""The recursion's connector; the connector table loads it by name, so no backend package imports the application."""
 
 from __future__ import annotations
 
@@ -15,7 +13,8 @@ from promptpotter.application.datasets.authored import ConfigLayers, runnable_de
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
-    InnerSeat,
+    LaunchRequest,
+    MintAsk,
     resolve_cycle_plan,
     resolve_resume,
 )
@@ -62,9 +61,11 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
@@ -258,7 +259,9 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 
 
 @asynccontextmanager
-async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldLaunch]:
+async def _open_seat(
+    cell: _InnerCell, store: Stores, spawner: Spawner
+) -> AsyncIterator[HeldLaunch]:
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -285,7 +288,8 @@ async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldLaunc
             # The arm's fault, banked on its cell in the selection's own words, before anything is sent.
             raise CellUnscoreableError(str(refused), spent={}) from refused
         # Admitted BEFORE the mint, as every slotless door is: a refusal mints no seat.
-        seat = InnerSeat(plan, cell.campaign_id, dataset, at)
+        opens = MintAsk(campaign_id=cell.campaign_id) if at is None else at
+        seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
         admitted = await asyncio.to_thread(
             admit,
             seat,
@@ -308,8 +312,9 @@ async def _run_inner_campaign(
     words its stop was declared in, off its ledger."""
     store = claim_sandbox(cell.ctx)
     # Over the seat too: its init reads what this cell remembers.
-    with scoped(memory=enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id)):
-        async with _open_seat(cell, store) as held, AsyncExitStack() as unrun:
+    memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id)
+    with scoped(memory=memory):
+        async with _open_seat(cell, store, spawner) as held, AsyncExitStack() as unrun:
             # The seat's run ends inside: its opening's exit is its END.
             unrun.push_async_exit(held.closing)
             session = held.opened()

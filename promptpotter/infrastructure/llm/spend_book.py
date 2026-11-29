@@ -44,7 +44,6 @@ from promptpotter.infrastructure.llm.telemetry import (
     billing_ledger,
     call_price,
     campaign_priced,
-    current_round,
     filed_kind,
     token_usage_record,
 )
@@ -259,8 +258,9 @@ class SpendBook:
         self.ledger: CycleEventLog | None = None
         # A nested run's spawner's book, bound around the run as it arms: each send is admitted
         # against this book AND every book enclosing it, which files it as its job's hold names
-        # (`nested_kind`).
+        # (`nested_kind`), in its root's round, which a late bill names too.
         self.enclosing: SpendBook | None = None
+        self.root_round: int | None = None
 
     def _money(self) -> Money:
         return money_on(self.charges.path)
@@ -592,10 +592,7 @@ class SpendBook:
         (the nested run binds its own); ``None`` on a root book."""
         if self.enclosing is None:
             return None
-        mode = run_scope().instrument
-        return RootFiling(
-            kind=self.nested_kind(), round=current_round() if mode is None else mode.root_round
-        )
+        return RootFiling(kind=self.nested_kind(), round=self.root_round)
 
     def prices_sends(self) -> bool:
         """Whether ANY send is held in dollars here: a price list is then needed whoever pays."""

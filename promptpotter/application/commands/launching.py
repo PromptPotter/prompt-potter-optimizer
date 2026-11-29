@@ -20,11 +20,9 @@ from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.initialization.mint import (
-    CheckinStart,
-    ExistingCycle,
-    ForkLaunch,
-    FreshMint,
+    ForkAsk,
     LaunchRequest,
+    MintAsk,
     assert_origin_ready,
 )
 from promptpotter.application.initialization.stages import (
@@ -34,9 +32,6 @@ from promptpotter.application.initialization.stages import (
     Inline,
     Launched,
     admit,
-    admit_head_to_head,
-    checkin_arms,
-    dataset_arms,
 )
 from promptpotter.application.jobs.holds import declare_run_budget, launch_money_refusal
 from promptpotter.application.jobs.launcher.opening import ForkCut
@@ -79,7 +74,7 @@ from promptpotter.domain.command_payloads import (
     sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
+from promptpotter.domain.job import InnerRun, Job
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.phases import INNER_PAUSE_REFUSAL
 from promptpotter.domain.pipeline_overlay import permitted_models_from_narrowing
@@ -88,6 +83,7 @@ from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSch
 from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
@@ -180,7 +176,9 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
         start = parse_cycle_start(payload.start, stores, at)
-        fork = ForkLaunch(at, campaign_dataset(stores, at.campaign), payload, start, payload.budget)
+        fork = LaunchRequest(
+            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start)
+        )
         declared, sends = fork.declares(stores)
         asked, _ = declare_run_budget(
             declared, armed=fork.armed_budget(stores), requested=fork.budget
@@ -222,18 +220,23 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
 async def _admitted[P: CommandPayload](
     dispatched: Dispatched[P], request: LaunchRequest, mode: RunMode
 ) -> Admitted:
-    """*request* admitted for the command it acts, off the loop: its sweep and its admission wait on
-    the gate."""
+    """*request* planned (`LaunchRequest.planned`), then admitted for the command it acts, off the
+    loop: its sweep and its admission wait on the gate. A refusal closes what its arms planned off."""
     dispatcher = dispatched.dispatcher
-    return await asyncio.to_thread(
-        admit,
-        request,
-        mode,
-        stores=dispatcher.stores,
-        job_registry=dispatcher.job_registry,
-        inline=dispatcher.inline,
-        asked=Asked(dispatched.command_id, dispatched.door),
-    )
+    request = await request.planned(dispatcher.stores)
+    async with AsyncExitStack() as refused:
+        refused.push_async_exit(request.closing)
+        admitted = await asyncio.to_thread(
+            admit,
+            request,
+            mode,
+            stores=dispatcher.stores,
+            job_registry=dispatcher.job_registry,
+            inline=dispatcher.inline,
+            asked=Asked(dispatched.command_id, dispatched.door),
+        )
+        refused.pop_all()
+    return admitted
 
 
 async def _hand_over(
@@ -349,10 +352,10 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(hop, after)
         at = dispatched.at
-        request = ExistingCycle(
-            at,
+        request = LaunchRequest(
             campaign_dataset(stores, at.campaign),
             payload.budget,
+            at,
             step_rounds=payload.step_rounds,
             hosted=dispatcher.hosted,
         )
@@ -370,8 +373,8 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
     async def _apply_fork() -> Launched:
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
-        request = ForkLaunch(
-            at, campaign_dataset(stores, at.campaign), payload, start, payload.budget
+        request = LaunchRequest(
+            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start)
         )
         admitted = await _admitted(dispatched, request, payload.mode)
         held = _held_fork(dispatched, admitted)
@@ -426,18 +429,16 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
 
     async def _apply_mint() -> Launched:
         dataset = offered_dataset(dispatcher.stores, payload.dataset_name)
-        request = FreshMint(
-            dataset=dataset,
-            budget=payload.budget,
-            layers=ConfigLayers.of(dataset, payload.campaign_config).over(
-                sent(payload.optimization)
-            ),
-            task_text=payload.task_text,
+        layers = ConfigLayers.of(dataset, payload.campaign_config).over(sent(payload.optimization))
+        request = LaunchRequest(
+            dataset,
+            payload.budget,
+            MintAsk(layers, payload.task_text),
             step_rounds=payload.step_rounds,
             hosted=dispatcher.hosted,
         )
         # Refused here, before a slot is asked for: a queued mint would refuse it only later.
-        request.campaign_config(dispatcher.stores)
+        request.declares(dispatcher.stores)
         admitted = await _admitted(dispatched, request, RunMode())
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
@@ -464,12 +465,9 @@ async def mint_head_to_head(
 
     async def _act() -> StartAnswer:
         dataset = offered_dataset(stores, name)
-        admitted = await admit_head_to_head(
-            await dataset_arms(stores, dataset, payload.campaign_config),
-            request,
-            job_registry=dispatcher.job_registry,
-            holder=CampaignLaunch(name) if hosted is None else EmbeddedRun(name),
-        )
+        ask = MintAsk(ConfigLayers.of(dataset, payload.campaign_config), arms=request)
+        launch = LaunchRequest(dataset, Budget(), ask, hosted=hosted)
+        admitted = await _admitted(dispatched, launch, RunMode())
         return admitted if hosted is not None else await admitted.launched()
 
     return Applier(_act, effect_fn=_launched_effect, rides=_withdraw)
@@ -487,27 +485,15 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
         assert_origin_ready(draft, draft_pipeline(stores, draft, served))
         return draft, served
 
-    async def _admit() -> Admitted:
-        draft, served = await _ready()
-        request = CheckinStart(claim, draft.dataset_name, start.budget, served)
-        return await _admitted(dispatched, request, RunMode())
-
-    async def _admit_arms(request: HeadToHeadRequest) -> Admitted:
-        # Its draft lands once every arm passed its refusals.
-        source = await checkin_arms(stores, claim, (await _ready())[1])
-        return await admit_head_to_head(
-            source,
-            request,
-            job_registry=dispatcher.job_registry,
-            holder=CampaignLaunch(source.opened.draft.dataset_name, draft_id=claim.draft_id),
-        )
-
     # The claim and the slot ride the admitted launch to its mint; a second Start refuses while it
     # holds the claim, and is not found once it minted. A retry under its key answers the first
-    # launch, minted or not (`relaunched`).
+    # launch, minted or not (`relaunched`). Arms land its draft once every arm passed its refusals.
     async def _run() -> StartAnswer:
-        request = start.head_to_head
-        return await _admit() if request is None else await _admit_arms(request)
+        draft, served = await _ready()
+        ask = MintAsk(
+            checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head
+        )
+        return await _admitted(dispatched, LaunchRequest(None, start.budget, ask), RunMode())
 
     return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=_withdraw)
 

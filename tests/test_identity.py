@@ -156,7 +156,6 @@ from promptpotter.application.initialization.mint import (
     CyclePlan,
     OriginIncompleteError,
     arm_plans,
-    commit_upload_definition,
     fresh_campaign_id,
     resolve_cycle_plan,
     resolve_resume,
@@ -2221,7 +2220,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     documents = upload_documents(built_stores, knobbed, upload_laid)
     assert documents is not None
     planned_on = draft_definition(built_stores, knobbed, documents)
-    commit_upload_definition(built_stores, knobbed, documents)
+    write_own_definition(built_stores, knobbed.slug, **documents)
     assert planned_on == runnable_definition(resolve_dataset(built_stores, knobbed.slug)), (
         "a check-in plans on another definition than its landing writes"
     )
@@ -4788,8 +4787,11 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
     )
 
     async def opened_schema() -> object:
-        async with init_mint.open_checkin(built_stores, draft.draft_id, served) as opened:
-            return opened.session.pipeline_read.declared_schema()
+        with built_stores.drafts.hold(draft.draft_id) as claim:
+            async with init_mint.open_source(
+                built_stores, None, None, claim=claim, served=served
+            ) as opened:
+                return opened.session.pipeline_read.declared_schema()
 
     assert asyncio.run(opened_schema()) == draft_pipeline(built_stores, draft, served).declared, (
         "the run inits on another pipeline than the one its Start was checked against"
@@ -4880,9 +4882,12 @@ def test_an_uploads_start_selects_once_and_lands_nothing_before_its_first_plan(
     monkeypatch.setattr(init_mint, "select_optimizer", selecting)
 
     async def first_plan() -> None:
-        async with init_mint.open_checkin(built_stores, draft.draft_id, served) as opened:
-            session, config = laid_session(opened.session, opened.layers)
-            resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+        with built_stores.drafts.hold(draft.draft_id) as claim:
+            async with init_mint.open_source(
+                built_stores, None, None, claim=claim, served=served
+            ) as opened:
+                session, config = laid_session(opened.session, opened.layers)
+                resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
 
     asyncio.run(first_plan())
     assert len(selections) == 1, f"a Start selected {len(selections)} times before its first plan"

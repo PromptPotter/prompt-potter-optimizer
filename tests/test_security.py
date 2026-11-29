@@ -112,11 +112,11 @@ from promptpotter.application.host_surface import (
 )
 from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.initialization.mint import (
-    CheckinStart,
+    LaunchRequest,
     fresh_campaign_id,
     resolve_cycle_plan,
 )
-from promptpotter.application.initialization.stages import Admitted, Arms, CheckinArms, Launched
+from promptpotter.application.initialization.stages import Admitted, Launched
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
 from promptpotter.application.jobs.launcher.admission import (
@@ -4429,8 +4429,8 @@ async def test_a_reopen_of_a_draft_its_queued_start_holds_serves_that_starts_sta
         "a reopen served another Start than the one holding its draft"
     )
     await queued_start.withdraw(RuntimeError("left the queue"))
-    assert isinstance(queued_start.asked, CheckinStart), "guard"
-    queued_start.asked.claim.release()
+    assert isinstance(queued_start.asked, LaunchRequest), "guard"
+    queued_start.asked.release()
     assert (await answered("draft", {"draft_id": draft["draft_id"]}))["start"] is None, (
         "a withdrawn Start still held its reopened draft"
     )
@@ -4482,10 +4482,10 @@ async def test_a_head_to_head_start_withdrawn_unrun_closes_the_client_its_arms_o
         StartCheckinPayload(draft_id=draft["draft_id"], head_to_head=arms), "k", door=Door.HOST
     )
     admitted = (await dispatcher.dispatch(call)).result
-    assert isinstance(admitted, Admitted) and isinstance(admitted.asked, Arms), "guard"
+    assert isinstance(admitted, Admitted), "guard"
     source = admitted.asked.source
-    assert isinstance(source, CheckinArms), "guard"
-    client = source.opened.session.backend_client
+    assert source is not None and source.claim is not None, "guard"
+    client = source.session.backend_client
     await admitted.withdraw(RuntimeError("the act raised past its answer"))
     source.claim.release()
     assert client.http.is_closed, (

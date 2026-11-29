@@ -31,6 +31,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import HeldBudget
@@ -87,6 +88,8 @@ class LaunchSpan:
     # onto a fork, the run's `finally` releases the last.
     hold: ProducerHold | None = None
     projecting: Projecting | None = None
+    # An L4 inner run's spawner, laid at its open: its book arms nested in the spawner's.
+    spawner: Spawner | None = None
 
     def launch_clock(self) -> LaunchClock:
         if self.clock is None:

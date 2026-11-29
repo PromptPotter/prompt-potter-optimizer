@@ -29,11 +29,13 @@ from promptpotter.domain.pipeline_schema import (
     NodeSearchNarrowing,
     PipelineNode,
 )
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import filed_kind
-from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, run_scope
+from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
@@ -341,10 +343,12 @@ def inner_instrument_config(
     )
 
 
-def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> ArmOf:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it returns."""
-    # INSIDE the cell's own task, or the mode leaks to the spawner; before the cell's run binds its
-    # own round, so this still reads the spawner's: the root's, as the spawner is the root. Its
-    # book stays bound for the seat's ask (`InnerSeat.ask`) and its run's arm.
-    rescope(instrument=InstrumentMode(run_scope().round, filed_kind(CELL.kind)), filed_as=None)
-    return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler)
+def enter_inner_cell(
+    ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str
+) -> tuple[ArmOf, Spawner]:
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it
+    returns, beside its spawner, taken before the cell's run binds its own round: the root's."""
+    # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
+    spawner = Spawner(require_spend_book("an inner cell"), filed_kind(CELL.kind), run_scope().round)
+    rescope(filed_as=None)
+    return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler), spawner

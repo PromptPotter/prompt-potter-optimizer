@@ -4,10 +4,12 @@ reading it back. A handle's own module narrows it at its one reader (`run_scope.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from promptpotter.domain.records.money import RootFiling
+from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.identity import TenantId
 
 
@@ -32,3 +34,13 @@ class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
 class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
     @property
     def walks(self) -> object: ...
+
+
+@dataclass(frozen=True)
+class Spawner:
+    """An L4 inner cell's spawner (`tasks.py::enter_inner_cell`): its book, the kind it files the
+    cell's sends as, the ROOT's round. Its seat's job holds on it; the cell's run's book nests in it."""
+
+    book: SpendHandle
+    kind: TokenUsageKind
+    root_round: int | None

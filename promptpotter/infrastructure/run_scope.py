@@ -35,17 +35,6 @@ UNBOUND: Literal[Unbound.UNBOUND] = Unbound.UNBOUND
 
 
 @dataclass(frozen=True)
-class InstrumentMode:
-    """An L4 inner cell's: ``root_round`` is its root's round, ``kind`` what the spawner files the
-    cell's sends as (its connector's cell, as the spawning pass files it), which the cell's job hold
-    and its sends' `RootFiling` name; the cell's own ledger files each call as itself (L4 is one
-    level deep, `docs/concepts/l4.md` § Depth)."""
-
-    root_round: int | None
-    kind: TokenUsageKind
-
-
-@dataclass(frozen=True)
 class RunScope:
     # The ledger `ledger.py::append_record` lands on, lent to it on its own cycle; a bound ``None``
     # is the declared mute of a probe render, every cycle's.
@@ -68,9 +57,6 @@ class RunScope:
     send_budget: SendBudgetHandle | None = None
     # The open cell's hold on the account, which its sends draw on.
     reservation: str | None = None
-    # An L4 inner cell's mode, laid at the cell's entry inside its own task and never undone
-    # there, so it covers FINALIZE: a late bill names its root's round too.
-    instrument: InstrumentMode | None = None
     # The scoring pass a walk's cells measure, laid at its INGRESS (`scope_context`), or a
     # re-entering asker inherits it stale; ``None`` is an origin pass.
     measured: MeasuredPass | None = None

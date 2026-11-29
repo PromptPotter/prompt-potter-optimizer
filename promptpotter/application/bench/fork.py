@@ -209,7 +209,7 @@ def cut_run_fork(
     start: CycleStart | None = None,
 ) -> ForkCut:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
-    landed on the child, as `ForkLaunch.stand` cuts an operator's: no set-limits between them
+    landed on the child, as `LaunchRequest.stand` cuts an operator's: no set-limits between them
     re-shares the campaign without the fork. Its share is what the line has left, since
     *session*'s metered spend is the campaign's."""
     held = session.span.held

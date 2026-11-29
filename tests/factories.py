@@ -26,7 +26,7 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.loaders import cut_identity
 from promptpotter.application.embedded_run import enter
-from promptpotter.application.initialization.mint import FreshMint, Hosted, run_spec
+from promptpotter.application.initialization.mint import Hosted, LaunchRequest, MintAsk, run_spec
 from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
 from promptpotter.application.initialization.stages import HeldLaunch, admit
 from promptpotter.application.inner import spawn
@@ -144,6 +144,7 @@ from promptpotter.domain.ruler import (
     anchor_id_of,
     flat_ruler_id,
 )
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import (
     CellSheet,
@@ -161,7 +162,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.producer_lock import hold_cycle
-from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, scoped
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
@@ -393,8 +394,7 @@ def spend_book(
     if spawner is None:
         hold_job(account, job, reserve)
     else:
-        with scoped(instrument=InstrumentMode(root_round=None, kind=kind)):
-            hold_job(account, job, Budget(), spawner=spawner)
+        hold_job(account, job, Budget(), spawner=Spawner(spawner, kind, None))
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
         share=Budget(usd=usd_cap),
@@ -652,11 +652,10 @@ async def opened_round(
     layers = ConfigLayers.over_defaults(raw)
     admitted = await asyncio.to_thread(
         admit,
-        FreshMint(
+        LaunchRequest(
             runnable_definition(resolve_dataset(entered, dataset)),
             Budget(),
-            layers,
-            None,
+            MintAsk(layers),
             hosted=Hosted(),
         ),
         RunMode(),
@@ -860,10 +859,11 @@ async def inner_seat(
     workload = InProcessWorkload(None, None, None, spawn=spawning)
     outer = spend_book(1000.0)
     with scoped(account=stores), scoped(book=outer), scoped(round=0):
-        rescope(instrument=InstrumentMode(root_round=0, kind="backend"))
         cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
         async with (
-            spawn._open_seat(cell, spawn.claim_sandbox(spawning)) as held,
+            spawn._open_seat(
+                cell, spawn.claim_sandbox(spawning), Spawner(outer, "backend", 0)
+            ) as held,
             held.closing,
             launched(held, round_num=round_num) as ctx,
         ):

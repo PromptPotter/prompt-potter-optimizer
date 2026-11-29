@@ -423,6 +423,10 @@ written under the gate.
   ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
   **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
+- **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening._stamp`
+  catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
+  pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
+  **Re-test:** a stamp that fails leaves the claim reading its failure.
 
 ## 07 · Config, pipeline, datasets
 
@@ -491,6 +495,13 @@ sole route for a backend tunable.
   Root: the install's public host is one fact that the guard and the CORS list both derive from, never
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
+- **`PipelineRead.dataset_overlay` is spelled twice** (b5-node, 11-29): `initialization/wiring.py::_session`
+  and `pipeline_resolve.py::merge_outside_run` each pull every node's `config` out of `pipeline.nodes`.
+  Root: one reader on the dataset definition. **Rides with:** b7-resolved.
+  **Re-test:** `git grep -n "dataset_overlay=" -- promptpotter` names one builder.
+- **A judge-or-call model read is an isinstance at each site** (b5-node, 11-29): `free_tier.py::model_calls`
+  and `jobs/holds.py` both branch on `JudgeStage`. Root: one `answered_by` on both.
+  **Re-test:** `git grep -n "isinstance(.*JudgeStage" -- promptpotter` reads 0.
 
 ## 08 · Connectors, backends, LLM clients
 
