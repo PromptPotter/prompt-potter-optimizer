@@ -32,7 +32,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 
 ## Conventions
 
-- **A check-in's config is `pipeline_resolve.py::DraftPipeline`'s `config`, an optimizer resolves through `optimizer_manifest.py::select_optimizer`**: never derive beside them.
+- **A check-in's config is `pipeline_resolve.py::Resolution`'s `config`, an optimizer resolves through `optimizer_manifest.py::select_optimizer`**: never derive beside them.
 - Optimizer LLM calls go through `bench/llm_call.py::llm_call`, never `chat()`. <!-- probe: git grep -cE "\.chat\(" -- promptpotter/application/optimizers/*.py == 0 --> A stop rule's verdict flows by return value (`WalkOutcome.stop_signal`), never an exception.
 - **An await that can outlast `RUN_FRESH_S` and writes nothing heartbeats** (`infrastructure/heartbeat.py`), or it is served `wedged`.
 - **A run's ambient state is ONE frozen `infrastructure/run_scope.py::RunScope`**, bound once; a verb scoring outside a run takes it through `scoring_scope.py::arm_diagnostic_scoring`, and a move inside a run goes through `rescope`, and a task's own through `scope_context`, never a second ContextVar. <!-- probe: git grep -cE "ContextVar\(" -- promptpotter/*.py == 1 -->

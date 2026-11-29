@@ -23,7 +23,7 @@ from promptpotter.application.datasets.origin_readiness import (
     patch_at,
 )
 from promptpotter.application.jobs.launcher.admission import paid_call
-from promptpotter.application.pipeline_resolve import DraftPipeline
+from promptpotter.application.pipeline_resolve import Resolution
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.checkin_draft import (
     DraftFile,
@@ -68,7 +68,7 @@ class OriginConsultation(NamedTuple):
     response_model: type[CheckinOutput]
 
 
-def build_origin_consultation(draft: DraftFile, pipeline: DraftPipeline) -> OriginConsultation:
+def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginConsultation:
     """Deterministic (no timestamp, no id), so an unchanged turn replays free; adding either re-bills every turn."""
     readiness = origin_readiness(draft, pipeline)
     response_model = checkin_output(
@@ -131,7 +131,7 @@ async def resolve_origin_turn(
     *,
     stores: Stores,
     draft: DraftFile,
-    pipeline: DraftPipeline,
+    pipeline: Resolution,
 ) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's, carrying its resolution, once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)

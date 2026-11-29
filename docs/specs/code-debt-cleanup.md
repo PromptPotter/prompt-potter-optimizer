@@ -220,10 +220,6 @@ read standing rounds off the ledger.
   which in a launch that locks dials is the unlocked one while the run grades with the locked. Root: the
   readout takes the session's seated scorer. **Rides with:** W. **Re-test:** `git grep -n "_res.scorer" --
   promptpotter/application/views/readout.py` is empty.
-- **A launch's config is carried twice** (wr-scorer, 11-29): `runner/entry.py::run_optimization` and
-  `initialization/open_cycle.py::open_launch` take a `CycleConfig` beside `session.bound_resolution.cycle`.
-  Root: the session's resolution is the launch's config. **Rides with:** area 03's chain. **Re-test:**
-  `git grep -n "def run_optimization" -A2 -- promptpotter | grep -c CycleConfig` is 0.
 - **A cold dashboard read races its facts' first write** (wr-scorer, 11-29): `served_dashboard.py`'s
   `ServedDashboard(**banked | …)` raised 34 `extra_forbidden` errors for `DashboardFacts` on a launch's
   dashboard read while starting up, and `webapp/e2e/cold/launch.spec.ts` saw a 500 on `/dashboard` once; both
@@ -390,11 +386,6 @@ written under the gate.
   `HeadToHeadLaunched` are one answer. `JobSpec` stays as the wire form, and `LaunchedAs` as the survivor
   queued-launch shape. **Re-test:** `git grep -cE "class (Admitted|Launched|HeldRun|HeldLaunch|AdmittedHeadToHead)\b"
   -- promptpotter` is 1, with `HeadToHeadLaunched` gone.
-- **Preflight is handed a selection beside the config it selects from** (w-select, 11-29):
-  `preflight.py::run_preflight_checks(config, selected, …)`, `refuse_arm_below_round(config,
-  plan.optimizer, …)` and `mint.py::refuse_unrunnable(cycle.config, selected, …)` take both. Action: each
-  derives the selection from its config, as `Cycle.optimizer` does. **Re-test:** `git grep -nE
-  "\(\s*config, selected|plan\.optimizer," -- promptpotter` is empty.
 - **A check-in's cycle plan selects beside its landing's refusal**: `initialization/mint.py::_land_draft` refuses
   each overlay before landing, then `resolve_cycle_plan` selects and refuses again; planning needs the
   landed `Session`. Action: a check-in plans its cycles off the draft before landing, and a campaign's
@@ -524,11 +515,10 @@ sole route for a backend tunable.
   own roster); `variants_this_round` caps a steer at 3× the knob (declare the cap on the knob); `Cycle.optimizer`
   is cached per config, so a steered selection keys on the steer. **Rides with:** W. **Re-test:**
   `git grep -nE "L2Memory.steered|steered_layout" -- promptpotter` is empty (2 now).
-- **A stamp per knob path is three hand-kept maps** (wr-config, 11-29): `run_wiring.py`'s `knob_layers` and
-  `bench_layers` are two maps of one fact, `session.py::Launch.bound` copies the mint's laid fields one by one,
-  and `pipeline_schema.py::ParamSource` admits `KnobLayer` only because `optimizer_setup` passes knob stamps as
-  param stamps. Root: the mint's laid half of `PipelineRead` is one typed part, one stamp type for the node
-  document. **Rides with:** the node-document row. **Re-test:** one stamp map on `run_wiring.py`.
+- **A node's param stamp admits a knob stamp** (wr-config, 11-29): `pipeline_schema.py::ParamSource` admits
+  `KnobLayer` only because `optimizer_setup` passes knob stamps (`run_wiring.py::MintLaid.stamps`) as param
+  stamps. Root: one stamp type for the node document. **Rides with:** the node-document row. **Re-test:**
+  `ParamSource` names no `KnobLayer`.
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
   whose evidence is empty or that names an absent header, and serves none of them, while a finding

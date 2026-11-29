@@ -55,7 +55,7 @@ from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER, user_data_root
 from promptpotter.domain.bench import BenchCurve, BenchScore
 from promptpotter.domain.campaign import ceiling_meter, run_clamp
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, start_layer
+from promptpotter.domain.campaign_config import CampaignConfig, start_layer
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_result import CycleResult
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, wall_clock_of
@@ -432,9 +432,8 @@ async def _run_line(
 
 
 async def run_optimization(
-    cycle: CycleConfig,
-    *,
     session: Session,
+    *,
     mode: RunMode,
     budget: HeldBudget,
 ) -> tuple[Session, CycleResult]:
@@ -443,11 +442,11 @@ async def run_optimization(
 
     Answers the session the run ENDED on: a fork run init or a rebase took is a cycle of its own.
     """
-    campaign_config = cycle.config
+    campaign_config = session.bound_resolution.config
     try:
         with launch_scope(session, campaign_config):
             try:
-                prep = await open_launch(cycle, session=session, budget=budget)
+                prep = await open_launch(session, budget=budget)
             except RUN_STOPS as stop:
                 outcome = _CycleOutcome(
                     session=session,
@@ -502,7 +501,6 @@ async def run_held(
         return await _run_opened(
             held.opening,
             held.session,
-            held.cycle,
             mode=held.mode,
             budget=held.budget,
             readout_sink=readout_sink,
@@ -527,9 +525,7 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
             refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(spec.hop)).campaign)
             opened = await closing.enter_async_context(ExistingCycle(at, Budget()).open(opening))
             opening.owns(spec.hop)
-            _, result = await _run_opened(
-                opening, opened.session, opened.cycle, mode=spec.mode, budget=spec.budget
-            )
+            _, result = await _run_opened(opening, opened, mode=spec.mode, budget=spec.budget)
     except (KeyboardInterrupt, asyncio.CancelledError):
         return StopOutcome.PAUSED
     except Exception:  # noqa: BLE001 -- the opening's exit released the job with it
@@ -540,7 +536,6 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
 async def _run_opened(
     opening: Opening,
     session: Session,
-    cycle: CycleConfig,
     *,
     mode: RunMode,
     budget: HeldBudget,
@@ -557,7 +552,7 @@ async def _run_opened(
     await asyncio.to_thread(enter_cycle, session)
     # Anything raised from here fired OUTSIDE the runner's try, an interrupt aside: it stamps.
     opening.running_on(session.hop)
-    return await run_optimization(cycle, session=session, mode=mode, budget=budget)
+    return await run_optimization(session, mode=mode, budget=budget)
 
 
 if __name__ == "__main__":

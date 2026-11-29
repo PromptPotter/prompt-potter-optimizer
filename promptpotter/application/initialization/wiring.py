@@ -27,13 +27,11 @@ from promptpotter.application.datasets.prompts import (
     pipeline_node_overlay,
 )
 from promptpotter.application.datasets.tabular_ingest import read_answer_terms_file
-from promptpotter.application.free_tier import free_fence, free_tier_overlay
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
-    RunResolution,
+    Resolution,
     ServedPipeline,
     campaign_admits,
-    campaign_connector,
     defaults_drift,
     laid_config,
     served_pipeline,
@@ -45,6 +43,7 @@ from promptpotter.application.scoring.evaluators import (
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.paths import default_projects_root
+from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
@@ -283,7 +282,7 @@ async def bind_cycle_session(stores: Stores, at: CampaignCycle) -> AsyncIterator
     async with _session(
         stores,
         resolve_dataset(stores, at.campaign.dataset_name),
-        campaign_connector(at.campaign),
+        CONNECTORS.get(at.campaign.connector),
         identity=stores.identity,
     ) as launch:
         yield launch.bound(at)
@@ -318,19 +317,15 @@ def declare_run_wiring(session: Session, campaign_config: CampaignConfig) -> Non
 
 
 def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
-    """The mint's `laid_config`: *session* records which layer set each knob, its mint writes."""
-    declared = session.pipeline_read.declared_schema()
-    connector = session.backend_client.connector
-    laid = laid_config(session.store, layers, connector=connector, schema=declared)
-    fence = free_fence(session.store, connector)
-    read = session.pipeline_read.model_copy(
-        update={
-            "knob_layers": laid.knob_layers,
-            "bench_layers": laid.bench_layers,
-            "free_tier_overlay": free_tier_overlay(laid.config, declared, fence),
-        }
+    """The mint's `laid_config`: *session* records what its mint lays of the read."""
+    config, laid = laid_config(
+        session.store,
+        layers,
+        connector=session.backend_client.connector,
+        schema=session.pipeline_read.declared_schema(),
     )
-    return replace(session, pipeline_read=read), laid.config
+    read = session.pipeline_read.model_copy(update={"laid": laid})
+    return replace(session, pipeline_read=read), config
 
 
 JUDGE_INSTRUMENT_KEY = "judge_instrument"
@@ -381,12 +376,14 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank
     (a read off records, `pipeline_resolve.py::resolved`, outlives it), the dataset's starting
     prompts laid over its params."""
-    res = RunResolution(
-        cycle.config,
-        session.bank.verifier_graded,
+    res = Resolution(
+        config=cycle.config,
+        verifier_graded=session.bank.verifier_graded,
         recorded=session.pipeline_read,
         cycle=cycle,
+        connector=session.backend_client.connector,
         reads_menu=True,
+        bank=session.bank,
     )
     dataset_name = session.measured_dataset
     dataset = session.dataset

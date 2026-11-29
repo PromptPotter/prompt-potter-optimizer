@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import typing
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
@@ -29,24 +30,19 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.pipeline_resolve import (
-    DraftPipeline,
-    FoldedParams,
-    RunResolution,
+    Resolution,
     basis_source,
-    campaign_connector,
+    campaign_admits,
     cycle_config,
     drawn_partition,
     merge_outside_run,
-    mint_facts,
     permitted_narrowing,
     resolved,
     resolved_output_schemas,
-    schema_as_run,
     source_served,
     steer_verdict,
 )
 from promptpotter.application.scoring.formula.compiler import split_scoring_block
-from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import (
@@ -56,7 +52,12 @@ from promptpotter.domain.campaign import (
     RunsWithParam,
     VendorModels,
 )
-from promptpotter.domain.campaign_config import CampaignConfig, Estimand, knob_label
+from promptpotter.domain.campaign_config import (
+    CampaignConfig,
+    Estimand,
+    knob_label,
+    node_knob_layers,
+)
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -74,7 +75,6 @@ from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     CapabilityMenu,
     KnobLayer,
-    KnobLayers,
     NestedPipelineRef,
     NodeConfigParam,
     NodeOutputSchema,
@@ -469,12 +469,13 @@ def optimizer_setup(
     selected: ManifestSelection,
     mint: MintFacts | None,
     target: PipelineSchema,
-    knob_layers: KnobLayers,
+    stamps: Mapping[tuple[str, ...], KnobLayer],
 ) -> OptimizerSetup:
     opened = _opened_parts(target)
     schema = selected.schema
     # An optimizer node's config is no steer: nothing binds its rows.
-    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, sources=knob_layers)
+    sources = node_knob_layers(stamps)
+    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, sources=sources)
     return OptimizerSetup(
         view=schema.view,
         measurement_node=selected.plan.measurement,
@@ -528,43 +529,40 @@ def _nests(schema: PipelineSchema) -> list[NestedPipelineRef]:
     return sorted(refs, key=lambda ref: (ref.dataset, ref.node))
 
 
-def _draft_mint(stores: Stores, pipeline: DraftPipeline) -> MintFacts | None:
+def _draft_mint(stores: Stores, pipeline: Resolution) -> MintFacts | None:
     """The demo split the draft's Start will draw, so its pool offers the keys before Start."""
     if pipeline.bank is None:
         return None
     cfg = pipeline.config
     demo = partition_bank(pipeline.bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
-    return mint_facts(cfg, demo, pipeline.schema, stores.block_packs)
+    return MintFacts(demo, campaign_admits(cfg, pipeline.schema), stores.block_packs)
 
 
-def _cycle_mint(stores: Stores, hop: CycleHop, res: RunResolution) -> MintFacts | None:
+def _cycle_mint(stores: Stores, hop: CycleHop, res: Resolution) -> MintFacts | None:
     """``None`` where the bank the cycle drew is no longer held."""
     drawn = drawn_partition(stores.campaigns, hop)
     if (bank := stores.tenant_datasets.bank(drawn.dataset_hash)) is None:
         return None
-    return mint_facts(res.config, drawn.restored(bank.samples).demo, res.schema, stores.block_packs)
+    demo = drawn.restored(bank.samples).demo
+    return MintFacts(demo, campaign_admits(res.config, res.schema), stores.block_packs)
 
 
-def _rows(
-    res: RunResolution, folded: FoldedParams, ran: PipelineSchema, *, free: bool, steer_bound: bool
+def node_rows(
+    stores: Stores, res: Resolution, *, steer_bound: bool = False
 ) -> dict[str, list[NodeConfigParam]]:
     """*steer_bound*: whether a steer binds the reader to what `pickable` leaves it, a campaign
-    read by an account without `campaign.babysit`."""
+    read by an account without `campaign.babysit`; a draft sets what it permits, so none binds."""
+    free = (fence := free_fence(stores, res.connector)) is not None and fence.task
     return res.schema.node_config_schema(
         steer_bound=steer_bound,
-        values=folded.params.laid_nodes,
-        sources=folded.provenance,
-        model_menu=_admitted_menu(res, ran, free=free),
+        values=res.params.laid_nodes,
+        sources=res.provenance,
+        model_menu=_admitted_menu(res, free=free),
         declared=res.declared,
     )
 
 
-def draft_rows(pipeline: DraftPipeline) -> dict[str, list[NodeConfigParam]]:
-    """A draft sets what it permits, so no steer binds its reader."""
-    return _rows(pipeline, pipeline.folded, pipeline.chain, free=pipeline.free, steer_bound=False)
-
-
-def _admitted_menu(res: RunResolution, ran: PipelineSchema, *, free: bool) -> list[str]:
+def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     """Offers no model the Start would refuse: one no rate prices under a dollar ceiling, or one
     the free tier does not list for a free account. A model is priced on the provider *ran* lays
     its node on, never the one the backend declares. A served read never fetches a price list: a
@@ -573,7 +571,7 @@ def _admitted_menu(res: RunResolution, ran: PipelineSchema, *, free: bool) -> li
     models = res.schema.selectable_models()
     if free:
         models = [model for model in models if model in free_task_models()]
-    providers = {n.provider for n in ran.declared_nodes if n.provider}
+    providers = {n.provider for n in res.chain.declared_nodes if n.provider}
     if not providers or res.config.optimization.budget.usd is None:
         return models
     return [
@@ -585,25 +583,16 @@ def _admitted_menu(res: RunResolution, ran: PipelineSchema, *, free: bool) -> li
 
 def _response(
     stores: Stores,
-    res: RunResolution,
-    folded: FoldedParams,
+    res: Resolution,
     *,
     steer_bound: bool,
     campaign_id: str,
     cycle_id: str,
     dataset_name: str,
-    connector: Connector,
     mint: MintFacts | None,
 ) -> CampaignPipelineResponse:
-    filtered = res.schema
-    ran = schema_as_run(filtered, folded.params)
-    rows = _rows(
-        res,
-        folded,
-        ran,
-        free=(fence := free_fence(stores, connector)) is not None and fence.task,
-        steer_bound=steer_bound,
-    )
+    filtered, connector = res.schema, res.connector
+    rows = node_rows(stores, res, steer_bound=steer_bound)
     return CampaignPipelineResponse(
         campaign_id=campaign_id,
         cycle_id=cycle_id,
@@ -612,12 +601,12 @@ def _response(
         self_optimization=connector.self_optimization,
         cell_terms=list(connector.cell_terms),
         optimizer=res.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.knob_layers),
-        params=folded.params.dump(),
+        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
+        params=res.params.dump(),
         node_config_schema=rows,
         view=filtered.view,
-        node_output_schema=resolved_output_schemas(filtered, folded.params),
-        model_capabilities=resolve_schema_menu(ran),
+        node_output_schema=resolved_output_schemas(filtered, res.params),
+        model_capabilities=resolve_schema_menu(res.chain),
         reach=reach_map(rows),
         nests=_nests(res.declared),
         is_single_node=filtered.is_single_node,
@@ -625,19 +614,17 @@ def _response(
 
 
 def resolve_pipeline_for_draft(
-    stores: Stores, draft: DraftFile, pipeline: DraftPipeline
+    stores: Stores, draft: DraftFile, pipeline: Resolution
 ) -> CampaignPipelineResponse:
     """*pipeline* is *draft*'s (`draft_pipeline`), resolved once by the caller."""
     return _response(
         stores,
         pipeline,
-        pipeline.folded,
         steer_bound=False,
         # A draft is no campaign and runs no cycle until its Start mints both.
         campaign_id=draft.draft_id,
         cycle_id="",
         dataset_name=draft.slug,
-        connector=pipeline.connector,
         mint=_draft_mint(stores, pipeline),
     )
 
@@ -651,17 +638,14 @@ def resolve_pipeline_for_campaign(
     """``stores`` is already the store *campaign* lives in: the caller descends ``at.inside`` first.
     Off its mint's records alone, so a campaign outlives its dataset dir."""
     on = CampaignCycle(campaign, at.cycle_id or campaign.root_cycle_id)
-    res = resolved(stores, on)
-    folded = replace(res.layers, evolved=_evolved_overlay(stores, at)).fold()
+    res = replace(resolved(stores, on), evolved=_evolved_overlay(stores, at))
     return _response(
         stores,
         res,
-        folded,
         steer_bound=not has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP),
         campaign_id=campaign.campaign_id,
         cycle_id=on.cycle_id,
         dataset_name=campaign.dataset_name,
-        connector=campaign_connector(campaign),
         mint=_cycle_mint(stores, on.hop, res),
     )
 
@@ -773,7 +757,8 @@ def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRun
 def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
     # VALUES, never the ledger's stat: a running root appends there on every sample.
     cycle = cycle_config(stores, campaign.root_cycle)
-    read = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN).read
+    record = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
+    read = None if record is None else record.read
     return (
         stable_hash(cycle.config.model_dump(mode="json")),
         stable_hash(cycle.start_overlay),
@@ -784,7 +769,7 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
             else [
                 read.declaration,
                 laid_calls(read.dataset_overlay),
-                read.free_tier_overlay,
+                read.laid.free_tier_overlay,
             ]
         ),
     )
@@ -792,8 +777,7 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
 
 def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
     res = resolved(stores, campaign.root_cycle)
-    folded = res.folded
-    stripped = strip_rendered_prompt(folded.params)
+    stripped = strip_rendered_prompt(res.params)
     nodes = {n.name: n for n in res.schema.declared_nodes}
     out: list[RunsWithParam] = []
     by_vendor: dict[str, list[str]] = {}
@@ -805,9 +789,7 @@ def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
             if kind not in _RUNS_WITH_KINDS:
                 continue
             out.append(
-                RunsWithParam(
-                    node=name, key=key, value=cfg[key], source=folded.provenance[name][key]
-                )
+                RunsWithParam(node=name, key=key, value=cfg[key], source=res.provenance[name][key])
             )
             if kind == "model" and cfg[key] is not None:
                 models = by_vendor.setdefault(_vendor_of(cfg[key]), [])
@@ -914,11 +896,11 @@ def _at(data: Any, path: tuple[str, ...]) -> Any:
     return cur
 
 
-def _knob_rows(res: RunResolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
+def _knob_rows(res: Resolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
     """``value`` is ``None`` where an opt-in submodel is off, not merely unset; ``source`` is the
-    layer that laid it, read off the fold's stamps (`RunResolution.knob_layers`, `.bench_layers`),
-    an optimizer node's key its manifest's where no layer set it."""
-    config, selected, laid_by = res.config, res.optimizer, res.knob_layers
+    layer that laid it, read off the fold's stamps (`Resolution.stamps`), an optimizer node's
+    key its manifest's where no layer set it."""
+    config, selected, stamps = res.config, res.optimizer, res.stamps
     dumped = config.model_dump(mode="json")
     authored = config.model_dump(mode="json", exclude_defaults=True)
     nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
@@ -928,11 +910,10 @@ def _knob_rows(res: RunResolution) -> list[tuple[ConfigKnob, frozenset[Estimand]
     for path, decl in {**bench, **node_decls(selected)}.items():
         value = _at(dumped, path)
         source: KnobSource
-        if path[: len(NODES_PATH)] == NODES_PATH:
-            node, _, key = path[len(NODES_PATH) : len(NODES_PATH) + 3]
-            source = laid_by[node][key] if _at(authored, path) is not _MISSING else "manifest"
+        if path[: len(NODES_PATH)] != NODES_PATH:
+            source = stamps[path]
         else:
-            source = res.bench_layers[decl.dotted]
+            source = stamps[path[:5]] if _at(authored, path) is not _MISSING else "manifest"
         knob = ConfigKnob(
             path=decl.dotted,
             label=knob_label(decl.dotted),
@@ -943,7 +924,7 @@ def _knob_rows(res: RunResolution) -> list[tuple[ConfigKnob, frozenset[Estimand]
     return rows
 
 
-def config_map(res: RunResolution) -> ConfigMapResponse:
+def config_map(res: Resolution) -> ConfigMapResponse:
     config, selected = res.config, res.optimizer
     rows = _knob_rows(res)
     groups = [
@@ -954,7 +935,7 @@ def config_map(res: RunResolution) -> ConfigMapResponse:
         )
         for estimand in Estimand
     ]
-    active = {c.name for c in check_couplings(config, selected)}
+    active = {c.name for c in check_couplings(config)}
     couplings = [
         ConfigCoupling(
             name=c.name,

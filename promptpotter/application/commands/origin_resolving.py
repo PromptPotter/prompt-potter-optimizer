@@ -4,7 +4,11 @@ from promptpotter.application.commands.dispatcher import Applier, DispatchedToDr
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
-from promptpotter.application.pipeline_resolve import draft_pipeline, draft_served
+from promptpotter.application.pipeline_resolve import (
+    draft_pipeline,
+    draft_source,
+    source_served,
+)
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_kinds import ResolveOriginPayload
 from promptpotter.domain.strict_model import StrictModel
@@ -36,7 +40,7 @@ async def resolve_origin(
             code=RESOLVER_NOT_OWED,
         )
     # Before the paid call: the turn's prompt slots are the chain's declared prompt fields.
-    served = await draft_served(stores, draft)
+    served = await source_served(stores, draft_source(stores, draft))
     pipeline = draft_pipeline(stores, draft, served)
 
     async def _apply() -> ResolveOriginResponse:

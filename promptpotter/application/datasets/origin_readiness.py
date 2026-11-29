@@ -17,7 +17,7 @@ from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.task_context import OriginQuestion
-    from promptpotter.application.pipeline_resolve import DraftPipeline
+    from promptpotter.application.pipeline_resolve import Resolution
 
 
 SETUP_STEP_TITLES: Worded[SetupStep, str] = Worded(
@@ -126,7 +126,7 @@ def checkin_questions(draft: DraftFile, asked: Iterable[OriginQuestion]) -> list
     return questions
 
 
-def origin_readiness(draft: DraftFile, pipeline: DraftPipeline) -> OriginReadiness:
+def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
     required ``{{template vars}}`` are checked only at mint."""
     gaps = _column_gaps(draft)
@@ -232,7 +232,7 @@ def _check_confirmed(
     )
 
 
-def _check_node_models(pipeline: DraftPipeline, *, gaps: list[FieldGap]) -> None:
+def _check_node_models(pipeline: Resolution, *, gaps: list[FieldGap]) -> None:
     for node in pipeline.chain.nodes:
         if node.is_llm and not pipeline.params.node(node.name).model:
             gaps.append(

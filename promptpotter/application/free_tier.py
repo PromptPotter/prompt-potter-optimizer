@@ -6,7 +6,7 @@ import functools
 from collections.abc import Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.config.paths import free_tier_path
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -154,12 +154,12 @@ def free_task_models() -> frozenset[str]:
 
 def outside_free_tier(
     config: CampaignConfig,
-    selected: ManifestSelection,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
     fence: FreeFence,
 ) -> list[str]:
     """What the run could send on the coupon, launched or searched, that the tier does not list."""
+    selected = select_optimizer(config.optimization)
     tier = free_tier()
     space = schema.narrow(config.optimizer_narrowing)
     task = fence.task

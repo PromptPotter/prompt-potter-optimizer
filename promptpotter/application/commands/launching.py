@@ -51,9 +51,10 @@ from promptpotter.application.pipeline_resolve import (
     ServedPipeline,
     cycle_config,
     draft_pipeline,
-    draft_served,
+    draft_source,
     permitted_narrowing,
     resolved,
+    source_served,
     steer_verdict,
 )
 from promptpotter.application.pipeline_responses import resolve_pipeline_for_campaign
@@ -449,7 +450,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
     async def _ready() -> tuple[DraftFile, ServedPipeline]:
         # Refused before the ack, on the Start's one backend read, which its open lands on.
         draft = owned_draft(stores, claim.draft_id)
-        served = await draft_served(stores, draft)
+        served = await source_served(stores, draft_source(stores, draft))
         assert_origin_ready(draft, draft_pipeline(stores, draft, served))
         return draft, served
 

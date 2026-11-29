@@ -4677,6 +4677,36 @@
         "title": "MemberAddress",
         "type": "object"
       },
+      "MintLaid": {
+        "additionalProperties": false,
+        "description": "What a mint lays of its read (`pipeline_resolve.py::laid_config`), which every cycle it\nbinds keeps (`session.py::Launch.bound`): an account leaving the tier moves no minted run.",
+        "properties": {
+          "free_tier_overlay": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Free Tier Overlay",
+            "type": "object"
+          },
+          "stamps": {
+            "additionalProperties": {
+              "enum": [
+                "default",
+                "dataset",
+                "campaign",
+                "free_tier",
+                "start"
+              ],
+              "type": "string"
+            },
+            "title": "Stamps",
+            "type": "object"
+          }
+        },
+        "title": "MintLaid",
+        "type": "object"
+      },
       "ModelCapability": {
         "additionalProperties": false,
         "description": "What one model accepts and what it costs on one provider, resolved server-side.\n\n`reasoning_efforts` `None` is UNKNOWN, never \"unsupported\": keep the node's declared ladder.\n`reasoning_note` is populated in every arm. Card fields are optional and a third party's claim,\nexcept the two prices, which are the rate table's for `provider`.",
@@ -6262,20 +6292,6 @@
         "additionalProperties": false,
         "description": "What run init read: the served pipeline with the dataset's definition laid on.",
         "properties": {
-          "bench_layers": {
-            "additionalProperties": {
-              "enum": [
-                "default",
-                "dataset",
-                "campaign",
-                "free_tier",
-                "start"
-              ],
-              "type": "string"
-            },
-            "title": "Bench Layers",
-            "type": "object"
-          },
           "dataset_overlay": {
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeCall"
@@ -6300,30 +6316,8 @@
             "default": null,
             "title": "Endpoint"
           },
-          "free_tier_overlay": {
-            "additionalProperties": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Free Tier Overlay",
-            "type": "object"
-          },
-          "knob_layers": {
-            "additionalProperties": {
-              "additionalProperties": {
-                "enum": [
-                  "default",
-                  "dataset",
-                  "campaign",
-                  "free_tier",
-                  "start"
-                ],
-                "type": "string"
-              },
-              "type": "object"
-            },
-            "title": "Knob Layers",
-            "type": "object"
+          "laid": {
+            "$ref": "#/components/schemas/MintLaid"
           }
         },
         "required": [

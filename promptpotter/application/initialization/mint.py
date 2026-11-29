@@ -49,20 +49,20 @@ from promptpotter.application.jobs.holds import (
     sends_on,
 )
 from promptpotter.application.jobs.launcher.admission import paid_call
+from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
-    DraftPipeline,
+    Resolution,
     ServedPipeline,
     campaign_admits,
-    campaign_connector,
     cycle_config,
     defaults_drift,
     draft_config,
     draft_pipeline,
+    draft_source,
     drawn_partition,
     laid_config,
-    mint_facts,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
@@ -75,6 +75,7 @@ from promptpotter.application.preflight import (
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.session import Launch, Session
+from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
@@ -133,7 +134,7 @@ from promptpotter.shared.hashing import stable_hash
 if TYPE_CHECKING:
     from promptpotter.application.datasets.authored import ConfigLayers
     from promptpotter.application.jobs.launcher.opening import Opening
-    from promptpotter.application.pipeline_resolve import DraftPipeline
+    from promptpotter.application.pipeline_resolve import Resolution
     from promptpotter.application.session import Launch
 
 
@@ -157,7 +158,6 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
 
 def refuse_unrunnable(
     campaign_config: CampaignConfig,
-    selected: ManifestSelection,
     dataset: Sequence[Sample],
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
@@ -167,6 +167,7 @@ def refuse_unrunnable(
 ) -> BankPartition:
     """Every refusal a run owes on *connector*, before anything is paid or written; an upload's
     Start asks it of the draft."""
+    selected = select_optimizer(campaign_config.optimization)
     refuse_unfit_pipeline(selected, schema, connector.name)
     refuse_off_contract(pipeline_params, schema)
     partition = partition_bank(
@@ -175,14 +176,14 @@ def refuse_unrunnable(
     refusal = check_search_split_holds_round(selected, len(partition.search))
     if refusal is not None:
         raise PayloadInvalidError(refusal, code="search_split_below_round")
-    mint = mint_facts(campaign_config, partition.demo, schema, stores.block_packs)
+    mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise PayloadInvalidError("; ".join(pools), code="optimizer_overlay")
     refuse_below_reasoning_floor(
         [*pipeline_params.nodes.items(), *optimizer_node_configs(selected)]
     )
     refused = route_refusal(
-        campaign_config, selected, pipeline_params, schema, stores=stores, connector=connector
+        campaign_config, pipeline_params, schema, stores=stores, connector=connector
     )
     if refused is not None:
         raise refused
@@ -206,10 +207,14 @@ class CyclePlan:
     partition: BankPartition
     # The draw every later read of the cycle restores, written by the seam that mints it.
     drawn: PartitionRecord
-    # What the cycle runs under: a mint writes its start, a minted cycle's ledger holds it.
-    cycle: CycleConfig
     # Configured as the declaration runs; a mint binds it to the cycle, a resume plans it bound.
     session: Launch
+
+    @property
+    def cycle(self) -> CycleConfig:
+        """What the cycle runs under, as its session was configured: a mint writes its start, a
+        minted cycle's ledger holds it."""
+        return self.session.bound_resolution.cycle
 
     @functools.cached_property
     def origin_hash(self) -> str:
@@ -241,22 +246,10 @@ class CyclePlan:
         return self.optimizer.treatment(self.admits, self.session.store.block_packs)
 
 
-@dataclass(frozen=True)
-class OpenedCycle:
-    """A cycle a run starts on, minted or resumed: its session bound to it."""
-
-    cycle: CycleConfig
-    session: Session
-
-    @property
-    def hop(self) -> CycleHop:
-        return self.session.hop
-
-    @classmethod
-    def resumed(cls, plan: CyclePlan) -> OpenedCycle:
-        """A resume's plan, configured on the bound cycle it resumes (`resolve_resume`)."""
-        assert isinstance(plan.session, Session), "a resume plans on its bound cycle"
-        return cls(plan.cycle, plan.session)
+def resumed_session(plan: CyclePlan) -> Session:
+    """A resume's plan, configured on the bound cycle it resumes (`resolve_resume`)."""
+    assert isinstance(plan.session, Session), "a resume plans on its bound cycle"
+    return plan.session
 
 
 def run_spec(
@@ -317,10 +310,8 @@ def _planned(
     res = configured.bound_resolution
     schema = res.declared
     pipeline_params = configured.pipeline_params
-    selected = res.optimizer
     partition = refuse_unrunnable(
         cycle.config,
-        selected,
         dataset,
         pipeline_params,
         res.chain,
@@ -349,7 +340,6 @@ def _planned(
             instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
         ),
-        cycle=cycle,
         session=configured,
     )
 
@@ -447,7 +437,8 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
         current_hash=checked.origin_hash,
         drift=defaults_drift(campaign, running=checked.treatment),
         capabilities_moved=_capabilities_moved(
-            recorded.model_capabilities, checked.session.bound_resolution.chain.model_capabilities
+            {} if recorded is None else recorded.model_capabilities,
+            checked.session.bound_resolution.chain.model_capabilities,
         ),
         revision_moved=_revision_moved(
             None if wired is None else wired.backend_revision, checked.session.backend_revision
@@ -607,7 +598,6 @@ async def arm_plans(
         refuse_arm_below_round(
             _arm_of(plan),
             plan.cycle.config,
-            plan.optimizer,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
             unpriced=() if bound is None else bound.unpriced,
@@ -641,7 +631,7 @@ def fresh_campaign_id(session: Launch) -> str:
 
 def _minted(
     plan: CyclePlan, *, campaign_id: str, adopting: str | None, opening: Opening | None
-) -> OpenedCycle:
+) -> Session:
     """One plan's campaign written: *adopting* is a draft whose ledger paid toward this cycle
     before it existed; *opening*'s raise stamps the cycle from before anything of it is written,
     and its job lands on it once its ledger exists (a job-less mint is a test's)."""
@@ -692,7 +682,7 @@ def _minted(
         session.store.tenant_datasets.relabel(
             session.measured_dataset, declaration.spec.dataset_hash
         )
-    return OpenedCycle(cycle=plan.cycle, session=session)
+    return session
 
 
 @contextmanager
@@ -713,7 +703,7 @@ def _mint_all(
     campaign_id: str | None,
     stored: Group | None,
     openings: Sequence[Opening],
-) -> Iterator[OpenedCycle]:
+) -> Iterator[Session]:
     """Arms join their head-to-head on the framed plans they mint, each answered as it lands, so a
     raise at a later arm leaves the earlier ones owned; each campaign id is drawn here, past every
     refusal, unless its caller names it."""
@@ -741,7 +731,7 @@ async def mint(
     task_text: str | None = None,
     adopting: str | None = None,
     campaign_id: str | None = None,
-) -> AsyncIterator[OpenedCycle]:
+) -> AsyncIterator[Session]:
     """THE mint of a launch's campaigns, at every door: *plans* from `resolve_cycle_plan` or
     `arm_plans`, one per *openings*' job, each minted off the loop and answered as it lands. A
     framing the dataset still owes is paid once and frames every arm; the cycle id hashes it, so
@@ -819,7 +809,7 @@ class OriginIncompleteError(PayloadInvalidError):
         )
 
 
-def assert_origin_ready(draft: DraftFile, pipeline: DraftPipeline) -> None:
+def assert_origin_ready(draft: DraftFile, pipeline: Resolution) -> None:
     readiness = origin_readiness(draft, pipeline)
     if not readiness.complete:
         raise OriginIncompleteError(readiness.gaps)
@@ -878,7 +868,7 @@ class LaunchRequest:
     def connector(self, stores: Stores) -> Connector:
         """Its campaign's, as minted; else its definition's."""
         if self.campaign is not None:
-            return campaign_connector(self.campaign)
+            return CONNECTORS.get(self.campaign.connector)
         return runnable_definition(resolve_dataset(stores, self.dataset_name)).owner
 
     def endpoint(self, stores: Stores) -> str | None:
@@ -903,7 +893,7 @@ class LaunchRequest:
             sends=sends,
         )
 
-    def open(self, opening: Opening) -> AbstractAsyncContextManager[OpenedCycle]:
+    def open(self, opening: Opening) -> AbstractAsyncContextManager[Session]:
         """A mint lands its job on the cycle once its ledger exists (`Opening.land`)."""
         raise NotImplementedError
 
@@ -934,16 +924,14 @@ class FreshMint(LaunchRequest):
 
     def campaign_config(self, stores: Stores) -> CampaignConfig:
         """Bound to no node: what the mint admits and sends reads no pipeline."""
-        return laid_config(
-            stores, self.layers, connector=self.connector(stores), schema=None
-        ).config
+        return laid_config(stores, self.layers, connector=self.connector(stores), schema=None)[0]
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         config = self.campaign_config(stores)
         return config.optimization.budget, sends_on(stores, config, self.connector(stores))
 
     @asynccontextmanager
-    async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
+    async def open(self, opening: Opening) -> AsyncIterator[Session]:
         """The session, past the probe, then the mint: a refused one writes nothing. A host's
         *rows* replace the definition's bank, which the mint labels."""
         stores, hosted = opening.stores, self.hosted or Hosted()
@@ -982,12 +970,10 @@ class ExistingCycle(LaunchRequest):
         return budget, campaign_sends(stores, self.at)
 
     @asynccontextmanager
-    async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
+    async def open(self, opening: Opening) -> AsyncIterator[Session]:
         """The cycle on disk, bound and drift-checked, in the process its run runs in."""
         async with bind_cycle_session(opening.stores, self.at) as session:
-            yield OpenedCycle.resumed(
-                resolve_resume(session, self.at.campaign, session.bank.samples)
-            )
+            yield resumed_session(resolve_resume(session, self.at.campaign, session.bank.samples))
 
 
 @dataclass(frozen=True, slots=True)
@@ -1050,9 +1036,9 @@ class InnerSeat(LaunchRequest):
         return self.plan.cycle.config.optimization.budget, ()
 
     @asynccontextmanager
-    async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
+    async def open(self, opening: Opening) -> AsyncIterator[Session]:
         if self.at is not None:
-            yield OpenedCycle.resumed(self.plan)
+            yield resumed_session(self.plan)
             return
         minting = mint([self.plan], openings=(opening,), campaign_id=self.campaign_id)
         (minted,) = [c async for c in minting]
@@ -1064,17 +1050,18 @@ def commit_upload_definition(
     draft: DraftFile,
     *,
     source: dict[str, Any],
-    pipeline: DraftPipeline,
+    pipeline: Resolution,
 ) -> None:
     """Called once the cut *source* names passed every mint refusal: a refused Start takes no slug.
     Writes the definition, its ``campaign`` the draft's layers laid (`ConfigLayers.block`): the
     dataset's block from here on, as a shipped dataset's `dataset.yaml::campaign` is."""
+    drafted = draft_source(stores, draft)
     write_own_definition(
         stores,
         draft.slug,
         source=source,
-        pipeline=pipeline.local,
-        campaign=pipeline.config_layers.block(),
+        pipeline=drafted.local,
+        campaign=drafted.layers.block(),
         description=draft.confirmed_task(),
         framing=draft_task_context(draft),
         origin=draft.committed_prompts(pipeline.chain),
@@ -1114,7 +1101,7 @@ class CheckinStart(LaunchRequest):
         return draft_config(stores, draft).optimization.budget, draft_sends(stores, draft)
 
     @asynccontextmanager
-    async def open(self, opening: Opening) -> AsyncIterator[OpenedCycle]:
+    async def open(self, opening: Opening) -> AsyncIterator[Session]:
         """Nothing before the slot is HELD touches the draft: it lands, mints and closes here."""
         stores, draft_id = opening.stores, self.claim.draft_id
         async with open_checkin(stores, draft_id, self.served, overlays=[{}]) as opened:
@@ -1133,7 +1120,7 @@ class CheckinStart(LaunchRequest):
 def _land_draft(
     stores: Stores,
     draft: DraftFile,
-    pipeline: DraftPipeline,
+    pipeline: Resolution,
     overlays: Sequence[Mapping[str, JsonValue]],
 ) -> dict[str, NodePrompt] | None:
     """An upload's definition lands once its cut passed every mint refusal of each config the
@@ -1161,16 +1148,13 @@ def _land_draft(
         new=own is not None and definition_source(own) != Source.of(source),
     )
     rows = cut_bank(stores, source)
+    layers = draft_source(stores, draft).layers
     for overlay in overlays:
-        config = laid_config(
-            stores,
-            pipeline.config_layers.over(overlay),
-            connector=pipeline.connector,
-            schema=pipeline.declared,
-        ).config
+        config, _ = laid_config(
+            stores, layers.over(overlay), connector=pipeline.connector, schema=pipeline.declared
+        )
         refuse_unrunnable(
             config,
-            select_optimizer(config.optimization),
             rows,
             params,
             chain,
@@ -1208,4 +1192,4 @@ async def open_checkin(
     async with init_services(
         dataset_name=draft.dataset_name, identity=stores.identity, stores=stores, served=served
     ) as session:
-        yield OpenedCheckin(draft, session, pipeline.config_layers, origin_override)
+        yield OpenedCheckin(draft, session, draft_source(stores, draft).layers, origin_override)

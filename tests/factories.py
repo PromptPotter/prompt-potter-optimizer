@@ -667,11 +667,11 @@ async def opened_round(
 async def launched(held: HeldRun, *, round_num: int) -> AsyncIterator[RoundContext]:
     """Run init on a held cycle as its door opens it, through round 0's door
     (`loop.py::open_origin_round`): round *round_num*, held open inside the launch's scope."""
-    running, cycle_config = held.session, held.cycle
+    running = held.session
     await asyncio.to_thread(enter_cycle, running)
     try:
-        with launch_scope(running, cycle_config.config):
-            prep = await open_launch(cycle_config, session=running, budget=held.budget)
+        with launch_scope(running, running.bound_resolution.config):
+            prep = await open_launch(running, budget=held.budget)
             cycle = await open_line(prep, session=running, mode=RunMode())
             ended = await open_origin_round(cycle, prep.dataset, resumed_ending=None)
             assert ended is None, f"round 0's door ended the launch: {ended}"

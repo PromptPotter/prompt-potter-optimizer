@@ -264,7 +264,7 @@ def _arm_price(
     )
     cells = search_cells + 2 * bench
     calls_s = 0.0 if held is None else opened * held.seconds
-    refusal = check_cap_funds_round(config, selected, search, None, cell.usd)
+    refusal = check_cap_funds_round(config, search, None, cell.usd)
     return ArmPrice(
         head_to_head_id=head_to_head_id,
         arm_key=arm_key,

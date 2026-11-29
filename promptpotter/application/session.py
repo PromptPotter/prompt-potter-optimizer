@@ -11,7 +11,7 @@ from copy import copy
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
-from promptpotter.application.pipeline_resolve import RunResolution, drawn_partition
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.connectors.protocol import Connector
@@ -149,7 +149,7 @@ class Launch:
     # Where `dataset_name` resolved at init; `None` where a launch measures no definition.
     dataset: ResolvedDataset | None = None
     # What `wiring.py::bind_resolution` bound: it owns the schema; `None` until then.
-    resolution: RunResolution | None = None
+    resolution: Resolution | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -162,7 +162,7 @@ class Launch:
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
-        minted = self.store.campaigns.read(hop, RESOLVED_RUN).read
+        minted = self.store.campaigns.read(hop, RESOLVED_RUN)
         launch = {f.name: getattr(self, f.name) for f in fields(Launch)}
         return Session(
             **launch
@@ -170,13 +170,7 @@ class Launch:
                 "bank": bank,
                 "pipeline_read": self.pipeline_read
                 if minted is None
-                else self.pipeline_read.model_copy(
-                    update={
-                        "free_tier_overlay": minted.free_tier_overlay,
-                        "knob_layers": minted.knob_layers,
-                        "bench_layers": minted.bench_layers,
-                    }
-                ),
+                else self.pipeline_read.model_copy(update={"laid": minted.read.laid}),
             },
             campaign=at.campaign,
             cycle_id=at.cycle_id,
@@ -185,7 +179,7 @@ class Launch:
         )
 
     @property
-    def bound_resolution(self) -> RunResolution:
+    def bound_resolution(self) -> Resolution:
         if self.resolution is None:
             raise RuntimeError(
                 "this session is bound to no resolution: `bind_resolution` binds one."

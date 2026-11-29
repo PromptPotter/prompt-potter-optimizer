@@ -44,7 +44,6 @@ from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.embedded_run import run_campaign, run_head_to_head
 from promptpotter.application.initialization.mint import (
     CyclePlan,
-    OpenedCycle,
     mint,
     resolve_cycle_plan,
 )
@@ -388,8 +387,8 @@ class World:
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
                 (minted,) = await minted_now(laid, config)
-                with arm_diagnostic_scoring(minted.session):
-                    yield minted.session
+                with arm_diagnostic_scoring(minted):
+                    yield minted
 
 
 def serving(mp: pytest.MonkeyPatch, *added: Connector) -> None:
@@ -449,7 +448,7 @@ def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
     assert not world.unrouted, f"a journey sent what the world does not answer: {world.unrouted}"
 
 
-async def minted_now(session: Launch, config: CampaignConfig) -> list[OpenedCycle]:
+async def minted_now(session: Launch, config: CampaignConfig) -> list[Session]:
     """An optimize run's plan minted as a fresh launch's door mints it, no job admitted."""
     plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
     return await minted_plans([plan])
@@ -461,7 +460,7 @@ async def minted_plans(
     task_text: str | None = None,
     adopting: str | None = None,
     campaign_id: str | None = None,
-) -> list[OpenedCycle]:
+) -> list[Session]:
     """*plans* through `initialization/mint.py::mint`, each as it lands, no job admitted."""
     minting = mint(plans, task_text=task_text, adopting=adopting, campaign_id=campaign_id)
     return [cycle async for cycle in minting]
@@ -469,6 +468,6 @@ async def minted_plans(
 
 def mint_now(
     plans: list[CyclePlan], *, task_text: str | None = None, campaign_id: str | None = None
-) -> list[OpenedCycle]:
+) -> list[Session]:
     """`minted_plans` for a fact outside any loop."""
     return asyncio.run(minted_plans(plans, task_text=task_text, campaign_id=campaign_id))

@@ -99,6 +99,17 @@ class ScoringLockedRecord(CycleRecord):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class MintLaid(FrozenModel):
+    """What a mint lays of its read (`pipeline_resolve.py::laid_config`), which every cycle it
+    binds keeps (`session.py::Launch.bound`): an account leaving the tier moves no minted run."""
+
+    # The free tier's launch defaults (`free_tier.py::free_tier_overlay`).
+    free_tier_overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    # Per knob by its dotted config path, a bench knob's or an optimizer node's, the last layer
+    # that set it; `default` where none did.
+    stamps: dict[str, KnobLayer] = Field(default_factory=dict)
+
+
 class PipelineRead(FrozenModel):
     """What run init read: the served pipeline with the dataset's definition laid on."""
 
@@ -107,12 +118,7 @@ class PipelineRead(FrozenModel):
     dataset_overlay: dict[str, NodeCall]
     # The connector endpoint it named (`DatasetDefinition.endpoint`); `None`: the connector's one.
     endpoint: str | None = None
-    # The free tier's launch defaults its mint laid (`free_tier.py::free_tier_overlay`).
-    free_tier_overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    # Per optimizer-node knob the declaration holds, the last layer that set it (`laid_config`).
-    knob_layers: dict[str, dict[str, KnobLayer]] = Field(default_factory=dict)
-    # Per bench knob, by its dotted path, the layer that laid it (`laid_config`).
-    bench_layers: dict[str, KnobLayer] = Field(default_factory=dict)
+    laid: MintLaid = Field(default_factory=MintLaid)
 
     def declared_schema(self) -> PipelineSchema:
         """The chain as declared, before a line narrows it or a node is laid on its route."""
