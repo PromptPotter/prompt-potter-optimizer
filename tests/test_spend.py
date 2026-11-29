@@ -3238,6 +3238,40 @@ def test_a_machine_held_connector_arms_on_its_pool_never_the_process_count(tmp_p
             )
 
 
+async def test_a_phase_held_on_the_machines_room_wakes_on_the_landing_that_frees_it(
+    tmp_path: Path,
+) -> None:
+    class Phase:
+        def __init__(self, out: int) -> None:
+            self.calls = out
+
+        def out(self) -> int:
+            return self.calls
+
+    mine, other = (backend_client(tmp_path, max_cells_in_flight=2) for _ in range(2))
+    held, landing = Phase(0), Phase(2)
+
+    async def room() -> None:
+        while mine.room(held) <= 0:
+            await mine.freed.wait()
+
+    with mine.sending(held):
+        for leaves in (False, True):
+            with other.sending(landing):
+                landing.calls = 2
+                waiting = asyncio.ensure_future(room())
+                await asyncio.sleep(0)
+                other.freed.ring()
+                await asyncio.sleep(0)
+                assert not waiting.done(), "a ring that freed no room let the held phase send"
+                if not leaves:
+                    landing.calls = 1
+                    other.freed.ring()
+            await asyncio.sleep(0)
+            await asyncio.sleep(0)
+            assert waiting.done(), f"leaves={leaves}: the room freed and the held phase slept on"
+
+
 def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     """The dspy cells, run where dspy is imported: a child process in the offline world, never the
     suite's (its `extras` import costs the suite's process tens of MB it never returns). What each

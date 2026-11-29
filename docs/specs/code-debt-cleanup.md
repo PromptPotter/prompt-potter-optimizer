@@ -234,12 +234,6 @@ optimizer node.
   `keep_cut` keeps for the resume. No test door reaches an `UntakenBoughtRecord` yet. **Rides with:**
   area 04's chain. **Re-test:** a cancelled pressed walk's untaken cells are left out of its campaign's
   `SampleIndex`.
-- **A freed slot idles up to `HELD_POLL_S`** (flight-share, 11-18; root by bb-walk, 11-29):
-  `turns.py::_ScoringPhase.until` polls `client.room` while a run waits on another run's landing,
-  because only `infrastructure/backend.py::_SENDING` knows every phase on the machine. Root: the
-  backend client wakes its phases when a cell lands or a phase leaves `sending`. **Rides with:** a
-  chain owning `backend.py`. **Re-test:** `git grep -c "sleep(HELD_POLL_S)" --
-  promptpotter/application/scoring/turns.py` is 1 (the press poll only).
 
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
@@ -375,11 +369,21 @@ written under the gate.
   them as three kwargs. Root: `ForkSpec` holds the ask and the edge `fork_edge` resolves at the cut
   (`from_candidate`). Split the two, with the edge on `CycleMintedRecord`. Potter's behaviour key may move
   (`escalation.py::rebase_request`). **Re-test:** `cut_fork` takes one ask value.
-- **A command's settle and a retry's wait re-read on a clock** (tw-m): `host_surface.py::_SETTLE_POLL_S`
-  and `commands/dispatcher.py::_ACTING_POLL_S` each wait on a command end another process may file, and
-  no signal carries it, so `test_security.py::_held_at_arms_gate` patches the first to 0. Root: a
-  cross-process wake on the command log's end write (a lock handoff or a file watch). **Rides with:**
-  area 06's chain. **Re-test:** neither constant exists and no test patches a poll.
+- **A cross-process wait re-reads on a clock** (tw-m; wr4-wake, 11-29). These waits poll another process's
+  write, and no signal carries it:
+  - `host_surface.py::_SETTLE_POLL_S` (`test_security.py::_held_at_arms_gate` patches it to 0);
+  - `commands/dispatcher.py::_ACTING_POLL_S`;
+  - `infrastructure/backend.py::MachineSlots._wait` and the press, on `HELD_POLL_S`;
+  - `store/io.py::_poll_lock` under `take_lock(wait_s>0)`;
+  - `walk.py::_CLAIM_POLL_S`;
+  - `runner/round.py::_POLL_S`.
+
+  wr4-wake built the lock half in `arc/wr4-wake`'s `669786318`: a lock wait blocks in the kernel, through
+  `flock` or `LockFileEx`. It was not landed, because its Windows path is untested. A write that no
+  lock spans (the press, a standing command's take, a gate hold, a job's end) needs a doorbell: each waiter
+  listens on a `multiprocessing.connection` address filed under its subject, and the filer sends one byte
+  after its append. Root: every cross-process wait is woken by the write it waits on. **Re-test:** none of
+  the constants exists and no test patches a poll.
 - **A promoted launch's stderr is discarded until its cycle exists** (w10-jobs): `JobRegistry.promote`
   spawns its child with `log=None`, so a child dying before `held.py::spawn_job` opens the cycle's job log
   says nothing. Root: the child's output has a home from its spawn, named by its job. **Rides with:**

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import random
 import re
@@ -8,7 +9,7 @@ import threading
 import time
 import weakref
 from collections import deque
-from collections.abc import AsyncIterator, Callable, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Coroutine, Mapping, Sequence
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from typing import Any
@@ -30,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 # The first send and each resend after a 5xx or a broken connection; a 429 spends none.
 SEND_ATTEMPTS: int = 5
+# Read by the cross-process waits alone (a machine slot, the press), which no write here wakes.
 HELD_POLL_S: float = 0.25
 
 
@@ -229,6 +231,35 @@ def _provider_words(body: str) -> str:
     return " ".join(said.split())[:300]
 
 
+class Wake:
+    """Woken by the write its waiters wait on: each waits on a future of its own loop, and the
+    writer's `ring` resolves every one, from whichever loop or thread wrote."""
+
+    def __init__(self) -> None:
+        self._waiting: set[asyncio.Future[None]] = set()
+
+    async def wait(self) -> None:
+        """Until the next `ring`. No await sits between a waiter's read and this, so no ring is
+        missed on its loop."""
+        woken = asyncio.get_running_loop().create_future()
+        self._waiting.add(woken)
+        try:
+            await woken
+        finally:
+            self._waiting.discard(woken)
+
+    def ring(self) -> None:
+        for woken in list(self._waiting):
+            # Its loop closed: nobody waits on it.
+            with contextlib.suppress(RuntimeError):
+                woken.get_loop().call_soon_threadsafe(_woken, woken)
+
+
+def _woken(woken: asyncio.Future[None]) -> None:
+    if not woken.done():
+        woken.set_result(None)
+
+
 class Backpressure:
     """A 429 asks the SENDER to slow down, so a per-call retry budget answers the wrong party."""
 
@@ -248,26 +279,27 @@ class Backpressure:
         # Shared by every run in the process: a ledger hears a hold from its own sends, and its
         # end at once, sending or not.
         self._heard: weakref.WeakKeyDictionary[CycleEventLog, int] = weakref.WeakKeyDictionary()
+        # Rung where room opens: a send's release, an ease's wider ceiling.
+        self._freed = Wake()
 
     @asynccontextmanager
     async def send(self) -> AsyncIterator[int]:
         self._announce()
-        while (hold := self._hold()) > 0:
-            await held_slice(hold, f"backpressure {self.sender}")
+        while (cooling := self._resumes_at - loop_now()) > 0 or self._full():
+            if cooling > 0:
+                await held_slice(cooling, f"backpressure {self.sender}")
+            else:
+                await held_on(self._freed, f"backpressure {self.sender}")
             self._announce()
         self._out += 1
         try:
             yield self._opened
         finally:
             self._out -= 1
+            self._freed.ring()
 
-    def _hold(self) -> float:
-        cooling = self._resumes_at - loop_now()
-        if cooling > 0:
-            return cooling
-        if self._at_once is not None and self._out >= self._at_once:
-            return HELD_POLL_S
-        return 0.0
+    def _full(self) -> bool:
+        return self._at_once is not None and self._out >= self._at_once
 
     def throttled(self, ticket: int, *, headers: object | None, body: str) -> None:
         now = loop_now()
@@ -312,8 +344,9 @@ class Backpressure:
         self._since = self._since_epoch = self._resumes_at_epoch = None
         self._resumes_at = 0.0
         self._strikes = 0
-        if self._at_once is not None and self._out >= self._at_once:
+        if self._at_once is not None and self._full():
             self._at_once += 1
+            self._freed.ring()
 
     def reading(self) -> BackpressureReading | None:
         if self._since_epoch is None:
@@ -348,11 +381,21 @@ class Backpressure:
 async def held_slice(seconds: float, label: str) -> None:
     """At most a second of a held wait, given back as slept: a pause is seen within it, and no
     send deadline fires on time spent waiting."""
+    await _held(asyncio.sleep(min(1.0, seconds)), label)
+
+
+async def held_on(wake: Wake, label: str) -> None:
+    """A held wait until *wake* rings, given back as waited; a pause is read before it."""
+    await _held(wake.wait(), label)
+
+
+async def _held(waiting: Coroutine[Any, Any, None], label: str) -> None:
     if (abort := run_scope().abort_check) is not None and abort():
+        waiting.close()
         raise asyncio.CancelledError(f"{label} wait aborted")
     started = loop_now()
     try:
-        await asyncio.sleep(min(1.0, seconds))
+        await waiting
     finally:
         report_throttle_stall(loop_now() - started)
 

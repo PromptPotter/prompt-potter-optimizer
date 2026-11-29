@@ -594,10 +594,15 @@ class _ScoringPhase[K: Hashable]:
 
     @staticmethod
     async def until(moved: Callable[[], bool]) -> None:
-        """Polled: a press is a command another process records on the ledger, and another run's
-        cell lands on its own task, so neither reaches this phase as a signal."""
-        while not moved():  # noqa: ASYNC110 — a cross-process ledger wait, another run's calls
+        """Polled: a press is a command another process records on the account's log, which no
+        write here carries as a signal."""
+        while not moved():  # noqa: ASYNC110 — a cross-process command-log wait
             await asyncio.sleep(HELD_POLL_S)
+
+    async def freed(self) -> None:
+        """Until another phase on this machine lands calls or leaves it, and room opens."""
+        while self.client.room(self) <= 0:
+            await self.client.freed.wait()
 
     async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
         book, cell = self.book, self.cell
@@ -617,16 +622,23 @@ class _ScoringPhase[K: Hashable]:
             pressed = partial(_armed, self.session, walk.ctx.kind)
             polls.append(asyncio.ensure_future(self.until(lambda: pressed() != armed)))
         if full and self.others():
-            polls.append(asyncio.ensure_future(self.until(lambda: self.client.room(self) > 0)))
+            polls.append(asyncio.ensure_future(self.freed()))
         watched.update(polls)
         try:
             await asyncio.wait(watched, return_when=asyncio.FIRST_COMPLETED)
         finally:
             for poll in polls:
                 poll.cancel()
+        self.collect()
+
+    def collect(self) -> None:
+        """Its landed calls leave the calls out, and any other phase held on the room reads it."""
+        out = self.out()
         for walking in self.racing().values():
             walking.collect()
         self.draining.difference_update([call for call in self.draining if call.done()])
+        if self.out() < out:
+            self.client.freed.ring()
 
     async def land(self) -> None:
         for walking in self.racing().values():
@@ -635,8 +647,7 @@ class _ScoringPhase[K: Hashable]:
             if self.gauge is not None:
                 self.gauge.touch()
             await asyncio.wait(calls)
-        for walking in self.racing().values():
-            walking.collect()
+        self.collect()
         self.draining.clear()
         # Every call has landed: what the ended walks bought and none took is the campaign's to name.
         file_untaken_bought(self.walks)

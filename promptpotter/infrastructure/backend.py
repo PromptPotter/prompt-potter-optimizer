@@ -35,6 +35,7 @@ from promptpotter.infrastructure.llm.send_pacing import (
     HELD_POLL_S,
     Backpressure,
     SendBudget,
+    Wake,
     drawn_budget,
     loop_now,
     report_throttle_stall,
@@ -163,9 +164,17 @@ class CellsOut(Protocol):
     def out(self) -> int: ...
 
 
+class _Sending(set[CellsOut]):
+    """The phases sending to one machine; `freed` rings as one lands calls or leaves."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.freed = Wake()
+
+
 # Every scoring phase this process holds, by the machine it sends to: the ceiling is the machine's,
 # so the inner runs an outer holds at once share one count of it.
-_SENDING: dict[tuple[str, str], set[CellsOut]] = {}
+_SENDING: dict[tuple[str, str], _Sending] = {}
 
 
 class BackendClient[C: CellConnector]:
@@ -202,9 +211,13 @@ class BackendClient[C: CellConnector]:
         )
         # A machine-held cell is counted once, by the pool every process shares: arming counts this
         # client's phases alone and each cell waits on its slot (`MachineSlots.hold`).
-        self._phases: set[CellsOut] = (
-            set() if self._machine_slots is not None else _SENDING.setdefault(self._machine, set())
+        self._phases = (
+            _Sending()
+            if self._machine_slots is not None
+            else _SENDING.setdefault(self._machine, _Sending())
         )
+        # Rung where a phase's calls out drop; every phase held on this machine's room reads it.
+        self.freed = self._phases.freed
 
     @property
     def connector(self) -> C:
@@ -219,6 +232,7 @@ class BackendClient[C: CellConnector]:
             yield
         finally:
             self._phases.discard(phase)
+            self.freed.ring()
 
     def cells_out(self) -> int:
         return sum(phase.out() for phase in self._phases)

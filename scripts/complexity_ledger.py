@@ -529,7 +529,9 @@ BASELINE = {
     # wr4-params (+13): starting prompts and the output contract are `ParamLayer`s (`origin_prompt`,
     # `output_contract`), so params are final once folded; `configured` moves to `pipeline_resolve.py`.
     # wr4-verbs (−5) landed before it.
-    "package_lines": 113963,
+    # wr4-wake's in-process link (+68): a send held at its ceiling and a phase waiting on room are woken
+    # by the release or landing they wait on (`send_pacing.py::Wake`, `_SENDING`'s `freed`).
+    "package_lines": 114031,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
