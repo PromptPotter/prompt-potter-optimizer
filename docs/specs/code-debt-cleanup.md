@@ -392,8 +392,9 @@ written under the gate.
   child it then withdraws on `__exit__`. Root: a launch's ending is its command's, filed once by kind.
   **Rides with:** area 06's chain. **Re-test:** a released queued launch's ending is read off its
   command, and an opened-then-withdrawn fork leaves no child stamp.
-- **Child-process facts idle the parent ~8 s** (tw-v, tw-v2): `conftest.py::dspy_child` (2.9 s), the
-  API-start child (2.7 s) and the stdio host (2.4 s) run serially. Each peaks at 160–165 MB, so
+- **Child-process facts idle the parent ~5 s** (tw-v, tw-v2): the API-start child (2.7 s) and the
+  stdio host (2.4 s) run serially (`conftest.py::dspy_child` now starts at collection's end and runs
+  beside the first facts). Each peaks at 160–165 MB, so
   overlapping them breaks pytest's 435 MB cap. `-X importtime` finds no extra loaded by a boot that
   never calls it: `promptpotter.main` takes 2.6 s (`application/health.py` 0.82 s, `mcp` mounted at
   `/mcp` 0.64 s), and the CLI 0.45–0.68 s (`domain/command_kinds.py` 0.40–0.58 s). Door: fewer models

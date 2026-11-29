@@ -68,7 +68,7 @@ from offline_world import (
     completion,
 )
 from pydantic import BaseModel, Field, SecretStr, ValidationError
-from world import Shared, World, mint_now, minted_plans, shared_run
+from world import Shared, World, mint_now, minted_plans
 
 from promptpotter import connectors
 from promptpotter.application import free_tier
@@ -482,17 +482,6 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
         config = config.overlaid(Layer("campaign", layer))
     plan = mint.resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
     return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0]
-
-
-@pytest.fixture(scope="module")
-def ran_24(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """One campaign on 24 rows, run once for every fact of this file that reads a run's line
-    (~0.5 s once, ~25 ms a fact that adopts it, none one that reads it in place)."""
-
-    async def act(world: World) -> CycleHop:
-        return (await world.campaign(rows=24)).hop
-
-    return shared_run(tmp_path_factory, act)
 
 
 def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]:

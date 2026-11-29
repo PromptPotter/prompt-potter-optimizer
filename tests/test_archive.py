@@ -175,6 +175,7 @@ from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
@@ -391,7 +392,10 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     paid = {cell.facts.answer for cell in branch.rows(key)}
     lens = ConfigOverrides(scoring={"per_cell": "0.5 * fitness + 0.25"})
     start = ForkStart(config_overrides=lens)
-    fork = asyncio.run(adopted.fork(hop, 1, candidate_id=str(key), start=start))
+    # Round 0 is what the facts read: the fork walks no further.
+    fork = asyncio.run(
+        adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0))
+    )
     read_by = fork.session.state.scoring.scorer
     walked = [
         rec.result
@@ -722,7 +726,9 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
         before = _remembered_at(
             stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank
         )
-        unmodified = await world.fork(hop, 1, candidate_id=str(key), start=ForkStart())
+        # One round each: the facts read the memory of round 1's crown, never a later round's.
+        one = Budget(rounds=1)
+        unmodified = await world.fork(hop, 1, candidate_id=str(key), start=ForkStart(), budget=one)
         # An edited origin re-measures, so the fork walks answers no cycle before it walked.
         [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
         field, text = next(iter(prompt.fields.items()))
@@ -730,7 +736,7 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
             node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})
         }
         start = ForkStart(origin_prompts=edited)
-        steered = await world.fork(hop, 1, candidate_id=str(key), start=start)
+        steered = await world.fork(hop, 1, candidate_id=str(key), start=start, budget=one)
         paid = {cell.facts.answer for cell in branch.rows(key)}
         return _OriginForks(hop, scorer, key, paid, before, unmodified.hop, steered.hop)
 
@@ -775,7 +781,7 @@ def test_an_arms_index_refresh_reloads_only_the_populations_its_walks_moved(
         index = SampleIndex.ensure_for(stores, scorer=scorer, bank=bank, sample_ids=admitted)
         assert index is not None
         held = index.records()
-    asyncio.run(adopted.fork(hop, 1))
+    asyncio.run(adopted.fork(hop, 1, budget=Budget(rounds=1)))
     moved = {k for k, v in stores.archive.cell_signatures().items() if signatures.get(k) != v}
     loaded: list[str] = []
     load = archive_queries.load_population
@@ -1533,7 +1539,8 @@ def test_a_resume_rewinding_that_halts_on_a_divergence_below_it_displaces_no_rou
 def test_a_line_rebased_onto_a_fork_names_the_fork_in_its_stop(world: World, line: Shared) -> None:
     adopted, (hop, _) = world.adopt(line), line.made
     adopted.edit_proposer()
-    forked = asyncio.run(adopted.resume(hop, on_divergence=OnDivergence.FORK))
+    # The parent's stop names the fork before the fork walks: step it at its first boundary.
+    forked = asyncio.run(adopted.resume(hop, on_divergence=OnDivergence.FORK, step_rounds=0))
     assert forked.hop != hop, "guard: the divergence forked"
     stop = adopted.stores.campaigns.last(hop, RunPhaseRecord)
     assert stop is not None and isinstance(stop.state, Ended), "guard: the parent ended"
@@ -1999,7 +2006,8 @@ def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
         parent, _ = line.made
         before = sorted(world.stores.campaigns.standing_rounds(parent, moment=None).arms)
         fork = (await world.fork(parent, 2, keep_rounds=True)).hop
-        paused = (await world.campaign(rounds=2, step_rounds=0)).hop
+        # Paused before its first round, so the fewest rows its cut needs.
+        paused = (await world.campaign(rounds=2, rows=24, step_rounds=0)).hop
         asked = ForkCyclePayload(
             campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True
         )
@@ -2330,10 +2338,11 @@ def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> 
 
     async def act(world: World) -> dict[str, CycleHop]:
         trunk, kid = displaced.made.parent, displaced.made.fork
-        grand = (await world.fork(kid, 3, keep_rounds=True)).hop
+        one = Budget(rounds=1)
+        grand = (await world.fork(kid, 3, keep_rounds=True, budget=one)).hop
         stood = world.stores.campaigns.standing_rounds(trunk, moment=None)
         uncrowned = next(k for k in stood.rounds[1].arms if k != stood.crowns[1])
-        steered = (await world.fork(trunk, 1, candidate_id=uncrowned)).hop
+        steered = (await world.fork(trunk, 1, candidate_id=uncrowned, budget=one)).hop
         return {"trunk": trunk, "kid": kid, "grand": grand, "steered": steered}
 
     shared = shared_run(tmp_path_factory, act, on=displaced)
@@ -2580,7 +2589,7 @@ def gated(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     for the module (~0.3 s): a fact resuming it adopts its own copy, one reading it reads in place."""
 
     async def act(world: World) -> CycleHop:
-        return (await world.campaign(origin_gate="strict", down=True)).hop
+        return (await world.campaign(origin_gate="strict", down=True, rows=24)).hop
 
     return shared_run(tmp_path_factory, act)
 

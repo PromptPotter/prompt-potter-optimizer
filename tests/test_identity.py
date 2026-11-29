@@ -2570,7 +2570,7 @@ def steered_line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     async def act(world: World) -> tuple[CampaignCycle, CampaignCycle]:
         with pytest.MonkeyPatch.context() as served:
             served.setitem(_SERVED, "model", _MODELS)
-            root = await world.campaign(rounds=0)
+            root = await world.campaign(rounds=0, rows=24)
             served.setitem(_SERVED, "reasoning_effort", [*_SERVED["reasoning_effort"], "xhigh"])
             served.setitem(_SERVED, "model", _MODELS[:1])
             fork = await world.fork(root.hop, 0)

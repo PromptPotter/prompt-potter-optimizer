@@ -25,10 +25,11 @@ from offline_world import (
     Router,
     refuse_network,
 )
-from world import World, offline_network, shared_run
+from world import Shared, World, offline_network, shared_run
 
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.config.settings import settings
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.stores import Stores
@@ -97,17 +98,32 @@ print(json.dumps(paid))
 """
 
 
+_dspy: dict[str, Any] = {}
+
+
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
-    """The facts reading the dspy child run first, so it runs while this process is still small:
-    the gate meters the two together (`scripts/processes.py::close_job`)."""
-    items.sort(key=lambda item: "dspy_child" not in getattr(item, "fixturenames", ()))
+    """The facts reading the dspy child run last, so the child has finished beside the others."""
+    items.sort(key=lambda item: "dspy_child" in getattr(item, "fixturenames", ()))
+    reading = [i for i in items if "dspy_child" in getattr(i, "fixturenames", ())]
+    _dspy["pays_session_setup"] = [i.nodeid for i in (items[:1] + reading[:1])]
 
 
-@pytest.fixture(scope="session")
-def dspy_child(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
-    """What every dspy cell paid, run once for the suite in a child, where dspy is imported."""
-    out, tests = tmp_path_factory.mktemp("dspy"), Path(__file__).resolve().parent
-    child = subprocess.run(
+def pytest_terminal_summary(terminalreporter: Any) -> None:
+    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`): the gate's
+    phase ceiling (`scripts/gate.py::_slow_phases`) exempts them."""
+    terminalreporter.write_line(f"session setup: {' '.join(_dspy.get('pays_session_setup', []))}")
+
+
+def pytest_collection_finish(session: pytest.Session) -> None:
+    """The dspy child starts here, while this process is still small, and runs beside the first
+    facts: the gate meters the two together (`scripts/processes.py::close_job`). A session that
+    runs no fact reading it starts none; `dspy_child` joins it."""
+    if not any("dspy_child" in getattr(item, "fixturenames", ()) for item in session.items):
+        return
+    # Held in `_dspy` so the directory outlives the child, off the data root as the box's is.
+    _dspy["dir"] = tempfile.TemporaryDirectory(prefix="pp-dspy-", ignore_cleanup_errors=True)
+    out, tests = Path(_dspy["dir"].name), Path(__file__).parent
+    _dspy["child"] = subprocess.Popen(
         offline_world.child(_DSPY_CHILD, str(out)),
         cwd=tests,
         env={
@@ -119,25 +135,40 @@ def dspy_child(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
             "PROMPTPOTTER_HOME": str(out / "home"),
             "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
         },
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
-        check=False,
     )
-    assert child.returncode == 0, f"the dspy cells did not run: {child.stderr[-2000:]}"
-    paid: dict[str, Any] = json.loads(child.stdout.splitlines()[-1])
+
+
+@pytest.fixture(scope="session")
+def dspy_child() -> dict[str, Any]:
+    """What every dspy cell paid, run once for the suite in a child, where dspy is imported."""
+    stdout, stderr = _dspy["child"].communicate()
+    assert _dspy["child"].returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
+    paid: dict[str, Any] = json.loads(stdout.splitlines()[-1])
     return paid
 
 
 @pytest.fixture(autouse=True, scope="session")
 def cold_start(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> None:
     """The process's first run pays its cold start (its first imports, the landing's key): paid
-    once here, by a mint, never by whichever fact or shared run comes first. After the dspy child,
-    which runs while this process is small; a session running no world pays neither."""
+    once here, by a mint, never by whichever fact or shared run comes first, beside the dspy child
+    that started at collection; a session running no world pays none."""
     asked = [getattr(item, "fixturenames", ()) for item in request.session.items]
-    if any("dspy_child" in names for names in asked):
-        request.getfixturevalue("dspy_child")
     if any("world" in names for names in asked):
         shared_run(tmp_path_factory, lambda world: world.minted())
+
+
+@pytest.fixture(scope="session")
+def ran_24(tmp_path_factory: pytest.TempPathFactory) -> Shared:
+    """One potter round on 24 rows, run once for every fact of the suite that reads a run's line
+    (~0.5 s once, ~25 ms a fact that adopts it, none one that reads it in place)."""
+
+    async def act(world: World) -> CycleHop:
+        return (await world.campaign(rows=24)).hop
+
+    return shared_run(tmp_path_factory, act)
 
 
 @pytest.fixture

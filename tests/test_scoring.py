@@ -4553,9 +4553,14 @@ async def test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stand
 
     # Round 1's parent reads the 4 cells run init walked (CAPO's first block); round 2's is a
     # retained member, whose re-read lands on cells its own walk holds.
-    for cut_round, budget, replayed, parent_cells in ((1, 17, 0, 4), (2, 5, 12, 0)):
-        for panel_gate in ("strict", "off"):
-            await cut_by_budget(cut_round, budget, replayed, parent_cells, panel_gate)
+    # A strict halt is `(1, "strict")`'s alone: round 2's would assert the same stop and the same
+    # standing round, and its uncut round 1 is `(2, "off")`'s.
+    for cut_round, budget, replayed, parent_cells, panel_gate in (
+        (1, 17, 0, 4, "strict"),
+        (1, 17, 0, 4, "off"),
+        (2, 5, 12, 0, "off"),
+    ):
+        await cut_by_budget(cut_round, budget, replayed, parent_cells, panel_gate)
 
 
 @pytest.mark.usefixtures("optimizing_memory")

@@ -58,7 +58,7 @@ from fastapi.testclient import TestClient
 from offline_world import Router
 from pydantic import SecretStr, TypeAdapter, ValidationError
 from starlette.types import Message, Receive, Scope, Send
-from world import Shared, World, minted_plans, shared_run
+from world import Shared, World, minted_plans
 
 from promptpotter.application import (
     account,
@@ -140,6 +140,7 @@ from promptpotter.application.maintenance import landing as landing_module
 from promptpotter.application.maintenance.landing import (
     apply_landing,
     holding_landing,
+    land_at_entry,
     last_landing,
     plan_landing,
 )
@@ -966,12 +967,21 @@ def test_a_stranger_reaches_only_the_routes_mounted_public_by_method(
     assert anonymous.get("/api/v1/health").status_code == 200, (
         "the health probe asked for a session"
     )
-    for path, operations in app.openapi()["paths"].items():
-        for method in operations:
-            if (method, path) in public:
-                continue
-            answer = anonymous.request(method, re.sub(r"\{[^}]+\}", "x", path))
-            assert answer.status_code == 401, f"{method.upper()} {path} answered a stranger"
+    # The route table, never `app.openapi()`: that builds every schema just to list the paths. Each
+    # included router lists its routes at their served paths, a route out of the schema too.
+    served = [
+        (method, route.path)
+        for included in app.routes
+        if hasattr(included, "effective_route_contexts")
+        for route in included.effective_route_contexts()
+        for method in sorted(route.methods or ())
+    ]
+    assert len(served) >= len(public), "guard: the route table listed fewer routes than are public"
+    for method, path in served:
+        if (method.lower(), path) in public:
+            continue
+        answer = anonymous.request(method, re.sub(r"\{[^}]+\}", "x", path))
+        assert answer.status_code == 401, f"{method} {path} answered a stranger"
 
 
 def test_a_hand_written_route_serving_a_read_beside_or_on_its_mount_is_refused() -> None:
@@ -1064,14 +1074,14 @@ def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_uma
         opened.mkdir(mode=0o755)
         opened.chmod(0o755)
         roots = (tmp_path / "fresh-root" / "home", opened)
-        land_each = (
-            "import os, sys; os.umask(0o022)\n"
-            "from promptpotter.application.maintenance.landing import land_at_entry\n"
-            "for root in sys.argv[1:]:\n"
-            "    os.environ['PROMPTPOTTER_HOME'] = root\n"
-            "    land_at_entry(every_treatment=False)\n"
-        )
-        subprocess.run([sys.executable, "-c", land_each, *map(str, roots)], cwd=_REPO, check=True)
+        # In this process, under a umask of 0o022 put back after: no child re-imports the landing.
+        umask = os.umask(0o022)
+        try:
+            for root in roots:
+                monkeypatch.setenv("PROMPTPOTTER_HOME", str(root))
+                land_at_entry(every_treatment=False)
+        finally:
+            os.umask(umask)
         for root in roots:
             assert root.stat().st_mode & 0o777 == 0o700, f"{root.name} reached other users"
         narrowed = tmp_path / "narrowed-root"
@@ -2492,22 +2502,12 @@ class _HeldCycle(NamedTuple):
     delete_refused: Callable[[JobRegistry], None]
 
 
-@pytest.fixture(scope="module")
-def one_round(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """One potter round on 40 rows; ~1.7 s once, ~25 ms a fact."""
-
-    async def act(world: World) -> CycleHop:
-        return (await world.campaign(rounds=1)).hop
-
-    return shared_run(tmp_path_factory, act)
-
-
 @pytest.fixture
-def held_cycle(built_stores: Stores, world: World, one_round: Shared) -> _HeldCycle:
+def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle:
     """A campaign's run cycle, and the two checks every hold of it must pass."""
     campaigns = built_stores.campaigns
-    world.adopt(one_round)
-    hop = one_round.made
+    world.adopt(ran_24)
+    hop = ran_24.made
     cycle_dir = campaigns.cycle_dir(hop)
 
     def attached_alike() -> None:
@@ -3835,9 +3835,9 @@ class _Log:
 
 
 @pytest.fixture
-def command_log(monkeypatch: pytest.MonkeyPatch, world: World, one_round: Shared) -> _Log:
-    world.adopt(one_round)
-    return _Log(monkeypatch, one_round.made)
+def command_log(monkeypatch: pytest.MonkeyPatch, world: World, ran_24: Shared) -> _Log:
+    world.adopt(ran_24)
+    return _Log(monkeypatch, ran_24.made)
 
 
 def _refusal_said(admission: RunAdmission) -> str:
