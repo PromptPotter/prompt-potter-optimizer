@@ -522,7 +522,11 @@ BASELINE = {
     # views (`fold_at`, `_start`, `_AT_ONCE`, `LiveDashboardProjection`, `_RayTail`, a `Narration()` go).
     # wr4-views (−29): a launch's first dashboard write is its first close, the readout grades with the
     # session's seated scorer, and a round's evaluator means keep one order.
-    "package_lines": 113908,
+    # wr3-scope (+48): `RunScope`'s handles are typed by `domain/run_handles.py`'s protocols and
+    # narrowed at their owners (`run_scope.py::held`), so the scope types nothing that imports it.
+    # wr4-money (−1): an inner run's admission takes its spawner's book, a provider hold is filed once on
+    # its sender, and a resume decides on the loop.
+    "package_lines": 113955,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
@@ -587,7 +591,9 @@ BASELINE = {
     # wr2-end (+1): a cycle's result carries its `RunEnd`, so `l4/proxies.py` reads `stop.py`, and
     # `records/rounds.py`'s `panel_precision` import of proxies closes a knot over `stop.py`'s
     # typed `RebaseRequest`; it goes with `RoundClosedRecord.panel_precision` (wr2-standing).
-    "type_cycles": 19,
+    # wr3-scope (−9): `RunScope` types its handles by `domain/run_handles.py`, so none of its six
+    # knots stand, nor the two through it; `spend_book.py` no longer types `Stores`.
+    "type_cycles": 10,
     # Imports against the import ladder (`gate.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it. bb-ladder (131): measured at its base,
     # 68 of them members' past the fence. s2-models (132): `data_root.py`'s row for the
@@ -607,7 +613,8 @@ BASELINE = {
     # bb-mint (−1): `jobs/` imports nothing of INIT; the launch probes rank with `preflight.py`.
     # bb-mint (−1): a launch's bound sits beside the admission it bounds (`holds.py::launch_bound`).
     # bb-inner (−3): bench and init reach an inner run through the connector, never `inner/`.
-    "ladder_edges": 14,
+    # wr3-scope (−3): `run_scope.py` types no `llm/` handle.
+    "ladder_edges": 11,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     # Ratcheted to the measured 16 at batch 6's landing: the cycle's folds moved to `domain` whole;
     # 14 at W's money landing (the catch-up and election arms left their folds).

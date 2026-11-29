@@ -62,6 +62,7 @@ from promptpotter.infrastructure.llm.registry import (
     providers,
 )
 from promptpotter.infrastructure.llm.telemetry import current_round
+from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
 
 if TYPE_CHECKING:
@@ -455,8 +456,8 @@ def _asker() -> str:
     scope = run_scope()
     if scope.instrument is None:
         return ""
-    ledger, stores = scope.ledger, scope.account
-    assert isinstance(ledger, CycleEventLog) and stores is not None, "an inner run binds both"
+    ledger, stores = scope.ledger, account_stores("an inner run's cell")
+    assert isinstance(ledger, CycleEventLog), "an inner run binds its ledger"
     cycle = ledger.path.parents[1]
     return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
 

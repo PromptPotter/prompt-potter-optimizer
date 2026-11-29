@@ -114,6 +114,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrif
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
@@ -1034,6 +1035,10 @@ class InnerSeat(LaunchRequest):
     def declares(self, _stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
         # Each send is admitted by its own book AND the ROOT's; its share bounds every checkpoint.
         return self.plan.cycle.config.optimization.budget, ()
+
+    def ask(self, stores: Stores) -> LaunchAsk:
+        # Asked inside the spawner's cell, whose book is bound around it.
+        return replace(LaunchRequest.ask(self, stores), spawner=require_spend_book("an inner ask"))
 
     @asynccontextmanager
     async def open(self, opening: Opening) -> AsyncIterator[Session]:

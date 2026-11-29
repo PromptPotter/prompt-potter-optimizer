@@ -48,7 +48,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     filed_kind,
     token_usage_record,
 )
-from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.read_model import cycle_money, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
@@ -62,7 +62,6 @@ from promptpotter.shared.errors import (
 
 if TYPE_CHECKING:
     from promptpotter.infrastructure.store.campaign_store import CampaignStore
-    from promptpotter.infrastructure.store.stores import Stores
 
 
 @dataclass(frozen=True)
@@ -258,8 +257,9 @@ class SpendBook:
         self.opened = opened
         # The ledger its run bills, armed at the run's start.
         self.ledger: CycleEventLog | None = None
-        # A nested run's book: each send is admitted against it AND every book enclosing it, which
-        # files it as its job's hold names (`nested_kind`).
+        # A nested run's spawner's book, bound around the run as it arms: each send is admitted
+        # against this book AND every book enclosing it, which files it as its job's hold names
+        # (`nested_kind`).
         self.enclosing: SpendBook | None = None
 
     def _money(self) -> Money:
@@ -629,19 +629,14 @@ def draws_on(book: SpendBook) -> str:
     return book.hold_id
 
 
+def bound_book() -> SpendBook | None:
+    return None if (book := run_scope().book) is None else held(book, SpendBook)
+
+
 def require_spend_book(what: str) -> SpendBook:
-    if (book := run_scope().book) is None:
+    if (book := bound_book()) is None:
         raise RuntimeError(f"{what}: no spend book is bound, so no admitted ceiling bounds it")
     return book
-
-
-def bound_account(what: str) -> Stores:
-    if (account := run_scope().account) is None:
-        raise RuntimeError(
-            f"{what}: no account is bound, so no wallet would draw this send. Every entry that "
-            "sends lays its `RunScope.account` where it lays its spend book."
-        )
-    return account
 
 
 def filed(label: CallLabel) -> CallLabel:

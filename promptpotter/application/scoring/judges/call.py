@@ -15,8 +15,8 @@ from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import current_round
-from promptpotter.infrastructure.llm.wallet import keyed_client
-from promptpotter.infrastructure.run_scope import run_scope, scoped
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.shared.errors import (
     CellSendRefusedError,
     SendRefusedError,
@@ -29,11 +29,11 @@ async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
 
     The REPLY is cached, never the verdict — keyed by ``hash_call`` over the rendered prompt and
     model / provider / temperature / max_tokens, so a changed ``_parse`` or ``to_score`` re-derives.
-    The cache replays, meters and keeps it (`LLMReuseCache.answer`): the run scope's, its
-    store's `judge_reuse`, or none outside a scoring scope.
+    The cache replays, meters and keeps it (`LLMReuseCache.answer`): the bound account's
+    `judge_reuse`, whose keys the judge sends on.
     """
     started = time.monotonic()
-    cache = run_scope().judge_cache
+    cache = account_stores(f"judge {judge}").judge_reuse
 
     async def send() -> LLMResponse:
         # The catch covers the provider's reply alone: the cache's own replay, meter and keep raise.
@@ -46,19 +46,16 @@ async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
             raise _ProviderFailedError(exc) from exc
 
     try:
-        if cache is None:
-            response = await send()
-        else:
-            response = (
-                await cache.answer(
-                    hash_call(_request(stage, prompt), provider=stage.provider),
-                    send,
-                    node=f"{judge}:{stage.role}",
-                    kind="judge",
-                    provider=stage.provider,
-                    model=stage.model,
-                )
-            ).response
+        response = (
+            await cache.answer(
+                hash_call(_request(stage, prompt), provider=stage.provider),
+                send,
+                node=f"{judge}:{stage.role}",
+                kind="judge",
+                provider=stage.provider,
+                model=stage.model,
+            )
+        ).response
     except _ProviderFailedError as failed:
         exc = failed.cause
         return "", f"{type(exc).__name__}: {exc}"

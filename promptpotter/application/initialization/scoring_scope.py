@@ -25,7 +25,8 @@ from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.run_scope import UNBOUND, RunScope, run_scope, scoped
+from promptpotter.infrastructure.llm.spend_book import bound_book
+from promptpotter.infrastructure.run_scope import UNBOUND, RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import (
     ArmOf,
     CampaignWalks,
@@ -75,12 +76,12 @@ def run_memory(session: Session) -> MemoryScope:
 @contextmanager
 def session_scope(session: Session) -> Iterator[RunScope]:
     """The scope's fields a session lays, spelled once for a run (`runner/entry.py::run_optimization`)
-    and a pass outside one: what it remembers and its grader cache; and on its client, for the
-    block, the spawn its cells take."""
+    and a pass outside one: what it remembers; and on its client, for the block, the spawn its
+    cells take."""
     client = session.backend_client
     held = client.workload
     # Entered under the memory just scoped: its ruler reads it.
-    with scoped(memory=run_memory(session), judge_cache=session.store.judge_reuse) as scope:
+    with scoped(memory=run_memory(session)) as scope:
         client.workload = replace(held, spawn=inner_spawn_of(session))
         try:
             yield scope
@@ -170,11 +171,11 @@ def verb_ledger(stores: Stores, hop: CycleHop) -> Iterator[CycleEventLog]:
     if bound is not UNBOUND:
         if bound.path != path:
             raise RuntimeError(f"a verb on {path} runs under {bound.path}'s scope")
-        yield bound
+        yield held(bound, CycleEventLog)
         return
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
     # So what an L4 cell spends beneath the verb lands here, not only on the sandbox's ledger.
-    if (book := run_scope().book) is not None and book.ledger is None:
+    if (book := bound_book()) is not None and book.ledger is None:
         book.ledger = ledger
     with scoped(ledger=ledger):
         yield ledger

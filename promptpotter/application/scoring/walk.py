@@ -50,6 +50,7 @@ from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.llm.telemetry import (
     bound_round,
     claim_campaign_price,
@@ -118,7 +119,7 @@ class WalkState:
     def rereads(self, sample: Sample) -> bool:
         """A replay the bound meter prices nothing for: it waits on no ceiling, takes no spend stop."""
         if (free := self.free.get(sample.id)) is None:
-            book, feed = run_scope().book, self.feed
+            book, feed = bound_book(), self.feed
             free = self.free[sample.id] = (
                 feed is not None
                 and self.replay(sample) is not None

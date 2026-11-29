@@ -16,7 +16,7 @@ from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.io import write_jsonl
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, file_keys, standing
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, read_rows
@@ -63,7 +63,7 @@ def memory_scope() -> MemoryScope:
             "no memory scope is named, so what this read remembers is unknown: a run takes its "
             "purpose's at its scope, and a read outside one names its own"
         )
-    return scope
+    return scope if isinstance(scope, OpenAt) else held(scope, ArmOf)
 
 
 class _UntakenBought:

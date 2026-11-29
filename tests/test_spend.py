@@ -264,10 +264,10 @@ from promptpotter.infrastructure.llm.pricing import (
     RateCeiling,
 )
 from promptpotter.infrastructure.llm.registry import default_routes
-from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
+    Backpressure,
     SendBudget,
 )
 from promptpotter.infrastructure.llm.spend_book import (
@@ -278,7 +278,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     SpendBook,
     admitted,
     booked_sum,
-    bound_account,
     replied,
     reserved,
 )
@@ -287,6 +286,7 @@ from promptpotter.infrastructure.llm.wallet import (
     BackendCells,
     ProviderSend,
     Send,
+    account_stores,
     keyed_client,
     paying_key,
     provider_send,
@@ -294,7 +294,6 @@ from promptpotter.infrastructure.llm.wallet import (
 )
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_scope import (
-    InstrumentMode,
     rescope,
     run_scope,
     scoped,
@@ -373,7 +372,7 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 
 def _admitted(stores: Stores, registry: JobRegistry, job_id: str, reserve: Budget) -> None:
     """Admitted as `admit_money` admits it: its hold on the account, then the stamp."""
-    hold_job(stores, job_id, reserve, nested=None)
+    hold_job(stores, job_id, reserve)
     registry.move(job_id, LaunchMove.ADMIT)
 
 
@@ -505,7 +504,7 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
 
 
 async def _grade_twice(
-    tmp_path: Path, offline: Router, *, reply: str
+    tmp_path: Path, offline: Router, *, reply: str, query: str = "who?"
 ) -> tuple[int, list[TokenUsageRecord], Any]:
     # A provider reporting no `cached_tokens` cannot catch the metering dropping the discount.
     usage = {
@@ -516,13 +515,13 @@ async def _grade_twice(
     }
     offline.llm.says = lambda body: completion(reply, model=body["model"], usage=usage)
     offline.llm.sent.clear()
-    cache = LLMReuseCache(tmp_path, "judge_reuse")
     judge = JudgeStage(role="grade", temperature=0.0, model="grader-1", provider="openai")
     (ev,) = build_evaluators({"answer": JudgeSpec(name="sealqa", stages=[judge])}, beside=())
     graded = CycleEventLog(tmp_path / "graded.jsonl")
-    with _billing_on(graded, spend_book()), scoped(judge_cache=cache):
+    # The grader's replies are the bound account's `judge_reuse`.
+    with _billing_on(graded, spend_book()):
         for _ in range(2):
-            row = MeasuredCell(sample_key="k0", query="who?", predicted="Ada", ground_truth="Ada")
+            row = MeasuredCell(sample_key="k0", query=query, predicted="Ada", ground_truth="Ada")
             computed = ev.compute(result=row, schema=None)
             assert inspect.isawaitable(computed)
             last = await computed
@@ -780,7 +779,10 @@ async def test_a_replayed_grading_is_metered_uncharged_and_an_empty_reply_never_
     tmp_path: Path, offline: Router
 ) -> None:
     calls, metered, score = await _grade_twice(tmp_path / "judge", offline, reply="A")
-    blank_calls, _, blank = await _grade_twice(tmp_path / "blank", offline, reply="   ")
+    # Its own question, so the account's cache holds no reply for it.
+    blank_calls, _, blank = await _grade_twice(
+        tmp_path / "blank", offline, reply="   ", query="why?"
+    )
     assert score.score == 1.0, "the replayed reply must grade identically, not merely cheaply"
     assert calls == 1, f"an identical comparison re-billed the provider: {calls}x"
     assert [m.bill is None for m in metered] == [False, True], "a served grading went unmetered"
@@ -1305,7 +1307,7 @@ def _token_bills(ledger: CycleEventLog) -> list[TokenUsageRecord]:
 
 
 def _charges() -> ChargeBook:
-    return bound_account("the test").charges
+    return account_stores("the test").charges
 
 
 _CELL = CallLabel("cell", "backend")
@@ -2184,7 +2186,7 @@ def test_with_overshoot_on_a_call_holds_its_nodes_mean_bill_in_the_run_after_the
     assert held("judge", 0.01) == worst.budget, "overshoot off still held a call below its worst"
     # An inner run arms no cycle of its own: its root's switch sizes its calls (decision 23).
     _change_run_limits(CommandDispatcher(built_stores, jobs), hop, Budget(), overshoot=True)
-    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
+    inner = spend_book(5.0, spawner=book)
     held("judge", 0.02, inner)
     assert held("judge", 0.04, inner) == Budget(usd=0.02, tokens=100), (
         "an inner run held a call at its worst case under its root's overshoot switch"
@@ -2534,7 +2536,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     nested, benched = (CycleEventLog.open(CycleDir(inner_ledgers.cycle_dir(h))) for h in hops)
     book = spend_book(0.05, meters="search_incurred", metered_on=root.path)
     book.ledger = root
-    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
+    inner = spend_book(5.0, spawner=book)
     price = telemetry.call_price(
         "optimizer",
         TokenAccount(input=10, output=5),
@@ -2562,7 +2564,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
         )
         mode = run_scope().instrument
         assert mode is not None
-        with _billing_on(benched, spend_book(5.0, nested=mode)):
+        with _billing_on(benched, spend_book(5.0, spawner=book, kind=mode.kind)):
             telemetry.emit_replay_usage(
                 node="cell",
                 usage=TokenAccount(input=10, output=5),
@@ -2719,7 +2721,7 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     book = spend_book(0.05)
     book.ledger = root
     nested = CycleEventLog(tmp_path / "nested.jsonl")
-    inner = spend_book(5.0, nested=InstrumentMode(root_round=None, kind="backend", enclosing=book))
+    inner = spend_book(5.0, spawner=book)
     inner.ledger = nested
     with _billing_on(nested, inner):
         jumping_clock(_owned_chat("inner", "nested"))
@@ -2757,6 +2759,49 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     assert book.spent.unreported_usd == pytest.approx(_HOLD_USD), (
         "a nested send cut short stayed held on its own book and freed its root's"
     )
+
+
+@pytest.mark.usefixtures("run_bound")
+async def test_a_nested_runs_provider_hold_is_filed_once_on_its_own_ledger(tmp_path: Path) -> None:
+    root, nested = (CycleEventLog(tmp_path / f"{name}.jsonl") for name in ("root", "nested"))
+    book = spend_book(0.05)
+    book.ledger = root
+    pacing = Backpressure("openai")
+    with _billing_on(nested, spend_book(5.0, spawner=book)):
+        pacing.throttled(0, headers=None, body="slow down")
+        pacing.throttled(0, headers=None, body="slow down")
+        pacing.eased(1)
+    kinds = [type(r).__name__ for r in ledger_records(nested)]
+    assert kinds == ["ProviderHoldRecord", "ProviderEasedRecord"], (
+        "a nested run's hold was not filed once, with its end, on the ledger whose send heard it"
+    )
+    assert ledger_records(root) == [], "a nested run's provider hold was copied onto its root's"
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(
+    tmp_path: Path, offline: Router
+) -> None:
+    _priced_wire(offline)
+    book = spend_book(0.001, usd_reserve=1.0)
+    book.ledger = CycleEventLog(tmp_path / "root.jsonl")
+    nested = CycleEventLog(tmp_path / "nested.jsonl")
+    inner = spend_book(5.0, spawner=book)
+    inner.ledger = nested
+    refused = None
+    with _billing_on(nested, inner):
+        for _ in range(100):
+            try:
+                jumping_clock(_owned_chat("inner", "nested"))
+            except SendRefusedError as stop:
+                refused = stop
+                break
+    assert refused is not None and refused.category is ErrorCategory.SPEND_CEILING, (
+        "an outer's ceiling never stopped the sends its inner run filed on its own ledger"
+    )
+    # A bill may pass its hold (overshoot), never by a send's worst case ($0.000585 here).
+    assert 0.0009 < book.count().counted.usd_amount < 0.0015, "the outer halted off its ceiling"
+    assert not inner.money_left().run_out, "the inner's own ceiling, not the outer's, halted it"
 
 
 # A cut send lapses on the charge book, never a ledger: the cycle's row reads it there.
@@ -2891,18 +2936,21 @@ def test_a_resent_call_costs_what_its_admissions_booked(tmp_path: Path, offline:
 @pytest.mark.usefixtures("run_bound")
 def test_the_offline_worlds_llm_resend_waits_no_wall_time(offline: Router) -> None:
     _priced_wire(offline)
-    offline.llm.says = lambda _body: (
-        completion("ok", model="gpt-x", usd=0.001)
-        if offline.llm.sent[1:]
-        else httpx.Response(500, json={"error": "blip"})
-    )
-    started = time.monotonic()
+    answered: list[float] = []
+
+    def says(_body: dict[str, Any]) -> dict[str, Any] | httpx.Response:
+        answered.append(time.monotonic())
+        if offline.llm.sent[1:]:
+            return completion("ok", model="gpt-x", usd=0.001)
+        return httpx.Response(500, json={"error": "blip"})
+
+    offline.llm.says = says
     # The loop's own clock, never a jumping one: what the offline run's legs run on.
     with scoped(book=spend_book()):
         asyncio.run(_owned_chat("resent"))
-    waited = time.monotonic() - started
-    assert len(offline.llm.sent) == 2 and waited < 0.5, (
-        f"{waited:.2f}s for {len(offline.llm.sent)} sends: the world slept a resend's wait"
+    # Timed from the refusal to its resend: a first client's TLS context costs a second cold.
+    assert len(answered) == 2 and (waited := answered[1] - answered[0]) < 0.5, (
+        f"{waited:.2f}s between a refusal and its resend: the world slept the resend's wait"
     )
 
 

@@ -88,7 +88,7 @@ from promptpotter.infrastructure.llm.wallet import (
     sends_draw_coupon,
     unpaid,
 )
-from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores, tenant_stores
@@ -311,13 +311,11 @@ class LaunchAsk:
     requested: Budget
     step_rounds: int | None
     sends: tuple[Send, ...]
+    # An inner run's spawner's book, whose room its ceiling is of and whose hold it draws on.
+    spawner: SpendBook | None = None
 
     def admit(self, *, stores: Stores, job_registry: JobRegistry, job: Job) -> HeldBudget:
         """Its claim held, under the admission gate its caller holds."""
-        # An inner run's ceiling is of what the enclosing run's book has left at its spawn.
-        nested = run_scope().instrument if isinstance(self.holder, InnerRun) else None
-        if isinstance(self.holder, InnerRun) and nested is None:
-            raise RuntimeError("an inner run spawns only under its enclosing run's book")
         declared, asked = declare_run_budget(
             self.declared, armed=self.armed, requested=self.requested
         )
@@ -331,7 +329,7 @@ class LaunchAsk:
             hop=None if self.at is None else self.at.hop,
             step_rounds=self.step_rounds,
             sends=self.sends,
-            nested=nested,
+            spawner=self.spawner,
         )
 
 
@@ -346,14 +344,14 @@ def admit_money(
     hop: CycleHop | None,
     step_rounds: int | None,
     sends: tuple[Send, ...],
-    nested: InstrumentMode | None = None,
+    spawner: SpendBook | None = None,
 ) -> HeldBudget:
     """THE admission of every run and pass, sending *sends*, under the admission gate its caller
-    holds: its hold on the account and its claim of *hop* at its share; a *nested* run is admitted
-    against what its enclosing book has left, whose hold binds its sends. *campaign* is what it
-    spends on, *hop* the cycle it claims: ``None`` until its cut or mint names one, which lands it
-    (`opening.py::land_job`)."""
-    if nested is None:
+    holds: its hold on the account and its claim of *hop* at its share; a run its *spawner*'s
+    book spawned is admitted against what that book has left, whose hold binds its sends.
+    *campaign* is what it spends on, *hop* the cycle it claims: ``None`` until its cut or mint
+    names one, which lands it (`opening.py::land_job`)."""
+    if spawner is None:
         admitted, reserve = admit_launch(
             declared=declared,
             user=account_of(stores),
@@ -367,7 +365,7 @@ def admit_money(
         # account binds through the reservation.
         ceiling = admitted.over(Budget(usd=admitted.usd if declared.usd is None else declared.usd))
     else:
-        # The enclosing book's room is spendable from NOW, on top of what the campaign spent.
+        # The spawner's room is spendable from NOW, on top of what the campaign spent.
         spent = (
             NOTHING_METERED
             if campaign is None
@@ -375,7 +373,7 @@ def admit_money(
                 campaign.campaign_id, ceiling_meter(campaign.declaration.purpose)
             )
         )
-        room = nested.enclosing.money_left().bound_over(spent)
+        room = spawner.money_left().bound_over(spent)
         admitted = ceiling = declared.over(_within(declared, room))
         reserve = Budget()
     share = Budget(usd=ceiling.usd, tokens=ceiling.tokens)
@@ -383,7 +381,7 @@ def admit_money(
         share = _share(
             share, stores=stores, job_registry=job_registry, job=job, campaign=campaign, hop=hop
         )
-    hold_job(stores, job.job_id, reserve, nested=nested)
+    hold_job(stores, job.job_id, reserve, spawner=spawner)
     job_registry.move(job.job_id, LaunchMove.ADMIT)
     if hop is not None:
         hold_on(stores, hop, job.job_id, share)
@@ -458,11 +456,17 @@ def _within(declared: Budget, enclosing: Budget) -> Budget:
     return Budget(usd=min(usd, default=None), tokens=min(tokens, default=None))
 
 
-def hold_job(stores: Stores, job_id: str, bound: Budget, *, nested: InstrumentMode | None) -> None:
+def hold_job(
+    stores: Stores, job_id: str, bound: Budget, *, spawner: SpendBook | None = None
+) -> None:
     """THE job's hold on its account, opened at admission: the coupon's reserve for it, which its
-    book and every other launch's wallet read. A *nested* run's draws on its spawner's open cell or
-    else its job, naming the kind the spawner files the run's sends as (`InstrumentMode.kind`)."""
-    parent, kind = (None, None) if nested is None else (draws_on(nested.enclosing), nested.kind)
+    book and every other launch's wallet read. A *spawner*'s run draws on its open cell or else
+    its job, naming the kind the spawner files the run's sends as (`InstrumentMode.kind`)."""
+    mode = run_scope().instrument
+    if spawner is not None and mode is None:
+        raise RuntimeError("an inner run is held only inside its spawner's cell")
+    parent = None if spawner is None else draws_on(spawner)
+    kind = None if spawner is None or mode is None else mode.kind
     stores.charges.append(Hold.unspent(job_id, bound, parent=parent, resource=kind))
 
 
@@ -770,7 +774,7 @@ def admit_call(
         meters="bill",
         opened=time.monotonic(),
     )
-    hold_job(stores, hold_id, Budget(), nested=None)
+    hold_job(stores, hold_id, Budget())
     job_registry.move(hold_id, LaunchMove.ADMIT)
     return book
 

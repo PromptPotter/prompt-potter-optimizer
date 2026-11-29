@@ -3,6 +3,7 @@ function of a round's recorded measurements, so replay costs no LLM call."""
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Iterator, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -171,7 +172,7 @@ def _stale_generation(
     )
 
 
-def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
+async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
     """The cycle opens on the standing the last close of the line it continues stated, a fork's
     included; a fork is answered cut and untaken (`initialization/open_cycle.py::onto_fork` takes it)."""
     session = cycle.session
@@ -202,19 +203,20 @@ def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut | None:
     if accept:
         campaign_store.act(hop, ArmAct.NO_DIVERGENCE_CHECK)
 
-    return None if found is None else _branch(cycle, prior, *found)
+    return None if found is None else await _branch(cycle, prior, *found)
 
 
-def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, self_inflicted: bool) -> ForkCut:
+async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused: bool) -> ForkCut:
     session = cycle.session
-    fork = cut_run_fork(
+    fork = await asyncio.to_thread(
+        cut_run_fork,
         session,
         div.round_num,
         trigger=ForkTrigger.SCORING_DIVERGENCE,
         reason=f"resume_divergence:{div.kind}",
         issued_by=SYSTEM_PRINCIPAL,
     )
-    if not self_inflicted:
+    if not caused:
         # The operator's flag ran the line past a divergence it halts on.
         session.store.campaigns.act(fork.parent, ArmAct.FORK_ON_DIVERGENCE)
     if div.round_num == 0:

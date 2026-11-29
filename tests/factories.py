@@ -156,7 +156,8 @@ from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account
+from promptpotter.infrastructure.llm.spend_book import SpendBook
+from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -375,18 +376,23 @@ def spend_book(
     meters: CeilingMeter = "bill",
     wall_clock_s: float | None = None,
     metered_on: Path | None = None,
-    nested: InstrumentMode | None = None,
+    spawner: SpendBook | None = None,
+    kind: TokenUsageKind = "backend",
     **spent: Any,
 ) -> SpendBook:
-    """A run's book on the bound account, its job's hold the reserve (a *nested* run's held and
-    nested as production nests it); *metered_on* meters a cycle's ledger, else what the job's
-    hold drew."""
+    """A run's book on the bound account, its job's hold the reserve (a *spawner*'s run's held
+    and nested as production holds it, filed as *kind*); *metered_on* meters a cycle's ledger,
+    else what the job's hold drew."""
     spent.setdefault("opened", time.monotonic())
-    account = bound_account("a test's book")
+    account = account_stores("a test's book")
     charges = account.charges
     job = f"job-{next(_JOBS)}"
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
-    hold_job(account, job, reserve if nested is None else Budget(), nested=nested)
+    if spawner is None:
+        hold_job(account, job, reserve)
+    else:
+        with scoped(instrument=InstrumentMode(root_round=None, kind=kind)):
+            hold_job(account, job, Budget(), spawner=spawner)
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
         share=Budget(usd=usd_cap),
@@ -397,8 +403,7 @@ def spend_book(
         meters=meters,
         **spent,
     )
-    if nested is not None:
-        nested.nest(book)
+    book.enclosing = spawner
     return book
 
 
@@ -846,7 +851,7 @@ async def inner_seat(
     workload = InProcessWorkload(None, None, None, spawn=spawning)
     outer = spend_book(1000.0)
     with scoped(account=stores), scoped(book=outer), scoped(round=0):
-        rescope(instrument=InstrumentMode(root_round=0, kind="backend", enclosing=outer))
+        rescope(instrument=InstrumentMode(root_round=0, kind="backend"))
         cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
         async with (
             spawn._open_seat(cell, spawn.claim_sandbox(spawning)) as held,

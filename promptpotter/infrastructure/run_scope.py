@@ -1,7 +1,8 @@
 """The run's scope: ONE frozen value on ONE ``ContextVar``, bound where a run opens
 (`runner/entry.py::run_optimization`) and where a verb outside one opens its own; a reader takes a
 field, never a variable of its own. A field holds what a send or a record reads and no argument
-reaches; a value its caller holds (a node's `NodeContext.round_num`) rides the caller."""
+reaches; a value its caller holds (a node's `NodeContext.round_num`) rides the caller. A handle is
+typed by `domain/run_handles.py`, so nothing this module types imports it back."""
 
 from __future__ import annotations
 
@@ -11,19 +12,18 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import Any, Literal
 
 from promptpotter.domain.campaign import DeterminismClamp
+from promptpotter.domain.run_handles import (
+    AccountHandle,
+    LedgerHandle,
+    MemoryHandle,
+    SendBudgetHandle,
+    SpendHandle,
+)
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.measurement_context import MeasuredPass
-
-if TYPE_CHECKING:
-    from promptpotter.infrastructure.ledger import CycleEventLog
-    from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
-    from promptpotter.infrastructure.llm.send_pacing import SendBudget
-    from promptpotter.infrastructure.llm.spend_book import SpendBook
-    from promptpotter.infrastructure.store.archive_queries import MemoryScope
-    from promptpotter.infrastructure.store.stores import Stores
 
 
 class Unbound(enum.Enum):
@@ -39,23 +39,18 @@ UNBOUND: Literal[Unbound.UNBOUND] = Unbound.UNBOUND
 class InstrumentMode:
     """An L4 inner cell's: ``root_round`` is its root's round, ``kind`` what the spawner files the
     cell's sends as (its connector's cell, as the spawning pass files it), which the cell's job hold
-    and its sends' `RootFiling` name, and ``enclosing`` the spawner's book; the cell's own ledger
-    files each call as itself (L4 is one level deep, `docs/concepts/l4.md` § Depth)."""
+    and its sends' `RootFiling` name; the cell's own ledger files each call as itself (L4 is one
+    level deep, `docs/concepts/l4.md` § Depth)."""
 
     root_round: int | None
     kind: TokenUsageKind
-    enclosing: SpendBook
-
-    def nest(self, book: SpendBook) -> None:
-        """*book*, the cell's run's own, admits each send against the spawner's too."""
-        book.enclosing = self.enclosing
 
 
 @dataclass(frozen=True)
 class RunScope:
     # The ledger `ledger.py::append_record` lands on, lent to it on its own cycle; a bound ``None``
     # is the declared mute of a probe render, every cycle's.
-    ledger: CycleEventLog | None | Literal[Unbound.UNBOUND] = UNBOUND
+    ledger: LedgerHandle | None | Literal[Unbound.UNBOUND] = UNBOUND
     # The round a record is measured in: a run binds 0 for its whole span, each round its own inside it.
     round: int | None = None
     # The bucket a send's bill lands in, where a bench pass files it apart from the search's.
@@ -64,17 +59,15 @@ class RunScope:
     # (`call:{reuse key}`) it priced: a re-read of one prices nothing, per CAMPAIGN.
     priced: Path | None = None
     determinism: DeterminismClamp | None = None
-    # A grader's replies, apart from the loop's (`infrastructure/store/CLAUDE.md` § Stores).
-    judge_cache: LLMReuseCache | None = None
     # What the archive remembers for the run; ``None`` is a scope nobody named, which a reader refuses.
-    memory: MemoryScope | None = None
-    # The sender: whose keys, coupon, charges and rate share a send draws, and the book admitting it.
-    account: Stores | None = None
-    book: SpendBook | None = None
+    memory: MemoryHandle | None = None
+    # The sender: whose keys, coupon, charges, rate share and grader cache a send draws; its book.
+    account: AccountHandle | None = None
+    book: SpendHandle | None = None
     # The run's pause flag, polled by every wait a send can sit in.
     abort_check: Callable[[], bool] | None = None
     # Per unit of work (a cell, an optimizer call, a grading): its resends, its stall and its hold.
-    send_budget: SendBudget | None = None
+    send_budget: SendBudgetHandle | None = None
     stall_sink: Callable[[float], None] | None = None
     # The open cell's hold on the account, which its sends draw on.
     reservation: str | None = None
@@ -92,6 +85,24 @@ _SCOPE: contextvars.ContextVar[RunScope] = contextvars.ContextVar("run_scope")
 
 def run_scope() -> RunScope:
     return _SCOPE.get(_EMPTY)
+
+
+def bound_account(what: str) -> AccountHandle:
+    if (account := run_scope().account) is None:
+        raise RuntimeError(
+            f"{what}: no account is bound, so no wallet would draw this send. Every entry that "
+            "sends lays its `RunScope.account` where it lays its spend book."
+        )
+    return account
+
+
+def held[H](handle: object, kind: type[H]) -> H:
+    """*handle*, a field's, as the class its own module binds there: another is a misbinding."""
+    if not isinstance(handle, kind):
+        raise TypeError(
+            f"the run scope holds a {type(handle).__name__} where a {kind.__name__} is read"
+        )
+    return handle
 
 
 @contextmanager

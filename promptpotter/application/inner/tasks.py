@@ -344,9 +344,7 @@ def inner_instrument_config(
 def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> ArmOf:
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it returns."""
     # INSIDE the cell's own task, or the mode leaks to the spawner; before the cell's run binds its
-    # own round, so this still reads the spawner's: the root's, as the spawner is the root.
-    if (spawner := run_scope()).book is None:
-        raise RuntimeError("an inner run spawns only under its enclosing run's book")
-    kind = filed_kind(CELL.kind)
-    rescope(instrument=InstrumentMode(spawner.round, kind, spawner.book), filed_as=None)
+    # own round, so this still reads the spawner's: the root's, as the spawner is the root. Its
+    # book stays bound for the seat's ask (`InnerSeat.ask`) and its run's arm.
+    rescope(instrument=InstrumentMode(run_scope().round, filed_kind(CELL.kind)), filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler)

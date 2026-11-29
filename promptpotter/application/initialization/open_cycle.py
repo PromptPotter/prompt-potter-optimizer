@@ -50,7 +50,7 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record
 from promptpotter.infrastructure.llm.pricing import refresh_rates
-from promptpotter.infrastructure.llm.spend_book import filed
+from promptpotter.infrastructure.llm.spend_book import bound_book, filed, require_spend_book
 from promptpotter.infrastructure.llm.telemetry import billing_ledger
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import rescope, run_scope
@@ -122,7 +122,7 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)
 
-    if (book := run_scope().book) is not None and (
+    if (book := bound_book()) is not None and (
         cell := await cell_bound(session, session.pipeline_params)
     ) is not None:
         # After the scorer, which the stop this raises is finalized with.
@@ -158,9 +158,9 @@ def arm_run_controls(session: Session) -> None:
         live=True,
     )
     book.ledger = billing_ledger("the run's book")
-    # A nested run (an L4 inner cell) admits each send against its own book AND its root's.
-    if (mode := run_scope().instrument) is not None:
-        mode.nest(book)
+    # A nested run (an L4 inner cell) arms inside its spawner's scope, whose book admits it too.
+    if run_scope().instrument is not None:
+        book.enclosing = require_spend_book("an inner run's book")
     rescope(book=book)
     store = session.store
     session.span.control = replace(
@@ -209,10 +209,11 @@ def enter_cycle(session: Session) -> None:
 
 def drain_cycle(session: Session) -> None:
     """Drains only: the release is the run's `finally` and the fork handoff's. The SSE stream is
-    no projection (it tails the on-disk ledger), so nothing drains it."""
+    no projection (it tails the on-disk ledger), so nothing drains it; a fork arms under the
+    book bound back."""
     assert session.span.projecting is not None, "a run drains the cycle it entered"
     session.span.projecting.close()
-    book = run_scope().book
+    book = bound_book()
     ledger = session.store.campaigns.ledger(session.hop)
     if book is not None and book.ledger is not None and book.ledger.path == ledger:
         rescope(book=book.enclosing)
@@ -361,8 +362,7 @@ async def open_line_cycle(
         config=config,
         survey=survey,
     )
-    # Off the loop: a divergence cuts under the admission gate.
-    cut = await asyncio.to_thread(resume_with_divergence_check, cycle, mode) if replays else None
+    cut = await resume_with_divergence_check(cycle, mode) if replays else None
     if cut is not None:
         # Off the fork's own chain: one cut at round 0 closes the origin again, then runs round 1.
         session.state.resumed_from_round = _next_round(session.store, cut.child)

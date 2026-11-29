@@ -419,9 +419,9 @@ class RayTail(NamedTuple):
     total: int
 
 
-# What an enclosing cycle's ray shows of an inner one.
+# What an enclosing cycle's ray shows of an inner one: a provider hold is filed on its sender alone.
 RAY_INNER_KINDS: frozenset[str] = frozenset(
-    {"cycle_minted", "round_closed", "round_warning", "error"}
+    {"cycle_minted", "round_closed", "round_warning", "error", "provider_hold", "provider_eased"}
 )
 
 

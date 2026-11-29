@@ -18,8 +18,7 @@ import httpx
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
-from promptpotter.infrastructure.llm.spend_book import bound_account
-from promptpotter.infrastructure.run_scope import RunScope, run_scope, scoped
+from promptpotter.infrastructure.run_scope import RunScope, bound_account, held, run_scope, scoped
 from promptpotter.shared.errors import (
     ContextOverflowError,
     ErrorCategory,
@@ -78,7 +77,7 @@ def drawn_budget() -> SendBudget:
             "a send was made under no SendBudget — its unit of work (a cell, an optimizer call, "
             "a grading, a probe) lays one with `scoped(send_budget=…)` before anything under it sends"
         )
-    return budget
+    return held(budget, SendBudget)
 
 
 _UNWAITABLE_SCOPES: frozenset[str] = frozenset({"TPD", "RPD", "TPH", "RPH", "daily", "hourly"})
@@ -330,24 +329,20 @@ class Backpressure:
     def _announce(self) -> None:
         if (reading := self.reading()) is None:
             return
-        here = bound_ledger(f"{self.sender}'s provider hold")
-        if here is None:
+        # Filed once, on the sending run's ledger: an outer reads its inner runs' through its fold.
+        ledger = bound_ledger(f"{self.sender}'s provider hold")
+        if ledger is None or self._heard.get(ledger) == self._strikes:
             return
-        # A nested run's book is enclosed by its root's, so the root hears what holds its cells.
-        book = run_scope().book
-        root = book.root().ledger if book is not None and book.enclosing is not None else None
-        for ledger in (here,) if root is None else (here, root):
-            if self._heard.get(ledger) != self._strikes:
-                self._heard[ledger] = self._strikes
-                ledger.append(
-                    ProviderHoldRecord(
-                        sender=self.sender,
-                        scope=self._scope,
-                        strikes=self._strikes,
-                        gives_up_at=self._gives_up_at,
-                        reading=reading,
-                    )
-                )
+        self._heard[ledger] = self._strikes
+        ledger.append(
+            ProviderHoldRecord(
+                sender=self.sender,
+                scope=self._scope,
+                strikes=self._strikes,
+                gives_up_at=self._gives_up_at,
+                reading=reading,
+            )
+        )
 
 
 async def held_slice(seconds: float, label: str) -> None:

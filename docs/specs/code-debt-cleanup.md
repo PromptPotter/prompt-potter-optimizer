@@ -132,10 +132,6 @@ and `landing_key.py`; what it found is a row below).
   steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
-- **`run_scope.py` types six handles that import it back** (bb-store, 11-28): `RunScope`'s `ledger`,
-  `account`, `book`, `send_budget`, `judge_cache` and `memory` are `TYPE_CHECKING` imports on cycles (6
-  of the 24). **Rides with:** N11, the scope cut to its seven fields. **Re-test:** `type_cycles` names no
-  row from `run_scope.py`.
 - **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
   resets the checkout, syncs and builds, and only then stops the server. For 10–47 s the old process reads
   the new tree's assets. On 11-26 an outside user's results view answered 500 for 45 s, because the old
@@ -191,12 +187,6 @@ read standing rounds off the ledger.
   root: an arm's state is filed at the decision that moves it, not at every turn — **Rides with:**
   `area 03's chain` — **Re-test:** `git grep -n "ArmRecord(" -- promptpotter/application/runner/measure.py`
   shows `on_turn` filing one; a block_size=1 race's ledger holds one per arm per cell.
-- **A resume's divergence check and its cut are one off-loop function** (w8-fork, 11-27):
-  `promptpotter/application/bench/resume.py::resume_with_divergence_check` — runs
-  whole under `asyncio.to_thread` (`initialization/open_cycle.py`) only because its cut takes the gate —
-  the check and the cut are one function; the decision runs on the loop, the cut off it —
-  **Rides with:** `area 03's chain` — **Re-test:** `git grep -n "to_thread, resume_with_divergence_check" --
-  promptpotter/application/initialization/open_cycle.py` is empty. (item 79)
 
 - **A dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner
   census, 11-28; wr-scorer, 11-29): `promptpotter/application/views/measurement_log.py::_leaderboard_page`
@@ -338,16 +328,14 @@ bill.
   sentence behind a tap. Expected: a refusal written as a person reads it, its doors as links. Seen:
   a joined string. **Rides with:** `area 05's chain`. **Re-test:** on the walk world, a free account's
   off-tier pick reads one capitalised sentence per refusal, and both doors render as links.
-- **A provider hold is filed twice under a nested run** (w11-spend2, 11-28):
-  `infrastructure/llm/send_pacing.py`'s `_announce` appends a `ProviderHoldRecord` onto the sending ledger
-  and again onto the root's. Now that the outer folds its inner ledgers (`cycle_line.py::enclosing`), the
-  root's copy is a second filing of one fact. Root: it is filed once, on the sender, and the outer reads
-  it through the fold. **Rides with:** area 05's chain. **Re-test:** one `ProviderHoldRecord` per hold
-  across the L4 leg's ledgers.
-- **An outer run's overshoot may read its own ledger alone** (w11-spend2, 11-28; unverified): the outer's
-  overshoot check reads `LEDGER_SPEND` over its own ledger, not the `enclosing` fold its money lines now
-  read, so an inner round's sends may not count toward it. **Rides with:** area 05's chain. **Re-test:**
-  an outer whose inner rounds pass its ceiling halts at it on the L4 leg.
+- **An outer's served overshoot shows its own calls alone** (wr4-money, 11-29): `domain/money_fold.py` keys
+  `overshot` by `call.ledger`, and `served_dashboard.py` reads the cycle's own ledger key, so an inner call
+  that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.
+  Root: the fold files an overshoot under its job chain. **Re-test:** an L4 outer's dashboard serves its
+  inner calls' overshoot.
+- **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
+  the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
+  leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
 
 ## 06 · Jobs, launch, commands
 
@@ -1024,9 +1012,11 @@ budgets.
   `capo-pobb/resumed`), in `turns.py` and where a `FlightRecord` lands (`run_phase_control.py`,
   the flight record row above). Root: what a walk runs waits on the wall clock. **Rides with:** N8,
   before any key reads `unrun`. **Re-test:** two offline runs of one tree trace identical ran-lines per child.
-- **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28): 101 of its
-  147 tests raise no refusal. So T5's "one table per guard" over it mixes two concepts. **Rides with:**
-  T5, which tables only the 6 guards measured over 3 tests (≈ −550 lines, not −1,500 to −2,500).
+- **`test_identity.py` holds identity-key facts, not access guards** (s2-measure, 11-28; re-measured
+  11-29): 105 of its 146 tests raise no refusal, and the 41 that do name 45 distinct (refusal, door)
+  pairs, of which only 4 recur. So "one table per guard" over it mixes two concepts. Tabling the 4 pairs
+  and the 11 fixture-free raising tests cuts about 100 lines, not 550; no chain is sent for it.
+  **Re-test:** a table cuts at least 2% of `tests/test_identity.py` (5,187 lines).
 - **capo's skip twin moved once on the Windows desk** (w8-tests3's leg, 2026-11-27): the full gate
   on 6b3f691b3 read "a skip stands at [3] cells, its twin paused inside round 1 and resumed, skip,
   decisions and cells MOVED" with every count equal; `--only offline-run` on the same tree was green.
