@@ -119,7 +119,6 @@ from promptpotter.application.served_dashboard import ServedDashboard, served_da
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
-from promptpotter.domain.activity import ActivityFeed
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import ArmPosition, Measured
 from promptpotter.domain.bank import Bank, Sample
@@ -140,7 +139,7 @@ from promptpotter.domain.cycle_paths import (
     CycleHop,
     Subject,
 )
-from promptpotter.domain.cycle_state import CYCLE_FACTS, WALKED_ANSWERS
+from promptpotter.domain.cycle_state import CYCLE_FACTS, WALKED_ANSWERS, CycleState
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
@@ -2615,7 +2614,7 @@ def test_a_halts_own_words_are_the_stop_its_run_serves_and_its_chat_says(gated: 
     with gated.reading() as stores:
         served = stores.campaigns.run_state(hop).stop
         ledger = stores.campaigns.layout(hop).ledger
-        notices = LedgerIndex.of(ledger).view(ActivityFeed).notices
+        notices = LedgerIndex.of(ledger).view(CycleState, read=CycleState.chat).notices
     assert served is not None and served.stop_reason is StopReason.ORIGIN_GATE and served.detail, (
         "the halt served no words of its own"
     )

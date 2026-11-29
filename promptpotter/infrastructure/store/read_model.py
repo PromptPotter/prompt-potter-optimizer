@@ -16,6 +16,7 @@ from collections.abc import Callable, Hashable, Iterable, Sequence
 from functools import cache, partial
 from io import BytesIO
 from itertools import islice
+from operator import methodcaller
 from pathlib import Path
 from typing import (
     Any,
@@ -23,6 +24,7 @@ from typing import (
     NamedTuple,
     Protocol,
     cast,
+    overload,
     runtime_checkable,
 )
 
@@ -61,7 +63,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse, Refund
 from promptpotter.domain.records.rounds import stale_file_warning
 from promptpotter.domain.round import round_walks
-from promptpotter.domain.round_audit import RoundAudit, RoundAudits
+from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import NOTHING_PAID, Budget, CeilingMeter, PaidSpend
 from promptpotter.domain.strict_model import StrictModel
@@ -643,15 +645,29 @@ class LedgerIndex(_LedgerTail):
             tuple[_Make, int], tuple[LedgerFold[Any, Any] | None, LedgerFold[Any, Any]]
         ] = {}
 
+    @overload
     def view[V](
         self,
         fold: Callable[[], LedgerFold[Any, V]],
         until: int | None = None,
         *,
         start: LedgerFold[Any, V] | None = None,
-    ) -> V:
+    ) -> V: ...
+    @overload
+    def view[F, T](
+        self, fold: Callable[[], F], until: int | None = None, *, read: Callable[[F], T]
+    ) -> T: ...
+    def view(
+        self,
+        fold: Callable[[], Any],
+        until: int | None = None,
+        *,
+        start: LedgerFold[Any, Any] | None = None,
+        read: Callable[[Any], Any] = methodcaller("value"),
+    ) -> Any:
+        """*read* of the fold, under the lock its feeds take: its `value()`, or a part of it."""
         with self._lock:
-            return cast("LedgerFold[Any, V]", self._slot(fold, until, start)).value()
+            return read(self._slot(fold, until, start))
 
     def live[F: LedgerFold[Any, Any]](
         self, fold: Callable[[], F], until: int | None = None, *, start: F | None = None
@@ -687,6 +703,8 @@ class LedgerIndex(_LedgerTail):
         self._refresh()
         held = self._feeder.folds
         if fold in self._screened:
+            if start is not None:
+                raise ValueError(f"{fold!r} is screened: it folds its own ledger, from no start")
             joining = {make: make() for make in self._screened if make not in held}
         elif fold not in held or self._starts[fold] is not start:
             self._starts[fold] = start
@@ -770,7 +788,8 @@ def read_line[V, L](at: Path, line: Line[V, L], *, moment: Moment | None = None)
         spans = moment.spans(spans)
     held = line.start()
     for span in spans:
-        held = line.then(held, LedgerIndex.of(span.path).view(line.fold, span.until), span.named)
+        own = LedgerIndex.of(span.path).view(line.fold, span.until, read=line.read)
+        held = line.then(held, own, span.named)
     return held
 
 
@@ -1070,4 +1089,7 @@ def _ran_by(cycle_dir: Path, round_num: int) -> Path:
 
 
 def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
-    return [LedgerIndex.of(_ran_by(cycle_dir, n)).view(RoundAudits).get(n) for n in round_nums]
+    return [
+        LedgerIndex.of(_ran_by(cycle_dir, n)).view(CycleState, read=methodcaller("audit", n))
+        for n in round_nums
+    ]

@@ -5,8 +5,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from operator import attrgetter
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
+from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.arms import ArmState, Cut, Measured, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -51,6 +53,7 @@ from promptpotter.domain.records.lineage import (
     SpawnedBy,
     SpawnedRecord,
 )
+from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.money import (
     Hold,
     PricedKeyRecord,
@@ -69,6 +72,7 @@ from promptpotter.domain.records.rounds import (
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
+    RoundWarningRecord,
 )
 from promptpotter.domain.records.run_phase import (
     ArmsGate,
@@ -84,6 +88,7 @@ from promptpotter.domain.records.run_wiring import (
     ScoringLockedRecord,
 )
 from promptpotter.domain.round import Election
+from promptpotter.domain.round_audit import LoopWarning, NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import WalkedCell
@@ -169,26 +174,14 @@ class _LaunchClocks:
         return list(self._found)
 
 
-class StandingBudgetFold:
-    records: ClassVar[RecordClasses] = (StandingBudgetRecord,)
-
-    def __init__(self) -> None:
-        # No record stands no axis, which the empty record says.
-        self._standing = StandingBudgetRecord()
-
-    def feed(self, record: StandingBudgetRecord) -> None:
-        self._standing = self._standing.over(record)
-
-    def value(self) -> StandingBudgetRecord:
-        return self._standing
-
-
 class _RunLimitsFold:
     """The limits patched in order of arrival, ``None`` before the first wiring; the campaign's
-    ceiling rides its root's ledger (`CampaignStore.run_limits`)."""
+    ceiling rides its root's ledger (`CampaignStore.run_limits`). ``standing`` is the patches
+    alone, which no wiring resets: no record stands no axis, which the empty record says."""
 
     def __init__(self) -> None:
         self._held, self._wired = RunLimits(), False
+        self.standing = StandingBudgetRecord()
 
     def feed(self, record: RunWiringRecord | StandingBudgetRecord) -> None:
         held = self._held
@@ -197,6 +190,7 @@ class _RunLimitsFold:
             self._held = RunLimits(budget=record.budget, overshoot=held.overshoot, optimizer=limits)
             self._wired = True
             return
+        self.standing = self.standing.over(record)
         over = record.overshoot if "overshoot" in record.model_fields_set else held.overshoot
         budget = held.budget.over(record.budget)
         self._held = RunLimits(budget=budget, overshoot=over, optimizer=held.optimizer)
@@ -241,6 +235,10 @@ _CycleFact = (
     | ErrorRecord
 )
 _LIMITS = (RunWiringRecord, StandingBudgetRecord)
+_Audited = (
+    LLMCallRecord | RoundClosedRecord | RoundEnteredRecord | RoundWarningRecord | RunPhaseRecord
+)
+_AUDITED: RecordClasses = get_args(_Audited)
 
 
 def _init_formula(record: PhaseRecord) -> str | None:
@@ -250,64 +248,58 @@ def _init_formula(record: PhaseRecord) -> str | None:
     return None
 
 
-class _CycleFactsFold:
-    records: ClassVar[RecordClasses] = get_args(_CycleFact)
+_FACTS: RecordClasses = get_args(_CycleFact)
 
-    def __init__(self) -> None:
-        self._held = CycleFacts()
 
-    def feed(self, record: _CycleFact) -> None:
-        held = self._held
-        match record:
-            case CycleMintedRecord():
-                # The babysat stamp is the mint's own: an intervention, never a second append.
-                stamped = (Intervention(kind=BABYSAT, at=record.timestamp),)
-                held = held._replace(
-                    minted=record,
-                    interventions=(*held.interventions, *(stamped if record.babysat else ())),
-                )
-            case RunPhaseRecord(state=Ended() as ended):
-                held = held._replace(ended=ended, ended_at=record.timestamp, resumed_ending=None)
-            case RunPhaseRecord():
-                paused = isinstance(record.state, Paused)
-                held = held._replace(
-                    ended=None,
-                    ended_at=None,
-                    resumed_ending=None
-                    if paused
-                    else held.ended.stop_reason
-                    if held.ended is not None
-                    else held.resumed_ending,
-                    final=None,
-                    # A fork's pause of its parent lands after the parent is named superseded.
-                    superseded_by=held.superseded_by if paused else None,
-                    error=None,
-                )
-            case ErrorRecord():
-                held = held._replace(error=record)
-            case CycleFinalRecord():
-                held = held._replace(final=record)
-            case CycleSupersededRecord():
-                held = held._replace(superseded_by=record.successor_cycle_id)
-            case ArmActRecord():
-                if not record.act.babysits:
-                    return
-                act = Intervention(kind=record.act.value, at=record.timestamp)
-                held = held._replace(interventions=(*held.interventions, act))
-            case SpawnedRecord():
-                held = held._replace(spawned_by=record.spawned_by)
-            case PhaseRecord():
-                if (formula := _init_formula(record)) is None:
-                    return
-                held = held._replace(formula=formula)
-            case RoundClosedRecord():
-                pass
-            case _:
-                assert_never(record)
-        self._held = held._replace(updated_at=record.timestamp)
-
-    def value(self) -> CycleFacts:
-        return self._held
+def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
+    """*held* with *record* laid on: the cycle's own facts, which `CycleState` folds."""
+    match record:
+        case CycleMintedRecord():
+            # The babysat stamp is the mint's own: an intervention, never a second append.
+            stamped = (Intervention(kind=BABYSAT, at=record.timestamp),)
+            held = held._replace(
+                minted=record,
+                interventions=(*held.interventions, *(stamped if record.babysat else ())),
+            )
+        case RunPhaseRecord(state=Ended() as ended):
+            held = held._replace(ended=ended, ended_at=record.timestamp, resumed_ending=None)
+        case RunPhaseRecord():
+            paused = isinstance(record.state, Paused)
+            held = held._replace(
+                ended=None,
+                ended_at=None,
+                resumed_ending=None
+                if paused
+                else held.ended.stop_reason
+                if held.ended is not None
+                else held.resumed_ending,
+                final=None,
+                # A fork's pause of its parent lands after the parent is named superseded.
+                superseded_by=held.superseded_by if paused else None,
+                error=None,
+            )
+        case ErrorRecord():
+            held = held._replace(error=record)
+        case CycleFinalRecord():
+            held = held._replace(final=record)
+        case CycleSupersededRecord():
+            held = held._replace(superseded_by=record.successor_cycle_id)
+        case ArmActRecord():
+            if not record.act.babysits:
+                return held
+            act = Intervention(kind=record.act.value, at=record.timestamp)
+            held = held._replace(interventions=(*held.interventions, act))
+        case SpawnedRecord():
+            held = held._replace(spawned_by=record.spawned_by)
+        case PhaseRecord():
+            if (formula := _init_formula(record)) is None:
+                return held
+            held = held._replace(formula=formula)
+        case RoundClosedRecord():
+            pass
+        case _:
+            assert_never(record)
+    return held._replace(updated_at=record.timestamp)
 
 
 class StandingArm(NamedTuple):
@@ -461,17 +453,30 @@ _ROUND_STEPS: RecordClasses = get_args(_RoundStep)
 
 
 class CycleState:
-    """THE fold of a cycle's ledger: its own facts and the rounds it stands. `index.json`, the round
-    files and `dashboard.json`'s rounds, arms and holds are views of it; a new ledger fact edits it."""
+    """THE fold of a cycle's ledger: its own facts, the rounds it stands, each round's audit and the
+    chat. `index.json`, the round files, `dashboard.json`'s rounds, arms and holds, the audit read and
+    the live frames' activity are views of it; a new ledger fact edits it."""
 
     records: ClassVar[RecordClasses] = tuple(
-        dict.fromkeys((*_CycleFactsFold.records, *_ROUND_STEPS, *Narration.records, *_LIMITS))
+        dict.fromkeys((*_FACTS, *_ROUND_STEPS, *Narration.records, *_LIMITS))
     )
 
     def __init__(self) -> None:
         self.at_offset = -1
-        self._facts = _CycleFactsFold()
+        self.facts = CycleFacts()
         self._limits = _RunLimitsFold()
+        # The chat: the narration's latest status row and every other row said since.
+        self._status: Narrated | None = None
+        self._notices: list[Narrated] = []
+        # Each round's optimizer calls and warnings, under the round last entered (a call after a
+        # close is its round's), when it was entered and closed, and the rounds that answer: closed,
+        # left for the next or stopped in (`audit`).
+        self._audited = 0
+        self._calls: dict[int, dict[str, NodeBlock]] = {}
+        self._warned: dict[int, list[LoopWarning]] = {}
+        self._opened: dict[int, str] = {}
+        self._closed: dict[int, str] = {}
+        self._answers: set[int] = set()
         # The rounds held now, never snapshotted: a view reads it at once and keeps none of it
         # (`value` fills in its arms).
         self.standing = StandingRounds.none()
@@ -496,12 +501,80 @@ class CycleState:
             if isinstance(record, Narration.records)
             else None
         )
-        if isinstance(record, _CycleFactsFold.records):
-            self._facts.feed(cast("_CycleFact", record))
+        if (said := self.said) is not None and said.lifetime in ("status", "tick"):
+            self._status = said
+        elif said is not None:
+            self._notices = [*(n for n in self._notices if self.narration.lives(n)), said]
+        if isinstance(record, _FACTS):
+            self.facts = _fact(self.facts, cast("_CycleFact", record))
         if isinstance(record, _LIMITS):
             self._limits.feed(record)
+        if isinstance(record, _AUDITED):
+            self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
+
+    def _audit(self, record: _Audited) -> None:
+        rnd = self._audited
+        match record:
+            case RoundEnteredRecord(round=entered):
+                self._answer(rnd)
+                if record.rewound:
+                    # A displaced round's audit is no round the cycle ran.
+                    for held in (self._calls, self._warned, self._opened, self._closed):
+                        for n in [n for n in held if n >= entered]:
+                            del held[n]
+                    self._answers = {n for n in self._answers if n < entered}
+                self._audited = entered
+                self._closed.pop(entered, None)
+                # A round re-entered past its answer keeps when it was first entered.
+                if entered not in self._answers or entered not in self._opened:
+                    self._opened[entered] = record.timestamp
+            case RoundClosedRecord():
+                # A round stated again (a restatement) closes nothing; a close ends its audit,
+                # fresh calls or none, and a round that called nothing has none.
+                if record.round == rnd and rnd not in self._closed:
+                    self._closed[rnd] = record.timestamp
+                    self._answer(rnd)
+            case RunPhaseRecord(state=Paused() | Ended()):
+                self._answer(rnd)
+            case RunPhaseRecord():
+                pass
+            case LLMCallRecord():
+                self._calls.setdefault(rnd, {})[record.node] = build_node_block(record)
+            case RoundWarningRecord():
+                warning = LoopWarning(
+                    ts=record.timestamp,
+                    kind=record.kind,
+                    severity=record.severity,
+                    message=record.message,
+                    round=record.round,
+                    detail=dict(record.detail),
+                )
+                self._warned.setdefault(rnd, []).append(warning)
+            case _:
+                assert_never(record)
+
+    def _answer(self, rnd: int) -> None:
+        if rnd in self._calls or rnd in self._warned:
+            self._answers.add(rnd)
+
+    def audit(self, rnd: int) -> RoundAudit | None:
+        """Round *rnd*'s audit, folded off this ledger alone: nothing is carried across a fork's
+        cut. An open round answers once the run stops in it (``interrupted``)."""
+        if rnd not in self._answers:
+            return None
+        return RoundAudit(
+            round=rnd,
+            started_at=self._opened.get(rnd),
+            finished_at=self._closed.get(rnd),
+            nodes=dict(self._calls.get(rnd, {})),
+            warnings=list(self._warned.get(rnd, [])),
+        )
+
+    def chat(self) -> ActivityAt:
+        """The chat as of the line last fed: what a live frame carries."""
+        return ActivityAt.of(self.at_offset, self.narration, self._status, self._notices)
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
@@ -602,13 +675,12 @@ class CycleState:
             self._frozen[rnd, key] = self._standing_arm(rnd, key, copied=True)
 
     @property
-    def facts(self) -> CycleFacts:
-        """Its own facts alone, no rounds snapshot built (`LedgerIndex.live`)."""
-        return self._facts.value()
-
-    @property
     def limits(self) -> RunLimits | None:
         return self._limits.value()
+
+    @property
+    def standing_budget(self) -> StandingBudgetRecord:
+        return self._limits.standing
 
     def value(self) -> CycleView:
         """The aggregate plus the live round: a closed round's arms stand frozen at its close."""
@@ -645,7 +717,7 @@ def moves_index(record: CycleRecord) -> bool:
     """Whether *record* moves a cycle's index (`CYCLE_INDEX`): a fact its fold takes, or a round that stands."""
     if isinstance(record, PhaseRecord):
         return _init_formula(record) is not None
-    return isinstance(record, (*_CycleFactsFold.records, *MOVES_ROUNDS))
+    return isinstance(record, (*_FACTS, *MOVES_ROUNDS))
 
 
 _Naming = SampleScoredRecord | RoundClosedRecord | PassGradedRecord
@@ -952,8 +1024,8 @@ def _index_then(held: _IndexHeld, own: CycleView, span: NamedSpan) -> _IndexHeld
 
 
 # A cycle's own facts: its mint, its standing stop and end, its failure and its final.
-CYCLE_FACTS: Line[CycleView, CycleFacts] = Line(
-    CycleState, CycleFacts, lambda _held, own, _span: own.facts, CYCLE
+CYCLE_FACTS: Line[CycleFacts, CycleFacts] = Line(
+    CycleState, CycleFacts, lambda _held, own, _span: own, CYCLE, read=attrgetter("facts")
 )
 
 # A cycle's `index.json`: ``cycle`` is ``None`` before its own mint.
@@ -1199,7 +1271,6 @@ SCREENED = (
     _HoldsFold,
     _ArmActs,
     _LaunchClocks,
-    StandingBudgetFold,
     CycleState,
     _Answers,
     _Verification,

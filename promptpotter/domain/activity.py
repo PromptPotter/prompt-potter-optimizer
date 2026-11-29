@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 from collections.abc import Collection
-from typing import ClassVar, Literal, NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import Field
 
 from promptpotter.domain.arms import candidate_label
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
+from promptpotter.domain.narration import Narrated, Narration
 from promptpotter.domain.said import Said
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel
 
 
 class ActivityState(FrozenModel):
@@ -42,6 +42,31 @@ class ActivityAt(NamedTuple):
     status: Said | None
     notices: list[Said]
     held: _ArmsHeld | None
+
+    @classmethod
+    def of(
+        cls, at_offset: int, narration: Narration, status: Narrated | None, notices: list[Narrated]
+    ) -> ActivityAt:
+        """The narration's latest status row and every other row still alive (`CycleState.chat`)."""
+        gate = narration.gate
+        drafts = [
+            Said(
+                key=f"draft_{idx}",
+                tone="quiet",
+                label=f"draft {idx} · {candidate_label(narration.round or 0, idx)}",
+                value=draft.individual.lineage.changes_description or "—",
+            )
+            for idx, draft in enumerate(() if gate is None else gate.drafts)
+        ]
+        # A holding gate's row is its decision, so the chat says it once.
+        if gate is not None or (status is not None and not narration.lives(status)):
+            status = None
+        return cls(
+            at_offset,
+            None if status is None else status.said,
+            [n.said for n in notices if narration.lives(n)],
+            None if gate is None else _ArmsHeld(narration.round, drafts),
+        )
 
     def read_by(self, kinds: Collection[CommandKind]) -> ActivityState:
         """The chat as a reader filing *kinds* (`command_kinds.py::filable`) reads it: a hold it
@@ -111,50 +136,3 @@ def _arms_gate(round_num: int | None, drafts: list[Said], *, answers: bool) -> A
         if drafts
         else [],
     )
-
-
-class ActivityFeed:
-    """The chat: the narration's latest status row and every other row still alive."""
-
-    records: ClassVar[tuple[type[StrictModel], ...]] = Narration.records
-
-    def __init__(self) -> None:
-        self.at_offset = -1
-        self.narration = Narration()
-        self._status: Narrated | None = None
-        self._notices: list[Narrated] = []
-
-    def value(self) -> ActivityAt:
-        narration, status, gate = self.narration, self._status, self.narration.gate
-        drafts = [
-            Said(
-                key=f"draft_{idx}",
-                tone="quiet",
-                label=f"draft {idx} · {candidate_label(narration.round or 0, idx)}",
-                value=draft.individual.lineage.changes_description or "—",
-            )
-            for idx, draft in enumerate(() if gate is None else gate.drafts)
-        ]
-        # A holding gate's row is its decision, so the chat says it once.
-        if gate is not None or (status is not None and not narration.lives(status)):
-            status = None
-        return ActivityAt(
-            self.at_offset,
-            None if status is None else status.said,
-            [n.said for n in self._notices if narration.lives(n)],
-            None if gate is None else _ArmsHeld(narration.round, drafts),
-        )
-
-    def feed(self, record: NarratedRecord) -> None:
-        self.read(self.at_offset, record)
-
-    def read(self, sequence: int, record: NarratedRecord) -> Narrated | None:
-        narration = self.narration
-        row = narration.read(sequence, record)
-        if row is None:
-            return None
-        if row.lifetime in ("status", "tick"):
-            self._status = row
-        else:
-            self._notices = [*(n for n in self._notices if narration.lives(n)), row]
-        return row

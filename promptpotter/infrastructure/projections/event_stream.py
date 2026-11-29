@@ -5,8 +5,9 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, cast
 
-from promptpotter.domain.activity import ActivityFeed
+from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.projection_envelope import ProjectionEnvelope, ProjectionKind
 from promptpotter.infrastructure.store.io import (
     complete_lines,
@@ -16,8 +17,6 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, ledger_record, line_dict
-
-LedgerIndex.readers(ActivityFeed)
 
 
 class CycleLedgerTail:
@@ -32,8 +31,8 @@ class CycleLedgerTail:
         self._byte_pos = 0
         self._line_index = 0
 
-    def _index(self) -> LedgerIndex:
-        return LedgerIndex.of(self._ledger_path)
+    def _chat(self, until: int | None = None) -> ActivityAt:
+        return LedgerIndex.of(self._ledger_path).view(CycleState, until, read=CycleState.chat)
 
     def snapshot_frame(self, body: dict[str, Any]) -> ProjectionEnvelope:
         """Picks up one PAST ``at_offset``, not at EOF: records land after the dashboard fold it serves."""
@@ -48,7 +47,7 @@ class CycleLedgerTail:
             cycle_id=self._cycle_id,
             sequence=offset,
             payload=body,
-            activity=self._index().view(ActivityFeed, offset).read_by(self._kinds),
+            activity=self._chat(offset).read_by(self._kinds),
         )
 
     def read_new(self) -> list[ProjectionEnvelope]:
@@ -59,7 +58,7 @@ class CycleLedgerTail:
                 return []
         except FileNotFoundError:
             return []
-        feed = self._index().view(ActivityFeed)
+        feed = self._chat()
         # The feeder stamps every line it reads on a `Positioned` fold, so this is the head's count.
         head = feed.at_offset + 1
         if head <= self._line_index:
