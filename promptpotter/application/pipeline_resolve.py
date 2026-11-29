@@ -14,7 +14,6 @@ from promptpotter.application.datasets.authored import (
     ConfigLayers,
     DatasetDefinition,
     RunnableDefinition,
-    dataset_campaign_layers,
     dataset_experiment,
     effective_config,
     runnable_definition,
@@ -115,6 +114,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
+    PayloadInvalidError,
     validation_reason,
 )
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
@@ -313,7 +313,7 @@ class DraftSource:
         if self.dataset is None:
             edit = {k: v for k, v in self.edit.items() if k not in UPLOAD_DEFINITION_KEYS}
             return ConfigLayers.over_defaults(edit)
-        return ConfigLayers(dataset_campaign_layers(self.dataset), self.edit)
+        return ConfigLayers(self.dataset.campaign_layers, self.edit)
 
     @property
     def local(self) -> dict[str, Any]:
@@ -635,6 +635,31 @@ def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
         ) from exc
 
 
+def pipeline_read(
+    declaration: dict[str, Any],
+    local: Mapping[str, Any],
+    *,
+    endpoint: str | None = None,
+    laid: MintLaid | None = None,
+) -> PipelineRead:
+    """*declaration* as read over *local*, the definition's pipeline: each node's ``config`` it
+    sets is the read's dataset overlay, a mistyped one refused under its path, never a 500."""
+    overlay: dict[str, NodeCall] = {}
+    for node, block in (local.get("nodes") or {}).items():
+        try:
+            if block and block.get("config"):
+                overlay[node] = NodeCall.model_validate(block["config"])
+        except ValidationError as exc:
+            path = f"pipeline.nodes.{node}.config"
+            reason = validation_reason(exc, shown=1)
+            raise PayloadInvalidError(
+                f"{path}: {reason}", code="pipeline_config_invalid", details={"path": path}
+            ) from exc
+    return PipelineRead(
+        declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=laid or MintLaid()
+    )
+
+
 def merge_outside_run(
     stores: Stores,
     local: dict[str, Any],
@@ -650,9 +675,7 @@ def merge_outside_run(
     declaration = served.over(templated)
     declared = parse_pipeline_response(declaration)
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
-    nodes = (templated.get("nodes") or {}).items()
-    overlay = {n: d["config"] for n, d in nodes if d and d.get("config")}
-    read = PipelineRead(declaration=declaration, dataset_overlay=overlay, laid=laid)
+    read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(
         config=config,
         verifier_graded=bank is not None and bank.verifier_graded,

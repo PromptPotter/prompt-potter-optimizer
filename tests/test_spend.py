@@ -55,6 +55,7 @@ from factories import (
     run_holding,
     run_wiring,
     samples,
+    seat_definitions,
     spend_book,
     workspace,
 )
@@ -939,8 +940,11 @@ def test_the_last_skip_on_record_per_candidate_outlives_a_stop_and_a_rewind_drop
     assert standing_skips() == {}, "a regenerated round inherited a displaced skip"
 
 
-def _inner_seat(stores: Stores, seats: InnerCells) -> tuple[InProcessWorkload, Sample]:
-    """An outer cycle's one seat on the workload its spawn lays, and the cell that asks it."""
+def _inner_seat(
+    stores: Stores, seats: InnerCells, *, opens: bool = True
+) -> tuple[InProcessWorkload, Sample]:
+    """An outer cycle's one seat on the workload its spawn lays, and the cell that asks it; one
+    that never *opens* its session reads no seat definition."""
     owner = CycleHop(campaign_id="ppself__aaaaaa", cycle_id="cycle_deadbeef0000")
     spawning = InnerSpawnContext(
         stores=stores,
@@ -948,6 +952,7 @@ def _inner_seat(stores: Stores, seats: InnerCells) -> tuple[InProcessWorkload, S
         enclosing=(),
         acting=(),
         cells=seats,
+        definitions=seat_definitions(stores, seats) if opens else {},
         purpose=Optimize(),
         ruler=0,
     )
@@ -1055,7 +1060,7 @@ async def test_an_outer_cell_outlasts_its_inner_runs_holds_and_the_launch_clock_
         return cycle_result([], 0.0, []), [], "its rounds ran out"
 
     monkeypatch.setattr(spawn, "_run_inner_campaign", _inner)
-    workload, cell = _inner_seat(built_stores, inner_cells("potter"))
+    workload, cell = _inner_seat(built_stores, inner_cells("potter"), opens=False)
     for launch_clock_s, cut in ((None, False), (30.0, True)):
         ran.update(out=False, cancelled=False)
         with (
@@ -2561,7 +2566,9 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
     with scoped(filed_as="bench"), scoped(book=book):
         _, spawner = enter_inner_cell(
-            _inner_seat(built_stores, inner_cells("potter"))[0].spawn, built_stores.campaigns, "c"
+            _inner_seat(built_stores, inner_cells("potter"), opens=False)[0].spawn,
+            built_stores.campaigns,
+            "c",
         )
         with _billing_on(benched, spend_book(5.0, spawner=book, kind=spawner.kind)):
             telemetry.emit_replay_usage(

@@ -6,7 +6,7 @@ launch span. Init writes both frozen; the runner writes only their spans."""
 from __future__ import annotations
 
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import copy
 from dataclasses import dataclass, field, fields, replace
 from typing import Any
@@ -272,6 +272,8 @@ class InnerSpawnContext:
     ruler: int
     # Resolved ONCE at publish: a per-cell read lets an edit split one run's cells.
     cells: InnerCells | None = None
+    # Each seat dataset's definition, read with the cells: a seat's session opens on it.
+    definitions: Mapping[str, RunnableDefinition] = field(default_factory=dict)
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
@@ -279,6 +281,8 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
     if session.dataset is None:
         return None
     client = session.backend_client
+    panel = client.workload.experiment if client.connector.self_optimization else None
+    cells, definitions = (None, {}) if panel is None else panel.resolved(session.store)
     return InnerSpawnContext(
         stores=session.store,
         inside=(*session.store.campaigns.inside, session.hop),
@@ -286,9 +290,8 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
         acting=session.span.control.acting,
         purpose=session.purpose,
         ruler=_round_zero_ruler(session),
-        cells=client.workload.experiment.cells(session.store)
-        if client.connector.self_optimization
-        else None,
+        cells=cells,
+        definitions=definitions,
     )
 
 

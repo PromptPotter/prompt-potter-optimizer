@@ -9,7 +9,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
-from promptpotter.application.datasets.authored import ConfigLayers, runnable_definition
+from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
@@ -70,7 +70,6 @@ from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import (
     SandboxOwner,
@@ -244,10 +243,10 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     `Optimize`, before any purpose binds, in one session per seat dataset. A refusal any seat
     owes refuses here, before the outer mints. ``ground_truth`` is ``None``: an L4 cell is graded
     by its outer proxies, never a label."""
-    cells = panel.cells(stores)
+    cells, definitions = panel.resolved(stores)
     keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
-        dataset = runnable_definition(resolve_dataset(stores, name))
+        dataset = definitions[name]
         async with init_services(dataset, identity=stores.identity, stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
@@ -268,7 +267,7 @@ async def _open_seat(
     campaign = store.campaigns.load_campaign(cell.campaign_id)
     if campaign is not None and (refused := campaign_refusal(store, campaign)) is not None:
         raise CellUnscoreableError(str(refused), spent={}) from refused
-    dataset = runnable_definition(resolve_dataset(store, cell.dataset))
+    dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, identity=store.identity, stores=store) as session:
         session.span.control = RunControl(
             commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting
@@ -413,7 +412,7 @@ def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> Inner
             "which this box does not hold.",
             code="pipeline_config_invalid",
         )
-    return experiment.cells(stores)
+    return experiment.resolved(stores)[0]
 
 
 def _pipeline_declaration(stores: Stores, experiment: ResolvedInnerPanel | None) -> dict[str, Any]:

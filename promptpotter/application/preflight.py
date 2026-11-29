@@ -382,13 +382,13 @@ async def probe_backend(
 
 
 async def refuse_unreachable(
-    stores: Stores, dataset_name: str | None, connector: Connector, endpoint: str | None
+    stores: Stores, dataset: RunnableDefinition | None, connector: Connector, endpoint: str | None
 ) -> None:
-    """THE launch probe, asked at every door before anything mints: the backend *dataset_name*
-    runs on, then each backend a dataset its connector's own declaration nests runs on (an L4
-    panel's seats), each once. A check-in's draft names no dataset yet: its connector serves
-    uploads and owns no panel."""
-    nested = _nested_definitions(stores, dataset_name, connector)
+    """THE launch probe, asked at every door before anything mints: the backend *dataset* runs
+    on, then each backend a dataset its connector's own declaration nests runs on (an L4 panel's
+    seats), each once. A check-in's draft holds no definition yet: its connector serves uploads
+    and owns no panel."""
+    nested = _nested_definitions(stores, dataset, connector)
     pairs = [(connector, endpoint), *((d.owner, d.endpoint) for d in nested)]
     for backend, at in {(c.name, at): (c, at) for c, at in pairs}.values():
         if (down := await probe_backend(backend, at)) is not None:
@@ -396,13 +396,12 @@ async def refuse_unreachable(
 
 
 def _nested_definitions(
-    stores: Stores, dataset_name: str | None, connector: Connector
+    stores: Stores, dataset: RunnableDefinition | None, connector: Connector
 ) -> list[RunnableDefinition]:
     """Only a panel the connector declares in-process nests a dataset (`nested_datasets`); a
     served backend's declaration is read past its probe."""
-    if dataset_name is None or not connector.owns_panel or connector.pipeline_declaration is None:
+    if dataset is None or not connector.owns_panel or connector.pipeline_declaration is None:
         return []
-    dataset = runnable_definition(resolve_dataset(stores, dataset_name))
     declared = parse_pipeline_response(
         connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset))
     )

@@ -13,7 +13,7 @@ from contextlib import (
 )
 from copy import copy
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.fork import (
     cut_operator_fork,
@@ -54,7 +54,7 @@ from promptpotter.application.jobs.holds import (
 )
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_contract import MintFacts
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -123,6 +123,7 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
+    DefinitionDocuments,
     own_definition,
     write_own_definition,
 )
@@ -156,18 +157,12 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
 
 
 def refuse_unrunnable(
-    campaign_config: CampaignConfig,
-    dataset: Sequence[Sample],
-    pipeline_params: PipelineParams,
-    schema: PipelineSchema,
-    *,
-    stores: Stores,
-    connector: Connector,
+    res: Resolution, dataset: Sequence[Sample], pipeline_params: PipelineParams, *, stores: Stores
 ) -> BankPartition:
-    """Every refusal a run owes on *connector*, before anything is paid or written; an upload's
-    Start asks it of the draft."""
-    selected = select_optimizer(campaign_config.optimization)
-    refuse_unfit_pipeline(selected, schema, connector.name)
+    """Every refusal a run owes on its connector, before anything is paid or written, asked of the
+    selection its resolution makes."""
+    campaign_config, schema, selected = res.config, res.chain, res.optimizer
+    refuse_unfit_pipeline(selected, schema, res.connector.name)
     refuse_off_contract(pipeline_params, schema)
     partition = partition_bank(
         dataset, campaign_config.dataset_split, seed=campaign_config.run_seed
@@ -182,7 +177,7 @@ def refuse_unrunnable(
         [*pipeline_params.nodes.items(), *optimizer_node_configs(selected)]
     )
     refused = route_refusal(
-        campaign_config, pipeline_params, schema, stores=stores, connector=connector
+        campaign_config, pipeline_params, schema, stores=stores, connector=res.connector
     )
     if refused is not None:
         raise refused
@@ -238,7 +233,7 @@ class CyclePlan:
     @property
     def optimizer(self) -> ManifestSelection:
         """The selection every refusal was asked of: the mint hashes it into `Campaign.treatment`."""
-        return select_optimizer(self.cycle.config.optimization)
+        return self.session.bound_resolution.optimizer
 
     @property
     def treatment(self) -> Treatment:
@@ -309,14 +304,7 @@ def _planned(
     res = configured.bound_resolution
     schema = res.declared
     pipeline_params = configured.pipeline_params
-    partition = refuse_unrunnable(
-        cycle.config,
-        dataset,
-        pipeline_params,
-        res.chain,
-        stores=session.store,
-        connector=session.backend_client.connector,
-    )
+    partition = refuse_unrunnable(res, dataset, pipeline_params, stores=session.store)
     return CyclePlan(
         spec=spec,
         purpose=purpose,
@@ -1016,7 +1004,7 @@ class LaunchRequest:
         here, else with its admission's act (`stages.py::Admitted`); any other plans past its slot."""
         if not isinstance(cycle := self.cycle, MintAsk) or cycle.arms is None:
             return self
-        await refuse_unreachable(stores, self.dataset_name, self.connector, self.endpoint)
+        await refuse_unreachable(stores, self.dataset, self.connector, self.endpoint)
         async with AsyncExitStack() as refused:
             closing = AsyncExitStack()
             refused.push_async_exit(closing)
@@ -1059,23 +1047,24 @@ class LaunchRequest:
 
 def upload_documents(
     stores: Stores, draft: DraftFile, pipeline: Resolution
-) -> dict[str, Any] | None:
-    """What an upload's Start writes as its definition (`write_own_definition`'s documents), built
-    once: its session parses them (`authored.py::draft_definition`), its landing writes them.
-    ``None`` for a reused dataset, which writes no definition."""
+) -> DefinitionDocuments | None:
+    """What an upload's Start writes as its definition, built once: its session parses it
+    (`authored.py::draft_definition`), its landing writes it. ``None`` for a reused dataset,
+    which writes no definition."""
     if isinstance(basis := draft.basis, DatasetBasis):
         return None
     drafted = draft_source(stores, draft)
-    return {
-        "source": upload_source(draft, basis),
-        "pipeline": drafted.local,
+    return DefinitionDocuments(
+        draft.slug,
+        source=upload_source(draft, basis),
+        pipeline=drafted.local,
         # The draft's layers laid (`ConfigLayers.block`): the dataset's block from here on, as a
         # shipped dataset's `dataset.yaml::campaign` is.
-        "campaign": drafted.layers.block(),
-        "description": draft.confirmed_task(),
-        "framing": draft_task_context(draft),
-        "origin": draft.committed_prompts(pipeline.chain),
-    }
+        campaign=drafted.layers.block(),
+        description=draft.confirmed_task(),
+        framing=draft_task_context(draft),
+        origin=draft.committed_prompts(pipeline.chain),
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1090,7 +1079,7 @@ class OpenedSource:
     origin_override: dict[str, NodePrompt] | None = None
     claim: DraftClaim | None = None
     draft: DraftFile | None = None
-    documents: Mapping[str, Any] | None = None
+    documents: DefinitionDocuments | None = None
     closing: AsyncExitStack | None = None
 
     def land(self) -> None:
@@ -1102,7 +1091,7 @@ class OpenedSource:
             return
         stores, slug = self.session.store, draft.dataset_name
         if self.documents is not None:
-            write_own_definition(stores, draft.slug, **self.documents)
+            write_own_definition(stores, self.documents)
         if draft.answer_terms and own_definition(stores, slug) is not None:
             stores.tenant_datasets.write_answer_terms(slug, draft.answer_terms)
 

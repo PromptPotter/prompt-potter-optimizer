@@ -57,6 +57,7 @@ from factories import (
     prompted,
     round_result,
     samples,
+    seat_definitions,
     set_cycle,
     sheet,
     spend_book,
@@ -237,6 +238,7 @@ from promptpotter.application.pipeline_resolve import (
     experiment_outside_run,
     laid_config,
     permitted_narrowing,
+    pipeline_read,
     resolved,
     resolved_output_schemas,
     served_pipeline,
@@ -400,6 +402,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FRAMING_FILE,
     DatasetCard,
+    DefinitionDocuments,
     ResolvedDataset,
     campaign_defaults,
     install_dataset,
@@ -1453,13 +1456,15 @@ def test_the_one_writer_refuses_a_name_another_tier_holds(tiered: Stores) -> Non
     def write_own(name: str) -> Path:
         return write_own_definition(
             tiered,
-            name,
-            source={"recipe": "rows", "shuffled": False, "items": []},
-            pipeline=_TERMNORM["pipeline"],
-            campaign={},
-            description="d",
-            framing=TaskDecomposition(),
-            origin={},
+            DefinitionDocuments(
+                name,
+                source={"recipe": "rows", "shuffled": False, "items": []},
+                pipeline=_TERMNORM["pipeline"],
+                campaign={},
+                description="d",
+                framing=TaskDecomposition(),
+                origin={},
+            ),
         )
 
     for name in ("twin", "solo", "miscarded"):
@@ -1526,7 +1531,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
     )
     doors: tuple[tuple[Path, bytes, Callable[[], object], tuple[str, int]], ...] = (
         (card, card.read_bytes(), lambda: runnable_definition(resolve_dataset(tiered, "miscarded")), stored),
-        (card, card.read_bytes(), lambda: dataset_campaign_block(resolve_dataset(tiered, "miscarded")), stored),
+        (card, card.read_bytes(), lambda: dataset_campaign_block(runnable_definition(resolve_dataset(tiered, "miscarded"))), stored),
         # The loader's composer recurses: unbounded, deep front matter ends the read in no refusal.
         (tmp_path / FRAMING_FILE, deep, lambda: read_framing_file(tmp_path / FRAMING_FILE), stored),
         (config_file, b"campaign: [unclosed", lambda: campaign_file_block(config_file), stored),
@@ -2220,7 +2225,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     documents = upload_documents(built_stores, knobbed, upload_laid)
     assert documents is not None
     planned_on = draft_definition(built_stores, knobbed, documents)
-    write_own_definition(built_stores, knobbed.slug, **documents)
+    write_own_definition(built_stores, documents)
     assert planned_on == runnable_definition(resolve_dataset(built_stores, knobbed.slug)), (
         "a check-in plans on another definition than its landing writes"
     )
@@ -3098,7 +3103,7 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
     opened, rows_30, solve, _, _ = decl
     seats = [Seat(kind="seat", id="decl/seed-3", run_seed=3)]
     panel = InnerTasks(inner_benchmark="decl", inner_campaign=_GEOMETRY, tasks=seats)
-    cells = panel.resolve_cells(stores)
+    cells, _ = panel.resolve_cells(stores)
     (l4_seat,) = cells.cells
     seat_config = inner_instrument_config(l4_seat, cells.held(l4_seat).campaign, solver=[solve])
     clamp = seat_config.optimization.determinism
@@ -3158,7 +3163,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
     stores = build_stores(default_identity(), projects_root=default_projects_root())
     run = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/run"))
     assert run is not None and run.panel is not None, "guard"
-    cells = InnerTasks.model_validate(run.panel).resolve_cells(stores)
+    cells, _ = InnerTasks.model_validate(run.panel).resolve_cells(stores)
     assert len(cells.by_dataset) > 1, "vacuous — the panel spans one benchmark"
     laid = {
         (
@@ -3214,7 +3219,7 @@ def test_an_account_dataset_stating_one_axis_of_its_split_reads_the_rest_from_th
         },
     )
     under = campaign_defaults()["dataset_split"]
-    dataset = resolve_dataset(built_stores, "bench-only")
+    dataset = runnable_definition(resolve_dataset(built_stores, "bench-only"))
     assert load_dataset_campaign_config(dataset).dataset_split == DatasetSplit(
         **{**under, "bench": 100}
     ), "a split stating its bench alone did not read its other axes off `defaults.yaml`"
@@ -3227,7 +3232,7 @@ def test_an_account_dataset_stating_one_axis_of_its_split_reads_the_rest_from_th
         ],
     ).document
     seats = [Seat(kind="seat", id="bench-only/seed-0", run_seed=0)]
-    cells = InnerTasks(inner_benchmark="bench-only", tasks=seats, **panel).resolve_cells(
+    cells, _ = InnerTasks(inner_benchmark="bench-only", tasks=seats, **panel).resolve_cells(
         built_stores
     )
     assert cells.held(cells.cells[0]).campaign.dataset_split == DatasetSplit(
@@ -3449,6 +3454,7 @@ def moved(built_stores: Stores, offline: Router, decl: _Declared, held: _Held) -
         enclosing=(),
         acting=(),
         cells=seats,
+        definitions=seat_definitions(stores, seats),
         purpose=Optimize(),
         ruler=0,
     )
@@ -4860,10 +4866,17 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     ), "a refused Start recorded a cut"
 
 
-def test_an_uploads_start_selects_once_and_lands_nothing_before_its_first_plan(
-    monkeypatch: pytest.MonkeyPatch, built_stores: Stores
-) -> None:
-    # A landing that refused each config before writing selected the optimizer its plan selects again.
+def test_a_mistyped_overlay_value_refuses_under_its_path_at_the_read() -> None:
+    # A ValidationError out of `PipelineRead` reads as a 500 the webapp retries forever.
+    local = {"nodes": {"solve": {"config": {"temperature": "warm"}}, "grade": {}}}
+    with pytest.raises(PayloadInvalidError) as refused:
+        pipeline_read({}, local)
+    assert refused.value.details == {"path": "pipeline.nodes.solve.config"}, refused.value
+    read = pipeline_read({}, {"nodes": {"solve": {"config": {"temperature": 0.2}}}})
+    assert read.dataset_overlay["solve"].temperature == 0.2, "a typed overlay did not read"
+
+
+def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stores) -> None:
     rows = "".join(f"query {i},{i % 3}\n" for i in range(40)).encode()
     landed = asyncio.run(
         ingest.ingest_draft(stores=built_stores, blob=b"q,a\n" + rows, filename="rows.csv")
@@ -4873,13 +4886,6 @@ def test_an_uploads_start_selects_once_and_lands_nothing_before_its_first_plan(
     )
     built_stores.drafts.write_draft(draft)
     served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
-    selections: list[object] = []
-
-    def selecting(choice: OptimizerChoice) -> ManifestSelection:
-        selections.append(choice)
-        return select_optimizer(choice)
-
-    monkeypatch.setattr(init_mint, "select_optimizer", selecting)
 
     async def first_plan() -> None:
         with built_stores.drafts.hold(draft.draft_id) as claim:
@@ -4890,7 +4896,6 @@ def test_an_uploads_start_selects_once_and_lands_nothing_before_its_first_plan(
                 resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
 
     asyncio.run(first_plan())
-    assert len(selections) == 1, f"a Start selected {len(selections)} times before its first plan"
     assert not built_stores.tenant_datasets.dataset_dir(draft.slug).exists(), (
         "a Start landed its definition before its plan passed"
     )
@@ -5170,7 +5175,8 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     capo = select_optimizer(bench_choice("capo"))
     run = read_dataset_definition(resolve_dataset(adopted.stores, L4_PANEL))
     assert run is not None and run.panel is not None, "guard"
-    seats = InnerTasks.model_validate(run.panel).resolve_cells(adopted.stores).by_dataset.values()
+    cells, _ = InnerTasks.model_validate(run.panel).resolve_cells(adopted.stores)
+    seats = cells.by_dataset.values()
     laid = {cell.optimizer.name: set(cell.campaign.optimization.nodes) for cell in seats}
     assert laid["capo"] <= set(capo.manifest.nodes) and laid["potter"], (
         f"the panel laid another optimizer's nodes over its CAPO seat: {laid}"

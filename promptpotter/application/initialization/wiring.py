@@ -32,6 +32,7 @@ from promptpotter.application.pipeline_resolve import (
     campaign_admits,
     defaults_drift,
     laid_config,
+    pipeline_read,
     served_pipeline,
 )
 from promptpotter.application.scoring.evaluators import (
@@ -54,7 +55,7 @@ from promptpotter.domain.pipeline_parsing import (
     refuse_unreached_prompts,
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead, RunWiringRecord
+from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
@@ -250,15 +251,7 @@ async def _session(
         yield Launch(
             store=stores,
             backend_client=client,
-            pipeline_read=PipelineRead(
-                declaration=declaration,
-                dataset_overlay={
-                    n: d["config"]
-                    for n, d in (dataset.pipeline.get("nodes") or {}).items()
-                    if d and d.get("config")
-                },
-                endpoint=dataset.endpoint,
-            ),
+            pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
             backend_revision=backend_revision,
             bank=bank,
             answer_terms=answer_terms,

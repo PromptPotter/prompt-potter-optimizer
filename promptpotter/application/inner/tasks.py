@@ -9,7 +9,11 @@ from typing import Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
-from promptpotter.application.datasets.authored import dataset_campaign_block, runnable_definition
+from promptpotter.application.datasets.authored import (
+    RunnableDefinition,
+    dataset_campaign_block,
+    runnable_definition,
+)
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -125,7 +129,7 @@ class InnerTasks(FrozenModel):
     def datasets(self) -> frozenset[str]:
         return frozenset(self.dataset_for(cell) for cell in self.tasks)
 
-    def resolve_cells(self, stores: Stores) -> InnerCells:
+    def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
         if "scoring" not in self.inner_campaign:
             # The inner scoring and ladder are the panel's alone (`_laid` clears each seat's).
@@ -135,16 +139,18 @@ class InnerTasks(FrozenModel):
                 code="pipeline_config_invalid",
             )
         by_dataset: dict[str, InnerCell] = {}
+        definitions: dict[str, RunnableDefinition] = {}
         for name in sorted(self.datasets):
             try:
-                dataset = resolve_dataset(stores, name)
+                resolved = resolve_dataset(stores, name)
             except DatasetAccessError as missing:
                 seats = ", ".join(cell.id for cell in self.tasks if self.dataset_for(cell) == name)
                 raise PayloadInvalidError(
                     f"seat(s) {seats} measure {name!r}, which no tier this account reads holds",
                     code="pipeline_config_invalid",
                 ) from missing
-            if runnable_definition(dataset).owner.self_optimization:
+            dataset = definitions[name] = runnable_definition(resolved)
+            if dataset.owner.self_optimization:
                 # Its seat keys would be built at this panel's own init, and no inner run spawns one.
                 raise PayloadInvalidError(
                     f"the panel's seats measure {name!r}, itself an outer dataset: name an "
@@ -159,12 +165,9 @@ class InnerTasks(FrozenModel):
                 )
             selected = select_optimizer(laid.optimization)
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
-        return InnerCells(
-            cells=tuple(self.tasks),
-            by_dataset=by_dataset,
-            datasets={seat.id: self.dataset_for(seat) for seat in self.tasks},
-            estimator=BehaviourKeys.held().cell_estimator,
-        )
+        datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
+        estimator = BehaviourKeys.held().cell_estimator
+        return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
 
     def _laid(self, own: CampaignConfig) -> CampaignConfig:
         """*own* under the panel's one measurand and geometry, then its optimizer's `inner_nodes`
@@ -226,20 +229,21 @@ class ResolvedInnerPanel(FrozenModel):
     reads what each seat's session loads."""
 
     inner_panel: InnerTasks
-    _cells: InnerCells | None = PrivateAttr(None)
+    _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
 
     @classmethod
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
         parsed = InnerTasks.model_validate(panel)
         read = cls(inner_panel=parsed)
-        read._cells = parsed.resolve_cells(stores)
+        read._resolved = parsed.resolve_cells(stores)
         return read
 
-    def cells(self, stores: Stores) -> InnerCells:
-        """Resolved once per read; a pinned panel (`Connector.pinned`) resolves on its first ask."""
-        if self._cells is None:
-            self._cells = self.inner_panel.resolve_cells(stores)
-        return self._cells
+    def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
+        """Its cells and each seat dataset's definition, resolved once per read; a pinned panel
+        (`Connector.pinned`) resolves on its first ask."""
+        if self._resolved is None:
+            self._resolved = self.inner_panel.resolve_cells(stores)
+        return self._resolved
 
     def samples(self, keys: Mapping[str, str]) -> list[dict[str, Any]]:
         """*keys* by seat id (`cell_key`). ``held_out`` seats the cell on the outer bench and stays

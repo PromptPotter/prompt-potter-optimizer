@@ -394,7 +394,11 @@ def campaign_config(
     crossover: str | None = None,
     knobs: dict[str, dict[str, Any]] | None = None,
 ) -> CampaignConfig:
-    raw = dict(dataset_campaign_block(install_dataset(install_datasets_root(), DATASET)))
+    raw = dict(
+        dataset_campaign_block(
+            runnable_definition(install_dataset(install_datasets_root(), DATASET))
+        )
+    )
     raw.update(BENCH, bench_trigger=bench_trigger)
     opt = raw["optimization"]
     # The template's node overlay is written for the optimizer it selects, and only that one.
@@ -1210,7 +1214,7 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     samples = synthetic_rows(rows)
     stand_in_fetch(stores, samples, L4_BENCHMARKS)
     mixed_panel(stores)
-    raw = dict(dataset_campaign_block(resolve_dataset(stores, L4_DATASET)))
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, L4_DATASET))))
     opt = raw["optimization"]
     opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
     # A round draws all four search seats, spread by benchmark: its walk interleaves them.

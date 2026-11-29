@@ -415,7 +415,7 @@ def _leaderboard_page(
     if hop is None:
         read = runnable_definition(resolve_dataset(cells.stores, cells.name))
         bank = _dataset_bank(cells.stores, read)
-        config = load_dataset_campaign_config(resolve_dataset(art_store, cells.name))
+        config = load_dataset_campaign_config(read)
         grading = Grading(scoring=config.scoring, judges=config.judges)
         scorer = graded_scorer(grading, verifier_graded=bank.verifier_graded)
         n_min = config.optimization.elimination_n_min

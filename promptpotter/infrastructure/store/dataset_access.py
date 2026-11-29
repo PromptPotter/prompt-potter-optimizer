@@ -86,9 +86,10 @@ def _holds_definition(directory: Path) -> bool:
 
 def definition_chain(dataset: ResolvedDataset) -> list[Path]:
     """The directories a definition is laid from, root first: the wheel's install root (its
-    ``defaults.yaml``, `campaign_defaults`'s one home), every directory below the tier root
-    holding ``family.yaml`` or a ``dataset.yaml``, then the leaf; a plain directory between them
-    is a path segment, never a layer. An account's own is its leaf over the defaults."""
+    ``defaults.yaml``, `campaign_defaults`'s one home), every directory strictly between the tier
+    root and the leaf holding ``family.yaml`` or a ``dataset.yaml``, then the leaf; a plain
+    directory between them is a path segment, never a layer. An account's own has no tier root,
+    so it is its leaf over the defaults alone: no family lies under it."""
     leaf, root = dataset.directory, dataset.tier_root
     between = [d for d in reversed(leaf.parents) if root and d.is_relative_to(root) and d != root]
     return [install_datasets_root(), *(d for d in between if _holds_definition(d)), leaf]
@@ -313,29 +314,36 @@ def claim_own_definition(stores: Stores, slug: str, *, new: bool) -> None:
         raise SlugTakenError(slug, free)
 
 
-def write_own_definition(
-    stores: Stores,
-    slug: str,
-    *,
-    source: dict[str, Any],
-    pipeline: dict[str, Any],
-    campaign: dict[str, Any],
-    description: str,
-    framing: TaskDecomposition,
-    origin: dict[str, dict[str, Any]],
-) -> Path:
+@dataclass(frozen=True)
+class DefinitionDocuments:
+    """An account's definition as its one writer takes it (`write_own_definition`): a host's
+    (`embedded_run.py::run_campaign`) or an upload's Start (`mint.py::upload_documents`)."""
+
+    slug: str
+    source: dict[str, Any]
+    pipeline: dict[str, Any]
+    campaign: dict[str, Any]
+    description: str
+    framing: TaskDecomposition
+    origin: dict[str, dict[str, Any]]
+
+    @property
+    def sections(self) -> dict[str, Any]:
+        """Its ``dataset.yaml``."""
+        return {"source": self.source, "pipeline": self.pipeline, "campaign": self.campaign}
+
+
+def write_own_definition(stores: Stores, documents: DefinitionDocuments) -> Path:
     """THE writer of an account's definition, claimed over every tier (`claim_own_definition`).
-    WHOLE files: the tenant tier lays no defaults or family under it."""
-    claim_own_definition(stores, slug, new=False)
-    dst = stores.tenant_datasets.dataset_dir(slug)
+    WHOLE files: no family lies under the tenant tier, only the install's defaults."""
+    claim_own_definition(stores, documents.slug, new=False)
+    dst = stores.tenant_datasets.dataset_dir(documents.slug)
     staged = dst / _STAGED_DIR
     rmtree_robust(staged)
-    write_text(staged / FRAMING_FILE, render_framing_file(description, framing))
-    if origin:
-        write_yaml(staged / ORIGIN_FILE, origin)
-    write_yaml(
-        staged / DEFINITION_FILE, {"source": source, "pipeline": pipeline, "campaign": campaign}
-    )
+    write_text(staged / FRAMING_FILE, render_framing_file(documents.description, documents.framing))
+    if documents.origin:
+        write_yaml(staged / ORIGIN_FILE, documents.origin)
+    write_yaml(staged / DEFINITION_FILE, documents.sections)
     # The commit: from here the swap is laid whole, by this call or by the landing.
     staged.rename(dst / DEFINITION_SWAP_DIR)
     complete_definition_swap(dst / DEFINITION_SWAP_DIR)

@@ -21,10 +21,12 @@ from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.line import BenchLine
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    RunnableDefinition,
     dataset_campaign_block,
     runnable_definition,
 )
 from promptpotter.application.datasets.loaders import cut_identity
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import Hosted, LaunchRequest, MintAsk, run_spec
 from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
@@ -594,7 +596,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
         held = read_yaml(seat_family / FAMILY_FILE)
         held["campaign"]["optimization"] = {"optimizer": name, "nodes": nodes}
         write_yaml(seat_family / FAMILY_FILE, held)
-        block = dataset_campaign_block(resolve_dataset(stores, seats[name]))
+        block = dataset_campaign_block(runnable_definition(resolve_dataset(stores, seats[name])))
         templates |= text_templates(CampaignConfig.model_validate(block))
     tier = research_datasets_root()
     assert tier is not None, "a checkout holds the research tier"
@@ -638,7 +640,7 @@ async def opened_round(
     so the block walks the round on the run's own ledger, book and client; a sync journey runs it
     on `jumping_clock`."""
     launched_bank(stores, world, bank)
-    raw = dict(dataset_campaign_block(resolve_dataset(stores, dataset)))
+    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
     held = raw["optimization"]
     if "optimizer" in (optimization or {}):
         # The template's node overlay is written for the optimizer it selects, and only that one.
@@ -850,6 +852,7 @@ async def inner_seat(
         enclosing=(),
         acting=(),
         cells=seats,
+        definitions=seat_definitions(stores, seats),
         purpose=Optimize(),
         ruler=0,
     )
@@ -888,6 +891,11 @@ def inner_cells(
     }
     cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
     return InnerCells(cells=cells, by_dataset=by_dataset, datasets=on, estimator="e")
+
+
+def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDefinition]:
+    """Each seat dataset's definition, as the panel reads it with its cells."""
+    return {name: offered_dataset(stores, name) for name in seats.by_dataset}
 
 
 def pobb_knobs(**bend: Any) -> PoBBKnobs:

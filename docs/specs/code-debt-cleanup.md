@@ -349,10 +349,6 @@ written under the gate.
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **A campaign's cycle config does not carry its selection**: `initialization/mint.py::refuse_unrunnable`
-  and `CyclePlan`'s selection each call `select_optimizer` on the same config. Action: a campaign's cycle
-  config carries its selection. **Re-test:** `git grep -n "select_optimizer(" --
-  promptpotter/application/initialization/mint.py` is empty (2 now).
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
@@ -443,11 +439,6 @@ sole route for a backend tunable.
   cannot hold the `Connector` (the ladder ranks `connectors/` above it). Root: the draft holds a validated
   connector through one door. **Re-test:** `git grep -n "connector: str" -- promptpotter/domain/checkin_draft.py`
   is empty (1 now).
-- **A held definition's campaign layers are read off disk again** (b5-dataset, 11-29):
-  `authored.py::dataset_campaign_layers` takes a `ResolvedDataset` and re-reads its files, so
-  `ConfigLayers.of` and `pipeline_resolve.py::DraftSource.layers`, which hold the read definition, read
-  it twice. Root: a reader holding a `DatasetDefinition` takes its `campaign_layers`. **Re-test:**
-  `git grep -n "dataset_campaign_layers(self.dataset)" -- promptpotter` is empty (1 now).
 - **The L2 steer is a layer of no fold** (wr-config, 11-29): `potter/records.py::L2Memory.steered` /
   `steered_layout` / `steered_onto` hold `l1_generate`'s `temperature`, `n_variants` and `layout` beside its
   config, read by `l1.py::_generate`, `dispatch/prompts.py::node_layout` and `potter/members.py::L2Context`. Root: a
@@ -496,10 +487,6 @@ sole route for a backend tunable.
   Root: the install's public host is one fact that the guard and the CORS list both derive from, never
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
-- **`PipelineRead.dataset_overlay` is spelled twice** (b5-node, 11-29): `initialization/wiring.py::_session`
-  and `pipeline_resolve.py::merge_outside_run` each pull every node's `config` out of `pipeline.nodes`.
-  Root: one reader on the dataset definition. **Rides with:** b7-resolved.
-  **Re-test:** `git grep -n "dataset_overlay=" -- promptpotter` names one builder.
 - **A judge-or-call model read is an isinstance at each site** (b5-node, 11-29): `free_tier.py::model_calls`
   and `jobs/holds.py` both branch on `JudgeStage`. Root: one `answered_by` on both.
   **Re-test:** `git grep -n "isinstance(.*JudgeStage" -- promptpotter` reads 0.

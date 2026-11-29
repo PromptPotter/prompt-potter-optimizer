@@ -10,11 +10,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from pydantic import Field
 
 from promptpotter.application.bench.line import line_launches
-from promptpotter.application.datasets.authored import (
-    ConfigLayers,
-    dataset_experiment,
-    runnable_definition,
-)
+from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -141,12 +137,11 @@ def optimizer_round_price(stores: Stores, optimizer: str) -> OptimizerRoundPrice
 async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHeadPrice:
     heads = plan.heads()
     dataset = offered_dataset(stores, plan.dataset_name)
-    definition = runnable_definition(dataset)
-    connector = definition.owner
+    connector = dataset.owner
     panel = dataset_experiment(stores, dataset, connector)
     experiment = None if panel is None else panel.experiment
     served = await served_pipeline(
-        stores, connector, endpoint=definition.endpoint, experiment=experiment
+        stores, connector, endpoint=dataset.endpoint, experiment=experiment
     )
     bank, _ = await session_bank(stores, dataset, connector=connector, experiment=experiment)
     layers = ConfigLayers.of(dataset, None)
@@ -154,7 +149,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
     merges = [
         merge_outside_run(
             stores,
-            definition.pipeline,
+            dataset.pipeline,
             layers.over(head.head_to_head.declared_optimization(arm)),
             served,
             bank=bank,

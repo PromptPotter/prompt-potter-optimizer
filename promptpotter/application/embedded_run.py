@@ -5,8 +5,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any
 
 from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
@@ -32,10 +30,12 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
-from promptpotter.infrastructure.store.dataset_access import write_own_definition
+from promptpotter.infrastructure.store.dataset_access import (
+    DefinitionDocuments,
+    write_own_definition,
+)
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 
@@ -45,8 +45,8 @@ from promptpotter.shared.errors import PayloadInvalidError
 __all__ = [
     "CommandCall",
     "CycleDashboardParams",
+    "DefinitionDocuments",
     "Door",
-    "HostDefinition",
     "answer_read",
     "enter",
     "host_dispatcher",
@@ -76,22 +76,8 @@ async def answer_read(params: ReadParams, stores: Stores | None = None) -> objec
     return await params.answered(Caller(await enter(stores)))
 
 
-@dataclass(frozen=True)
-class HostDefinition:
-    """An account definition a host runs, as `dataset_access.py::write_own_definition` takes it: `run_campaign`
-    writes it past its one `enter`, since a landing drops a definition written before it."""
-
-    slug: str
-    source: dict[str, Any]
-    pipeline: dict[str, Any]
-    campaign: dict[str, Any]
-    description: str
-    framing: TaskDecomposition
-    origin: dict[str, dict[str, Any]]
-
-
 async def run_campaign(
-    target: str | CycleHop | HostDefinition,
+    target: str | CycleHop | DefinitionDocuments,
     campaign_config: CampaignLayer | None = None,
     *,
     stores: Stores | None = None,
@@ -102,15 +88,16 @@ async def run_campaign(
     step_rounds: int | None = None,
     mode: RunMode,
 ) -> tuple[Session, CycleResult]:
-    """*target* is a dataset (a host's, written first), whose campaign the run mints under *campaign_config* (the dataset's
+    """*target* is a dataset (a host's, written past the one `enter`, since a landing drops a
+    definition written before it), whose campaign the run mints under *campaign_config* (the dataset's
     own where none), or a cycle, which it resumes under its campaign's declaration and *mode*.
     Filed as `mint-campaign` or `start-run` at the host's door, held here (`Hosted`). Answers the
     session bound to the cycle the run ended on, whose backend client it closes on every exit.
     Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
     ``arm_gate`` it blocks until ``submit-arms`` answers."""
     stores = await enter(stores)
-    if isinstance(target, HostDefinition):
-        write_own_definition(stores, **vars(target))
+    if isinstance(target, DefinitionDocuments):
+        write_own_definition(stores, target)
         target = target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):

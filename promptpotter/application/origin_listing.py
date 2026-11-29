@@ -10,10 +10,8 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import (
     DatasetTier,
     list_readable_datasets,
-    resolve_dataset,
 )
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import DatasetAccessError
 
 
 class DatasetIndexEntry(StrictModel):
@@ -125,10 +123,8 @@ def list_origins(stores: Stores) -> list[OriginEntry]:
     out: list[OriginEntry] = []
     for origin_id, group in _campaigns_by_origin(stores).items():
         canonical = _canonical(group)
-        # Runnable only: its campaigns still list, each refusing a launch on the dataset it lost.
-        try:
-            resolve_dataset(stores, canonical.dataset_name)
-        except DatasetAccessError:
+        # In reach only: its campaigns still list, each refusing a launch on the dataset it lost.
+        if canonical.dataset_name not in n_samples:
             continue
         # The BEST across the origin's campaigns: origin scoring is nondeterministic at the backend.
         scores = [

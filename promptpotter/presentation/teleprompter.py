@@ -27,7 +27,7 @@ else:
 
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.loaders import samples_from_dicts
-from promptpotter.application.embedded_run import HostDefinition, run_campaign
+from promptpotter.application.embedded_run import DefinitionDocuments, run_campaign
 from promptpotter.connectors.dspy_module import (
     PROGRAM_NODE,
     SCORE_KEY,
@@ -109,7 +109,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         program = DspyProgram(student=student, metric=self.metric, examples=list(trainset))
 
         # The definition IS the projection of `loop` and `node`, so the run lays no config over it.
-        definition = HostDefinition(
+        definition = DefinitionDocuments(
             self.dataset_name,
             # In trainset order: the connector reads a sample's example off its position.
             source={"recipe": "rows", "shuffled": False, "items": items},

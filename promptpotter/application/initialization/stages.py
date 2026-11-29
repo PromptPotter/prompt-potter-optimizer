@@ -114,7 +114,7 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
     its ask's share and its stand under one gate, what it was granted held on *opening*, answered
     with what it opens (`LaunchRequest.stand`)."""
     stores = opening.stores
-    await refuse_unreachable(stores, request.dataset_name, request.connector, request.endpoint)
+    await refuse_unreachable(stores, request.dataset, request.connector, request.endpoint)
     ask = request.ask(stores)
 
     def admitted() -> LaunchRequest:

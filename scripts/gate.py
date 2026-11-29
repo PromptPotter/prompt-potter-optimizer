@@ -520,9 +520,6 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/optimizers/capo/members.py::seed_instructions::ValueError": (
         "a reply out of form answers None, by contract; the call's record keeps it"
     ),
-    "application/origin_listing.py::list_origins::DatasetAccessError": (
-        "runnable only: its campaigns still list, each refusing a launch on the dataset it lost"
-    ),
     "application/scoring/formula/matchers.py::_label_match::ValueError": (
         "a non-numeric label falls through to the exact match"
     ),

@@ -34,6 +34,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     MATERIALIZED_PANEL,
     MATERIALIZED_PANEL_FILE,
     DatasetFraming,
+    DefinitionDocuments,
     ResolvedDataset,
     campaign_defaults,
     claim_own_definition,
@@ -59,15 +60,9 @@ from promptpotter.shared.errors import (
 )
 
 
-def dataset_campaign_layers(dataset: ResolvedDataset) -> tuple[Layer[KnobLayer], ...]:
-    """The definition chain's ``campaign`` sections, root first, each stamped by its file."""
-    definition = read_dataset_definition(dataset)
-    return () if definition is None else definition.campaign_layers
-
-
-def dataset_campaign_block(dataset: ResolvedDataset) -> dict[str, Any]:
+def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
     """The ``campaign`` section with every layer laid on; the minted ``campaign.json`` is another schema."""
-    return fold_layers(CAMPAIGN_RULE, dataset_campaign_layers(dataset)).document
+    return fold_layers(CAMPAIGN_RULE, dataset.campaign_layers).document
 
 
 def campaign_file_block(path: Path) -> dict[str, Any]:
@@ -90,7 +85,7 @@ def validated_campaign_config(block: Mapping[str, Any], *, path: Path) -> Campai
         ) from exc
 
 
-def load_dataset_campaign_config(dataset: ResolvedDataset) -> CampaignConfig:
+def load_dataset_campaign_config(dataset: DatasetDefinition) -> CampaignConfig:
     return validated_campaign_config(
         dataset_campaign_block(dataset), path=dataset.directory / DEFINITION_FILE
     )
@@ -175,9 +170,9 @@ class ConfigLayers(NamedTuple):
     campaign: Mapping[str, Any]
 
     @classmethod
-    def of(cls, dataset: ResolvedDataset, stated: CampaignLayer | None) -> ConfigLayers:
+    def of(cls, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
         """The dataset's layers, or a declaration *stated* in their place."""
-        return cls(dataset_campaign_layers(dataset), {}) if stated is None else cls.stating(stated)
+        return cls(dataset.campaign_layers, {}) if stated is None else cls.stating(stated)
 
     @classmethod
     def stating(cls, stated: CampaignLayer) -> ConfigLayers:
@@ -358,7 +353,7 @@ def _runnable(definition: DatasetDefinition | None, dataset: ResolvedDataset) ->
 
 
 def draft_definition(
-    stores: Stores, draft: DraftFile, documents: Mapping[str, Any] | None
+    stores: Stores, draft: DraftFile, documents: DefinitionDocuments | None
 ) -> RunnableDefinition:
     """What a check-in's Start runs on before anything lands: a reused dataset's definition, its
     answer terms the draft's where the account owns it; an upload's parsed from *documents*, what
@@ -373,16 +368,18 @@ def draft_definition(
     # and one the account holds is new to this upload unless its own earlier landing wrote it.
     own = own_definition(stores, draft.slug)
     held = None if own is None else read_dataset_definition(own)
-    new = held is not None and held.source != Source.of(documents["source"])
+    new = held is not None and held.source != Source.of(documents.source)
     claim_own_definition(stores, draft.slug, new=new)
     dataset = tenant_dataset(draft.slug, stores.tenant_datasets.dataset_dir(draft.slug))
     leaf = dataset.directory / DEFINITION_FILE
-    written = {key: documents[key] for key in ("source", "pipeline", "campaign")}
-    framing = render_framing_file(documents["description"], documents["framing"])
+    framing = render_framing_file(documents.description, documents.framing)
     parsed = parse_definition(
         dataset,
-        [*((p, layer) for p, layer in definition_layers(dataset) if p != leaf), (leaf, written)],
-        origin=documents["origin"],
+        [
+            *((p, layer) for p, layer in definition_layers(dataset) if p != leaf),
+            (leaf, documents.sections),
+        ],
+        origin=documents.origin,
         framing=dataset_framing(framing.encode("utf-8")),
         # A landing without terms leaves the file an earlier one wrote.
         answer_terms=terms or read_answer_terms_file(dataset.directory),
