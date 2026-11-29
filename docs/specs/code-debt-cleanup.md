@@ -381,13 +381,15 @@ written under the gate.
 `initialization/group.py`, `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
-- **A hold is re-spelled at each restatement** (wr-holds, 11-29): `jobs/holds.py::change_budget` restates a
-  job's hold with its own `Hold.unspent(job_id, bound, parent=…, resource=…)`, a third writer beside
-  `hold_job`. Root: `Hold.restated(bound)`. **Re-test:** `git grep -c "Hold.unspent(" --
-  promptpotter/application` is 1.
-- **Admission takes its gate twice** (wr-holds, 11-29): `jobs/launcher/admission.py::admitted_ask` holds the
-  admission gate around `LaunchAsk.admit`, whose `admit_and_share` takes it again; the re-entry lets the
-  stand share it. Root: the stand is a step of the admission. **Re-test:** the gate is taken once per ask.
+- **A launch is six stage types where three stages fit** (wr2-launch, 11-29): `Admitted`, `AdmittedHeadToHead`,
+  `Launched`, `HeadToHeadLaunched`, `HeldRun` and `HeldLaunch` stand for request, admission and opening.
+  `HeldRun` merges into `HeldLaunch` once the type lives in `initialization/` (`held.py` is A2 and cannot name
+  `Session`), with an optional session across ≈15 `.session`/`.cycle` reads (`runner/entry.py`,
+  `cli/commands/launch.py`, `inner/spawn.py`, `group.py`, factories, tests). `Admitted` and
+  `AdmittedHeadToHead` are one admission once the group mint flow reshapes; `Launched` and
+  `HeadToHeadLaunched` are one answer. `JobSpec` stays as the wire form, and `LaunchedAs` as the survivor
+  queued-launch shape. **Re-test:** `git grep -cE "class (Admitted|Launched|HeldRun|HeldLaunch|AdmittedHeadToHead)\b"
+  -- promptpotter` is 1, with `HeadToHeadLaunched` gone.
 - **Preflight is handed a selection beside the config it selects from** (w-select, 11-29):
   `preflight.py::run_preflight_checks(config, selected, …)`, `refuse_arm_below_round(config,
   plan.optimizer, …)` and `mint.py::refuse_unrunnable(cycle.config, selected, …)` take both. Action: each
@@ -1057,7 +1059,7 @@ budgets.
     test_scoring and test_spend.
   - test_spend's `execute_round` patch: no offline leg drives an L4 inner run to a refused rebase,
     because potter declines inner forks with no θ in the sandbox.
-  - test_spend's mid-run ceiling, through `StandingBudgetRecord` and `hold_moved`: set-limits clamps
+  - test_spend's mid-run ceiling, through `StandingBudgetRecord` and `hold_on`: set-limits clamps
     to the account allowance.
 
   Root: the world holds a cycle mid-walk. The inner stop rule becomes a pure function in
@@ -1077,6 +1079,11 @@ budgets.
   check proves the written `behaviour_keys.json` a fixpoint without a second full run. **Rides with:**
   area 14's chain.
   **Re-test:** a key that embeds itself fails the gate on its first run.
+- **A controlled arm's derived files are read from the wrong workspace** (wr2-launch, 11-29): at
+  `scripts/offline_run.py:902`, `--controlled --against H` exits "`<home>/controlled/arm-capo` holds 0 cycles",
+  the same at `c2fa59f04`. `derived()` globs the arm's own workspace, while a controlled arm's cycles live
+  under `controlled/data`. Suspected root: the arm's trace carries the wrong workspace. **Re-test:**
+  `--controlled --against` a base home reads every arm's derived files.
 - **A rule the suite reaches only through a round is decided where no table can reach it** (w10-tests
   link 1): the slowest `offline` facts walk a campaign to reach one decision, e.g.
   `tests/test_scoring.py::test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stands_once_closed`

@@ -13,11 +13,11 @@ from promptpotter.application.jobs.holds import (
     admit_arms_money,
     admit_call,
     admit_pass,
+    hold_on,
     launch_money_refusal,
 )
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
-    claim_cycle,
     open_spend_book,
     refuse_taken_cycle,
     slotless_opening,
@@ -194,7 +194,7 @@ def request_jobs(
             for _ in range(count)
         ]
         if hop is not None:
-            claim_cycle(stores, hop, jobs[0].job_id)
+            hold_on(stores, hop, jobs[0].job_id, Budget())
         return jobs
 
 
@@ -215,8 +215,9 @@ def _machine_busy(job_registry: JobRegistry) -> MachineBusyError:
 
 @contextmanager
 def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
-    """*ask*'s share held under one admission gate, which its caller's stand shares: a sibling
-    admitted after it reads its share. Waits on the gate and scans every ledger: off the loop."""
+    """*ask* admitted under the one admission gate, which its caller's stand is a step of: a
+    sibling admitted after it reads its claim. Waits on the gate and scans every ledger: off the
+    loop."""
     with opening.job_registry.admission_gate():
         opening.held = ask.admit(
             stores=opening.stores, job_registry=opening.job_registry, job=opening.job

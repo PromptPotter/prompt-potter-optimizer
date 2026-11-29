@@ -178,8 +178,8 @@ from promptpotter.application.inner.tasks import (
     inner_instrument_config,
 )
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
+from promptpotter.application.jobs.holds import hold_on
 from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.launcher.opening import claim_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
@@ -3779,7 +3779,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
-    claim_cycle(stores, opened.hop, book.hold_id)
+    hold_on(stores, opened.hop, book.hold_id, Budget())
     bound = Budget(usd=0.25, tokens=0)
     for cell, parent, on in (
         ("lapsed-cell", book.hold_id, ledger.path),

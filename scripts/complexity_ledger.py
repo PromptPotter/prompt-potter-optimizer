@@ -386,7 +386,7 @@ BASELINE = {
     # w11-web (+17): the subtree read serves `SubtreeCampaignFacts.candidates`, the count the
     # lineage tree draws, in place of the browser's count of forked cycles.
     # w11-spend (+31): the sub-cent rule and its assert, the money fold's own module header and
-    # imports, and `SpendMeter`'s constructor.
+    # imports, and the spend book's constructor.
     # w11-runner (+90): the cancel shield around a rebase cut, the held run's signatures moved up
     # from `jobs/`, and the imports `round.py`'s split into `measure.py` repeats.
     # w11-scoring2 (−282): the stale-data protocol and the hand fitness means go; set to the measured
@@ -508,7 +508,9 @@ BASELINE = {
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
     # Ratcheted to the measured 139 at w11-cli's landing (the count wave 11 left).
-    "model_copy_updates": 139,
+    # wr2-launch (+1 on 136): `Hold.restated`, the one restatement of a hold, replaces the
+    # `Hold.unspent` re-spellings `change_budget` and `hold_moved` wrote. Set to the measured 137.
+    "model_copy_updates": 137,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.

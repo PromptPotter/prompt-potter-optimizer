@@ -52,10 +52,10 @@ class CallPrice(FrozenModel):
 class Hold(CycleRecord):
     """A hold, filed on the book of what it holds (a later hold of the same id restates its
     bound): on the account's charge book a run's or a call's money, open until a bill or a release
-    closes it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling (every move
-    through `jobs/holds.py::move_campaign_money`); on a cycle's ledger, drawing on its campaign's,
-    a job's claim of the cycle at its share of that ceiling (every move through `hold_moved`),
-    until its run declares itself or the job dies (`infrastructure/holders.py`)."""
+    closes it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling; on a
+    cycle's ledger, drawing on its campaign's, a job's claim of the cycle at its share of that
+    ceiling, until its run declares itself or the job dies (`infrastructure/holders.py`). Both are
+    filed and moved through `jobs/holds.py::hold_on`."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -94,6 +94,10 @@ class Hold(CycleRecord):
             node=None,
             ledger=None,
         )
+
+    def restated(self, bound: Budget) -> Hold:
+        """This hold at *bound*, every other field its own: a set-limits' move of it."""
+        return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
 
 
 class Bill(FrozenModel):

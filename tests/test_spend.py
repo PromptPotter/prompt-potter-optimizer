@@ -106,15 +106,15 @@ from promptpotter.application.jobs import holds, interlock
 from promptpotter.application.jobs import registry as registry_mod
 from promptpotter.application.jobs.holds import (
     account_wallet,
-    admit_and_share,
     admit_launch,
+    admit_money,
     change_budget,
     coupon_status,
     cycle_share,
     declare_round_allowance,
     declare_run_budget,
     hold_job,
-    hold_moved,
+    hold_on,
     sends_on,
     stand_held_budget,
 )
@@ -128,7 +128,6 @@ from promptpotter.application.jobs.launcher.admission import (
 from promptpotter.application.jobs.launcher.held import HeldLaunch, JobSpec
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
-    claim_cycle,
     open_spend_book,
     slotless_opening,
 )
@@ -374,7 +373,7 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 
 
 def _admitted(stores: Stores, registry: JobRegistry, job_id: str, reserve: Budget) -> None:
-    """Admitted as `admit_and_share` admits it: its hold on the account, then the stamp."""
+    """Admitted as `admit_money` admits it: its hold on the account, then the stamp."""
     hold_job(stores, job_id, reserve, nested=None)
     registry.move(job_id, LaunchMove.ADMIT)
 
@@ -414,7 +413,7 @@ def _armed(stores: Stores, hop: CycleHop | None, held: HeldBudget) -> SpendBook:
     """A run's book, live on its job and its cycle's records where it has one; its share lands
     there first, as admission lands it, unless one already stands."""
     if hop is not None and stores.campaigns.holds(hop).claim is None:
-        hold_moved(stores, hop, held.job_id, held.share)
+        hold_on(stores, hop, held.job_id, held.share)
     return open_spend_book(
         held,
         stores=stores,
@@ -1383,7 +1382,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     def declare(budget: Budget) -> None:
         # Money binds on the cycle's share, the rest on its own axes: both records, both live.
         campaigns.append(hop, StandingBudgetRecord(budget=budget.only(CYCLE_AXES)))
-        hold_moved(built_stores, hop, declared.job_id, budget.only(MONEY_AXES))
+        hold_on(built_stores, hop, declared.job_id, budget.only(MONEY_AXES))
 
     CycleEventLog.open(CycleDir(cycle_dir)).append(billed_call(1.0, input_tokens=9_000))
     book = _armed(built_stores, hop, declared)
@@ -1509,17 +1508,18 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
             hop=fork,
         )
         try:
-            held = admit_and_share(
-                Budget(usd=usd),
-                Budget(usd=usd),
-                stores=built_stores,
-                job_registry=shared,
-                job=job,
-                campaign=_at(built_stores, fork).campaign,
-                hop=fork,
-                step_rounds=None,
-                sends=_CELLS,
-            )
+            with shared.admission_gate():
+                held = admit_money(
+                    Budget(usd=usd),
+                    Budget(usd=usd),
+                    stores=built_stores,
+                    job_registry=shared,
+                    job=job,
+                    campaign=_at(built_stores, fork).campaign,
+                    hop=fork,
+                    step_rounds=None,
+                    sends=_CELLS,
+                )
         except QuotaExceededError as exc:
             shared.release(job.job_id, exc)
             raise
@@ -1635,7 +1635,7 @@ def test_an_embedded_run_holds_a_share_at_admission_and_gives_it_back_at_its_exi
             armed=built_stores.campaigns.armed_budget(at),
             requested=Budget(),
         )
-        return admit_and_share(
+        return admit_money(
             declared,
             asked,
             stores=built_stores,
@@ -1889,7 +1889,7 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
         holder=CampaignLaunch("ds1"),
         hop=claimed,
     )
-    admit_and_share(
+    admit_money(
         Budget(usd=10.0),
         Budget(usd=10.0),
         stores=delegate,
@@ -4336,10 +4336,10 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
         holder=CampaignLaunch("ds1"),
         hop=hop,
     )
-    claim_cycle(metered, hop, job.job_id)
+    hold_on(metered, hop, job.job_id, Budget())
     assert job.holds_slot, "an empty box must hand out a slot, not a place in line"
     _admitted(metered, registry, job.job_id, Budget(usd=0.30, tokens=5_000_000))
-    hold_moved(metered, hop, job.job_id, Budget(usd=0.15, tokens=2_500_000))
+    hold_on(metered, hop, job.job_id, Budget(usd=0.15, tokens=2_500_000))
     dispatcher = CommandDispatcher(metered, registry)
     _change_run_limits(dispatcher, hop, Budget(rounds=3))
     _change_run_limits(dispatcher, hop, Budget(tokens=1_000))
@@ -4423,9 +4423,9 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
         holder=CampaignLaunch("ds1"),
         hop=fork,
     )
-    claim_cycle(forker, fork, job.job_id)
+    hold_on(forker, fork, job.job_id, Budget())
     _admitted(forker, registry, job.job_id, Budget(usd=0.8))
-    hold_moved(forker, fork, job.job_id, Budget(usd=0.8))
+    hold_on(forker, fork, job.job_id, Budget(usd=0.8))
     forker.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     allowance = account_of(forker)
     # A changed ceiling is admitted as a launch is: dollars its cells cannot be held to refuse.
@@ -4604,7 +4604,7 @@ def _two_admitted_runs(
             hop=racing_hop,
         )
         _admitted(racer, racing, held_job.job_id, Budget(usd=0.0))
-        hold_moved(racer, racing_hop, held_job.job_id, Budget(usd=0.0))
+        hold_on(racer, racing_hop, held_job.job_id, Budget(usd=0.0))
     return racer, racing, raced
 
 
@@ -4693,7 +4693,7 @@ def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_ty
         holder=CampaignLaunch("ds1"),
         hop=at,
     )
-    claim_cycle(starter, at, job.job_id)
+    hold_on(starter, at, job.job_id, Budget())
     assert job.holds_spend and not job.admitted, "the launch is not inside its admission window"
     with pytest.raises(RateLimitedError) as waiting:
         change_budget(
@@ -4723,9 +4723,9 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
         holder=CampaignLaunch("ds1"),
         hop=at,
     )
-    claim_cycle(own, at, job.job_id)
+    hold_on(own, at, job.job_id, Budget())
     _admitted(own, registry, job.job_id, Budget(usd=0.0))
-    hold_moved(own, at, job.job_id, Budget(usd=0.0))
+    hold_on(own, at, job.job_id, Budget(usd=0.0))
     change_budget(
         Budget(usd=0.5), stores=own, job_registry=registry, at=_at(own, at), sends=_OWN_ONLY
     )
@@ -4770,7 +4770,7 @@ def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_s
         holder=CampaignLaunch("ds1"),
         hop=at,
     )
-    claim_cycle(resumer, at, job.job_id)
+    hold_on(resumer, at, job.job_id, Budget())
     _, reserve = admit_launch(
         declared=Budget(),
         user=account_of(resumer),

@@ -34,8 +34,7 @@ from promptpotter.application.initialization.open_cycle import (
 )
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
-from promptpotter.application.jobs.holds import hold_job
-from promptpotter.application.jobs.launcher.opening import claim_cycle
+from promptpotter.application.jobs.holds import hold_job, hold_on
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -763,7 +762,7 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     )
     for move in (LaunchMove.ADMIT, LaunchMove.START):
         registry.move(job.job_id, move)
-    claim_cycle(stores, hop, job.job_id)
+    hold_on(stores, hop, job.job_id, Budget())
     walking_cycle(stores, hop)
     return job.job_id
 

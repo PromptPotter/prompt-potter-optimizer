@@ -219,12 +219,27 @@ class LiveCycle(NamedTuple):
         return share.bound
 
 
-class SpendMeter:
-    """What a job's sends count on the ledger it meters, read off the one fold of money
-    (`money_fold.Money`): a book's count, and a cycle's where no run admits a send."""
+_NO_BOUND = Budget()
+
+
+class SpendBook:
+    """A job's sends counted on the ledger it meters, read off the one fold of money
+    (`money_fold.Money`), and a run's admission read at each send: its share off that ledger's
+    claim, its reserve off its job's hold on the account. A cycle no run holds is counted by a
+    book admitting nothing (`holds.py::spend_counts`)."""
 
     def __init__(
-        self, *, charges: ChargeBook, hold_id: str, metered_on: Path | None, meters: CeilingMeter
+        self,
+        *,
+        charges: ChargeBook,
+        hold_id: str,
+        metered_on: Path | None,
+        meters: CeilingMeter,
+        declared: Budget = _NO_BOUND,
+        share: Budget | LiveCycle = _NO_BOUND,
+        headroom: Budget = _NO_BOUND,
+        opened: float = 0.0,
+        cycle: LiveCycle | None = None,
     ) -> None:
         self.charges = charges
         # The job's hold every call and cell of this book draws on.
@@ -233,6 +248,19 @@ class SpendMeter:
         # ``None`` meters what its job's hold drew.
         self.metered_on = metered_on
         self.meters = meters
+        # The launch's own axis (`wall_clock_s`); money binds on the share and the reserve.
+        self.declared = declared.only(CYCLE_AXES)
+        self.share = share
+        # What the coupon admits on an axis the job's hold leaves unbounded: a paid call's.
+        self.headroom = headroom
+        self.cycle = cycle
+        # The launch's ``time.monotonic()``: a book re-armed mid-launch keeps its clock.
+        self.opened = opened
+        # The ledger its run bills, armed at the run's start.
+        self.ledger: CycleEventLog | None = None
+        # A nested run's book: each send is admitted against it AND every book enclosing it, which
+        # files it as its job's hold names (`nested_kind`).
+        self.enclosing: SpendBook | None = None
 
     def _money(self) -> Money:
         return money_on(self.charges.path)
@@ -310,39 +338,6 @@ class SpendMeter:
     @property
     def _aside_id(self) -> str:
         return f"{self.hold_id}:set-aside"
-
-
-class SpendBook(SpendMeter):
-    """A run's admission, read at each send: its share off the ledger it meters, its reserve off
-    its job's hold on the account."""
-
-    def __init__(
-        self,
-        *,
-        declared: Budget,
-        share: Budget | LiveCycle,
-        charges: ChargeBook,
-        hold_id: str,
-        headroom: Budget,
-        metered_on: Path | None,
-        meters: CeilingMeter,
-        opened: float,
-        cycle: LiveCycle | None = None,
-    ) -> None:
-        super().__init__(charges=charges, hold_id=hold_id, metered_on=metered_on, meters=meters)
-        # The launch's own axis (`wall_clock_s`); money binds on the share and the reserve.
-        self.declared = declared.only(CYCLE_AXES)
-        self.share = share
-        # What the coupon admits on an axis the job's hold leaves unbounded: a paid call's.
-        self.headroom = headroom
-        self.cycle = cycle
-        # The launch's ``time.monotonic()``: a book re-armed mid-launch keeps its clock.
-        self.opened = opened
-        # The ledger its run bills, armed at the run's start.
-        self.ledger: CycleEventLog | None = None
-        # A nested run's book: each send is admitted against it AND every book enclosing it, which
-        # files it as its job's hold names (`nested_kind`).
-        self.enclosing: SpendBook | None = None
 
     # Each read live: a running change moves the cycle's standing record and the job's hold.
     @property

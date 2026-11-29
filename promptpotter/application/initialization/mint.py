@@ -670,7 +670,8 @@ def _minted(
     campaigns.append(hop, plan.drawn)
     # Its job lands with its share on a ledger that exists, before any sibling can list the campaign.
     if opening is not None:
-        opening.land(hop)
+        with opening.job_registry.admission_gate():
+            opening.land(hop)
     campaign = Campaign(
         campaign_id=hop.campaign_id,
         dataset_name=session.measured_dataset,
