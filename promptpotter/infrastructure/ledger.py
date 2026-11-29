@@ -5,7 +5,7 @@ from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleDir, WorkspaceDir
 from promptpotter.domain.records import CycleRecord
-from promptpotter.infrastructure.run_scope import UNBOUND, run_scope
+from promptpotter.infrastructure.run_scope import UNBOUND, held, run_scope
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, append_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
@@ -61,7 +61,7 @@ def bound_ledger(what: str) -> CycleEventLog | None:
             f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
             "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
         )
-    return ledger
+    return None if ledger is None else held(ledger, CycleEventLog)
 
 
 def append_record(

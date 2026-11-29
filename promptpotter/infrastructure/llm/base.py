@@ -20,8 +20,7 @@ from promptpotter.infrastructure.llm.pricing import (
     rate_ceiling,
 )
 from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
-from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, SendBound
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
 
 
@@ -255,7 +254,7 @@ async def hold_ceiling(
         return await rate_ceiling(model, provider, hosts=hosts)
     except PriceListUnreachableError:
         # Under a USD limit an unfetched price list is an OUTAGE, never "a call no rate bounds".
-        book = run_scope().book
+        book = bound_book()
         if book is not None and book.prices_sends():
             raise
         return None

@@ -31,7 +31,8 @@ from promptpotter.domain.spend import (
 from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient
 from promptpotter.infrastructure.llm.registry import get_llm_client, host_key, host_key_attr
-from promptpotter.infrastructure.llm.spend_book import bound_account, require_spend_book
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
+from promptpotter.infrastructure.run_scope import bound_account, held
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.wallet_store import CouponGrant, HeldKey
@@ -120,6 +121,11 @@ def paying_key(keys: Mapping[str, HeldKey], provider: str) -> ProviderKey | None
 def provider_send(keys: Mapping[str, HeldKey], provider: str) -> ProviderSend:
     key = paying_key(keys, provider)
     return ProviderSend(provider, None if key is None else key.paid_by)
+
+
+def account_stores(what: str) -> Stores:
+    """The bound account, as the stores its sends draw on."""
+    return held(bound_account(what), Stores)
 
 
 def cells_paid_by(
@@ -280,7 +286,7 @@ def sending_key(provider: str) -> ProviderKey:
     refused where the box's key would pay past what the allowance reserved the run, or none
     exists; one its ceiling sized refuses the send at its admission, as that ceiling."""
     what = f"a send on {provider}"
-    stores = bound_account(what)
+    stores = account_stores(what)
     key = paying_key(stores.api_keys.load(), provider)
     if key is None:
         raise unpaid(provider)

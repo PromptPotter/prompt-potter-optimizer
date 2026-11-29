@@ -79,7 +79,7 @@ async def _compute(
     spec: JudgeSpec,
     **_: Any,
 ) -> JudgedTerm:
-    # Its replies cache in the run scope's `judge_cache` (`call.py::ask`).
+    # Its replies cache in the bound account's `judge_reuse` (`call.py::ask`).
     verdict = await judge.grade(spec, result)
     return JudgedTerm(
         verdict.score,

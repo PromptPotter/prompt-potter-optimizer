@@ -18,8 +18,8 @@ import httpx
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
-from promptpotter.infrastructure.llm.spend_book import bound_account
-from promptpotter.infrastructure.run_scope import RunScope, run_scope, scoped
+from promptpotter.infrastructure.llm.spend_book import bound_book
+from promptpotter.infrastructure.run_scope import RunScope, bound_account, held, run_scope, scoped
 from promptpotter.shared.errors import (
     ContextOverflowError,
     ErrorCategory,
@@ -78,7 +78,7 @@ def drawn_budget() -> SendBudget:
             "a send was made under no SendBudget — its unit of work (a cell, an optimizer call, "
             "a grading, a probe) lays one with `scoped(send_budget=…)` before anything under it sends"
         )
-    return budget
+    return held(budget, SendBudget)
 
 
 _UNWAITABLE_SCOPES: frozenset[str] = frozenset({"TPD", "RPD", "TPH", "RPH", "daily", "hourly"})
@@ -334,7 +334,7 @@ class Backpressure:
         if here is None:
             return
         # A nested run's book is enclosed by its root's, so the root hears what holds its cells.
-        book = run_scope().book
+        book = bound_book()
         root = book.root().ledger if book is not None and book.enclosing is not None else None
         for ledger in (here,) if root is None else (here, root):
             if self._heard.get(ledger) != self._strikes:

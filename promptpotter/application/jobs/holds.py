@@ -88,7 +88,7 @@ from promptpotter.infrastructure.llm.wallet import (
     sends_draw_coupon,
     unpaid,
 )
-from promptpotter.infrastructure.run_scope import InstrumentMode, run_scope
+from promptpotter.infrastructure.run_scope import InstrumentMode, held, run_scope
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores, tenant_stores
@@ -375,7 +375,7 @@ def admit_money(
                 campaign.campaign_id, ceiling_meter(campaign.declaration.purpose)
             )
         )
-        room = nested.enclosing.money_left().bound_over(spent)
+        room = held(nested.enclosing, SpendBook).money_left().bound_over(spent)
         admitted = ceiling = declared.over(_within(declared, room))
         reserve = Budget()
     share = Budget(usd=ceiling.usd, tokens=ceiling.tokens)
@@ -462,7 +462,8 @@ def hold_job(stores: Stores, job_id: str, bound: Budget, *, nested: InstrumentMo
     """THE job's hold on its account, opened at admission: the coupon's reserve for it, which its
     book and every other launch's wallet read. A *nested* run's draws on its spawner's open cell or
     else its job, naming the kind the spawner files the run's sends as (`InstrumentMode.kind`)."""
-    parent, kind = (None, None) if nested is None else (draws_on(nested.enclosing), nested.kind)
+    parent = None if nested is None else draws_on(held(nested.enclosing, SpendBook))
+    kind = None if nested is None else nested.kind
     stores.charges.append(Hold.unspent(job_id, bound, parent=parent, resource=kind))
 
 

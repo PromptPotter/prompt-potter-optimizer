@@ -156,7 +156,8 @@ from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_account
+from promptpotter.infrastructure.llm.spend_book import SpendBook
+from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import InstrumentMode, rescope, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -382,7 +383,7 @@ def spend_book(
     nested as production nests it); *metered_on* meters a cycle's ledger, else what the job's
     hold drew."""
     spent.setdefault("opened", time.monotonic())
-    account = bound_account("a test's book")
+    account = account_stores("a test's book")
     charges = account.charges
     job = f"job-{next(_JOBS)}"
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
@@ -398,7 +399,7 @@ def spend_book(
         **spent,
     )
     if nested is not None:
-        nested.nest(book)
+        book.nest(nested)
     return book
 
 

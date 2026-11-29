@@ -47,10 +47,10 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
 from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
+    bound_book,
     filed,
 )
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
 from promptpotter.shared.errors import (
     PayloadInvalidError,
@@ -258,7 +258,7 @@ class _ScoringPhase[K: Hashable]:
             *(w.ctx.search_point.pipeline_params for w in self.walks if w)
         )
         self.ceiling = self.client.connector.max_cells_in_flight
-        self.book = run_scope().book
+        self.book = bound_book()
         self.label = filed(CELL)
         # A pass the book's ceilings do not meter is neither admitted against them nor stopped by them.
         self.unbounded = self.book is not None and not self.book.binds(self.label.kind)

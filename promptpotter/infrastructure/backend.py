@@ -46,11 +46,10 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     SendOutcome,
     admitted,
-    bound_account,
     replied,
     reserved,
 )
-from promptpotter.infrastructure.llm.wallet import cells_paid_by
+from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import HeldLock, take_lock
 from promptpotter.shared.errors import (
@@ -240,7 +239,7 @@ class BackendClient[C: CellConnector]:
     def cells_paid_by(self, *params: PipelineParams) -> KeySource:
         """Who pays the cells *params* send under the bound account (`wallet.py::cells_paid_by`)."""
         return cells_paid_by(
-            bound_account("a backend's cells"),
+            account_stores("a backend's cells"),
             self._connector,
             (self._connector.priced_as(cfg)[1] for p in params for cfg in p.nodes.values()),
         )

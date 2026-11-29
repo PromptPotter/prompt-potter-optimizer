@@ -137,10 +137,6 @@ and `landing_key.py`; what it found is a row below).
   steps around it (`dispatcher.py::Applier.erases_filing`). Root: the workspace is an anchor that only
   an account's opening makes, and the flag goes. **Re-test:** an append into a deleted account raises
   `NotFoundError` and leaves no directory.
-- **`run_scope.py` types six handles that import it back** (bb-store, 11-28): `RunScope`'s `ledger`,
-  `account`, `book`, `send_budget`, `judge_cache` and `memory` are `TYPE_CHECKING` imports on cycles (6
-  of the 24). **Rides with:** N11, the scope cut to its seven fields. **Re-test:** `type_cycles` names no
-  row from `run_scope.py`.
 - **A deploy moves the live tree under the running server** (deploy gap, 11-29): `deploy-linux/update.sh`
   resets the checkout, syncs and builds, and only then stops the server. For 10–47 s the old process reads
   the new tree's assets. On 11-26 an outside user's results view answered 500 for 45 s, because the old
@@ -325,6 +321,11 @@ bill.
 **Unexamined:** `infrastructure/llm/pricing.py`, `jobs/holds.py`, `jobs/quota.py`, `spend_book.py`,
 `domain/spend.py`
 
+- **The spawner's book rides `InstrumentMode` only to reach a hold** (wr3-scope, 11-29): `InstrumentMode.enclosing`
+  is narrowed at three sites (`SpendBook.nest`, `holds.py::admit_money`, `holds.py::hold_job`), and the same
+  `held(nested.enclosing, SpendBook)` narrowing appears twice in `holds.py`. Root: the inner run's admission takes
+  the spawner's book as an argument of its ask, and the mode keeps only `root_round` and `kind`. **Re-test:**
+  `git grep -c "held(nested.enclosing" -- promptpotter` == 0.
 - **The default host pin is a trial with no verdict**: `domain/pipeline_overlay.py::pin_default_routes`
   writes each model's default host into every node config, and `bench/llm_call.py:231` pins the optimizer's
   own calls too. Decided: a model keeps its pin only where its

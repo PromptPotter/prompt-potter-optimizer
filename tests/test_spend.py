@@ -264,7 +264,6 @@ from promptpotter.infrastructure.llm.pricing import (
     RateCeiling,
 )
 from promptpotter.infrastructure.llm.registry import default_routes
-from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
     SEND_ATTEMPTS,
@@ -278,7 +277,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     SpendBook,
     admitted,
     booked_sum,
-    bound_account,
     replied,
     reserved,
 )
@@ -287,6 +285,7 @@ from promptpotter.infrastructure.llm.wallet import (
     BackendCells,
     ProviderSend,
     Send,
+    account_stores,
     keyed_client,
     paying_key,
     provider_send,
@@ -505,7 +504,7 @@ def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]
 
 
 async def _grade_twice(
-    tmp_path: Path, offline: Router, *, reply: str
+    tmp_path: Path, offline: Router, *, reply: str, query: str = "who?"
 ) -> tuple[int, list[TokenUsageRecord], Any]:
     # A provider reporting no `cached_tokens` cannot catch the metering dropping the discount.
     usage = {
@@ -516,13 +515,13 @@ async def _grade_twice(
     }
     offline.llm.says = lambda body: completion(reply, model=body["model"], usage=usage)
     offline.llm.sent.clear()
-    cache = LLMReuseCache(tmp_path, "judge_reuse")
     judge = JudgeStage(role="grade", temperature=0.0, model="grader-1", provider="openai")
     (ev,) = build_evaluators({"answer": JudgeSpec(name="sealqa", stages=[judge])}, beside=())
     graded = CycleEventLog(tmp_path / "graded.jsonl")
-    with _billing_on(graded, spend_book()), scoped(judge_cache=cache):
+    # The grader's replies are the bound account's `judge_reuse`.
+    with _billing_on(graded, spend_book()):
         for _ in range(2):
-            row = MeasuredCell(sample_key="k0", query="who?", predicted="Ada", ground_truth="Ada")
+            row = MeasuredCell(sample_key="k0", query=query, predicted="Ada", ground_truth="Ada")
             computed = ev.compute(result=row, schema=None)
             assert inspect.isawaitable(computed)
             last = await computed
@@ -780,7 +779,10 @@ async def test_a_replayed_grading_is_metered_uncharged_and_an_empty_reply_never_
     tmp_path: Path, offline: Router
 ) -> None:
     calls, metered, score = await _grade_twice(tmp_path / "judge", offline, reply="A")
-    blank_calls, _, blank = await _grade_twice(tmp_path / "blank", offline, reply="   ")
+    # Its own question, so the account's cache holds no reply for it.
+    blank_calls, _, blank = await _grade_twice(
+        tmp_path / "blank", offline, reply="   ", query="why?"
+    )
     assert score.score == 1.0, "the replayed reply must grade identically, not merely cheaply"
     assert calls == 1, f"an identical comparison re-billed the provider: {calls}x"
     assert [m.bill is None for m in metered] == [False, True], "a served grading went unmetered"
@@ -1305,7 +1307,7 @@ def _token_bills(ledger: CycleEventLog) -> list[TokenUsageRecord]:
 
 
 def _charges() -> ChargeBook:
-    return bound_account("the test").charges
+    return account_stores("the test").charges
 
 
 _CELL = CallLabel("cell", "backend")
