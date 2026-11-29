@@ -183,7 +183,7 @@ def enter_cycle(session: Session) -> None:
     projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
     try:
         dashboard = DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop)))
-        if dashboard.live.value() is None:
+        if dashboard.state() is None:
             raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
         dashboard.drain()
         # Each joins at the line the index stands at, past what the checkout folded.

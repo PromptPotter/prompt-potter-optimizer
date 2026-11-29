@@ -110,7 +110,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
         optimizer = select_optimizer(config.optimization)
         cycle_dir = CycleDir(stores.campaigns.cycle_dir(hop))
         dashboard = DashboardCheckout(cycle_dir)
-        assert dashboard.live.value() is not None, "a launched cycle with rounds is declared"
+        assert dashboard.state() is not None, "a launched cycle with rounds is declared"
         dashboard.drain()
         readout = ReadoutProjection(
             stores,

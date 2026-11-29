@@ -518,7 +518,9 @@ BASELINE = {
     # wr3-launch (−93): a launch is three stages, one `Admitted` of N, one `HeldLaunch` (its session
     # optional) and one `Launched` of N (`HeldRun`, `AdmittedHeadToHead`, `HeadToHeadLaunched`, `HeldArm`,
     # `LaunchOutcome` and `group.py` go).
-    "package_lines": 113943,
+    # wr3-chain (−6): a ledger's `CycleState` is its chain's fold; the dashboard, feed and ray are its
+    # views (`fold_at`, `_start`, `_AT_ONCE`, `LiveDashboardProjection`, `_RayTail`, a `Narration()` go).
+    "package_lines": 113937,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

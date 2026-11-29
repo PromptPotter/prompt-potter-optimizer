@@ -74,7 +74,7 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     LEDGER_SPEND,
     RESOLVED_RUN,
@@ -130,11 +130,10 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import GLYPH
-from promptpotter.infrastructure.projections.live_dashboard import cycle_fold
 from promptpotter.infrastructure.store.dataset_access import ResolvedDataset
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import Projection, round_audits
+from promptpotter.infrastructure.store.read_model import Projection, chain_state, round_audits
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError
@@ -225,7 +224,7 @@ class ReadoutProjection(Projection):
     def open_readout(self, hop: CycleHop) -> None:
         """A fork rebinds here; the file it leaves ends on the line naming the next one."""
         cycle_dir = self._campaigns.cycle_dir(hop).absolute()
-        self._cycle = cycle_fold(CycleDir(cycle_dir))
+        self._cycle = chain_state(cycle_dir)
         path = CycleLayout(cycle_dir).readout
         line = f"Readout: {path} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
         self._write(line)

@@ -1616,7 +1616,7 @@ def _id_map(ledger: list[dict[str, Any]]) -> dict[str, str]:
 
 def _cycle_index(cycle: Path) -> CycleIndex:
     """A cycle the world left as a bare tree, folded off its chain as the store folds a hop's."""
-    index = read_line(cycle, CYCLE_INDEX).cycle
+    index = read_line(cycle, CYCLE_INDEX)
     assert index is not None, f"{cycle.name} ran without minting its cycle"
     return index
 

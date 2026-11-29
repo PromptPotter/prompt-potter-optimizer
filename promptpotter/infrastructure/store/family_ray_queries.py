@@ -1,4 +1,4 @@
-"""**A ray reads each cycle's own file**: a ledger file is an own-file read, and a fork's prefix lies in its ancestors' files, which ``read_model.py::fork_chain`` joins."""
+"""**A ray reads each cycle's own `CycleState`**, which a fork starts from its parent's at the cut."""
 
 from __future__ import annotations
 
@@ -6,122 +6,49 @@ import base64
 import hashlib
 import json
 from bisect import bisect_left
-from collections import deque
-from functools import partial
 from pathlib import Path
-from typing import ClassVar, NamedTuple
 
-from promptpotter.domain import activity, narration
-from promptpotter.domain.cycle_line import RecordClasses
+from promptpotter.domain import activity, cycle_state, narration
 from promptpotter.domain.cycle_paths import CyclePath, Subject
-from promptpotter.domain.hierarchy import MAX_STEP_LIMIT, HierarchyStep, HierarchySteps, StepFacts
-from promptpotter.domain.narration import Narrated
-from promptpotter.domain.projection_envelope import bearing_record
-from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.cycle_state import CycleState, RayRow, RayTail
+from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
-from promptpotter.infrastructure.store.read_model import EVERY_ARM, LedgerIndex, file_sig, folded
-from promptpotter.shared.clock import epoch_seconds
+from promptpotter.infrastructure.store.read_model import LedgerIndex, file_sig, ledger_clock
 
 # `encoded_path`, not the walk's rank: a rank is request-relative, so cursors would not compare.
 RayCursor = tuple[float, str, int]
 
-_INNER_KINDS: frozenset[str] = frozenset({"cycle_minted", "round_closed", "round_warning", "error"})
-
-assert RECORDS.registered().keys() >= _INNER_KINDS, (
-    f"curation names unknown record kinds: {sorted(_INNER_KINDS - RECORDS.registered().keys())}"
-)
-
 # A validator input that moves on DEPLOY, not on a write: left out, a changed one 304s forever.
 _CURATION_TAG = (
-    sorted(_INNER_KINDS),
+    sorted(cycle_state.RAY_INNER_KINDS),
     *(
         hashlib.sha256(Path(f).read_bytes()).hexdigest()
-        for f in (activity.__file__, narration.__file__, __file__)
+        for f in (activity.__file__, narration.__file__, cycle_state.__file__, __file__)
     ),
 )
 
 
-class _Raw(NamedTuple):
-    offset: int
-    epoch: float
-    ts: str
-    row: Narrated
-    # This ledger's previous step or heartbeat: what ends a silence, on this cycle or any after it.
-    heard: float | None
-
-
-class _Tail(NamedTuple):
-    rows: list[_Raw]
-    total: int
-
-
-class _RayTail:
-    """Every arm, so every line is validated before it is fed, and one no arm names refuses the ray."""
-
-    records: ClassVar[RecordClasses] = EVERY_ARM
-
-    def __init__(
-        self, limit: int = MAX_STEP_LIMIT, path_and_bound: tuple[str, RayCursor] | None = None
-    ) -> None:
-        self.at_offset = -1
-        self._below = path_and_bound
-        # Fed every bearing record, kept or not: one record declares the round of those after it.
-        self._narration = narration.Narration()
-        self._own: deque[_Raw] = deque(maxlen=limit)
-        self._inner: deque[_Raw] = deque(maxlen=limit)
-        self._own_total = 0
-        self._inner_total = 0
-        self._last_epoch: float | None = None
-        self._last_ts = ""
-        self._heard: float | None = None
-
-    def feed(self, whole: CycleRecord) -> None:
-        offset = self.at_offset
-        kind = whole.record_type
-        record = bearing_record(whole)
-        said = None if record is None else self._narration.read(offset, record)
-        own = epoch_seconds(whole.timestamp)
-        if own is None or (self._last_epoch is not None and own < self._last_epoch):
-            if self._last_epoch is None:
-                # A fabricated epoch would sort below every outstanding cursor and mutate served windows.
-                return
-        else:
-            self._last_epoch, self._last_ts = own, whole.timestamp
-        if said is None or said.lifetime == "tick":
-            # A bare heartbeat takes no slot of a window; it only ends a silence.
-            if said is not None:
-                self._heard = self._last_epoch
-            return
-        assert self._last_epoch is not None
-        if self._below and (self._last_epoch, self._below[0], offset) >= self._below[1]:
-            return
-        row = _Raw(offset, self._last_epoch, self._last_ts, said, self._heard)
-        self._heard = self._last_epoch
-        self._own.append(row)
-        self._own_total += 1
-        if kind in _INNER_KINDS:
-            self._inner.append(row)
-            self._inner_total += 1
-
-    def value(self) -> tuple[_Tail, _Tail]:
-        return (
-            _Tail(list(self._own), self._own_total),
-            _Tail(list(self._inner), self._inner_total),
-        )
+def _tail(ledger: Path, depth: int, until: int | None = None) -> RayTail:
+    return LedgerIndex.of(ledger).view(CycleState, until, read=CycleState.ray)[min(depth, 1)]
 
 
 def _read_curated(
     ledger: Path, *, encoded_path: str, depth: int, keep: int, bound: RayCursor | None
-) -> tuple[list[_Raw], bool]:
-    tail = LedgerIndex.of(ledger).view(_RayTail)[min(depth, 1)]
+) -> tuple[list[RayRow], bool]:
+    tail = _tail(ledger, depth)
     if bound is not None:
         below = [r for r in tail.rows if (r.epoch, encoded_path, r.offset) < bound]
         if len(below) < keep and tail.total > len(tail.rows):
-            window = partial(_RayTail, keep, (encoded_path, bound))
-            deeper = folded(ledger, window, start=None, until=None).value()[min(depth, 1)]
-            return deeper.rows, deeper.total > keep
+            # A row's epoch is its ledger's clock, which never runs back, so the rows below the
+            # bound are a prefix's: the state at the first line past it holds them.
+            clock = ledger_clock(ledger)
+            until = next(
+                (at for at, epoch in enumerate(clock) if (epoch, encoded_path, at) >= bound),
+                len(clock),
+            )
+            deeper = _tail(ledger, depth, until)
+            return deeper.rows[-keep:], deeper.total > keep
         older = tail.total - len(tail.rows) + len(below)
         return below[-keep:], older > keep
     return tail.rows[-keep:], tail.total > keep
@@ -175,7 +102,7 @@ def _silence(epoch: float, heard: list[float]) -> float:
 def build_family_ray(
     cycles: list[FamilyCycle], *, limit: int, before: RayCursor | None
 ) -> HierarchySteps:
-    pool: list[tuple[RayCursor, CyclePath, _Raw]] = []
+    pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
     truncated = False
 
     for cycle in cycles:

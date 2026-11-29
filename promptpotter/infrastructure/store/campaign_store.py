@@ -22,7 +22,6 @@ from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import (
-    CycleAt,
     CycleDir,
     CycleHop,
     CyclePath,
@@ -37,6 +36,7 @@ from promptpotter.domain.cycle_state import (
     CYCLE_METERED,
     OWN_ROUNDS,
     RESOLVED_RUN,
+    RUN_LIMITS,
     STANDING_ROSTER,
     STANDING_ROUNDS,
     CycleHolds,
@@ -70,10 +70,7 @@ from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.holders import CycleHolder, holder_of
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.producer_lock import cycle_held, pass_held
-from promptpotter.infrastructure.projections.live_dashboard import (
-    DashboardCheckout,
-    run_limits_at,
-)
+from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
@@ -554,7 +551,7 @@ class CampaignStore:
         rmtree_robust(sandbox)
 
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
-        return self.read(hop, CYCLE_INDEX, moment=moment).cycle
+        return self.read(hop, CYCLE_INDEX, moment=moment)
 
     def mint_cycle(self, hop: CycleHop, minted: CycleMintedRecord | None = None) -> None:
         """THE mint, idempotent by content: a re-mint of what stands is a no-op, another refuses.
@@ -740,8 +737,8 @@ class CampaignStore:
     def run_limits(self, at: CampaignCycle, *, offset: int | None = None) -> RunLimits | None:
         """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first
         wiring."""
-        hop = at.hop
-        folded = run_limits_at(CycleAt(cycle=CycleDir(self.cycle_dir(hop)), hop=hop, offset=offset))
+        moment = None if offset is None else Moment(self.ledger(at.hop), offset)
+        folded = self.read(at.hop, RUN_LIMITS, moment=moment)
         if folded is None:
             return None
         return folded.model_copy(
