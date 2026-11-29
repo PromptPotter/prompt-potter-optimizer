@@ -1,5 +1,5 @@
-"""A held launch, handed to its run (`runner/entry.py::run_held`) here or to its own process,
-whose ``JobSpec`` rides stdin (`domain/job.py::LaunchedAs`)."""
+"""A held launch handed to its own process (`spawn_job`), whose ``JobSpec`` rides stdin
+(`domain/job.py::LaunchedAs`); one held here runs at `runner/entry.py::run_held`."""
 
 from __future__ import annotations
 
@@ -7,10 +7,7 @@ import asyncio
 import contextlib
 import subprocess
 import threading
-from contextlib import AsyncExitStack
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.spawning import adopted, start
@@ -25,9 +22,6 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores
 # The module a detached run's process runs (`runner/entry.py::run_job`): a name, never an import,
 # since the run sits above its launch.
 RUN_PROCESS = "promptpotter.application.runner.entry"
-
-if TYPE_CHECKING:
-    pass
 
 
 class JobSpec(LaunchedAs):
@@ -62,24 +56,19 @@ def stores_of(spec: LaunchedAs) -> Stores:
     )
 
 
-async def spawn_job(held: HeldLaunch) -> asyncio.Task[None]:
-    """Returns only once the run's process holds the job (`run_job`): a spawner
-    gone before that, its producer lock with it, would leave a job a reconciling read releases
-    under its child. Answers the task that ends when the run's process exits."""
-    stores, hop = held.opening.stores, held.hop
-    log_path = CycleLayout(stores.campaigns.cycle_dir(hop)).job_log
+async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
+    """*spec* run in its own process, returning only once that process holds the job (`run_job`):
+    a spawner gone before that, its producer lock with it, would leave a job a reconciling read
+    releases under its child. Answers the task that ends when the process exits."""
+    log_path = CycleLayout(opening.stores.campaigns.cycle_dir(spec.hop)).job_log
     loop = asyncio.get_running_loop()
-    # Until a process takes the job (its spec unbuilt among them), nothing else will ever hand its
-    # slot back or stamp its cycle: the opening's exit does, on a raise.
-    held.opening.owns(hop)
-    spec = held.job_spec()
     with open_append(log_path) as log:
         child = start(RUN_PROCESS, spec.model_dump_json().encode(), log)
     if not await _adoption(loop, child, spec.job_id):
         raise RuntimeError(
             f"job {spec.job_id}'s process exited before taking the job over (log {log_path})"
         )
-    held.opening.hand_off()
+    opening.hand_off()
 
     exited = asyncio.Event()
 
@@ -116,25 +105,3 @@ def _adoption(
 
     threading.Thread(target=read, name=f"job-{job_id}-adopt", daemon=True).start()
     return said
-
-
-@dataclass(frozen=True, slots=True)
-class HeldLaunch:
-    """A launch past its admission (``launcher.admission``), its cycle on disk: what is left is the
-    run-invocation, an entry point's ONE act. :meth:`detach` hands it to its own process, which
-    opens the cycle's session (`run_job`); each act closes its opening's exit (*closing*)."""
-
-    opening: Opening
-    hop: CycleHop
-    budget: HeldBudget
-    closing: AsyncExitStack
-    mode: RunMode  # `open_cycle.py::Admitted.mode`'s: no door re-derives it
-
-    def job_spec(self) -> JobSpec:
-        opening = self.opening
-        launched = launched_as(opening.stores, opening.job_registry.jobs_dir, opening.job_id)
-        return JobSpec(**dict(launched), hop=self.hop, mode=self.mode, budget=self.budget)
-
-    async def detach(self) -> asyncio.Task[None]:
-        async with self.closing:
-            return await spawn_job(self)

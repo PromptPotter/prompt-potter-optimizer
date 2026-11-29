@@ -92,10 +92,10 @@ from promptpotter.application.head_to_head_price import (
     priced_head_to_head,
 )
 from promptpotter.application.hierarchy_listing import list_hierarchy
-from promptpotter.application.initialization import mint
+from promptpotter.application.initialization import mint, open_cycle, stages
 from promptpotter.application.initialization.mint import ForkLaunch
-from promptpotter.application.initialization.open_cycle import (
-    HeldRun,
+from promptpotter.application.initialization.stages import (
+    HeldLaunch,
     Inline,
     admit,
     admit_and_hold,
@@ -119,14 +119,13 @@ from promptpotter.application.jobs.holds import (
     sends_on,
     stand_held_budget,
 )
-from promptpotter.application.jobs.launcher import held as held_mod
 from promptpotter.application.jobs.launcher.admission import (
     admit_arms,
     paid_call,
     paid_pass,
     request_jobs,
 )
-from promptpotter.application.jobs.launcher.held import HeldLaunch, JobSpec
+from promptpotter.application.jobs.launcher.held import JobSpec
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
     open_spend_book,
@@ -838,11 +837,11 @@ def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(
     held_job = spawned.get(held.job_id)
     assert held_job is not None
     launched = HeldLaunch(
-        opening=Opening(stores, spawned, held_job),
+        opening=Opening(stores, spawned, held_job, held=held),
         hop=_minted(stores, offline).hop,
-        budget=held,
         closing=contextlib.AsyncExitStack(),
         mode=mode,
+        session=None,
     )
     spec = launched.job_spec()
     book = _armed(stores, None, spec.budget)
@@ -1364,6 +1363,20 @@ def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_ca
     assert run_end(crash, admitted=False).detail, "a launch that never ran ended unsaid"
 
 
+async def test_a_ctrl_c_at_the_launchs_first_await_pauses_it_on_the_wiring_it_declared(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The close declares its stop on the run's wiring, so the wiring stands before anything awaits.
+    def interrupted(*_args: object, **_kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(open_cycle, "refresh_rates", interrupted)
+    ran = await world.campaign(rounds=0)
+    assert ran.result.end.reason is StopReason.PAUSED, (
+        f"a Ctrl+C before the launch priced its cells ended it {ran.result.end.reason}"
+    )
+
+
 def _stopped_on(book: SpendBook) -> StopReason | None:
     return None if (stop := budget_stop(book)) is None else stop.reason
 
@@ -1590,8 +1603,9 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     request = ForkLaunch(_at(built_stores, root), asked, CycleStart(), Budget(usd=0.5))
     forking = admit(request, RunMode(), stores=built_stores, job_registry=shared, inline=Inline())
-    asyncio.run(admit_and_hold(request, forking.opening))
-    held = forking.opening.granted
+    (opening,) = forking.openings
+    asyncio.run(admit_and_hold(request, opening))
+    held = opening.granted
     _, sibling = launch(fork_a, 1.0)
     assert share(sibling) == pytest.approx(1.0 - 0.25 - held.share.usd_amount), (
         "a sibling admitted after a fork's admission spends the fork's share: two cycles, two ceilings"
@@ -4934,15 +4948,14 @@ def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     stores.tenant_datasets.relabel("duel", bank.dataset_hash)
     detached: list[JobSpec] = []
 
-    async def ran_elsewhere(held: HeldRun) -> asyncio.Task[None]:
+    async def ran_elsewhere(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
         """The arm's own process, run and exited: its slot handed back, nothing spent."""
-        spec = held.job_spec()
         detached.append(spec)
-        await asyncio.to_thread(held.opening.job_registry.release, spec.job_id)
-        held.opening.hand_off()
+        await asyncio.to_thread(opening.job_registry.release, spec.job_id)
+        opening.hand_off()
         return asyncio.create_task(asyncio.sleep(0))
 
-    monkeypatch.setattr(held_mod, "spawn_job", ran_elsewhere)
+    monkeypatch.setattr(stages, "spawn_job", ran_elsewhere)
     return _Duel(stores, definition, pipeline, detached)
 
 

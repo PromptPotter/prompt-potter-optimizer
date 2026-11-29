@@ -11,13 +11,8 @@ from typing import Any
 from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.initialization.group import (
-    AdmittedHeadToHead,
-    HeldArm,
-    run_each,
-)
 from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.open_cycle import Inline, Launched
+from promptpotter.application.initialization.stages import Admitted, HeldLaunch, Inline, Launched
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
@@ -141,8 +136,8 @@ async def run_campaign(
         )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted(program, rows)))
     launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).result
-    assert isinstance(launched, Launched) and launched.held is not None, "a hosted launch is held"
-    held = await launched.held
+    assert isinstance(launched, Launched), "a hosted launch is held"
+    (held,) = launched.held
     return await run_held(held, readout_sink=readout_sink)
 
 
@@ -163,15 +158,14 @@ async def run_head_to_head(
     """
     stores = await enter(stores)
 
-    async def _run(arm: HeldArm) -> tuple[str, Session, CycleResult]:
-        ended, result = await run_held(arm.held, readout_sink=readout_sink)
-        return arm.arm_key, ended, result
+    async def _run(held: HeldLaunch) -> tuple[Session, CycleResult]:
+        return await run_held(held, readout_sink=readout_sink)
 
     payload = MintHeadToHeadPayload(
         dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config
     )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted()))
     admitted = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).result
-    assert isinstance(admitted, AdmittedHeadToHead), "a hosted head-to-head is held"
-    async with admitted.source.closing:
-        return await run_each(await admitted.minted(), _run)
+    assert isinstance(admitted, Admitted), "a hosted head-to-head is held"
+    ran = await admitted.run_here(_run)
+    return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]

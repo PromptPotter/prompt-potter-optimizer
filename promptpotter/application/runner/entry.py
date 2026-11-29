@@ -24,7 +24,6 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.initialization.mint import ExistingCycle
 from promptpotter.application.initialization.open_cycle import (
-    HeldRun,
     PreparedRun,
     close_init,
     drain_cycle,
@@ -35,6 +34,7 @@ from promptpotter.application.initialization.open_cycle import (
     start_launch,
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
+from promptpotter.application.initialization.stages import HeldLaunch
 from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.holds import (
     declare_round_allowance,
@@ -399,10 +399,10 @@ async def run_optimization(
 
 
 async def run_watched(
-    held: HeldRun, *, readout_sink: Callable[[str], None] | None
+    held: HeldLaunch, *, readout_sink: Callable[[str], None] | None
 ) -> tuple[Session, CycleResult]:
     """A run a person watches (`Inline`): the readout pointer names its cycle first."""
-    session = held.session
+    session = held.opened()
     readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
     # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
     with contextlib.suppress(OSError):
@@ -411,15 +411,15 @@ async def run_watched(
 
 
 async def run_held(
-    held: HeldRun, *, readout_sink: Callable[[str], None] | None
+    held: HeldLaunch, *, readout_sink: Callable[[str], None] | None
 ) -> tuple[Session, CycleResult]:
     """A launch held here runs inside its opening's exit (*held*'s stack)."""
     async with held.closing:
         return await _run_opened(
             held.opening,
-            held.session,
+            held.opened(),
             mode=held.mode,
-            budget=held.budget,
+            budget=held.opening.granted,
             readout_sink=readout_sink,
         )
 

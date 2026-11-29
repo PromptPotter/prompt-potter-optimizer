@@ -157,8 +157,9 @@ from promptpotter.application.initialization.mint import (
     resolve_cycle_plan,
     resolve_resume,
 )
-from promptpotter.application.initialization.open_cycle import Inline, drain_cycle, enter_cycle
+from promptpotter.application.initialization.open_cycle import drain_cycle, enter_cycle
 from promptpotter.application.initialization.scoring_scope import scorer_setup, verb_ledger
+from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.initialization.wiring import (
     JUDGE_INSTRUMENT_KEY,
     bind_resolution,

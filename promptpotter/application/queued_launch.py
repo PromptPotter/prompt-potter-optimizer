@@ -9,7 +9,7 @@ import sys
 
 from promptpotter.application.commands.dispatcher import CommandDispatcher
 from promptpotter.application.commands.launching import launched
-from promptpotter.application.initialization.open_cycle import Inline, Launched
+from promptpotter.application.initialization.stages import Inline
 from promptpotter.application.jobs.launcher.held import stores_of
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
@@ -37,8 +37,8 @@ async def act_queued(ask: QueuedLaunch, dispatcher: CommandDispatcher) -> StopOu
             raise NotFoundError(f"the command {ask.command_id} this launch queued for is gone")
         acted = await dispatcher.act_claimed(record, ask.door)
         launch = await launched(acted, record.payload, dispatcher, ask.door)
-        assert isinstance(launch, Launched) and launch.held is not None, "held here, alone"
-        _, result = await run_held(await launch.held, readout_sink=None)
+        (held,) = launch.held  # held here, alone
+        _, result = await run_held(held, readout_sink=None)
     except BaseException as exc:
         await asyncio.to_thread(dispatcher.job_registry.release, ask.job_id, exc)
         if isinstance(exc, KeyboardInterrupt | asyncio.CancelledError):

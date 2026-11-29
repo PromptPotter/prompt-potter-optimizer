@@ -75,7 +75,7 @@ from promptpotter.application.hierarchy_subtree import (
     supersede_line,
     unplaced_reason,
 )
-from promptpotter.application.initialization.open_cycle import Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import opening as launch_opening
 from promptpotter.application.jobs.launcher.admission import request_jobs
@@ -1968,10 +1968,11 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(
             CommandCall(asked, door=Door.HOST)
         )
         launched = dispatched.result
-        assert isinstance(launched, Launched) and launched.held is not None
+        assert isinstance(launched, Launched)
+        (held,) = launched.held
         # The journey asks what the held fork does to its parent, not what its run does next.
         with contextlib.suppress(RuntimeError):
-            async with (await launched.held).closing:
+            async with held.closing:
                 raise RuntimeError("the fork's run is not this journey's")
 
     asyncio.run(forked())

@@ -19,7 +19,7 @@ from promptpotter.application.initialization.mint import (
     resolve_cycle_plan,
     resolve_resume,
 )
-from promptpotter.application.initialization.open_cycle import HeldRun, admit
+from promptpotter.application.initialization.stages import HeldLaunch, admit
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import (
     InnerTasks,
@@ -269,7 +269,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 
 
 @asynccontextmanager
-async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldRun]:
+async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldLaunch]:
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -306,7 +306,8 @@ async def _open_seat(cell: _InnerCell, store: Stores) -> AsyncIterator[HeldRun]:
             job_registry=JobRegistry.attach(store.jobs_dir),
             inline=None,
         )
-        yield await admitted.held()
+        (held,) = await admitted.held()
+        yield held
 
 
 async def _run_inner_campaign(
@@ -323,7 +324,7 @@ async def _run_inner_campaign(
         async with _open_seat(cell, store) as held, AsyncExitStack() as unrun:
             # The seat's run ends inside: its opening's exit is its END.
             unrun.push_async_exit(held.closing)
-            session = held.session
+            session = held.opened()
             session.store.campaigns.append(
                 session.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by))
             )

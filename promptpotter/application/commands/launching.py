@@ -19,14 +19,6 @@ from promptpotter.application.commands.dispatcher import (
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import offered_dataset
-from promptpotter.application.initialization.group import (
-    AdmittedHeadToHead,
-    HeadToHeadLaunched,
-    admit_head_to_head,
-    checkin_arms,
-    dataset_arms,
-    head_to_head_answer,
-)
 from promptpotter.application.initialization.mint import (
     CheckinStart,
     ExistingCycle,
@@ -35,15 +27,17 @@ from promptpotter.application.initialization.mint import (
     LaunchRequest,
     assert_origin_ready,
 )
-from promptpotter.application.initialization.open_cycle import (
+from promptpotter.application.initialization.stages import (
     Admitted,
     Asked,
+    HeldLaunch,
     Inline,
     Launched,
-    LaunchOutcome,
     admit,
+    admit_head_to_head,
+    checkin_arms,
+    dataset_arms,
 )
-from promptpotter.application.jobs.launcher.held import HeldLaunch
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -220,11 +214,11 @@ async def _hand_over(
     door: Door,
     press: LookaheadPress | None,
     admitted: Admitted,
-    holding: Awaitable[HeldLaunch] | None = None,
+    holding: Awaitable[list[HeldLaunch]] | None = None,
 ) -> Launched:
-    """*admitted* handed where its run goes, at the depth *press* asks: *holding* is a held step
+    """*admitted* handed where its runs go, at the depth *press* asks: *holding* is a held step
     acting once the run is held (a fork's cut on its parent), else its hold."""
-    return await admitted.hand_over(
+    return await admitted.launched(
         _held_at_depth(dispatcher, door, press, holding or admitted.handed())
     )
 
@@ -233,27 +227,29 @@ async def _held_at_depth(
     dispatcher: CommandDispatcher,
     door: Door,
     press: LookaheadPress | None,
-    holding: Awaitable[HeldLaunch],
-) -> HeldLaunch:
-    """The launch's depth, filed as `set-sample-lookahead` on the cycle its run now holds: before
+    holding: Awaitable[list[HeldLaunch]],
+) -> list[HeldLaunch]:
+    """The launch's depth, filed as `set-sample-lookahead` on each cycle its runs now hold: before
     the walk's first cell, so an origin's cells are held ahead too."""
     held = await holding
     if press is None:
         return held
-    hop = held.hop
-    pressed = SetSampleLookaheadPayload.model_validate(
-        {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id, **press.model_dump()}
-    )
     async with AsyncExitStack() as pressing:
-        pressing.push_async_exit(held.closing)
-        await dispatcher.dispatch(CommandCall(pressed, door=door))
+        for launch in held:
+            pressing.push_async_exit(launch.closing)
+        for launch in held:
+            hop = launch.hop
+            pressed = SetSampleLookaheadPayload.model_validate(
+                {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id, **press.model_dump()}
+            )
+            await dispatcher.dispatch(CommandCall(pressed, door=door))
         pressing.pop_all()
     return held
 
 
-def _launched_effect(ran: LaunchOutcome) -> CommandEffect:
+def _launched_effect(ran: Admitted | Launched) -> CommandEffect:
     """Every launch kind's ack: each job its act launched or admitted."""
-    return LaunchedEffect(launches=ran.as_launches())
+    return LaunchedEffect(launches=ran.launches)
 
 
 async def relaunched(replaying: Replaying[Any]) -> StartAnswer:
@@ -270,13 +266,14 @@ async def relaunched(replaying: Replaying[Any]) -> StartAnswer:
         principal_id=acting_principal(replaying.stores.identity).id,
     )
     launches = recorded if live is None else [LaunchedJob.of(job) for job in live]
-    match replaying.payload:
-        case MintHeadToHeadPayload(head_to_head=request):
-            return head_to_head_answer(request, launches)
-        case StartCheckinPayload(head_to_head=request) if request is not None:
-            return head_to_head_answer(request, launches)
-    (launch,) = launches
-    return Launched(launch, held=None)
+    arms: HeadToHeadRequest | None = None
+    if isinstance(payload := replaying.payload, MintHeadToHeadPayload | StartCheckinPayload):
+        arms = payload.head_to_head
+    asked = 1 if arms is None else len(arms.arms)
+    # Arms never queue, so every arm names its cycle.
+    if len(launches) != asked or (arms is not None and any(at.hop is None for at in launches)):
+        raise replaying.misread(f"a launch's ack names {len(launches)} jobs for {asked} asked")
+    return Launched(launches)
 
 
 # What a cancel's pause of a launched run says it was asked for.
@@ -349,13 +346,15 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
     return _launch_applier(dispatcher, _apply_fork)
 
 
-async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: Admitted) -> HeldLaunch:
+async def _held_fork(
+    dispatched: Dispatched[ForkCyclePayload], admitted: Admitted
+) -> list[HeldLaunch]:
     """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves
     its parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its
     parent and the comparison, BEFORE the cut is taken, so a fork that fails names no parent
     superseded; its opening's exit withdraws the cut."""
     dispatcher = dispatched.dispatcher
-    held = await admitted.handed()
+    (held,) = await admitted.handed()
     cut = held.opening.cut
     assert cut is not None, "a fork's admission cut it"
     async with AsyncExitStack() as closing:
@@ -365,7 +364,7 @@ async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: Admitte
         await _leave_parent(dispatcher, cut, dispatched.door)
         await asyncio.to_thread(held.opening.take_cut)
         closing.pop_all()
-    return held
+    return [held]
 
 
 async def _leave_parent(dispatcher: CommandDispatcher, cut: ForkCut, door: Door) -> None:
@@ -414,22 +413,22 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
 # A Start's answer, and a hosted head-to-head's: its admission, launched once its mint closes (a
 # host's held, its arms minted in its own loop); or, answering a retry, the launch its first act
 # recorded.
-type StartAnswer = Admitted | AdmittedHeadToHead | Launched | HeadToHeadLaunched
+type StartAnswer = Admitted | Launched
 
 
 async def _withdraw(answer: StartAnswer, exc: BaseException) -> None:
-    if isinstance(answer, Admitted | AdmittedHeadToHead):
+    if isinstance(answer, Admitted):
         await answer.withdraw(exc)
 
 
 async def mint_head_to_head(
     dispatched: Dispatched[MintHeadToHeadPayload],
-) -> Applier[AdmittedHeadToHead | HeadToHeadLaunched]:
+) -> Applier[StartAnswer]:
     dispatcher, payload = dispatched.dispatcher, dispatched.payload
     stores, request, hosted = dispatcher.stores, payload.head_to_head, dispatcher.hosted
     name = payload.dataset_name
 
-    async def _act() -> AdmittedHeadToHead | HeadToHeadLaunched:
+    async def _act() -> StartAnswer:
         dataset = offered_dataset(stores, name)
         admitted = await admit_head_to_head(
             await dataset_arms(stores, dataset, payload.campaign_config),
@@ -459,7 +458,7 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
         request = CheckinStart(claim, draft.dataset_name, start.budget, served)
         return await _admitted(dispatched, request, RunMode())
 
-    async def _admit_arms(request: HeadToHeadRequest) -> AdmittedHeadToHead:
+    async def _admit_arms(request: HeadToHeadRequest) -> Admitted:
         # Its draft lands once every arm passed its refusals.
         source = await checkin_arms(stores, claim, request, (await _ready())[1])
         return await admit_head_to_head(
@@ -481,15 +480,13 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
 
 async def launched(
     result: object, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door
-) -> Launched | HeadToHeadLaunched:
+) -> Launched:
     """A launch kind's act carried past its ack: a Start's admission, minted and launched at the
     depth it asked, as every door that waits on the launch takes it."""
     if isinstance(result, Admitted):
         press = payload.lookahead if isinstance(payload, LaunchPayload) else None
         return await _hand_over(dispatcher, door, press, result)
-    if isinstance(result, AdmittedHeadToHead):
-        return await result.launched()
-    assert isinstance(result, Launched | HeadToHeadLaunched), "a launch kind answers its launch"
+    assert isinstance(result, Launched), "a launch kind answers its launch"
     return result
 
 
@@ -499,7 +496,7 @@ async def dispatch_start_checkin(
     *,
     job_registry: JobRegistry | None = None,
     inline: Inline | None = None,
-) -> Launched | HeadToHeadLaunched:
+) -> Launched:
     """Acked at admission, before the mint moves the draft's ledger into the root cycle."""
     dispatcher = CommandDispatcher(stores, job_registry=job_registry, inline=inline)
     outcome = await dispatcher.answer(start_checkin, call)
