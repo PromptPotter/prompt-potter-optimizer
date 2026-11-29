@@ -1,7 +1,7 @@
 # w-passes: W chain (b), one pass record family; a catch-up is a cell of its prior's pass (cloud · Opus)
 
 **Binding and spec.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is
-**`<PREV>`**, `w-rounds`' landed tip, so `Round` exists. `common.md`'s ancestor check is against it, not
+**`a3fe5f887`**, `w-rounds`' landed tip, so `Round` exists. `common.md`'s ancestor check is against it, not
 `origin/release/next`; report it. The spec:
 - `briefs/backbone.md` § 4 row **W** part (b), and the riders below;
 - § 2 row 15 (Pass: `domain/records/passes.py` + `domain/pass_kinds.py`);
