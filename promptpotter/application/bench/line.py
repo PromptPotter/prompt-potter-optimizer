@@ -21,11 +21,8 @@ from promptpotter.application.scoring.paired import (
     mean_lift,
     read_pair,
 )
-from promptpotter.application.scoring.search_point_scorer import (
-    SCORING_ERROR_ABORT,
-    pass_bracket,
-    score_search_point,
-)
+from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
+from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpening
 from promptpotter.domain.arms import (
     BankedSearchPointError,
     Concluded,
@@ -539,31 +536,34 @@ async def _send_on_bench(
     with pass_bracket(PhaseRecord(phase=_BRACKET, step="enter", act=enter)):
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
-        scored = await score_search_point(
-            search_point,
-            list(session.state.scoring.partition.bench),
+        driven = await drive_pass(
+            {
+                arm.key: WalkOpening(
+                    search_point, list(session.state.scoring.partition.bench), arm.key
+                )
+            },
             session,
             kind=MeasurementRole.BENCH,
-            measured=arm.key,
         )
-        signal = scored.signal
+        walk, halt = driven.only, driven.halt
+        signal = walk.signal
         stop = (
             # Every run stop banks the pass as stopped, on the cells its walk took before it (bl3.B4).
-            PassStop(cause=run_end(scored.halt).reason, warning=None)
-            if scored.halt is not None
+            PassStop(cause=run_end(halt).reason, warning=None)
+            if halt is not None
             else None
-            if scored.stopped is None
+            if walk.stopped is None
             else PassStop(
-                cause=scored.stopped,
+                cause=walk.stopped,
                 warning=signal.check_result["dominant_warning"]
                 if signal is not None and signal.check_name == SCORING_ERROR_ABORT
                 else None,
             )
         )
-        taken = _bench_pass(session, enter.sp_hash, arm, scored.cells, stop, reads_before)
-        if scored.halt is not None:
+        taken = _bench_pass(session, enter.sp_hash, arm, walk.sheet.addresses(), stop, reads_before)
+        if halt is not None:
             graded(session, taken, subject=subject)
-        return taken, scored.halt
+        return taken, halt
 
 
 def _bench_pass(

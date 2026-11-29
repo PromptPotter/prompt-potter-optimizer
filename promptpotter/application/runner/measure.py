@@ -6,7 +6,7 @@ Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
@@ -33,15 +33,14 @@ from promptpotter.application.scoring.paired import (
     grade_measurands,
     read_pair,
 )
-from promptpotter.application.scoring.search_point_scorer import (
-    SCORING_ERROR_ABORT,
-    close_walk,
-    drive_pass,
-    reread_cells,
-    score_search_points,
-)
+from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
 from promptpotter.application.scoring.turns import CatchUps, Turn
-from promptpotter.application.scoring.walk import Walk, WalkOpening, filed_entry
+from promptpotter.application.scoring.walk import (
+    SCORING_ERROR_ABORT,
+    Walk,
+    WalkOpening,
+    filed_entry,
+)
 from promptpotter.domain.arms import (
     Concluded,
     Cut,
@@ -65,17 +64,11 @@ from promptpotter.domain.origin_panel import (
     panel_trigger,
 )
 from promptpotter.domain.paired_reading import (
-    ROUND_LIFT_SPEC,
     ArmKey,
-    ArmName,
-    CellSet,
-    CellSetBasis,
     CellSetName,
     MemberAddress,
     PairedReading,
-    PairMember,
     ReadingState,
-    UnreadPair,
     UnreadState,
 )
 from promptpotter.domain.records.rounds import ArmRecord
@@ -94,21 +87,20 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Eliminator, Selector
     from promptpotter.application.scoring.race_protocol import Decider, Race
-    from promptpotter.application.scoring.search_point_scorer import ScoredWalk
 
 
 def round_origin_panel(cycle: Cycle, scoring_pool: list[Sample]) -> list[int]:
     """Fixed before the round's election, so its own pick joins the line's cells from the next."""
-    pairs = _OriginPanelPairs(cycle, scoring_pool)
+    position_of = cycle.session.bank.position_of
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
     held = cycle.in_run_cells
     # The origin's OWN round, never every cell read since: a later re-score would move the exam.
     origin_round = next(rr for rr in cycle.rounds if rr.round == ordered[0].arm.round)
     size = cycle.config.origin_panel_cells
     return origin_panel(
-        pairs.walked(origin_round.results),
+        _slots(origin_round.results, position_of),
         line_cells=set[int]().union(
-            *(pairs.measured(pairs.cells_of(s, held)) for s in ordered[1:])
+            *(set(_slots(_report_rows(s, held), position_of)) for s in ordered[1:])
         ),
         poolable={s.id for s in scoring_pool},
         benchmark_of={s.id: s.measured_dataset for s in scoring_pool},
@@ -165,7 +157,9 @@ async def measure_overlap(
     assert election is not None, "the origin panel is read after the round's election"
     ending = election.ending
     not_separated = cycle.config.optimization.not_separated_stall
-    pairs = _OriginPanelPairs(cycle, scoring_pool)
+    session = cycle.session
+    position_of = session.bank.position_of
+    key_of = {int(s.id): s.key for s in scoring_pool}
     # The line INCLUDING this round, which may have made its own result the new best.
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
     held = cycle.in_run_cells
@@ -176,11 +170,53 @@ async def measure_overlap(
     def spent() -> dict[str, int]:
         return {cid: fresh_cells(rows) for cid, rows in (passed | bought).items()}
 
+    def measured(step: LineStep, cells: InRunCells) -> set[int]:
+        return set(_slots(_report_rows(step, cells), position_of))
+
+    def read(
+        a: LineStep,
+        b: LineStep,
+        cells: InRunCells,
+        paid: Mapping[str, int],
+        unread: UnreadState | None = None,
+    ) -> PairedReading:
+        def member(step: LineStep) -> MemberRows:
+            return MemberRows(
+                address=MemberAddress(
+                    path=(session.hop,),
+                    individual_id=step.opt_sp.id,
+                    arm=step.arm,
+                    # A fold over every pass report scope may see, so no one pass names it.
+                    pass_role=None,
+                ),
+                sheet=_report_rows(step, cells),
+                bought=paid.get(step.opt_sp.id, 0),
+                # Its walk over the panel, the raced top-up included, stopped short of it.
+                cut=bool(keep - measured(step, cells)),
+                scope=RoleScope.REPORT,
+                instrument_id=session.instrument_id,
+                dataset_hash=session.bank.dataset_hash,
+                cell_set_id=None,
+            )
+
+        return read_pair(
+            a=member(a),
+            b=member(b),
+            cell_set=CellSetName.ORIGIN_PANEL,
+            cells=[key_of[sid] for sid in keep],
+            masked=False,
+            dataset_hash=session.bank.dataset_hash,
+            measurands=grade_measurands(session.state.scoring.scorer),
+            scope=RoleScope.REPORT,
+            instrument_id=session.instrument_id,
+            unread=unread,
+        )
+
     def not_read(state: UnreadState) -> OverlapReading:
         return OverlapReading.of(
             ending,
             positions=panel,
-            lead=pairs.absent(state, origin, ordered[-1], held, keep, spent()),
+            lead=read(origin, ordered[-1], held, spent(), state),
             earlier=(),
             triggered=(),
             vs_previous_pick=None,
@@ -188,7 +224,7 @@ async def measure_overlap(
         )
 
     def gaps(step: LineStep) -> set[int]:
-        return keep - pairs.measured(pairs.cells_of(step, held))
+        return keep - measured(step, held)
 
     on_line = {s.opt_sp.id for s in ordered}
     fired = [
@@ -231,32 +267,26 @@ async def measure_overlap(
     c0, *picks = sorted(best_line(closed), key=lambda s: s.arm.round)
     topped_up = InRunCells(closed)
     paid = spent()
-    readings = [pairs.read(c0, pick, topped_up, keep, paid) for pick in picks]
+    readings = [read(c0, pick, topped_up, paid) for pick in picks]
     reading = OverlapReading.of(
         ending,
         positions=panel,
-        lead=readings[-1]
-        if readings
-        else pairs.absent(ReadingState.SAME_INDIVIDUAL, c0, c0, held, keep, paid),
+        lead=readings[-1] if readings else read(c0, c0, held, paid, ReadingState.SAME_INDIVIDUAL),
         earlier=readings[:-1],
         triggered=[
             *(
-                TriggeredReading(
-                    trigger=trigger, reading=pairs.read(c0, step, topped_up, keep, paid)
-                )
+                TriggeredReading(trigger=trigger, reading=read(c0, step, topped_up, paid))
                 for step, trigger in held_whole
             ),
             *(
                 TriggeredReading(
                     trigger=trigger,
-                    reading=pairs.absent(ReadingState.PASS_STOPPED, c0, step, held, keep, paid),
+                    reading=read(c0, step, held, paid, ReadingState.PASS_STOPPED),
                 )
                 for step, trigger in stopped
             ),
         ],
-        vs_previous_pick=pairs.read(picks[-2], picks[-1], topped_up, keep, paid)
-        if len(picks) >= 2
-        else None,
+        vs_previous_pick=read(picks[-2], picks[-1], topped_up, paid) if len(picks) >= 2 else None,
         not_separated=not_separated,
     )
     return reading, bought
@@ -274,103 +304,14 @@ def panel_triggers(rounds: Sequence[Round], n_min: int) -> list[tuple[LineStep, 
     return list(fired.values())
 
 
-class _OriginPanelPairs:
-    def __init__(self, cycle: Cycle, scoring_pool: list[Sample]) -> None:
-        session = cycle.session
-        self._path = (session.hop,)
-        self._instrument = session.instrument_id
-        self._scorer = session.state.scoring.scorer
-        self._dataset = session.bank.dataset_hash
-        self._key_of = {int(s.id): s.key for s in scoring_pool}
-        self._position_of = session.bank.position_of
+def _report_rows(step: LineStep, held: InRunCells) -> CellSheet:
+    return held.sheet(step.opt_sp.id, RoleScope.REPORT)
 
-    @staticmethod
-    def cells_of(step: LineStep, held: InRunCells) -> CellSheet:
-        return held.sheet(step.opt_sp.id, RoleScope.REPORT)
 
-    def walked(self, rows: Iterable[GradedCell]) -> list[int]:
-        """By bank slot, in the order the rows were walked: the panel is served as the sample ids the
-        operator selects on."""
-        return list(dict.fromkeys(self._position_of[cell.key] for cell in rows if cell.scored))
-
-    def measured(self, rows: Iterable[GradedCell]) -> set[int]:
-        return set(self.walked(rows))
-
-    def read(
-        self,
-        a: LineStep,
-        b: LineStep,
-        held: InRunCells,
-        panel: set[int],
-        paid: dict[str, int],
-    ) -> PairedReading:
-        return read_pair(
-            a=self._member(a, held, panel, paid),
-            b=self._member(b, held, panel, paid),
-            cell_set=CellSetName.ORIGIN_PANEL,
-            cells=[self._key_of[sid] for sid in panel],
-            masked=False,
-            dataset_hash=self._dataset,
-            measurands=grade_measurands(self._scorer),
-            scope=RoleScope.REPORT,
-            instrument_id=self._instrument,
-        )
-
-    def absent(
-        self,
-        state: UnreadState,
-        c0: LineStep,
-        pick: LineStep,
-        held: InRunCells,
-        panel: set[int],
-        paid: dict[str, int],
-    ) -> PairedReading:
-        def member(step: LineStep) -> PairMember:
-            return PairMember(
-                address=self._address(step),
-                n=len(self.measured(self.cells_of(step, held)) & panel),
-                bought=paid.get(step.opt_sp.id, 0),
-            )
-
-        return UnreadPair(
-            state=state,
-            a=member(c0),
-            b=member(pick),
-            cell_set=CellSet.of(
-                CellSetName.ORIGIN_PANEL,
-                CellSetBasis.DECLARED,
-                [self._key_of[sid] for sid in panel],
-                dataset_hash=self._dataset,
-            ),
-            scope=RoleScope.REPORT,
-            spec=ROUND_LIFT_SPEC,
-            instrument_id=self._instrument,
-        )
-
-    def _address(self, step: LineStep) -> MemberAddress:
-        return MemberAddress(
-            path=self._path,
-            individual_id=step.opt_sp.id,
-            arm=step.arm,
-            # A fold over every pass report scope may see, so no one pass names it.
-            pass_role=None,
-        )
-
-    def _member(
-        self, step: LineStep, held: InRunCells, panel: set[int], paid: dict[str, int]
-    ) -> MemberRows:
-        sheet = self.cells_of(step, held)
-        return MemberRows(
-            address=self._address(step),
-            sheet=sheet,
-            bought=paid.get(step.opt_sp.id, 0),
-            # Its walk over the panel, the raced top-up included, stopped short of it.
-            cut=bool(panel - self.measured(sheet)),
-            scope=RoleScope.REPORT,
-            instrument_id=self._instrument,
-            dataset_hash=self._dataset,
-            cell_set_id=None,
-        )
+def _slots(rows: Iterable[GradedCell], position_of: Mapping[str, int]) -> list[int]:
+    """By bank slot, in the order the rows were walked: the panel is served as the sample ids the
+    operator selects on."""
+    return list(dict.fromkeys(position_of[cell.key] for cell in rows if cell.scored))
 
 
 async def _measure_gaps(
@@ -378,12 +319,12 @@ async def _measure_gaps(
     gaps: Mapping[str, tuple[LineStep, list[Sample]]],
     *,
     top_up: Decider[ArmKey] | None = None,
-) -> dict[str, ScoredWalk]:
+) -> dict[str, Walk]:
     """Every member's gaps in ONE pass, each on its OWN configuration, never the round subject's;
     *top_up* races them on."""
     if not gaps:
         return {}
-    raced = await score_search_points(
+    raced = await drive_pass(
         {
             ArmKey(member): WalkOpening(cycle.points.job(step.opt_sp), samples, step.opt_sp.id)
             for member, (step, samples) in gaps.items()
@@ -393,7 +334,8 @@ async def _measure_gaps(
         kind=MeasurementRole.OVERLAP,
         race=top_up,
     )
-    return {member: raced[ArmKey(member)] for member in gaps}
+    walks = raced.walks
+    return {member: walk for member in gaps if (walk := walks[ArmKey(member)]) is not None}
 
 
 async def measure_population(
@@ -477,14 +419,29 @@ async def measure_population(
         dataset_hash=session.bank.dataset_hash,
         measurands=tuple(grade_measurands(session.state.scoring.scorer)),
     )
-    pair = ReferencePairs.of_round(
-        ctx,
-        arms,
-        pairs,
-        declared=[cell.key for cell in parent.rows],
-    )
+    # A re-read individual is named by this round's slot, never the one it was first walked in.
+    names = {
+        key: arm_name(key, arm, rr.round) for rr in cycle.rounds for key, arm in rr.arms.items()
+    } | {key: arm_name(key, arm, ctx.round_num) for key, arm in arms.items()}
+
+    def member(read: ReadArm) -> MemberRows:
+        return pairs.member(
+            read.key,
+            read.rows,
+            name=names.get(read.key),
+            role=read.state.role,
+            cut=walked_short(read.state),
+        )
+
+    against = member(parent)
     readings = {
-        key: pair.read(ReadArm(key, arm, rows[key]), parent.key, parent)
+        key: pairs.read(
+            against,
+            member(ReadArm(key, arm, rows[key])),
+            cell_set=CellSetName.REFERENCE_CELLS,
+            cells=[cell.key for cell in parent.rows],
+            measurands=pairs.measurands,
+        )
         for key, arm in arms.items()
         if key in rows
     }
@@ -525,53 +482,6 @@ async def measure_population(
         raced=raced,
         pairs=pairs,
     )
-
-
-@dataclass(frozen=True, kw_only=True)
-class ReferencePairs:
-    pairs: RoundPairs
-    declared: Sequence[str]
-    names: Mapping[ArmKey, ArmName]
-
-    @classmethod
-    def of_round(
-        cls,
-        ctx: RoundContext,
-        arms: Mapping[ArmKey, Concluded],
-        pairs: RoundPairs,
-        *,
-        declared: Sequence[str],
-    ) -> ReferencePairs:
-        # A re-read individual is named by this round's slot, never the one it was first walked in.
-        names = {
-            key: arm_name(key, arm, rr.round)
-            for rr in ctx.cycle.rounds
-            for key, arm in rr.arms.items()
-        } | {key: arm_name(key, arm, ctx.round_num) for key, arm in arms.items()}
-        return cls(pairs=pairs, declared=declared, names=names)
-
-    def read(self, arm: ReadArm, against: ArmKey, reference: ReadArm | None) -> PairedReading:
-        """*reference* is ``None`` where the round never read the individual *against* names."""
-        pairs = self.pairs
-        return pairs.read(
-            pairs.member(
-                against,
-                NO_CELLS if reference is None else reference.rows,
-                name=self.names.get(against),
-                role=MeasurementRole.PARENT if reference is None else reference.state.role,
-                cut=reference is not None and walked_short(reference.state),
-            ),
-            pairs.member(
-                arm.key,
-                arm.rows,
-                name=self.names.get(arm.key),
-                role=arm.state.role,
-                cut=walked_short(arm.state),
-            ),
-            cell_set=CellSetName.REFERENCE_CELLS,
-            cells=self.declared,
-            measurands=pairs.measurands,
-        )
 
 
 async def _walk_population(
@@ -697,13 +607,12 @@ def _conclude_arm(
     if walk is None:
         return cut_invalid(arm), NO_CELLS
 
-    scored = close_walk(walk)
-    results, signal = scored.sheet, scored.signal
+    results, signal = walk.sheet, walk.signal
     elimination = race.judge(signal, key, labels) if race is not None else None
     # Every cell taken, or locked in, so a later arm races the leader, caught up where it stopped;
     # never a walk the gateway gave up on, whose rows are synthetic.
     gave_up = signal is not None and signal.check_name == SCORING_ERROR_ABORT
     locked = signal is not None and signal.outcome == "locked_in"
-    if race is not None and (scored.stopped is None or locked) and not gave_up:
+    if race is not None and (walk.stopped is None or locked) and not gave_up:
         race.admit(key, results.cells)
-    return conclude(arm, scored, round_num=ctx.round_num, elimination=elimination), results
+    return conclude(arm, walk, round_num=ctx.round_num, elimination=elimination), results

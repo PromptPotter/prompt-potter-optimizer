@@ -145,7 +145,6 @@ from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.record import SpineCycle
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
-    ReadArm,
     RoundSamples,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -201,7 +200,6 @@ from promptpotter.application.optimizers.variation.members import (
 )
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
-from promptpotter.application.runner.measure import ReferencePairs
 from promptpotter.application.runner.round import (
     announce_opening,
     close_round,
@@ -235,7 +233,8 @@ from promptpotter.application.scoring.paired import (
 )
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
-from promptpotter.application.scoring.search_point_scorer import score_search_point
+from promptpotter.application.scoring.search_point_scorer import drive_pass
+from promptpotter.application.scoring.walk import WalkOutcome
 from promptpotter.application.session import Session
 from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
@@ -253,6 +252,7 @@ from promptpotter.domain.arms import (
     Proposal,
     Refused,
     is_leader_eligible,
+    walked_short,
 )
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
@@ -3323,19 +3323,32 @@ def _reference_reading(
         arm_state("C1.1", position=ArmPosition(round=1, idx=0, total=1), cut=cut),
     )
     reference_rows = rows(reference)
-    pairs = ReferencePairs(
-        pairs=RoundPairs(
-            path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
-            instrument_id="bank",
-            dataset_hash=Bank.of(bank).dataset_hash,
-            measurands=tuple(grade_measurands(scorer)),
-        ),
-        declared=[cell.key for cell in reference_rows],
-        names={key: ArmName(key=key, round=1, label="C1.1")},
+    pairs = RoundPairs(
+        path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
+        instrument_id="bank",
+        dataset_hash=Bank.of(bank).dataset_hash,
+        measurands=tuple(grade_measurands(scorer)),
     )
-    against = ArmKey(bar.id)
-    reference_arm = ReadArm(against, arm_state("parent"), reference_rows)
-    return pairs.read(ReadArm(key, scored, rows(arm)), against, reference_arm)
+    parent = arm_state("parent")
+    return pairs.read(
+        pairs.member(
+            ArmKey(bar.id),
+            reference_rows,
+            name=None,
+            role=parent.role,
+            cut=walked_short(parent),
+        ),
+        pairs.member(
+            key,
+            rows(arm),
+            name=ArmName(key=key, round=1, label="C1.1"),
+            role=scored.role,
+            cut=walked_short(scored),
+        ),
+        cell_set=CellSetName.REFERENCE_CELLS,
+        cells=[cell.key for cell in reference_rows],
+        measurands=pairs.measurands,
+    )
 
 
 _PAIRED_CAND = [0.90, 0.10, 0.85, 0.20, 0.75, 0.30, 0.95, 0.05]
@@ -4838,16 +4851,17 @@ async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unrea
         replicates: list[int] = []
 
         async def _second_stops(*args: Any, **kwargs: Any) -> Any:
-            walk = await score_search_point(*args, **kwargs)
+            driven = await drive_pass(*args, **kwargs)
             replicates.append(len(replicates))
-            return (
-                walk
-                if len(replicates) == 1
-                else dataclasses.replace(walk, stopped=WalkEnd.CLIENT_ERROR)
-            )
+            if len(replicates) > 1:
+                # The second replicate's walk ended short of its rows on a client error.
+                walk = driven.only
+                walk.budget += 1
+                walk.outcome = WalkOutcome(walk.results, ended_on=WalkEnd.CLIENT_ERROR)
+            return driven
 
         with monkeypatch.context() as patched:
-            patched.setattr(held_out, "score_search_point", _second_stops)
+            patched.setattr(held_out, "drive_pass", _second_stops)
             band = await held_out.measure_noise_floor(session, origin_sp, 2)
     assert band.verification.cells and band.reading is None, "the scored cells were not kept"
     assert band.state is ReadingState.MEMBER_UNSCOREABLE, "a band read from one replicate"
@@ -4867,7 +4881,7 @@ async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
 
         failed_from = ledger.next_offset
         with monkeypatch.context() as patched:
-            patched.setattr(held_out, "score_search_point", _outage)
+            patched.setattr(held_out, "drive_pass", _outage)
             with pytest.raises(RuntimeError):
                 await held_out.measure_noise_floor(session, origin_sp, 2)
         dashboard = LiveDashboardProjection()

@@ -25,7 +25,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 - **Absent is not zero.** A failed or missing measurement is ABSENT (`None`, an absent channel), never `0.0`; a real 0.0 is a measurement. Counts, rates and money are honest zeros. Render the state, never the number's truthiness.
 - **Ask the typed predicate, never a hand-authored set of names.** A literal set of dataset / node / stop-reason names silently skips what it failed to list: ask `stop_reason_outcome` (`domain/phases.py`), the resolved definition's `connector`, or the registry; a curated subset is pinned by an `assert subset <= derived`.
 - **Schema field order IS generation order.** Reasoning fields go above the fields they justify; a `description=` is prompt, measured like any prompt edit ([`../research/structured-output.md`](../research/structured-output.md)).
-- **A parameter that changes what a number MEANS takes no default** (`open_walk` / `score_search_point` take `measured`).
+- **A parameter that changes what a number MEANS takes no default** (`WalkOpening` takes `measured`).
 - **A query module reads a persisted document through its MODEL**, never as a dict; a dict walk survives only in a cross-cycle survey (`read_json_tolerant`).
 - **String-keyed *call* dispatch is a defect** — a `match` with literal calls, a registration decorator (`@signal`), or an enum-keyed dict with an import-time completeness assert. String-keyed *data* is fine.
 - **A function-local import of our own package goes to module scope**; `# extras: <name>` exempts a third-party extras import ([`../decisions.md`](../decisions.md) § 0006).

@@ -36,7 +36,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
-    from promptpotter.application.scoring.search_point_scorer import ScoredWalk
+    from promptpotter.application.scoring.search_point_scorer import DrivenPass
 
 
 def scorer_setup(session: Session, graded: Resolution, *, partition: BankPartition) -> ScorerSetup:
@@ -136,27 +136,27 @@ async def open_diagnostic(
             )
 
 
-async def diagnostic_pass(scoring: Awaitable[ScoredWalk], session: Session) -> ScoredWalk:
+async def diagnostic_pass(scoring: Awaitable[DrivenPass[str]], session: Session) -> DrivenPass[str]:
     """Nothing above a diagnostic verb catches the round loop's ``StopLoop``; a pause it asked
-    comes back with the cells its pass took."""
+    comes back with the cells its one walk took."""
     try:
-        scored = await scoring
+        driven = await scoring
     except StopLoop as stop:
         raise stop_refused(stop.reason, unmeasured=stop.unmeasured) from None
-    if (halt := scored.halt) is not None:
+    if (halt := driven.halt) is not None:
         if isinstance(halt, StopLoop):
             raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
         if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (
             session.span.control.paused(halt)
         ):
             raise halt
-        return scored
-    if scored.stopped is not None:
+        return driven
+    if (stopped := driven.only.stopped) is not None:
         raise DiagnosticError(
-            f"Scoring stopped after {len(scored.sheet)} cell(s): {scored.stopped}. A reading "
+            f"Scoring stopped after {len(driven.only.sheet)} cell(s): {stopped}. A reading "
             "over part of the pass would describe the stop, not the configuration."
         )
-    return scored
+    return driven
 
 
 @contextmanager

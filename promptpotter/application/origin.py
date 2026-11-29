@@ -20,14 +20,12 @@ from promptpotter.application.scoring.formula.compiler import (
     parse_dials,
     realize_dials,
 )
-from promptpotter.application.scoring.search_point_scorer import ScoredWalk
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import compute_composite_fitness
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
@@ -238,16 +236,7 @@ def seat_campaign_origin(
         expected=len(scoring_set),
         sample_order=[s.id for s in scoring_set],
     )
-    # The fold of no cell: `total=0`, never a bare 0.0 that reads as a real floor of zero.
-    nothing = ScoredWalk(
-        NO_CELLS,
-        compute_composite_fitness(
-            NO_CELLS, session.state.scoring.scorer, session.bound_resolution.chain
-        ),
-        signal=None,
-        stopped=None,
-    )
-    seated = conclude(unmeasured, nothing, round_num=0)
+    seated = conclude(unmeasured, None, round_num=0)
     return CampaignOrigin(
         origin=ReadArm(ArmKey(resolved_origin.id), seated, NO_CELLS), framing=framing
     )

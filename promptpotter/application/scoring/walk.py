@@ -6,6 +6,7 @@ import asyncio
 import contextvars
 import operator
 import time
+from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
@@ -23,6 +24,7 @@ from promptpotter.application.scoring.sample_measurement import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
+from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.measurement_provenance import grade_answer
@@ -38,13 +40,14 @@ from promptpotter.domain.records.passes import (
 )
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
 from promptpotter.domain.scoring import (
+    CellSheet,
     GradedCell,
     MeasuredCell,
     Scorer,
 )
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
-from promptpotter.domain.validators import StopRule, StopSignal
+from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import (
@@ -61,6 +64,10 @@ from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.measurement_context import MeasuredPass, MeasurementRole
 
 MAX_CONSECUTIVE_ERRORS: int = 3
+
+SCORING_ERROR_ABORT = "scoring_error_abort"
+
+_UNSIGNALLED_ENDS = frozenset({WalkEnd.SKIP, WalkEnd.BUDGET})
 
 
 _ABORTS_AT_ONCE: dict[ErrorCategory, WalkEnd] = {
@@ -293,6 +300,44 @@ class Walk:
     outcome: WalkOutcome | None = None
     # Its cells out or back when it ended: what of them was bought, none of its turns took.
     dropped: list[asyncio.Task[Acquired]] = field(default_factory=list)
+
+    @property
+    def sheet(self) -> CellSheet:
+        """The rows it took, graded as it took them: a halted walk's are those before its halt."""
+        return self.ctx.scorer.graded(self.results)
+
+    @property
+    def scores(self) -> ScoreSummary:
+        return self.ctx.scores(self.results)
+
+    @property
+    def stopped(self) -> WalkEnd | None:
+        """``None`` once it took every cell, whatever decided it there, and on a walk left undecided."""
+        outcome = self.outcome
+        return None if outcome is None or len(self.results) == self.budget else outcome.ended_on
+
+    @property
+    def signal(self) -> StopSignal | None:
+        """An unsignalled stop outside ``_UNSIGNALLED_ENDS`` is a CANDIDATE-scoped signal, never the round's."""
+        outcome = self.outcome
+        if outcome is None:
+            return None
+        ended_on = outcome.ended_on
+        if ended_on is None or outcome.stop_signal is not None or ended_on in _UNSIGNALLED_ENDS:
+            return outcome.stop_signal
+        # An abort pads no synthetic tail, so the row that aborted the walk is the last error.
+        real_errors = [cell.facts for cell in self.results if cell.facts.errored]
+        return BrokenSignal(
+            check_name=SCORING_ERROR_ABORT,
+            outcome="broken",
+            check_result=degradation_reading(
+                source=SCORING_ERROR_ABORT,
+                degraded_count=len(real_errors),
+                total_scored=len(self.results),
+                warning_types=Counter(str(facts.error_category) for facts in real_errors),
+                dominant_warning=str(real_errors[-1].error),
+            ),
+        )
 
     def view(self, out: int) -> WalkView:
         """As its race decides on it, its first *out* untaken rows sent and not yet read."""

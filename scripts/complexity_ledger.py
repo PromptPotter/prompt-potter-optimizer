@@ -509,7 +509,8 @@ BASELINE = {
     # `FoldedParams`, `ResolvedRun`, `OpenedCycle` and three forwards go); one stamp map, `MintLaid`.
     # wr2-end (−76): a cycle's end is one `RunEnd` and one close declares it (`build_cycle_result`,
     # `_CycleOutcome` and `CycleFinal`'s bench, level series, start and spend go).
-    "package_lines": 114206,
+    # wr2-pairs (−141): a pair is `read_pair`'s and a pass `DrivenPass`'s; a walk answers its own facts.
+    "package_lines": 114065,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.
