@@ -194,6 +194,7 @@ from promptpotter.infrastructure.store.io import (
     KeyedLocks,
     append_jsonl,
     append_line,
+    await_lock,
     file_stat,
     make_dirs,
     probe_lock,
@@ -461,6 +462,26 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     assert {e.config_key for e in archive.list_all(dataset_hash="kept")} == described
     assert archive.population(entry) == held, "reindex destroyed an answer"
     assert all(archive.answer(ref) is not None for ref in refs), "reindex lost an address"
+
+
+async def test_a_lock_wait_is_handed_the_release_and_a_given_up_one_keeps_nothing(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "slot.lock"
+    held = take_lock(path, wait_s=0)
+    assert held is not None
+    given_up = asyncio.ensure_future(await_lock(path))
+    waiting = asyncio.ensure_future(await_lock(path))
+    await asyncio.sleep(0)
+    given_up.cancel()
+    held.release()
+    handed = await waiting
+    assert take_lock(path, wait_s=0) is None, "a handed lock shut nobody out"
+    handed.release()
+    # Its rail, never its clock: a lock the given-up wait kept would outlast it.
+    again = await asyncio.to_thread(take_lock, path, wait_s=30.0)
+    assert again is not None, "a cancelled wait kept the lock it was handed after"
+    again.release()
 
 
 _HOLD_CYCLE = """

@@ -3910,7 +3910,7 @@ async def test_a_command_whose_filer_died_reads_cancelled_and_its_id_stays_the_l
             subject=stores.campaigns.subject(log.hop).key,
             filer=_GONE_FILER,
         )
-    )
+    ).release()  # its filer died, and the kernel dropped its acting lock
     cancelled = ("cancelled", "cancelled", "cancelled", "-", 0)
     assert await log.reading("dead", None) == cancelled
     stores.campaigns.void_inbox(log.hop)

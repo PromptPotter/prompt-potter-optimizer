@@ -523,7 +523,10 @@ BASELINE = {
     # wr3-scope (+48): `RunScope`'s handles are typed by `domain/run_handles.py`'s protocols and
     # narrowed at their owners (`run_scope.py::held`), so the scope types nothing that imports it.
     # Batch 3: −79 (113,985).
-    "package_lines": 113985,
+    # wr4-wake (+198): a wait is handed the write it waits on, never a clock: `send_pacing.py::Wake`,
+    # the kernel's lock handoff with a deadline or a cancel (`io.py::await_lock`, `LockFileEx` on
+    # Windows), and a command's acting lock (`CommandLog.ended`).
+    "package_lines": 114183,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     # small-4 (+1): `spawn.py` stamps the inner campaign on the cell's facts; `l4/proxies.py`, which
     # builds them, is hashed into the L4 estimator, so stamping there re-keys every banked L4 cell.

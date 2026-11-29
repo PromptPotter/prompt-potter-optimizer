@@ -31,6 +31,7 @@ from promptpotter.application.command_reading import (
     TERMINAL,
     ArmsHold,
     CommandReading,
+    OwnedCommand,
     TaskStatus,
     owned_command,
     read_command,
@@ -479,19 +480,22 @@ class HostSession:
     async def _task_result(
         self, task_id: str, asked: frozenset[str]
     ) -> tuple[str, HostAnswer] | HostHold:
-        """Woken by its act where this process runs it, else read every `_SETTLE_POLL_S`: its act
-        or its jobs run in another process, which no signal here carries, and a run held at one
-        round's gate holds afresh at the next."""
+        """Woken by its act where this process runs it, else by its end's write in whichever
+        process acts (`CommandLog.ended`). A standing command and a launch's jobs end on records
+        another process files with no lock to hand off, so those are read every
+        `_SETTLE_POLL_S`; a run held at one round's gate holds afresh at the next."""
         while (read := await self._read(task_id)).status not in TERMINAL:
             for held in HostTask.of(read).holds:
                 if held.key not in asked:
                     return held
             if (acting := self._acting.get(task_id)) is not None:
                 await asyncio.wait({acting}, timeout=_SETTLE_POLL_S)
+            elif read.launches is None and (await self._owned(task_id)).end is None:
+                await self.caller.stores.commands.ended(task_id)
             else:
                 await asyncio.sleep(_SETTLE_POLL_S)
         tool = host_tool(read.kind)
-        owned = await off_loop(owned_command, self.caller.stores, task_id)
+        owned = await self._owned(task_id)
         match owned.end:
             case CommandAckRecord(refusal=KeptRefusal() as kept):
                 raise kept.raised()
@@ -508,6 +512,9 @@ class HostSession:
         assert owned.end is not None, "a terminal command has ended"
         assert isinstance(tool.kind, CommandKind), "a task is a command's"
         return tool.name, HostAnswer(_jsonable(kept_answer(tool.kind, owned.end)))
+
+    async def _owned(self, task_id: str) -> OwnedCommand:
+        return await off_loop(owned_command, self.caller.stores, task_id)
 
     async def _cancel(self, command_id: str) -> CommandReading:
         """Its one `cancel`, keyed by it so a retried cancel acts once."""
@@ -548,7 +555,7 @@ class HostSession:
         return template.compile_prompt(consultation_instruction=instruction)
 
 
-# How often a task's result re-reads its command: no signal here carries another process's act.
+# How often a task's result re-reads a standing command or a launch's jobs (`_task_result`).
 _SETTLE_POLL_S = 2.0
 
 

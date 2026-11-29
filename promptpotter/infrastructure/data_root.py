@@ -66,7 +66,7 @@ from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATA
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
 from promptpotter.infrastructure.outbound import NOTICES_FILE, FiledNotice, filed_notice
 from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
-from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
+from promptpotter.infrastructure.store.command_log import ACTING_DIR, COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
     FRAMING_FILE,
@@ -354,6 +354,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     Kind("admission lock", _INSTALL, f"{JOBS_DIR}/{ADMISSION_LOCK}", Fate.MACHINE, _HELD),
     Kind("producer lock", _INSTALL, f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", Fate.MACHINE, _HELD),
     Kind("machine slot", _INSTALL, f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", Fate.MACHINE, _HELD),
+    Kind("command acting", _INSTALL, f"{JOBS_DIR}/{ACTING_DIR}/*.lock", Fate.MACHINE, _HELD),
     Kind("unswept step", _INSTALL, f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", Fate.RUN, UNSWEPT_FAULTS),
     Kind("account opening lock", _INSTALL, f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", Fate.MACHINE, _HELD),
     Kind(

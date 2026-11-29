@@ -42,6 +42,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.draft_store import DraftClaim
+from promptpotter.infrastructure.store.io import HeldLock
 from promptpotter.infrastructure.store.stores import (
     Stores,
     resolve_cycle_path,
@@ -66,8 +67,6 @@ class RejectedError(ConflictError):
 
 
 _HANDLER_PACKAGE = "promptpotter.application.commands"
-# A retry polls: the first call's end may land from another process, which no signal carries.
-_ACTING_POLL_S = 0.25
 # The longest key a door accepts; each declares it on its own wire (a header, a tool's schema).
 MAX_IDEMPOTENCY_KEY_CHARS = 256
 
@@ -443,7 +442,7 @@ class CommandDispatcher:
         self, subject: str, kind: CommandKind, act_digest: str, idempotency_key: str
     ) -> tuple[CommandRecord, CommandAckRecord] | None:
         """The act a retry under *idempotency_key* answers, once a first call still acting on it
-        ended: a key acts once."""
+        ended (`CommandLog.ended`, whichever process acts): a key acts once."""
         while True:
             book = await asyncio.to_thread(self.stores.commands.book)
             found = book.keyed(subject, kind, act_digest, idempotency_key)
@@ -451,7 +450,7 @@ class CommandDispatcher:
                 return None
             if (end := found[1]) is not None:
                 return found[0], end
-            await asyncio.sleep(_ACTING_POLL_S)
+            await self.stores.commands.ended(found[0].command_id)
 
     async def _replayed(
         self, payload: CommandPayload, accepted: CommandAcceptedBody, end: CommandAckRecord
@@ -573,7 +572,7 @@ class CommandDispatcher:
         its filer is the producer token, which a first filing takes off the loop."""
         payload, act_digest = recorded
         filer = await asyncio.to_thread(this_producer, self.stores.jobs_dir)
-        self.stores.commands.file(
+        acting = self.stores.commands.file(
             CommandRecord(
                 command_id=call.command_id,
                 kind=call.kind,
@@ -587,12 +586,17 @@ class CommandDispatcher:
             )
         )
         accepted = CommandAcceptedBody(command_id=call.command_id, subject=subject)
-        return Opened(accepted, self._applied(call, accepted, applier))
+        return Opened(accepted, self._applied(call, accepted, applier, acting))
 
     async def _applied[P: CommandPayload, R](
-        self, call: CommandCall[P], accepted: CommandAcceptedBody, applier: Applier[R]
+        self,
+        call: CommandCall[P],
+        accepted: CommandAcceptedBody,
+        applier: Applier[R],
+        acting: HeldLock,
     ) -> CommandOutcome[R, P]:
-        """The filing and its end are one scope: a filing no act ended is ended ``cancelled``."""
+        """The filing and its end are one scope: a filing no act ended is ended ``cancelled``, and
+        its lock is handed on once its end is written."""
         kind, command_id, log = call.kind, call.command_id, self.stores.commands
         applied: list[R] = []
         ended = False
@@ -623,6 +627,8 @@ class CommandDispatcher:
                 interrupted = f"interrupted: {type(exc).__name__}"
                 await asyncio.to_thread(log.ack, command_id, "cancelled", interrupted)
             raise
+        finally:
+            acting.retire()
 
         return CommandOutcome(
             payload=call.payload, accepted=accepted, result=applied[0], ack=applier.ack

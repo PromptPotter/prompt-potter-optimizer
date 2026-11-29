@@ -37,12 +37,21 @@ from promptpotter.domain.command_kinds import (
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.infrastructure.holders import hold_released, producer_alive
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, append_line, appending
+from promptpotter.infrastructure.store.io import (
+    WORKSPACE_STATE_DIR,
+    HeldLock,
+    append_line,
+    appending,
+    await_lock,
+    take_lock,
+)
 from promptpotter.infrastructure.store.read_model import LineIndex
 from promptpotter.shared.errors import ConflictError, FileKind, IdempotencyKeyReusedError
 from promptpotter.shared.identity import Principal
 
 COMMAND_LOG_FILE = "commands.jsonl"
+# Under the jobs dir, one lock per command its filer holds from its filing through its end write.
+ACTING_DIR = "acting"
 
 
 def command_log_path(account: WorkspaceDir) -> Path:
@@ -439,26 +448,43 @@ class CommandLog:
         state, line = LineIndex.of(self.path, (_Book,)).view(_Book)
         return CommandBook(state, line, self.jobs_dir)
 
-    def file(self, record: CommandRecord) -> None:
+    def _acting(self, command_id: str) -> Path:
+        return self.jobs_dir / ACTING_DIR / f"{command_id}.lock"
+
+    def file(self, record: CommandRecord) -> HeldLock:
         """A filing's id and its key are the log's own: refused inside the write that would land a
-        second one, so two calls under one id, or one matched key, never both act."""
-        with appending(self.path) as put:
-            book = self.book()
-            if book.filing(record.command_id) is not None:
-                raise ConflictError(
-                    f"command {record.command_id} is already filed; send a new call under an id "
-                    "of its own",
-                    code="command_id_reused",
-                )
-            matched = not record.payload.unmatched
-            key = record.subject, record.kind, record.act_digest, record.idempotency_key
-            if matched and book.keyed(*key) is not None:
-                raise ConflictError(
-                    f"a call under key {record.idempotency_key!r} already acts here; retry it to "
-                    "read its answer",
-                    code="idempotency_key_acting",
-                )
-            put(_encoded(record))
+        second one, so two calls under one id, or one matched key, never both act. Its lock is
+        taken before it lands and held by its filer until its end is written (`HeldLock.retire`),
+        which hands it to every `ended` waiter; a dead filer's the kernel drops."""
+        acting = take_lock(self._acting(record.command_id), wait_s=0)
+        try:
+            with appending(self.path) as put:
+                book = self.book()
+                if acting is None or book.filing(record.command_id) is not None:
+                    raise ConflictError(
+                        f"command {record.command_id} is already filed; send a new call under an "
+                        "id of its own",
+                        code="command_id_reused",
+                    )
+                matched = not record.payload.unmatched
+                key = record.subject, record.kind, record.act_digest, record.idempotency_key
+                if matched and book.keyed(*key) is not None:
+                    raise ConflictError(
+                        f"a call under key {record.idempotency_key!r} already acts here; retry it "
+                        "to read its answer",
+                        code="idempotency_key_acting",
+                    )
+                put(_encoded(record))
+        except BaseException:
+            if acting is not None:
+                acting.retire()
+            raise
+        assert acting is not None, "a filing under an acting id is refused above"
+        return acting
+
+    async def ended(self, command_id: str) -> None:
+        """Until *command_id*'s filer wrote its end or died: handed its lock, off the loop."""
+        (await await_lock(self._acting(command_id))).retire()
 
     def append(self, *rows: CommandLogRow) -> None:
         append_line(self.path, _encoded(*rows))

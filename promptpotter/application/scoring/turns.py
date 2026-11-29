@@ -44,7 +44,6 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.send_pacing import HELD_POLL_S
 from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     bound_book,
@@ -74,6 +73,8 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
 
 
 NEXT_CELL = "the next cell"
+# The press is a record another process files on the account's log, with no lock to hand off.
+_PRESS_POLL_S = 0.25
 
 
 def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
@@ -594,10 +595,9 @@ class _ScoringPhase[K: Hashable]:
 
     @staticmethod
     async def until(moved: Callable[[], bool]) -> None:
-        """Polled: a press is a command another process records on the account's log, which no
-        write here carries as a signal."""
+        """Polled: the press (`_PRESS_POLL_S`)."""
         while not moved():  # noqa: ASYNC110 — a cross-process command-log wait
-            await asyncio.sleep(HELD_POLL_S)
+            await asyncio.sleep(_PRESS_POLL_S)
 
     async def freed(self) -> None:
         """Until another phase on this machine lands calls or leaves it, and room opens."""

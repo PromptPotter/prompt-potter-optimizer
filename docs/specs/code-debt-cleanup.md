@@ -250,12 +250,6 @@ optimizer node.
   `keep_cut` keeps for the resume. No test door reaches an `UntakenBoughtRecord` yet. **Rides with:**
   area 04's chain. **Re-test:** a cancelled pressed walk's untaken cells are left out of its campaign's
   `SampleIndex`.
-- **A freed slot idles up to `HELD_POLL_S`** (flight-share, 11-18; root by bb-walk, 11-29):
-  `turns.py::_ScoringPhase.until` polls `client.room` while a run waits on another run's landing,
-  because only `infrastructure/backend.py::_SENDING` knows every phase on the machine. Root: the
-  backend client wakes its phases when a cell lands or a phase leaves `sending`. **Rides with:** a
-  chain owning `backend.py`. **Re-test:** `git grep -c "sleep(HELD_POLL_S)" --
-  promptpotter/application/scoring/turns.py` is 1 (the press poll only).
 
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
@@ -393,11 +387,13 @@ written under the gate.
   them as three kwargs. Root: `ForkSpec` holds the ask and the edge `fork_edge` resolves at the cut
   (`from_candidate`). Split the two, with the edge on `CycleMintedRecord`. Potter's behaviour key may move
   (`escalation.py::rebase_request`). **Re-test:** `cut_fork` takes one ask value.
-- **A command's settle and a retry's wait re-read on a clock** (tw-m): `host_surface.py::_SETTLE_POLL_S`
-  and `commands/dispatcher.py::_ACTING_POLL_S` each wait on a command end another process may file, and
-  no signal carries it, so `test_security.py::_held_at_arms_gate` patches the first to 0. Root: a
-  cross-process wake on the command log's end write (a lock handoff or a file watch). **Rides with:**
-  area 06's chain. **Re-test:** neither constant exists and no test patches a poll.
+- **A host task's standing command, its launch's jobs and the press re-read on a clock** (tw-m;
+  wr4-wake cut it to this half): a command's end rides its acting lock (`CommandLog.ended`), but
+  `host_surface.py::_SETTLE_POLL_S` and `turns.py::_PRESS_POLL_S` wait on records another process
+  files with no lock to hand off (a run's take or hold, a job's end, a press), so
+  `test_security.py::_held_at_arms_gate` patches the first to 0. Root: a cross-process wake on
+  the filer's append. **Rides with:** area 06's chain. **Re-test:** neither constant exists and no
+  test patches a poll.
 - **A promoted launch's stderr is discarded until its cycle exists** (w10-jobs): `JobRegistry.promote`
   spawns its child with `log=None`, so a child dying before `held.py::spawn_job` opens the cycle's job log
   says nothing. Root: the child's output has a home from its spawn, named by its job. **Rides with:**
@@ -925,15 +921,6 @@ budgets.
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names
   the release it runs against, and a fix to it targets that release. **Rides with:** the next chain
   touching `paper/bbeh-comparison/`.
-- **Two wounded legs move under load** (narr-3's landing): `offline_run.py --against` read
-  gepa/wounded and levi/wounded MOVED on `decisions.ledger.round_warnings` while `gate.py --changed`
-  ran its pytest beside it on 16 cores, and 20/20 UNMOVED alone on the same tree. A round warning in
-  a scripted world depends on wall time or scheduling. Root: the offline world's clock and order are
-  its own, so no decision or warning reads the desk's load. **Rides with:** tests-w. **Re-test:** the
-  proof run beside a busy pytest reads every leg UNMOVED (keep its `eq_*` home to diff the warning).
-  w11-tests5: not reproduced beside 12 CPU spinners or a busy pytest on 4-core Linux; suspect
-  `read_model.py::shielded` catching `io.py::_holding`'s `TimeoutError` (an `OSError`) as
-  `derived_file_stale` under lock contention.
 - **Smells the test-shape split left** (reported by its builders): w7-tests opened the peer facts
   through real run init, and the pytest wall went from 77.8 s to 87 s; w7-tests2 shares the bench
   line (`tests/test_scoring.py::banked_line`) and binds each fact's account in

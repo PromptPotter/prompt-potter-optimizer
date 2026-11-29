@@ -3,6 +3,7 @@ import contextlib
 import glob
 import itertools
 import json
+import math
 import os
 import re
 import shutil
@@ -27,23 +28,37 @@ if sys.platform == "win32":
     import ctypes
     import msvcrt
 
-    def _try_lock(fd: int) -> bool:
-        try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        except PermissionError:
-            return False
-        return True
+    class _Overlapped(ctypes.Structure):
+        _fields_ = (
+            *(("internal", ctypes.c_void_p), ("internal_high", ctypes.c_void_p)),
+            *(("offset", ctypes.c_uint32), ("offset_high", ctypes.c_uint32)),
+            ("event", ctypes.c_void_p),
+        )
 
-    def _unlock(fd: int) -> None:
-        msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    _LOCK_VIOLATION = 33
 
-    def _try_lock_at(fd: int, at: int) -> bool:
-        os.lseek(fd, at, os.SEEK_SET)
-        return _try_lock(fd)
+    def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
+        """`LockFileEx`, whose wait blocks in the kernel until the holder lets go: the C
+        runtime's blocking `_locking` retries once a second instead."""
+        place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
+        exclusive, at_once = 0x2, 0x1
+        flags = exclusive if block else exclusive | at_once
+        if _kernel32.LockFileEx(msvcrt.get_osfhandle(fd), flags, 0, 1, 0, place):
+            return True
+        if block or ctypes.get_last_error() != _LOCK_VIOLATION:
+            raise ctypes.WinError(ctypes.get_last_error())
+        return False
 
     def _unlock_at(fd: int, at: int) -> None:
-        os.lseek(fd, at, os.SEEK_SET)
-        _unlock(fd)
+        place = _Overlapped(offset=at & 0xFFFFFFFF, offset_high=at >> 32)
+        if not _kernel32.UnlockFileEx(msvcrt.get_osfhandle(fd), 0, 1, 0, place):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+    def _lock(fd: int, *, block: bool = False) -> bool:
+        return _lock_at(fd, 0, block=block)
+
+    def _unlock(fd: int) -> None:
+        _unlock_at(fd, 0)
 
     def _excluded(fd: int) -> bool:
         # The holder's byte-0 lock refuses a read of it, and a read takes no lock.
@@ -65,6 +80,14 @@ if sys.platform == "win32":
     _kernel32.CreateFileW.argtypes = (
         *(ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
         *(ctypes.c_uint32, ctypes.c_uint32, ctypes.c_void_p),
+    )
+    _kernel32.LockFileEx.argtypes = (
+        *(ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32),
+        *(ctypes.c_uint32, ctypes.c_uint32, ctypes.POINTER(_Overlapped)),
+    )
+    _kernel32.UnlockFileEx.argtypes = (
+        *(ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32),
+        *(ctypes.c_uint32, ctypes.POINTER(_Overlapped)),
     )
 
     def _open_stamp(name: str) -> int:
@@ -96,9 +119,9 @@ if sys.platform == "win32":
 else:
     import fcntl
 
-    def _try_lock(fd: int) -> bool:
+    def _lock(fd: int, *, block: bool = False) -> bool:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return False
         return True
@@ -107,9 +130,9 @@ else:
         fcntl.flock(fd, fcntl.LOCK_UN)
 
     # A byte's lock is a POSIX record lock, the process's: `KeyedLocks` keeps one handle a process.
-    def _try_lock_at(fd: int, at: int) -> bool:
+    def _lock_at(fd: int, at: int, *, block: bool = False) -> bool:
         try:
-            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
+            fcntl.lockf(fd, fcntl.LOCK_EX if block else fcntl.LOCK_EX | fcntl.LOCK_NB, 1, at)
         except (BlockingIOError, PermissionError):
             return False
         return True
@@ -253,7 +276,7 @@ def _compact_stamp(root: str) -> None:
     stamp_path = long_form(os.path.join(root, STAMP_FILE))
     with _gone_with_root(), _appended(os.path.join(root, STAMP_EPOCH_FILE)) as epoch:
         epoch.seek(0)  # Every taker locks byte 0; an append-mode open sits at the end.
-        if not _try_lock(epoch.fileno()):
+        if not _lock(epoch.fileno()):
             return
         try:
             if os.stat(stamp_path).st_size >= _STAMP_COMPACTS_AT:
@@ -529,7 +552,7 @@ def write_bytes(path: Path, data: bytes) -> None:
     temp = partial(tempfile.mkstemp, dir=long_form(path.parent), prefix=".", suffix=".tmp")
     durable = _durable(path)
     fd, tmp = _created(path, temp)
-    _try_lock(fd)
+    _lock(fd)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -699,9 +722,6 @@ def read_yaml_optional(path: Path) -> Any | None:
         return None
 
 
-_LOCK_POLL_S = 0.005
-
-
 class HeldLock:
     """An OS lock on a file: the kernel drops it with its holder, and it shuts out every other handle,
     this process's included. Released from any thread; never reentrant."""
@@ -739,27 +759,111 @@ def refuse_on_event_loop(what: str) -> None:
 
 
 def take_lock(path: Path, *, wait_s: float) -> HeldLock | None:
-    """Polls for up to *wait_s*, so ``0`` is one try; ``None`` is another holder's. A wait refuses
-    on the event loop: its waiter stalls every request the loop serves."""
+    """Handed over by the kernel as its holder lets go, for up to *wait_s*, so ``0`` is one try;
+    ``None`` is another holder's. A wait refuses on the event loop: its waiter stalls every
+    request the loop serves, so the loop's is `await_lock`."""
     if wait_s > 0:
         refuse_on_event_loop(f"waiting on {path.name}")
-    return _poll_lock(path, wait_s)
+    return _taken(path, wait_s)
 
 
-def _poll_lock(path: Path, wait_s: float) -> HeldLock | None:
+def _take(path: Path, *, block: bool) -> HeldLock | None:
     name = long_form(path)
-    deadline = time.monotonic() + wait_s
     while True:
         fd = _created(path, lambda: os.open(name, os.O_RDWR | os.O_CREAT))
-        if _try_lock(fd):
-            # A retired file's waiter holds an unlinked inode: the name is reopened instead.
-            if os.fstat(fd).st_nlink:
-                return HeldLock(name, fd)
-            _unlock(fd)
-        os.close(fd)
-        if time.monotonic() >= deadline:
+        if not _lock(fd, block=block):
+            os.close(fd)
             return None
-        time.sleep(_LOCK_POLL_S)
+        # A retired file's waiter holds an unlinked inode: the name is reopened instead.
+        if os.fstat(fd).st_nlink:
+            return HeldLock(name, fd)
+        _unlock(fd)
+        os.close(fd)
+
+
+def _taken(path: Path, wait_s: float) -> HeldLock | None:
+    if (lock := _take(path, block=False)) is not None or wait_s <= 0:
+        return lock
+    if math.isinf(wait_s):
+        return _take(path, block=True)
+    handed: list[HeldLock | OSError] = []
+    given = threading.Event()
+
+    def hand(outcome: HeldLock | OSError) -> None:
+        handed.append(outcome)
+        given.set()
+
+    give_up = _handing(path, hand)
+    if not given.wait(wait_s) and give_up():
+        return None
+    if isinstance(outcome := handed[0], OSError):
+        raise outcome
+    return outcome
+
+
+def _handing(path: Path, handed: Callable[[HeldLock | OSError], object]) -> Callable[[], bool]:
+    """A blocking take on a daemon thread of its own, so an exit never waits on it. Its give-up
+    answers whether it stopped a take not yet handed, which releases the lock once taken."""
+    gate = threading.Lock()
+    given_up, done = threading.Event(), threading.Event()
+
+    def take() -> None:
+        outcome: HeldLock | OSError | None
+        try:
+            outcome = _take(path, block=True)
+        except OSError as exc:
+            outcome = exc
+        assert outcome is not None, "a blocking take returns its lock"
+        with gate:
+            if not given_up.is_set():
+                done.set()
+                handed(outcome)
+                return
+        if isinstance(outcome, HeldLock):
+            outcome.release()
+
+    def give_up() -> bool:
+        with gate:
+            if not done.is_set():
+                given_up.set()
+            return given_up.is_set()
+
+    threading.Thread(target=take, name=f"lock {path.name}", daemon=True).start()
+    return give_up
+
+
+async def await_lock(*paths: Path) -> HeldLock:
+    """The first of *paths* the kernel hands this process, waited on off the loop; a wait given
+    up (cancelled, or another path handed first) releases what it is handed later."""
+    for path in paths:
+        if (lock := _take(path, block=False)) is not None:
+            return lock
+    loop = asyncio.get_running_loop()
+    first: asyncio.Future[HeldLock] = loop.create_future()
+
+    def handed(outcome: HeldLock | OSError) -> None:
+        try:
+            loop.call_soon_threadsafe(_first, first, outcome)
+        except RuntimeError:
+            if isinstance(outcome, HeldLock):
+                outcome.release()
+
+    give_ups = [_handing(path, handed) for path in paths]
+    try:
+        return await first
+    finally:
+        for give_up in give_ups:
+            give_up()
+
+
+def _first(first: "asyncio.Future[HeldLock]", outcome: HeldLock | OSError) -> None:
+    if first.done():
+        if isinstance(outcome, HeldLock):
+            outcome.release()
+    elif isinstance(outcome, OSError):
+        first.set_exception(outcome)
+    else:
+        first.set_result(outcome)
 
 
 # Line i of a keyed lock file names key i, and key i's lock is the byte at `_KEYED_AT + i`, past
@@ -819,7 +923,7 @@ class KeyedLocks:
                 if (st.st_dev, st.st_ino) != self._read_off:
                     self._slots, self._read_off = {}, (st.st_dev, st.st_ino)
             slot = self._slot(self._fd, name)
-            if slot not in self._held and _try_lock_at(self._fd, _KEYED_AT + slot):
+            if slot not in self._held and _lock_at(self._fd, _KEYED_AT + slot):
                 self._held.add(slot)
                 return KeyHold(self, slot)
             self._close_idle()
@@ -838,13 +942,12 @@ class KeyedLocks:
             os.close(fd)
 
     def _slot(self, fd: int, name: bytes) -> int:
-        """Under the byte before the locks: a key read off the lines (each named once), else
-        appended at the last whole one, so a crashed append's torn tail is written over."""
-        deadline, line = time.monotonic() + LOCK_TIMEOUT, self._width + 1
-        while not _try_lock_at(fd, _KEYED_AT - 1):
-            if time.monotonic() >= deadline:
-                raise TimeoutError(f"{self._path} stayed locked past {LOCK_TIMEOUT} s")
-            time.sleep(_LOCK_POLL_S)
+        """Under the byte before the locks, waited on in the kernel with no deadline: its holder
+        holds it for one read and one line, and dies with it. A key read off the lines (each
+        named once), else appended at the last whole one, so a crashed append's torn tail is
+        written over."""
+        line = self._width + 1
+        _lock_at(fd, _KEYED_AT - 1, block=True)
         try:
             os.lseek(fd, len(self._slots) * line, os.SEEK_SET)
             tail = b""
@@ -905,7 +1008,7 @@ def write_lock(path: Path) -> Iterator[None]:
     the file the other is about to replace. Held for that one write, so its wait is that write's,
     never a gate's: the loop may take it."""
     lock_path = path.with_name(write_lock_name(path.name))
-    with _holding(lock_path, _poll_lock(lock_path, LOCK_TIMEOUT), LOCK_TIMEOUT):
+    with _holding(lock_path, _taken(lock_path, LOCK_TIMEOUT), LOCK_TIMEOUT):
         yield
 
 

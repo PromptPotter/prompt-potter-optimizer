@@ -32,8 +32,6 @@ logger = logging.getLogger(__name__)
 
 # The first send and each resend after a 5xx or a broken connection; a 429 spends none.
 SEND_ATTEMPTS: int = 5
-# Read by the cross-process waits alone (a machine slot, the press), which no write here wakes.
-HELD_POLL_S: float = 0.25
 
 
 class SendBudget:
@@ -290,7 +288,7 @@ class Backpressure:
             if cooling > 0:
                 await held_slice(cooling, f"backpressure {self.sender}")
             else:
-                await held_on(self._freed, f"backpressure {self.sender}")
+                await _held(self._freed.wait(), f"backpressure {self.sender}")
             self._announce()
         self._out += 1
         try:
@@ -389,12 +387,8 @@ async def held_slice(seconds: float, label: str) -> None:
     await _held(asyncio.sleep(min(1.0, seconds)), label)
 
 
-async def held_on(wake: Wake, label: str) -> None:
-    """A held wait until *wake* rings, given back as waited; a pause is read before it."""
-    await _held(wake.wait(), label)
-
-
 async def _held(waiting: Coroutine[Any, Any, None], label: str) -> None:
+    """A held wait, given back as waited; a pause is read before it."""
     if (abort := run_scope().abort_check) is not None and abort():
         waiting.close()
         raise asyncio.CancelledError(f"{label} wait aborted")

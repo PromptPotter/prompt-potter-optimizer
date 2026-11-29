@@ -32,7 +32,6 @@ from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import KEEPALIVE_OPTIONS
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
-    HELD_POLL_S,
     Backpressure,
     SendBudget,
     Wake,
@@ -52,7 +51,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import HeldLock, take_lock
+from promptpotter.infrastructure.store.io import HeldLock, await_lock
 from promptpotter.shared.errors import (
     CellThrottledError,
     CellUnscoreableError,
@@ -127,31 +126,25 @@ class MachineSlots:
         self._root = jobs_dir / MACHINE_DIR / name
         self._capacity = capacity
 
-    def _lock(self, name: str) -> HeldLock | None:
-        return take_lock(self._root / f"{name}.lock", wait_s=0)
-
-    def _take(self) -> HeldLock | None:
-        for i in range(self._capacity):
-            if (slot := self._lock(str(i))) is not None:
-                return slot
-        return None
-
-    async def _wait(self, take: Callable[[], HeldLock | None]) -> HeldLock:
-        abort = run_scope().abort_check
-        while (held := take()) is None:
-            if abort is not None and abort():
-                raise asyncio.CancelledError("machine-slot wait aborted")
-            started = loop_now()
-            await asyncio.sleep(HELD_POLL_S)
+    async def _wait(self, *names: str) -> HeldLock:
+        """The first of *names* another process's release hands this one, given back as waited;
+        a pause read once it is had gives it back unsent."""
+        started = loop_now()
+        try:
+            held = await await_lock(*(self._root / f"{name}.lock" for name in names))
+        finally:
             report_throttle_stall(loop_now() - started)
+        if (abort := run_scope().abort_check) is not None and abort():
+            held.release()
+            raise asyncio.CancelledError("machine-slot wait aborted")
         return held
 
     @asynccontextmanager
     async def hold(self) -> AsyncIterator[None]:
         # One turn at a time: without it a run armed to the pool's depth holds every slot all round.
-        turn = await self._wait(lambda: self._lock("turn"))
+        turn = await self._wait("turn")
         try:
-            slot = await self._wait(self._take)
+            slot = await self._wait(*map(str, range(self._capacity)))
         finally:
             turn.release()
         try:
