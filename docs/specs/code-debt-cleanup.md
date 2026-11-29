@@ -640,6 +640,14 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **A catalogue lists a lever the wire withholds** (wv-judge, 11-29):
+  `dispatch/injections/catalogues.py::_r_pipeline_param_catalogue` lists `output_schema_field_names` on any node
+  once it is unlocked. `l1_wire_schema.py::_nested_param_property` grafts the lever only on a `NODE_LAYOUTS` node,
+  so on a non-potter target an unlocked fork's L1 is told about a lever it cannot emit. Root:
+  `bundle.py::offers_param` decides the rename without the node, so the catalogue and the wire disagree.
+  **Re-test:** in the rebased leg, the fork's L1 request lists the lever in its catalogue only where its wire
+  schema carries it.
+
 - **potter's L1 reads its parent's params twice** (wr-delta, 11-29): `optimizers/potter/l1.py::propose_l1_population`
   hands `parse_population` `parent_point.pipeline_params` beside `lineage.parent`. Root: `Parent.point` (a job
   point) stands in for the parent individual. **Re-test:** `parse_population` takes the parent once.
@@ -923,22 +931,6 @@ budgets.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
-- **The rebased leg is unjudged and shows no unlock** (w-select, 11-29): `offline_run.py --against` judges
-  no `potter/rebased` leg, so its double fork went unjudged and was found by hand; and no offline node
-  offers `output_schema_field_names`, so a rebase's unlock never reaches an L1 request there. Action:
-  `--against` judges the leg, and the world's graph offers the rename on one node. **Re-test:** a rebased
-  fork's `l1_generate` request names the param, and `--against` lists `potter/rebased`.
-- **The judge reads two derived-file noises as moves** (w-money, 11-29): `offline_run.py::_shared` reads
-  `index.json` MOVED wherever a fork exists, its `superseded_by` a fork id hashed off the clock
-  (`bench/fork.py`); and `at_offset`, a byte offset, moves with any record reshape. Action: the judge
-  canonicalises fork ids and reads an address by what it names. **Re-test:** two runs of one tree read
-  every derived file UNMOVED, and a wipe that moves no decision moves no `rounds/*.json`.
-- **An L4 transcript fact opens its own outer** (bb-inner, 11-29):
-  `tests/test_identity.py::test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox`
-  runs an outer campaign of its own (2.3 s against `tests/CLAUDE.md`'s ≤ 2 s), because a re-opened
-  `l4_outer` copy is another cycle and its transcript reads UNREADABLE. Root: the shared L4 fixture hands
-  its cycle's sandbox to the fact. **Rides with:** the next chain touching `tests/world.py`'s L4 fixture.
-  **Re-test:** the fact runs ≤ 2 s.
 - **The paper harness tracks no named tree** (small-1's landing): `paper/bbeh-comparison/bbeh_potter_runner.py:1`
   pins `promptpotter==0.8.20` while the ledger fixes it against the current API, and no gate check
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names
@@ -1075,19 +1067,6 @@ budgets.
   **Rides with:** area 14's chain. **Re-test:** `pytest --durations=10` does not list it.
   w11-tests5: 0.02 s on 4-core Linux, so the 3.08 s is a desk reading: re-test on the Windows desk;
   the spinning reader's switch interval is the suspect.
-- **Nothing checks that an offline run reproduces the keys it wrote** (w11-tests5):
-  `scripts/offline_run.py::_CAMPAIGN_ID` knew only two benchmarks, so a third's inner ids reached the
-  estimator raw, and since those ids embed `cell_estimator` the key had no fixpoint (b118 → 816e →
-  c734) until w11-tests5 keyed them by benchmark. The gate's offline-run check reads "ok 2.0 s" on a
-  kept green whose key file the next run rewrites. Root: no key embeds an id cut from itself, and the
-  check proves the written `behaviour_keys.json` a fixpoint without a second full run. **Rides with:**
-  area 14's chain.
-  **Re-test:** a key that embeds itself fails the gate on its first run.
-- **A controlled arm's derived files are read from the wrong workspace** (wr2-launch, 11-29): at
-  `scripts/offline_run.py:902`, `--controlled --against H` exits "`<home>/controlled/arm-capo` holds 0 cycles",
-  the same at `c2fa59f04`. `derived()` globs the arm's own workspace, while a controlled arm's cycles live
-  under `controlled/data`. Suspected root: the arm's trace carries the wrong workspace. **Re-test:**
-  `--controlled --against` a base home reads every arm's derived files.
 - **A rule the suite reaches only through a round is decided where no table can reach it** (w10-tests
   link 1): the slowest `offline` facts walk a campaign to reach one decision, e.g.
   `tests/test_scoring.py::test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stands_once_closed`

@@ -57,6 +57,7 @@ from offline_world import (
     LABELS,
     NOT_A_KEY,
     PROVIDER_KEYS,
+    RENAMING_NODE,
     WORDS,
     WORLD,
     ByCallIdentity,
@@ -169,6 +170,7 @@ from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_F
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.phases import RunPhase, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records import RECORDS
 from promptpotter.domain.records.decision import OriginGatePass
@@ -188,15 +190,15 @@ from promptpotter.infrastructure.store.archive_queries import (
     load_population,
 )
 from promptpotter.infrastructure.store.dataset_access import (
+    FAMILY_FILE,
     MATERIALIZED_PANEL_FILE,
     install_dataset,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import rmtree_robust, write_yaml
+from promptpotter.infrastructure.store.io import read_yaml, rmtree_robust, write_yaml
 from promptpotter.infrastructure.store.layout import (
     ROUND_GLOB,
     CycleLayout,
-    dataset_id_prefix,
     inner_sandboxes_dir,
     round_number,
 )
@@ -896,10 +898,13 @@ class BehaviourTrace:
 
     def derived(self, workspace: Path) -> dict[str, dict[str, str]]:
         """Its cycles' derived files as this tree's judge reads them, whatever tree ran them: a
-        digest stored at the run would compare two judges, and a judge fix would move every leg."""
-        found = list(workspace.glob(f"data/projects/*/campaigns/*/cycles/{self.cycle}"))
+        digest stored at the run would compare two judges, and a judge fix would move every leg.
+        *workspace* holds the trace: its leg's own, or an output beside the data root of the leg
+        that ran it (`data_root`), as a controlled arm's is, so the nearest data root holds it."""
+        leg = next(w for w in (workspace, *workspace.parents) if Path(data_root(w)).is_dir())
+        found = list(Path(data_root(leg)).glob(f"projects/*/campaigns/*/cycles/{self.cycle}"))
         if len(found) != 1:
-            raise SystemExit(f"offline run: {workspace} holds {len(found)} cycles {self.cycle}")
+            raise SystemExit(f"offline run: {leg} holds {len(found)} cycles {self.cycle}")
         return derived_files(found[0])
 
     def inner_half(self) -> list[Any]:
@@ -922,8 +927,25 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     (workspace / "requests").mkdir()
     llm = ByCallIdentity(workspace / "requests", text_templates(config))
     # A rewind lands on a round holding a θ level, which only a ruler spanning the rows gives.
-    install_network(Router(FakeLLM(llm), FakeBackend(samples, hardness=REBASE_HARDNESS)))
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    backend = FakeBackend(samples, hardness=REBASE_HARDNESS)
+    backend.nodes = {"llm_only": RENAMING_NODE}
+    install_network(Router(FakeLLM(llm), backend))
+    # The family as the wheel ships it, its node offering the graph's rename lever too.
+    family = DATASET.split("/")[0]
+    tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family)
+    held = read_yaml(tier / FAMILY_FILE)
+    lever = RENAMING_NODE["optimizer"]
+    held["pipeline"]["nodes"]["llm_only"]["optimizer"] |= {
+        "param_keys": [
+            *held["pipeline"]["nodes"]["llm_only"]["optimizer"]["param_keys"],
+            SCHEMA_RENAME_PARAM,
+        ],
+        "param_types": lever["param_types"],
+    }
+    write_yaml(tier / FAMILY_FILE, held)
+    stores = build_stores(
+        default_identity(), projects_root=default_projects_root(), install_datasets_root=tier.parent
+    )
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
     banked: list[str] = []
@@ -970,10 +992,32 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     final = stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason
     if final in (None, StopReason.REBASED):
         raise SystemExit(f"offline run: the line still reads {final}")
-    sent = (json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*"))
+    sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
     if not any(L2_STEER.items() <= request.items() for request in sent):
         raise SystemExit(f"offline run: L2's steer {L2_STEER} reached no L1 send")
+    if not any(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent):
+        raise SystemExit(
+            f"offline run: a rebase's unlock offered {SCHEMA_RENAME_PARAM} to no L1 send"
+        )
     print(f"rebased {len(forks)} times, {spent} of {rounds} rounds spent, line ended {final}")
+    line = Path(stores.campaigns.cycle_dir(session.hop))
+    decisions = extract(line, None)
+    labels = _fork_labels(line)
+    # The fork count and what each fork unlocked, by the rounds its line was cut at.
+    decisions["rebase"] = {
+        labels[c.name]: _jsonl(c / ".runtime" / "ledger.jsonl")[0]["start"]["config_overrides"]
+        for c in line.parent.iterdir()
+        if c.name in labels
+    }
+    BehaviourTrace(
+        world=WORLD,
+        decisions=decisions,
+        requests={
+            p.name: hashlib.sha256(p.read_bytes()).hexdigest()[:16]
+            for p in sorted((workspace / "requests").iterdir())
+        },
+        cycle=line.name,
+    ).write(workspace)
     await hold_up_doors(stores, session.hop, list(cycles))
     spread_reads_the_selection(
         stores, [hop for c in banked for hop, _ in stores.campaigns.campaign_cycles(c)]
@@ -1496,9 +1540,10 @@ _EMBEDDED_HEX16 = re.compile(r"(?<![0-9a-f])[0-9a-f]{16}(?![0-9a-f])")
 _SHORT_HEX = re.compile(r"\b[0-9a-f]{6,12}\b")
 _CYCLE_ID = re.compile(r"cycle_[0-9a-f]{8,}")
 _FORK_ID = re.compile(r"cycle_[0-9a-f]{8,}_fork_[0-9a-f]{8}")
+# Any dataset's campaign (`layout.py::dataset_id_prefix`, then `__`): a root's 6 hex, an inner
+# one's 12 (`spawn.py::inner_campaign_id`).
 _CAMPAIGN_ID = re.compile(
-    # A root campaign's 6 hex, an inner one's 12 (`spawn.py::inner_campaign_id`).
-    f"(?:{'|'.join(re.escape(dataset_id_prefix(d)) for d in (*L4_BENCHMARKS, L4_DATASET))})__[0-9a-f]{{6}}(?:[0-9a-f]{{6}})?"
+    r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9_-]*(?:\.[a-z0-9][a-z0-9_-]*)*__[0-9a-f]{6}(?:[0-9a-f]{6})?"
 )
 _SESSION_ID = re.compile(r"\bs_[0-9a-f]{8}\b")
 _WIN_PATH = re.compile(r"(?:\\\\\?\\)?[A-Za-z]:[\\/][^\s'\"<>|]*")
@@ -1923,18 +1968,50 @@ def _shared(o: Any) -> Any:
     return _ANSWER.sub("<answer>", o) if isinstance(o, str) else o
 
 
+def _addresses(ledger: list[dict[str, Any]]) -> list[str]:
+    """Each ledger line by what it records, its kind and round and how many of them came before:
+    an offset is a line's index, which any record reshape moves."""
+    seen: Counter[tuple[Any, Any]] = Counter()
+    named = []
+    for r in ledger:
+        at = (r.get("record_type"), r.get("round"))
+        named.append(f"{at[0]}@{at[1]}#{seen[at]}")
+        seen[at] += 1
+    return named
+
+
+def _addressed(o: Any, own: list[str], parent: list[str]) -> Any:
+    """*o* with each ledger offset read as the line it names: `forked_at_offset` the parent's."""
+    if isinstance(o, list):
+        return [_addressed(v, own, parent) for v in o]
+    if not isinstance(o, dict):
+        return o
+    lines = {"at_offset": own, "forked_at_offset": parent}
+    return {
+        k: lines[k][v]
+        if k in lines and isinstance(v, int) and 0 <= v < len(lines[k])
+        else _addressed(v, own, parent)
+        for k, v in o.items()
+    }
+
+
 def derived_files(cycle: Path) -> dict[str, dict[str, str]]:
     """Per cycle of *cycle*'s campaign, by its fork label, the digest of each file it derives
-    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`; the
-    readout as a sorted set of `_prose` lines, as it prints walks in the order they return."""
+    (`index.json`, `dashboard.json`, each `rounds/*.json`, `readout.log`) through `Canon`, each
+    ledger offset by the line it names (`_addressed`); the readout as a sorted set of `_prose`
+    lines, as it prints walks in the order they return."""
     forks = _fork_labels(cycle)
+    ledgers = {c.name: _jsonl(c / ".runtime" / "ledger.jsonl") for c in cycle.parent.iterdir()}
     out: dict[str, dict[str, str]] = {}
     for minted in sorted(cycle.parent.iterdir()):
-        canon = Canon(_id_map(_jsonl(minted / ".runtime" / "ledger.jsonl")), forks)
+        ledger = ledgers[minted.name]
+        canon = Canon(_id_map(ledger), forks)
+        parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
+        own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json"]
         files: dict[str, Any] = {
             p.relative_to(minted).as_posix(): canon(
-                _shared(json.loads(p.read_text(encoding="utf-8")))
+                _shared(_addressed(json.loads(p.read_text(encoding="utf-8")), own, above))
             )
             for p in [*shapes, *sorted((minted / "rounds").glob("*.json"))]
             if p.is_file()
@@ -1971,23 +2048,50 @@ def digests() -> dict[str, str]:
     return out
 
 
+_HEX_TOKEN = re.compile(r"(?<![0-9a-f])[0-9a-f]{6,}(?![0-9a-f])")
+
+
+def cut_from_keys(hashed: Any, read: Iterable[str]) -> list[str]:
+    """Each whole hex token of *hashed* cut from a value the run read off the key file (*read*): a
+    key hashing one is no fixpoint, as the run under the key it writes cuts another."""
+    text = hashed if isinstance(hashed, str) else json.dumps(hashed, sort_keys=True)
+    return sorted({t for t in _HEX_TOKEN.findall(text) for v in read if v.startswith(t) or t.startswith(v)})  # fmt: skip
+
+
 def behaviour_keys(home: Path, names: Sequence[str]) -> bool:
     """Regenerates `optimizer_contract.py::BEHAVIOUR_KEYS_FILE` from each built-in's straight-run trace in
-    *home*, naming it on a `wrote` or `unchanged` line (`gate.py::_rewrote`); `True` where it moved."""
+    *home*, naming it on a `wrote` or `unchanged` line (`gate.py::_rewrote`); `True` where it moved,
+    or where a key would hash what the held keys cut (`cut_from_keys`), which it never writes: what
+    a run read off the file vouches for the run under the key it writes, so one run proves it."""
     builtin = {
         n for n in MANIFESTS.table
         if MANIFESTS.get(n).directory.is_relative_to(PACKAGE_ROOT)
     }  # fmt: skip
     held = BehaviourKeys.held()
+    read = [*held.fingerprints.values(), held.estimator, *digests().values()]
     fingerprints = {n: f for n, f in held.fingerprints.items() if n in builtin}
     if held.world != WORLD:
         fingerprints = {}
+    cut: dict[str, list[str]] = {}
+
+    def keyed(key: str, workspace: Path, hashed: list[Any], sent: Iterable[str]) -> str:
+        texts = [(workspace / "requests" / n).read_text(encoding="utf-8") for n in sent]
+        if tokens := cut_from_keys([hashed, texts], read):
+            cut[key] = tokens
+        return stable_hash(hashed)
+
     for name in sorted(builtin.intersection(names)):
         trace = BehaviourTrace.read(home / name)
-        fingerprints[name] = stable_hash([trace.decisions, trace.requests, unrun(name, home)])
+        material = [trace.decisions, trace.requests, unrun(name, home)]
+        fingerprints[name] = keyed(name, home / name, material, trace.requests)
     fingerprint = held.estimator
     if "potter" in names and (nested := home / "potter" / L4 / TRACE).is_file():
-        fingerprint = stable_hash(BehaviourTrace.read(nested.parent).inner_half())
+        inner = BehaviourTrace.read(nested.parent)
+        fingerprint = keyed("estimator", nested.parent, inner.inner_half(), inner.inner_requests)
+    if cut:
+        for key, tokens in sorted(cut.items()):
+            print(f"refused {key}: it hashes {tokens}, cut from a held key, so it is no fixpoint")
+        return True
     kept = BehaviourKeys(
         world=WORLD, fingerprints=dict(sorted(fingerprints.items())), estimator=fingerprint
     )

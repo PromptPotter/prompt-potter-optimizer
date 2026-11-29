@@ -2069,7 +2069,9 @@ CHECKS: tuple[Check, ...] = (
     ),
     # The script keeps a green per optimizer, keyed on the sources that optimizer reaches, so a run
     # by hand answers for it and a pushed tip reruns only the optimizers whose sources moved. It
-    # regenerates `behaviour_keys.json` and is red where it moved; that file is no `writes`, which
+    # regenerates `behaviour_keys.json` and is red where it moved, or where a key would hash an id
+    # cut from the held keys, which it never writes (`offline_run.py::behaviour_keys`), so a green
+    # it keeps vouches for the key file it reads; that file is no `writes`, which
     # would queue every engine reader behind this landing check.
     Check(
         OFFLINE_RUN,

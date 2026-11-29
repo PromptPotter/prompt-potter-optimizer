@@ -8,7 +8,7 @@ mount(
     <div className="login-auth">
       <main className="login-container">
         <h1>{BRAND.shortName}</h1>
-        <p className="login-sub">Sign in to continue</p>
+        <p className="login-sub">Sign in to try it on your own examples. Nothing to install.</p>
         <AuthCore />
       </main>
     </div>

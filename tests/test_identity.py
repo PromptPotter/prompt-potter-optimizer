@@ -69,6 +69,7 @@ from offline_run import (
     Canon,
     _prose,
     _unvouched,
+    cut_from_keys,
     derived_moved,
     unrun,
 )
@@ -1738,6 +1739,21 @@ def test_a_derived_file_moves_on_what_it_says_never_on_a_clock() -> None:
         return BehaviourTrace(world="w", decisions={}, requests={}, cycle=cycle)
 
     assert trace("a").moved(trace("b")) == [], "the cycle a trace ran moved the decisions' verdict"
+
+
+def test_a_key_hashing_an_id_cut_from_a_held_key_is_refused_as_no_fixpoint() -> None:
+    # Hashed raw, an id cut from the key file re-keys every run under the key it wrote (b118 → 816e).
+    held = "16cd91d85d2b8b50"
+    canon = Canon({}, {})
+    for hashed, cut in [
+        ({"note": f"instrument {held[:12]} read"}, [held[:12]]),  # a planted cut
+        ([[f"cell {held}{'0' * 16}"]], [f"{held}{'0' * 16}"]),  # the whole key, embedded
+        ({"note": f"a {held[:5]} prefix"}, []),  # under an id's width
+        ({"id": "e9e3ca1d", "n": 16}, []),  # an id no key cut
+        # Any dataset's campaign id is placed, a fourth benchmark's as the first's.
+        ({"run": canon(f"inner run newbench.x__{held[:12]}: stopped")}, []),
+    ]:
+        assert cut_from_keys(hashed, [held]) == cut, hashed
 
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:
@@ -4890,11 +4906,14 @@ async def _reflected(
 @pytest.fixture(scope="module")
 def l4_outer(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     """`L4_PANEL`'s outer opened once, its potter and CAPO seats' inner campaigns banked: ~2.2 s
-    once, ~0.3 s a fact re-opening its own copy, each inner cell read back off the archive."""
+    once, ~0.3 s a fact re-opening its own copy, each inner cell read back off the archive. It
+    makes what its origin's cells' transcripts read in the cycle that ran them: a re-opened copy
+    is another cycle, whose sandbox ran none."""
 
-    async def opened(w: World) -> None:
-        async with _l4_round(w):
-            pass
+    async def opened(w: World) -> list[Any]:
+        async with _l4_round(w) as outer:
+            target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
+            return [target.transcript(cell) for cell in outer.cycle.origin_round.results]
 
     return shared_run(tmp_path_factory, opened)
 
@@ -5073,15 +5092,12 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     )
 
 
-@on_jumping_clock
-async def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox(
-    world: World,
+def test_an_l4_cells_transcript_is_its_inner_run_read_in_this_cycles_sandbox(
+    l4_outer: Shared,
 ) -> None:
     # Through the connector's door, on the spawn its session's scope lays, in the cycle that ran the
-    # cells (a re-opened copy's are another cycle's): unread, the optimizer is told only that.
-    async with _l4_round(world) as outer:
-        target = BenchContext(outer, NODE_MEMBERS.get("l1_critique")).read(Target)
-        said = [target.transcript(cell) for cell in outer.cycle.origin_round.results]
+    # cells (`l4_outer`'s own): unread, the optimizer is told only that.
+    said = l4_outer.made
     assert said, "vacuous — the origin measured no cell"
     for read in said:
         assert read is not None and read.heading == "INNER RUN", f"no inner run read: {read}"
