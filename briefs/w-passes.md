@@ -1,11 +1,11 @@
 # w-passes: W chain (b), one pass record family; a catch-up is a cell of its prior's pass (cloud · Opus)
 
 **Binding and spec.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is
-**`10ff9e607`** (`arc/w-rounds2`), the rounds chain's landed tip: one `Round`, closed at its election, ADAPT
+**`9735d683b`** (`arc/w-rounds2`), the rounds chain's landed tip: one `Round`, closed at its election, ADAPT
 opening round N+1. Read `out/w-rounds-report` (the name map) and `out/w-rounds2-report` (what link 2 deleted:
 `ElectionRecord`, `restate`, `settle_owed_outputs`, `_adapt_beside_overlap`) first. Round 0 keeps its own walk.
-`common.md`'s ancestor check is against `10ff9e607`, not `origin/release/next`; report it. Equals-main is against
-`10ff9e607`; potter's requests already moved there by their round stamp, so a move is yours only against `10ff9e607`.
+`common.md`'s ancestor check is against `9735d683b`, not `origin/release/next`; report it. Equals-main is against
+`9735d683b`; potter's requests already moved there by their round stamp, so a move is yours only against `9735d683b`.
 The spec:
 - `briefs/backbone.md` § 4 row **W** part (b), and the riders below;
 - § 2 row 15 (Pass: `domain/records/passes.py` + `domain/pass_kinds.py`);

@@ -1,8 +1,12 @@
 # w-status: W chain (d), status is three axes and a cycle's end restates nothing, plus potter's and the config's riders (cloud · Opus)
 
 **Binding and spec.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is
-**`10ff9e607`**, `w-passes`' landed tip. `common.md`'s ancestor check is against it, not
-`origin/release/next`; report it. The spec:
+**`9735d683b`** (`arc/w-passes`), the stack rounds → rounds2 → passes. Read `out/w-rounds-report` (the name
+map), `out/w-rounds2-report` (close at the election; `ElectionRecord` and the restatements gone) and
+`out/w-passes-report` (one pass family; `RaceCatchUpRecord` gone) first. Round 0 keeps its own walk.
+`w-select` (the selection derived from the config: `PreparedRun.optimizer` and `close_cycle(selected=)`) runs
+beside you on `arc/w-rounds2`; leave those two alone. `common.md`'s ancestor check is against `9735d683b`, not
+`origin/release/next`; equals-main is against `9735d683b`; report it. The spec:
 - `briefs/backbone.md` § 4 row **W** part (d), and the riders below;
 - § 2 row 22;
 - § 5 V19 and V20;

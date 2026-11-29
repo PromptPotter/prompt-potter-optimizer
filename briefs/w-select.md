@@ -1,10 +1,10 @@
 # w-select: a cycle's optimizer selection is its config's, so a rebase fork's node overrides reach it (cloud · Opus)
 
-**Binding.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is **`10ff9e607`**
+**Binding.** `briefs/common.md`, `briefs/bb-shared.md` and `briefs/w-shared.md` bind you. Your BASE is **`9735d683b`**
 (`arc/w-rounds2`). `common.md`'s ancestor check is against it, not `origin/release/next`; report it. Equals-main
-is against `10ff9e607`. `w-passes` runs beside you on the same base, so keep to the files below.
+is against `9735d683b`. `w-passes` runs beside you on the same base, so keep to the files below.
 
-**The bug, diagnosed on `10ff9e607` with the offline run.** The potter `rebased` leg (`scripts/offline_run.py`)
+**The bug, diagnosed on `9735d683b` with the offline run.** The potter `rebased` leg (`scripts/offline_run.py`)
 forks twice where it should fork once:
 - `runner/entry.py::_cut_rebase_fork` overlays `prep.campaign_config` with the fork's `config_overrides`
   (here `l1_generate.schema_field_rename: True`). It keeps `prep.optimizer`, the launch's `ManifestSelection`,
@@ -36,7 +36,7 @@ parameter of `close_cycle`. Add a test only where the offline leg can't hold the
 
 **Done when:**
 - the `rebased` leg forks once;
-- the fork's `l1_generate` requests carry the unlock, with the requests moved against `10ff9e607` named, attributed to
+- the fork's `l1_generate` requests carry the unlock, with the requests moved against `9735d683b` named, attributed to
   this fix and to no other change;
 - the other legs are unmoved (decisions and requests);
 - `git grep -n "_inner_optimization" -- promptpotter` is empty;
