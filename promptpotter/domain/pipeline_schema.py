@@ -6,7 +6,7 @@ from typing import Annotated, Any, Literal, NamedTuple, get_args
 
 from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
 
-from promptpotter.domain.layer_fold import Lay
+from promptpotter.domain.layer_fold import Folded, Lay
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
@@ -49,7 +49,7 @@ SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset(
     {*OUTPUT_CONTRACT_KEYS, "schema_family", "schema_version"}
 )
 
-# `pipeline_params.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
+# `pipeline_overlay.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
 NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
 
 # The one nested param a campaign must UNLOCK before L1 may emit it (potter's `schema_field_rename`).
@@ -617,9 +617,7 @@ ParamLayer = Literal[
 # The layers a run's config folds, `defaults.yaml`'s first; a target's params lay the others.
 KnobLayer = Literal["default", "dataset", "campaign", "free_tier", "start"]
 # Stamped BY the fold, never diffed against it.
-ParamSource = Literal[ParamLayer, KnobLayer, "unset"]
-# Per optimizer node, the layer that last set each key `optimization.nodes` or `call_target` lays.
-type KnobLayers = Mapping[str, Mapping[str, KnobLayer]]
+ParamSource = Literal[ParamLayer, "unset"]
 
 # The call fact a surface keys a control on; a model row is `kind`'s.
 ParamRole = Literal["", "provider", "effort", "answer_format", "schema_family"]
@@ -1083,12 +1081,12 @@ class PipelineSchema(FrozenModel):
         own_axes: dict[str, set[str]] | None = None,
         *,
         steer_bound: bool,
-        values: Mapping[str, Mapping[str, object]] | None = None,
-        sources: Mapping[str, Mapping[str, ParamSource]] | None = None,
+        laid: Folded[ParamLayer],
         model_menu: list[str] | None = None,
         declared: "PipelineSchema | None" = None,
     ) -> dict[str, list[NodeConfigParam]]:
-        """COMPLETE by contract — filter downstream. *declared* is the schema BEFORE narrowing;
+        """COMPLETE by contract — filter downstream. *laid* is the param fold a node runs (empty on
+        a declared read: each node its own config); *declared* is the schema BEFORE narrowing;
         *steer_bound* whether a steer binds its reader to what `pickable` leaves it: a
         campaign read by an account without `campaign.babysit`."""
         # A model row is synthesized on the carrier only when no node OWNS a model.
@@ -1100,11 +1098,10 @@ class PipelineSchema(FrozenModel):
         out: dict[str, list[NodeConfigParam]] = {}
         for n in self.declared_nodes:
             params: list[NodeConfigParam] = []
-            laid = n.current_config.laid_keys()
-            resolved = (values or {}).get(n.name, laid)
-            stamped = (sources or {}).get(n.name, {})
+            current = n.current_config.laid_keys()
+            resolved = laid.document.get(n.name, current)
             # `param_keys_held` joins: a closed axis unset in `current_config` otherwise leaves the surface.
-            keys = n.param_keys | n.param_keys_held | set(laid) | set(n.prompt_fields)
+            keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
             declared_node = declared.get_node(n.name) if declared else None
             # The prompt rows lead in the node's declared order: that roster is the editor's.
             ordered = [
@@ -1168,7 +1165,7 @@ class PipelineSchema(FrozenModel):
                 )
                 row = NodeConfigParam(
                     key=key,
-                    value=resolved.get(key, laid.get(key, unset)),
+                    value=resolved.get(key, current.get(key, unset)),
                     kind=kind,
                     integer=n.param_types.get(key) == "integer",
                     options=options,
@@ -1177,7 +1174,7 @@ class PipelineSchema(FrozenModel):
                     description=n.param_descriptions.get(key, ""),
                     never_axis=never,
                     movable_by=movable,
-                    source=stamped.get(key, "unset"),
+                    source=laid.stamps.get((n.name, key), "unset"),
                     # A key that could never be an axis is never HELD: there was none to close.
                     held=not never and key in n.param_keys_held | n.prompt_fields_held,
                     role=_PARAM_ROLES.get(key, ""),
@@ -1199,7 +1196,7 @@ class PipelineSchema(FrozenModel):
                         permitted_stated=_narrowing_stated(allowed, menu, allowed),
                         description="Optimizer model for this node — install-global by "
                         "default, operator-steerable on a fork.",
-                        source=stamped.get("model", "unset"),
+                        source=laid.stamps.get((n.name, "model"), "unset"),
                         pickable=pickable("model", steer_bound=steer_bound),
                     )
                 )

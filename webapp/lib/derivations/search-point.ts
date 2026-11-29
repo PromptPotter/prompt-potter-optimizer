@@ -17,18 +17,6 @@ const OBSERVE_LABELS: Record<ObserveState, string> = {
   round: "Round",
 };
 
-export function observeOptions(
-  avail: Record<ObserveState, boolean>,
-  round: number | null = null,
-): { value: ObserveState; label: string }[] {
-  return OBSERVE_STATES
-    .filter((s) => avail[s])
-    .map((s) => ({
-      value: s,
-      label: s === "round" && round != null ? `Round ${round}` : OBSERVE_LABELS[s],
-    }));
-}
-
 export interface ObserveConfig {
   // `OptSearchPoint.prompts`: per prompt node, its fields and shots.
   prompts: Record<string, NodePrompt>;
@@ -181,14 +169,11 @@ export function resolveObserveSubject(
   const reading = target ? closedRound(dash, target.round) : null;
   return {
     state,
-    options: observeOptions(
-      {
-        best: !!targets.best,
-        latest: !!targets.latest,
-        round: !!targets.round,
-      },
-      selection.round,
-    ),
+    // An unavailable state is DROPPED, never disabled; the order is `OBSERVE_STATES`'.
+    options: OBSERVE_STATES.filter((s) => targets[s]).map((s) => ({
+      value: s,
+      label: s === "round" && selection.round != null ? `Round ${selection.round}` : OBSERVE_LABELS[s],
+    })),
     point: target
       ? pointAt(target, subjectTitle(state, target, state === "latest" && inFlight))
       : null,

@@ -324,6 +324,7 @@ from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import OUTER_PROMPT_FIELDS, PinnedCell, Seat
 from promptpotter.domain.layer_fold import (
     UNBOUNDED,
+    Folded,
     Lay,
     Layer,
     fold_layers,
@@ -378,7 +379,7 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, ScoringLockedRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
-from promptpotter.domain.search_point import NodeConfig, TaskDecomposition
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
@@ -845,7 +846,7 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                         node="checkin",
                         # Routed as a check-in's door routes it (`checkin_call_context`).
                         config=call_mod.routed(
-                            NodeConfig.model_validate(
+                            NodeCall.model_validate(
                                 checkin_manifest().config.model_dump(exclude_unset=True) | laid
                             ),
                             default_routes(),
@@ -1890,7 +1891,7 @@ def test_l4s_outer_escalation_nodes_are_levers() -> None:
         parse_pipeline_response(inner_cells("potter", "levi").pipeline()), exclude=[]
     )
     escalations = {"l2_context", "l3_plan", "levi_seed"}
-    assert escalations <= set(l4_graph.node_config_schema(steer_bound=False)), (
+    assert escalations <= set(l4_graph.node_config_schema(steer_bound=False, laid=Folded())), (
         "an outer node the inner run fires is no lever"
     )
 

@@ -1,6 +1,5 @@
 import { optimizerRosterRead, type StartCheckinOptions } from "@/lib/api";
-import type { ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
-import { knobGroups, type KnobGroup } from "@/lib/derivations";
+import type { ConfigNodeKnobs, ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
 import { Button, CommitInput, ReadState, SegmentedControl } from "@/components/ui";
 import { KnobItem } from "@/components/pipeline/NodeKnobsPanel";
@@ -46,7 +45,7 @@ function nextKey(base: string, arms: ArmDraft[]): string {
 }
 
 // *patch* laid on the arm, kept sparse: a knob set back to the setup's value leaves the arm.
-function moved(arm: ArmDraft, patch: Record<string, ManifestNodeOverlay>, groups: KnobGroup[]) {
+function moved(arm: ArmDraft, patch: Record<string, ManifestNodeOverlay>, groups: ConfigNodeKnobs[]) {
   let nodes = arm.nodes;
   for (const [node, { config }] of Object.entries(patch)) {
     const rows = groups.find((g) => g.node === node)?.knobs;
@@ -72,7 +71,7 @@ function ArmKnobs({
   onArm: (arm: ArmDraft) => void;
 }) {
   const count = Object.values(arm.nodes).reduce((n, o) => n + Object.keys(o.config).length, 0);
-  const groups = knobGroups(setup);
+  const groups = setup.knobs;
   return (
     <details className="mech-all">
       <summary>

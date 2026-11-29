@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import typing
 from collections import Counter
-from collections.abc import Mapping
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
@@ -54,14 +53,14 @@ from promptpotter.domain.campaign_config import (
     CampaignConfig,
     Estimand,
     knob_label,
-    node_knob_layers,
 )
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.layer_fold import Folded
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.pipeline_manifest import prompt_key
+from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
 from promptpotter.domain.pipeline_overlay import (
     SteerOutside,
     SteerVerdict,
@@ -436,7 +435,7 @@ def _node_prompts(selected: ManifestSelection) -> dict[str, OptimizerNodePrompt]
         family = config.prompt_family
         out[node] = OptimizerNodePrompt(
             fields=running_prompt(node, config, selected.manifest).model_dump(),
-            edited=list(config.prompt_edits()),
+            edited=list(prompt_edits(config)),
             version=str(config.prompt_version or ""),
             versions_declared=sum(k.partition("/")[0] == family for k in declared),
         )
@@ -469,13 +468,11 @@ def optimizer_setup(
     selected: ManifestSelection,
     mint: MintFacts | None,
     target: PipelineSchema,
-    stamps: Mapping[tuple[str, ...], KnobLayer],
 ) -> OptimizerSetup:
     opened = _opened_parts(target)
     schema = selected.schema
     # An optimizer node's config is no steer: nothing binds its rows.
-    sources = node_knob_layers(stamps)
-    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, sources=sources)
+    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded())
     return OptimizerSetup(
         view=schema.view,
         measurement_node=selected.plan.measurement,
@@ -485,7 +482,7 @@ def optimizer_setup(
             KnobRef(node=node, knob=knob)
             for node, _, knob in (ref.partition(".") for ref in selected.manifest.main)
         ],
-        knobs=node_knobs(selected),
+        knobs=node_knobs(selected, rows),
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
@@ -555,8 +552,7 @@ def node_rows(
     free = (fence := free_fence(stores, res.connector)) is not None and fence.task
     return res.schema.node_config_schema(
         steer_bound=steer_bound,
-        values=res.params.laid_nodes,
-        sources=res.provenance,
+        laid=res.param_fold,
         model_menu=_admitted_menu(res, free=free),
         declared=res.declared,
     )
@@ -601,7 +597,7 @@ def _response(
         self_optimization=connector.self_optimization,
         cell_terms=list(connector.cell_terms),
         optimizer=res.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
+        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered),
         params=res.params.dump(),
         node_config_schema=rows,
         view=filtered.view,
@@ -688,7 +684,7 @@ async def resolve_pipeline_for_dataset(
     served = await source_served(stores, source)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=None)
     # Declared, valueless: nothing steers it.
-    rows = res.schema.node_config_schema(steer_bound=False)
+    rows = res.schema.node_config_schema(steer_bound=False, laid=Folded())
     return DatasetPipelineResponse(
         connector=source.connector.name,
         view=res.schema.view,
@@ -768,7 +764,7 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
 def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
     res = resolved(stores, campaign.root_cycle)
     stripped = strip_rendered_prompt(res.params)
-    nodes = {n.name: n for n in res.schema.declared_nodes}
+    nodes, stamps = {n.name: n for n in res.schema.declared_nodes}, res.param_fold.stamps
     out: list[RunsWithParam] = []
     by_vendor: dict[str, list[str]] = {}
     for name in res.schema.running:
@@ -778,9 +774,7 @@ def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
             kind = nodes[name].param_kind(key)
             if kind not in _RUNS_WITH_KINDS:
                 continue
-            out.append(
-                RunsWithParam(node=name, key=key, value=cfg[key], source=res.provenance[name][key])
-            )
+            out.append(RunsWithParam(node=name, key=key, value=cfg[key], source=stamps[name, key]))
             if kind == "model" and cfg[key] is not None:
                 models = by_vendor.setdefault(_vendor_of(cfg[key]), [])
                 if cfg[key] not in models:
@@ -860,15 +854,21 @@ class ConfigMapResponse(StrictModel):
 class ConfigNodeKnobs(StrictModel):
     node: str = Field(description="The manifest node that owns these knobs")
     kind: str = Field(description="The node's type: sampler | eliminator | selector | …")
-    keys: list[str] = Field(
-        description="Its knobs' keys, in declared order, each a row of `node_config_schema[node]`"
+    knobs: list[NodeConfigParam] = Field(
+        description="Its knobs' rows of `node_config_schema[node]`, in declared order"
     )
 
 
-def node_knobs(selected: ManifestSelection) -> list[ConfigNodeKnobs]:
+def node_knobs(
+    selected: ManifestSelection, rows: dict[str, list[NodeConfigParam]]
+) -> list[ConfigNodeKnobs]:
     initializers = {initializer.name for initializer in selected.plan.initializers}
     return [
-        ConfigNodeKnobs(node=node, kind=str(selected.node(node).kind), keys=list(keys))
+        ConfigNodeKnobs(
+            node=node,
+            kind=str(selected.node(node).kind),
+            knobs=[row for key in keys for row in rows.get(node, ()) if row.key == key],
+        )
         for node in selected.member_nodes
         if node not in initializers and (keys := NODE_MEMBERS.get(node).knobs.model_fields)
     ]

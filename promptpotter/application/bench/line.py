@@ -529,7 +529,7 @@ async def _send_on_bench(
         verification=MeasurementRole.BENCH,
         subject=subject,
         arm=arm,
-        sp_hash=search_point.sp_hash(session.bound_resolution.chain),
+        sp_hash=session.bound_resolution.chain.sp_hash(search_point.pipeline_params),
         rows=len(session.state.scoring.partition.bench),
         strategy=None,
     )
@@ -689,7 +689,7 @@ async def bench_selection(
     for key, (arm, sp) in roster.items():
         held = banked.pass_of(key)
         if held is not None and held.answers(
-            sp.sp_hash(session.bound_resolution.chain),
+            session.bound_resolution.chain.sp_hash(sp.pipeline_params),
             origin.sample_keys,
             session.state.scoring.scorer.id,
         ):
@@ -782,7 +782,7 @@ async def bench_origin(
         return None
     held = line_passes(stores, session.campaign)
     if held is not None and held.origin.answers(
-        origin_sp.sp_hash(session.bound_resolution.chain),
+        session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params),
         [s.key for s in session.state.scoring.partition.bench],
         session.state.scoring.scorer.id,
     ):

@@ -20,8 +20,8 @@ from promptpotter.domain.optimizer_template import (
     OptimizerPromptTemplate,
 )
 from promptpotter.domain.pipeline_overlay import pinned_route
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
-from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
@@ -41,7 +41,7 @@ from promptpotter.shared.errors import OptimizerTimeoutError
 class LLMCallContext:
     # The calling node, its config and the template that config runs, as one selection resolved them.
     node: str
-    config: NodeConfig
+    config: NodeCall
     template: OptimizerPromptTemplate
     cache: LLMReuseCache
     # The run's clamp (`run_clamp`), and the seed drawn per call off it (`Cycle.rng`), which keys
@@ -99,7 +99,8 @@ def _ledger_response_payload(response: LLMResponse) -> Any:
 @dataclass(frozen=True)
 class _Call:
     label: str
-    merged: NodeConfig
+    provider: str
+    merged: NodeCall
     request: ChatRequest
     context: LLMCallContext
     injections: InjectionBreakdown
@@ -112,10 +113,10 @@ class _Call:
     @functools.cached_property
     def client(self) -> OpenAICompatibleClient:
         """Resolved only for a send: a replay goes out on no key, so no coupon refuses it."""
-        return keyed_client(self.merged.provider)
+        return keyed_client(self.provider)
 
 
-def _merged_config(context: LLMCallContext, *, temperature: float | None) -> NodeConfig:
+def _merged_config(context: LLMCallContext, model: str, *, temperature: float | None) -> NodeCall:
     laid: dict[str, object] = {}
     if temperature is not None:
         laid["temperature"] = temperature
@@ -123,7 +124,7 @@ def _merged_config(context: LLMCallContext, *, temperature: float | None) -> Nod
     if (clamp := context.clamp) is not None:
         laid |= clamp.model_dump(exclude_none=True, exclude={"route_order"})
         # A route names one model's hosts: it pins only a call to the model it keys.
-        if hosts := (clamp.route_order or {}).get(context.config.model):
+        if hosts := (clamp.route_order or {}).get(model):
             laid["route_order"] = hosts
     # Except the call's own draw, drawn FROM the clamp's seed: it keys the call on every provider.
     if context.seed is not None:
@@ -131,7 +132,7 @@ def _merged_config(context: LLMCallContext, *, temperature: float | None) -> Nod
     return context.config.model_copy(update=laid)
 
 
-def routed(config: NodeConfig, routes: Mapping[str, Mapping[str, list[str]]]) -> NodeConfig:
+def routed(config: NodeCall, routes: Mapping[str, Mapping[str, list[str]]]) -> NodeCall:
     """Keyed and sent as the host it gets, as a target node is (`pin_default_routes`): a run's
     calls on the routes its resolution pinned, a call outside one on the host's."""
     if route := pinned_route(config.model, config.route_order, config.provider, routes):
@@ -139,7 +140,7 @@ def routed(config: NodeConfig, routes: Mapping[str, Mapping[str, list[str]]]) ->
     return config
 
 
-def _sampled_at(merged: NodeConfig) -> float:
+def _sampled_at(merged: NodeCall) -> float:
     return _DEFAULT_TEMPERATURE if merged.temperature is None else merged.temperature
 
 
@@ -244,13 +245,15 @@ async def llm_call(
     temperature: float | None = None,
 ) -> LLMResponse:
     node = context.node
-    merged = _merged_config(context, temperature=temperature)
+    provider, model = context.config.answered_by()
+    merged = _merged_config(context, model, temperature=temperature)
     call = _Call(
         label=node,
+        provider=provider,
         merged=merged,
         request=ChatRequest(
             messages=messages,
-            model=merged.model,
+            model=model,
             temperature=_sampled_at(merged),
             max_tokens=merged.max_tokens,
             response_model=response_model,
@@ -272,12 +275,12 @@ async def llm_call(
 
     try:
         answered = await context.cache.answer(
-            hash_call(call.request, provider=merged.provider),
+            hash_call(call.request, provider=provider),
             send,
             node=node,
             kind="optimizer",
-            provider=merged.provider,
-            model=merged.model,
+            provider=provider,
+            model=model,
         )
     # A pause's cancel included: an `llm_call_start` with no close reads as a call still waiting.
     except BaseException as failure:

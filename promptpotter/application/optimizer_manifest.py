@@ -44,9 +44,10 @@ from promptpotter.domain.pipeline_manifest import (
     ManifestSwitch,
     PipelineManifest,
     laid_config,
+    prompt_edits,
     prompt_key,
 )
-from promptpotter.domain.pipeline_params import resolved_key
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, resolved_key
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
@@ -62,7 +63,6 @@ from promptpotter.domain.pool import Access, DemoPool, Pool
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
@@ -289,7 +289,7 @@ class ManifestSelection:
     # The members `plan` walks, closed under what each consults or fires, in declared order.
     member_nodes: tuple[str, ...]
     # Validated once, at selection: each llm node's config, and each member's knobs.
-    node_configs: Mapping[str, NodeConfig]
+    node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
     # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_layer`), refused at selection where unusable.
     node_levers: Mapping[str, Mapping[str, Any]]
@@ -374,22 +374,26 @@ class ManifestSelection:
         # The selector's and proposers' parent reads are a union inside one panel, not a sum.
         return self.walk_arms(walk) * panel.cells + min(read, panel.cells)
 
-    def node_config(self, name: str) -> NodeConfig:
+    def node_config(self, name: str) -> NodeCall:
         """An llm node's config; any other node runs no call."""
         if (config := self.node_configs.get(name)) is None:
             raise KeyError(f"optimizer {self.name!r} declares no llm node {name!r}")
         return config
 
     def call_settings(self, name: str) -> dict[str, Any]:
-        """*name*'s `NodeConfig.call_settings`, its engine call keys alone; a node running no call
-        lays none."""
+        """*name*'s engine call keys as laid, in key order: what a call is keyed and sent by; a
+        node running no call lays none."""
         self.node(name)
         config = self.node_configs.get(name)
-        return {} if config is None else config.call_settings()
+        return (
+            {}
+            if config is None
+            else dict(sorted(config.model_dump(include=set(CALL_CONFIG_KEYS)).items()))
+        )
 
     def file_config(self, name: str) -> dict[str, Any]:
         self.node(name)
-        return dict(self.manifest.nodes[name].config)
+        return self.manifest.nodes[name].config.laid_keys()
 
     def knobs(self, name: str) -> StrictModel:
         if (knobs := self.node_knobs.get(name)) is None:
@@ -578,7 +582,7 @@ class ManifestSelection:
         return next(n.name for n in self.schema.nodes if n.kind is NodeKind.LLM)
 
     def model(self, node: str | None = None) -> str:
-        return self.node_config(node or self.proposer).model
+        return self.node_config(node or self.proposer).answered_by()[1]
 
     def _node_digest(self, node: str) -> str:
         config = self.node_config(node)
@@ -590,7 +594,7 @@ class ManifestSelection:
                 self.levers(node),
                 self.resolved_schemas.get(schema_key) if schema_key else None,
                 # Laid as `bench/llm_call.py::_merged_config` sends it.
-                config.call_settings(),
+                self.call_settings(node),
             ]
         )
 
@@ -635,7 +639,7 @@ def _resolved_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def running_prompt(
-    node: str, config: NodeConfig, manifest: PipelineManifest
+    node: str, config: NodeCall, manifest: PipelineManifest
 ) -> OptimizerPromptTemplate:
     """The one text *node* runs, which its prompt hash reads: the template under the config's
     field edits (an L4 cell's laid last), set only where authored or edited."""
@@ -645,7 +649,7 @@ def running_prompt(
             f"Optimizer prompt for node {node!r} not found in resolved_prompts "
             f"(check nodes.{node}.config.prompt_family/version)."
         )
-    return manifest.resolved_prompts[key].model_copy(update=config.prompt_edits())
+    return manifest.resolved_prompts[key].model_copy(update=prompt_edits(config))
 
 
 def _refuse_unknown_main(selected: ManifestSelection) -> None:
@@ -759,9 +763,9 @@ def _carrying_knobs(schema: PipelineSchema, declared: PipelineManifest) -> Pipel
         if model is None or not model.model_fields:
             nodes.append(node)
             continue
-        dumped = _knobs(node.name, node.kind, declared.nodes[node.name].config).model_dump(
-            mode="json"
-        )
+        dumped = _knobs(
+            node.name, node.kind, declared.nodes[node.name].config.laid_keys()
+        ).model_dump(mode="json")
         knob_schema = model.model_json_schema()
         knob_schema["properties"] = {
             key: {**prop, "default": dumped[key]} for key, prop in knob_schema["properties"].items()
@@ -822,9 +826,9 @@ def _resolved(name: str) -> tuple[PipelineManifest, dict[str, Any]]:
         if node.type is not base.nodes[old].type:
             raise _walk_refused(name, f"swaps {node.type} {swap.node!r} into {old!r}'s role.")
         cfg = node.config
-        if key := resolved_key(cfg.get("prompt_family"), cfg.get("prompt_version")):
+        if key := prompt_key(cfg):
             prompts[key] = source.resolved_prompts[key]
-        if key := resolved_key(cfg.get("schema_family"), cfg.get("schema_version")):
+        if key := resolved_key(cfg.schema_family, cfg.schema_version):
             schemas[key] = source_schemas[key]
         swapped[old] = (swap.node, node)
     nodes = dict(swapped.get(n, (n, node)) for n, node in base.nodes.items())
@@ -860,7 +864,11 @@ def _select(
         n: keys
         for n, node in declared.nodes.items()
         if node.type is NodeKind.LLM
-        and (keys := tuple(key for key in CallTarget.model_fields if key not in node.config))
+        and (
+            keys := tuple(
+                key for key in CallTarget.model_fields if key not in node.config.laid_keys()
+            )
+        )
     }
     overlay: dict[str, dict[str, Any]] = json.loads(overlay_json)
     if unknown := sorted(set(overlay) - set(manifest.nodes)):
@@ -882,7 +890,7 @@ def _select(
         n.name: laid_config(
             f"optimizer {name!r}",
             n.name,
-            n.current_config.laid_keys(),
+            n.current_config,
             knobs=[
                 *(table[n.name].knobs.model_fields if n.name in table else ()),
                 *levers.get(n.name, ()),
@@ -1118,7 +1126,7 @@ class CheckinManifest:
     schema: PipelineSchema
 
     @property
-    def config(self) -> NodeConfig:
+    def config(self) -> NodeCall:
         """The bench's one llm node's config, typed as the manifest loads."""
         return self.manifest.config
 

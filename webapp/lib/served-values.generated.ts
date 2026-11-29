@@ -3057,23 +3057,19 @@ export const SERVED: ServedValues = {
    "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00 · judge $0.00 · diagnostic $0.00 · bench $0.00"
   },
   NodeConfigParam: {
-   "key": "active",
-   "value": [
-    "*"
-   ],
-   "declared": [
-    "*"
-   ],
-   "kind": "nested",
-   "integer": false,
+   "key": "sp_budget_round",
+   "value": 20,
+   "declared": 20,
+   "kind": "number",
+   "integer": true,
    "nullable": false,
-   "minimum": null,
+   "minimum": 1.0,
    "exclusive_minimum": null,
-   "maximum": null,
+   "maximum": 150.0,
    "exclusive_maximum": null,
    "options": [],
-   "description": "The entries in play, as paths: `*` for all, an entry's content id, or a leading run of its group — a block's `field` or `field/source`, a cited block's source being its work's arXiv id, an authored one's `authored` and an earned one's `earned`; a shot's sample key. A path keeping nothing is refused before any spend, except `field/earned`, whose blocks are mined at run init.",
-   "summary": "The entries in play, as paths",
+   "description": "Per-round eval budget — how many cells each candidate is scored on per round. The search split is the bank; each round draws this many cells from it at random. Not the pool's size.",
+   "summary": "Per-round eval budget — how many cells each candidate is scored on per round.",
    "never_axis": "",
    "movable_by": [],
    "held": false,

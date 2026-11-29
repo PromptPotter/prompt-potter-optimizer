@@ -4,7 +4,13 @@ import copy
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
-from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams
+from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers
+from promptpotter.domain.pipeline_params import (
+    WHO_ANSWERS_KEYS,
+    NodeCall,
+    PipelineParams,
+    call_rule,
+)
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
     OUTPUT_CONTRACT_KEYS,
@@ -19,6 +25,27 @@ from promptpotter.domain.pipeline_schema import (
 # What a steer outside its permitted set meets (decisions.md § 0005): `campaign.babysit` grades it C.
 SteerOutside = Literal["babysat", "refused"]
 SteerVerdict = Literal["clean", SteerOutside]
+
+
+def node_rule(schema: PipelineSchema) -> Rule:
+    """A node document's rule: each node a call, an ``object`` param *schema* declares laid key by key."""
+
+    def rule(at: tuple[str, ...]) -> Laid:
+        node = schema.get_node(at[0]) if len(at) == 2 else None
+        typed = node is not None and node.param_types.get(at[1]) == "object"
+        return Laid(Lay.KEYS) if typed else call_rule(at)
+
+    return rule
+
+
+def overlaid(
+    params: PipelineParams, overlay: Mapping[str, Mapping[str, Any]], schema: PipelineSchema
+) -> PipelineParams:
+    """*overlay* laid over *params*' nodes; a node *schema* does not declare refuses."""
+    if undeclared := sorted(overlay.keys() - {n.name for n in schema.declared_nodes}):
+        raise ValueError(f"an overlay names undeclared nodes {undeclared}")
+    layers = [Layer("node", params.laid_nodes), Layer("node", overlay)]
+    return params.with_nodes(fold_layers(node_rule(schema), layers).document) if overlay else params
 
 
 def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:

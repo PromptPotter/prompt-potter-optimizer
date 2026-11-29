@@ -2,42 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from dataclasses import asdict, dataclass, fields
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from pydantic import ConfigDict, Field
+from pydantic import Field
 
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptEdits
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import content_hash
 
-if TYPE_CHECKING:
-    from promptpotter.domain.pipeline_schema import PipelineSchema
-
-
 # A prompt node's shots locus; no field may take its name, nor the render's (`prompt`).
 SHOTS_KEY: str = "shots"
-
-
-class NodeConfig(NodeCall, OptimizerPromptEdits):
-    """An llm node's resolved config, laid flat as the operator lays it: its call keys, naming its
-    provider and model, and the prompt fields it sets over its template (rendered, never sent); its
-    member's knobs are the member's (`optimizer_manifest.py`)."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    provider: str
-    model: str
-    # A float as every route keys and sends it: an int laid here is the same call.
-    temperature: float | None = None
-    top_p: float | None = None
-
-    def call_settings(self) -> dict[str, str | int | float | list[str] | None]:
-        """Its engine call keys as laid, each to its value: what a call is keyed and sent by."""
-        return {k: getattr(self, k) for k in sorted(CALL_CONFIG_KEYS) if k in self.model_fields_set}
-
-    def prompt_edits(self) -> dict[str, str]:
-        return self.model_dump(include=set(PROMPT_FIELDS))
 
 
 def missing_template_vars(
@@ -69,10 +43,6 @@ class JobSearchPoint(FrozenModel):
     @property
     def config_params(self) -> PipelineParams:
         return strip_rendered_prompt(self.pipeline_params)
-
-    def sp_hash(self, pipeline_schema: PipelineSchema) -> str:
-        """Over the SCHEMA-RESOLVED node configs alone: the same across subsets, as :meth:`content_hash` is not."""
-        return pipeline_schema.sp_hash(self.pipeline_params)
 
     def content_hash(self, dataset: list[Any], *, answer_terms: Collection[str]) -> str:
         """Names a campaign's root (``initialization/mint.py::root_cycle_id_of``); no measurement is filed under it."""

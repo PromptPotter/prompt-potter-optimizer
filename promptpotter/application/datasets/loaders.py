@@ -368,7 +368,7 @@ def archive_entry(
     cell_identity: Mapping[str, Mapping[str, Any]],
 ) -> ArchiveEntry:
     """*search_point* filed under *cell_identity* (`PipelineParams.keyed_by`): its id is what it sends."""
-    sp_h = search_point.sp_hash(pipeline_schema)
+    sp_h = pipeline_schema.sp_hash(search_point.pipeline_params)
     params = search_point.pipeline_params
     node_configs = pipeline_schema.node_configs(params.keyed_by(cell_identity))
     return ArchiveEntry(

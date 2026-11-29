@@ -17,7 +17,6 @@ import {
   POOL_SOURCE_INFO,
 } from "@/lib/api/types";
 import {
-  knobGroups,
   knobRange,
   knobText,
   parseParam,
@@ -156,7 +155,7 @@ function KnobGroups({
   const declared = declaredLabel(entry);
   const layerOf = (node: string, key: string) =>
     setBy.get(`optimization.nodes.${node}.config.${key}`);
-  const groups = knobGroups(setup);
+  const groups = setup.knobs;
   const isMain = (node: string, key: string) =>
     setup.main.some((ref) => ref.node === node && ref.knob === key);
   // Served in `main`'s order; the server refuses a manifest whose `main` names no member's knob.

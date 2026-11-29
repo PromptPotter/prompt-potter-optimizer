@@ -206,7 +206,7 @@ def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) ->
 
 def checkin_provider() -> str:
     """What a check-in call sends on, which its `quota.py::paid_call` is admitted against."""
-    return checkin_manifest().config.provider
+    return checkin_manifest().config.answered_by()[0]
 
 
 async def run_checkin(

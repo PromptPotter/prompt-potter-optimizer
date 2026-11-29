@@ -24,7 +24,6 @@ from promptpotter.application.datasets.loaders import (
 )
 from promptpotter.application.datasets.prompts import (
     has_dataset_prompts,
-    pipeline_node_overlay,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
@@ -253,7 +252,11 @@ async def _session(
             backend_client=client,
             pipeline_read=PipelineRead(
                 declaration=declaration,
-                dataset_overlay=pipeline_node_overlay(dataset.pipeline),
+                dataset_overlay={
+                    n: d["config"]
+                    for n, d in (dataset.pipeline.get("nodes") or {}).items()
+                    if d and d.get("config")
+                },
                 endpoint=dataset.endpoint,
             ),
             backend_revision=backend_revision,

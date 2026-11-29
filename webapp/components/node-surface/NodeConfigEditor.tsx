@@ -21,7 +21,6 @@ import {
   seedOverlayFromRows,
   type ConfigMode,
   type ConfigRow,
-  type ValueType,
 } from "@/lib/derivations";
 import { readGap } from "@/lib/hooks/useRead";
 import { useStableContent } from "@/lib/stable";
@@ -86,14 +85,14 @@ export function NodeConfigEditor(props: {
     const edits = Object.fromEntries(
       next
         .filter((r) => marks.has(flatConfigKey(r.node, r.key)))
-        .map((r) => [flatConfigKey(r.node, r.key), r.value]),
+        .map((r) => [flatConfigKey(r.node, r.key), r.text]),
     );
     onChange?.(seedOverlayFromRows(base, edits));
   };
   const update = (i: number, patch: Partial<ConfigRow>) => {
     const next = rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
     const marks =
-      patch.value === undefined
+      patch.text === undefined
         ? touched
         : new Set([...touched, flatConfigKey(next[i]!.node, next[i]!.key)]);
     setRows(next);
@@ -105,7 +104,7 @@ export function NodeConfigEditor(props: {
   const canSetValue = onApply !== undefined || onChange !== undefined;
 
   const lockable = (r: ConfigRow) =>
-    narrowChannel && drawn(r) && r.kind !== "model" && r.kind !== "enum" && !r.neverAxis;
+    narrowChannel && drawn(r) && r.kind !== "model" && r.kind !== "enum" && !r.never_axis;
   const freeValued = rows.filter(lockable);
   const nodeLocked = freeValued.length > 0 && freeValued.every((r) => r.locked);
   const toggleNodeLock = () => {
@@ -143,13 +142,13 @@ export function NodeConfigEditor(props: {
               ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
               readOnly={readOnly || r.pickable === "none"}
               onToggleLock={lockable(r) ? () => update(i, { locked: !r.locked }) : undefined}
-              onValue={canSetValue ? (v) => update(i, { value: v }) : undefined}
+              onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
             />
           );
         }
         const { values, inert, userAdded } = axisMenu(r, caps);
         // Only what the editor may OFFER; the verdict is `POST /campaigns/{id}/cycles/{id}/fork-preview`'s.
-        const pickable = { any: values, permitted: r.permitted, none: [r.value] }[r.pickable];
+        const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
         const barred = values.filter((v) => !pickable.includes(v));
         return (
           <div key={`${r.node}.${r.key}`} className="config-row">
@@ -168,7 +167,7 @@ export function NodeConfigEditor(props: {
                 note={axisNote(r, caps, pickedModel)}
                 readOnly={readOnly}
                 addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
-                onPick={canSetValue ? (v) => update(i, { value: v }) : undefined}
+                onPick={canSetValue ? (v) => update(i, { text: v }) : undefined}
                 onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
                 onAdd={narrowChannel ? (v) => add(i, v) : undefined}
               />
@@ -255,8 +254,8 @@ function EmptyConfig({
 // Ticked and struck stay apart: folded, the model's refusals emit as the campaign's narrowing.
 function axisMenu(row: ConfigRow, caps: ModelCapability | undefined) {
   const ladder = effortLadder(row, caps);
-  const rest = [...new Set([...ladder, ...row.allowed])].filter((v) => v !== row.value);
-  const values = row.value ? [row.value, ...rest] : rest;
+  const rest = [...new Set([...ladder, ...row.allowed])].filter((v) => v !== row.text);
+  const values = row.text ? [row.text, ...rest] : rest;
   const offered = new Set([...row.options, ...ladder]);
   const modelAnswered = row.role === "effort" && caps?.reasoning_efforts != null;
   return {
@@ -272,8 +271,8 @@ function axisNote(
   pickedModel: string,
 ): string {
   const grant =
-    row.movableBy.length > 0
-      ? `Searched by ${row.movableBy.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")} — ticks are what it may pick.`
+    row.movable_by.length > 0
+      ? `Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")} — ticks are what it may pick.`
       : "Nothing searches this axis today — ticks sanction a human fork.";
   if (row.role !== "effort" || !pickedModel || !caps) return grant;
   return `${grant} ${pickedModel}: ${caps.reasoning_note}`;
@@ -345,10 +344,10 @@ function ConfigRowView({
         ) : null}
         {onToggleLock ? (
           <LockButton locked={row.locked} readOnly={readOnly} onClick={onToggleLock} />
-        ) : row.movableBy.length > 0 ? (
+        ) : row.movable_by.length > 0 ? (
           <Term
             className="config-optmovable"
-            content={`Searched by ${row.movableBy.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
+            content={`Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
           >
             🔓
           </Term>
@@ -361,13 +360,13 @@ function ConfigRowView({
       <div className="config-value">
         {!onValue ? (
           <span className={cx("config-static", row.kind === "nested" && "is-structured")}>
-            {row.value || PLACEHOLDER}
+            {row.text || PLACEHOLDER}
           </span>
         ) : (
           <KnobValue
             type={row}
             name={row.key}
-            text={row.value}
+            text={row.text}
             blank="inherit"
             disabled={readOnly}
             className="config-input"
@@ -390,7 +389,7 @@ export function KnobValue({
   className,
   onCommit,
 }: {
-  type: ValueType;
+  type: NodeConfigParam;
   name: string;
   text: string;
   blank: "inherit" | "null";
@@ -448,10 +447,10 @@ export function KnobValue({
 }
 
 function lockReason(row: ConfigRow, readOnly: boolean): string {
-  if (row.neverAxis === "schema_owned") {
+  if (row.never_axis === "schema_owned") {
     return "The structured-output contract — the shape this node answers in, and which slots carry the answer. No optimizer may search it; set it here to steer a fork onto a different contract.";
   }
-  if (row.neverAxis === "cost_lever") {
+  if (row.never_axis === "cost_lever") {
     const held =
       "Never a search axis — the gateway and the route are cost levers set against a measured capture.";
     return readOnly

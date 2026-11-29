@@ -1,26 +1,13 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
-from typing import Any, Literal, NamedTuple
+from collections.abc import Collection, Sequence
+from typing import Literal, NamedTuple
 
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
 from promptpotter.domain.opt_search_point import NodePrompt
-from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.shared.errors import PayloadInvalidError
-
-
-def pipeline_node_overlay(pipeline: Mapping[str, Any]) -> dict[str, NodeCall]:
-    """Each node's ``config`` the definition lays, typed: a mistyped key refuses, by its node."""
-    out: dict[str, NodeCall] = {}
-    for node_name, node_def in (pipeline.get("nodes") or {}).items():
-        cfg = node_def.get("config") if isinstance(node_def, dict) else None
-        if isinstance(cfg, dict) and cfg:
-            out[node_name] = PayloadInvalidError.validating(
-                NodeCall, cfg, under=("pipeline", "nodes", node_name, "config")
-            )
-    return out
 
 
 def has_dataset_prompts(dataset: DatasetDefinition) -> bool:

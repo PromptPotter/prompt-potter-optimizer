@@ -3,68 +3,30 @@ import {
   type DraftPatch,
   type ModelCapability,
   type NodeConfigParam,
-  type OptimizerSetup,
   type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
 } from "@/lib/api/types";
 
 export type ConfigMode = "search-space" | "values";
 
-// What a typed-in value is read as: the served row's kind, bounds and words (a `number` row's
-// `unbounded`); `nested` round-trips as JSON.
-export type ValueType = Pick<
-  NodeConfigParam,
-  | "kind"
-  | "integer"
-  | "nullable"
-  | "minimum"
-  | "exclusive_minimum"
-  | "maximum"
-  | "exclusive_maximum"
-  | "options"
->;
-
-function valueType(p: NodeConfigParam): ValueType {
-  return {
-    kind: p.kind,
-    integer: p.integer,
-    nullable: p.nullable,
-    minimum: p.minimum,
-    exclusive_minimum: p.exclusive_minimum,
-    maximum: p.maximum,
-    exclusive_maximum: p.exclusive_maximum,
-    options: p.options,
-  };
-}
-
-export interface ConfigRow extends ValueType {
+// The served row, plus what the editor holds: the typed-in `text`, the ticks it allows, its lock and
+// whether the emitted seed keeps it even untouched (a transport fact, never provenance: that is `source`).
+export type ConfigRow = NodeConfigParam & {
   node: string;
-  key: string;
-  role: NodeConfigParam["role"];
-  options: string[];
-  value: string;
-  baseValue: string;
-  // Only a free-valued param carries this: an enumerable axis locks by `allowed.length <= 1`.
-  locked: boolean;
+  text: string;
   allowed: string[];
-  // A transport fact (kept in the emitted seed even untouched), never provenance: that is `source`.
+  // Only a free-valued param reads this: an enumerable axis locks by `allowed.length <= 1`.
+  locked: boolean;
   inSeed: boolean;
-  source: NodeConfigParam["source"];
-  neverAxis: NodeConfigParam["never_axis"];
-  movableBy: NodeConfigParam["movable_by"];
-  held: boolean;
-  pickable: NodeConfigParam["pickable"];
-  permitted: string[];
-  description: string;
-}
+};
 
 export function pickedRoute(
   rows: ConfigRow[],
   menu: CapabilityMenu | undefined,
 ): { model: string; caps: ModelCapability | undefined } {
   const picked = rows.find((r) => r.kind === "model");
-  const model = picked?.value ?? "";
-  const provider = rows.find((r) => r.role === "provider" && r.node === picked?.node)?.value ?? "";
+  const model = picked?.text ?? "";
+  const provider = rows.find((r) => r.role === "provider" && r.node === picked?.node)?.text ?? "";
   return { model, caps: menu?.[provider]?.[model] };
 }
 
@@ -78,9 +40,10 @@ function asObj(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }
 
-function asRowValue(kind: string, value: unknown): string {
+// A row's text as the editor shows it: the served value unless *value* is given.
+export function rowText(p: NodeConfigParam, value: unknown = p.value): string {
   if (value == null) return "";
-  return kind === "nested" ? JSON.stringify(value, null, 1) : String(value);
+  return p.kind === "nested" ? JSON.stringify(value, null, 1) : String(value);
 }
 
 function parseNested(raw: string): unknown {
@@ -126,58 +89,17 @@ export function configRows(
   const scoped = node != null ? schema[node] : undefined;
   const entries: [string, NodeConfigParam[]][] =
     node != null ? (scoped ? [[node, scoped]] : []) : Object.entries(schema);
-  const rows: ConfigRow[] = [];
-  for (const [n, params] of entries) {
-    const nodeSeed = asObj(valuesSeed[n]);
-    for (const p of params) {
-      const baseValue = asRowValue(p.kind, p.value);
-      if (mode === "search-space") {
-        rows.push({
-          ...valueType(p),
-          node: n,
-          key: p.key,
-          role: p.role,
-          options: p.options,
-          value: baseValue,
-          baseValue,
-          locked: p.movable_by.length === 0,
-          allowed: p.permitted,
-          inSeed: false,
-          source: p.source,
-          neverAxis: p.never_axis,
-          movableBy: p.movable_by,
-          held: p.held,
-          pickable: p.pickable,
-          permitted: p.permitted,
-          description: p.description,
-        });
-      } else {
-        const inSeed = p.key in nodeSeed;
-        const seedVal = inSeed ? nodeSeed[p.key] : p.value;
-        rows.push({
-          ...valueType(p),
-          node: n,
-          key: p.key,
-          role: p.role,
-          options: p.options,
-          value: asRowValue(p.kind, seedVal),
-          baseValue,
-          locked: false,
-          // The whole menu: a fork may be steered outside the permitted set, taking the grade-C taint.
-          allowed: p.options,
-          inSeed,
-          source: p.source,
-          neverAxis: p.never_axis,
-          movableBy: p.movable_by,
-          held: p.held,
-          pickable: p.pickable,
-          permitted: p.permitted,
-          description: p.description,
-        });
-      }
-    }
-  }
-  return rows;
+  return entries.flatMap(([n, params]) => {
+    const seed = asObj(valuesSeed[n]);
+    return params.map((p): ConfigRow => {
+      const inSeed = mode === "values" && p.key in seed;
+      const row = { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed };
+      // A values row offers the whole menu: a fork may be steered off the permitted set (grade-C taint).
+      return mode === "search-space"
+        ? { ...row, allowed: p.permitted, locked: p.movable_by.length === 0 }
+        : { ...row, allowed: p.options, locked: false };
+    });
+  });
 }
 
 export function rowIntents(rows: ConfigRow[]): ParamIntent[] {
@@ -189,8 +111,8 @@ export function rowIntents(rows: ConfigRow[]): ParamIntent[] {
 export function nodeOverlayPatch(node: string, rows: ConfigRow[]): DraftPatch {
   const config: Record<string, unknown> = {};
   for (const r of rows) {
-    if (r.value !== r.baseValue) {
-      const value = r.value.trim() === "" ? null : parseParam(r, r.value);
+    if (r.text !== rowText(r)) {
+      const value = r.text.trim() === "" ? null : parseParam(r, r.text);
       if (value !== undefined) config[r.key] = value;
     }
   }
@@ -267,8 +189,8 @@ export function seedOverlayFromRows(
   for (const r of rows) {
     if (r.kind === "prompt") continue; // the fork's prompt rides `origin_prompts`, never config
     const edit = edits[flatConfigKey(r.node, r.key)];
-    if (!r.inSeed && (edit === undefined || edit === r.value)) continue;
-    const raw = edit ?? r.value;
+    if (!r.inSeed && (edit === undefined || edit === r.text)) continue;
+    const raw = edit ?? r.text;
     const value = raw.trim() === "" ? (r.inSeed ? null : undefined) : parseParam(r, raw);
     if (value === undefined) continue;
     (overlay[r.node] ??= {})[r.key] = value;
@@ -276,30 +198,12 @@ export function seedOverlayFromRows(
   return overlay;
 }
 
-export interface KnobGroup {
-  node: string;
-  kind: string;
-  knobs: NodeConfigParam[];
-}
-
-// Each member's knobs as its `node_config_schema` rows, in the member's declared order.
-export function knobGroups(setup: OptimizerSetup): KnobGroup[] {
-  return setup.knobs.map(({ node, kind, keys }) => {
-    const rows = setup.node_config_schema[node];
-    const knobs = keys.flatMap((key) => {
-      const row = rows?.find((r) => r.key === key);
-      return row ? [row] : [];
-    });
-    return { node, kind, knobs };
-  });
-}
-
 export function knobText(value: unknown): string {
   if (value === null || value === undefined) return "";
   return typeof value === "string" ? value : JSON.stringify(value);
 }
 
-function withinBounds(knob: ValueType, n: number): boolean {
+function withinBounds(knob: NodeConfigParam, n: number): boolean {
   return (
     (knob.minimum === null || n >= knob.minimum) &&
     (knob.exclusive_minimum === null || n > knob.exclusive_minimum) &&
@@ -308,7 +212,7 @@ function withinBounds(knob: ValueType, n: number): boolean {
   );
 }
 
-export function knobRange(knob: ValueType): string | null {
+export function knobRange(knob: NodeConfigParam): string | null {
   const low = knob.exclusive_minimum ?? knob.minimum;
   const high = knob.exclusive_maximum ?? knob.maximum;
   if (low === null && high === null) return null;
@@ -319,7 +223,7 @@ export function knobRange(knob: ValueType): string | null {
 
 // The one reading of a typed-in value, by the served row's type: `undefined` is unrepresentable
 // (off its bounds, a bad nested draft), which every emitter drops; a blank is null where legal.
-export function parseParam(type: ValueType, text: string): unknown {
+export function parseParam(type: NodeConfigParam, text: string): unknown {
   const t = text.trim();
   if (type.kind === "number" || type.kind === "nested") {
     if (t === "") return type.nullable ? null : undefined;

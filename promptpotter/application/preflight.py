@@ -334,8 +334,9 @@ def unpriced_routes(
     selected = select_optimizer(config.optimization)
     routes = dict.fromkeys(task_routes(pipeline_params, schema))
     for cfg in (selected.node_config(n) for n in selected.llm_nodes):
+        provider, model = cfg.answered_by()
         hosts = cfg.route_order
-        routes[cfg.model, cfg.provider, tuple(hosts) if hosts else None] = None
+        routes[model, provider, tuple(hosts) if hosts else None] = None
     return [
         f"{model} ({provider})"
         for model, provider, hosts in routes

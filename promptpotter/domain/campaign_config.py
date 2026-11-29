@@ -509,15 +509,6 @@ def is_node_knob(path: tuple[str, ...]) -> bool:
     return len(path) == 5 and path[:2] == ("optimization", "nodes")
 
 
-def node_knob_layers[N: str](stamps: Mapping[tuple[str, ...], N]) -> dict[str, dict[str, N]]:
-    """Per optimizer node, each config key a layer laid, and that layer."""
-    out: dict[str, dict[str, N]] = {}
-    for path, layer in stamps.items():
-        if is_node_knob(path):
-            out.setdefault(path[2], {})[path[4]] = layer
-    return out
-
-
 class CycleConfig(FrozenModel):
     """What one cycle runs: its chain's spans laid in order over the declaration, each child's over
     its parent's, so no reader lays a part of one again. Built by ``laid`` alone."""

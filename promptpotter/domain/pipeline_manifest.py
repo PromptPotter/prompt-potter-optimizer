@@ -6,49 +6,50 @@ from typing import Any, Literal, Self
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, lay_nodes, resolved_key
+from promptpotter.domain.optimizer_template import (
+    PROMPT_FIELDS,
+    OptimizerPromptEdits,
+    OptimizerPromptTemplate,
+)
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, resolved_key
 from promptpotter.domain.pipeline_schema import NodeKind
-from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import PayloadInvalidError
 
 
-def prompt_key(config: NodeConfig) -> str | None:
+def prompt_key(config: NodeCall) -> str | None:
     """The `resolved_prompts` key a node's config names; ``None`` where it runs no prompt."""
     return resolved_key(config.prompt_family, config.prompt_version)
 
 
-def typed_config(cfg: Mapping[str, object]) -> NodeConfig:
-    """*cfg*'s call keys typed, and on a node running a prompt the prompt fields it sets over the
-    template; any other key is its member's knob, which the member's own model types."""
-    calls = {k: v for k, v in cfg.items() if k in CALL_CONFIG_KEYS}
-    runs_prompt = resolved_key(calls.get("prompt_family"), calls.get("prompt_version"))
-    edits = {f: cfg[f] for f in PROMPT_FIELDS if f in cfg} if runs_prompt else {}
-    return NodeConfig.model_validate({**calls, **edits})
+def prompt_edits(config: NodeCall) -> dict[str, str]:
+    """The prompt fields *config* sets over its template (`laid_config` typed each a string)."""
+    return {f: v for f, v in config.laid_keys().items() if f in PROMPT_FIELDS}
 
 
-def laid_config(
-    owner: str, node: str, cfg: Mapping[str, object], *, knobs: Collection[str]
-) -> NodeConfig:
-    """`typed_config`, refusing a key that is neither a call key, one of *knobs* nor, on a node
-    running a prompt, a prompt field; a mistyped one is refused at the key it was laid as
-    (`optimization.nodes.{node}.config.{field}`)."""
-    try:
-        config = typed_config(cfg)
-    except ValidationError as exc:
-        raise PayloadInvalidError.refusing(
-            exc.errors(include_input=False, include_url=False),
-            under=("optimization", "nodes", node, "config"),
-        ) from exc
-    prompt = config.model_fields_set & set(PROMPT_FIELDS)
-    if unknown := sorted(set(cfg) - CALL_CONFIG_KEYS - set(knobs) - prompt):
+def laid_config(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]) -> NodeCall:
+    """An llm node's call: *cfg*'s call keys and, on a node running a prompt, its prompt fields; a
+    key not one of *knobs* (its member's to type) refuses, as do a call naming no provider/model
+    and a prompt field no string (at `optimization.nodes.{node}.config.{field}`)."""
+    laid = cfg.laid_keys()
+    prompt = laid.keys() & set(PROMPT_FIELDS) if prompt_key(cfg) else set()
+    if unknown := sorted(laid.keys() - CALL_CONFIG_KEYS - set(knobs) - prompt):
         raise ValueError(
             f"{owner} node {node!r} names {unknown} in its config, which is neither a call "
             f"setting ({sorted(CALL_CONFIG_KEYS)}), one of its knobs ({sorted(knobs)}) nor, on a "
             f"node running a prompt, a prompt field ({list(PROMPT_FIELDS)})."
         )
-    return config
+    cfg.answered_by()
+    try:
+        OptimizerPromptEdits.model_validate({f: laid[f] for f in prompt})
+    except ValidationError as exc:
+        raise PayloadInvalidError.refusing(
+            exc.errors(include_input=False, include_url=False),
+            under=("optimization", "nodes", node, "config"),
+        ) from exc
+    return NodeCall.model_validate(
+        {k: v for k, v in laid.items() if k in CALL_CONFIG_KEYS | prompt}
+    )
 
 
 class ManifestNode(FrozenModel):
@@ -58,7 +59,7 @@ class ManifestNode(FrozenModel):
     makes: str | None = None
     # The backend-shaped menu of the node's searchable params (`pipeline_parsing.py`).
     optimizer: dict[str, Any] | None = None
-    config: dict[str, Any] = Field(default_factory=dict)
+    config: NodeCall = Field(default_factory=NodeCall)
 
 
 class PipelineManifest(FrozenModel):
@@ -90,10 +91,13 @@ class PipelineManifest(FrozenModel):
     ) -> PipelineManifest:
         laid = lay_nodes(
             under,
-            {name: node.config for name, node in self.nodes.items()},
+            {name: node.config.laid_keys() for name, node in self.nodes.items()},
             {name: cfg for name, cfg in over.items() if name in self.nodes},
         )
-        nodes = {n: node.model_copy(update={"config": laid[n]}) for n, node in self.nodes.items()}
+        nodes = {
+            n: node.model_copy(update={"config": NodeCall.model_validate(laid[n])})
+            for n, node in self.nodes.items()
+        }
         return self.model_copy(update={"nodes": nodes})
 
 
@@ -127,7 +131,7 @@ class CheckinPipelineManifest(PipelineManifest):
     """The bench's check-in `pipeline.yaml`: one llm node, `checkin`, whose config holds no knob."""
 
     @cached_property
-    def config(self) -> NodeConfig:
+    def config(self) -> NodeCall:
         return laid_config("the check-in", CHECKIN_NODE, self.nodes[CHECKIN_NODE].config, knobs=())
 
     @model_validator(mode="after")

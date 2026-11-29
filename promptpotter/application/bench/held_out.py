@@ -276,7 +276,7 @@ async def verify_candidate(
         schema = session.bound_resolution.chain
         # Before a cell is bought: fresh cells of another searchpoint would read as this one's.
         jsp = opened.points.measured(entry)
-        sp_hash = jsp.sp_hash(schema)
+        sp_hash = schema.sp_hash(jsp.pipeline_params)
         # Carries the prompt: keyed on config alone, candidates sharing a model read as one.
         predicate = dict(
             laid_chain(schema.node_configs(jsp.pipeline_params.keyed_by(session.cell_identity)))
@@ -471,7 +471,7 @@ async def measure_noise_floor(
         scorer.fitness_unit,
     )
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
-    sp_hash = origin_sp.sp_hash(session.bound_resolution.chain)
+    sp_hash = session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params)
     cells: list[WalkedCell] = []
     composites: list[float] = []
     fitnesses: list[float] = []

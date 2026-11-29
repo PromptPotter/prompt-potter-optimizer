@@ -21,30 +21,14 @@ import { fixture } from "@/lib/test-fixtures";
 function row(
   over: Partial<ConfigRow> & { key: string; kind: ConfigRow["kind"] },
 ): ConfigRow {
-  return {
-    node: "n",
-    role: "",
+  const served = fixture("NodeConfigParam", {
     integer: false,
-    nullable: false,
     minimum: null,
-    exclusive_minimum: null,
     maximum: null,
-    exclusive_maximum: null,
     options: [],
-    value: "",
-    baseValue: "",
-    locked: false,
-    allowed: [],
-    inSeed: false,
-    source: "unset",
-    neverAxis: "",
-    movableBy: [],
-    held: false,
-    pickable: "any",
-    permitted: [],
-    description: "",
-    ...over,
-  };
+    value: null,
+  });
+  return { ...served, node: "n", text: "", locked: false, allowed: [], inSeed: false, ...over };
 }
 
 describe("nodeOverlayPatch (search-space emit)", () => {
@@ -69,14 +53,14 @@ describe("nodeOverlayPatch (search-space emit)", () => {
       row({
         key: "temperature",
         kind: "number",
-        value: "0.2",
-        baseValue: "0.3",
+        text: "0.2",
+        value: 0.3,
       }),
       row({
         key: "model",
         kind: "model",
-        value: "m2",
-        baseValue: "m1",
+        text: "m2",
+        value: "m1",
         allowed: ["m1", "m2"],
         options: ["m1", "m2"],
       }),
@@ -115,6 +99,9 @@ const schema: Record<string, NodeConfigParam[]> = {
     fixture("NodeConfigParam", {
       key: "temperature",
       kind: "number",
+      integer: false,
+      minimum: null,
+      maximum: null,
       value: 0,
       movable_by: ["proposer"],
       source: "dataset",
@@ -154,7 +141,7 @@ describe("configRows (search-space mode)", () => {
     };
     const rows = configRows(answered, lie, "search-space", "n");
     const byKey = Object.fromEntries(rows.map((r) => [r.key, r]));
-    expect(byKey.temperature?.value).toBe("0.4");
+    expect(byKey.temperature?.text).toBe("0.4");
     expect(byKey.temperature?.locked).toBe(false);
     expect(byKey.max_tokens?.locked).toBe(true);
   });
@@ -187,7 +174,7 @@ describe("configRows (search-space mode)", () => {
     expect(byKey.fmt?.allowed).toEqual([]);
   });
 
-  it("value and baseValue start equal, so an untouched row emits nothing", () => {
+  it("a row's text starts as its served value, so an untouched row emits nothing", () => {
     const rows = configRows(
       {
         n: [
@@ -220,10 +207,10 @@ describe("configRows (values mode)", () => {
       "openai/gpt-oss-120b",
       "openai/gpt-oss-20b",
     ]);
-    expect(byKey.model!.neverAxis).toBe("");
+    expect(byKey.model!.never_axis).toBe("");
     expect(byKey.reasoning_effort!.kind).toBe("enum");
     expect(byKey.temperature!.kind).toBe("number");
-    expect(byKey.max_tokens!.value).toBe("");
+    expect(byKey.max_tokens!.text).toBe("");
   });
 
   it("seeds the value from the candidate overlay over the config floor", () => {
@@ -233,7 +220,7 @@ describe("configRows (values mode)", () => {
       "values",
     );
     const re = rows.find((r) => r.role === "effort")!;
-    expect(re.value).toBe("high");
+    expect(re.text).toBe("high");
     expect(re.inSeed).toBe(true);
     expect(rows.find((r) => r.key === "temperature")!.inSeed).toBe(false);
     expect(re.source).toBe("dataset");
@@ -254,8 +241,8 @@ describe("configRows (values mode)", () => {
     const withNested = { llm_only: [...schema.llm_only!, nested] };
     const rows = configRows(withNested, {}, "values");
     const drawn = rows.find((r) => r.key === "layout")!;
-    expect(drawn.movableBy).toEqual(["proposer"]);
-    expect(JSON.parse(drawn.value)).toEqual({ instruction: ["plan"] });
+    expect(drawn.movable_by).toEqual(["proposer"]);
+    expect(JSON.parse(drawn.text)).toEqual({ instruction: ["plan"] });
     expect(seedOverlayFromRows(rows, {})).toEqual({});
     const edited = seedOverlayFromRows(rows, {
       "llm_only.layout": '{"instruction":["critique"]}',
@@ -291,7 +278,7 @@ describe("configRows (values mode)", () => {
       "values",
     );
     expect(
-      JSON.parse(rows.find((r) => r.key === "answer_fields")!.value),
+      JSON.parse(rows.find((r) => r.key === "answer_fields")!.text),
     ).toEqual(["answer"]);
     expect(
       seedOverlayFromRows(rows, { "llm_only.answer_fields": '["reasoning"]' }),
@@ -303,7 +290,7 @@ describe("configRows (values mode)", () => {
       "llm_only",
       configRows(withOwned, {}, "search-space", "llm_only").map((r) =>
         r.key === "answer_fields"
-          ? { ...r, value: '["reasoning", "answer"]' }
+          ? { ...r, text: '["reasoning", "answer"]' }
           : r,
       ),
     );
@@ -518,6 +505,8 @@ describe("parseParam (a value typed in, read by its served row)", () => {
       key: "k",
       kind: "number",
       integer: true,
+      minimum: null,
+      maximum: null,
       declared: 10,
       value: 10,
       ...over,
@@ -557,8 +546,8 @@ describe("parseParam (a value typed in, read by its served row)", () => {
         key: "max_tokens",
         kind: "number",
         integer: true,
-        value: "1.5",
-        baseValue: "64",
+        text: "1.5",
+        value: 64,
       }),
     ]);
     expect(patch.config).toBeUndefined();

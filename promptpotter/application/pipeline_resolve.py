@@ -29,7 +29,6 @@ from promptpotter.application.datasets.draft_campaign import (
 )
 from promptpotter.application.datasets.prompts import (
     declared_origin_prompts,
-    pipeline_node_overlay,
 )
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import (
@@ -64,20 +63,16 @@ from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFil
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.layer_fold import Layer, fold_layers, laid_by
+from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.opt_search_point import OptSearchPoint, render_prompt
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
+    node_rule,
     output_contract,
     pin_default_routes,
     steers_disallowed_model,
 )
-from promptpotter.domain.pipeline_params import (
-    NodeCall,
-    PipelineParams,
-    laid_calls,
-    node_rule,
-)
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, laid_calls
 from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
     parse_pipeline_response,
@@ -92,7 +87,6 @@ from promptpotter.domain.pipeline_schema import (
     NodeOutputSchema,
     NodeSearchNarrowing,
     ParamLayer,
-    ParamSource,
     PipelineSchema,
     running_only,
 )
@@ -128,9 +122,6 @@ from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)
 
 
-type Provenance = dict[str, dict[str, ParamSource]]
-
-
 @dataclass(frozen=True)
 class ParamLayers:
     """What a subject's nodes run with, as ONE fold over `PARAM_LAYERS` in their declared order.
@@ -145,14 +136,13 @@ class ParamLayers:
     evolved: Mapping[str, Any] = field(default_factory=dict)
     origin_prompt: Mapping[str, Any] = field(default_factory=dict)
 
-    def fold(self) -> tuple[PipelineParams, Provenance]:
-        """The params, and per node and key the layer that laid it."""
+    def fold(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
+        """The params, and the fold they read: per node and key the layer that laid it."""
         layers = [
             Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS
         ]
         folded = fold_layers(node_rule(self.schema), layers)
-        provenance: Provenance = {node: dict(stamps) for node, stamps in folded.stamped().items()}
-        return self._params(folded.document), provenance
+        return self._params(folded.document), folded
 
     def _params(self, nodes: Mapping[str, Mapping[str, Any]]) -> PipelineParams:
         return PipelineParams().with_steps(list(self.schema.active_steps)).with_nodes(nodes)
@@ -537,7 +527,7 @@ class Resolution:
         )
 
     @functools.cached_property
-    def _folded(self) -> tuple[PipelineParams, Provenance]:
+    def _folded(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
         return ParamLayers(
             schema=self.schema,
             dataset=self.read.dataset_overlay,
@@ -568,7 +558,7 @@ class Resolution:
         return self._folded[0]
 
     @property
-    def provenance(self) -> Provenance:
+    def param_fold(self) -> Folded[ParamLayer]:
         return self._folded[1]
 
     @functools.cached_property
@@ -660,9 +650,9 @@ def merge_outside_run(
     declaration = served.over(templated)
     declared = parse_pipeline_response(declaration)
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
-    read = PipelineRead(
-        declaration=declaration, dataset_overlay=pipeline_node_overlay(templated), laid=laid
-    )
+    nodes = (templated.get("nodes") or {}).items()
+    overlay = {n: d["config"] for n, d in nodes if d and d.get("config")}
+    read = PipelineRead(declaration=declaration, dataset_overlay=overlay, laid=laid)
     return Resolution(
         config=config,
         verifier_graded=bank is not None and bank.verifier_graded,

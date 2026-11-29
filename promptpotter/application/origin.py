@@ -243,7 +243,7 @@ def try_inherit_fork_origin(
             "role": MeasurementRole.ORIGIN,
             "position": ORIGIN_POSITION,
             "individual": resolved_origin,
-            "sp_hash": sp.sp_hash(session.bound_resolution.chain),
+            "sp_hash": session.bound_resolution.chain.sp_hash(sp.pipeline_params),
             "resolved_params": sp.config_params.dump(),
         }
     )

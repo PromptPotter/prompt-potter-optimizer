@@ -702,7 +702,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'default' | 'unset';
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -4087,8 +4087,50 @@ export interface ConfigNodeKnobs {
   node: string;
   /** The node's type: sampler | eliminator | selector | … */
   kind: string;
-  /** Its knobs' keys, in declared order, each a row of `node_config_schema[node]` */
-  keys: string[];
+  /** Its knobs' rows of `node_config_schema[node]`, in declared order */
+  knobs: NodeConfigParam[];
+}
+
+/** One param a node carries, in the COMPLETE per-node list a reader sums
+ * `movable_by` over. */
+export interface NodeConfigParam {
+  key: string;
+  value: unknown;
+  /** The value the manifest declares — a campaign's floor */
+  declared: unknown;
+  kind: 'model' | 'enum' | 'number' | 'bool' | 'string' | 'prompt' | 'description' | 'nested';
+  /** A `number` row takes whole numbers only */
+  integer: boolean;
+  /** Whether null is a legal value (an opt-in knob, off) */
+  nullable: boolean;
+  /** The least legal value, itself legal; null when none */
+  minimum: number | null;
+  /** A bound every legal value lies strictly above; null when none */
+  exclusive_minimum: number | null;
+  /** The greatest legal value, itself legal; null when none */
+  maximum: number | null;
+  /** A bound every legal value lies strictly below; null when none */
+  exclusive_maximum: number | null;
+  options: string[];
+  description: string;
+  /** The description's first sentence, cut at its first clause where that runs
+   * long: the one line a setup surface shows before the whole text */
+  summary: string;
+  never_axis: '' | 'cost_lever' | 'schema_owned';
+  movable_by: ('proposer' | 'optimizer')[];
+  held: boolean;
+  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  permitted: string[];
+  permitted_stated: boolean;
+  /** `provider` the route's host, `effort` the reasoning ladder a model answers,
+   * `answer_format` the text/json toggle, `schema_family` a registry schema
+   * the backend owns */
+  role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
+  /** What its reader may steer it to without the babysit act: `any` value; only a
+   * `permitted` one (a model); `none` (a cost lever, which any move steers
+   * outside). A steer binds only a campaign read by an account without
+   * `campaign.babysit`; a declaration binds none */
+  pickable: 'any' | 'permitted' | 'none';
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4188,48 +4230,6 @@ export interface PackOffer {
   entries: number;
   /** Whether `packs` names it under this config */
   on: boolean;
-}
-
-/** One param a node carries, in the COMPLETE per-node list a reader sums
- * `movable_by` over. */
-export interface NodeConfigParam {
-  key: string;
-  value: unknown;
-  /** The value the manifest declares — a campaign's floor */
-  declared: unknown;
-  kind: 'model' | 'enum' | 'number' | 'bool' | 'string' | 'prompt' | 'description' | 'nested';
-  /** A `number` row takes whole numbers only */
-  integer: boolean;
-  /** Whether null is a legal value (an opt-in knob, off) */
-  nullable: boolean;
-  /** The least legal value, itself legal; null when none */
-  minimum: number | null;
-  /** A bound every legal value lies strictly above; null when none */
-  exclusive_minimum: number | null;
-  /** The greatest legal value, itself legal; null when none */
-  maximum: number | null;
-  /** A bound every legal value lies strictly below; null when none */
-  exclusive_maximum: number | null;
-  options: string[];
-  description: string;
-  /** The description's first sentence, cut at its first clause where that runs
-   * long: the one line a setup surface shows before the whole text */
-  summary: string;
-  never_axis: '' | 'cost_lever' | 'schema_owned';
-  movable_by: ('proposer' | 'optimizer')[];
-  held: boolean;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'default' | 'unset';
-  permitted: string[];
-  permitted_stated: boolean;
-  /** `provider` the route's host, `effort` the reasoning ladder a model answers,
-   * `answer_format` the text/json toggle, `schema_family` a registry schema
-   * the backend owns */
-  role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
-  /** What its reader may steer it to without the babysit act: `any` value; only a
-   * `permitted` one (a model); `none` (a cost lever, which any move steers
-   * outside). A steer binds only a campaign read by an account without
-   * `campaign.babysit`; a declaration binds none */
-  pickable: 'any' | 'permitted' | 'none';
 }
 
 /** How far the search reaches on one node: an unmoved param is SHUT, an absent
@@ -5717,7 +5717,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f82389619a33018a";
+export const SERVED_CONTRACT = "5298e6ba884a6d2d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -46,6 +46,7 @@ from promptpotter.domain.job import (
     Job,
     LaunchMove,
 )
+from promptpotter.domain.judges import JudgeStage
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, LifetimeSpend, budget_text
 from promptpotter.domain.phases import RunState
@@ -628,7 +629,12 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
         BackendCells(
             connector.name, cells_paid_by(stores, connector, cells), connector.cells_priced
         ),
-        *(provider_send(keys, provider) for provider in dict.fromkeys(c.provider for c in calls)),
+        *(
+            provider_send(keys, provider)
+            for provider in dict.fromkeys(
+                c.provider if isinstance(c, JudgeStage) else c.answered_by()[0] for c in calls
+            )
+        ),
     )
 
 

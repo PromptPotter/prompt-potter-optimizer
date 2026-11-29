@@ -90,6 +90,7 @@ from promptpotter.domain.optimizer_state import (
     CritiqueReadout,
 )
 from promptpotter.domain.paired_reading import ReadingState
+from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import OptimizerFact, Round
@@ -310,7 +311,7 @@ def parse_population(
     for cp in proposals:
         pipeline_overlay = cp.overlay
         opt_sp = cp.individual
-        merged_pp = pipeline_params.overlaid(pipeline_overlay, schema)
+        merged_pp = overlaid(pipeline_params, pipeline_overlay, schema)
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
         prompt_edit = candidate_delta(opt_sp, parent).prompt
         failures = l1_prompt_fields_open(prompt_edit, pipeline_schema=schema)
@@ -377,7 +378,7 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
 
 async def _generate(ctx: NodeContext) -> L1Generation:
     l2 = ctx.slice(L2Memory)
-    # Unsteered, the call runs at the node's own temperature; `NodeConfig` types a steered one.
+    # Unsteered, the call runs at the node's own temperature; `NodeCall` types a steered one.
     return await l1_generate(
         ctx,
         n_variants=variants_this_round(ctx.knobs(L1GenerateKnobs).n_variants, l2),

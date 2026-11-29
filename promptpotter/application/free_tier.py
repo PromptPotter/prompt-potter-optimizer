@@ -16,7 +16,6 @@ from promptpotter.domain.judges import JudgeStage
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import KnobLayer, PipelineNode, PipelineSchema
-from promptpotter.domain.search_point import NodeConfig
 from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
@@ -43,9 +42,7 @@ def tier_ceiling(stores: Stores) -> float | None:
     return free_tier().ceiling_usd if on_free_tier(stores) else None
 
 
-def model_calls(
-    selected: ManifestSelection, config: CampaignConfig
-) -> list[NodeConfig | JudgeStage]:
+def model_calls(selected: ManifestSelection, config: CampaignConfig) -> list[NodeCall | JudgeStage]:
     """THE roster of what a run declaring *config* calls beside its connector's cells: its
     optimizer's nodes, then its judges' stages. Admission prices it and the free tier fences it,
     so a new kind of call is both by construction."""
@@ -190,7 +187,8 @@ def outside_free_tier(
         if called.provider not in fence.providers:
             continue
         role = "judge" if isinstance(called, JudgeStage) else "optimizer"
-        if (bounds := tier.optimizer_models.get(model := called.model)) is None:
+        model = called.model if isinstance(called, JudgeStage) else called.answered_by()[1]
+        if (bounds := tier.optimizer_models.get(model)) is None:
             out.append(f"the {role} model {model}")
             continue
         laid = called.model_dump(include=set(bounds), exclude_unset=True)

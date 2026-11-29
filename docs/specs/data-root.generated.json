@@ -1823,9 +1823,7 @@
             "additionalProperties": false,
             "properties": {
               "config": {
-                "additionalProperties": true,
-                "title": "Config",
-                "type": "object"
+                "$ref": "#/$defs/NodeCall"
               },
               "description": {
                 "anyOf": [
@@ -1872,6 +1870,10 @@
               "type"
             ],
             "title": "ManifestNode",
+            "type": "object"
+          },
+          "NodeCall": {
+            "additionalProperties": true,
             "type": "object"
           },
           "NodeKind": {
@@ -3546,9 +3548,7 @@
             "additionalProperties": false,
             "properties": {
               "config": {
-                "additionalProperties": true,
-                "title": "Config",
-                "type": "object"
+                "$ref": "#/$defs/NodeCall"
               },
               "description": {
                 "anyOf": [
@@ -3672,6 +3672,10 @@
               "main"
             ],
             "title": "ManifestSwitch",
+            "type": "object"
+          },
+          "NodeCall": {
+            "additionalProperties": true,
             "type": "object"
           },
           "NodeKind": {

@@ -10,7 +10,6 @@ import type {
 import { describe, expect, it } from "vitest";
 import {
   armObserveConfig,
-  observeOptions,
   originPoint,
   resolveObserveSubject,
   type ObserveSelection,
@@ -335,6 +334,11 @@ describe("resolveObserveSubject — every state resolves its row by arm key", ()
   it("round:the arm the picked round's reading is taken off — its crown, else the served leader", () => {
     const one = resolveObserveSubject(closed, stood, { ...NO_PICK, round: 1 });
     expect(one.state).toBe("round");
+    expect(one.options).toEqual([
+      { value: "best", label: "Best" },
+      { value: "latest", label: "Most recent" },
+      { value: "round", label: "Round 1" },
+    ]);
     expect(one.point).toMatchObject({
       round: 1,
       label: "C1.2",
@@ -417,20 +421,5 @@ describe("originPoint — the origin as the served tree names it", () => {
 
   it("is null until the tree names one — never round 0's first row", () => {
     expect(originPoint(null)).toBeNull();
-  });
-});
-
-describe("observeOptions", () => {
-  it("DROPS unavailable states rather than disabling them, and keeps one order", () => {
-    const none = { best: false, latest: false, round: false };
-    expect(observeOptions({ ...none, best: true, latest: true })).toEqual([
-      { value: "best", label: "Best" },
-      { value: "latest", label: "Most recent" },
-    ]);
-    expect(observeOptions({ ...none, latest: true, round: true }, 4)).toEqual([
-      { value: "latest", label: "Most recent" },
-      { value: "round", label: "Round 4" },
-    ]);
-    expect(observeOptions(none)).toEqual([]);
   });
 });

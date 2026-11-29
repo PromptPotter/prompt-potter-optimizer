@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, field_validator
 
-from promptpotter.domain.pipeline_params import PipelineParams, lay_nodes
+from promptpotter.domain.pipeline_overlay import overlaid
+from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -304,9 +305,7 @@ class OptSearchPoint(FrozenModel):
                 node: NodePrompt(fields=fields.get(node, {}), shots=shots.get(node, []))
                 for node in sorted(fields.keys() | shots.keys())
             },
-            pipeline_params=self.pipeline_params.with_nodes(
-                lay_nodes(self.pipeline_params.laid_nodes, overlay, schema=schema)
-            ),
+            pipeline_params=overlaid(self.pipeline_params, overlay, schema),
             lineage=self.lineage,
         )
 

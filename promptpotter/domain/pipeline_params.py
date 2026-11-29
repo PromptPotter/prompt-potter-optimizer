@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from enum import Enum
-from typing import TYPE_CHECKING, Annotated, Any, Self
+from typing import Annotated, Any, Self
 
 from pydantic import (
     ConfigDict,
@@ -19,11 +19,8 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import core_schema
 
-from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers
+from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
 from promptpotter.domain.strict_model import FrozenModel
-
-if TYPE_CHECKING:
-    from promptpotter.domain.pipeline_schema import PipelineSchema
 
 # Where the laid document names the chain beside its nodes: the wire's spelling, and the dump's.
 STEPS_KEY = "steps"
@@ -138,6 +135,12 @@ class NodeCall(FrozenModel):
         the wire sends, and every dump of a call."""
         return self.model_dump()
 
+    def answered_by(self) -> tuple[str, str]:
+        """``(provider, model)``: who answers a call the bench sends, refused where either is unset."""
+        if self.provider is None or self.model is None:
+            raise ValueError(f"a call names no provider/model: {self.laid_keys()}")
+        return self.provider, self.model
+
 
 def laid_calls(calls: Mapping[str, NodeCall]) -> dict[str, dict[str, Any]]:
     return {node: call.laid_keys() for node, call in calls.items()}
@@ -229,35 +232,17 @@ class PipelineParams(FrozenModel):
             }
         )
 
-    def overlaid(self, overlay: Mapping[str, Mapping[str, Any]], schema: PipelineSchema) -> Self:
-        """*overlay* laid over its nodes; a node *schema* does not declare refuses."""
-        if undeclared := sorted(overlay.keys() - {n.name for n in schema.declared_nodes}):
-            raise ValueError(f"an overlay names undeclared nodes {undeclared}")
-        return (
-            self.with_nodes(lay_nodes(self.laid_nodes, overlay, schema=schema)) if overlay else self
-        )
-
 
 # A node never takes the name of a carrier field: the laid document reads `steps` as the chain, and
 # refuses `nodes` (`_split`), so no door builds a node of either name.
 RESERVED_NODE_NAMES = frozenset(PipelineParams.model_fields)
 
 
-def node_rule(schema: PipelineSchema | None) -> Rule:
-    """A node document's rule: each node a call, an ``object`` param *schema* declares laid key by key."""
-
-    def rule(at: tuple[str, ...]) -> Laid:
-        if len(at) == 1:
-            return Laid(Lay.CALL)
-        node = schema.get_node(at[0]) if schema is not None and len(at) == 2 else None
-        typed = node is not None and node.param_types.get(at[1]) == "object"
-        return Laid(Lay.KEYS if typed else Lay.WHOLE)
-
-    return rule
+def call_rule(at: tuple[str, ...]) -> Laid:
+    """A node document's rule where no schema types a param: each node a call, each key whole."""
+    return Laid(Lay.CALL if len(at) == 1 else Lay.WHOLE)
 
 
-def lay_nodes(
-    *layers: Mapping[str, Mapping[str, Any]], schema: PipelineSchema | None = None
-) -> dict[str, dict[str, Any]]:
-    """*layers* of a node document, each over the last, by `node_rule`."""
-    return fold_layers(node_rule(schema), [Layer("node", layer) for layer in layers]).document
+def lay_nodes(*layers: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+    """*layers* of a node document, each over the last, by `call_rule`."""
+    return fold_layers(call_rule, [Layer("node", layer) for layer in layers]).document

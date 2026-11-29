@@ -456,10 +456,6 @@ sole route for a backend tunable.
   own roster); `variants_this_round` caps a steer at 3× the knob (declare the cap on the knob); `Cycle.optimizer`
   is cached per config, so a steered selection keys on the steer. **Rides with:** W. **Re-test:**
   `git grep -nE "L2Memory.steered|steered_layout" -- promptpotter` is empty (2 now).
-- **A node's param stamp admits a knob stamp** (wr-config, 11-29): `pipeline_schema.py::ParamSource` admits
-  `KnobLayer` only because `optimizer_setup` passes knob stamps (`run_wiring.py::MintLaid.stamps`) as param
-  stamps. Root: one stamp type for the node document. **Rides with:** the node-document row. **Re-test:**
-  `ParamSource` names no `KnobLayer`.
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
   whose evidence is empty or that names an absent header, and serves none of them, while a finding
@@ -474,17 +470,14 @@ sole route for a backend tunable.
   before the schema types it), and schema, parsing, overlay and knobs each hold a view of the document
   (6 modules define one: `potter/records.py`, `pipeline_overlay`, `pipeline_params`, `pipeline_parsing`,
   `pipeline_schema`, `search_point`; 22 name `NodeCall`, 31 carry the bag). The untyped edges show it:
-  `datasets/prompts.py::pipeline_node_overlay` skips a non-dict node or config silently,
   `pipeline_parsing.py::_registered` answers `None` for a family no registry holds,
-  `ManifestNode.optimizer` is a `dict[str, Any]`, `pipeline_schema.py::node_config_schema` takes optional
-  `values` / `sources` that act as fallbacks, and `layer_fold.py::_laid` ignores a non-list SUBSET value.
+  `ManifestNode.optimizer` is a `dict[str, Any]`, and `layer_fold.py::_laid` ignores a non-list SUBSET value.
   Action: one typed node document with knobs a view on it; the steer a named layer.
   **Rides with:** area 07's chain. w11-config2 counts 24 files naming `NodeCall`, and finds an edge
   of it: `datasets/ingest.py::_open_checkin_of` cannot tell an origin-opened draft from a plain pick
   (same `DatasetBasis`), so a plain pick may reopen it; the draft does not record its opener.
-  w11-config3 typed the archive carrier (`NodeChain`) and cut the rest. `NodeConfig`'s typed readers
-  are `bench/llm_call.py` (5: `provider`/`model` required, `temperature` a float), `optimizer_manifest.py`
-  (5) and `free_tier.py` (1); the steer's readers are potter's `l1.py`, `members.py`,
+  w11-config3 typed the archive carrier (`NodeChain`) and cut the rest; b5-node made an optimizer
+  node's call the one `NodeCall` (`pipeline_manifest.py::laid_config`). The steer's readers are potter's `l1.py`, `members.py`,
   `dispatch/injections/layer_state.py` and `dispatch/prompts.py`, and its layer would ride
   `NodeContext.knobs`. The chain's Owns hold those. One edge of it: `ArchiveConfig.config_key` is
   stored beside the `node_configs` it derives from.
@@ -778,7 +771,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   admission (narr-2's review): the acts are served once faults 1 serves `next_acts`. **Rides with:** webd. **Re-test:**
   `git ls-files webapp/lib/derivations | grep -v __tests__ | xargs wc -l` falls by the served facts.
   w11-web3: `candidate-search-point.ts::nodeConfigs` still filters non-dict nodes out of
-  `resolved_params`, and `node-config.ts::knobGroups` joins `knobs` to `node_config_schema` by key.
+  `resolved_params`.
 - **A hand-kept mirror of the served shapes, Python side**: the webapp's went (b5-fixtures: its
   values are `webapp/lib/served-values.generated.ts`, read off the offline world's served run by
   `scripts/offline_world.py::served_reads`). `tests/factories.py` (1,571 lines), its Python twin,

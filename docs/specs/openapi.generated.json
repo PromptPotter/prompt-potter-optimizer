@@ -4850,18 +4850,18 @@
       "ConfigNodeKnobs": {
         "additionalProperties": false,
         "properties": {
-          "keys": {
-            "description": "Its knobs' keys, in declared order, each a row of `node_config_schema[node]`",
-            "items": {
-              "type": "string"
-            },
-            "title": "Keys",
-            "type": "array"
-          },
           "kind": {
             "description": "The node's type: sampler | eliminator | selector | …",
             "title": "Kind",
             "type": "string"
+          },
+          "knobs": {
+            "description": "Its knobs' rows of `node_config_schema[node]`, in declared order",
+            "items": {
+              "$ref": "#/components/schemas/NodeConfigParam"
+            },
+            "title": "Knobs",
+            "type": "array"
           },
           "node": {
             "description": "The manifest node that owns these knobs",
@@ -4872,7 +4872,7 @@
         "required": [
           "node",
           "kind",
-          "keys"
+          "knobs"
         ],
         "title": "ConfigNodeKnobs",
         "type": "object"
@@ -12002,7 +12002,6 @@
               "evolved",
               "origin_prompt",
               "output_contract",
-              "default",
               "unset"
             ],
             "title": "Source",
@@ -15818,7 +15817,6 @@
               "evolved",
               "origin_prompt",
               "output_contract",
-              "default",
               "unset"
             ],
             "title": "Source",
