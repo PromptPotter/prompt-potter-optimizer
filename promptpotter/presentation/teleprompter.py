@@ -10,6 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, override
 
+from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.domain.export import PromptExport
 from promptpotter.shared.extras import Extra, require_extra
 
@@ -44,7 +45,7 @@ from promptpotter.domain.spend import Budget
 def compile_loop(**knobs: Any) -> OptimizationLayer:
     """The knobs a compile sets, laid over `defaults.yaml` as its definition will be: refused here."""
     loop: OptimizationLayer = OptimizationLayer.model_validate(knobs)
-    ConfigLayers.stating(CampaignLayer(optimization=loop)).config()
+    ConfigLayers.stating(CampaignLayer(optimization=loop)).config(entry_root())
     return loop
 
 

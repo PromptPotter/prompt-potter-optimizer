@@ -16,7 +16,6 @@ from promptpotter.application.commands.dispatcher import Applier, DispatchedToCy
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.holds import campaign_sends
 from promptpotter.application.jobs.launcher.admission import paid_pass
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.session import LaunchClock
 from promptpotter.application.views.readout import ReadoutProjection
@@ -104,7 +103,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
         session, config = opened.session, opened.config
         origin_sp = opened.points.measured(rounds[0].origin)
         clock = LaunchClock.now()
-        optimizer = select_optimizer(config.optimization)
+        optimizer = session.bound_resolution.optimizer
         readout = ReadoutProjection(session, sink=None)
         banked: BenchPasses | None = None
         # The round an `at_end` launch grades under: its last.

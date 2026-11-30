@@ -542,7 +542,7 @@ class HostSession:
         if missing := [a for a in prompt.arguments if not arguments.get(a)]:
             raise PayloadInvalidError(f"prompt {name!r} needs {', '.join(missing)}")
         instruction = _TO_THE_GATE.format(draft_id=arguments["draft_id"])
-        template = await off_loop(checkin_template)
+        template = await off_loop(checkin_template, self.caller.stores.root)
         return template.compile_prompt(consultation_instruction=instruction)
 
 

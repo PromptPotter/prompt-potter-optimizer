@@ -162,7 +162,8 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
     # Over what *hop* runs, so a knob its parent's start set refuses before a fork is minted.
     parent = cycle_config(stores, at).config
     select_optimizer(
-        CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization
+        CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization,
+        stores.root,
     )
     return start
 

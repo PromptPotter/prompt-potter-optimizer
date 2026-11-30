@@ -14,7 +14,7 @@ from promptpotter.application.config_map import (
     declared_couplings,
     node_decls,
 )
-from promptpotter.application.free_tier import free_fence, free_task_models
+from promptpotter.application.free_tier import free_fence, free_tier
 from promptpotter.application.optimizer_contract import (
     MANIFESTS,
     NODE_MEMBERS,
@@ -92,6 +92,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     campaign_defaults,
 )
 from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import BadRequestError, PotterError
 from promptpotter.shared.hashing import stable_hash
@@ -492,13 +493,13 @@ def optimizer_setup(
     )
 
 
-def optimizer_roster() -> OptimizerRoster:
+def optimizer_roster(root: Root) -> OptimizerRoster:
     default = campaign_defaults()["optimization"]["optimizer"]
     names = sorted(MANIFESTS.table, key=lambda n: (n != default, n))
     origins = MANIFESTS.origins
     entries = []
     for name in names:
-        selected = select_optimizer(bench_choice(name))
+        selected = select_optimizer(bench_choice(name), root)
         origin = None if origins[name] == BUILT_IN else origins[name]
         entries.append(
             OptimizerEntry(name=name, version=selected.version, paper=selected.paper, origin=origin)
@@ -566,7 +567,7 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     the API's sweep, and a route none answered stays offered, as through an outage."""
     models = res.schema.selectable_models()
     if free:
-        models = [model for model in models if model in free_task_models()]
+        models = [model for model in models if model in free_tier(res.root).task_models]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
     if not providers or res.cycle.config.optimization.budget.usd is None:
         return models
@@ -925,7 +926,7 @@ def config_map(res: Resolution) -> ConfigMapResponse:
         )
         for estimand in Estimand
     ]
-    active = {c.name for c in check_couplings(config)}
+    active = {c.name for c in check_couplings(selected, config)}
     couplings = [
         ConfigCoupling(
             name=c.name,

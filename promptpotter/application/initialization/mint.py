@@ -174,10 +174,10 @@ def refuse_unrunnable(
     if pools := selected.pool_refusals(mint=mint):
         raise PayloadInvalidError("; ".join(pools), code="optimizer_overlay")
     refuse_below_reasoning_floor(
-        [*pipeline_params.nodes.items(), *optimizer_node_configs(selected)]
+        [*pipeline_params.nodes.items(), *optimizer_node_configs(selected, stores.root)]
     )
     refused = route_refusal(
-        campaign_config, pipeline_params, schema, stores=stores, connector=res.connector
+        selected, campaign_config, pipeline_params, schema, stores=stores, connector=res.connector
     )
     if refused is not None:
         raise refused
@@ -588,6 +588,7 @@ async def arm_plans(
         )
         refuse_arm_below_round(
             _arm_of(plan),
+            plan.optimizer,
             plan.cycle.config,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
@@ -771,7 +772,9 @@ async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -
     session = plans[0].session
     assert session.dataset_name, "a framing commits to the dataset the session opened"
     with scoped(ledger=draft_ledger(session.store, draft_id)):
-        async with paid_call(stores=session.store, bucket="checkin", provider=checkin_provider()):
+        async with paid_call(
+            stores=session.store, bucket="checkin", provider=checkin_provider(session.store.root)
+        ):
             await commit_task_framing(
                 session.store,
                 session.dataset_name,

@@ -22,7 +22,6 @@ from promptpotter.application.initialization.scoring_scope import (
     open_diagnostic,
     verb_ledger,
 )
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import walked_rows
@@ -288,7 +287,7 @@ async def verify_candidate(
         # Search split only: `verify_on_saturation` runs inside the loop, which must decide on no bench row.
         search = session.state.scoring.partition.search
         unmeasured = [s for s in search if s.key not in measured_keys]
-        round_cells = select_optimizer(campaign_config.optimization).round_cells(len(search))
+        round_cells = session.bound_resolution.optimizer.round_cells(len(search))
         if not unmeasured:
             return VerifySaturated(
                 dataset_name=campaign.dataset_name, already_measured=len(measured_keys)

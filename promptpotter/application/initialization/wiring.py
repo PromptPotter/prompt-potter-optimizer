@@ -25,7 +25,6 @@ from promptpotter.application.datasets.loaders import (
 from promptpotter.application.datasets.prompts import (
     has_dataset_prompts,
 )
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -280,7 +279,7 @@ def declare_run_wiring(session: Session, campaign_config: CampaignConfig) -> Non
     """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's, a
     launch's or a fork's, under the selection its config makes."""
     campaign = session.campaign
-    selected = select_optimizer(campaign_config.optimization)
+    selected = session.bound_resolution.optimizer
     session.store.campaigns.append(
         session.hop,
         RunWiringRecord(
@@ -356,6 +355,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         recorded=session.pipeline_read,
         cycle=cycle,
         connector=session.backend_client.connector,
+        root=session.store.root,
         reads_menu=True,
         bank=session.bank,
         prompted_by=dataset if ships_prompts else None,

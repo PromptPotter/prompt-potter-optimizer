@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import functools
 import random
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
@@ -16,7 +15,6 @@ from promptpotter.application.optimizer_contract import ReadArm, RoundSamples, S
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     RoundPlan,
-    select_optimizer,
     steered_selection,
 )
 from promptpotter.application.scoring.round_analysis import ended_on
@@ -134,7 +132,7 @@ class Cycle:
     ) -> Cycle:
         sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
-        selected = select_optimizer(config.optimization)
+        selected = session.bound_resolution.optimizer
         key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.state.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
@@ -187,10 +185,10 @@ class Cycle:
             seed = f"{seed}:{purpose.arm.replicate}"
         return random.Random(f"{seed}:{round_num}:{tag}")
 
-    @functools.cached_property
+    @property
     def optimizer(self) -> ManifestSelection:
-        """What the cycle's config selects, once per cycle: a manifest edit lands at its next."""
-        return select_optimizer(self.config.optimization)
+        """What its session's resolution selected: a manifest edit lands at the next launch."""
+        return self.session.bound_resolution.optimizer
 
     @property
     def selection(self) -> Round:
@@ -446,7 +444,12 @@ class RoundContext:
         if not cycle.slices.carries(Steer) or not (steer := cycle.slices.get(Steer)).nodes:
             return cycle.optimizer
         if self._steered is None or self._steered[0] != steer:
-            self._steered = (steer, steered_selection(cycle.config.optimization, steer))
+            self._steered = (
+                steer,
+                steered_selection(
+                    cycle.optimizer, cycle.config.optimization, steer, cycle.session.store.root
+                ),
+            )
         return self._steered[1]
 
     @property

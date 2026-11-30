@@ -1,13 +1,14 @@
-"""The free tier: what a free account may run, read off ``config/paths.py::free_tier_path``."""
+"""The free tier: what a free account may run, read off its install's `free_tier.yaml`."""
 
 from __future__ import annotations
 
 import functools
 from collections.abc import Iterator, Mapping, Sequence
+from pathlib import Path
 from typing import Any, NamedTuple
 
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
-from promptpotter.config.paths import free_tier_path
+from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -20,13 +21,16 @@ from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
 from promptpotter.infrastructure.store.io import read_yaml
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 
 
-def free_tier() -> FreeTier:
-    """Read each time, so an operator's edit holds from the next check."""
-    return FREE_TIER_ADAPTER.validate_python(read_yaml(free_tier_path()))
+def free_tier(root: Root) -> FreeTier:
+    """*root*'s own copy where its operator edits one, else the shipped one: read each time, so an
+    edit holds from the next check."""
+    shipped = PACKAGE_ROOT / "assets" / "free_tier.yaml"
+    return FREE_TIER_ADAPTER.validate_python(read_yaml(root.shadow(Path(shipped.name), shipped)))
 
 
 def on_free_tier(stores: Stores) -> bool:
@@ -39,7 +43,7 @@ def on_free_tier(stores: Stores) -> bool:
 def tier_ceiling(stores: Stores) -> float | None:
     """The USD one launch may hold on the free tier: an admission bound (`holds.py::_admitted`),
     so no operator axis lifts it. ``None`` off it."""
-    return free_tier().ceiling_usd if on_free_tier(stores) else None
+    return free_tier(stores.root).ceiling_usd if on_free_tier(stores) else None
 
 
 def model_calls(
@@ -60,6 +64,8 @@ class FreeFence(NamedTuple):
     task: bool
     # The providers whose sends draw it: an optimizer node on any other is unfenced.
     providers: frozenset[str]
+    # The tier as the fence read it.
+    tier: FreeTier
 
 
 def free_fence(stores: Stores, connector: Connector) -> FreeFence | None:
@@ -75,6 +81,7 @@ def free_fence(stores: Stores, connector: Connector) -> FreeFence | None:
             for provider in providers()
             if (key := paying_key(keys, provider)) is not None and draws_coupon(key.paid_by)
         ),
+        tier=free_tier(stores.root),
     )
 
 
@@ -85,7 +92,7 @@ def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[La
     at is `free_tier_overlay`'s."""
     if not fence.task and not fence.providers:
         return []
-    tier = free_tier()
+    tier = fence.tier
     layers: list[Layer[KnobLayer]] = [Layer("free_tier", tier.campaign)]
     if schema is not None and fence.task:
         layers.append(Layer("free_tier", functools.partial(_bounded_narrowing, schema, tier)))
@@ -117,7 +124,7 @@ def free_tier_overlay(
     param that model's bounds name and nothing chosen for it sets, launched at the lowest."""
     if fence is None or not fence.task:
         return {}
-    tier = free_tier()
+    tier = fence.tier
     return {
         node.name: {
             **({} if node.current_config.model == model else {"model": model}),
@@ -146,19 +153,15 @@ def _bounded_nodes(
             yield node, model, chosen, bounds
 
 
-def free_task_models() -> frozenset[str]:
-    return frozenset(free_tier().task_models)
-
-
 def outside_free_tier(
+    selected: ManifestSelection,
     config: CampaignConfig,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
     fence: FreeFence,
 ) -> list[str]:
     """What the run could send on the coupon, launched or searched, that the tier does not list."""
-    selected = select_optimizer(config.optimization)
-    tier = free_tier()
+    tier = fence.tier
     space = schema.narrow(config.optimizer_narrowing)
     task = fence.task
     out = [
@@ -200,13 +203,13 @@ def outside_free_tier(
     return list(dict.fromkeys(out))
 
 
-def outside_free_tier_refusal(outside: Sequence[str]) -> PayloadInvalidError | None:
+def outside_free_tier_refusal(outside: Sequence[str], tier: FreeTier) -> PayloadInvalidError | None:
     if outside:
         return PayloadInvalidError(
             "\n".join(
                 f"{what} is not part of the free tier yet. To ask for it, open an issue: "
                 f"{settings.BRAND_DOCS_URL}/issues or message us on LinkedIn: "
-                f"{free_tier().ask.linkedin}"
+                f"{tier.ask.linkedin}"
                 for what in outside
             ),
             code="not_on_free_tier",

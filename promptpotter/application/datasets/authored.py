@@ -51,6 +51,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 )
 from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
@@ -199,19 +200,21 @@ class ConfigLayers(NamedTuple):
         ``campaign``, so a later campaign on it starts where this one did."""
         return self.folded().document
 
-    def config(self) -> CampaignConfig:
-        """Both layers laid; the optimizer it names must select."""
-        return selected_config(self.folded().document)[0]
+    def config(self, root: Root) -> CampaignConfig:
+        """Both layers laid; the optimizer it names must select under *root*."""
+        return selected_config(self.folded().document, root)[0]
 
 
-def selected_config(document: Mapping[str, Any]) -> tuple[CampaignConfig, ManifestSelection]:
+def selected_config(
+    document: Mapping[str, Any], root: Root
+) -> tuple[CampaignConfig, ManifestSelection]:
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
         raise PayloadInvalidError(
             validation_reason(exc, shown=1), code="campaign_config_invalid"
         ) from exc
-    return out, select_optimizer(out.optimization)
+    return out, select_optimizer(out.optimization, root)
 
 
 @dataclass(frozen=True)

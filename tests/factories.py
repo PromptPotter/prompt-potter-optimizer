@@ -882,7 +882,10 @@ def inner_cells(
     laid = campaign or defaulted_config({})
     by_dataset = {
         on[name]: InnerCell(
-            laid, cell_optimizer(select_optimizer(bench_choice(name)), laid.scoring)
+            laid,
+            cell_optimizer(
+                select_optimizer(bench_choice(name), fact_root()), laid.scoring, fact_root()
+            ),
         )
         for name in optimizers
     }
@@ -896,14 +899,14 @@ def seat_definitions(stores: Stores, seats: InnerCells) -> dict[str, RunnableDef
 
 
 def pobb_knobs(**bend: Any) -> PoBBKnobs:
-    shipped = cast("PoBBKnobs", select_optimizer(bench_choice("potter")).knobs("pobb"))
+    shipped = cast("PoBBKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("pobb"))
     return shipped.model_copy(update=bend)
 
 
 def election_knobs() -> ElectionKnobs:
     return cast(
         "ElectionKnobs",
-        select_optimizer(bench_choice("potter")).knobs("paired_election"),
+        select_optimizer(bench_choice("potter"), fact_root()).knobs("paired_election"),
     )
 
 

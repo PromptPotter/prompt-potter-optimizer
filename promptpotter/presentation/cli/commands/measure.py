@@ -45,7 +45,7 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
 
     hop = target()
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as opened:
-        report = ab_replay_cycle(hop, opened.session, opened.config)
+        report = ab_replay_cycle(hop, opened.session)
 
         scope = f"campaign {report.campaign_id} — {report.n_cycles} cycle(s), {report.n_rounds} round(s)"
         if not report.divergences:

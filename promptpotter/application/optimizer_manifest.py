@@ -22,12 +22,7 @@ from promptpotter.application.optimizer_contract import (
     Steer,
     llm_nodes,
 )
-from promptpotter.config.paths import (
-    PACKAGE_ROOT,
-    checkin_assets_root,
-    checkin_manifest_path,
-    optimizer_manifest_path,
-)
+from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmRole
@@ -70,6 +65,7 @@ from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import read_json, read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
@@ -298,6 +294,8 @@ class ManifestSelection:
     node_levers: Mapping[str, Mapping[str, Any]]
     # Each llm node's keys its manifest config leaves to `optimization.call_target`.
     called: Mapping[str, tuple[str, ...]]
+    # Every manifest directory it resolved from: its own, then what a switch extends and swaps from.
+    directories: tuple[Path, ...]
 
     @property
     def version(self) -> str:
@@ -621,7 +619,7 @@ class ManifestSelection:
             # What an initializer seeds its pool from is prompt MATERIAL stored as data, which no file hash reads.
             behaviour=stable_hash(
                 [
-                    behaviour_key(self.name, self.members, manifest_directories(self.name)),
+                    behaviour_key(self.name, self.members, self.directories),
                     {
                         i.name: i.starting_content(self, admits, shelf)
                         for i in self.plan.initializers
@@ -787,31 +785,37 @@ def _carrying_knobs(schema: PipelineSchema, declared: PipelineManifest) -> Pipel
     return schema.model_copy(update={"declared_nodes": nodes})
 
 
-def _located(name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
+def manifest_file(root: Root, shipped: Path) -> Path:
+    """The manifest *shipped* resolves from: *root*'s copy where its operator edits one."""
+    return root.shadow(
+        Path("optimizers") / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml"
+    )
+
+
+def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
     try:
         shipped = MANIFESTS.get(name).directory
     except PayloadInvalidError as exc:
         raise NotFoundError(f"No optimizer named {name!r}", code="optimizer_unknown") from exc
-    return shipped, authored_manifest(optimizer_manifest_path(shipped))
+    return shipped, authored_manifest(manifest_file(root, shipped))
 
 
-def manifest_directories(name: str) -> tuple[Path, ...]:
-    """Every manifest directory *name* resolves from: its own, then what a switch extends and swaps from."""
-    _, authored = _located(name)
+def _directories(root: Root, name: str) -> tuple[Path, ...]:
+    _, authored = _located(root, name)
     read = [name]
     if isinstance(authored, ManifestSwitch):
         read += [authored.extends, *(swap.of for swap in authored.swap.values())]
-    return tuple(_located(n)[0] for n in read)
+    return tuple(_located(root, n)[0] for n in read)
 
 
-def _stamps(name: str) -> tuple[tuple[Path, Signature | None], ...]:
+def _stamps(root: Root, name: str) -> tuple[tuple[Path, Signature | None], ...]:
     # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch.
-    paths = [optimizer_manifest_path(directory) for directory in manifest_directories(name)]
+    paths = [manifest_file(root, directory) for directory in _directories(root, name)]
     return tuple((path, file_sig(path)) for path in paths)
 
 
-def _whole(name: str) -> tuple[PipelineManifest, dict[str, Any]]:
-    shipped, authored = _located(name)
+def _whole(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
+    shipped, authored = _located(root, name)
     if isinstance(authored, ManifestSwitch):
         raise _walk_refused(
             name, "a switch extends and swaps from whole manifests, never a switch."
@@ -819,16 +823,16 @@ def _whole(name: str) -> tuple[PipelineManifest, dict[str, Any]]:
     return authored, _read_schemas(shipped / "resolved_schemas.json")
 
 
-def _resolved(name: str) -> tuple[PipelineManifest, dict[str, Any]]:
+def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
     """*name*'s manifest and output schemas; a switch's swapped node brings its prompt and schema."""
-    _, authored = _located(name)
+    _, authored = _located(root, name)
     if not isinstance(authored, ManifestSwitch):
-        return _whole(name)
-    base, base_schemas = _whole(authored.extends)
+        return _whole(root, name)
+    base, base_schemas = _whole(root, authored.extends)
     schemas, prompts = dict(base_schemas), dict(base.resolved_prompts)
     swapped: dict[str, tuple[str, ManifestNode]] = {}
     for old, swap in authored.swap.items():
-        source, source_schemas = _whole(swap.of)
+        source, source_schemas = _whole(root, swap.of)
         node = source.nodes.get(swap.node)
         if old not in base.nodes or node is None or swap.node in base.nodes:
             raise _walk_refused(
@@ -865,13 +869,14 @@ def _resolved(name: str) -> tuple[PipelineManifest, dict[str, Any]]:
 
 @functools.lru_cache(maxsize=32)
 def _select(
+    root: Root,
     name: str,
     _stamped: tuple[tuple[Path, int], ...],
     target: CallTarget,
     overlay_json: str,
     gate: ArmGateMode,
 ) -> ManifestSelection:
-    declared, schemas = _resolved(name)
+    declared, schemas = _resolved(root, name)
     manifest = declared.calling(target.model_dump())
     called = {
         n: keys
@@ -948,6 +953,7 @@ def _select(
         node_knobs=node_knobs,
         node_levers=node_levers,
         called=called,
+        directories=_directories(root, name),
     )
     # At load, never mid-round: an edge no roster member closes would raise inside round 1.
     if open_ := _open_edges(selected):
@@ -1076,26 +1082,29 @@ def bench_choice(optimizer: str) -> OptimizerChoice:
     )
 
 
-def select_optimizer(choice: OptimizerChoice) -> ManifestSelection:
-    """The ONE selection: the roster must close as ``arm_gate`` walks it, under ``author`` the
-    seat in its proposers' place."""
+def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+    """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
+    under ``author`` the seat in its proposers' place. It reads no budget."""
     name = choice.optimizer
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     try:
-        return _select(name, _stamps(name), choice.call_target, overlay, choice.arm_gate)
+        stamps = _stamps(root, name)
+        return _select(root, name, stamps, choice.call_target, overlay, choice.arm_gate)
     except ValueError as exc:
         raise PayloadInvalidError(
             f"optimization.nodes refused by optimizer {name!r}: {exc}", code="optimizer_overlay"
         ) from exc
 
 
-def steered_selection(choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
-    """*choice*'s selection, *steer* laid last as each target bounds it: a round's."""
-    base, stated = select_optimizer(choice), llm_nodes()
+def steered_selection(
+    base: ManifestSelection, choice: OptimizerChoice, steer: Steer, root: Root
+) -> ManifestSelection:
+    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's."""
+    stated = llm_nodes()
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return select_optimizer(choice.model_copy(update={"nodes": nodes}))
+    return select_optimizer(choice.model_copy(update={"nodes": nodes}), root)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:
@@ -1164,19 +1173,23 @@ def _checkin_at(path: Path, _sig: Signature | None) -> CheckinManifest:
     return CheckinManifest(manifest=manifest, schema=_parse(manifest, schemas))
 
 
-def checkin_manifest() -> CheckinManifest:
-    path = checkin_manifest_path()
+def _checkin_file(root: Root) -> Path:
+    return root.shadow(Path("checkin") / "pipeline.yaml", checkin_assets_root() / "pipeline.yaml")
+
+
+def checkin_manifest(root: Root) -> CheckinManifest:
+    path = _checkin_file(root)
     return _checkin_at(path, file_sig(path))
 
 
-def checkin_template() -> OptimizerPromptTemplate:
+def checkin_template(root: Root) -> OptimizerPromptTemplate:
     """No panel is filled into the check-in, so any other ``{{slot}}`` reaches the model literally."""
-    checkin = checkin_manifest()
+    checkin = checkin_manifest(root)
     template = running_prompt(CHECKIN_NODE, checkin.config, checkin.manifest)
     if unknown := template.unknown_slots({"consultation_instruction"}):
         raise FileUnreadableError(
             FileKind.OPTIMIZER_PROMPT,
-            path=str(checkin_manifest_path()),
+            path=str(_checkin_file(root)),
             reason=unknown_slots_said(CHECKIN_NODE, unknown),
         )
     return template
@@ -1195,9 +1208,11 @@ def resolved_overrides(overrides: Mapping[str, Mapping[str, Any]]) -> dict[str, 
     return nodes
 
 
-def base_optimizer_template(inner: ManifestSelection, name: str) -> OptimizerPromptTemplate:
+def base_optimizer_template(
+    inner: ManifestSelection, name: str, root: Root
+) -> OptimizerPromptTemplate:
     """L4-override-free: the bench's check-in where it declares *name*, else *inner*'s under its overlay's edits."""
-    checkin = checkin_manifest()
+    checkin = checkin_manifest(root)
     if checkin.schema.get_node(name) is not None:
         return running_prompt(name, checkin.config, checkin.manifest)
     return running_prompt(name, inner.node_config(name), inner.manifest)

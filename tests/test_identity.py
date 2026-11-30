@@ -208,6 +208,7 @@ from promptpotter.application.optimizer_manifest import (
     bench_choice,
     checkin_manifest,
     checkin_template,
+    manifest_file,
     running_prompt,
     select_optimizer,
     steered_selection,
@@ -427,6 +428,7 @@ from promptpotter.infrastructure.store.layout import (
     inner_sandboxes_dir,
 )
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, derived, file_sig
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.presentation.cli import main as cli_main
@@ -563,7 +565,8 @@ def _armed(
     (`spawn.py::arm_layer`) over the cell's config, which a draft's node edits may already carry."""
     laid = {"optimizer": optimizer, "degradation_threshold": 0.0, "nodes": drafted or {}}
     return select_optimizer(
-        defaulted_config({"optimization": laid}).overlaid(spawn.arm_layer(arm)).optimization
+        defaulted_config({"optimization": laid}).overlaid(spawn.arm_layer(arm)).optimization,
+        fact_root(),
     )
 
 
@@ -636,7 +639,7 @@ def test_an_arm_no_render_can_apply_is_banked_as_its_cells_fault(offline: Router
 
 
 def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stores) -> None:
-    capo = select_optimizer(bench_choice("capo"))
+    capo = select_optimizer(bench_choice("capo"), fact_root())
     every = frozenset(Presumption)
     c1 = {"l1_generate": {"instruction": "widen the axes"}}
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
@@ -659,18 +662,36 @@ def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stor
     ), "a manifest walking its initial population apart ran under the treatment of one racing it"
 
 
+def test_a_selection_reads_the_shadow_of_the_root_it_is_handed(tmp_path: Path) -> None:
+    # Two homes in one process: an operator's edit under one is never read under the other.
+    home, other = fact_root(), Root.at(tmp_path / "other")
+    shipped = select_optimizer(bench_choice("capo"), home)
+    directory = shipped.directories[0]
+    authored = yaml.safe_load(manifest_file(other, directory).read_text("utf-8"))
+    shadow = other.home / "optimizers" / directory.name / "pipeline.yaml"
+    shadow.parent.mkdir(parents=True)
+    shadow.write_text(yaml.safe_dump({**authored, "version": "edited"}), "utf-8")
+    assert manifest_file(other, directory) == shadow, "the root's shadow is not its manifest"
+    assert select_optimizer(bench_choice("capo"), other).version == "edited"
+    assert select_optimizer(bench_choice("capo"), home).version == shipped.version, (
+        "a shadow under one root reached a selection under another"
+    )
+
+
 def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> None:
     # Uncapped, one L2 answer buys a round any number of arms its campaign never priced.
     choice = bench_choice("potter")
-    base = select_optimizer(choice).knobs_of("l1_generate", L1GenerateKnobs)
+    base = select_optimizer(choice, fact_root()).knobs_of("l1_generate", L1GenerateKnobs)
     cap = base.n_variants * base.n_variants_steer_cap
     for asked, lands in ((1, 1), (cap, cap), (cap + 7, cap)):
         steer = Steer().onto("l1_generate", {"n_variants": asked, "temperature": 0.9})
-        selected = steered_selection(choice, steer)
+        selected = steered_selection(
+            select_optimizer(choice, fact_root()), choice, steer, fact_root()
+        )
         laid = selected.knobs_of("l1_generate", L1GenerateKnobs).n_variants
         sent = selected.call_settings("l1_generate")["temperature"]
         assert (laid, sent) == (lands, 0.9), f"a steer of {asked} variants laid {laid}"
-    unsteered = select_optimizer(choice)
+    unsteered = select_optimizer(choice, fact_root())
     assert unsteered.knobs_of("l1_generate", L1GenerateKnobs) == base, "a steer reached the config"
 
 
@@ -684,7 +705,8 @@ def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Sto
             call_target=BENCH_TARGET,
             optimizer="potter",
             nodes={"block_pool": earned_only},
-        )
+        ),
+        fact_root(),
     )
     with pytest.raises(PayloadInvalidError):
         select_optimizer(
@@ -693,7 +715,8 @@ def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Sto
                 call_target=BENCH_TARGET,
                 optimizer="potter",
                 nodes={"block_pool": earned_only, "l1_generate": closed},
-            )
+            ),
+            fact_root(),
         )
     stray_shot = ManifestNodeOverlay(config={"active": ["not-a-sample-key"]})
     named = select_optimizer(
@@ -702,7 +725,8 @@ def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Sto
             call_target=BENCH_TARGET,
             optimizer="capo",
             nodes={"demo_pool": stray_shot},
-        )
+        ),
+        fact_root(),
     )
     unranked = _unranked()
     assert named.pool_refusals(
@@ -763,7 +787,8 @@ class _Packs:
                 call_target=BENCH_TARGET,
                 optimizer="potter",
                 nodes={"block_pool": overlay},
-            )
+            ),
+            fact_root(),
         )
 
     def treated(self, names: list[str], active: list[str], admitted: Any = None) -> Any:
@@ -868,11 +893,12 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                         # Routed as a check-in's door routes it (`checkin_call_context`).
                         config=call_mod.routed(
                             NodeCall.model_validate(
-                                checkin_manifest().config.model_dump(exclude_unset=True) | laid
+                                checkin_manifest(fact_root()).config.model_dump(exclude_unset=True)
+                                | laid
                             ),
                             default_routes(),
                         ),
-                        template=checkin_template(),
+                        template=checkin_template(fact_root()),
                         cache=reuse,
                         clamp=clamp,
                         seed=seed,
@@ -1556,7 +1582,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         (config_file, b"campaign:\n  optimization: 3\n", lambda: validated_campaign_config(campaign_file_block(config_file), path=config_file), stored),
         (blocklist, b'{"emails": "ada@x.com"}', lambda: grants.block_email(blocklist, "eve@x.com", actor="o", audit_path=tmp_path / "audit.jsonl"), stored),
         (grants_file, b'{"grants": 3}', lambda: grants.list_grants(grants_file), stored),
-        (fact_root().home / "checkin" / "pipeline.yaml", typo.encode(), checkin_template, ("optimizer_prompt_invalid", 500)),
+        (fact_root().home / "checkin" / "pipeline.yaml", typo.encode(), lambda: checkin_template(fact_root()), ("optimizer_prompt_invalid", 500)),
         (tiered.campaigns.layout(beside).export, b"{not an export", lambda: tiered.campaigns.read_export(beside), ("export_unreadable", 409)),
         (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), ("bank_unreadable", 409)),
         (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), ("bank_unreadable", 409)),
@@ -1660,7 +1686,8 @@ def test_a_potter_template_filling_an_undeclared_slot_is_refused_as_its_prompt()
                     "optimizer": "potter",
                     "nodes": typo_overlay,
                 }
-            )
+            ),
+            fact_root(),
         )
     assert (typo.value.code, typo.value.http_status) == (
         FileKind.OPTIMIZER_PROMPT.code,
@@ -2939,7 +2966,7 @@ def test_a_declaration_lays_back_what_it_dropped_from_the_defaults() -> None:
     # A raw layer's null clears as a door's does: what is validated is what every mint runs.
     for knob in ("temperature", "max_tokens", "reasoning_effort", "transcripts"):
         raw = {"optimization": {"nodes": {"l1_critique": {"config": {knob: None}}}}}
-        config = ConfigLayers.over_defaults(raw).config()
+        config = ConfigLayers.over_defaults(raw).config(fact_root())
         declared = declare_run(
             config, dataset_hash="d", connector="llm_only", bench_defaults_pin="p"
         )
@@ -3016,7 +3043,7 @@ def test_an_arm_off_its_head_to_heads_record_is_refused_before_it_mints(
 ) -> None:
     stores = built_stores
     arming, door_layers, rows = _arming(stores)
-    optimizer = door_layers.config().optimization.optimizer
+    optimizer = door_layers.config(fact_root()).optimization.optimizer
 
     def arm_of(key: str, budget: Budget, *, h2h: str = "h") -> list[CyclePlan]:
         request = HeadToHeadRequest(
@@ -3337,7 +3364,7 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
             )
         }
     )
-    running = select_optimizer(effective_config(declared.spec).optimization)
+    running = select_optimizer(effective_config(declared.spec).optimization, fact_root())
     runs_under = running.treatment(
         campaign_admits(effective_config(declared.spec), opened.pipeline_read.declared_schema()),
         stores.block_packs,
@@ -3366,7 +3393,9 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
 def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_keeps_it() -> None:
     target = CallTarget(provider="groq", model="other/model")
     for name in ("potter", "levi", "capo", "gepa"):
-        moved = select_optimizer(bench_choice(name).model_copy(update={"call_target": target}))
+        moved = select_optimizer(
+            bench_choice(name).model_copy(update={"call_target": target}), fact_root()
+        )
         assert {(moved.node_config(n).provider, moved.model(n)) for n in moved.llm_nodes} == {
             ("groq", "other/model")
         }, f"{name}: a campaign's one call target left an llm node on another model"
@@ -3377,7 +3406,8 @@ def test_one_call_target_moves_every_optimizer_llm_node_a_node_routing_its_own_k
                 call_target=target,
                 optimizer=name,
                 nodes={own: ManifestNodeOverlay(config={"model": "own/model"})},
-            )
+            ),
+            fact_root(),
         )
         assert routed.model(own) == "own/model" and routed.node_config(own).provider == "groq", (
             f"{name}: a node routing its own model lost it, or its provider, to the call target"
@@ -4322,8 +4352,8 @@ def test_l1s_wire_offers_the_roster_the_second_prompt_node_declares() -> None:
 
 def test_a_member_knowing_one_prompt_is_refused_pre_spend_on_a_chain_of_two() -> None:
     two = _two_prompt_nodes()
-    gepa = select_optimizer(bench_choice("gepa"))
-    capo = select_optimizer(bench_choice("capo"))
+    gepa = select_optimizer(bench_choice("gepa"), fact_root())
+    capo = select_optimizer(bench_choice("capo"), fact_root())
     assert unfit_pipeline(capo, two, "termnorm") is not None, (
         "a member rewriting the one prompt node was admitted on a chain of two"
     )
@@ -4334,7 +4364,7 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     # The shipped defaults' config-axis narrowing leaves every prompt field to L1; only
     # `prompt_fields_held` withdraws one, and a surface with nothing open is refused pre-spend.
     two = _two_prompt_nodes()
-    gepa = select_optimizer(bench_choice("gepa"))
+    gepa = select_optimizer(bench_choice("gepa"), fact_root())
     axes_only = two.narrow(
         {
             "review": NodeSearchNarrowing(
@@ -4388,7 +4418,7 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
 
 def test_a_whole_prompt_rewrite_lands_in_the_slot_the_node_declares() -> None:
     two = _two_prompt_nodes()
-    gepa = select_optimizer(bench_choice("gepa"))
+    gepa = select_optimizer(bench_choice("gepa"), fact_root())
     rubric_only = pipeline_schema(
         [
             PipelineNode(
@@ -4931,7 +4961,7 @@ def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stor
 def test_a_critique_cluster_says_what_it_holds_before_its_id_list_opens() -> None:
     # Ids first ran a list on to `max_tokens` (two banked minimax replies, healed at a full call's
     # price): the schema sent and the layout the prompt shows both close a cluster on its ids.
-    potter = select_optimizer(bench_choice("potter"))
+    potter = select_optimizer(bench_choice("potter"), fact_root())
     config = potter.node_config("l1_critique")
     key = resolved_key(config.schema_family, config.schema_version)
     assert key is not None, "guard: the critique names no schema"
@@ -5107,7 +5137,7 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
         shown = [k for i in DispatchHub.render_items("sample_transcripts", view) for k in i.quotes]
         worst = [bank[sid].key for sid in (1, 3, 4, 2, 0)]
         assert shown == worst, f"transcripts run {shown}, not the parent's worst first"
-        potter = select_optimizer(bench_choice("potter"))
+        potter = select_optimizer(bench_choice("potter"), fact_root())
         critique = running_prompt("l1_critique", potter.node_config("l1_critique"), potter.manifest)
         with scoped(book=spend_book()):
             filled = DispatchHub.fill(critique, view)
@@ -5162,7 +5192,7 @@ async def test_the_l4_generator_and_its_steer_are_shown_the_inner_optimizer_prom
 ) -> None:
     # The INNER campaigns' manifests', as the outer's origin, grown by whole length budgets past
     # 16,000 chars, shown whole at each node's own share, and no mandatory panel is refused.
-    potter = select_optimizer(bench_choice("potter"))
+    potter = select_optimizer(bench_choice("potter"), fact_root())
     budget = potter.knobs_of("l1_generate", L1GenerateKnobs).length_budget
     async with _l4_round(world.adopt(l4_outer)) as outer:
         start = outer.cycle.parent
@@ -5199,7 +5229,7 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     async with _l4_round(adopted) as outer:
         view = _view(outer, outer.cycle.parent)
         shown = "".join(i.text for i in DispatchHub.render_items("rendered_prompt", view))
-    capo = select_optimizer(bench_choice("capo"))
+    capo = select_optimizer(bench_choice("capo"), fact_root())
     run = read_dataset_definition(resolve_dataset(adopted.stores, L4_PANEL))
     assert run is not None and run.panel is not None, "guard"
     cells, _ = InnerTasks.model_validate(run.panel).resolve_cells(adopted.stores)
@@ -5208,11 +5238,13 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     assert laid["capo"] <= set(capo.manifest.nodes) and laid["potter"], (
         f"the panel laid another optimizer's nodes over its CAPO seat: {laid}"
     )
-    base_text = base_optimizer_template(capo, "capo_mutate").instruction
+    base_text = base_optimizer_template(capo, "capo_mutate", fact_root()).instruction
     assert f"[capo_mutate.instruction]\n{base_text}" in shown, (
         "a CAPO inner's prompt was never shown"
     )
-    potter_base = base_optimizer_template(select_optimizer(bench_choice("potter")), "l1_generate")
+    potter_base = base_optimizer_template(
+        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate", fact_root()
+    )
     assert f"[l1_generate.instruction]\n{potter_base.instruction}" in shown, (
         "the potter cell's prompt was never shown beside the CAPO cell's"
     )
@@ -5236,9 +5268,11 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
 ) -> None:
     # Each step reads the proposals the step before parsed: the edit, then what the inner cell sent.
     base_text = base_optimizer_template(
-        select_optimizer(bench_choice("capo")), "capo_mutate"
+        select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate", fact_root()
     ).instruction
-    potter_base = base_optimizer_template(select_optimizer(bench_choice("potter")), "l1_generate")
+    potter_base = base_optimizer_template(
+        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate", fact_root()
+    )
     edit = {Locus("capo_mutate", "instruction"): base_text + " Keep the rewrite under 80 words."}
     severed = {Locus("capo_mutate", "instruction"): "Rewrite the prompt."}
     severed_potter = {

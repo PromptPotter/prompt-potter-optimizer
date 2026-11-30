@@ -2062,7 +2062,7 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
     plan, configs, _ = _planned_arms(built_stores)
     price = priced_head_to_head(
         plan.heads(),
-        configs,
+        [(c, select_optimizer(c.optimization, fact_root())) for c in configs],
         dataset_hash=bank.bank.dataset_hash,
         search=30,
         bench=10,
@@ -2073,7 +2073,7 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
     for arm, config in zip(price.arms, configs, strict=True):
         point = config.optimization.budget
         assert point.usd is not None
-        per_round = select_optimizer(config.optimization).round_cells_ceiling(30)
+        per_round = select_optimizer(config.optimization, fact_root()).round_cells_ceiling(30)
         searched = arm.usd - arm.bench_cells * cell.usd
         if point.rounds is not None and arm.rounds == point.rounds:
             assert arm.search_cells == 20 + point.rounds * per_round, "a round cap bought another"
@@ -4327,20 +4327,22 @@ def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(
                 }
             },
             "pipelines": {"default": ["llm_only"]},
-            "available_models": ["openai/dear", *free_tier.free_tier().task_models],
+            "available_models": ["openai/dear", *free_tier.free_tier(fact_root()).task_models],
         }
     )
     tiered = config.overlaid(*free_tier.free_tier_layers(searched, boxed))
     offered = searched.narrow(tiered.optimizer_narrowing)
     llm_only = offered.get_node("llm_only")
     assert llm_only is not None and offered.model_options(llm_only) == list(
-        free_tier.free_tier().task_models
+        free_tier.free_tier(fact_root()).task_models
     ), "a free check-in offers a model the tier does not list"
     launched = PipelineParams.model_validate({"steps": ["llm_only"], "llm_only": {"model": oss}})
     refused_models = [
         what
         for run in (config, tiered)
-        for what in free_tier.outside_free_tier(run, launched, searched, boxed)
+        for what in free_tier.outside_free_tier(
+            select_optimizer(run.optimization, fact_root()), run, launched, searched, boxed
+        )
         if what.startswith("the task model")
     ]
     assert refused_models == ["the task model openai/dear"], (
@@ -4371,9 +4373,15 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(
         (layered, "none", ["llm_only"], keyed, 1),
     ):
         params = {"steps": steps, "llm_only": {"model": oss, "reasoning_effort": effort}}
-        off = free_tier.outside_free_tier(run, PipelineParams.model_validate(params), schema, fence)
+        off = free_tier.outside_free_tier(
+            select_optimizer(run.optimization, fact_root()),
+            run,
+            PipelineParams.model_validate(params),
+            schema,
+            fence,
+        )
         assert len(off) == outside, f"Start ran {off or params} on the free tier, or refused it"
-    assert isinstance(free_tier.outside_free_tier_refusal(off), PayloadInvalidError)
+    assert isinstance(free_tier.outside_free_tier_refusal(off, fence.tier), PayloadInvalidError)
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -4403,7 +4411,8 @@ def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(
     tiered_params = PipelineParams.model_validate(
         {"steps": ["llm_only"], "llm_only": {"model": oss, "reasoning_effort": "low"}}
     )
-    assert free_tier.outside_free_tier(judged, tiered_params, schema, boxed) == [
+    selected = select_optimizer(judged.optimization, fact_root())
+    assert free_tier.outside_free_tier(selected, judged, tiered_params, schema, boxed) == [
         "the judge model openai/dear"
     ], "a judge on a model the tier does not list ran free"
 

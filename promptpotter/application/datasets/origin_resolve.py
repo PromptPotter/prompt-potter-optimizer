@@ -138,7 +138,7 @@ async def resolve_origin_turn(
 
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
-        async with paid_call(stores=stores, bucket="turn", provider=checkin_provider()):
+        async with paid_call(stores=stores, bucket="turn", provider=checkin_provider(stores.root)):
             raw, repair_attempts = await run_checkin(
                 response_model=consultation.response_model,
                 consultation_instruction=consultation.instruction,

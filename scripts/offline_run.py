@@ -116,7 +116,7 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
-    manifest_directories,
+    manifest_file,
     running_prompt,
     select_optimizer,
 )
@@ -130,7 +130,6 @@ from promptpotter.config.paths import (
     PACKAGE_ROOT,
     PROJECTS_DIR,
     install_datasets_root,
-    optimizer_manifest_path,
 )
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings, settings
@@ -411,7 +410,7 @@ def campaign_config(
         determinism={"seed": 0},
     )
     if optimizer != templated:
-        roster = select_optimizer(bench_choice(optimizer)).manifest.nodes
+        roster = select_optimizer(bench_choice(optimizer), Root.from_env()).manifest.nodes
         opt["nodes"] = {node: block for node, block in SCALED.items() if node in roster}
     knobs = ({"escalation": SCRIPTED_L2} if optimizer == "potter" else {}) | (knobs or {})
     # The draw's host and the LLM host *crossover* names at once, drawing on one measured pool; an
@@ -422,7 +421,9 @@ def campaign_config(
             "l1_generate": {"recombine": CROSSED_OFFSPRING, "recombination_host": crossover},
             **({"escalation": EVERY_L2} if crossover == "l2_context" else {}),
         }
-    sampler = select_optimizer(CampaignConfig.model_validate(raw).optimization).sampler
+    sampler = select_optimizer(
+        CampaignConfig.model_validate(raw).optimization, Root.from_env()
+    ).sampler
     # A round's cells, laid under the caller's knobs: a caller may narrow a round.
     sized = {} if sampler.size_knob is None else {sampler.name: {sampler.size_knob: ROUND_CELLS}}
     nodes = opt.setdefault("nodes", {})
@@ -442,21 +443,22 @@ def stated(config: CampaignConfig) -> CampaignLayer:
 
 
 def text_templates(config: CampaignConfig) -> dict[str, str]:
-    return rendered(select_optimizer(config.optimization))
+    return rendered(select_optimizer(config.optimization, Root.from_env()))
 
 
 @contextlib.contextmanager
 def edited_proposer(config: CampaignConfig) -> Iterator[None]:
     """The proposer's template edited in the install's shadow of its manifest, as an operator's
-    edit lands (`config/paths.py::optimizer_manifest_path`); appended, so the fake still knows the
+    edit lands (`optimizer_manifest.py::manifest_file`); appended, so the fake still knows the
     node by its template's opening."""
-    selected = select_optimizer(config.optimization)
+    root = Root.from_env()
+    selected = select_optimizer(config.optimization, root)
     node = selected.proposer
     node_config = selected.node_config(node)
     key = prompt_key(node_config)
     held = running_prompt(node, node_config, selected.manifest)
-    for directory in manifest_directories(selected.name):
-        authored = yaml.safe_load(optimizer_manifest_path(directory).read_text(encoding="utf-8"))
+    for directory in selected.directories:
+        authored = yaml.safe_load(manifest_file(root, directory).read_text(encoding="utf-8"))
         if key in (authored.get("resolved_prompts") or {}):
             break
     else:
@@ -464,11 +466,11 @@ def edited_proposer(config: CampaignConfig) -> Iterator[None]:
     authored["resolved_prompts"][key]["problem_description"] = (
         f"{held.problem_description}\n\nEdited on resume."
     )
-    shadow = Root.from_env().home / "optimizers" / directory.name / "pipeline.yaml"
+    shadow = root.home / "optimizers" / directory.name / "pipeline.yaml"
     shadow.parent.mkdir(parents=True, exist_ok=True)
     shadow.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
     try:
-        if optimizer_manifest_path(directory) != shadow:
+        if manifest_file(root, directory) != shadow:
             raise SystemExit(f"offline run: the install's manifest shadow {shadow} is not read")
         yield
     finally:
@@ -2115,7 +2117,7 @@ def digests() -> dict[str, str]:
     check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
     for name in sorted(MANIFESTS.table):
-        selected = select_optimizer(bench_choice(name))
+        selected = select_optimizer(bench_choice(name), root)
         out[f"treatment:{name}"] = selected.treatment(
             frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
         ).digest
@@ -2189,7 +2191,7 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
     the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
     which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
-    roster = select_optimizer(bench_choice(name)).member_nodes
+    roster = select_optimizer(bench_choice(name), Root.from_env()).member_nodes
     files = {
         path.relative_to(PACKAGE_ROOT).as_posix(): path
         for package in {member_package_dir(NODE_MEMBERS.table[n]) for n in roster}
@@ -2367,8 +2369,10 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     shared = imports(Path(optimizers.__file__).parent.glob("*.py"))
     out = {}
     for name in names:
-        roster = select_optimizer(bench_choice(name)).member_nodes
-        named = [packages[n] for n in roster] + [owned(d) for d in manifest_directories(name)]
+        selected = select_optimizer(bench_choice(name), Root.from_env())
+        named = [packages[n] for n in selected.member_nodes] + [
+            owned(d) for d in selected.directories
+        ]
         reached = shared | {d for d in named if d}
         todo = list(reached)
         while todo:

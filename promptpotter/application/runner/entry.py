@@ -48,7 +48,6 @@ from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
 from promptpotter.application.jobs.launcher.opening import ForkCut, Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.jobs.spawning import tell_spawner
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
 from promptpotter.application.runner.loop import run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
@@ -129,7 +128,7 @@ def close_cycle(
     the drain. *cycle* is ``None`` where its loop never opened; *rebasing*: the line continues onto
     a fork, whose close banks the launch's clock."""
     finished_at = utcnow_iso()
-    selected = select_optimizer(config.optimization)
+    selected = session.bound_resolution.optimizer
     store = session.store.campaigns
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:

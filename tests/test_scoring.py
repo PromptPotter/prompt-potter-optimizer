@@ -51,6 +51,7 @@ from factories import (
     defaulted_config,
     delta_ruler,
     election_knobs,
+    fact_root,
     fake_connector,
     filed,
     filed_under,
@@ -1636,10 +1637,10 @@ def test_informative_rows_without_an_overlap_vote_are_refused_at_every_selection
         # The one door a check-in, a mint and a resume's laid overlay each select through.
         choice = defaulted_config({"optimization": {"optimizer": optimizer, "nodes": nodes}})
         if not refused:
-            select_optimizer(choice.optimization)
+            select_optimizer(choice.optimization, fact_root())
             continue
         with pytest.raises(PayloadInvalidError) as caught:
-            select_optimizer(choice.optimization)
+            select_optimizer(choice.optimization, fact_root())
         assert caught.value.code == "coupling_refused", f"{optimizer}: refused for another reason"
         assert "optimization.nodes.pobb.config.row_choice" in str(caught.value), (
             f"{optimizer}: the refusal never named the knob that laid it"
@@ -1654,7 +1655,7 @@ def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() ->
             "l1_generate": {"config": {"n_variants": n_variants}},
         }
         config = defaulted_config({"optimization": {"optimizer": "potter", "nodes": nodes}})
-        named = check_couplings(config)
+        named = check_couplings(select_optimizer(config.optimization, fact_root()), config)
         assert any(c.severity == "collision" for c in named) is collides, (
             f"ε {epsilon} over {n_variants} arms and their parent: the tie the check reads moved"
         )
@@ -1783,7 +1784,8 @@ def test_potters_queue_in_a_peers_roster_sizes_its_panel_off_its_own_knobs(
                 call_target=BENCH_TARGET,
                 optimizer=name,
                 nodes={"adaptive_queue": ManifestNodeOverlay(config={"sp_budget_round": 7})},
-            )
+            ),
+            fact_root(),
         )
     assert queued.round_cells(40) == 7, (
         "potter's queue, the one potter member in a peer's roster, sized its panel off another's knobs"

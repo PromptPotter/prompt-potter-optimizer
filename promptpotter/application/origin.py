@@ -13,7 +13,7 @@ from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup
 from promptpotter.application.optimizer_contract import NodeContext, ReadArm
-from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan, select_optimizer
+from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.closed_rounds import closed_round
@@ -99,7 +99,7 @@ def checkin_plan(cycle: Cycle) -> RoundPlan:
     )
     member = CheckInSeat(cells)
     return replace(
-        select_optimizer(config.optimization).plan,
+        cycle.optimizer.plan,
         initial_population=(),
         gate="off",
         sampler=member,

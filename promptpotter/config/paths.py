@@ -114,28 +114,8 @@ def checkin_assets_root() -> Path:
     return PACKAGE_ROOT / "assets" / "checkin"
 
 
-def free_tier_path() -> Path:
-    """The install's own copy, where its operator edits the free tier, before the shipped one."""
-    return _shadowed(Path("free_tier.yaml"), PACKAGE_ROOT / "assets" / "free_tier.yaml")
-
-
-def _shadowed(relative: Path, shipped: Path) -> Path:
-    # A FILE, never its directory: the generated schema registry beside the manifest is ours.
-    override = home_from_env() / relative
-    return override if override.is_file() else shipped
-
-
-def optimizer_manifest_path(shipped: Path) -> Path:
-    """Keyed by the registered manifest's own directory, so no requested name ever reaches a path."""
-    return _shadowed(Path("optimizers") / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml")
-
-
 # The install's packs, read-only to every account: a directory placed or linked here, since none ships.
 BLOCK_PACKS_DIR = "block_packs"
-
-
-def checkin_manifest_path() -> Path:
-    return _shadowed(Path("checkin") / "pipeline.yaml", checkin_assets_root() / "pipeline.yaml")
 
 
 def env_file_path() -> Path:

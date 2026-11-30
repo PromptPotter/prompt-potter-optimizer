@@ -491,19 +491,21 @@ sole route for a backend tunable.
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
   read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
   promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
-- **A selection has no carrier, so readers re-select and the install's shadows are read off the environment**
-  (b8-resolved-2, b8-home; merged by critique 6, 11-30). `select_optimizer` resolves an install shadow off the
-  process's home at 26 package call lines in 20 files. Sorted at `2931a102f`: 8 are readers whose caller already
-  holds the selection (`Cycle.start`, `Cycle.optimizer`, `config_map.py::check_couplings`,
-  `ab_replay.py::ab_replay_cycle`, `head_to_head_price.py::_arm_price`, `wiring.py::declare_run_wiring`,
-  `steered_selection`'s base, `origin.py::checkin_plan`); 3 are mixed (`held_out.py::verify_candidate`,
-  `preflight.py::check_cap_funds_round`, `entry.py::close_cycle`); 15 are doors. `declare_run_wiring` selects over
-  the launch's admitted-budget config (`open_cycle.py:102`) beside `Resolution.optimizer`'s select over
-  `cycle.config`, though `select_optimizer` reads no budget. Root: a door selects once, off the `Root` its `Stores`
-  carries, and the `ManifestSelection` rides the resolution, the session or a parameter. **Rides with:**
-  b9-selection. **Re-test:** every `select_optimizer(` call line is a door, and
-  `git grep -nE "\b(optimizer_manifest_path|checkin_manifest_path|free_tier_path)\(" -- promptpotter
-  ':!promptpotter/config/paths.py'` reads 0 (5 today: `optimizer_manifest.py` ×4, `free_tier.py`).
+- **The install's per-home files are read off the environment, under the send path** (b9-selection, 11-30): nine
+  readers call `home_from_env()`: `identity/grants.py:70`, `llm/capabilities.py:81`, `llm/model_catalogue.py:64`,
+  `llm/pricing.py:134,375,398`, `outbound.py:82,87` and `store/visit_records.py:71`. None of their callers holds a
+  `Root`: the LLM send path (`llm/base.py::hold_ceiling` → `rate_ceiling`, `llm/telemetry.py::rate_priced_usd`,
+  `llm/registry.py::default_routes` → `catalogue()`, `connectors/protocol.py`'s `priced_as`, `harbor.py`'s
+  `context_window`), and the account and notice reads (`account.py`, `health.py::probes`, `app_visits.py`,
+  `notices.py`, `browser_sign_in.py`, `admin_bot`, `operator_acts`). Root: the run scope (`RunScope`) or the client
+  carries the root, and the readers take it there. **Re-test:** `git grep -n "home_from_env(" -- promptpotter
+  ':!promptpotter/infrastructure/store'` reads 2, and `home_from_env`'s docstring names them.
+- **A fork's session copies its parent's resolution** (b9-selection, 11-30): `session.py::Launch.bound` carries the
+  parent's `Resolution` onto a fork, though a rebase fork carries its start's overrides (`runner/entry.py:260`,
+  through `prep.campaign_config`, a second carrier of one cycle's config). Only `open_cycle.py::onto_fork` rebinds it
+  today, so a reader of `bound_resolution.cycle` after a rebase elsewhere reads the parent's config. Root: the
+  resolution is a fact of the bound cycle, never a launch field. **Re-test:** `Launch.bound` takes no resolution,
+  and `prep.campaign_config` goes.
 
 ## 08 · Connectors, backends, LLM clients
 

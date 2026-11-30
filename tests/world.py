@@ -58,12 +58,12 @@ from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.optimizer_manifest import (
-    manifest_directories,
+    manifest_file,
     running_prompt,
     select_optimizer,
 )
 from promptpotter.application.runner.entry import run_watched
-from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path
+from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
@@ -441,14 +441,15 @@ class World:
 
     def edit_proposer(self) -> None:
         """The proposer's template edited in this home's shadow of its manifest, as an operator's
-        edit lands (`config/paths.py::optimizer_manifest_path`): a resume after it diverges."""
+        edit lands (`optimizer_manifest.py::manifest_file`): a resume after it diverges."""
         assert self.script is not None, "a proposer is edited under a campaign's script"
-        selected = select_optimizer(self.script.config.optimization)
+        root = fact_root()
+        selected = select_optimizer(self.script.config.optimization, root)
         node_config = selected.node_config(selected.proposer)
         key = prompt_key(node_config)
         held = running_prompt(selected.proposer, node_config, selected.manifest)
-        for directory in manifest_directories(selected.name):
-            authored = yaml.safe_load(optimizer_manifest_path(directory).read_text("utf-8"))
+        for directory in selected.directories:
+            authored = yaml.safe_load(manifest_file(root, directory).read_text("utf-8"))
             if key in (authored.get("resolved_prompts") or {}):
                 break
         else:
@@ -457,10 +458,10 @@ class World:
         authored["resolved_prompts"][key]["problem_description"] = (
             f"{held.problem_description}\n\nEdited on resume."
         )
-        shadow = fact_root().home / "optimizers" / directory.name / "pipeline.yaml"
+        shadow = root.home / "optimizers" / directory.name / "pipeline.yaml"
         shadow.parent.mkdir(parents=True, exist_ok=True)
         shadow.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
-        assert optimizer_manifest_path(directory) == shadow, "the manifest shadow is not read"
+        assert manifest_file(root, directory) == shadow, "the manifest shadow is not read"
 
     def _ran(self, session: Session, result: CycleResult) -> Ran:
         ran = Ran(session, result)

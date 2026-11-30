@@ -13,7 +13,7 @@ from promptpotter.application.bench.line import line_launches
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
-from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import merge_outside_run, served_pipeline
 from promptpotter.application.preflight import (
     check_cap_funds_round,
@@ -157,9 +157,8 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         for head in heads
         for arm in head.head_to_head.arms
     ]
-    configs = [merge.cycle.config for merge in merges]
     # Every arm runs one environment (`Group.shared`): the first resolves what all run.
-    config = configs[0]
+    config = merges[0].cycle.config
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
     if cell is None:
@@ -174,22 +173,23 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
                 ),
             ),
         )
-    names = {select_optimizer(c.optimization).name for c in configs}
     return priced_head_to_head(
         heads,
-        configs,
+        [(merge.cycle.config, merge.optimizer) for merge in merges],
         dataset_hash=bank.dataset_hash,
         search=len(partition.search),
         bench=len(partition.bench),
         cell=cell,
-        optimizers={name: optimizer_round_price(stores, name) for name in sorted(names)},
+        optimizers={
+            n: optimizer_round_price(stores, n) for n in sorted({m.optimizer.name for m in merges})
+        },
         cells_in_flight=connector.max_cells_in_flight,
     )
 
 
 def priced_head_to_head(
     heads: Sequence[MintHeadToHeadPayload],
-    configs: Sequence[CampaignConfig],
+    armed: Sequence[tuple[CampaignConfig, ManifestSelection]],
     *,
     dataset_hash: str,
     search: int,
@@ -198,7 +198,8 @@ def priced_head_to_head(
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
 ) -> HeadToHeadPrice:
-    """*configs*: each arm's as its mint declares it (`mint.py::arm_config`), in *heads*' order."""
+    """*armed*: each arm's config as its mint declares it (`mint.py::arm_config`) and what it
+    selects, in *heads*' order."""
     keyed = [
         (head.head_to_head.head_to_head_id, arm.arm_key)
         for head in heads
@@ -209,13 +210,14 @@ def priced_head_to_head(
             head_to_head_id,
             arm_key,
             config,
+            selected,
             search=search,
             bench=bench,
             cell=cell,
             optimizers=optimizers,
             cells_in_flight=cells_in_flight,
         )
-        for (head_to_head_id, arm_key), config in zip(keyed, configs, strict=True)
+        for (head_to_head_id, arm_key), (config, selected) in zip(keyed, armed, strict=True)
     ]
     return HeadToHeadPrice(
         heads=list(heads),
@@ -241,6 +243,7 @@ def _arm_price(
     head_to_head_id: str,
     arm_key: str,
     config: CampaignConfig,
+    selected: ManifestSelection,
     *,
     search: int,
     bench: int,
@@ -248,7 +251,6 @@ def _arm_price(
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
 ) -> ArmPrice:
-    selected = select_optimizer(config.optimization)
     if (unfit := check_search_split_holds_round(selected, search)) is not None:
         raise PayloadInvalidError(unfit, code="search_split_holds_no_round")
     held = optimizers[selected.name]
@@ -262,7 +264,7 @@ def _arm_price(
     )
     cells = search_cells + 2 * bench
     calls_s = 0.0 if held is None else opened * held.seconds
-    refusal = check_cap_funds_round(config, search, None, cell.usd)
+    refusal = check_cap_funds_round(selected, config, search, None, cell.usd)
     return ArmPrice(
         head_to_head_id=head_to_head_id,
         arm_key=arm_key,

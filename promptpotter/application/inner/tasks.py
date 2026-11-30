@@ -43,6 +43,7 @@ from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, PayloadInvalidError
 
@@ -157,19 +158,21 @@ class InnerTasks(FrozenModel):
                     "inner_benchmark on another backend",
                     code="pipeline_config_invalid",
                 )
-            laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)))
+            laid = self._laid(
+                CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root
+            )
             if (refused := _unreadable_geometry(laid)) is not None:
                 raise PayloadInvalidError(
                     f"the panel's `inner_campaign` over {name!r} {refused}",
                     code="pipeline_config_invalid",
                 )
-            selected = select_optimizer(laid.optimization)
-            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
+            selected = select_optimizer(laid.optimization, stores.root)
+            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring, stores.root))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().cell_estimator
         return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
 
-    def _laid(self, own: CampaignConfig) -> CampaignConfig:
+    def _laid(self, own: CampaignConfig, root: Root) -> CampaignConfig:
         """*own* under the panel's one measurand and geometry, then its optimizer's `inner_nodes`
         over its nodes, the seat's controllers cleared: one grade and one ladder across a panel."""
         laid = own.overlaid(
@@ -178,7 +181,7 @@ class InnerTasks(FrozenModel):
             # Last: an instrument cannot ask a human anything, so its cycle selects under no gate.
             Layer("seat", {"optimization": {"arm_gate": "off"}}),
         )
-        selected = select_optimizer(laid.optimization)
+        selected = select_optimizer(laid.optimization, root)
         declared = selected.schema.declared_nodes
         ladders = {node.name: None for node in declared if node.kind is NodeKind.CONTROLLER}
         own_nodes = self.inner_nodes.get(selected.name, {}).items()
@@ -273,7 +276,7 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
+def cell_optimizer(inner: ManifestSelection, scoring: object, root: Root) -> CellOptimizer:
     """A cell's optimizer in the outer's terms, read once at resolve; *scoring* is its campaign's."""
     llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
     return CellOptimizer(
@@ -284,7 +287,7 @@ def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
         outer_levers={name: inner.outer_levers(name) for name in llm},
         fired_on=fired_on(inner.schema),
         measurement=inner.plan.measurement,
-        templates={name: base_optimizer_template(inner, name) for name in llm},
+        templates={name: base_optimizer_template(inner, name, root) for name in llm},
     )
 
 

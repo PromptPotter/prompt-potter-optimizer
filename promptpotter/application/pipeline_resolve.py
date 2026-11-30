@@ -110,6 +110,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
@@ -304,6 +305,8 @@ class DraftSource:
     connector: Connector
     endpoint: str | None
     edit: Mapping[str, Any]
+    # The install its edit selects an optimizer under.
+    root: Root
     chain: tuple[str, ...] | None = None
 
     @property
@@ -320,7 +323,7 @@ class DraftSource:
         """What run init lays over the served pipeline once Start lands: an upload's definition,
         the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
         if self.dataset is None:
-            half = ConfigLayers.over_defaults(self.edit).config()
+            half = ConfigLayers.over_defaults(self.edit).config(self.root)
             return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
         return self.dataset.pipeline
 
@@ -330,10 +333,12 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
     definition names."""
     match basis:
         case UploadBasis(connector=name, chain=chain):
-            return DraftSource(None, connectors.CONNECTORS.get(name), None, edit, chain)
+            return DraftSource(
+                None, connectors.CONNECTORS.get(name), None, edit, stores.root, chain
+            )
         case DatasetBasis(dataset=name):
             dataset = runnable_definition(resolve_dataset(stores, name))
-            return DraftSource(dataset, dataset.owner, dataset.endpoint, edit)
+            return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
         case _:
             assert_never(basis)
 
@@ -405,11 +410,11 @@ def laid_config(
     edit, then a free account's tier, bound to each node of *schema* (``None`` binds none), and
     what its mint lays of the read."""
     folded = layers.folded()
-    config, selected = selected_config(folded.document)
+    config, selected = selected_config(folded.document, stores.root)
     fence = free_fence(stores, connector)
     if fence is not None and (tier := free_tier_layers(schema, fence)):
         folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
-        config, selected = selected_config(folded.document)
+        config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
         (*NODES_PATH, node, "config", key): folded.stamps[("optimization", "call_target", key)]
@@ -477,6 +482,8 @@ class Resolution:
     cycle: CycleConfig
     # The backend that serves it.
     connector: Connector
+    # The install it selects its optimizer under.
+    root: Root
     # A launch reads today's menu; a read off records reads none.
     reads_menu: bool = False
     # What a point of the line laid over its start, where one is read.
@@ -571,7 +578,7 @@ class Resolution:
 
     @functools.cached_property
     def optimizer(self) -> ManifestSelection:
-        return select_optimizer(self.cycle.config.optimization)
+        return select_optimizer(self.cycle.config.optimization, self.root)
 
     @functools.cached_property
     def stamps(self) -> dict[tuple[str, ...], KnobLayer]:
@@ -613,6 +620,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         else record.read,
         cycle=cycle,
         connector=connectors.CONNECTORS.get(at.campaign.connector),
+        root=stores.root,
     )
 
 
@@ -682,6 +690,7 @@ def merge_outside_run(
         recorded=read,
         cycle=CycleConfig.laid(config, ()),
         connector=served.connector,
+        root=stores.root,
         bank=bank,
     )
 

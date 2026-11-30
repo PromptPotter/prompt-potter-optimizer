@@ -22,6 +22,7 @@ from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import default_routes
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 
 ORIGIN_FIELD_MAX = 600
@@ -204,9 +205,9 @@ def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) ->
     return framing
 
 
-def checkin_provider() -> str:
+def checkin_provider(root: Root) -> str:
     """What a check-in call sends on, which its `quota.py::paid_call` is admitted against."""
-    return checkin_manifest().config.answered_by()[0]
+    return checkin_manifest(root).config.answered_by()[0]
 
 
 async def run_checkin(
@@ -234,8 +235,8 @@ def draft_ledger(stores: Stores, draft_id: str) -> CycleEventLog:
 def checkin_call_context(stores: Stores) -> LLMCallContext:
     return LLMCallContext(
         node=CHECKIN_NODE,
-        config=routed(checkin_manifest().config, default_routes()),
-        template=checkin_template(),
+        config=routed(checkin_manifest(stores.root).config, default_routes()),
+        template=checkin_template(stores.root),
         round_num=0,
         cache=stores.optimizer_reuse,
         clamp=None,

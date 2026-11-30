@@ -57,6 +57,7 @@ def main() -> int:
     home_path = Path(home).expanduser().resolve()
 
     from promptpotter.config import paths
+    from promptpotter.config.settings import ENV_FILE
     from promptpotter.infrastructure.store.root import Root
 
     root = Root.from_env()
@@ -77,15 +78,14 @@ def main() -> int:
         f"benchmarks resolved outside the installed package: {bench}"
     )
 
-    manifest_path = paths.optimizer_manifest_path(paths.optimizers_root() / "potter")
+    manifest_path = paths.optimizers_root() / "potter" / "pipeline.yaml"
     assert manifest_path.is_file(), f"optimizer manifest absent from the wheel: {manifest_path}"
-    assert paths.checkin_manifest_path().is_file(), "check-in manifest absent from the wheel"
-
-    for name, value in (
-        ("Root.projects_root", root.projects_root),
-        ("env_file_path()", paths.env_file_path()),
-    ):
-        assert value.is_relative_to(home_path), f"{name} = {value}, expected under {home_path}"
+    checkin_path = paths.checkin_assets_root() / "pipeline.yaml"
+    assert checkin_path.is_file(), "check-in manifest absent from the wheel"
+    assert root.projects_root.is_relative_to(home_path), (
+        f"Root.projects_root = {root.projects_root}, expected under {home_path}"
+    )
+    assert ENV_FILE.is_relative_to(home_path), f"ENV_FILE = {ENV_FILE}, expected under {home_path}"
 
     from promptpotter.infrastructure.llm.pricing import cache_path
 
@@ -101,10 +101,10 @@ def main() -> int:
     )
 
     complete_registries()
-    potter = select_optimizer(bench_choice("potter"))
+    potter = select_optimizer(bench_choice("potter"), root)
     assert potter.llm_nodes, "the potter manifest declares no llm node"
     assert potter.resolved_schemas, "the potter schema registry is empty"
-    assert checkin_manifest().schema.get_node("checkin"), "the check-in manifest has no checkin"
+    assert checkin_manifest(root).schema.get_node("checkin"), "the check-in manifest has no checkin"
 
     from promptpotter.infrastructure.store.stores import build_stores
     from promptpotter.shared.identity import default_identity

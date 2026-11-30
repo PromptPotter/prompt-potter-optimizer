@@ -65,6 +65,7 @@ from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.store.root import Root
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
@@ -697,7 +698,7 @@ def optimizer() -> ByCallIdentity:
     every installed optimizer's call answered by its identity, its request kept nowhere."""
     templates: dict[str, str] = {}
     for name in sorted(MANIFESTS.table):
-        templates |= rendered(select_optimizer(bench_choice(name)))
+        templates |= rendered(select_optimizer(bench_choice(name), Root.from_env()))
     return ByCallIdentity(None, templates)
 
 

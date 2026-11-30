@@ -139,7 +139,7 @@ def complete_registries() -> None:
 def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included; its source digest raises
     on a prompt-shaping helper nothing hashes."""
-    select_optimizer(bench_choice(name)).treatment(
+    select_optimizer(bench_choice(name), root).treatment(
         frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
     )
 
@@ -149,7 +149,7 @@ def check_every_treatment(root: Root) -> None:
     included: a process serving any campaign reads them all at entry."""
     for name in MANIFESTS.table:
         check_treatment(name, root)
-    checkin_manifest()
+    checkin_manifest(root)
 
 
 class Unloadable(NamedTuple):
@@ -506,7 +506,7 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
         return None
     try:
         if found.kind is CHECKIN_SHADOW:
-            checkin_manifest()
+            checkin_manifest(root)
         else:
             check_treatment(path.parent.name, root)
     except (PotterError, *LOAD_ERRORS) as exc:

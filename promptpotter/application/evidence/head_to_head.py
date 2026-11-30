@@ -566,7 +566,7 @@ def _read(
     reading, stores = entry
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
     hop = at.hop
-    selected = select_optimizer(config.optimization)
+    selected = select_optimizer(config.optimization, stores.root)
     optimizer_models = sorted({selected.model(node) for node in selected.llm_nodes})
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)

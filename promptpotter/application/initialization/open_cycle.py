@@ -21,6 +21,7 @@ from promptpotter.application.jobs.holds import move_campaign_money, stand_held_
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin import launch_origin
+from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import (
     FlightGauge,
@@ -230,6 +231,9 @@ async def onto_fork(session: Session, cut: ForkCut, *, prep: PreparedRun) -> Ses
     parent = copy(session.span)
     session = session.bound(CampaignCycle(session.campaign, cut.child.cycle_id))
     await asyncio.to_thread(_rebased, session, cut)
+    # The fork resolves what its own chain lays, its start's overrides included.
+    fork = replace(session.bound_resolution, cycle=cycle_config(session.store, session.at))
+    session = replace(session, resolution=fork)
     # A fork's config is already admitted, so it is wired as its projections open.
     declare_run_wiring(session, prep.campaign_config)
     # The line's every emit lands on the cycle it moved onto, under the launch's one scope.

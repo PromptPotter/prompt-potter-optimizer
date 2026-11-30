@@ -331,6 +331,7 @@ def _launch(
     declared = pipeline.cycle.config.optimization.budget
     refused = launch_refusal(wallet, declared, sends, stores=stores, refusing=None) or (
         route_refusal(
+            pipeline.optimizer,
             pipeline.cycle.config,
             pipeline.params,
             pipeline.chain,

@@ -11,8 +11,6 @@ from promptpotter.application.mask.divergence import (
     find_divergences,
 )
 from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.shared.errors import DiagnosticError
 
@@ -73,11 +71,7 @@ class AbReport:
         }
 
 
-def ab_replay_cycle(
-    hop: CycleHop,
-    session: Session,
-    campaign_config: CampaignConfig,
-) -> AbReport:
+def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     """The walk is the CAMPAIGN's: a fork shares its parent's measurements."""
     scorer = session.state.scoring.scorer
 
@@ -98,7 +92,7 @@ def ab_replay_cycle(
             "every replayed decision would be read against nothing."
         )
     mismatches: list[ReplayMismatch] = []
-    optimizer = select_optimizer(campaign_config.optimization)
+    optimizer = session.bound_resolution.optimizer
     result = find_divergences(record, replay_verdict(session, optimizer, mismatches))
     n_rounds = sum(len(c.rounds) for c in record.cycles)
     return AbReport(

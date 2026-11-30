@@ -359,8 +359,8 @@ class OptimizersParams(ReadParams, read=ReadKind.OPTIMIZERS, route="/optimizers"
     """The optimizers this install can run, one per registered manifest: what
     ``optimization.optimizer`` accepts."""
 
-    def answer(self, caller: Caller) -> OptimizerRoster:  # noqa: ARG002 -- install-wide
-        return optimizer_roster()
+    def answer(self, caller: Caller) -> OptimizerRoster:
+        return optimizer_roster(caller.stores.root)
 
 
 class LibraryParams(ReadParams, read=ReadKind.LIBRARY, route="/library"):
