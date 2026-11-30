@@ -6,13 +6,35 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-11-30
+
+> **0.8 → 0.9.** Six months and 14 releases after 0.8, PromptPotter grew from one prompt tuner into one framework that any optimizer and any system plug into. potter, CAPO, GEPA and LEVI are configurations of it, a new optimizer reuses every existing part, and an optimizer is a pipeline that PromptPotter can tune itself. A connector reaches any system, every optimizer is benchmarked the same way, and PromptPotter runs hosted for many accounts or on your own machine. This release rebuilds the engine underneath so that each fact is kept in one place. Upgrading wipes run data. 113 commits since `v0.8.21`; the commits carry the detail.
+
+### Added
+
+- **Bulletins**: the host posts a notice every account sees, and can withdraw it (`post-bulletin`, `withdraw-bulletin`). (bdd80dd66, a331377e8)
+- **A queued launch waits on the box**, so the terminal that asked can close. (fb0ca83de)
+- **Provider keys rest sealed** under a box key, and `delete-account` removes an account whole. (9934ffae3, 2ac02a80e)
+- **The model list is a file** a host overrides at `<data root>/model_catalogue.yaml`. (76cb08af0)
+
 ### Changed
 
-- **One secret for every n8n webhook the app calls**: in `.env`, `N8N_HARNESS_TOKEN` and `N8N_TRAIL_WEBHOOK_SECRET` become `N8N_WEBHOOK_SECRET`, and `N8N_HARNESS_AUTH_HEADER` / `N8N_HARNESS_AUTH_PREFIX` go. The eval harness, the new-account forward (which sent no secret before) and the trail all send it as `X-Webhook-Secret`, so one n8n Header Auth credential guards all three. It goes in the app's file only, which the admin bot reads too.
+- **The engine underneath was rebuilt**: each fact is kept in one place, and every door reads the same answer. (d7e32144c, 4a04f471b, 49335c8a8, 17aa10e78, 505820180)
+- **The optimizers share one race**, which differs only in the test that decides it. (471118aa6)
+- **One `.env`**: a host merges `/etc/promptpotter.env` into `<install>/.env`, drops `ENV_FILE=` from `deploy.config`, and re-runs `install-service.sh` and `install-admin-bot.sh`. (2a0137ebc)
+- **One n8n secret**: `N8N_WEBHOOK_SECRET` replaces `N8N_HARNESS_TOKEN` and `N8N_TRAIL_WEBHOOK_SECRET`. (7e77a32a2)
+- **The box key**: `install-service.sh` makes it, `update.sh` refuses a box without it, and a host backs it up off the box. (2ac02a80e, 5dac30548)
+- **No migration ships**: on an install still on 0.8.21's files, remove the files the landing names and re-add the provider keys.
 
 ### Fixed
 
-- **The admin bot's activity feed no longer stops on a command filed before an upgrade**: a command log holding a line in a retired spelling is dropped when the data root lands, instead of failing every half-hourly send after it.
+- **On a phone**: eleven fixes at 390 px, from sign-in to the run masthead. (ffb8a9740)
+- **An ended run frees its campaign's budget at once**, so a fork pressed right then is admitted. (53bbfd785, 945193491)
+- **The admin bot's feed no longer stops** on a command filed before an upgrade. (7e77a32a2)
+- **A failed send with no bill costs nothing**, so a spend cap no longer halts a run early on a server error. (29d889162)
+- **A halted run says why on every screen**, with the step that continues it, not only in a button's hover text. (29d889162)
+- **A stalled run's strategy step no longer ends it**: when potter escalates after rounds without progress and moves its own evidence panels, the run continues on the new layout. (baa195323)
+- **A candidate measured short names what it fell short of**: one stopped behind a fuller rival reads "36 of 38 samples", never "36 of 34". (cbb7c76ca)
 
 ## [0.8.21] — 2026-11-26
 

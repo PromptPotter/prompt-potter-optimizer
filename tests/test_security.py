@@ -142,7 +142,6 @@ from promptpotter.application.maintenance.landing import (
     plan_landing,
 )
 from promptpotter.application.maintenance.landing_key import landing_key
-from promptpotter.application.maintenance.migrate import MIGRATIONS
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizers.potter.dispatch.injections.l1_failures import (
     _guard_evidence,
@@ -259,9 +258,7 @@ from promptpotter.domain.prompt_block import (
     ACCOUNT_PACK,
     Authored,
     BlockPack,
-    Cited,
     PromptPart,
-    Reported,
     Snippet,
     snippet_id,
 )
@@ -507,18 +504,6 @@ def test_a_lost_box_key_is_never_replaced_while_a_seal_waits_and_an_account_can_
     assert newcomer.api_keys.load()["groq"].secret.get_secret_value() == "sk-groq-0123456789ab"
     monkeypatch.setattr(settings, "BOX_KEY_FILE", str(fact_root().home / "identity" / "box.key"))
     assert _seal_refuses(newcomer.api_keys.load), "a box key inside the data root was read"
-
-
-def test_a_key_v0_8_21_held_in_clear_is_sealed_by_the_landing_and_still_opens() -> None:
-    stores, secret = workspace(), "sk-clear-0123456789abcdef"
-    was = {"groq": {"secret": secret, "added_at": "2026-11-20T00:00:00Z"}}
-    write_json(stores.api_keys.path, was)
-    staged = {one.path: one.data for one in MIGRATIONS["sealed api keys"](stores.projects_root, {})}
-    assert list(staged) == [stores.api_keys.path], "the landing staged more than the account's file"
-    assert secret.encode() not in staged[stores.api_keys.path], "the landing kept a key in clear"
-    write_bytes(stores.api_keys.path, staged[stores.api_keys.path])
-    held = stores.api_keys.load()["groq"]
-    assert (held.secret.get_secret_value(), held.added_at) == (secret, was["groq"]["added_at"])
 
 
 def test_a_segment_that_could_leave_its_directory_names_no_path_at_any_door(tmp_path: Path) -> None:
@@ -3553,115 +3538,6 @@ def test_a_job_file_that_does_not_load_is_named_in_machine_status_and_the_rest_l
     assert [named.split(":")[0] for named in served.unloadable] == ["torn.json"], (
         "a job file the listing left out went unnamed"
     )
-
-
-def test_a_job_v0_8_21_wrote_with_how_its_run_ended_lands_counted_by_the_quota_and_live(
-    tmp_path: Path,
-) -> None:
-    # Today's launches stay in `jobs/`, which the daily quota counts: a SURVIVOR. v0.8.21 wrote
-    # each with its ending, step, lapse and refusal, a refused one's served words among them.
-    projects_root = fact_root().projects_root
-    registry = JobRegistry.attach(jobs_dir(projects_root))
-    refusal = {"code": "quota", "message": "No.", "details": {}, "next_acts": []}
-    was = (
-        {"ending": None, "stepped": False, "lapse": None, "refusal": None},
-        {"released_at": "2026-11-18T00:00:00Z", "ending": "panel_cut", "stepped": True},
-        {"released_at": "2026-11-18T00:00:00Z", "lapse": "refused", "refusal": refusal},
-    )
-    jobs = []
-    for i, fields in enumerate(was):
-        job = registry.create(
-            user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / str(i)),
-            hop=None, holder=CampaignLaunch("ds1"),
-        )  # fmt: skip
-        path = jobs_dir(projects_root) / f"{job.job_id}.json"
-        write_json(path, json.loads(path.read_bytes()) | fields)
-        jobs.append(job)
-    with pytest.raises(FileUnreadableError):
-        registry.get(jobs[0].job_id)
-    staged = {one.path: one.data for one in MIGRATIONS["job endings"](projects_root, {})}
-    landed = JobRegistry.as_staged(jobs_dir(projects_root), staged)
-    read = [landed.get(job.job_id) for job in jobs]
-    assert all(job is not None for job in read), "a job v0.8.21 wrote refused the landing"
-    assert [job.released for job in read if job is not None] == [False, True, True], (
-        "the landing moved a job's release, which the quota and the live listings read"
-    )
-
-
-def test_a_job_v0_8_21_spelled_off_the_long_root_still_holds_its_campaign_past_the_landing(
-    tmp_path: Path,
-) -> None:
-    # v0.8.21 spelled a workspace from the root as given: on Windows short of its long form; on
-    # POSIX through a link, here. A run in flight then matched no campaign of its own store.
-    projects_root, root = fact_root().projects_root, fact_root().home
-    if sys.platform == "win32":
-        was = Path(str(root).removeprefix("\\\\?\\"))
-    else:
-        (was := tmp_path / "linked").symlink_to(root)
-    registry = JobRegistry.attach(jobs_dir(projects_root))
-    job = registry.create(
-        user_id="u", principal_id="u", workspace=WorkspaceDir(was / PROJECTS_DIR / "u"),
-        hop=CycleHop(campaign_id="c", cycle_id="k"), holder=CampaignLaunch("ds1"),
-    )  # fmt: skip
-    assert job.workspace != str(projects_root / "u"), "the job was spelled from the long root"
-    staged = {one.path: one.data for one in MIGRATIONS["job workspaces"](projects_root, {})}
-    landed = JobRegistry.as_staged(jobs_dir(projects_root), staged).get(job.job_id)
-    assert (
-        landed is not None and landed.landed_on(WorkspaceDir(projects_root / "u"), "c") is not None
-    ), "a run in flight across the landing lost its campaign"
-
-
-def test_a_job_v0_8_21_wrote_with_its_cycle_as_two_strings_lands_on_its_hop_or_none(
-    tmp_path: Path,
-) -> None:
-    projects_root = fact_root().projects_root
-    registry = JobRegistry.attach(jobs_dir(projects_root))
-    was = ({"campaign_id": "c", "cycle_id": "k"}, {"campaign_id": "", "cycle_id": ""})
-    jobs = []
-    for i, fields in enumerate(was):
-        job = registry.create(
-            user_id="u", principal_id="u", workspace=WorkspaceDir(tmp_path / str(i)),
-            hop=None, holder=CampaignLaunch("ds1"),
-        )  # fmt: skip
-        path = jobs_dir(projects_root) / f"{job.job_id}.json"
-        held = json.loads(path.read_bytes())
-        del held["hop"]
-        write_json(path, held | fields)
-        jobs.append(job)
-    staged = {one.path: one.data for one in MIGRATIONS["job hops"](projects_root, {})}
-    landed = JobRegistry.as_staged(jobs_dir(projects_root), staged)
-    read = [landed.get(job.job_id) for job in jobs]
-    assert [None if job is None else job.hop for job in read] == [
-        CycleHop(campaign_id="c", cycle_id="k"),
-        None,
-    ], "a job in flight across the landing lost its cycle, or an unlanded one gained one"
-
-
-def test_an_install_block_pack_v0_8_21_wrote_loads_past_the_landing_with_its_citations() -> None:
-    # The operator's pack is a survivor: the landing sheds only the citation fields nothing read.
-    cited = {
-        "kind": "cited", "work": "2309.16797", "locator": "App. D", "verbatim": False,
-        "via": [], "technique_family": "reasoning module", "role": "reasoning_trigger",
-        "evolved_or_authored": "authored", "evolved_on_model": None, "notes": None,
-        "reported": {
-            "task_family": None, "benchmark": None, "evaluated_on_models": [],
-            "score": 0.5, "lift": None, "baseline": None,
-        },
-    }  # fmt: skip
-    work = {"first_author": "Fernando", "year": 2023, "title": "Promptbreeder", "license": "CC"}
-    snippet = {"text": "Think.", "provenance": cited, "suits": ["thinking_style"], "tags": []}
-    path = fact_root().block_packs / "starter" / "pack.json"
-    write_json(path, {"works": {"2309.16797": work}, "snippets": [snippet]})
-    with pytest.raises(ValidationError):
-        BlockPack.model_validate_json(path.read_bytes())
-    (moved,) = MIGRATIONS["block pack citations"](fact_root().projects_root, {})
-    landed = BlockPack.model_validate_json(moved.data)
-    assert [s.provenance for s in landed.snippets] == [
-        Cited(
-            kind="cited", work="2309.16797", via=(), technique_family="reasoning module",
-            role="reasoning_trigger", reported=Reported(score=0.5, lift=None), notes=None,
-        )
-    ], "the landing changed what the operator's pack cites"  # fmt: skip
 
 
 def test_a_write_a_crash_cut_short_under_an_authored_tree_is_run_data_never_a_survivor() -> None:
