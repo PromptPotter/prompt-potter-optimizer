@@ -30,7 +30,7 @@ from typing import (
 
 from pydantic import TypeAdapter, ValidationError
 
-from promptpotter.config.paths import LEDGER_FOLDS_DIR, short_form, user_data_root
+from promptpotter.config.paths import LEDGER_FOLDS_DIR, home_from_env, short_form
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
     CAMPAIGN_WALKS,
@@ -704,7 +704,7 @@ class LedgerIndex(_LedgerTail):
         if self._sig is None or self._lines < SNAPSHOT_MIN_LINES:
             return None
         key = hashlib.sha256(f"{self._path.resolve()}|{self._sig}|{_fold_code()}".encode())
-        return user_data_root() / LEDGER_FOLDS_DIR / f"{key.hexdigest()[:32]}.pickle"
+        return home_from_env() / LEDGER_FOLDS_DIR / f"{key.hexdigest()[:32]}.pickle"
 
     def _prefix(self, fold: _Make, until: int) -> LedgerFold[Any, Any]:
         held = self._prefixes.pop((fold, until), None)

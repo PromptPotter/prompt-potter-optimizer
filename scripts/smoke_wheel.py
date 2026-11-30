@@ -57,7 +57,9 @@ def main() -> int:
     home_path = Path(home).expanduser().resolve()
 
     from promptpotter.config import paths
+    from promptpotter.infrastructure.store.root import Root
 
+    root = Root.from_env()
     assert paths.source_checkout_root() is None, (
         f"running from a checkout at {paths.source_checkout_root()} — "
         "install the wheel into a clean venv and run from outside the repo"
@@ -80,7 +82,7 @@ def main() -> int:
     assert paths.checkin_manifest_path().is_file(), "check-in manifest absent from the wheel"
 
     for name, value in (
-        ("default_projects_root()", paths.default_projects_root()),
+        ("Root.projects_root", root.projects_root),
         ("env_file_path()", paths.env_file_path()),
     ):
         assert value.is_relative_to(home_path), f"{name} = {value}, expected under {home_path}"
@@ -107,7 +109,7 @@ def main() -> int:
     from promptpotter.infrastructure.store.stores import build_stores
     from promptpotter.shared.identity import default_identity
 
-    store = build_stores(default_identity(), projects_root=paths.default_projects_root())
+    store = build_stores(default_identity(), root=root)
     assert store.base_dir.is_relative_to(home_path), f"store rooted at {store.base_dir}"
     assert store.install_datasets_root == bench
     assert store.research_datasets_root is None, (

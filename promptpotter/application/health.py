@@ -25,7 +25,6 @@ from promptpotter.application.account import (
 from promptpotter.application.datasets.startability import offer_connectors
 from promptpotter.application.preflight import probe_backend
 from promptpotter.config.paths import (
-    default_projects_root,
     source_checkout_root,
     webapp_static_root,
 )
@@ -43,6 +42,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.openai_compat import ProviderSpec
 from promptpotter.infrastructure.llm.registry import keyed_specs
 from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.tls import tls_context
 
@@ -279,7 +279,8 @@ LEDGER_FOLDS = (_LastProbes,)
 
 def _box(projects_root: Path) -> WorkspaceDir:
     """The box's own tenant: what fails for every account is kept where its host reads."""
-    return build_stores(registered_or_default_identity(), projects_root=projects_root).base_dir
+    root = Root(projects_root.parent)
+    return build_stores(registered_or_default_identity(root), root=root).base_dir
 
 
 def standing(projects_root: Path) -> dict[str, HealthRecord]:
@@ -293,11 +294,11 @@ def is_broken(projects_root: Path, name: str) -> bool:
     return last is not None and last.state == "broken"
 
 
-def sign_in_refused(provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
+def sign_in_refused(root: Root, provider: str, why: str, refusal: SignInRefusal) -> SignInRefusal:
     """A sign-in the provider or its exchange turned down, filed once on the box's trail (nobody
     signed in yet, so it is the box's own to keep). Here, beside the probe it reads: no retry of
     the person's mends a provider the health check found refusing this server."""
-    box = build_stores(registered_or_default_identity(), projects_root=default_projects_root())
+    box = build_stores(registered_or_default_identity(root), root=root)
     record_refusal(box, subject=f"sign-in through {provider}: {why}")
     return "signin_unavailable" if is_broken(box.projects_root, signin_probe(provider)) else refusal
 
@@ -316,10 +317,12 @@ _PROVIDER_ERRORS = frozenset(
 )
 
 
-def provider_refused(provider: str, error: str) -> SignInRefusal:
+def provider_refused(root: Root, provider: str, error: str) -> SignInRefusal:
     """The provider's `?error=` on a flow that checked out, in the RFC's words or one fixed word."""
     word = error if error in _PROVIDER_ERRORS else "unrecognized_error"
-    return sign_in_refused(provider, f"the provider returned {word}", "provider_returned_error")
+    return sign_in_refused(
+        root, provider, f"the provider returned {word}", "provider_returned_error"
+    )
 
 
 class Checked(NamedTuple):

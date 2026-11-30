@@ -41,7 +41,6 @@ from promptpotter.application.scoring.evaluators import (
 )
 from promptpotter.application.scoring.judges.registry import judge_instrument
 from promptpotter.application.session import Launch, Session
-from promptpotter.config.paths import default_projects_root
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
 from promptpotter.domain.bank import Bank
@@ -59,7 +58,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRec
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
-from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext
 
@@ -187,16 +186,14 @@ async def session_bank(
 async def init_services(
     dataset: RunnableDefinition,
     *,
-    identity: IdentityContext,
-    stores: Stores | None = None,
+    stores: Stores,
     program: object | None = None,
     served: ServedPipeline | None = None,
 ) -> AsyncIterator[Launch]:
     """A launch on *dataset*'s definition, read where its door resolved it; a campaign's own is
     bound by `bind_cycle_session`. *stores* relocates the tree (an L4 inner run's sandbox); *served*
     is a check-in Start's one backend read. Its backend client closes as the block exits."""
-    if stores is None:
-        stores = build_stores(identity, projects_root=default_projects_root())
+    identity = stores.identity
     async with _session(
         stores, dataset, dataset.owner, identity=identity, program=program, served=served
     ) as launch:

@@ -452,7 +452,9 @@ async def _new(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
     is_file = args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)
     if args.draft is None and not is_file:
-        dispatcher = CommandDispatcher(local_stores(tenant=args.tenant), inline=inline_launch(args))
+        dispatcher = CommandDispatcher(
+            local_stores(args.root, tenant=args.tenant), inline=inline_launch(args)
+        )
         return await mint_and_run(dispatcher, _named_mint(args, dispatcher))
     if args.step_rounds is not None or (args.draft and args.dataset):
         raise PayloadInvalidError(
@@ -461,7 +463,7 @@ async def _new(args: argparse.Namespace) -> CommandResult:
         )
     sets = args.sets
     patch = _sets_to_patch(sets) if sets else None
-    dispatcher = CommandDispatcher(local_stores(tenant=args.tenant))
+    dispatcher = CommandDispatcher(local_stores(args.root, tenant=args.tenant))
     draft_id = args.draft or await _ingest_checkin(args, dispatcher)
     try:
         held = await _hold_checkin(args, dispatcher, draft_id, patch)
@@ -615,7 +617,7 @@ def cmd_head_to_head(args: argparse.Namespace) -> Coroutine[Any, Any, CommandRes
 async def _head_to_head(args: argparse.Namespace) -> CommandResult:
     """Each arm runs in its own process, as a server launch does; this waits on them all."""
     setup_logging(style="full" if args.verbose else "cli")
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     payload = _head_to_head_payload(args)
     dispatcher = CommandDispatcher(stores)
     with _named_dataset(dispatcher):
@@ -787,7 +789,7 @@ def cmd_resume(args: argparse.Namespace) -> Coroutine[Any, Any, CommandResult]:
 
 async def _resume(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     target = cycle_target(stores, args.campaign, args.cycle)
     ctx = SessionCtx(stores, target.campaign_id, target.cycle_id)
 

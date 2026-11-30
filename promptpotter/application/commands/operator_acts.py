@@ -4,7 +4,6 @@ from dataclasses import replace
 
 from promptpotter.application import account
 from promptpotter.application.commands.dispatcher import Applier, Dispatched
-from promptpotter.config.paths import default_projects_root
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
     BlockEmailPayload,
@@ -15,6 +14,7 @@ from promptpotter.domain.command_payloads import (
     SetCouponPayload,
     UnblockEmailPayload,
 )
+from promptpotter.infrastructure.identity.accounts import host_user_id
 from promptpotter.infrastructure.outbound import notify_operator
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import (
@@ -49,7 +49,7 @@ async def grant_delegation(dispatched: Dispatched[GrantDelegationPayload]) -> Ap
         )
 
     def apply() -> None:
-        delegator = account.host_user_id()
+        delegator = host_user_id(dispatched.dispatcher.stores.shared_root)
         if delegator is None:
             raise PayloadInvalidError(
                 "No host account to delegate from: sign in once first.", code="host_unsigned"
@@ -68,14 +68,13 @@ async def delete_account(dispatched: Dispatched[DeleteAccountPayload]) -> Applie
     """The host's act on any account, or an account's own at the API on itself alone."""
     user_id = dispatched.payload.user_id
     own = acting_principal(dispatched.dispatcher.stores.identity).id
+    projects_root = dispatched.dispatcher.stores.shared_root
     if dispatched.door is not Door.API or user_id != own:
         actor = _host_acts(dispatched)
-        return Applier.blocking(
-            lambda: account.delete_account(default_projects_root(), user_id, actor=actor)
-        )
+        return Applier.blocking(lambda: account.delete_account(projects_root, user_id, actor=actor))
 
     def erased() -> object:
-        deleted = account.delete_account(default_projects_root(), user_id, actor=f"self:{own}")
+        deleted = account.delete_account(projects_root, user_id, actor=f"self:{own}")
         # Its own trail went with it, so the box's log is where the erasure is read.
         notify_operator(f"Account {user_id} deleted itself.", ring=False)
         return deleted
@@ -88,6 +87,9 @@ async def set_coupon(dispatched: Dispatched[SetCouponPayload]) -> Applier[object
     payload = dispatched.payload
     return Applier.blocking(
         lambda: account.set_coupon(
-            default_projects_root(), payload.user_id, payload.budget, afresh=payload.afresh
+            dispatched.dispatcher.stores.shared_root,
+            payload.user_id,
+            payload.budget,
+            afresh=payload.afresh,
         )
     )

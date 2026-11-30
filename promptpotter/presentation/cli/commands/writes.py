@@ -33,7 +33,6 @@ from promptpotter.application.views.render.maintenance import (
     render_landing,
     render_reset,
 )
-from promptpotter.config.paths import default_projects_root
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -50,7 +49,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     """Every verb `cli/main.py::command_verb` derives from a payload model runs here."""
     kind = next(kind for kind in CommandKind if kind.cli_verb == args.command)
     model = PAYLOAD_MODELS[kind]
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     fields: dict[str, Any] = {
         name: read_payload_file(value) if isinstance(value, Path) else value
         for name, value in vars(args).items()
@@ -94,10 +93,10 @@ REFUSED = 3
 
 async def cmd_reset(args: argparse.Namespace) -> CommandResult:
     plan = plan_reset(
-        default_projects_root(),
+        args.root.projects_root,
         tenant_id=None
         if args.all_tenants
-        else registered_or_default_identity(args.tenant).tenant_id,
+        else registered_or_default_identity(args.root, args.tenant).tenant_id,
         staged={},
     )
     roots = [str(root) for root in plan.roots]
@@ -141,15 +140,15 @@ async def cmd_reset(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
-    projects_root = default_projects_root()
-    last = last_landing(projects_root)
+    root = args.root
+    last = last_landing(root.projects_root)
 
     def land() -> tuple[Landing, bool]:
         # A dry run writes nothing, its hold's lock file included.
-        with nullcontext() if args.dry_run else holding_landing(projects_root):
-            landing = plan_landing(projects_root, reset=args.reset)
+        with nullcontext() if args.dry_run else holding_landing(root.projects_root):
+            landing = plan_landing(root, reset=args.reset)
             written = not (landing.refused or args.dry_run)
-            return (apply_landing(projects_root, landing) if written else landing), written
+            return (apply_landing(root, landing) if written else landing), written
 
     # Off the loop: the hold waits on a landing another entry has in flight.
     landing, written = await asyncio.to_thread(land)
@@ -169,7 +168,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     mode = str(args.mode)
     dataset: str | None = args.dataset
     apply = bool(args.apply)
@@ -194,7 +193,7 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     apply = bool(args.apply)
     counts = reindex_measurement_archive(stores, apply=apply)
     human = (

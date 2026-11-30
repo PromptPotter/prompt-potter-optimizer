@@ -1111,9 +1111,7 @@ async def open_source(
     if claim is None:
         assert dataset is not None and layers is not None, "a source opens a definition or a draft"
         hosted = hosted or Hosted()
-        async with init_services(
-            dataset, identity=stores.identity, stores=stores, program=hosted.program
-        ) as session:
+        async with init_services(dataset, stores=stores, program=hosted.program) as session:
             if hosted.rows is not None:
                 bank = Bank.of(hosted.rows)
                 stores.tenant_datasets.put_bank(bank)
@@ -1132,8 +1130,6 @@ async def open_source(
     if isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
         prompts = draft.committed_prompts(pipeline.chain)
         override = {step: NodePrompt(fields=fields) for step, fields in prompts.items()}
-    async with init_services(
-        definition, identity=stores.identity, stores=stores, served=served
-    ) as session:
+    async with init_services(definition, stores=stores, served=served) as session:
         layers = draft_source(stores, draft).layers
         yield OpenedSource(session, layers, override, claim, draft, documents)

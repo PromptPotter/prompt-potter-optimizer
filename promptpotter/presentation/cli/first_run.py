@@ -3,8 +3,7 @@ from __future__ import annotations
 import sys
 
 from promptpotter.application.first_run import keep_api_key
-from promptpotter.config.paths import env_file_path
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import ENV_FILE, settings
 
 _PROVIDER_KEYS = ("GROQ_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY")
 
@@ -12,7 +11,7 @@ _PROVIDER_KEYS = ("GROQ_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY")
 def ensure_api_key() -> None:
     if any(getattr(settings, k).get_secret_value() for k in _PROVIDER_KEYS):
         return
-    if env_file_path().exists():
+    if ENV_FILE.exists():
         return
     print(
         f"\nNo API key found. {settings.BRAND_SHORT_NAME} routes the optimizer LLM through "
@@ -32,4 +31,4 @@ def ensure_api_key() -> None:
         )
         return
     keep_api_key(key)
-    print(f"Wrote {env_file_path()}.", file=sys.stderr)
+    print(f"Wrote {ENV_FILE}.", file=sys.stderr)

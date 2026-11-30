@@ -15,7 +15,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field, SecretStr
 
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config.paths import ACCOUNTS_LOCK, default_projects_root, jobs_dir
+from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
@@ -45,6 +45,7 @@ from promptpotter.infrastructure.store.account_trail import (
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
 from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, tenant_stores
 from promptpotter.infrastructure.store.user_store import (
     AccountDir,
@@ -453,21 +454,17 @@ def trails_since(projects_root: Path, since: float) -> tuple[list[AccountTrail],
     return trails, unreadable
 
 
-def host_user_id() -> str | None:
-    return accounts.host_user_id(default_projects_root())
-
-
-def registered_or_default_identity(explicit_tenant: str | None = None) -> IdentityContext:
+def registered_or_default_identity(
+    root: Root, explicit_tenant: str | None = None
+) -> IdentityContext:
     if explicit_tenant:
         return default_identity(tenant_id=explicit_tenant)
-    uid = host_user_id()
+    uid = accounts.host_user_id(root.projects_root)
     return default_identity(tenant_id=uid) if uid else default_identity()
 
 
-def local_stores(*, tenant: str | None) -> Stores:
-    return build_stores(
-        registered_or_default_identity(tenant), projects_root=default_projects_root()
-    )
+def local_stores(root: Root, *, tenant: str | None) -> Stores:
+    return build_stores(registered_or_default_identity(root, tenant), root=root)
 
 
 def require_host(stores: Stores, door: Door) -> None:

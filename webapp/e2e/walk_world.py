@@ -11,7 +11,7 @@ import tempfile
 from pathlib import Path
 
 from promptpotter.application.account import accept_terms, local_stores
-from promptpotter.application.maintenance.landing import complete_registries
+from promptpotter.application.maintenance.landing import complete_registries, entry_root
 from promptpotter.config.paths import PROJECTS_DIR
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.infrastructure.store.io import rmtree_robust
@@ -56,7 +56,7 @@ def main(argv: list[str]) -> int:
         shutil.copytree(sandboxes, inner_sandboxes_dir(home / PROJECTS_DIR))
     # An entry: its registries complete before its first write (`io.py::complete_durable`).
     complete_registries()
-    accept_terms(local_stores(tenant=None), TERMS_VERSION)
+    accept_terms(local_stores(entry_root(), tenant=None), TERMS_VERSION)
     print(f"[e2e] walk world {home} from {source}")
     return 0
 

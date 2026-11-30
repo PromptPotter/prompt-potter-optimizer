@@ -44,7 +44,7 @@ test.describe("the check-in's pools and recombination host", () => {
     request,
   }) => {
     test.setTimeout(300_000);
-    // None ships, so the walk installs one under `config/paths.py::block_packs_root`.
+    // None ships, so the walk installs one under `infrastructure/store/root.py::Root.block_packs`.
     const dir = path.join(COLD_HOME, "block_packs", PACK);
     fs.mkdirSync(dir, { recursive: true });
     const snippet = (text: string) => ({

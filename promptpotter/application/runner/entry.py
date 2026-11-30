@@ -54,7 +54,7 @@ from promptpotter.application.runner.loop import run_round_loop
 from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
-from promptpotter.config.paths import READOUT_POINTER, user_data_root
+from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig, start_layer
@@ -406,7 +406,7 @@ async def run_watched(
     readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
     # The PATH, never a copy: parallel runs each own their cycle's readout, and one copy interleaves.
     with contextlib.suppress(OSError):
-        write_text(user_data_root() / READOUT_POINTER, f"{readout}\n")
+        write_text(session.store.root.home / READOUT_POINTER, f"{readout}\n")
     return await run_held(held, readout_sink=readout_sink)
 
 

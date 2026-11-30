@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import time
+from pathlib import Path
 
 from promptpotter.application import health
 from promptpotter.application.account import trails_since
@@ -12,7 +13,6 @@ from promptpotter.application.app_visits import due_digest, mark_told
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.power_notice import PowerLevel, power_change
 from promptpotter.application.views.trail import trail_fields
-from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.outbound import n8n_webhook_headers, notify_operator, post_json
 from promptpotter.infrastructure.producer_lock import minted_producer
@@ -26,9 +26,9 @@ def _tell(one: health.Checked) -> None:
         notify_operator(said, ring=one.change.state == "broken")
 
 
-def check_and_tell() -> list[health.Checked]:
+def check_and_tell(projects_root: Path) -> list[health.Checked]:
     """Every entry point's health check, each change of state already told. Blocking."""
-    checked = asyncio.run(health.check(default_projects_root()))
+    checked = asyncio.run(health.check(projects_root))
     for one in checked:
         _tell(one)
     return checked
@@ -59,9 +59,9 @@ def tell_shutdown(registry: JobRegistry) -> None:
     )
 
 
-def tell_poll(token: str, refused: str | None) -> None:
+def tell_poll(projects_root: Path, token: str, refused: str | None) -> None:
     """What the admin bot's poll was answered, told where it changes its channel's standing."""
-    _tell(health.poll_answered(default_projects_root(), token, refused))
+    _tell(health.poll_answered(projects_root, token, refused))
 
 
 def tell_power(was: PowerLevel) -> PowerLevel:
@@ -78,7 +78,7 @@ def tell_visits_digest() -> None:
         mark_told(digest)
 
 
-def forward_trail_to_briefing() -> bool:
+def forward_trail_to_briefing(projects_root: Path) -> bool:
     """What every account did in the last day, and the box's health, sent OUT to n8n.
 
     Sent whole each time: the receiver keeps the newest, so a missed send costs freshness only,
@@ -87,7 +87,7 @@ def forward_trail_to_briefing() -> bool:
     url = settings.N8N_TRAIL_WEBHOOK_URL.get_secret_value().strip()
     if not url:
         return False
-    trails, unreadable = trails_since(default_projects_root(), time.time() - _TRAIL_WINDOW_H * 3600)
+    trails, unreadable = trails_since(projects_root, time.time() - _TRAIL_WINDOW_H * 3600)
     return post_json(
         url,
         {
@@ -97,7 +97,7 @@ def forward_trail_to_briefing() -> bool:
                 {"who": account.who, "lines": trail_fields(account)} for account in trails
             ],
             "unreadable": unreadable,
-            "health": health.briefing(default_projects_root()),
+            "health": health.briefing(projects_root),
         },
         what="Trail forward",
         headers=n8n_webhook_headers(),

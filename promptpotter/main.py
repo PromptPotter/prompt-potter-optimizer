@@ -33,12 +33,7 @@ from promptpotter.application.jobs.reaper import periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import land_at_entry
 from promptpotter.config.logging import setup_logging, silence_proactor_disconnect_noise
-from promptpotter.config.paths import (
-    default_projects_root,
-    jobs_dir,
-    user_data_root,
-    webapp_static_root,
-)
+from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
@@ -48,6 +43,7 @@ from promptpotter.domain.strict_model import MAX_UPLOAD_BYTES, RequestBody, Stri
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_identity_bundle
 from promptpotter.infrastructure.identity.grants import default_identity_paths
 from promptpotter.infrastructure.producer_lock import this_producer
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.presentation.api.deps import (
     auth_is_open,
     build_stores_from_identity,
@@ -70,17 +66,17 @@ setup_logging()
 logger = logging.getLogger(__name__)
 
 
-def _open_server(version: str) -> tuple[IdentityBundle, JobRegistry]:
+def _open_server(version: str) -> tuple[Root, IdentityBundle, JobRegistry]:
     """The server's sync preamble, run off the loop once: every step here may wait on a lock."""
-    land_at_entry(every_treatment=True)
+    root = land_at_entry(every_treatment=True)
     bundle = build_identity_bundle(default_identity_paths())
     # Before any user can find out: what is broken is told now, not at its first use.
-    checked = notices.check_and_tell()
+    checked = notices.check_and_tell(root.projects_root)
     print(
         render_server_banner(
             brand_name=settings.BRAND_SERVICE_NAME,
             version=version,
-            data_root=user_data_root(),
+            data_root=root.home,
             auth_open=auth_is_open(),
             providers=bundle.config.configured,
             broken=[health.row(c) for c in checked if c.reading.state == "broken"],
@@ -92,19 +88,20 @@ def _open_server(version: str) -> tuple[IdentityBundle, JobRegistry]:
     )
 
     # The registry ends cycles whose JOB is proven dead; the sweep clears dead cycles it never saw.
-    registry = JobRegistry.attach(jobs_dir(default_projects_root()))
+    registry = JobRegistry.attach(root.jobs_dir)
     # Held for the server's life, so a reset elsewhere reads it live with no job in flight.
     this_producer(registry.jobs_dir)
-    return bundle, registry
+    return root, bundle, registry
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     silence_proactor_disconnect_noise()
-    bundle, registry = await asyncio.to_thread(_open_server, app.version)
+    root, bundle, registry = await asyncio.to_thread(_open_server, app.version)
+    app.state.root = root
     app.state.identity_bundle = bundle
     app.state.job_registry = registry
-    sweep_task = asyncio.create_task(periodic_sweep(default_projects_root()))
+    sweep_task = asyncio.create_task(periodic_sweep(root.projects_root))
     async with MCP_DOOR.running():
         yield
     sweep_task.cancel()
@@ -159,7 +156,7 @@ def _bank_refusal(request: Request, subject: str, status: int) -> None:
         return
     # The person's response outranks the record of it; the log line still names the refusal.
     with graceful("could not bank the refusal on the account's trail"):
-        record_refusal(build_stores_from_identity(identity), subject=subject)
+        record_refusal(build_stores_from_identity(request, identity), subject=subject)
 
 
 # The ONE flat envelope; no route raises HTTPException, so routing alone does.

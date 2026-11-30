@@ -1,5 +1,5 @@
 """`jobs/*.json` as v0.8.21 wrote it, its `workspace` spelled from a data root neither resolved nor
-in Windows' long form. Re-spelled as `config/paths.py::user_data_root` spells it now, so a run in
+in Windows' long form. Re-spelled as `config/paths.py::home_from_env` spells it now, so a run in
 flight across the landing still matches its campaign (`Job.landed_on` compares the string)."""
 
 from __future__ import annotations

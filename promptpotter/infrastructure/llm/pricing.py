@@ -17,7 +17,7 @@ from typing import Any, cast
 
 from pydantic import Field, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import user_data_root
+from promptpotter.config.paths import home_from_env
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_sig
 from promptpotter.infrastructure.store.io import (
@@ -131,7 +131,7 @@ def _strip_upstream(raw: dict[str, Any]) -> dict[str, RateBody]:
 
 def cache_path() -> Path:
     """Resolved per call, as every data-root reader is: a home set after import reads its own rates."""
-    return user_data_root() / "rates.json"
+    return home_from_env() / "rates.json"
 
 
 def refresh_rates(*, force: bool = False) -> RatesFile:
@@ -372,7 +372,7 @@ def refresh_route_answers() -> list[str]:
     unpriced or outage one past `_OUTAGE_MEMO_S` is fetched again, a host may price it since. No row
     outlives a day of its answer, and one row's failure ends that row alone: answered as each row
     it left, its route, what failed and the answer it keeps, with that answer's age."""
-    answers, left = user_data_root() / ROUTE_ANSWERS_DIR, []
+    answers, left = home_from_env() / ROUTE_ANSWERS_DIR, []
     for path in sorted(answers.glob("*.json")) if answers.is_dir() else ():
         answer = None
         try:
@@ -395,7 +395,7 @@ def refresh_route_answers() -> list[str]:
 
 def _route_answer_path(memo_key: str) -> Path:
     # Named by its digest: a route or a host pin set may run past what a file name holds.
-    return user_data_root() / ROUTE_ANSWERS_DIR / f"{stable_hash(memo_key)}.json"
+    return home_from_env() / ROUTE_ANSWERS_DIR / f"{stable_hash(memo_key)}.json"
 
 
 def _route_answer(memo_key: str) -> RouteAnswer | None:

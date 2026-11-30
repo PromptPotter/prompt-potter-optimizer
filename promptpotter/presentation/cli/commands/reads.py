@@ -22,7 +22,6 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
 from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
-from promptpotter.config.paths import default_projects_root
 from promptpotter.presentation.cli.main import VERBS
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import PayloadInvalidError
@@ -74,7 +73,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     verb = next(verb for verb in VERBS if verb.name == args.command)
     assert verb.read is not None
     model = PARAMS_FOR_READ[verb.read]
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     # A flag left unset leaves the row's own default; a structured field is named by a YAML file.
     fields: dict[str, Any] = {
         name: read_payload_file(value) if isinstance(value, Path) else value
@@ -94,7 +93,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
-    registry = JobRegistry.attach(local_stores(tenant=args.tenant).jobs_dir)
+    registry = JobRegistry.attach(local_stores(args.root, tenant=args.tenant).jobs_dir)
     held = await asyncio.to_thread(registry.close_for_landing, args.target)
     return CommandResult(
         data={"target": args.target, "held": [job.job_id for job in held]},
@@ -106,8 +105,8 @@ async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
     )
 
 
-async def cmd_health(_args: argparse.Namespace) -> CommandResult:
-    checked = await asyncio.to_thread(notices.check_and_tell)
+async def cmd_health(args: argparse.Namespace) -> CommandResult:
+    checked = await asyncio.to_thread(notices.check_and_tell, args.root.projects_root)
     return CommandResult(
         data={one.probe.name: one.reading._asdict() for one in checked},
         # The state leads each line: `deploy-linux/update.sh` reads it.
@@ -119,9 +118,9 @@ async def cmd_health(_args: argparse.Namespace) -> CommandResult:
 async def cmd_trail(args: argparse.Namespace) -> CommandResult:
     email = args.email.strip()
     trail = (
-        trail_by_email(default_projects_root(), email)
+        trail_by_email(args.root.projects_root, email)
         if email
-        else tenant_trail(local_stores(tenant=args.tenant))
+        else tenant_trail(local_stores(args.root, tenant=args.tenant))
     )
     nothing = "Nothing recorded yet." if trail.own else f"No account with email {email}."
     return CommandResult(

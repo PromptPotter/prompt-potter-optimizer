@@ -247,7 +247,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
         dataset = definitions[name]
-        async with init_services(dataset, identity=stores.identity, stores=stores) as session:
+        async with init_services(dataset, stores=stores) as session:
             rows = _seat_rows(session, name)
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 plan = resolve_cycle_plan(*_laid_seat(session, cells, seat, {}), Optimize(), rows)
@@ -268,7 +268,7 @@ async def _open_seat(
     if campaign is not None and (refused := campaign_refusal(store, campaign)) is not None:
         raise CellUnscoreableError(str(refused), spent={}) from refused
     dataset = ctx.definitions[cell.dataset]
-    async with init_services(dataset, identity=store.identity, stores=store) as session:
+    async with init_services(dataset, stores=store) as session:
         session.span.control = RunControl(
             commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting
         )

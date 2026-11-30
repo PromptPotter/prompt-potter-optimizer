@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pydantic import field_serializer
 
-from promptpotter.config.paths import default_projects_root
+from promptpotter.config.paths import PROJECTS_DIR, home_from_env
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import append_jsonl, write_json, write_lock
 from promptpotter.infrastructure.store.read_model import read_file
@@ -67,7 +67,7 @@ class IdentityPaths:
 
 
 def default_identity_paths() -> IdentityPaths:
-    return IdentityPaths(default_projects_root())
+    return IdentityPaths(home_from_env() / PROJECTS_DIR)
 
 
 logger = logging.getLogger(__name__)

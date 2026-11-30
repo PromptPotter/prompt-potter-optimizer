@@ -33,10 +33,10 @@ def exhibit_stores(stores: Stores) -> Stores | None:
     reader = replace(default_identity(tenant_id=host), capabilities=frozenset(), host=False)
     host_stores = build_stores(
         reader,
+        root=stores.root,
         projects_root=stores.projects_root,
         install_datasets_root=stores.install_datasets_root,
         research_datasets_root=stores.research_datasets_root,
-        shared_root=stores.shared_root,
     )
     exhibit = host_stores.campaigns.load_campaign(settings.EXHIBIT_CAMPAIGN)
     return host_stores if exhibit is not None and exhibit.active else None

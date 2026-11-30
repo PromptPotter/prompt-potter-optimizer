@@ -10,7 +10,7 @@ def bank_into_account_pack(shelf: PackShelf, snippet: Snippet) -> None:
     pack on the shelf holds is that snippet already, so one text stays one snippet."""
     file = shelf.account_file(ACCOUNT_PACK)
     with write_lock(file):
-        locked = PackShelf(account=shelf.account)
+        locked = PackShelf(install=shelf.install, account=shelf.account)
         if any(
             s.text == snippet.text
             for p in locked.shelved().values()

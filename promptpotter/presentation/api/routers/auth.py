@@ -20,7 +20,7 @@ from promptpotter.infrastructure.identity.oidc import (
     IDTokenInvalidError,
     SignInClient,
 )
-from promptpotter.presentation.api.deps import require_identity_bundle
+from promptpotter.presentation.api.deps import require_identity_bundle, served_root
 from promptpotter.presentation.api.middleware.oidc import (
     OWNER_DEVICE_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -153,7 +153,7 @@ async def callback(
     error = request.query_params.get("error")
     if error:
         return _redirect_with_error(
-            await asyncio.to_thread(health.provider_refused, provider, error)
+            await asyncio.to_thread(health.provider_refused, served_root(request), provider, error)
         )
     code = request.query_params.get("code")
     if not code:
@@ -163,14 +163,14 @@ async def callback(
         identity = await client.exchange_code(code=code, nonce=nonce)
     except (CodeExchangeError, IDTokenInvalidError) as exc:
         refused = await asyncio.to_thread(
-            health.sign_in_refused, provider, str(exc), "code_exchange_failed"
+            health.sign_in_refused, served_root(request), provider, str(exc), "code_exchange_failed"
         )
         return _redirect_with_error(refused)
 
     device = device_of(request.headers.get("sec-ch-ua-mobile"), request.headers.get("user-agent"))
     # Off the loop: an arrival and the default's claim wait on the accounts lock.
     signed = await asyncio.to_thread(browser_sign_in.sign_in_oidc, bundle, identity, device=device)
-    background.add_task(browser_sign_in.ring, signed)
+    background.add_task(browser_sign_in.ring, signed, bundle)
     if isinstance(signed, browser_sign_in.SignInRefused):
         return _redirect_with_error(signed.refusal)
 

@@ -9,7 +9,6 @@ from typing import Self
 
 from pydantic import ValidationError
 
-from promptpotter.config.paths import block_packs_root
 from promptpotter.domain.pool import PoolEntry, entry_id
 from promptpotter.domain.prompt_block import (
     BlockPack,
@@ -102,12 +101,13 @@ class PackShelf:
     pack and one text one snippet. A pack that cannot serve is refused alone; the rest serve on.
     Parsed once per instance: a write reads a fresh shelf."""
 
+    # The home's `block_packs/` (`store/root.py::Root.block_packs`).
+    install: Path
     # None: no account is in scope (the boot check), so the install's packs alone.
     account: Path | None
 
     def _roots(self) -> tuple[Path, ...]:
-        install = block_packs_root()
-        return (install,) if self.account is None else (install, self.account)
+        return (self.install,) if self.account is None else (self.install, self.account)
 
     def _files(self, name: str) -> list[Path]:
         return [f for root in self._roots() if (f := root / name / PACK_FILE).is_file()]
@@ -125,7 +125,7 @@ class PackShelf:
         is skipped alone and the account's pack is never refused for it."""
         read = _PackRead(shelved={})
         holder: dict[str, str] = {}
-        for name in _found(block_packs_root()):
+        for name in _found(self.install):
             opened = self._opened(name)
             if isinstance(opened, BlockPack):
                 ids = [snippet_id(s.text) for s in opened.snippets]
@@ -201,7 +201,7 @@ class PackShelf:
     def account_file(self, name: str) -> Path:
         """Where the account's own pack *name* is written, refused while the install holds that name."""
         assert self.account is not None, "a write names the account it lands in"
-        if (block_packs_root() / name / PACK_FILE).is_file():
+        if (self.install / name / PACK_FILE).is_file():
             raise ConflictError(
                 f"the install holds a block pack named {name!r}, so this account cannot write one",
                 code="block_pack_collision",

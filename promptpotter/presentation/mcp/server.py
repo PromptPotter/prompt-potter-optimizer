@@ -465,6 +465,6 @@ async def cmd_mcp(args: argparse.Namespace) -> CommandResult:
     """The `mcp` verb, here so only it imports this module: the guard above refuses an install
     without the extra by name, and no other verb reaches it. As the principal every other verb
     acts as: a host is one more door of the terminal's."""
-    await serve_stdio(Caller.holding(local_stores(tenant=args.tenant)))
+    await serve_stdio(Caller.holding(local_stores(args.root, tenant=args.tenant)))
     # Nothing to report: stdout was the wire, and its host has hung up.
     return CommandResult(human="")

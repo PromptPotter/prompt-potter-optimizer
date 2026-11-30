@@ -98,11 +98,14 @@ LOCK_TIMEOUT: float = 5.0
 
 _ORIGIN = re.compile(r"https?://[A-Za-z0-9.-]+(:\d{1,5})?")
 
+# The install's env file, read once as this module imports; first-run setup writes it here.
+ENV_FILE = env_file_path()
+
 
 class EnvBlock(BaseSettings):
     """A block of the install's env file: `Settings`, or a connector's own, by its `env_prefix`."""
 
-    model_config = SettingsConfigDict(env_file=env_file_path(), case_sensitive=True, extra="ignore")
+    model_config = SettingsConfigDict(env_file=ENV_FILE, case_sensitive=True, extra="ignore")
 
     def model_post_init(self, _context: object) -> None:
         ENV_BLOCKS.append(self)

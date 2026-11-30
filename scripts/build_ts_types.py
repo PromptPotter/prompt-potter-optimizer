@@ -38,6 +38,7 @@ from promptpotter.domain.said import TONES
 from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.run_state import RECENT_STEP_S
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.main import API_ROUTERS, app
 from promptpotter.presentation.api.routers.commands import commands_router
 from promptpotter.shared.named_rows import returned
@@ -345,7 +346,7 @@ def _word_tables() -> list[_Declared]:
     holds what it serves; a re-export binds without an annotation and is no owner. A table no
     declaration owns, or two own, is refused.
     """
-    check_every_treatment()
+    check_every_treatment(Root.from_env())
     owners: dict[int, list[tuple[str, str, object]]] = {}
     for module, loaded in list(sys.modules.items()):
         if not module.startswith("promptpotter."):

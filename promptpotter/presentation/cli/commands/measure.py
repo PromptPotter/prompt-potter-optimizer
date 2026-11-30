@@ -26,7 +26,7 @@ from promptpotter.shared.errors import BadRequestError, PayloadInvalidError
 
 async def cmd_ab(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
 
     def target() -> CycleHop:
         if args.campaign:
@@ -86,7 +86,7 @@ logger = logging.getLogger("promptpotter.presentation.cli.held_out")
 
 
 async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
-    store = local_stores(tenant=args.tenant)
+    store = local_stores(args.root, tenant=args.tenant)
     campaign_id = args.campaign or launched(store).campaign_id
     call = CommandCall(HeldOutPayload(campaign_id=campaign_id), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
@@ -111,7 +111,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
             "verify takes one searchpoint and no mask: "
             "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
         )
-    stores = local_stores(tenant=args.tenant)
+    stores = local_stores(args.root, tenant=args.tenant)
     fields = {
         **spec.command_fields,
         "candidate_id": spec.candidate_id,

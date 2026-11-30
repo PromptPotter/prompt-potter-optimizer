@@ -1062,10 +1062,12 @@ def main() -> None:
     parser = _PARSER
     args = parser.parse_args()
 
+    # Every verb's registries complete as the landing imports. Named as a string like the
+    # handlers: `--help` loads no use case.
+    landing = importlib.import_module("promptpotter.application.maintenance.landing")
     if args.command is None:
-        # Named as a string like the handlers: `--help` loads no use case.
         listing = importlib.import_module("promptpotter.application.cycle_addressing")
-        if not listing.holds_active_pointer(tenant=args.tenant):
+        if not listing.holds_active_pointer(landing.entry_root(), tenant=args.tenant):
             listed = (
                 f"  promptpotter {verb.name:<9} {verb.help.split('. ', 1)[0].rstrip('.')}."
                 for verb in VERBS
@@ -1084,12 +1086,13 @@ def main() -> None:
 
     runner = asyncio.Runner()
     try:
-        # Every verb's registries complete as the landing imports, and every verb but one a deploy
-        # runs beside the landing lands; its refusal is this one catch's to say, as a verb's is.
-        # Named as a string like the handlers: `--help` loads no use case.
-        landing = importlib.import_module("promptpotter.application.maintenance.landing")
-        if args.command in _LANDS_AT_ENTRY:
+        # Every verb but the few a deploy runs beside the landing lands, and is handed the root it
+        # landed (`args.root`); its refusal is this one catch's to say, as a verb's is.
+        args.root = (
             landing.land_at_entry(every_treatment=False)
+            if args.command in _LANDS_AT_ENTRY
+            else landing.entry_root()
+        )
         # A launch verb's handler runs its preamble and THEN answers the coroutine: a preamble's
         # refusal is this one catch's to say, as the run's is.
         result = runner.run(verb_handler(args.command)(args))

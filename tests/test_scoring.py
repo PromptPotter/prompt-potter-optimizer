@@ -986,7 +986,7 @@ def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> N
 
 async def _init(dataset_name: str, stores: Stores) -> None:
     dataset = runnable_definition(resolve_dataset(stores, dataset_name))
-    async with init_services(dataset, identity=stores.identity, stores=stores):
+    async with init_services(dataset, stores=stores):
         pass
 
 

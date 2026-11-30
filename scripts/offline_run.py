@@ -129,10 +129,8 @@ from promptpotter.config.paths import (
     MEASUREMENTS_DIR,
     PACKAGE_ROOT,
     PROJECTS_DIR,
-    default_projects_root,
     install_datasets_root,
     optimizer_manifest_path,
-    user_data_root,
 )
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings, settings
@@ -208,6 +206,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.hashing import stable_hash
@@ -467,7 +466,7 @@ def edited_proposer(config: CampaignConfig) -> Iterator[None]:
     authored["resolved_prompts"][key]["problem_description"] = (
         f"{held.problem_description}\n\nEdited on resume."
     )
-    shadow = user_data_root() / "optimizers" / directory.name / "pipeline.yaml"
+    shadow = Root.from_env().home / "optimizers" / directory.name / "pipeline.yaml"
     shadow.parent.mkdir(parents=True, exist_ok=True)
     shadow.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
     try:
@@ -614,7 +613,7 @@ async def run_one(
     if unhealed:
         harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
 
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     acts = [
         *([pressing(stores)] if press else []),
@@ -820,7 +819,9 @@ async def banked(
     decisions = extract(cycle, bench)
     # An L4 outer's inner campaigns, as a set keyed by each one's cell: cells measured at once land
     # in any order, and what a campaign decided is never what orders it.
-    nested = list(inner_sandboxes_dir(default_projects_root()).glob("*/*/campaigns/*/cycles/*"))
+    nested = list(
+        inner_sandboxes_dir(Root.from_env().projects_root).glob("*/*/campaigns/*/cycles/*")
+    )
     if len(inner := {_inner_key(c): extract(c, None) for c in nested}) != len(nested):
         raise SystemExit(f"offline run: {len(nested)} inner campaigns share {len(inner)} cells")
     if inner:
@@ -957,7 +958,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     }
     write_yaml(tier / FAMILY_FILE, held)
     stores = build_stores(
-        default_identity(), projects_root=default_projects_root(), install_datasets_root=tier.parent
+        default_identity(), root=Root.from_env(), install_datasets_root=tier.parent
     )
     stand_in_fetch(stores, samples)
     # The first campaign banks the rows the second's ruler is fit on; the second pauses at 1.
@@ -1126,7 +1127,7 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
     llm = ByCallIdentity(workspace / "requests", text_templates(config))
     backend = FakeBackend(samples)
     install_network(Router(FakeLLM(llm), backend))
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
 
     def passes(hop: CycleHop) -> list[str]:
@@ -1211,7 +1212,7 @@ def mixed_panel(stores: Stores) -> None:
 async def run_l4(workspace: Path, *, rows: int) -> None:
     """The fixture's knobs, its spend cap lifted and its draws seeded: the inner runs execute the
     optimizer code a change touches, and the outer trace reads what they measured."""
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
     samples = synthetic_rows(rows)
     stand_in_fetch(stores, samples, L4_BENCHMARKS)
     mixed_panel(stores)
@@ -1249,7 +1250,7 @@ def run_terminal(
     requests.mkdir()
     llm = FakeLLM(ByCallIdentity(requests, text_templates(config)))
     install_network(Router(llm, FakeBackend(samples, interrupts=interrupts)))
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     declared = workspace / "campaign.yaml"
     declared.write_text(
@@ -1327,7 +1328,7 @@ async def run_arms(
         node: t for config in configs.values() for node, t in text_templates(config).items()
     }
     harness = Harness.installed(workspace / "arms", templates, samples, crossing=False)
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
     stand_in_fetch(stores, samples)
     sent = {name: c.model_dump(mode="json", exclude_unset=True) for name, c in configs.items()}
     request = HeadToHeadRequest(
@@ -1376,7 +1377,7 @@ async def run_controlled(
         # A capo campaign on the arms' origin, outside the head-to-head, minted after it.
         _, lone = await run_one("capo", workspace, rounds=rounds, rows=rows, out=workspace / "lone")
         subjects.append(lone)
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=Root.from_env())
 
     def walks(campaign_id: str) -> CampaignWalks:
         return CampaignWalks(stores.campaigns, campaign_id)
@@ -1902,7 +1903,9 @@ def _ranked(d: dict[str, Any]) -> list[ScoreboardRow]:
 def _inner_key(cycle: Path) -> str:
     """An inner campaign's cycle (`.inner/<key>/<tenant>/campaigns/<id>/cycles/<cycle>`) by its
     cell (`offline_world.py::inner_cell`)."""
-    stores = build_stores(default_identity(), projects_root=cycle.parents[4])
+    stores = build_stores(
+        default_identity(), root=Root(cycle.parents[6]), projects_root=cycle.parents[4]
+    )
     return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
 
 
@@ -2111,12 +2114,12 @@ def _rounds_are_the_folds(cycle: Path) -> None:
 
 
 def digests() -> dict[str, str]:
-    check_every_treatment()
+    check_every_treatment(root := Root.from_env())
     out = {"estimator": BehaviourKeys.held().cell_estimator}
     for name in sorted(MANIFESTS.table):
         selected = select_optimizer(bench_choice(name))
         out[f"treatment:{name}"] = selected.treatment(
-            frozenset(Presumption), PackShelf(account=None)
+            frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
         ).digest
     return out
 
@@ -3035,8 +3038,9 @@ import json, sys
 sys.path.insert(0, sys.argv[1])
 from pathlib import Path
 from promptpotter.application.maintenance.landing import plan_landing
+from promptpotter.infrastructure.store.root import Root
 for at, root in enumerate(sys.argv[2:]):
-    landing = plan_landing(Path(root), reset=False)
+    landing = plan_landing(Root.at(Path(root).parent), reset=False)
     unknown = list(landing.unknown)
     refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches, *landing.runs)]
     refused += [f"{u.path}: {u.why}" for u in landing.torn]
@@ -3330,7 +3334,7 @@ def main() -> int:
     asked = [f"--{k}={v}" for k, v in sorted(vars(args).items()) if v != ap.get_default(k)]
     run = " ".join([OFFLINE_RUN, *(a for a in asked if not a.startswith("--against="))])
     home = named_home()
-    check_every_treatment()
+    check_every_treatment(Root.from_env())
     arm_names = args.optimizer or ["potter", "capo", "gepa"]
     names = list(CONTROLLED) if args.controlled else args.optimizer or sorted(MANIFESTS.table)
     kept = LastGreen.open()

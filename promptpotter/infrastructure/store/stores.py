@@ -29,6 +29,7 @@ from promptpotter.infrastructure.store.layout import (
     tenant_workspace,
 )
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.user_store import UserStore
@@ -44,8 +45,9 @@ from promptpotter.shared.identity import IdentityContext, TenantId, default_iden
 @dataclass(frozen=True)
 class Stores:
     base_dir: WorkspaceDir
+    # The home this store was built at; ``projects_root`` is its own, or a sandbox's under it.
+    root: Root
     projects_root: Path
-    shared_root: Path
     install_datasets_root: Path
     # Resolved after the install, never listed; ``None`` where this deployment holds none.
     research_datasets_root: Path | None
@@ -64,6 +66,10 @@ class Stores:
     charges: ChargeBook
     # The account's, shared by every sandbox under it: what was asked, of every subject.
     commands: CommandLog
+
+    @property
+    def shared_root(self) -> Path:
+        return self.root.projects_root
 
     @property
     def tenant_id(self) -> TenantId:
@@ -100,35 +106,37 @@ class Stores:
         Rooted at the account beside the caches: a sandbox isolates campaign STATE, and a block
         pack an L4 cell reads is not state."""
         return PackShelf(
-            account=tenant_workspace(self.shared_root, self.tenant_id) / paths.BLOCK_PACKS_DIR
+            install=self.root.block_packs,
+            account=tenant_workspace(self.shared_root, self.tenant_id) / paths.BLOCK_PACKS_DIR,
         )
 
     @property
     def jobs_dir(self) -> Path:
-        return paths.jobs_dir(self.shared_root)
+        return self.root.jobs_dir
 
 
 def build_stores(
     identity: IdentityContext,
     *,
-    projects_root: Path,
+    root: Root,
+    projects_root: Path | None = None,
     install_datasets_root: Path | None = None,
     research_datasets_root: Path | None | Literal["checkout"] = "checkout",
-    shared_root: Path | None = None,
     inside: CyclePath = (),
 ) -> Stores:
-    """``projects_root`` takes no default (one would address the real workspace from a sandbox), and
-    a workspace io places no write in is refused (`io.py::refuse_off_workspace`). A fresh build
-    asks the checkout's research root (``checkout``); a carried one, ``None`` too, is kept."""
+    """At *root*'s projects, or a sandbox's *projects_root* under it; a workspace io places no
+    write in is refused (`io.py::refuse_off_workspace`). A fresh build asks the checkout's research
+    root (``checkout``); a carried one, ``None`` too, is kept."""
+    projects_root = root.projects_root if projects_root is None else projects_root
     refuse_off_workspace(tenant_dir := tenant_workspace(projects_root, identity.tenant_id))
-    shared = shared_root if shared_root is not None else projects_root
+    shared = root.projects_root
     home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
     account = tenant_workspace(shared, identity.tenant_id)
-    commands = CommandLog(account, paths.jobs_dir(shared))
+    commands = CommandLog(account, root.jobs_dir)
     return Stores(
         base_dir=tenant_dir,
+        root=root,
         projects_root=projects_root,
-        shared_root=shared,
         install_datasets_root=install_datasets_root or paths.install_datasets_root(),
         research_datasets_root=(
             paths.research_datasets_root()
@@ -141,7 +149,7 @@ def build_stores(
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(account),
         ruler=RulerStore(account),
-        campaigns=CampaignStore(tenant_dir, paths.jobs_dir(shared), commands, inside),
+        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, inside),
         drafts=DraftStore(tenant_dir),
         archive=MeasurementArchive.at(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
@@ -157,7 +165,7 @@ def build_stores(
 
 def tenant_stores(projects_root: Path, workspace: WorkspaceDir) -> Stores:
     """A tenant dir's Stores, as the CLI's `--tenant` builds them: no `user.json` asked."""
-    return build_stores(default_identity(tenant_id=workspace.name), projects_root=projects_root)
+    return build_stores(default_identity(tenant_id=workspace.name), root=Root(projects_root.parent))
 
 
 def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:
@@ -165,10 +173,10 @@ def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:
     across depth. Only campaign STATE is sandboxed; the caches stay on the real tenant tree."""
     return build_stores(
         stores.identity,
+        root=stores.root,
         projects_root=inner_sandbox_dir(stores.shared_root, str(stores.tenant_id), outer),
         install_datasets_root=stores.install_datasets_root,
         research_datasets_root=stores.research_datasets_root,
-        shared_root=stores.shared_root,
         inside=(*stores.campaigns.inside, outer),
     )
 

@@ -8,7 +8,7 @@ from pathlib import Path
 
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
-from promptpotter.config.paths import user_data_root
+from promptpotter.config.paths import home_from_env
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_schema import (
     CapabilityMenu,
@@ -78,7 +78,7 @@ def _per_mtok(per_token: float | None) -> float | None:
 
 
 def snapshot_path() -> Path:
-    return user_data_root() / CAPABILITIES_CACHE
+    return home_from_env() / CAPABILITIES_CACHE
 
 
 def _cached() -> CapabilitiesCache | None:

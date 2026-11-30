@@ -21,10 +21,10 @@ from promptpotter.application.power_notice import PowerLevel
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
-from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.infrastructure.outbound import notify_operator
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.presentation.cli.main import VERBS, Verb, build_parser, verb_handler
 from promptpotter.shared.tls import tls_context
 
@@ -69,17 +69,17 @@ def parse_command(text: str, passphrase: str | None) -> tuple[str, str] | None:
     return command, argument
 
 
-def handle_command(command: str, argument: str) -> str:
+def handle_command(root: Root, command: str, argument: str) -> str:
     """The bot's own reads, else a CLI verb it relays, else what it answers."""
     reads: dict[str, Callable[[], str]] = {
         "blocked": _blocked,
         "grants": _grants,
-        "spend": lambda: install_spend(read_install_spend(default_projects_root())),
+        "spend": lambda: install_spend(read_install_spend(root.projects_root)),
     }
     if (read := reads.get(command)) is not None:
         return read()
     if command in _RELAYED:
-        return _clipped(_relayed(command, argument))
+        return _clipped(_relayed(root, command, argument))
     return "Commands: " + " ".join(f"/{name}" for name in sorted({*reads, *_RELAYED}))
 
 
@@ -88,7 +88,7 @@ def _blocked() -> str:
     return "Blocked:\n" + ("\n".join(emails) if emails else "(nobody)")
 
 
-def _relayed(verb: str, argument: str) -> str:
+def _relayed(root: Root, verb: str, argument: str) -> str:
     """*verb* run as the terminal runs it, on the CLI's own grammar; its usage on a misspelling."""
     said = io.StringIO()
     try:
@@ -96,6 +96,7 @@ def _relayed(verb: str, argument: str) -> str:
             args = _PARSER.parse_args([verb, *shlex.split(argument)])
     except SystemExit:
         return said.getvalue().strip()
+    args.root = root
     result = asyncio.run(verb_handler(verb)(args))
     if args.json_output or result.human is None:
         return json.dumps(result.data, indent=2, default=str)
@@ -129,7 +130,8 @@ def _grants() -> str:
 class _Duties:
     """What the bot does on its own clock; none waits on a command arriving, or on polling at all."""
 
-    def __init__(self) -> None:
+    def __init__(self, root: Root) -> None:
+        self._root = root
         self._power = PowerLevel.MAINS
         self._roster: tuple[tuple[float, Callable[[], None]], ...] = (
             (_HEALTH_EVERY_S, self._health_and_trail),
@@ -140,8 +142,8 @@ class _Duties:
 
     def _health_and_trail(self) -> None:
         # Checked first, so the briefing carries what this check just found.
-        notices.check_and_tell()
-        notices.forward_trail_to_briefing()
+        notices.check_and_tell(self._root.projects_root)
+        notices.forward_trail_to_briefing(self._root.projects_root)
 
     def _watch_power(self) -> None:
         self._power = notices.tell_power(self._power)
@@ -158,7 +160,9 @@ class _Duties:
         return max(1.0, min(self._due) - time.monotonic())
 
 
-def _process_update(update: dict[str, Any], chat_id: str, passphrase: str | None) -> None:
+def _process_update(
+    root: Root, update: dict[str, Any], chat_id: str, passphrase: str | None
+) -> None:
     message = update.get("message") or update.get("edited_message")
     if not isinstance(message, dict):
         return
@@ -179,7 +183,7 @@ def _process_update(update: dict[str, Any], chat_id: str, passphrase: str | None
         return
     command, argument = parsed
     try:
-        reply = handle_command(command, argument)
+        reply = handle_command(root, command, argument)
     except Exception as exc:
         # The refusal is the reply: an invalid identity file, a bad argument, a crash alike.
         logger.exception("admin command /%s failed", command)
@@ -188,10 +192,10 @@ def _process_update(update: dict[str, Any], chat_id: str, passphrase: str | None
     notify_operator(reply, ring=True)
 
 
-def run_bot(token: str, chat_id: str, passphrase: str | None) -> None:
+def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> None:
     base_url = f"https://api.telegram.org/bot{token}"
     offset: int | None = None
-    duties = _Duties()
+    duties = _Duties(root)
     polling = True
     # The first answer since start holds the channel again, whatever an earlier poll was refused.
     answered = False
@@ -214,13 +218,13 @@ def run_bot(token: str, chat_id: str, passphrase: str | None) -> None:
                     # refusal is its channel's standing, told now and once.
                     logger.error("getUpdates stops: %s", refused)
                     polling = False
-                    notices.tell_poll(token, refused)
+                    notices.tell_poll(root.projects_root, token, refused)
                     continue
                 resp.raise_for_status()
                 updates = resp.json().get("result", [])
                 if not answered:
                     answered = True
-                    notices.tell_poll(token, None)
+                    notices.tell_poll(root.projects_root, token, None)
             except httpx.HTTPError as blip:
                 # The long-poll blocks only on SUCCESS: without the sleep an erroring one spins.
                 logger.warning(
@@ -235,7 +239,7 @@ def run_bot(token: str, chat_id: str, passphrase: str | None) -> None:
                     continue
                 offset = int(update["update_id"]) + 1
                 try:
-                    _process_update(update, chat_id, passphrase)
+                    _process_update(root, update, chat_id, passphrase)
                 except Exception:
                     # One handler's raise must not end the operator's only admin channel (decisions.md § 0004).
                     logger.exception("admin command failed; channel stays up")
@@ -243,7 +247,7 @@ def run_bot(token: str, chat_id: str, passphrase: str | None) -> None:
 
 def main() -> int:
     setup_logging()
-    land_at_entry(every_treatment=False)
+    root = land_at_entry(every_treatment=False)
     token = settings.ADMIN_BOT_TELEGRAM_TOKEN.get_secret_value().strip()
     chat_id = settings.ADMIN_BOT_CHAT_ID.strip()
     passphrase = settings.ADMIN_BOT_PASSPHRASE.get_secret_value().strip() or None
@@ -254,7 +258,7 @@ def main() -> int:
         )
         return 1
     try:
-        run_bot(token, chat_id, passphrase)
+        run_bot(root, token, chat_id, passphrase)
     except KeyboardInterrupt:
         logger.info("Admin bot stopped.")
     return 0

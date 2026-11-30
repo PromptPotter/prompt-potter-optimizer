@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from promptpotter.config import paths
+
+
+@dataclass(frozen=True)
+class Root:
+    """The home an install lives in, in its long form, and the paths derived from it: read from the
+    environment once, at a process door (`from_env`), and handed down from there."""
+
+    home: Path
+
+    @classmethod
+    def from_env(cls) -> Root:
+        return cls(paths.home_from_env())
+
+    @classmethod
+    def at(cls, home: Path) -> Root:
+        return cls(Path(paths.long_form(home.expanduser().resolve())))
+
+    @property
+    def projects_root(self) -> Path:
+        return self.home / paths.PROJECTS_DIR
+
+    @property
+    def jobs_dir(self) -> Path:
+        return self.home / paths.JOBS_DIR
+
+    @property
+    def block_packs(self) -> Path:
+        return self.home / paths.BLOCK_PACKS_DIR
+
+    def shadow(self, relative: Path, shipped: Path) -> Path:
+        """The install's own copy of a shipped FILE, where its operator edits it, else the shipped
+        one; never its directory: the generated schema registry beside a manifest is ours."""
+        override = self.home / relative
+        return override if override.is_file() else shipped

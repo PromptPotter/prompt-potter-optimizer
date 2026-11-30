@@ -18,7 +18,7 @@ from typing import IO, Any, ClassVar, NamedTuple
 
 import yaml
 
-from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, long_form, short_form, user_data_root
+from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, home_from_env, long_form, short_form
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
@@ -176,7 +176,7 @@ def _from_root(path: Path | str) -> tuple[str, str] | None:
     """THE placer: the data root, and *path* `/`-joined from it; ``None`` off it. Spelled lexically
     (a realpath per write costs ~80 µs), resolved only where that lands off it: a link or an 8.3
     name may still spell a place on it."""
-    root, at = _spelled(user_data_root()) + os.sep, _spelled(path)
+    root, at = _spelled(home_from_env()) + os.sep, _spelled(path)
     if not at.startswith(root):
         at = _spelled(os.path.realpath(at))
     return (root[:-1], at[len(root) :].replace(os.sep, "/")) if at.startswith(root) else None
@@ -441,7 +441,7 @@ _SUBJECT = re.compile(
 _CAMPAIGN = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_SANDBOXES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
 )
-# What a delete removes, by its PLACE from the data root (`paths.py::user_data_root`, the one source),
+# What a delete removes, by its PLACE from the data root (`paths.py::home_from_env`, the one source),
 # never a segment's name: a campaign, a cycle (`cleanup-empty-cycles` keeps its campaign), a draft.
 _ANCHORS = tuple(
     (f"{workspace}/{CAMPAIGNS_DIR}/*{below}", unit)
@@ -479,7 +479,7 @@ def refuse_off_workspace(workspace: Path) -> None:
     """A workspace stands at one of `WORKSPACE_SHAPES`, or no anchor binds under it."""
     placed = _from_root(workspace)
     if not (placed and any(PurePosixPath(placed[1]).full_match(s) for s in WORKSPACE_SHAPES)):
-        raise ValueError(f"{workspace} is no workspace of the data root {user_data_root()}")
+        raise ValueError(f"{workspace} is no workspace of the data root {home_from_env()}")
 
 
 def claim_dir(directory: Path) -> None:
@@ -504,7 +504,7 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
         # Matched whole from the data root, normalized first: a `..` reaches no anchor unseen.
         rel = PurePosixPath(placed[1]) if (placed := _from_root(path)) else None
         if rel and (unit := next((u for s, u in _ANCHORS if rel.parent.full_match(s)), None)):
-            if os.path.isdir(long_form(user_data_root() / rel.parent)):
+            if os.path.isdir(long_form(home_from_env() / rel.parent)):
                 raise  # The unit stands: what vanished is the create's own (a swept temporary).
             raise NotFoundError(f"{unit} {rel.parent.name!r} is gone") from None
         # The path as given, never its resolved spelling: a dangling link's target is made by no write.

@@ -57,15 +57,11 @@ def short_form(p: str | Path) -> str:
     return os.path.abspath(str(p).removeprefix("\\\\?\\"))
 
 
-def user_data_root() -> Path:
-    return _long_root(os.environ.get(_ENV_HOME) or None)
-
-
-@lru_cache(maxsize=4)
-def _long_root(override: str | None) -> Path:
-    """Spelled ONCE, resolved and in its long form, so every path derived from it reads past
-    `MAX_PATH`, a bare read outside `store/io.py` included."""
-    checkout = source_checkout_root()
+def home_from_env() -> Path:
+    """The home `PROMPTPOTTER_HOME` names, else the checkout's, else the OS's: resolved and in its
+    long form, so every path derived from it reads past `MAX_PATH`. Read by a process door
+    (`store/root.py::Root.from_env`) and `env_file_path` alone."""
+    override, checkout = os.environ.get(_ENV_HOME), source_checkout_root()
     if override:
         root = Path(override).expanduser()
     elif checkout is not None:
@@ -106,10 +102,6 @@ REFUSED_JOBS_DIR = "refused"
 QUEUED_JOBS_DIR = "queued"
 
 
-def default_projects_root() -> Path:
-    return user_data_root() / PROJECTS_DIR
-
-
 def jobs_dir(projects_root: Path) -> Path:
     return projects_root.parent / JOBS_DIR
 
@@ -129,7 +121,7 @@ def free_tier_path() -> Path:
 
 def _shadowed(relative: Path, shipped: Path) -> Path:
     # A FILE, never its directory: the generated schema registry beside the manifest is ours.
-    override = user_data_root() / relative
+    override = home_from_env() / relative
     return override if override.is_file() else shipped
 
 
@@ -138,12 +130,8 @@ def optimizer_manifest_path(shipped: Path) -> Path:
     return _shadowed(Path("optimizers") / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml")
 
 
+# The install's packs, read-only to every account: a directory placed or linked here, since none ships.
 BLOCK_PACKS_DIR = "block_packs"
-
-
-def block_packs_root() -> Path:
-    """The install's packs, read-only to every account: a directory placed or linked here, since none ships."""
-    return user_data_root() / BLOCK_PACKS_DIR
 
 
 def checkin_manifest_path() -> Path:
@@ -156,7 +144,7 @@ def env_file_path() -> Path:
     if override:
         return Path(override).expanduser().resolve()
     checkout = source_checkout_root()
-    return (checkout if checkout is not None else user_data_root()) / ".env"
+    return (checkout if checkout is not None else home_from_env()) / ".env"
 
 
 def install_datasets_root() -> Path:

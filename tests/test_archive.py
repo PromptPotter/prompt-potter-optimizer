@@ -32,6 +32,7 @@ from factories import (
     arm_walk,
     degradation_health,
     delta_ruler,
+    fact_root,
     filed,
     filed_under,
     ledger_records,
@@ -119,7 +120,7 @@ from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
-from promptpotter.config.paths import MEASUREMENTS_DIR, user_data_root
+from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import ArmPosition, Measured
 from promptpotter.domain.bank import Bank, Sample
@@ -956,9 +957,9 @@ def _writes_under(
 
 def test_a_store_off_a_workspace_shape_is_refused(tmp_path: Path) -> None:
     # Off them, io's anchor never binds: a write into a deleted cycle re-makes it.
-    for root in (tmp_path / "projects", user_data_root() / "projects" / "x" / "projects"):
+    for root in (tmp_path / "projects", fact_root().home / "projects" / "x" / "projects"):
         with pytest.raises(ValueError):
-            build_stores(default_identity(), projects_root=root)
+            build_stores(default_identity(), root=fact_root(), projects_root=root)
 
 
 def test_a_write_past_its_campaigns_delete_answers_not_found_and_makes_no_campaign_dir(

@@ -11,7 +11,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from promptpotter.config.paths import user_data_root
+from promptpotter.config.paths import home_from_env
 from promptpotter.infrastructure.store.io import append_jsonl, rewrite_lines
 from promptpotter.infrastructure.store.read_model import parse_rows, read_rows
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
@@ -68,4 +68,4 @@ VISIT_RECORDS_DIR = "app_visits"
 
 
 def default_visit_record_store() -> VisitRecordStore:
-    return VisitRecordStore(user_data_root() / VISIT_RECORDS_DIR)
+    return VisitRecordStore(home_from_env() / VISIT_RECORDS_DIR)

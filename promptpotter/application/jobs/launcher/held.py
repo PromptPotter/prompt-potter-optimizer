@@ -17,6 +17,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.store.io import open_append
 from promptpotter.infrastructure.store.layout import CycleLayout
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 
 # The module a detached run's process runs (`runner/entry.py::run_job`): a name, never an import,
@@ -49,10 +50,10 @@ def stores_of(spec: LaunchedAs) -> Stores:
     """The stores *spec*'s admitting process addressed, rebuilt in the job's own."""
     return build_stores(
         spec.identity,
+        root=Root(spec.shared_root.parent),
         projects_root=spec.projects_root,
         install_datasets_root=spec.install_datasets_root,
         research_datasets_root=spec.research_datasets_root,
-        shared_root=spec.shared_root,
     )
 
 

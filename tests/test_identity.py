@@ -43,6 +43,7 @@ from factories import (
     arm_walk,
     declaration_of,
     defaulted_config,
+    fact_root,
     inner_cells,
     inner_seat,
     jumping_clock,
@@ -267,8 +268,6 @@ from promptpotter.application.views.measurement_log import cells_scope, measurem
 from promptpotter.config import paths
 from promptpotter.config.paths import (
     PACKAGE_ROOT,
-    block_packs_root,
-    default_projects_root,
     install_datasets_root,
 )
 from promptpotter.config.settings import settings
@@ -750,7 +749,7 @@ class _Packs:
         )
 
     def install(self, name: str, *snippets: Snippet) -> None:
-        file = block_packs_root() / name / "pack.json"
+        file = fact_root().block_packs / name / "pack.json"
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(BlockPack(works={}, snippets=snippets).model_dump_json(), "utf-8")
 
@@ -1190,9 +1189,9 @@ def test_a_cell_is_keyed_by_what_its_session_loads_and_no_other_cells(
     write_yaml(tenant_copy / DEFINITION_FILE, {"pipeline": {"connector": "termnorm"}})
     sandbox = build_stores(
         built_stores.identity,
+        root=built_stores.root,
         projects_root=inner_sandboxes_dir(built_stores.shared_root) / "cell",
         install_datasets_root=built_stores.install_datasets_root,
-        shared_root=built_stores.shared_root,
     )
     assert resolve_dataset(sandbox, "innerbench").directory == tenant_copy, (
         "the cell ran another tier"
@@ -1388,7 +1387,7 @@ def tiered(tmp_path: Path) -> Stores:
         write_yaml(root / name / DEFINITION_FILE, definition)
     tiered = build_stores(
         default_identity(),
-        projects_root=default_projects_root(),
+        root=fact_root(),
         install_datasets_root=install_root,
         research_datasets_root=research_root,
     )
@@ -1555,7 +1554,7 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         (config_file, b"campaign:\n  optimization: 3\n", lambda: validated_campaign_config(campaign_file_block(config_file), path=config_file), stored),
         (blocklist, b'{"emails": "ada@x.com"}', lambda: grants.block_email(blocklist, "eve@x.com", actor="o", audit_path=tmp_path / "audit.jsonl"), stored),
         (grants_file, b'{"grants": 3}', lambda: grants.list_grants(grants_file), stored),
-        (paths.user_data_root() / "checkin" / "pipeline.yaml", typo.encode(), checkin_template, ("optimizer_prompt_invalid", 500)),
+        (fact_root().home / "checkin" / "pipeline.yaml", typo.encode(), checkin_template, ("optimizer_prompt_invalid", 500)),
         (tiered.campaigns.layout(beside).export, b"{not an export", lambda: tiered.campaigns.read_export(beside), ("export_unreadable", 409)),
         (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), ("bank_unreadable", 409)),
         (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), ("bank_unreadable", 409)),
@@ -1589,12 +1588,12 @@ def shipped_tiers(tmp_path_factory: pytest.TempPathFactory) -> tuple[Stores, lis
     research tier as a store's install tier, since the listing never lists research."""
     with pytest.MonkeyPatch.context() as home:
         home.setenv("PROMPTPOTTER_HOME", str(tmp_path_factory.mktemp("checkout")))
-        checkout = build_stores(default_identity(), projects_root=default_projects_root())
+        checkout = build_stores(default_identity(), root=fact_root())
         research = checkout.research_datasets_root
         assert research is not None, "this checkout lost a tier"
         as_install = build_stores(
             default_identity("research"),
-            projects_root=default_projects_root(),
+            root=fact_root(),
             install_datasets_root=research,
         )
     return checkout, [
@@ -2822,7 +2821,6 @@ def _opened(
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
             runnable_definition(resolve_dataset(stores, name)),
-            identity=stores.identity,
             stores=stores,
         ) as session:
             dataset = session.dataset
@@ -3178,7 +3176,7 @@ def test_an_l4_seat_declares_through_the_door_every_campaign_takes(
 def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() -> None:
     # A seat's own discount or patience reaching its inner run reads its lift on another scale.
     # A checkout resolves every tier the panel's seats sit in.
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=fact_root())
     run = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/run"))
     assert run is not None and run.panel is not None, "guard"
     cells, _ = InnerTasks.model_validate(run.panel).resolve_cells(stores)
@@ -3216,7 +3214,7 @@ def test_every_seat_of_a_panel_runs_its_panels_one_measurand_and_one_ladder() ->
 def test_a_panel_seats_no_outer_dataset_so_no_inner_run_spawns() -> None:
     # L4's one depth door (no spawn checks a depth): a seat on an outer dataset would run its
     # inner campaign on a connector that spawns.
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=fact_root())
     run = read_dataset_definition(resolve_dataset(stores, "promptpotter-self/run"))
     assert run is not None and run.panel is not None, "guard"
     nested = {"kind": "seat", "id": "nested", "inner_dataset": "promptpotter-self/e2e"}
@@ -4144,7 +4142,7 @@ class _Outer(NamedTuple):
 def outer() -> _Outer:
     # A checkout resolves its research tier with no setting; a seat no committed tier holds is the
     # account's: a panel the account cannot resolve refuses at init, naming the seat.
-    stores = build_stores(default_identity(), projects_root=default_projects_root())
+    stores = build_stores(default_identity(), root=fact_root())
     dataset = resolve_dataset(stores, "promptpotter-self/run")
     declared_panel = read_dataset_definition(dataset)
     assert declared_panel is not None and declared_panel.panel is not None, "guard"

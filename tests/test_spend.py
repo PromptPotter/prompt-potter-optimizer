@@ -41,6 +41,7 @@ from factories import (
     cycle_result,
     declaration_of,
     defaulted_config,
+    fact_root,
     fake_connector,
     filed,
     filed_under,
@@ -169,7 +170,6 @@ from promptpotter.application.served_dashboard import (
     served_dashboard,
 )
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
-from promptpotter.config.paths import default_projects_root, jobs_dir
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
@@ -470,7 +470,6 @@ def _opened(stores: Stores, net: Router) -> tuple[Launch, CampaignConfig]:
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
             runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)),
-            identity=stores.identity,
             stores=stores,
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
@@ -827,7 +826,7 @@ def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(
         capabilities=frozenset({"campaign.run"}),
     )
     stores = workspace(signup)
-    spawned = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    spawned = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     held = _held(
         stores,
         spawned,
@@ -856,9 +855,9 @@ def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(
     ), "the book the spawned run armed is not the budget its launch held"
     rebuilt = build_stores(
         spec.identity,
+        root=fact_root(),
         projects_root=spec.projects_root,
         install_datasets_root=spec.install_datasets_root,
-        shared_root=spec.shared_root,
     )
     assert rebuilt.identity.host is stores.identity.host is False, (
         "a signup's run, rebuilt in its own process, spent the host's own key"
@@ -1400,7 +1399,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     session = _minted(built_stores, offline)
     hop = session.hop
     cycle_dir = campaigns.cycle_dir(hop)
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     declared = _held(built_stores, jobs, Budget())
 
     def declare(budget: Budget) -> None:
@@ -1517,7 +1516,7 @@ class _SharedCeiling(NamedTuple):
 @pytest.fixture
 def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
     """The jobs dir every reader attaches to, with room for every fork, and launches on it."""
-    shared = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 4)
+    shared = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 4)
     payer = account_of(built_stores)
 
     def bill(at: CycleHop, usd: float) -> None:
@@ -1837,7 +1836,7 @@ def test_a_job_retargeted_mid_stamp_is_never_overwritten_by_the_runs_stale_copy(
         holder=CampaignLaunch("ds1"),
     )
     shared.move(stamped.job_id, LaunchMove.ADMIT)
-    api = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 4)
+    api = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 4)
     read_job = shared.get
     retarget = threading.Thread(
         target=api.move, args=(stamped.job_id, LaunchMove.LAND), kwargs={"hop": race[0]}
@@ -2215,7 +2214,7 @@ def test_with_overshoot_on_a_call_holds_its_nodes_mean_bill_in_the_run_after_the
     tmp_path: Path, built_stores: Stores, offline: Router
 ) -> None:
     hop = _minted(built_stores, offline).hop
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     book = _armed(built_stores, hop, _held(built_stores, jobs, Budget(usd=1.0)))
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.10)
 
@@ -2253,7 +2252,7 @@ def test_a_bill_past_its_overshoot_hold_draws_on_the_run_and_the_dashboard_serve
 ) -> None:
     hop = _minted(built_stores, offline).hop
     ledger = CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(hop)))
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     book = _armed(built_stores, hop, _held(built_stores, jobs, Budget(usd=1.0)))
     _change_run_limits(CommandDispatcher(built_stores, jobs), hop, Budget(), overshoot=True)
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.10)
@@ -2284,7 +2283,7 @@ def test_an_overshoot_switched_on_before_the_launch_wires_its_cycle_is_served_on
     built_stores: Stores, offline: Router
 ) -> None:
     hop = _minted(built_stores, offline).hop
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     _change_run_limits(CommandDispatcher(built_stores, jobs), hop, Budget(), overshoot=True)
     built_stores.campaigns.append(hop, run_wiring())
     limits = built_stores.campaigns.run_limits(_at(built_stores, hop))
@@ -2299,7 +2298,7 @@ def test_a_launch_standing_its_held_budget_keeps_the_pause_its_allowance_declare
     hop = _minted(built_stores, offline).hop
     # A launch stepping four rounds from round 1 declares its pause at 4.
     declare_round_allowance(built_stores, hop, resumed_from_round=1, step_rounds=4)
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     held = _held(built_stores, jobs, Budget(usd=1.0), standing=Budget(rounds=2))
     stand_held_budget(built_stores, hop, held)
     standing = built_stores.campaigns.read_standing_budget(hop)
@@ -4097,7 +4096,7 @@ def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_
 ):
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01T00:00:00Z")
     stores = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON)
-    projects = default_projects_root()
+    projects = fact_root().projects_root
     bill = stores.charges.path.read_bytes()
     lifetime = coupon_status(stores).host_key_spend
     assert coupon_status(stores).used_share == 1.0, "the box's default coupon was not drawn whole"
@@ -4123,7 +4122,7 @@ def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_
 def test_a_bill_landing_between_two_coupon_reads_is_drawn_once() -> None:
     user = User(user_id="sub-8", tenant_id="sub-8", created_at="2026-01-01T00:00:00Z")
     stores = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON)
-    set_coupon(default_projects_root(), "sub-8", Budget(usd=_FACE.usd_amount), afresh=True)
+    set_coupon(fact_root().projects_root, "sub-8", Budget(usd=_FACE.usd_amount), afresh=True)
     assert coupon_status(stores).used_share == 0.0, "a coupon started afresh drew the old bill"
     quarter = Budget(usd=_FACE.usd_amount / 4, tokens=0)
     late = Hold(
@@ -5115,7 +5114,7 @@ _DUEL_CAMPAIGN: dict[str, Any] = {"optimization": {"degradation_threshold": 0.4}
 def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     """The host's `duel` dataset on a 60-row bank with no bench split; each arm's process exits at once."""
     monkeypatch.setenv(PROVIDER_KEYS[0], NOT_A_KEY)
-    stores = local_stores(tenant=None)
+    stores = local_stores(fact_root(), tenant=None)
     definition = stores.tenant_datasets.dataset_dir("duel") / DEFINITION_FILE
     pipeline = {
         "connector": "termnorm",

@@ -53,10 +53,8 @@ from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, mean_lift
 from promptpotter.application.session import InnerSpawnContext, Launch
 from promptpotter.config.paths import (
-    default_projects_root,
     install_datasets_root,
     research_datasets_root,
-    user_data_root,
 )
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
@@ -176,6 +174,7 @@ from promptpotter.infrastructure.store.io import read_yaml, write_json, write_ya
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.read_model import ledger_line
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.shared.identity import IdentityContext, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
@@ -436,13 +435,19 @@ def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient[Connector]:
     )
 
 
+def fact_root() -> Root:
+    """This fact's data root, the suite's one door to it: the home `conftest.py::own_home` set."""
+    return Root.from_env()
+
+
 def workspace(identity: IdentityContext | None = None) -> Stores:
-    """The workspace at this fact's data root (`conftest.py::own_home`); its install tier beside it,
-    as a wheel's sits outside the data root."""
+    """The workspace at this fact's data root (`fact_root`); its install tier beside it, as a wheel's
+    sits outside the data root."""
+    root = fact_root()
     return build_stores(
         default_identity() if identity is None else identity,
-        projects_root=default_projects_root(),
-        install_datasets_root=user_data_root().parent / "datasets",
+        root=root,
+        install_datasets_root=root.home.parent / "datasets",
     )
 
 

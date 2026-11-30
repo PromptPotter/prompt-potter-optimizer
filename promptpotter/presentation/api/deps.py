@@ -14,11 +14,11 @@ from promptpotter.application.commands.dispatcher import MAX_IDEMPOTENCY_KEY_CHA
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import ReadParams
-from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import NextAct, ReadKind
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES, RequestBody
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved
 from promptpotter.shared.errors import (
@@ -35,6 +35,14 @@ def auth_is_open() -> bool:
     return settings.PROMPTPOTTER_AUTH == "off"
 
 
+def served_root(request: Request) -> Root:
+    """The home the server landed at its start (`main.py::lifespan`); refused until it has."""
+    root: Root | None = getattr(request.app.state, "root", None)
+    if root is None:
+        raise ServiceUnavailableError("data root not landed", code="data_root_unlanded")
+    return root
+
+
 def resolve_identity(request: Request) -> IdentityContext:
     """The one caller door (`OIDCMiddleware` resolved its carrier): a refusal or a bearer answers
     first, auth off or not, so the host's exemption never rides a bearer; then auth off is the host."""
@@ -44,7 +52,7 @@ def resolve_identity(request: Request) -> IdentityContext:
     if resolved is not None and resolved.carried_by == "bearer":
         return resolved
     if auth_is_open():
-        return registered_or_default_identity()
+        return registered_or_default_identity(served_root(request))
     if resolved is None:
         raise UnauthorizedError(
             "sign-in required",
@@ -60,9 +68,9 @@ def resolve_identity(request: Request) -> IdentityContext:
 IdentityDep = Annotated[IdentityContext, Depends(resolve_identity)]
 
 
-def build_stores_from_identity(identity: IdentityDep) -> Stores:
+def build_stores_from_identity(request: Request, identity: IdentityDep) -> Stores:
     """An inner sandbox is reached by DESCENT (``?descend=``), never by a store at another root."""
-    return build_stores(identity, projects_root=default_projects_root())
+    return build_stores(identity, root=served_root(request))
 
 
 StoresDep = Annotated[Stores, Depends(build_stores_from_identity)]
@@ -116,7 +124,7 @@ def open_caller(
 def mounted_caller(request: Request) -> Caller:
     """An ASGI mount's gate, applied before its app runs: the caller a session mount's would be,
     drawn on no rate, since what the app serves draws its own (`HostSession.answer`)."""
-    stores = build_stores_from_identity(resolve_identity(request))
+    stores = build_stores_from_identity(request, resolve_identity(request))
     return _caller(request, stores, get_job_registry(request))
 
 

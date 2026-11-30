@@ -1,7 +1,7 @@
 """The key a data root lands under (`landing.py::LandedStamp`): derived from the shapes it stores,
-so a code move that keeps every shape keeps the key. A process derives it once, and a data root
-keeps it filed by the package's bytes (`config/paths.py::LANDING_KEYS_DIR`), so an entry on
-unchanged code hashes no schema."""
+so a code move that keeps every shape keeps the key. The root that derives it keeps it filed by the
+package's bytes (`config/paths.py::LANDING_KEYS_DIR`, under `store/root.py::Root.home`), so an entry
+on unchanged code hashes no schema."""
 
 from __future__ import annotations
 
@@ -12,14 +12,16 @@ from pathlib import Path
 
 import pydantic
 
-from promptpotter.config.paths import LANDING_KEYS_DIR, user_data_root
+from promptpotter.config.paths import LANDING_KEYS_DIR
 from promptpotter.infrastructure.data_root import KINDS, row_schema
 from promptpotter.infrastructure.store.io import read_text_optional, write_text
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.hashing import stable_hash
 
 _PACKAGE = Path(__file__).resolve().parents[2]
 
 
+@cache
 def derived_landing_key() -> str:
     """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
     landing has to land, and a migration ships under the reshape it lands (decisions.md § 0011)."""
@@ -36,18 +38,10 @@ def _code_digest() -> str:
     return held.hexdigest()[:32]
 
 
-def _filed(digest: str) -> Path:
-    return user_data_root() / LANDING_KEYS_DIR / digest
-
-
-@cache
-def _derived(digest: str) -> str:
-    return read_text_optional(_filed(digest)).strip() or derived_landing_key()
-
-
-def landing_key() -> str:
-    """This code's key, filed in the data root that asked once derived."""
-    key = _derived(digest := _code_digest())
-    if not _filed(digest).is_file():
-        write_text(_filed(digest), key)
+def landing_key(root: Root) -> str:
+    """This code's key, filed under *root* once derived."""
+    filed = root.home / LANDING_KEYS_DIR / _code_digest()
+    if key := read_text_optional(filed).strip():
+        return key
+    write_text(filed, key := derived_landing_key())
     return key

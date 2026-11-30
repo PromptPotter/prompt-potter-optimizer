@@ -53,7 +53,7 @@ def refused_network() -> Iterator[None]:
 
 @pytest.fixture(autouse=True)
 def own_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """Each fact's data root is its own: a door that resolves the home (`paths.py::user_data_root`)
+    """Each fact's data root is its own: a door that resolves the home (`store/root.py::Root.from_env`)
     lands in this fact's tree, never the session's, which no fact leaves a file in. A directory of
     `tmp_path`, never `tmp_path` itself: a landing proves every file of the data root, and a fact's
     scratch is none of them; pytest's retention takes it with `tmp_path`. Its account is bound as a

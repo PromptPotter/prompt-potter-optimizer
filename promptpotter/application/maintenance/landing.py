@@ -43,7 +43,7 @@ from promptpotter.application.scoring.evaluators import connector_name_refusals
 from promptpotter.application.scoring.judges import registry as judge_registry
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import default_projects_root, jobs_dir, user_data_root
+from promptpotter.config.paths import jobs_dir
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.command_kinds import NextAct
@@ -96,6 +96,7 @@ from promptpotter.infrastructure.store.io import (
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.private_root import hold_private
 from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import tenant_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore
 from promptpotter.shared.clock import utcnow_iso
@@ -135,17 +136,19 @@ def complete_registries() -> None:
     check_shipped_framings()
 
 
-def check_treatment(name: str) -> None:
+def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included; its source digest raises
     on a prompt-shaping helper nothing hashes."""
-    select_optimizer(bench_choice(name)).treatment(frozenset(Presumption), PackShelf(account=None))
+    select_optimizer(bench_choice(name)).treatment(
+        frozenset(Presumption), PackShelf(install=root.block_packs, account=None)
+    )
 
 
-def check_every_treatment() -> None:
+def check_every_treatment(root: Root) -> None:
     """Every optimizer, and the check-in as every check-in and mint reads it, an install shadow
     included: a process serving any campaign reads them all at entry."""
     for name in MANIFESTS.table:
-        check_treatment(name)
+        check_treatment(name, root)
     checkin_manifest()
 
 
@@ -350,9 +353,9 @@ def _staged(projects_root: Path) -> dict[Path, Staged]:
     return staged
 
 
-def plan_landing(projects_root: Path, *, reset: bool) -> Landing:
+def plan_landing(root: Root, *, reset: bool) -> Landing:
     """Writes nothing under the data root (the box key a seal migration makes lives off it)."""
-    data_root = projects_root.parent
+    data_root, projects_root = root.home, root.projects_root
     staged = _staged(projects_root)
     found_at: dict[Path, Found | None] = {}
     why_at: dict[Path, str | None] = {}
@@ -367,7 +370,7 @@ def plan_landing(projects_root: Path, *, reset: bool) -> Landing:
             held = staged.get(path)
             why_at[path] = unloadable_why(
                 path, found, staged=None if held is None else held.data
-            ) or _shadow_why(path, found)
+            ) or _shadow_why(root, path, found)
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors
     # that load, read as staged.
     survivor_refuses = any(
@@ -496,18 +499,16 @@ class _LandedVersion(FrozenModel):
     version: str = Field(pattern=r"^\d+(\.\d+)*$")
 
 
-def _shadow_why(path: Path, found: Found) -> str | None:
+def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     """An install's shadow of a shipped manifest, read by its own reader as the API's boot reads
     it: a knob, roster or prompt its shape admits can still refuse there."""
-    if found.kind not in (OPTIMIZER_SHADOW, CHECKIN_SHADOW) or not path.is_relative_to(
-        user_data_root()
-    ):
+    if found.kind not in (OPTIMIZER_SHADOW, CHECKIN_SHADOW) or not path.is_relative_to(root.home):
         return None
     try:
         if found.kind is CHECKIN_SHADOW:
             checkin_manifest()
         else:
-            check_treatment(path.parent.name)
+            check_treatment(path.parent.name, root)
     except (PotterError, *LOAD_ERRORS) as exc:
         return " ".join(f"{type(exc).__name__}: {exc}".split())
     return None
@@ -550,14 +551,14 @@ class LandedStamp(FrozenModel):
     said: tuple[str, ...]
 
 
-def apply_landing(projects_root: Path, landing: Landing) -> Landing:
+def apply_landing(root: Root, landing: Landing) -> Landing:
     """A refused landing raises before a write, and so does a reset's own refusal, asked again.
     Every wipe asks again at its act, under the admission gate: a run's files a run or a pass took
     since the plan are kept, and so is a torn mint that wrote its manifest since. Returns the landing as
     applied, and stamps the root with what it did (`Landing.said`)."""
+    data_root, projects_root = root.home, root.projects_root
     if (refused := landing.refused) is not None:
-        raise _refusal(projects_root.parent, refused)
-    data_root = projects_root.parent
+        raise _refusal(data_root, refused)
     # ONE registry: its gate is reentrant per instance, and every guard below retakes it.
     registry = JobRegistry.as_staged(
         jobs_dir(projects_root), {one.path: one.data for one in landing.staged}
@@ -611,7 +612,10 @@ def apply_landing(projects_root: Path, landing: Landing) -> Landing:
         rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds
     )
     stamp = LandedStamp(
-        key=None if kept else landing_key(), version=APP_VERSION, at=utcnow_iso(), said=applied.said
+        key=None if kept else landing_key(root),
+        version=APP_VERSION,
+        at=utcnow_iso(),
+        said=applied.said,
     )
     write_text(_stamp(projects_root), stamp.model_dump_json())
     return applied
@@ -658,26 +662,34 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
         lock.release()
 
 
-def _landed(projects_root: Path) -> bool:
-    return (stamp := last_landing(projects_root)) is not None and stamp.key == landing_key()
+def _landed(root: Root) -> bool:
+    stamp = last_landing(root.projects_root)
+    return stamp is not None and stamp.key == landing_key(root)
 
 
-def land_at_entry(*, every_treatment: bool) -> None:
+def entry_root() -> Root:
+    """A process door's home, read off its environment once and handed down from here: held private
+    before anything reads it. A verb that never lands (`land-data` among them) enters here."""
+    hold_private((root := Root.from_env()).home)
+    return root
+
+
+def land_at_entry(*, every_treatment: bool) -> Root:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported; *every_treatment* reads each one, for a process serving any campaign): the
     root lands under this code's record schema, once per schema. What it wrote and dropped is
     said here as one tally to the operator, for every entry alike; the stamp keeps its lines. A landing that refuses raises, having written nothing."""
-    hold_private(user_data_root())
+    root = entry_root()
     if every_treatment:
-        check_every_treatment()
-    projects_root = default_projects_root()
-    if _landed(projects_root):
-        return
-    with holding_landing(projects_root):
-        if _landed(projects_root):
-            return
-        landing = apply_landing(projects_root, plan_landing(projects_root, reset=False))
+        check_every_treatment(root)
+    if _landed(root):
+        return root
+    with holding_landing(root.projects_root):
+        if _landed(root):
+            return root
+        landing = apply_landing(root, plan_landing(root, reset=False))
     tell_landed(landing.tally)
+    return root
 
 
 complete_registries()

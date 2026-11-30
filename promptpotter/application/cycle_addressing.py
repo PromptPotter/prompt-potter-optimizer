@@ -7,7 +7,6 @@ from pydantic import Field
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
@@ -15,6 +14,7 @@ from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import (
     active_pointer_exists,
     read_active_pointer,
@@ -110,9 +110,9 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
     )
 
 
-def holds_active_pointer(*, tenant: str | None) -> bool:
-    identity = registered_or_default_identity(tenant)
-    return active_pointer_exists(tenant_workspace(default_projects_root(), identity.tenant_id))
+def holds_active_pointer(root: Root, *, tenant: str | None) -> bool:
+    identity = registered_or_default_identity(root, tenant)
+    return active_pointer_exists(tenant_workspace(root.projects_root, identity.tenant_id))
 
 
 def _listed(ids: list[str]) -> str:

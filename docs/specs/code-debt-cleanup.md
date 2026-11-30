@@ -497,6 +497,13 @@ sole route for a backend tunable.
   select over the held `cycle.config`. Root: the session carries the launch's admitted selection, and one select
   serves both. **Re-test:** `git grep -n "select_optimizer(" -- promptpotter/application/initialization/wiring.py`
   reads 0.
+- **An install's manifest shadows have no carrier below the config** (b8-home, 11-30): `select_optimizer`
+  resolves an install shadow off the process's home, and its 46 callers hold only a config
+  (`config_map.py::check_couplings`, `authored.py::selected_config`, `preflight.py`, `free_tier.py`,
+  `head_to_head*.py`, `Resolution.optimizer`, …). Root: a caller whose caller selected takes that selection; only
+  a door that selects first reads the shadows, off the `Root` its `Stores` carries. **Rides with:** N6 link 2
+  (b8-home-2). **Re-test:** `git grep -nE "\b(optimizer_manifest_path|checkin_manifest_path|free_tier_path)\(" --
+  promptpotter ':!promptpotter/config/paths.py'` reads 0 (5 today: `optimizer_manifest.py` ×4, `free_tier.py`).
 
 ## 08 · Connectors, backends, LLM clients
 

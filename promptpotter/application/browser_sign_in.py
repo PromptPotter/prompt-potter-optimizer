@@ -15,7 +15,6 @@ from promptpotter.application.account import (
 )
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config.paths import default_projects_root
 from promptpotter.config.settings import settings
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts
@@ -28,6 +27,7 @@ from promptpotter.infrastructure.identity.accounts import (
 from promptpotter.infrastructure.identity.oidc import ProviderIdentity
 from promptpotter.infrastructure.outbound import forward_new_account_to_crm, notify_operator
 from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, tenant_stores
 from promptpotter.infrastructure.store.user_store import count_accounts
 from promptpotter.shared.errors import CycleBusyError, fault_said
@@ -75,7 +75,7 @@ def sign_in_oidc(
     decided here, and a session stands only for an account that does."""
     user_id = str(derive_user_id(verified.issuer, verified.subject))
     host_admin = accounts.is_declared_host(verified.email)
-    root, rings = default_projects_root(), list[str]()
+    root, rings = bundle.paths.projects_root, list[str]()
     # A blocked account still gets a session: the session seam empties its capabilities per request.
     blocked = resolve_access_state(verified.email, bundle) == "blocked"
     if host_admin and not blocked:
@@ -107,7 +107,7 @@ def sign_in_oidc(
         # Resolved as every later request resolves it, so a delegate's sign-in lands where its
         # commands do.
         identity = identity_of_session(session, bundle)
-        stores = build_stores(identity, projects_root=default_projects_root())
+        stores = build_stores(identity, root=Root(root.parent))
         arrival = sign_in(stores, device=device)
         return SignedIn(session_id, identity, arrival, device, host_admin, tuple(rings))
     except AccountCeilingError as full:
@@ -122,7 +122,7 @@ def sign_in_oidc(
     return SignInRefused(refusal, tuple(rings))
 
 
-def ring(signed: SignedIn | SignInRefused) -> None:
+def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle) -> None:
     """After the response, never on it: the operator's rings, then an opened account's arrival."""
     for line in signed.rings:
         notify_operator(line, ring=True)
@@ -130,7 +130,7 @@ def ring(signed: SignedIn | SignInRefused) -> None:
         return
     email, user_id = signed.arrival.user.email, signed.arrival.user.user_id
     # Read once the account is on disk, so the arriving account is inside the total.
-    total = count_accounts(default_projects_root())
+    total = count_accounts(bundle.paths.projects_root)
     notify_operator(
         f"New PromptPotter account: {email or f'(no email) {user_id}'}\n"
         f"Accounts now: {total}\n"

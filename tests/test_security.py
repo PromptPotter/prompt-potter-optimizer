@@ -42,6 +42,7 @@ from factories import (
     billed_call,
     cycle_result,
     declaration_of,
+    fact_root,
     filed,
     inner_sandbox,
     laid_ledger,
@@ -170,12 +171,9 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.config.paths import (
     PRODUCERS_DIR,
     PROJECTS_DIR,
-    block_packs_root,
-    default_projects_root,
     install_datasets_root,
     jobs_dir,
     short_form,
-    user_data_root,
 )
 from promptpotter.config.settings import CODE_REVISION, TERMS_VERSION, settings
 from promptpotter.connectors import termnorm
@@ -374,7 +372,6 @@ from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.main import API_ROUTERS, MAX_REQUEST_BYTES, MCP_DOOR, _off_catalogue, app
 from promptpotter.presentation import admin_bot
 from promptpotter.presentation.admin_bot import relayed
-from promptpotter.presentation.api.deps import build_stores_from_identity
 from promptpotter.presentation.api.middleware.oidc import (
     OWNER_DEVICE_COOKIE_NAME,
     SESSION_COOKIE_NAME,
@@ -422,6 +419,13 @@ from promptpotter.shared.identity import (
     default_identity,
 )
 from promptpotter.shared.measurement_context import MeasurementRole
+
+
+@pytest.fixture(autouse=True)
+def served_home(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The app serves this fact's data root, as its lifespan's landing hands it (`main.py::lifespan`)."""
+    monkeypatch.setattr(app.state, "root", fact_root(), raising=False)
+
 
 # 1. Leaks and the perimeter
 
@@ -502,7 +506,7 @@ def test_a_lost_box_key_is_never_replaced_while_a_seal_waits_and_an_account_can_
     assert remove_account_key(owner, "openai").provider == "openai"
     put_account_key(newcomer, "groq", SecretStr("sk-groq-0123456789ab"))
     assert newcomer.api_keys.load()["groq"].secret.get_secret_value() == "sk-groq-0123456789ab"
-    monkeypatch.setattr(settings, "BOX_KEY_FILE", str(user_data_root() / "identity" / "box.key"))
+    monkeypatch.setattr(settings, "BOX_KEY_FILE", str(fact_root().home / "identity" / "box.key"))
     assert _seal_refuses(newcomer.api_keys.load), "a box key inside the data root was read"
 
 
@@ -524,7 +528,7 @@ def test_a_segment_that_could_leave_its_directory_names_no_path_at_any_door(tmp_
     ws = WorkspaceDir(tmp_path)
     sessions_dir = tmp_path / "sessions"
     sessions = OIDCSessionStore(sessions_dir)
-    jobs = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    jobs = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     doors: dict[str, Callable[[str], object]] = {
         "campaign dir": lambda name: campaign_root_dir_for(ws, name),
         "cycle dir": lambda name: cycle_dir_for(ws, CycleHop(campaign_id="ok", cycle_id=name)),
@@ -736,15 +740,15 @@ def test_a_refused_poll_stops_at_once_and_its_refusal_is_told_once_until_a_poll_
         offline.token_endpoints[f"api.telegram.org/bot{bot_token}/getUpdates"] = (status, body)
         slept.clear()
         with pytest.raises(EOFError):
-            admin_bot.run_bot(bot_token, "1", None)
+            admin_bot.run_bot(fact_root(), bot_token, "1", None)
         return list(slept)
 
     with monkeypatch.context() as box:
         box.setattr(time, "sleep", sleep)
         box.setenv("PROMPTPOTTER_HOME", str(tmp_path / "bot-box"))
         box.setattr(notices, "notify_operator", tell)
-        box.setattr(notices, "check_and_tell", lambda: [])
-        box.setattr(notices, "forward_trail_to_briefing", lambda: False)
+        box.setattr(notices, "check_and_tell", lambda _projects: [])
+        box.setattr(notices, "forward_trail_to_briefing", lambda _projects: False)
         box.setattr(notices, "tell_power", lambda was: was)
         box.setattr(notices, "tell_visits_digest", lambda: None)
         for method, result in (("getMe", {"username": "potter_bot"}), ("getWebhookInfo", {})):
@@ -757,7 +761,7 @@ def test_a_refused_poll_stops_at_once_and_its_refusal_is_told_once_until_a_poll_
         assert len(told) == 1 and "channel:telegram" in told[0], "the poll's refusal went untold"
         assert admin_bot._RETRY_BACKOFF_S not in polled(401, {}), "a refused token was retried"
         assert len(told) == 1, "a refusal standing already was told again"
-        checked = asyncio.run(health.check(default_projects_root()))
+        checked = asyncio.run(health.check(fact_root().projects_root))
         (channel,) = [c for c in checked if c.probe.name == "channel:telegram"]
         assert channel.reading.state == "broken" and channel.change is None, (
             "a probe second-guessed the poll's own refusal"
@@ -783,7 +787,7 @@ class _HeldSlot(NamedTuple):
 
 def _held_slot(tmp_path: Path) -> _HeldSlot:
     """A one-place machine whose place ada's campaign holds."""
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     ada_hop = CycleHop(campaign_id="camp-ada", cycle_id="cycle_ada")
     held = registry.create(
         user_id="ada-id",
@@ -889,7 +893,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
 
 @pytest.mark.usefixtures("offline")
 def test_an_edit_banked_in_one_accounts_block_pack_is_no_snippet_of_anothers() -> None:
-    installed = block_packs_root() / "shared" / "pack.json"
+    installed = fact_root().block_packs / "shared" / "pack.json"
     installed.parent.mkdir(parents=True)
     seed = Snippet(
         text="Think it through.",
@@ -1152,11 +1156,11 @@ class _SignUp(NamedTuple):
 @pytest.fixture
 def sign_up(monkeypatch: pytest.MonkeyPatch) -> _SignUp:
     """The fence's other half: an open sign-up through Google, under a ceiling of two accounts."""
-    home = user_data_root()
+    home = fact_root().home
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "on")
     monkeypatch.setattr(settings_mod.settings, "MAX_ACCOUNTS", 2)
     monkeypatch.setattr(settings_mod.settings, "HOST_ADMIN_EMAIL", "root@x.com")
-    projects = default_projects_root()
+    projects = fact_root().projects_root
 
     class Answering(GoogleProviderClient):
         @override
@@ -1275,7 +1279,7 @@ async def test_a_refused_sign_up_files_its_unheard_notice_on_the_terminals_trail
     }
     await auth.callback(Request(scope), after, "google")
     await after()
-    lines = account.tenant_trail(account.local_stores(tenant=None)).lines
+    lines = account.tenant_trail(account.local_stores(fact_root(), tenant=None)).lines
     filed = [
         line.subject
         for line in lines
@@ -1320,7 +1324,7 @@ async def test_two_first_arrivals_racing_for_the_last_place_open_one_and_refuse_
         stranger = IdentityContext(user_id=UserId(user), tenant_id=TenantId(user))
         start.wait()
         try:
-            return account.arrive(build_stores_from_identity(stranger), device=None).opened
+            return account.arrive(build_stores(stranger, root=fact_root()), device=None).opened
         except account.AccountCeilingError:
             return False
 
@@ -1355,7 +1359,7 @@ def test_every_write_a_session_sends_is_metered_and_a_throttle_banks_no_trail_li
         )
 
     def refusals() -> int:
-        lines = account.tenant_trail(build_stores_from_identity(writer)).lines
+        lines = account.tenant_trail(build_stores(writer, root=fact_root())).lines
         return sum(line.what == "request_refused" for line in lines)
 
     assert label().status_code == 404 and refusals() == 1, "a refused write left no trail line"
@@ -1403,7 +1407,7 @@ async def test_paid_asks_racing_on_one_rate_token_admit_exactly_one(
         racing: threading.Barrier,
     ) -> bool:
         try:
-            await door(build_stores_from_identity(writer), racing)
+            await door(build_stores(writer, root=fact_root()), racing)
         except quota.RateLimitedError:
             return False
         return True
@@ -1756,7 +1760,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
 ) -> None:
     # Refused while both directories stand or a run holds a cycle there (bl4.B4).
     monkeypatch.setattr(settings_mod.settings, "HOST_ADMIN_EMAIL", "owner-9@x.com")
-    projects = default_projects_root()
+    projects = fact_root().projects_root
     terminal = workspace()
     UserStore(terminal.campaigns.workspace).save(
         User(user_id="default", tenant_id="default", created_at="2026-01-01T00:00:00Z")
@@ -1781,7 +1785,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
 def test_a_pass_registered_on_a_terminal_cycle_refuses_the_hosts_claim(
     offline: Router, tmp_path: Path
 ) -> None:
-    projects = default_projects_root()
+    projects = fact_root().projects_root
     terminal = workspace()
     scored = asyncio.run(_mint(terminal, offline, tmp_path))
     minted_dataset(terminal, terminal.campaigns.campaign(scored.campaign_id))
@@ -1805,7 +1809,7 @@ def test_a_host_and_its_delegate_read_one_version_of_each_subject(tmp_path: Path
         user_id=UserId("ada"), tenant_id=TenantId("ada"), claims={"principal": "sub-1"}
     )
     readers = [
-        build_stores(who, projects_root=default_projects_root(), install_datasets_root=tmp_path)
+        build_stores(who, root=fact_root(), install_datasets_root=tmp_path)
         for who in (host, delegate)
     ]
     registry, _, _ = _held_slot(tmp_path)
@@ -1913,9 +1917,7 @@ def test_one_write_moves_a_subject_once_however_its_observers_interleave(
 ) -> None:
     # A reader holding stats from before the write, counted after one holding stats from after it,
     # labels the older stats newer: the feed then sends two moves, and every mounted read re-asks.
-    stores = build_stores(
-        _who("ada-id"), projects_root=default_projects_root(), install_datasets_root=tmp_path
-    )
+    stores = build_stores(_who("ada-id"), root=fact_root(), install_datasets_root=tmp_path)
     registry, _, _ = _held_slot(tmp_path)
     before = cycle_reads.feed_versions(stores, registry, "machine")["machine"]
     taken, go = threading.Event(), threading.Event()
@@ -2015,7 +2017,7 @@ async def test_a_delegate_withdraws_only_its_own_queued_launch_never_its_owners(
     owner = built_stores
     delegate = _delegate_of(owner)
     # A full box: every launch takes a place in line.
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     (owners,) = await asyncio.to_thread(
         request_jobs, stores=owner, job_registry=registry, holder=CampaignLaunch("ds1")
     )
@@ -2158,7 +2160,7 @@ class _Oidc(NamedTuple):
 @pytest.fixture
 def oidc() -> _Oidc:
     """Google sign-in under the fact's home, its provider redeeming every code as Ada."""
-    projects = default_projects_root()
+    projects = fact_root().projects_root
 
     class Answering(GoogleProviderClient):
         @override
@@ -2184,7 +2186,7 @@ def oidc() -> _Oidc:
         clients={"google": Answering(google, JWKSCache())},
     )
     app = FastAPI()
-    app.state.identity_bundle = bundle
+    app.state.root, app.state.identity_bundle = fact_root(), bundle
 
     def browser(cookies: dict[str, str]) -> Request:
         held = "; ".join(f"{name}={value}" for name, value in cookies.items())
@@ -2564,7 +2566,7 @@ def test_an_archived_campaigns_launch_and_pass_are_refused_at_the_slot_door_befo
         one_token.setattr(settings_mod.settings, "USER_RATE_BURST", 1)
         one_token.setattr(settings_mod.settings, "USER_RATE_PER_MIN", 1e-9)
         for room, capacity in ((0, lambda _live: 0), (1, lambda _live: 1)):
-            refusing = JobRegistry(jobs_dir(default_projects_root()), capacity=capacity)
+            refusing = JobRegistry(fact_root().jobs_dir, capacity=capacity)
             for holder in (CampaignLaunch("ds1"), ScoringPass(MeasurementRole.BENCH)):
                 with pytest.raises(CampaignRefusedError) as archived:
                     request_jobs(stores=asker, job_registry=refusing, holder=holder, hop=hop)
@@ -2636,7 +2638,7 @@ async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_ful
     built_stores: Stores, held_cycle: _HeldCycle
 ) -> None:
     hop, _, attached_alike, _ = held_cycle
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     launching = functools.partial(
         request_jobs,
         stores=built_stores,
@@ -2668,7 +2670,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     # A row is a holder and the doors it refuses: a launch a full box queued holds its cycle from the
     # moment it is accepted; a pass holds its cycle, a stub's too, from its registration under the
     # gate, before it holds the cycle.
-    hop, jobs = held_cycle.hop, jobs_dir(default_projects_root())
+    hop, jobs = held_cycle.hop, fact_root().jobs_dir
     stub = _forked(built_stores, hop)
     queue = JobRegistry(jobs, capacity=lambda _live: 0)
     passes = JobRegistry(jobs, capacity=lambda _live: 1)
@@ -2739,7 +2741,9 @@ async def test_a_silent_producer_holding_its_cycle_reads_wedged_and_only_the_das
         "a wedged run pinned no warning"
     )
     listed = await cmd_read(
-        argparse.Namespace(command="cycles", tenant=None, verbose=False, attached=False)
+        argparse.Namespace(
+            root=fact_root(), command="cycles", tenant=None, verbose=False, attached=False
+        )
     )
     assert listed.human is not None and listed.data is not None
     [cycle] = listed.data["entries"][0]["children"]
@@ -2775,7 +2779,13 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
     held = held_cycle.hop.campaign_id
     prefix = held.split("__")[0]
     renamed = await cmd_command(
-        argparse.Namespace(command="rename-campaign", campaign_id=prefix, label="held", tenant=None)
+        argparse.Namespace(
+            root=fact_root(),
+            command="rename-campaign",
+            campaign_id=prefix,
+            label="held",
+            tenant=None,
+        )
     )
     assert renamed.data is not None and renamed.data["campaign_id"] == held, (
         "a terminal's act by an id prefix recorded the prefix as what it acted on"
@@ -2789,7 +2799,7 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
         return Applier(scored)
 
     monkeypatch.setattr(measuring, "held_out", graded)
-    benched = await cmd_held_out(argparse.Namespace(campaign=prefix, tenant=None))
+    benched = await cmd_held_out(argparse.Namespace(root=fact_root(), campaign=prefix, tenant=None))
     for said in (renamed.human, benched.human):
         assert said is not None and said.startswith(held), "it said the prefix"
 
@@ -2841,7 +2851,7 @@ def test_clearing_the_active_pointer_moves_the_accounts_feed_version(
 
 def test_a_write_moves_the_version_of_the_subject_at_its_place_never_one_named_like_it() -> None:
     # A dataset named `jobs` or `projects` is its workspace's: a stamp of its own serves stale reads.
-    home = user_data_root()
+    home = fact_root().home
     ws, sandbox = home / "projects" / "t1", home / ".inner" / "key" / "t1"
     for written, subject in (
         (ws / "datasets" / "jobs" / "definition.yaml", ws),
@@ -2866,7 +2876,7 @@ def test_a_write_moves_the_version_of_the_subject_at_its_place_never_one_named_l
 
 def test_a_stamp_compacts_and_its_version_never_repeats() -> None:
     # A repeated version serves a reader the data it held; an unbounded stamp fills the disk.
-    jobs = user_data_root() / "jobs"
+    jobs = fact_root().home / "jobs"
     store_io.make_dirs(jobs)
     seen, writes = {store_io.stamp_of(jobs)}, 3 * store_io._STAMP_COMPACTS_AT + 5
     for _ in range(writes):
@@ -2883,7 +2893,7 @@ def test_a_subject_remade_under_a_held_stamp_moves_its_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # A stamp written to its deleted predecessor serves a reader the remade subject's stale data.
-    jobs, opened = user_data_root() / "jobs", []
+    jobs, opened = fact_root().home / "jobs", []
     store_io.make_dirs(jobs)
     with monkeypatch.context() as spy:
         real = store_io._open_stamp
@@ -2906,7 +2916,7 @@ def test_a_subject_remade_under_a_held_stamp_moves_its_version(
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows moves no dir under a held handle")
 def test_a_subject_another_process_moved_from_under_a_held_stamp_stamps_its_remade_root() -> None:
     # The move takes the held handle along: a write to the remade root would stamp the moved one.
-    jobs = user_data_root() / "jobs"
+    jobs = fact_root().home / "jobs"
     store_io.make_dirs(jobs)
     store_io.stamp(jobs / "j1.json")
     os.rename(jobs, jobs.with_name("jobs-moved"))  # Through no door of this process.
@@ -2917,7 +2927,7 @@ def test_a_subject_another_process_moved_from_under_a_held_stamp_stamps_its_rema
 
 def test_a_sandbox_emptied_by_a_reset_goes_with_its_stamp() -> None:
     # A reset drops a sandbox's data and prunes it; the stamp is no data, so it never holds it up.
-    sandbox = user_data_root() / ".inner" / "key" / "tenant"
+    sandbox = fact_root().home / ".inner" / "key" / "tenant"
     ledger = sandbox / "campaigns" / "c1" / "ledger.jsonl"
     store_io.make_dirs(ledger.parent)
     ledger.write_text("{}", encoding="utf-8")
@@ -2935,7 +2945,7 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     # The served count is the sweep's list.
     campaigns, (hop, cycle_dir, _, _) = built_stores.campaigns, held_cycle
     await asyncio.to_thread(_running, cycle_dir)
-    passes = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    passes = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     fork = _forked(built_stores, hop)
     family = Subject(hop.campaign_id).address
     sweep = CleanupEmptyCyclesPayload(campaign_id=hop.campaign_id, cycle_id=fork.cycle_id)
@@ -2978,7 +2988,7 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     campaigns, (hop, cycle_dir, _, delete_refused) = built_stores.campaigns, held_cycle
     ledger = await asyncio.to_thread(_running, cycle_dir)
     os.utime(ledger, (0, 0))
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     quiet = campaigns.read(hop, CYCLE_FACTS, moment=None)
     assert quiet.stop_reason is None, "a quiet held producer was reaped"
@@ -3154,7 +3164,7 @@ def test_a_resets_plan_carries_its_refusal_of_a_held_draft_or_cycle_so_a_dry_run
         headers=[],
     )
     built_stores.drafts.write_draft(held_draft)
-    written = plan_landing(built_stores.projects_root, reset=False)
+    written = plan_landing(built_stores.root, reset=False)
     assert not (
         written.refused or written.caches or written.rows or written.runs or written.staged
     ), f"a writer files what no data-root row names, or what its reader refuses: {written}"
@@ -3197,7 +3207,7 @@ def test_a_reset_asks_again_at_its_act_and_never_refills_the_daily_launch_quota(
     # Every wipe that reads no ledger asks again: a run started since its plan refuses it.
     campaigns, hop = built_stores.campaigns, held_cycle.hop
     # The account's one launch today, withdrawn.
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 0)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     (job,) = request_jobs(
         stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop
     )
@@ -3228,13 +3238,13 @@ def test_a_landing_drops_a_cache_this_build_cannot_read_unasked_and_a_file_no_ro
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
     stray = data_root / "stray.json"
     write_json(stray, {})
-    found = plan_landing(built_stores.projects_root, reset=False)
+    found = plan_landing(built_stores.root, reset=False)
     assert list(found.unknown) == [stray] and found.refused, "a file no row names was landed"
     assert [one.path for one in found.rows] == [fold], "a cache this build cannot read was kept"
     stray.unlink()
-    cache_only = plan_landing(built_stores.projects_root, reset=False)
+    cache_only = plan_landing(built_stores.root, reset=False)
     assert not cache_only.refused, "a cache that does not load refused a landing"
-    apply_landing(built_stores.projects_root, cache_only)
+    apply_landing(built_stores.root, cache_only)
     assert not fold.exists(), "a landing kept a cache this build cannot read"
     stamp = last_landing(built_stores.projects_root)
     dropped = cache_only.said
@@ -3282,7 +3292,7 @@ def test_a_landing_drops_each_archived_answer_its_one_reader_refuses_by_name_and
     }
     with cells.open("a", encoding="utf-8") as f:
         f.writelines(json.dumps(row) + "\n" for row in retired.values())
-    planned = plan_landing(built_stores.projects_root, reset=False)
+    planned = plan_landing(built_stores.root, reset=False)
     [drops] = planned.rows
     assert drops.path == cells and drops.why.total() == len(retired), (
         f"a landing kept an answer its reader refuses, or dropped one it takes: {drops}"
@@ -3291,7 +3301,7 @@ def test_a_landing_drops_each_archived_answer_its_one_reader_refuses_by_name_and
         assert sum(n for why, n in drops.why.items() if name in why) == 1, (
             f"a dropped answer's why does not name {name!r}: {drops.why}"
         )
-    applied = apply_landing(built_stores.projects_root, planned)
+    applied = apply_landing(built_stores.root, planned)
     assert applied.rows == planned.rows and not applied.caches, "a landing dropped the file whole"
     assert [json.loads(line) for line in cells.read_text().splitlines()] == [now], (
         "a landing dropped an answer this build files, or kept one it refuses"
@@ -3304,7 +3314,7 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(
     built_stores: Stores,
 ) -> None:
     projects_root = built_stores.projects_root
-    apply_landing(projects_root, plan_landing(projects_root, reset=False))
+    apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     landed = last_landing(projects_root)
     assert landed is not None
     # Its stamp reshaped too (a field this code's model refuses): the version is still read.
@@ -3314,7 +3324,7 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(
     fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
     with pytest.raises(ConflictError, match=r"v999\.0\.0 landed it"):
-        apply_landing(projects_root, plan_landing(projects_root, reset=False))
+        apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     assert fold.exists(), "older code dropped a file the newer code landed"
 
 
@@ -3325,7 +3335,7 @@ def test_a_dry_run_landing_at_a_root_older_code_landed_writes_nothing(
     # The deploy's no-write check (`deploy-linux/update.sh`): the old API still serves the root and
     # a roll-back puts the old code back on it, so the new code's dry run may not land it at entry.
     projects_root = built_stores.projects_root
-    apply_landing(projects_root, plan_landing(projects_root, reset=False))
+    apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     landed = last_landing(projects_root)
     assert landed is not None
     older = {**landed.model_dump(mode="json"), "key": "older", "version": "0.0.1"}
@@ -3399,7 +3409,7 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
 
     book = ChargeBook(built_stores.campaigns.workspace)
     book.append(hold("whole"), bill("whole"), Lapse(hold_id="whole", bound=Budget(usd=0.1)))
-    assert not plan_landing(built_stores.projects_root, reset=False).runs, "a whole settle dropped"
+    assert not plan_landing(built_stores.root, reset=False).runs, "a whole settle dropped"
     # Written before one fact landed in one append: another writer's hold between a settle's parts.
     for line in (
         hold("split"),
@@ -3408,7 +3418,7 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
         Lapse(hold_id="split", bound=Budget()),
     ):
         book.append(line)
-    found = plan_landing(built_stores.projects_root, reset=False)
+    found = plan_landing(built_stores.root, reset=False)
     assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"
     assert not found.refused, "a run file no live run reaches refused the landing"
 
@@ -3431,17 +3441,15 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     ledger.path.parent.mkdir(parents=True, exist_ok=True)
     ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
     before = account_bill(book).host.used_usd
-    planned = plan_landing(built_stores.projects_root, reset=False)
+    planned = plan_landing(built_stores.root, reset=False)
     unit = campaigns.campaign_root_dir(hop.campaign_id)
     assert [one.unit for one in planned.refunds] == [unit] and planned.runs, planned.said
-    applied = apply_landing(built_stores.projects_root, planned)
+    applied = apply_landing(built_stores.root, planned)
     assert account_bill(book).host.used_usd == pytest.approx(before - 0.25), (
         "a landing that dropped a campaign kept its bills on the account's coupon"
     )
     assert f"refunded {book.account_dir.name} $0.2500" in applied.tally, applied.tally
-    again = apply_landing(
-        built_stores.projects_root, plan_landing(built_stores.projects_root, reset=False)
-    )
+    again = apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
     assert not again.refunds, "a landing refunded a campaign twice"
 
 
@@ -3468,7 +3476,7 @@ def test_a_job_v0_8_21_wrote_with_how_its_run_ended_lands_counted_by_the_quota_a
 ) -> None:
     # Today's launches stay in `jobs/`, which the daily quota counts: a SURVIVOR. v0.8.21 wrote
     # each with its ending, step, lapse and refusal, a refused one's served words among them.
-    projects_root = default_projects_root()
+    projects_root = fact_root().projects_root
     registry = JobRegistry.attach(jobs_dir(projects_root))
     refusal = {"code": "quota", "message": "No.", "details": {}, "next_acts": []}
     was = (
@@ -3501,7 +3509,7 @@ def test_a_job_v0_8_21_spelled_off_the_long_root_still_holds_its_campaign_past_t
 ) -> None:
     # v0.8.21 spelled a workspace from the root as given: on Windows short of its long form; on
     # POSIX through a link, here. A run in flight then matched no campaign of its own store.
-    projects_root, root = default_projects_root(), user_data_root()
+    projects_root, root = fact_root().projects_root, fact_root().home
     if sys.platform == "win32":
         was = Path(str(root).removeprefix("\\\\?\\"))
     else:
@@ -3522,7 +3530,7 @@ def test_a_job_v0_8_21_spelled_off_the_long_root_still_holds_its_campaign_past_t
 def test_a_job_v0_8_21_wrote_with_its_cycle_as_two_strings_lands_on_its_hop_or_none(
     tmp_path: Path,
 ) -> None:
-    projects_root = default_projects_root()
+    projects_root = fact_root().projects_root
     registry = JobRegistry.attach(jobs_dir(projects_root))
     was = ({"campaign_id": "c", "cycle_id": "k"}, {"campaign_id": "", "cycle_id": ""})
     jobs = []
@@ -3558,11 +3566,11 @@ def test_an_install_block_pack_v0_8_21_wrote_loads_past_the_landing_with_its_cit
     }  # fmt: skip
     work = {"first_author": "Fernando", "year": 2023, "title": "Promptbreeder", "license": "CC"}
     snippet = {"text": "Think.", "provenance": cited, "suits": ["thinking_style"], "tags": []}
-    path = block_packs_root() / "starter" / "pack.json"
+    path = fact_root().block_packs / "starter" / "pack.json"
     write_json(path, {"works": {"2309.16797": work}, "snippets": [snippet]})
     with pytest.raises(ValidationError):
         BlockPack.model_validate_json(path.read_bytes())
-    (moved,) = MIGRATIONS["block pack citations"](default_projects_root(), {})
+    (moved,) = MIGRATIONS["block pack citations"](fact_root().projects_root, {})
     landed = BlockPack.model_validate_json(moved.data)
     assert [s.provenance for s in landed.snippets] == [
         Cited(
@@ -3608,10 +3616,10 @@ def test_a_file_no_row_names_refuses_a_landing_asked_to_reset_or_not_and_it_writ
     stray = stores.projects_root.parent / "stray.json"
     write_json(stray, {})
     for reset in (False, True):
-        refused = plan_landing(stores.projects_root, reset=reset)
+        refused = plan_landing(stores.root, reset=reset)
         assert refused.refused and list(refused.unknown) == [stray], "a file no row names landed"
         with pytest.raises(ConflictError):
-            apply_landing(stores.projects_root, refused)
+            apply_landing(stores.root, refused)
     assert [one.path for one in refused.runs] == [] and refused.reset is not None
     assert unread.events.is_file(), "a refused landing dropped run data"
 
@@ -3625,13 +3633,13 @@ def test_a_landing_keeps_the_files_of_a_run_started_since_its_plan_and_drops_the
     # What a retired writer left under a campaign is run data no reader takes.
     retired = Path(stores.campaigns.cycle_dir(unread.kept_hop), "gone.json")
     write_json(retired, {})
-    landed = plan_landing(stores.projects_root, reset=False)
+    landed = plan_landing(stores.root, reset=False)
     assert not landed.refused, f"a landing refused run data it drops itself: {landed}"
     assert {one.path for one in landed.runs} == {unread.events, retired}, (
         "run data no reader takes was kept"
     )
     since_jobs, since = _pass_started(stores, unread.kept_hop)
-    held_runs = apply_landing(stores.projects_root, landed)
+    held_runs = apply_landing(stores.root, landed)
     assert unread.events.exists() and retired.exists() and not held_runs.runs, (
         "a landing dropped the files of a run started since its plan"
     )
@@ -3639,9 +3647,9 @@ def test_a_landing_keeps_the_files_of_a_run_started_since_its_plan_and_drops_the
     assert sum(line.startswith("kept ") for line in held_runs.said) == 2, held_runs.said
     assert unlanded is not None and unlanded.key is None, "a landing that kept a run read landed"
     since_jobs.release(since.job_id)
-    apply_landing(stores.projects_root, plan_landing(stores.projects_root, reset=False))
+    apply_landing(stores.root, plan_landing(stores.root, reset=False))
     assert not unread.events.exists(), "a landing kept run data this build cannot read"
-    again = plan_landing(stores.projects_root, reset=False)
+    again = plan_landing(stores.root, reset=False)
     assert not again.staged and not again.refused, (
         "a second landing migrated again, or left the tree unproven"
     )
@@ -3666,7 +3674,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     )
     holders.move(holding.job_id, LaunchMove.ADMIT)
     holders.move(holding.job_id, LaunchMove.LAND, hop=torn_hop)
-    minting = plan_landing(built_stores.projects_root, reset=False)
+    minting = plan_landing(built_stores.root, reset=False)
     assert minting.refused and not minting.torn, "a landing took a mint a held run may finish"
     assert [one.path for one in minting.unloadable] == [torn_dir]
     holders.release(holding.job_id)
@@ -3679,7 +3687,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     manifest = late_dir / "campaign.json"
     late = manifest.read_bytes()
     manifest.unlink()
-    cleared = plan_landing(built_stores.projects_root, reset=False)
+    cleared = plan_landing(built_stores.root, reset=False)
     assert [one.path for one in cleared.torn] == [torn_dir, late_dir], "a torn mint was unlisted"
     # No run or pass takes a torn mint: every door reads its campaign first.
     with pytest.raises(NotFoundError):
@@ -3692,7 +3700,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     # A mint that wrote its manifest past the plan's scan is no torn one, whoever holds it now:
     # the act asks again, keeps it, says so, and the next entry lands again.
     manifest.write_bytes(late)
-    applied = apply_landing(built_stores.projects_root, cleared)
+    applied = apply_landing(built_stores.root, cleared)
     unlanded = last_landing(built_stores.projects_root)
     assert late_dir.is_dir() and [one.path for one in applied.kept] == [late_dir], (
         f"a mint that wrote its manifest since the plan was deleted: {applied.said}"
@@ -4296,7 +4304,7 @@ def stdio_tenant(
 
 
 def _host_tenant(tenant: str) -> _HostTenant:
-    caller = Caller.holding(account.local_stores(tenant=tenant))
+    caller = Caller.holding(account.local_stores(fact_root(), tenant=tenant))
     session = HostSession(caller)
 
     async def answered(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -4522,7 +4530,7 @@ class _Launches(NamedTuple):
 def launches(host_tenant: _HostTenant) -> _Launches:
     """A one-place machine the host's account launches on, and the status a task reads of each."""
     caller = host_tenant.caller
-    registry = JobRegistry(jobs_dir(default_projects_root()), capacity=lambda _live: 1)
+    registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     principal = acting_principal(caller.stores.identity).id
 
     def launch() -> Job:
@@ -5101,7 +5109,7 @@ def test_a_token_is_kept_as_its_hash_and_served_once_and_never_outranks_its_acco
     assert [t["scopes"] for t in listed.json()["tokens"]] == [["run", "step"]]
     narrowed = dataclasses.replace(writer, capabilities=frozenset({CAMPAIGN_STEP_CAP}))
     with pytest.raises(PayloadInvalidError) as unheld:
-        account.mint_token(build_stores_from_identity(narrowed), "wide", ["step", "run"])
+        account.mint_token(build_stores(narrowed, root=fact_root()), "wide", ["step", "run"])
     assert unheld.value.code == "token_scope_unheld", "a mint outranked its account"
 
 
@@ -5218,7 +5226,7 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
         opened = identity_of_carrier(carrier, bundle)
         assert opened is not None
         feed = cycle_reads.feed_frames(
-            Caller(build_stores_from_identity(opened), signing=bundle, carrier=carrier)
+            Caller(build_stores(opened, root=fact_root()), signing=bundle, carrier=carrier)
         )
         await anext(feed)
         cut_off(minted)
@@ -5536,7 +5544,7 @@ async def test_a_delegate_cannot_cancel_a_command_it_could_not_have_filed() -> N
 
 
 def _box_refusals() -> list[str]:
-    box = build_stores_from_identity(account.registered_or_default_identity())
+    box = build_stores(account.registered_or_default_identity(fact_root()), root=fact_root())
     return [
         line.subject for line in account.tenant_trail(box).lines if line.what == "request_refused"
     ]
@@ -5655,7 +5663,7 @@ async def test_an_accounts_deletion_drops_every_survivor_row_it_owns_its_dismiss
     with pytest.raises(ConflictError) as refused:
         await _filed(host, DeleteAccountPayload(user_id=TERMINAL_IDENTITY_ID), Door.TERMINAL)
     assert refused.value.code == "host_undeletable"
-    registry = JobRegistry.attach(jobs_dir(default_projects_root()))
+    registry = JobRegistry.attach(fact_root().jobs_dir)
     asked = await asyncio.to_thread(
         registry.create, user_id="ada", principal_id="ada", workspace=WorkspaceDir(ada.base_dir),
         hop=None, holder=CampaignLaunch("ds1"),
@@ -5692,7 +5700,7 @@ async def test_an_account_deletes_itself_at_the_api_and_no_other() -> None:
         await _filed(ada, DeleteAccountPayload(user_id="bo"), Door.API)
     assert refused.value.code == "administered_by_host" and bo.base_dir.is_dir()
     await _filed(ada, DeleteAccountPayload(user_id="ada"), Door.API)
-    assert count_accounts(default_projects_root()) == 2, "an account's own deletion left it"
+    assert count_accounts(fact_root().projects_root) == 2, "an account's own deletion left it"
     assert not ada.base_dir.exists(), "its own deletion's filing re-made the erased tree"
     told = [n.text for n in filed_notices() if n.about == ""]
     assert told == ["Account ada deleted itself."], f"the operator read {told}"
@@ -5705,7 +5713,7 @@ async def test_the_hosts_claim_carries_the_terminals_dismissals_to_the_host() ->
     (posted,) = bulletins.account_bulletins(terminal).bulletins
     await _filed(terminal, DismissBulletinPayload(bulletin_id=posted.id), Door.TERMINAL)
     claimed = await asyncio.to_thread(
-        claim_box, default_projects_root(), user_id="owner-9", email=None
+        claim_box, fact_root().projects_root, user_id="owner-9", email=None
     )
     assert claimed is None
     assert read_board(default_identity_paths().bulletins).dismissed == {"owner-9": (posted.id,)}

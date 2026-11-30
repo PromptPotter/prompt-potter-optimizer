@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
-from factories import ledger_records, workspace
+from factories import fact_root, ledger_records, workspace
 from offline_run import (
     DATASET,
     campaign_config,
@@ -57,7 +57,7 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
 )
 from promptpotter.application.runner.entry import run_watched
-from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path, user_data_root
+from promptpotter.config.paths import install_datasets_root, optimizer_manifest_path
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
@@ -195,7 +195,7 @@ class World:
     def adopt(self, shared: Shared) -> World:
         """This fact's own copy of *shared*'s home, read and run on as if this world had run it: the
         copy holds the run's cut, so only the network is laid, by its script or by the fact."""
-        shutil.copytree(shared.home, user_data_root(), dirs_exist_ok=True)
+        shutil.copytree(shared.home, fact_root().home, dirs_exist_ok=True)
         adopted = World(workspace(), self.net, self.scratch)
         if shared.script is not None:
             adopted._answer(shared.script)
@@ -240,7 +240,6 @@ class World:
         self._lay(Script(config, rows, 0))
         async with init_services(
             runnable_definition(resolve_dataset(self.stores, DATASET)),
-            identity=self.stores.identity,
             stores=self.stores,
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
@@ -300,7 +299,7 @@ class World:
         authored["resolved_prompts"][key]["problem_description"] = (
             f"{held.problem_description}\n\nEdited on resume."
         )
-        shadow = user_data_root() / "optimizers" / directory.name / "pipeline.yaml"
+        shadow = fact_root().home / "optimizers" / directory.name / "pipeline.yaml"
         shadow.parent.mkdir(parents=True, exist_ok=True)
         shadow.write_text(yaml.safe_dump(authored, sort_keys=False, allow_unicode=True), "utf-8")
         assert optimizer_manifest_path(directory) == shadow, "the manifest shadow is not read"
@@ -387,7 +386,6 @@ class World:
             stand_in_fetch(self.stores, script.samples)
             async with init_services(
                 runnable_definition(resolve_dataset(self.stores, DATASET)),
-                identity=self.stores.identity,
                 stores=self.stores,
             ) as session:
                 laid, config = laid_session(session, ConfigLayers.stating(stated(config)))
