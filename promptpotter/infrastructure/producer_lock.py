@@ -3,7 +3,6 @@ one producer token a process holds per jobs dir, which its jobs name and its con
 
 from __future__ import annotations
 
-import atexit
 import contextlib
 import os
 import secrets
@@ -102,8 +101,9 @@ def producer_path(jobs_dir: Path, producer_id: str) -> Path:
 
 
 def this_producer(jobs_dir: Path) -> str:
-    """This process's token for *jobs_dir*'s home, minted on first ask and held for its life: what
-    admits a job (`Job.producer_id`) and labels a container (`docker_host.py::claim_machine`)."""
+    """This process's token for *jobs_dir*'s home, minted on first ask and held while the home is
+    open (`store/root.py::Root.close`): what admits a job (`Job.producer_id`) and labels a
+    container (`docker_host.py::claim_machine`)."""
     key = jobs_dir.resolve()
     with _minting:
         if (producer_id := minted_producer(jobs_dir)) is not None:
@@ -112,8 +112,6 @@ def this_producer(jobs_dir: Path) -> str:
         path = producer_path(jobs_dir, producer_id)
         if not take(path):
             raise RuntimeError(f"producer file {path} is held before this process minted it")
-        # A clean exit retires its own file: its jobs are terminal, so no probe would reclaim it.
-        atexit.register(_retire, path)
         with _guard:
             _tokens[key] = producer_id
         return producer_id
@@ -139,7 +137,13 @@ def reclaim_producer(path: Path) -> None:
             path.unlink()
 
 
-def _retire(path: Path) -> None:
-    release(path)
-    with contextlib.suppress(OSError):
-        path.unlink()
+def retire_producer(jobs_dir: Path) -> None:
+    """*jobs_dir*'s home closed in this process: its token's files go, its lock and a machine claim
+    (`docker_host.py::claim_machine`), since its jobs are terminal and no probe would reclaim them."""
+    with _guard:
+        producer_id = _tokens.pop(jobs_dir.resolve(), None)
+    if producer_id is not None:
+        release(path := producer_path(jobs_dir, producer_id))
+        for held in path.parent.glob(f"{producer_id}.*"):
+            with contextlib.suppress(OSError):
+                held.unlink()

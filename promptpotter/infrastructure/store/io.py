@@ -18,7 +18,7 @@ from typing import IO, Any, ClassVar, NamedTuple
 
 import yaml
 
-from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, home_from_env, long_form, short_form
+from promptpotter.config.paths import JOBS_DIR, PROJECTS_DIR, long_form, short_form
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.errors import ConflictError, NotFoundError
@@ -172,14 +172,39 @@ def _spelled(path: Path | str) -> str:
     return os.path.normcase(short_form(path))
 
 
+# The data roots this process opened (`store/root.py::Root`), each spelled with its separator, the
+# deepest first: a path is placed in the one it sits under, never in a root the environment names.
+_HOMES: list[str] = []
+
+
+def open_home(home: Path) -> None:
+    with _STAMPS_LOCK:
+        if (root := _spelled(home) + os.sep) not in _HOMES:
+            _HOMES.append(root)
+            _HOMES.sort(key=len, reverse=True)
+
+
+def opened_homes() -> list[Path]:
+    return [Path(long_form(root[:-1])) for root in _HOMES]
+
+
+def _placed(at: str) -> tuple[str, str] | None:
+    root = next((root for root in _HOMES if at.startswith(root)), None)
+    return None if root is None else (root[:-1], at[len(root) :].replace(os.sep, "/"))
+
+
 def _from_root(path: Path | str) -> tuple[str, str] | None:
-    """THE placer: the data root, and *path* `/`-joined from it; ``None`` off it. Spelled lexically
-    (a realpath per write costs ~80 µs), resolved only where that lands off it: a link or an 8.3
-    name may still spell a place on it."""
-    root, at = _spelled(home_from_env()) + os.sep, _spelled(path)
-    if not at.startswith(root):
-        at = _spelled(os.path.realpath(at))
-    return (root[:-1], at[len(root) :].replace(os.sep, "/")) if at.startswith(root) else None
+    """THE placer: the data root this process opened that *path* sits in, and *path* `/`-joined
+    from it; ``None`` off them (a scratch file, a definition's tier). Spelled lexically (a realpath
+    per write costs ~80 µs), resolved only where that lands off them: a link or an 8.3 name may
+    still spell a place on one."""
+    at = _spelled(path)
+    return _placed(at) or _placed(_spelled(os.path.realpath(at)))
+
+
+def home_of(path: Path) -> Path | None:
+    """The data root this process opened that *path* sits in."""
+    return None if (placed := _from_root(path)) is None else Path(long_form(placed[0]))
 
 
 def stamp(path: Path | str) -> None:
@@ -441,7 +466,7 @@ _SUBJECT = re.compile(
 _CAMPAIGN = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_SANDBOXES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
 )
-# What a delete removes, by its PLACE from the data root (`paths.py::home_from_env`, the one source),
+# What a delete removes, by its PLACE from the data root it sits in (`_from_root`, the one placer),
 # never a segment's name: a campaign, a cycle (`cleanup-empty-cycles` keeps its campaign), a draft.
 _ANCHORS = tuple(
     (f"{workspace}/{CAMPAIGNS_DIR}/*{below}", unit)
@@ -467,7 +492,10 @@ def complete_durable(patterns: tuple[str, ...]) -> None:
 
 
 def _durable(path: Path) -> bool:
-    """Placed as a stamp's subject is (`stamp`)."""
+    """Placed as a stamp's subject is (`stamp`), asked before every write: one before this process
+    opened its data root raises, since nothing could tell it whether the write sits in one."""
+    if not _HOMES:
+        raise RuntimeError(f"{path} was written before this process opened its data root (`Root`)")
     if (placed := _from_root(path)) is None:
         return False
     if not _DURABLE:
@@ -479,7 +507,7 @@ def refuse_off_workspace(workspace: Path) -> None:
     """A workspace stands at one of `WORKSPACE_SHAPES`, or no anchor binds under it."""
     placed = _from_root(workspace)
     if not (placed and any(PurePosixPath(placed[1]).full_match(s) for s in WORKSPACE_SHAPES)):
-        raise ValueError(f"{workspace} is no workspace of the data root {home_from_env()}")
+        raise ValueError(f"{workspace} is no workspace of a data root this process opened")
 
 
 def claim_dir(directory: Path) -> None:
@@ -502,11 +530,12 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
         return create()
     except FileNotFoundError as missing:
         # Matched whole from the data root, normalized first: a `..` reaches no anchor unseen.
-        rel = PurePosixPath(placed[1]) if (placed := _from_root(path)) else None
-        if rel and (unit := next((u for s, u in _ANCHORS if rel.parent.full_match(s)), None)):
-            if os.path.isdir(long_form(home_from_env() / rel.parent)):
+        home, rel = _from_root(path) or ("", "")
+        under = PurePosixPath(rel).parent
+        if unit := next((u for s, u in _ANCHORS if under.full_match(s)), None):
+            if os.path.isdir(long_form(Path(home) / under)):
                 raise  # The unit stands: what vanished is the create's own (a swept temporary).
-            raise NotFoundError(f"{unit} {rel.parent.name!r} is gone") from None
+            raise NotFoundError(f"{unit} {under.name!r} is gone") from None
         # The path as given, never its resolved spelling: a dangling link's target is made by no write.
         make_dirs(path.parent)
         try:
@@ -714,6 +743,12 @@ class HeldLock:
     def held(self) -> bool:
         return self._fd is not None
 
+    def __enter__(self) -> None:
+        return None
+
+    def __exit__(self, *_: object) -> None:
+        self.release()
+
     def release(self) -> None:
         if self._fd is not None:
             fd, self._fd = self._fd, None
@@ -863,20 +898,10 @@ class KeyedLocks:
             _unlock_at(fd, _KEYED_AT - 1)
 
 
-@contextlib.contextmanager
-def held_lock(path: Path, *, wait_s: float) -> Iterator[None]:
-    with _holding(path, take_lock(path, wait_s=wait_s), wait_s):
-        yield
-
-
-@contextlib.contextmanager
-def _holding(path: Path, lock: HeldLock | None, wait_s: float) -> Iterator[None]:
-    if lock is None:
+def held_lock(path: Path, *, wait_s: float) -> HeldLock:
+    if (lock := take_lock(path, wait_s=wait_s)) is None:
         raise TimeoutError(f"{path} stayed locked past {wait_s} s")
-    try:
-        yield
-    finally:
-        lock.release()
+    return lock
 
 
 @contextlib.contextmanager
@@ -905,7 +930,9 @@ def write_lock(path: Path) -> Iterator[None]:
     the file the other is about to replace. Held for that one write, so its wait is that write's,
     never a gate's: the loop may take it."""
     lock_path = path.with_name(write_lock_name(path.name))
-    with _holding(lock_path, _poll_lock(lock_path, LOCK_TIMEOUT), LOCK_TIMEOUT):
+    if (lock := _poll_lock(lock_path, LOCK_TIMEOUT)) is None:
+        raise TimeoutError(f"{lock_path} stayed locked past {LOCK_TIMEOUT} s")
+    with lock:
         yield
 
 
@@ -933,7 +960,7 @@ def append_line(path: Path, line: bytes, *, durable: bool = False) -> range:
 def appending(path: Path, *, durable: bool = False) -> Iterator[Callable[[bytes], range]]:
     """`append_line` held: what is read of *path* under it is what the line lands after, so a
     writer refusing a line the file already holds refuses it inside the write."""
-    name, durable = long_form(path), durable or _durable(path)
+    name, durable = long_form(path), _durable(path) or durable
     with write_lock(path):
         try:
             yield lambda line: _append_held(name, line + b"\n", durable=durable)

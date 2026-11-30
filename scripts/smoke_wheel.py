@@ -101,6 +101,9 @@ def main() -> int:
     )
 
     complete_registries()
+    from promptpotter.application.maintenance.landing_key import landing_key
+
+    assert landing_key(), "the wheel ships no landing key"  # absent, it raises
     potter = select_optimizer(bench_choice("potter"), root)
     assert potter.llm_nodes, "the potter manifest declares no llm node"
     assert potter.resolved_schemas, "the potter schema registry is empty"

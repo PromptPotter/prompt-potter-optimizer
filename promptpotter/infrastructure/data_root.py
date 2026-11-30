@@ -21,7 +21,6 @@ from promptpotter.config.paths import (
     JOBS_DIR,
     JUDGE_REUSE_DIR,
     LANDING_FILE,
-    LANDING_KEYS_DIR,
     LEDGER_FOLDS_DIR,
     LIVE_JOBS_INDEX,
     MACHINE_DIR,
@@ -326,7 +325,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
     Kind("dataset fetch cache", _INSTALL, f"{INSTALL_CACHE_DIR}/huggingface/**", Fate.CACHE, _TREE),
     Kind("ledger fold snapshot", _INSTALL, f"{LEDGER_FOLDS_DIR}/*.pickle", Fate.CACHE, _PICKLED),
-    Kind("landing key", _INSTALL, f"{LANDING_KEYS_DIR}/*", Fate.CACHE, Opaque("a derived key")),
     # Today's launches are what the daily quota counts, so a reset keeps them.
     Kind("job", _INSTALL, f"{JOBS_DIR}/*.json", _SURVIVOR, JOB_ADAPTER),
     Kind("live-jobs index", _INSTALL, f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
@@ -690,6 +688,10 @@ RETIRED_KINDS: tuple[Kind, ...] = (
     # A workspace's model snapshot and override: the install's catalogue and cache hold a model now.
     Kind("retired model capabilities", _WS, ".cache/model_capabilities.json", Fate.RUN, _RETIRED),
     Kind("retired model capability override", _WS, "model_capabilities.yaml", Fate.RUN, _RETIRED),
+    # A landing key filed per code revision: the package ships it (`landing_key.py::SHIPPED_KEY`).
+    Kind(
+        "retired landing key", _INSTALL, f"{INSTALL_CACHE_DIR}/landing-keys/*", Fate.RUN, _RETIRED
+    ),
     # A cell claim's row or its own lock: its holder files the answer, under `ArchiveFile.CLAIMS`.
     Kind(
         "retired cell claim row",

@@ -3352,6 +3352,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
     from promptpotter.connectors import dspy_module  # extras: dspy
 
     complete_registries()
+    fact_root()  # Opened as every process door opens its home, before its first write.
     _priced_wire(net)
     jobs = out / "jobs"
     sends: list[int] = []

@@ -612,7 +612,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds
     )
     stamp = LandedStamp(
-        key=None if kept else landing_key(root),
+        key=None if kept else landing_key(),
         version=APP_VERSION,
         at=utcnow_iso(),
         said=applied.said,
@@ -664,7 +664,7 @@ def holding_landing(projects_root: Path) -> Iterator[None]:
 
 def _landed(root: Root) -> bool:
     stamp = last_landing(root.projects_root)
-    return stamp is not None and stamp.key == landing_key(root)
+    return stamp is not None and stamp.key == landing_key()
 
 
 def entry_root() -> Root:

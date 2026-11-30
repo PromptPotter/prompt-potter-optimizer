@@ -12,10 +12,12 @@ from pydantic import Field, TypeAdapter
 _REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_REPO))
 
+from promptpotter.application.maintenance.landing_key import SHIPPED_KEY
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.domain.record_kinds import RECORDS
-from promptpotter.infrastructure.data_root import pinned_schemas
+from promptpotter.infrastructure.data_root import KINDS, pinned_schemas, row_schema
 from promptpotter.main import app
+from promptpotter.shared.hashing import stable_hash
 
 _SPECS = _REPO / "docs" / "specs"
 _OPENAPI_PATH = _SPECS / "openapi.generated.json"
@@ -54,6 +56,12 @@ that reads it does; a CACHE file that stops loading is dropped by the landing, w
 
 def data_root() -> dict[str, Any]:
     return {"description": _DATA_ROOT_DESCRIPTION, "kinds": pinned_schemas()}
+
+
+def derived_landing_key() -> str:
+    """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
+    landing has to land, and a migration ships under the reshape it lands (decisions.md § 0011)."""
+    return stable_hash({kind.name: row_schema(kind) for kind in KINDS}, length=16)
 
 
 def openapi() -> dict[str, Any]:
@@ -115,6 +123,8 @@ def main() -> int:
         (_OPENAPI_PATH, contract),
         (_ASYNCAPI_PATH, asyncapi(contract["paths"])),
         (_DATA_ROOT_PATH, data_root()),
+        # Shipped, so an entry reads the key its code lands under, never derives it.
+        (SHIPPED_KEY, {"description": _REGENERATE, "key": derived_landing_key()}),
     ):
         # `sort_keys` so a registration reorder is not a diff.
         content = json.dumps(document, indent=2, ensure_ascii=False, sort_keys=True) + "\n"

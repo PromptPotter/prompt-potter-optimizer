@@ -497,9 +497,25 @@ sole route for a backend tunable.
   `Root`: the LLM send path (`llm/base.py::hold_ceiling` → `rate_ceiling`, `llm/telemetry.py::rate_priced_usd`,
   `llm/registry.py::default_routes` → `catalogue()`, `connectors/protocol.py`'s `priced_as`, `harbor.py`'s
   `context_window`), and the account and notice reads (`account.py`, `health.py::probes`, `app_visits.py`,
-  `notices.py`, `browser_sign_in.py`, `admin_bot`, `operator_acts`). Root: the run scope (`RunScope`) or the client
-  carries the root, and the readers take it there. **Re-test:** `git grep -n "home_from_env(" -- promptpotter
-  ':!promptpotter/infrastructure/store'` reads 2, and `home_from_env`'s docstring names them.
+  `notices.py`, `browser_sign_in.py`, `admin_bot`, `operator_acts`). After b9-placer they are 565 of the 576
+  `home_from_env` calls left in `test_archive.py::line`'s build (4,067 before), and a process that writes
+  `rates.json` before it opens its home raises (`io.py::_durable`). `visit_records.py:71`'s store is placed only
+  because another door opened the same home. Their cost is now small (about 0.6 s of the desk's build at the
+  profile's 1.1 ms a call). Root: no new carrier (critique 7). `RunScope.account` is the `Stores` at its binding
+  sites, read under a send by `run_scope.py::bound_account` (as `wallet.py:128` does), and `Stores.root` exists.
+  **Waits on a fork** (recon at `9609a2577`): the callers split three ways. Under a send are pricing,
+  capabilities and the catalogue. Holding a `Stores` or a `Resolution` are `resolve_menu`,
+  `remembered_priced(res)`, `tenant_trail(stores)` and `open_cycle.py:101`. Holding neither are the reaper's
+  `refresh_rates` and `refresh_route_answers`, `main.py:72` (which holds the landed `Root`), the six `account.py`
+  operator verbs, `health.probes`, nine `notify_operator` callers, the visit middleware and digest, and
+  `account.py:406,435`. Pricing is reached both under a send and off it (`pricing.py::route_priced` from
+  `preflight.py:344`, the reaper),
+  so "the bound account, else a parameter" would be a fallback chain, and a `root` parameter on about ten pricing
+  defs repeats b9-selection's growth. Open: whether the API process's and the admin bot's box-level entries can
+  reach the landed `Root`, and whether `default_routes`' and `refuse_below_reasoning_floor`'s callers hold a
+  `Resolution`. **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
+  reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
+  `Root`s opened.
 - **A fork's session copies its parent's resolution** (b9-selection, 11-30): `session.py::Launch.bound` carries the
   parent's `Resolution` onto a fork, though a rebase fork carries its start's overrides (`runner/entry.py:260`,
   through `prep.campaign_config`, a second carrier of one cycle's config). Only `open_cycle.py::onto_fork` rebinds it
@@ -867,9 +883,8 @@ budgets.
   every slow phase to what its fact needs, and `line`'s setup still read 2.12 s on CI's Linux `check` job. There
   b8-home-3's held reads and the spend book's `money_on` total about 0.2 s, so neither is its cost. The ceiling
   (`6089e67`'s hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out.
-  - On the desk (cProfile, 40 s profiled at `f7b60b8a7`): appends 10.4 s, `_open_read` 6.3 s, `read_tail` 5.6 s,
-    the landing key 4.6 s, and `paths.home_from_env` 4.4 s (3,488 calls from `io.py::_from_root`, a regression of
-    `821b67c68`'s deleted home cache).
+  - On the desk (cProfile, 40 s profiled at `f7b60b8a7`): appends 10.4 s, `_open_read` 6.3 s, and `read_tail`
+    5.6 s.
   - Stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut
     test's 32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k).
     b8-home-3 refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat
@@ -877,7 +892,7 @@ budgets.
 
   Operator, 2026-11-26: close it once the indirections are removed, never by adding complexity for seconds. Door:
   a cheaper run, not fewer runs. Root: unmeasured on Linux. **Next:** a Linux cProfile of `line`'s build names
-  its top cumulative entries. **Rides with:** b9-placer (the env reads and the landing key). **Re-test:**
+  its top cumulative entries. **Re-test:**
   `test_archive.py`'s file wall is under 8 s, and with `6089e67`'s hunks re-applied
   `CI=1 python scripts/gate.py --only pytest` on CI reads no phase over 2.0 s.
 - **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
@@ -889,17 +904,6 @@ budgets.
   reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
   reads `cycle_money` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Re-test:**
   cProfile of `line`: `money_on` calls per send at most the doors it passes (6).
-- **A process's first entry derives the landing key from every kind's JSON schema** (b7-tests-2, 11-30):
-  `maintenance/landing_key.py::derived_landing_key` costs ~0.5 s on a cloud box, ~1 s on CI and 4.0 s on the desk
-  (cProfile at `f7b60b8a7`; `_code_digest`, which names the key file, 0.5 s more), paid by every process's first
-  entry. The suite missed it until b7-tests-2, because `world.minted()` never lands. Root: the key is derived once
-  per code revision and read after that. **Rides with:** b9-placer. **Re-test:** profile `land_at_entry` on a
-  fresh process.
-- **A pooled leg retires its producer token through `atexit`** (n7-judge, 11-29): `producer_lock.py::this_producer`
-  mints one token per home for the process's life and retires it at exit. A pool worker serves a new home on each
-  leg, so `scripts/offline_run.py::traced` calls the private `atexit._run_exitfuncs` after every leg. Root: the
-  producer's life is the home handle's, not the process's. **Rides with:** N6 (the home as a value).
-  **Re-test:** `git grep -n "_run_exitfuncs" -- scripts` reads 0.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
@@ -915,7 +919,7 @@ budgets.
   its own, so no decision or warning reads the desk's load. **Rides with:** tests-w. **Re-test:** the
   proof run beside a busy pytest reads every leg UNMOVED (keep its `eq_*` home to diff the warning).
   w11-tests5: not reproduced beside 12 CPU spinners or a busy pytest on 4-core Linux; suspect
-  `read_model.py::shielded` catching `io.py::_holding`'s `TimeoutError` (an `OSError`) as
+  `read_model.py::shielded` catching `io.py::write_lock`'s `TimeoutError` (an `OSError`) as
   `derived_file_stale` under lock contention.
 - **Smells the test-shape split left** (reported by its builders): w7-tests opened the peer facts
   through real run init, and the pytest wall went from 77.8 s to 87 s; w7-tests2 shares the bench

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import atexit
 import contextlib
 import logging
 import os
@@ -219,8 +218,6 @@ def claim_machine(jobs_dir: Path) -> None:
     sweep's to reclaim (`reaper.py::sweep`), whose fault `machine-status` serves."""
     token = producer_lock.this_producer(jobs_dir)
     claim = _claim_path(jobs_dir / PRODUCERS_DIR, token)
-    if not claim.exists():
-        claim.touch()
-        # A clean exit retires its claim with its lock (`producer_lock.py::_retire`).
-        atexit.register(claim.unlink, missing_ok=True)
+    # A home's close retires the claim with the lock (`producer_lock.py::retire_producer`).
+    claim.touch(exist_ok=True)
     producer_scratch(jobs_dir).mkdir(parents=True, exist_ok=True)

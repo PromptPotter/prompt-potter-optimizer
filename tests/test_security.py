@@ -144,6 +144,7 @@ from promptpotter.application.maintenance.landing import (
     last_landing,
     plan_landing,
 )
+from promptpotter.application.maintenance.landing_key import landing_key
 from promptpotter.application.maintenance.migrate import MIGRATIONS
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizers.potter.dispatch.injections.l1_failures import (
@@ -274,7 +275,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
-from promptpotter.infrastructure import docker_host
+from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import Fate, classify
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.accounts import (
@@ -346,6 +347,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import (
     clear_active_pointer,
     save_active_pointer,
@@ -2963,6 +2965,37 @@ def test_a_sandbox_emptied_by_a_reset_goes_with_its_stamp() -> None:
     assert not sandbox.exists(), "an emptied sandbox stood on its stamp"
 
 
+def test_a_write_is_placed_in_the_home_that_opened_it_and_one_before_any_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A placer reading the environment stamps a home the writer was never handed, or none at all.
+    outer = fact_root().home
+    inner = Root.at(outer / "nested").home
+    store_io.write_text(inner / "jobs" / "j.json", "{}")
+    assert (inner / "jobs" / store_io.STAMP_FILE).is_file(), "the deeper home placed nothing"
+    monkeypatch.setattr(store_io, "_HOMES", [])
+    with pytest.raises(RuntimeError, match="before this process opened its data root"):
+        store_io.write_text(outer / "jobs" / "j.json", "{}")
+    assert not (outer / "jobs" / "j.json").exists(), "an unplaced write landed"
+
+
+def test_a_closed_home_retires_its_producer_token_and_its_machine_claim(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A token outliving its home reads as a live producer there: its jobs are never reclaimed. A
+    # claim outliving it would make the next sweep ask docker for a producer that is gone.
+    monkeypatch.setattr(docker_host, "_SCRATCH_HOME", tmp_path / "scratch")
+    root = fact_root()
+    docker_host.claim_machine(root.jobs_dir)
+    token = producer_lock.this_producer(root.jobs_dir)
+    claim = producer_lock.producer_path(root.jobs_dir, token).with_suffix(".machine")
+    assert claim.exists(), "the claim was never filed beside the lock"
+    root.close()
+    assert not producer_lock.producer_path(root.jobs_dir, token).exists(), "the token stood"
+    assert not claim.exists(), "the machine claim outlived its token"
+    assert producer_lock.minted_producer(root.jobs_dir) is None, "the process still names it"
+
+
 @pytest.mark.usefixtures("optimizing_memory")
 async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     built_stores: Stores, monkeypatch: pytest.MonkeyPatch, held_cycle: _HeldCycle
@@ -3285,6 +3318,19 @@ def test_a_landing_drops_a_cache_this_build_cannot_read_unasked_and_a_file_no_ro
     assert [str(fold) in line for line in dropped] == [True], f"a cache dropped unsaid: {dropped}"
     assert stamp is not None and stamp.said == dropped, "the stamp lost what the landing dropped"
     assert UserStore(campaigns.workspace).load() == user, "a landing dropped a survivor"
+
+
+def test_a_landing_drops_a_derived_key_file_says_so_and_stamps_the_shipped_key(
+    built_stores: Stores,
+) -> None:
+    # An earlier build filed its derived key under the home: no row names it, so it refuses.
+    filed = built_stores.root.home / ".cache" / "landing-keys" / ("0" * 32)
+    write_text(filed, "0" * 16)
+    apply_landing(built_stores.root, planned := plan_landing(built_stores.root, reset=False))
+    assert not planned.refused and not filed.exists(), "an earlier build's key file stood"
+    assert any(str(filed) in line for line in planned.said), f"dropped unsaid: {planned.said}"
+    stamp = last_landing(built_stores.projects_root)
+    assert stamp is not None and stamp.key == landing_key(), "the stamp names no shipped key"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
