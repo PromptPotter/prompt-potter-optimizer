@@ -2024,7 +2024,9 @@ def frozen(built_stores: Stores) -> Callable[..., Any]:
         plan = asyncio.run(
             plan_draft_patch(built_stores, edited, EditDraftPatch.model_validate(patch))
         )
-        return draft_pipeline(built_stores, apply_draft_patch(edited, plan), plan.served).config
+        return draft_pipeline(
+            built_stores, apply_draft_patch(edited, plan), plan.served
+        ).cycle.config
 
     return frozen
 
@@ -2229,7 +2231,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
     # Its node edit is the definition's, which its Start writes, so the campaign it mints declares
     # none, as one named off that definition does not.
     _, _, knobbed, upload_laid = knobbed_upload
-    assert "pipeline_overlay" not in upload_laid.config.model_dump(exclude_defaults=True), (
+    assert "pipeline_overlay" not in upload_laid.cycle.config.model_dump(exclude_defaults=True), (
         "an upload's check-in declares its definition's half into the campaign"
     )
     temperature = next(
@@ -2252,7 +2254,7 @@ def test_an_uploads_draft_splits_once_between_definition_and_campaign(
         by_name,
         asyncio.run(source_served(built_stores, draft_source(built_stores, by_name))),
     )
-    assert (again.config, again.params) == (upload_laid.config, upload_laid.params), (
+    assert (again.cycle.config, again.params) == (upload_laid.cycle.config, upload_laid.params), (
         "a dataset named off an upload's Start declares or runs another config than its check-in"
     )
 
@@ -3560,8 +3562,9 @@ def test_the_served_bench_offers_no_grade_on_a_moved_connector(
         stores,
         CampaignCycle(held_campaign, holder.cycle_id),
         replace(
-            resolved(stores, CampaignCycle(held_campaign, holder.cycle_id)),
-            config=bench_config,
+            resolved(stores, CampaignCycle(held_campaign, holder.cycle_id)).configured_as(
+                bench_config
+            ),
             verifier_graded=False,
         ),
     ).status

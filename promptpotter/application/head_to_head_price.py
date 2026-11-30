@@ -157,7 +157,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         for head in heads
         for arm in head.head_to_head.arms
     ]
-    configs = [merge.config for merge in merges]
+    configs = [merge.cycle.config for merge in merges]
     # Every arm runs one environment (`Group.shared`): the first resolves what all run.
     config = configs[0]
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)

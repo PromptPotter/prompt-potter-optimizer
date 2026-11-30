@@ -530,7 +530,7 @@ def _draft_mint(stores: Stores, pipeline: Resolution) -> MintFacts | None:
     """The demo split the draft's Start will draw, so its pool offers the keys before Start."""
     if pipeline.bank is None:
         return None
-    cfg = pipeline.config
+    cfg = pipeline.cycle.config
     demo = partition_bank(pipeline.bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
     return MintFacts(demo, campaign_admits(cfg, pipeline.schema), stores.block_packs)
 
@@ -541,7 +541,7 @@ def _cycle_mint(stores: Stores, hop: CycleHop, res: Resolution) -> MintFacts | N
     if (bank := stores.tenant_datasets.bank(drawn.dataset_hash)) is None:
         return None
     demo = drawn.restored(bank.samples).demo
-    return MintFacts(demo, campaign_admits(res.config, res.schema), stores.block_packs)
+    return MintFacts(demo, campaign_admits(res.cycle.config, res.schema), stores.block_packs)
 
 
 def node_rows(
@@ -568,7 +568,7 @@ def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
     if free:
         models = [model for model in models if model in free_task_models()]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
-    if not providers or res.config.optimization.budget.usd is None:
+    if not providers or res.cycle.config.optimization.budget.usd is None:
         return models
     return [
         model
@@ -596,7 +596,7 @@ def _response(
         connector=connector.name,
         self_optimization=connector.self_optimization,
         cell_terms=list(connector.cell_terms),
-        optimizer=res.config.optimization.optimizer,
+        optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered),
         params=res.params.dump(),
         node_config_schema=rows,
@@ -782,8 +782,8 @@ def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
     return CampaignRunsWith(
         params=out,
         vendors=[VendorModels(vendor=v, models=ms) for v, ms in by_vendor.items()],
-        optimizer=res.config.optimization.optimizer,
-        budget_rounds=res.config.optimization.budget.rounds,
+        optimizer=res.cycle.config.optimization.optimizer,
+        budget_rounds=res.cycle.config.optimization.budget.rounds,
     )
 
 
@@ -890,7 +890,7 @@ def _knob_rows(res: Resolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
     """``value`` is ``None`` where an opt-in submodel is off, not merely unset; ``source`` is the
     layer that laid it, read off the fold's stamps (`Resolution.stamps`), an optimizer node's
     key its manifest's where no layer set it."""
-    config, selected, stamps = res.config, res.optimizer, res.stamps
+    config, selected, stamps = res.cycle.config, res.optimizer, res.stamps
     dumped = config.model_dump(mode="json")
     authored = config.model_dump(mode="json", exclude_defaults=True)
     nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
@@ -915,7 +915,7 @@ def _knob_rows(res: Resolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
 
 
 def config_map(res: Resolution) -> ConfigMapResponse:
-    config, selected = res.config, res.optimizer
+    config, selected = res.cycle.config, res.optimizer
     rows = _knob_rows(res)
     groups = [
         ConfigEstimandGroup(

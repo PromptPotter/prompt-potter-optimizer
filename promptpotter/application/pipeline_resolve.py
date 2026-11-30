@@ -405,15 +405,15 @@ def laid_config(
     edit, then a free account's tier, bound to each node of *schema* (``None`` binds none), and
     what its mint lays of the read."""
     folded = layers.folded()
-    config = selected_config(folded.document)
+    config, selected = selected_config(folded.document)
     fence = free_fence(stores, connector)
     if fence is not None and (tier := free_tier_layers(schema, fence)):
         folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
-        config = CampaignConfig.model_validate(folded.document)
+        config, selected = selected_config(folded.document)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
         (*NODES_PATH, node, "config", key): folded.stamps[("optimization", "call_target", key)]
-        for node, keys in select_optimizer(config.optimization).called.items()
+        for node, keys in selected.called.items()
         for key in keys
     } | {path: layer for path, layer in folded.stamps.items() if is_node_knob(path)}
     for path in KNOBS:
@@ -472,7 +472,6 @@ class Resolution:
     and runs the params and optimizer the ONE fold (`ParamLayers`) lays over *recorded*. A ledger
     that lost its read still grades: only its pipeline refuses."""
 
-    config: CampaignConfig
     verifier_graded: bool
     recorded: PipelineRead | FileUnreadableError
     cycle: CycleConfig
@@ -489,7 +488,7 @@ class Resolution:
 
     @property
     def grading(self) -> Grading:
-        return Grading(scoring=self.config.scoring, judges=self.config.judges)
+        return Grading(scoring=self.cycle.config.scoring, judges=self.cycle.config.judges)
 
     @functools.cached_property
     def scorer(self) -> Scorer:
@@ -499,12 +498,15 @@ class Resolution:
         """`scorer`, each term it names held by an owner of this campaign's cells (`owners`, its
         judges beside them): asked where the resolution meets its connector, before an answer is
         filed under its grading, so `open_cell` compiles a grading proven once."""
-        judges = NameOwner("a judge of this campaign", frozenset(self.config.judges))
+        judges = NameOwner("a judge of this campaign", frozenset(self.cycle.config.judges))
         refuse_unowned_terms(self.scorer.terms, (*owners, judges))
         return self.scorer
 
     def overlaid(self, *layers: Layer[str]) -> Self:
-        return replace(self, config=self.config.overlaid(*layers))
+        return self.configured_as(self.cycle.config.overlaid(*layers))
+
+    def configured_as(self, config: CampaignConfig) -> Self:
+        return replace(self, cycle=CycleConfig(**{**dict(self.cycle), "config": config}))
 
     @property
     def read(self) -> PipelineRead:
@@ -521,8 +523,8 @@ class Resolution:
         """The running chain, narrowed and excluded as the config declares."""
         return _resolve_active_schema(
             self.declared,
-            exclude=list(self.config.exclude_nodes),
-            narrowing=self.config.optimizer_narrowing,
+            exclude=list(self.cycle.config.exclude_nodes),
+            narrowing=self.cycle.config.optimizer_narrowing,
             reads_menu=self.reads_menu,
         )
 
@@ -531,7 +533,7 @@ class Resolution:
         return ParamLayers(
             schema=self.schema,
             dataset=self.read.dataset_overlay,
-            campaign=self.config.pipeline_overlay,
+            campaign=self.cycle.config.pipeline_overlay,
             free_tier=self.read.laid.free_tier_overlay,
             start=self.cycle.start_overlay,
             evolved=self.evolved,
@@ -569,7 +571,7 @@ class Resolution:
 
     @functools.cached_property
     def optimizer(self) -> ManifestSelection:
-        return select_optimizer(self.config.optimization)
+        return select_optimizer(self.cycle.config.optimization)
 
     @functools.cached_property
     def stamps(self) -> dict[tuple[str, ...], KnobLayer]:
@@ -578,7 +580,7 @@ class Resolution:
     @functools.cached_property
     def criterion(self) -> DraftCriterion:
         """``config.scoring`` as a check-in picks it, its dials over this backend's terms."""
-        return draft_criterion(self.config.scoring, campaign_terms(self.connector))
+        return draft_criterion(self.cycle.config.scoring, campaign_terms(self.connector))
 
 
 def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
@@ -601,7 +603,6 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     cycle = cycle_config(stores, at)
     record = stores.campaigns.read(hop, RESOLVED_RUN)
     return Resolution(
-        config=cycle.config,
         verifier_graded=drawn_partition(stores.campaigns, hop).verifier_graded,
         recorded=FileUnreadableError(
             FileKind.LEDGER,
@@ -677,7 +678,6 @@ def merge_outside_run(
     config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
     read = pipeline_read(declaration, templated, laid=laid)
     return Resolution(
-        config=config,
         verifier_graded=bank is not None and bank.verifier_graded,
         recorded=read,
         cycle=CycleConfig.laid(config, ()),

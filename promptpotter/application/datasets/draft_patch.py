@@ -112,12 +112,14 @@ async def plan_draft_patch(
     if patch.config is not None:
         if (scoring := sent.get("scoring")) is not None:
             # Over the criterion the draft RUNS, never its partial's: a dial edit folds into the chain's.
-            config = {**config, "scoring": was.config.scoring}
-            edit = _scoring_edit(scoring, was.config.scoring, campaign_terms(served.connector))
+            config = {**config, "scoring": was.cycle.config.scoring}
+            edit = _scoring_edit(
+                scoring, was.cycle.config.scoring, campaign_terms(served.connector)
+            )
             sent = {**sent, "scoring": edit}
         layers = [Layer("draft", config), Layer("edit", sent)]
         config = _stamp_optimizer(
-            fold_layers(CAMPAIGN_RULE, layers).document, was.config.optimization.optimizer
+            fold_layers(CAMPAIGN_RULE, layers).document, was.cycle.config.optimization.optimizer
         )
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)

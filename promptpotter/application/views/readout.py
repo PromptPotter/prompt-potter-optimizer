@@ -347,7 +347,7 @@ class ReadoutProjection(Projection):
     def _stop_digest(self) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
-        hop, config = self._bound.hop, self._res.config
+        hop, config = self._bound.hop, self._res.cycle.config
         for line in render_spend_breakdown(self._campaigns.read(hop, LEDGER_SPEND).spend):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
@@ -390,7 +390,7 @@ class ReadoutProjection(Projection):
         hop = self._bound.hop
         rounds = self._rounds()
         audits = round_audits(self._campaigns.cycle_dir(hop), [r.round for r in rounds])
-        framing = campaign_framing(self._stores, self._res.config, self._dataset)
+        framing = campaign_framing(self._stores, self._res.cycle.config, self._dataset)
         asked = (framing.pipeline_purpose, framing.optimization_goals, framing.key_challenges)
         review = self._res.optimizer.review(
             rounds, audits, context_object=[c for c in asked if c.strip()]

@@ -175,7 +175,7 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     cycle.config = cycle.config.model_copy(update={"scoring": locked})
     session.state.scoring = scorer_setup(
         session,
-        replace(session.bound_resolution, config=cycle.config),
+        session.bound_resolution.configured_as(cycle.config),
         partition=session.state.scoring.partition,
     )
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.

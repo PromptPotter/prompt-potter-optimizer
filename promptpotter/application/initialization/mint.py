@@ -161,7 +161,7 @@ def refuse_unrunnable(
 ) -> BankPartition:
     """Every refusal a run owes on its connector, before anything is paid or written, asked of the
     selection its resolution makes."""
-    campaign_config, schema, selected = res.config, res.chain, res.optimizer
+    campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
     refuse_unfit_pipeline(selected, schema, res.connector.name)
     refuse_off_contract(pipeline_params, schema)
     partition = partition_bank(

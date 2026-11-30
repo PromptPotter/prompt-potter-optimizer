@@ -865,7 +865,7 @@ def cycle_bench(stores: Stores, at: CampaignCycle, under: Resolution) -> BenchSc
         stores,
         at,
         line_passes(stores, at.campaign),
-        under.config,
+        under.cycle.config,
         under.scorer,
         run=live_cycle_run(stores, at.hop),
     )

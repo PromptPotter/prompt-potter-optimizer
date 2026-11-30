@@ -140,6 +140,13 @@ and `landing_key.py`; what it found is a row below).
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
   the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
+- **A write stats its file twice to stamp it** (b7-io, 11-29): `io.py::stamp` → `_stamped` fstats the handle and
+  `_names_its_file` stats the path on every write, which is 11.4k of the budget-cut test's 32.3k stats. Root: one
+  fstat of the handle just written names the version. **Rides with:** N6. **Re-test:** the budget-cut test's
+  `nt.stat` + `nt.fstat` count under cProfile falls by the writes' count.
+- **An append fstats its handle three times** (b7-io, 11-29): `write_lock` (nlink), `_append_held` and `_landed`
+  each fstat the same appended file, about 9.3k. Root: one fstat after the write serves all three. **Rides with:**
+  N6. **Re-test:** one `fstat` per append under cProfile.
 
 ## 03 · Runner, round, bench
 
@@ -466,7 +473,7 @@ sole route for a backend tunable.
   of it: `datasets/ingest.py::_open_checkin_of` cannot tell an origin-opened draft from a plain pick
   (same `DatasetBasis`), so a plain pick may reopen it; the draft does not record its opener.
   w11-config3 typed the archive carrier (`NodeChain`) and cut the rest; b5-node made an optimizer
-  node's call the one `NodeCall` (`pipeline_manifest.py::laid_config`). One edge of it: `ArchiveConfig.config_key` is
+  node's call the one `NodeCall` (`pipeline_manifest.py::checked_call`). One edge of it: `ArchiveConfig.config_key` is
   stored beside the `node_configs` it derives from.
 - **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
   `presentation/mcp/server.py::_manager` takes `TransportSecuritySettings.allowed_hosts` from the netlocs
@@ -485,6 +492,21 @@ sole route for a backend tunable.
 - **A judge-or-call model read is an isinstance at each site** (b5-node, 11-29): `free_tier.py::model_calls`
   and `jobs/holds.py` both branch on `JudgeStage`. Root: one `answered_by` on both.
   **Re-test:** `git grep -n "isinstance(.*JudgeStage" -- promptpotter` reads 0.
+- **Settings is a process global, re-read by hand** (recon 8, 11-30): `llm/registry.py::send_pacing` is an
+  `lru_cache` whose limiter is built from `settings.RATE_LIMITS`, so `offline_run.py:3169` and `world.py:446,451`
+  clear it by hand. `offline_run.py:3168` re-reads `BOX_KEY_FILE` from a leg's env. Root: settings is a value its
+  door builds and hands down, as N6's `Root` is. **Re-test:** `git grep -n "send_pacing.cache_clear" -- scripts
+  tests` reads 0.
+- **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
+  is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
+  `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
+  read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
+  promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
+- **A launch selects its optimizer twice** (b8-resolved-2, 11-30): `initialization/wiring.py:285` selects over the
+  launch's admitted-budget config (`open_cycle.py:102`), beside `pipeline_resolve.py::Resolution.optimizer`'s
+  select over the held `cycle.config`. Root: the session carries the launch's admitted selection, and one select
+  serves both. **Re-test:** `git grep -n "select_optimizer(" -- promptpotter/application/initialization/wiring.py`
+  reads 0.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -699,6 +721,14 @@ never a copy of history.
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
+- **A cycle's retirement is decided by two rules** (critique 5, 11-30):
+  - `hierarchy_listing.py::cycle_entry` tags a cycle `superseded` off `CycleIndex.superseded_by`, which names only
+    the latest successor and clears when the parent resumes.
+  - `hierarchy_subtree.py::_place_lines` decides it from supersede-direction forks plus the rewound check, and it
+    serves both the tree and `line_retired`.
+  - So a resumed parent can read live in the listing and retired in the tree. Root: one verdict, the line's, read by
+    both. **Rides with:** E4 (`hierarchy_listing.py`, `cycle_reads.py`).
+  - **Re-test:** `git grep -n "superseded_by" -- promptpotter/application/hierarchy_listing.py` reads 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -867,6 +897,10 @@ budgets.
   leg, so `scripts/offline_run.py::traced` calls the private `atexit._run_exitfuncs` after every leg. Root: the
   producer's life is the home handle's, not the process's. **Rides with:** N6 (the home as a value).
   **Re-test:** `git grep -n "_run_exitfuncs" -- scripts` reads 0.
+- **A filtered run names session payers it never ran** (b7-tests-2, 11-30): `tests/conftest.py::pytest_collection_modifyitems`
+  reads the payers off the collected items before `-k` deselects them, so `session setup:` can name a fact that did
+  not run. Root: the exemption reads the items that will run. **Rides with:** b8-doors. **Re-test:** `pytest -k <one
+  fact>` names only that fact as the session payer.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 

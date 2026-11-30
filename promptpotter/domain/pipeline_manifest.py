@@ -23,11 +23,11 @@ def prompt_key(config: NodeCall) -> str | None:
 
 
 def prompt_edits(config: NodeCall) -> dict[str, str]:
-    """The prompt fields *config* sets over its template (`laid_config` typed each a string)."""
+    """The prompt fields *config* sets over its template (`checked_call` typed each a string)."""
     return {f: v for f, v in config.laid_keys().items() if f in PROMPT_FIELDS}
 
 
-def laid_config(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]) -> NodeCall:
+def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]) -> NodeCall:
     """An llm node's call: *cfg*'s call keys and, on a node running a prompt, its prompt fields; a
     key not one of *knobs* (its member's to type) refuses, as do a call naming no provider/model
     and a prompt field no string (at `optimization.nodes.{node}.config.{field}`)."""
@@ -132,7 +132,7 @@ class CheckinPipelineManifest(PipelineManifest):
 
     @cached_property
     def config(self) -> NodeCall:
-        return laid_config("the check-in", CHECKIN_NODE, self.nodes[CHECKIN_NODE].config, knobs=())
+        return checked_call("the check-in", CHECKIN_NODE, self.nodes[CHECKIN_NODE].config, knobs=())
 
     @model_validator(mode="after")
     def _one_checkin(self) -> Self:

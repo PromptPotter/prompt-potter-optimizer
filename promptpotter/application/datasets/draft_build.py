@@ -287,7 +287,7 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
 
 def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
     pipeline = draft_pipeline(stores, draft, served)
-    declared = pipeline.config.optimization.budget
+    declared = pipeline.cycle.config.optimization.budget
     active = list(pipeline.chain.active_steps)
     modes = _modes(served, draft, pipeline.declared)
     refusal, launch = _launch(stores, draft, pipeline)
@@ -298,7 +298,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         n_samples=draft.n_samples,
         scoring_matchers=sorted(MATCHERS),
         criterion=pipeline.criterion,
-        config=pipeline.config,
+        config=pipeline.cycle.config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         raw_task_description=draft.raw_task_description,
         headers=list(draft.headers),
@@ -328,10 +328,10 @@ def _launch(
     """The refusal this Start's press meets, ``admit_launch``'s then its mint's routes', then the
     most it may declare."""
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
-    declared = pipeline.config.optimization.budget
+    declared = pipeline.cycle.config.optimization.budget
     refused = launch_refusal(wallet, declared, sends, stores=stores, refusing=None) or (
         route_refusal(
-            pipeline.config,
+            pipeline.cycle.config,
             pipeline.params,
             pipeline.chain,
             stores=stores,

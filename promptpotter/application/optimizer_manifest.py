@@ -44,7 +44,7 @@ from promptpotter.domain.pipeline_manifest import (
     ManifestNode,
     ManifestSwitch,
     PipelineManifest,
-    laid_config,
+    checked_call,
     prompt_edits,
     prompt_key,
 )
@@ -904,7 +904,7 @@ def _select(
         if n.name in stated
     }
     node_configs = {
-        n.name: laid_config(
+        n.name: checked_call(
             f"optimizer {name!r}",
             n.name,
             n.current_config,

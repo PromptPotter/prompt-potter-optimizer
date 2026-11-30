@@ -51,8 +51,8 @@ def scorer_setup(session: Session, graded: Resolution, *, partition: BankPartiti
         scorer=scorer,
         grading=graded.grading,
         partition=partition,
-        degradation_checks=tuple(build_degradation_checks(graded.config)),
-        judges=build_evaluators(graded.config.judges, beside=owners),
+        degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
+        judges=build_evaluators(graded.cycle.config.judges, beside=owners),
         basis=FoldBasis.of(scorer, session.bound_resolution.chain),
     )
 

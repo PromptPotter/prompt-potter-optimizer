@@ -5580,8 +5580,9 @@ def test_a_campaign_a_delete_tore_admits_no_pass_and_serves_its_bench_as_not_act
         stores,
         CampaignCycle(torn_read, root_hop.cycle_id),
         dataclasses.replace(
-            resolved(stores, CampaignCycle(torn_read, root_hop.cycle_id)),
-            config=graded_under,
+            resolved(stores, CampaignCycle(torn_read, root_hop.cycle_id)).configured_as(
+                graded_under
+            ),
             verifier_graded=False,
         ),
     ).status

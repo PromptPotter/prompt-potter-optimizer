@@ -354,7 +354,6 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     dataset = session.dataset
     ships_prompts = dataset is not None and has_dataset_prompts(dataset)
     res = Resolution(
-        config=cycle.config,
         verifier_graded=session.bank.verifier_graded,
         recorded=session.pipeline_read,
         cycle=cycle,
@@ -374,7 +373,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         session.store,
         client.connector,
         client.workload.experiment,
-        res.config.judges,
+        res.cycle.config.judges,
         schema.active_steps,
         base_url=client.base_url,
     )

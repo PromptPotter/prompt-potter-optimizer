@@ -4038,7 +4038,7 @@ async def test_a_starts_mint_lands_its_drafts_commands_on_the_cycle_and_its_retr
     log, stores = command_log, command_log.stores
     async with world.opened(30) as starting:
         rows = list(starting.bank.samples)
-        declared = declaration_of(starting, starting.bound_resolution.config, Optimize())
+        declared = declaration_of(starting, starting.bound_resolution.cycle.config, Optimize())
         plan = resolve_cycle_plan(starting, effective_config(declared.spec), declared.purpose, rows)
     moved, edit = await _drafted(monkeypatch, log, "moved")
 

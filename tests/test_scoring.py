@@ -1051,7 +1051,7 @@ def _judge_refuses(session: Session, name: str) -> bool:
     try:
         scorer_setup(
             session,
-            dataclasses.replace(session.bound_resolution, config=config),
+            session.bound_resolution.configured_as(config),
             partition=partition_bank(session.bank.samples, config.dataset_split, seed=0),
         )
     except ValueError:

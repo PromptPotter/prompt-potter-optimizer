@@ -72,7 +72,7 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
         own=own_level(winner.results, scorer.fitness_unit),
         level=series.levels[winner.round],
         schema=res.schema,
-        framing=campaign_framing(stores, res.config, dataset),
+        framing=campaign_framing(stores, res.cycle.config, dataset),
         demo=drawn.restored(bank.samples).demo,
         bench=bench,
         spend=store.read(hop, LEDGER_SPEND).spend,

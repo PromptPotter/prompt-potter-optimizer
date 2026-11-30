@@ -371,7 +371,7 @@ async def run_optimization(
 
     Answers the session the run ENDED on: a fork run init or a rebase took is a cycle of its own.
     """
-    campaign_config = session.bound_resolution.config
+    campaign_config = session.bound_resolution.cycle.config
     try:
         with launch_scope(session):
             try:

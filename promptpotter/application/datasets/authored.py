@@ -9,7 +9,7 @@ from pydantic import BaseModel, ValidationError
 
 from promptpotter import connectors
 from promptpotter.application.datasets.tabular_ingest import _dedup_terms, read_answer_terms_file
-from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Environment, RunSpec
@@ -201,18 +201,17 @@ class ConfigLayers(NamedTuple):
 
     def config(self) -> CampaignConfig:
         """Both layers laid; the optimizer it names must select."""
-        return selected_config(self.folded().document)
+        return selected_config(self.folded().document)[0]
 
 
-def selected_config(document: Mapping[str, Any]) -> CampaignConfig:
+def selected_config(document: Mapping[str, Any]) -> tuple[CampaignConfig, ManifestSelection]:
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
         raise PayloadInvalidError(
             validation_reason(exc, shown=1), code="campaign_config_invalid"
         ) from exc
-    select_optimizer(out.optimization)
-    return out
+    return out, select_optimizer(out.optimization)
 
 
 @dataclass(frozen=True)
