@@ -115,8 +115,7 @@ class Child(NamedTuple):
     tenant: str | None
 
 
-# Each child by the session fixture that reads it, and the tenant it is handed, if any.
-_CHILDREN = {"dspy_child": (_DSPY_CHILD, None), "stdio_host": (_STDIO_HOST, "stdio-host")}
+# Each child by the session fixture that reads it.
 _started: dict[str, tuple[Child, tempfile.TemporaryDirectory[str]]] = {}
 _pays_session_setup: list[str] = []
 
@@ -124,47 +123,52 @@ _pays_session_setup: list[str] = []
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """The facts reading the dspy child run last, so the child has finished beside the others."""
     items.sort(key=lambda item: "dspy_child" in getattr(item, "fixturenames", ()))
-    reading = [i for i in items if "dspy_child" in getattr(i, "fixturenames", ())]
-    _pays_session_setup[:] = [i.nodeid for i in (items[:1] + reading[:1])]
 
 
 def pytest_terminal_summary(terminalreporter: Any) -> None:
-    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`): the gate's
-    phase ceiling (`scripts/gate.py::_slow_phases`) exempts them."""
+    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`), the ones a
+    phase ceiling exempts (that ceiling waits on `line`'s cost: debt §14)."""
     terminalreporter.write_line(f"session setup: {' '.join(_pays_session_setup)}")
 
 
+def _start(name: str, code: str, tenant: str | None) -> Child:
+    """*code* run in a child on a home of its own, off the data root as the box's is; held in
+    `_started` so the directory outlives the child."""
+    held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
+    out, tests = Path(held.name), Path(__file__).parent
+    with (out / "stderr").open("w") as stderr:
+        process = subprocess.Popen(
+            offline_world.child(code, str(out), *([tenant] if tenant else [])),
+            cwd=tests,
+            env={
+                **os.environ,
+                # The repo root first: the child imports the promptpotter this suite runs.
+                "PYTHONPATH": os.pathsep.join(
+                    (str(tests.parent), str(tests), str(tests.parent / "scripts"))
+                ),
+                "PROMPTPOTTER_HOME": str(out / "home"),
+                "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
+            },
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=stderr,
+            # A child speaks UTF-8 (`-X utf8`); the locale's codec, cp1252 on CI's Windows,
+            # fails on its first non-ASCII line.
+            encoding="utf-8",
+        )
+    _started[name] = (Child(process, out / "home", tenant), held)
+    return _started[name][0]
+
+
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Each child a collected fact reads starts here, while this process is still small, and boots
-    beside the first facts: the gate meters them together (`scripts/processes.py::close_job`). A
-    session that runs no fact reading one starts none."""
-    asked = {name for item in session.items for name in getattr(item, "fixturenames", ())}
-    tests = Path(__file__).parent
-    for name, (code, tenant) in _CHILDREN.items():
-        if name not in asked:
-            continue
-        # Held in `_started` so the directory outlives the child, off the data root as the box's is.
-        held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
-        out = Path(held.name)
-        with (out / "stderr").open("w") as stderr:
-            process = subprocess.Popen(
-                offline_world.child(code, str(out), *([tenant] if tenant else [])),
-                cwd=tests,
-                env={
-                    **os.environ,
-                    # The repo root first: the child imports the promptpotter this suite runs.
-                    "PYTHONPATH": os.pathsep.join(
-                        (str(tests.parent), str(tests), str(tests.parent / "scripts"))
-                    ),
-                    "PROMPTPOTTER_HOME": str(out / "home"),
-                    "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
-                },
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=stderr,
-                text=True,
-            )
-        _started[name] = (Child(process, out / "home", tenant), held)
+    """The dspy child starts here, while this process is still small, and computes beside the
+    first facts: the gate meters the two together (`scripts/processes.py::close_job`). A session
+    that runs no fact reading it starts none."""
+    # The payers are named from the items that will run, `-k`'s deselection made.
+    reading = [i for i in session.items if "dspy_child" in getattr(i, "fixturenames", ())]
+    _pays_session_setup[:] = [i.nodeid for i in (session.items[:1] + reading[:1])]
+    if reading:
+        _start("dspy_child", _DSPY_CHILD, None)
 
 
 def pytest_sessionfinish() -> None:
@@ -180,7 +184,7 @@ def dspy_child() -> dict[str, Any]:
     """What every dspy cell paid, run once for the suite in a child, where dspy is imported."""
     child, held = _started["dspy_child"]
     stdout, _ = child.process.communicate()
-    stderr = (Path(held.name) / "stderr").read_text()
+    stderr = (Path(held.name) / "stderr").read_text(encoding="utf-8", errors="replace")
     assert child.process.returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
     paid: dict[str, Any] = json.loads(stdout.splitlines()[-1])
     return paid
@@ -188,9 +192,10 @@ def dspy_child() -> dict[str, Any]:
 
 @pytest.fixture(scope="session")
 def stdio_host() -> Child:
-    """The stdio server a host spawns, booted beside the suite's first facts; one fact speaks to it
-    and ends it (`test_security.py::_stdio_host`)."""
-    return _started["stdio_host"][0]
+    """The stdio server a host spawns, started at its one fact's setup, which speaks to it and
+    ends it (`test_security.py::_stdio_host`). It boots beside that fact's in-process answers and
+    lives only as long as the fact, so the suite's memory peak never carries it."""
+    return _start("stdio_host", _STDIO_HOST, "stdio-host")
 
 
 @pytest.fixture(autouse=True, scope="session")

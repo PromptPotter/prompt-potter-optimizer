@@ -130,7 +130,6 @@ from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, CallPrice, TokenUsageRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_health import DegradationHealth
@@ -755,17 +754,9 @@ def laid_ledger(cycle_dir: Path) -> CycleEventLog:
     return CycleEventLog.open(CycleDir(cycle_dir))
 
 
-def walking_cycle(stores: Stores, hop: CycleHop) -> Path:
-    """Minted *hop* a producer holds and has declared running: what a loop command lands on."""
-    cycle_dir = stores.campaigns.cycle_dir(hop)
-    CycleEventLog.open(CycleDir(cycle_dir)).append(RunPhaseRecord(state=Running()))
-    hold_cycle(cycle_dir)
-    return cycle_dir
-
-
 def run_holding(stores: Stores, hop: CycleHop) -> str:
     """Minted *hop* held by a started run's job walking its loop: the job's hold on the cycle's
-    ledger, the cycle declared running under its lock. The job's id."""
+    ledger and the cycle's lock. The job's id."""
     registry = JobRegistry.attach(stores.jobs_dir)
     job = registry.create(
         user_id=str(stores.identity.user_id),
@@ -777,7 +768,7 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     for move in (LaunchMove.ADMIT, LaunchMove.START):
         registry.move(job.job_id, move)
     hold_on(stores, hop, job.job_id, Budget())
-    walking_cycle(stores, hop)
+    hold_cycle(stores.campaigns.cycle_dir(hop))
     return job.job_id
 
 
@@ -1205,6 +1196,7 @@ def bench_line(
     """A line that closed one round on *selection*; *line* bends any other field."""
     fields: dict[str, Any] = {
         "hop": CycleHop(campaign_id="camp", cycle_id="cyc"),
+        "dataset": "d",
         "on_live_cycle": True,
         "inner": False,
         "refused": None,

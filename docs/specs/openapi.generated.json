@@ -1738,16 +1738,9 @@
         "description": "One dataset's rows of a bench spanning several, read apart: a level is never averaged\nacross datasets.",
         "properties": {
           "dataset": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The dataset these rows measure; `None` is the one the cycle is filed under.",
-            "title": "Dataset"
+            "description": "The benchmark these rows measure.",
+            "title": "Dataset",
+            "type": "string"
           },
           "origin": {
             "anyOf": [
@@ -2025,22 +2018,12 @@
             ],
             "description": "Whose pass `state` names, where one pass decides it.",
             "title": "Subject"
-          },
-          "trigger": {
-            "enum": [
-              "manual",
-              "at_end",
-              "every_adoption"
-            ],
-            "title": "Trigger",
-            "type": "string"
           }
         },
         "required": [
           "can_run",
           "refusal",
           "state",
-          "trigger",
           "offered",
           "subject",
           "held_by",
@@ -14815,7 +14798,10 @@
             "$ref": "#/components/schemas/RoleScope"
           },
           "spec": {
-            "$ref": "#/components/schemas/EstimatorSpec"
+            "$ref": "#/components/schemas/EstimatorSpec",
+            "default": {
+              "alpha": 0.05
+            }
           },
           "state": {
             "const": "read",
@@ -14826,7 +14812,6 @@
         },
         "required": [
           "scope",
-          "spec",
           "a",
           "b",
           "cell_set",
@@ -18475,7 +18460,10 @@
             "$ref": "#/components/schemas/RoleScope"
           },
           "spec": {
-            "$ref": "#/components/schemas/EstimatorSpec"
+            "$ref": "#/components/schemas/EstimatorSpec",
+            "default": {
+              "alpha": 0.05
+            }
           },
           "state": {
             "enum": [
@@ -18503,7 +18491,6 @@
         },
         "required": [
           "scope",
-          "spec",
           "state",
           "a",
           "b",

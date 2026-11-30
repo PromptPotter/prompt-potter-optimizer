@@ -9,11 +9,16 @@ facts read is run once (`shared_run`) and each fact reads its own copy (`World.a
 from __future__ import annotations
 
 import asyncio
+import contextvars
+import os
 import shutil
+import threading
+import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, field
 from functools import cached_property
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -36,6 +41,7 @@ from offline_world import (
     install_network,
     refuse_network,
 )
+from offline_world import child as child_line
 from pydantic import SecretStr
 
 from promptpotter import connectors
@@ -63,14 +69,21 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest
+from promptpotter.domain.command_payloads import (
+    ArmRequest,
+    ForkCyclePayload,
+    HeadToHeadRequest,
+    PauseCyclePayload,
+)
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
+from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import send_pacing
+from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
     FAMILY_FILE,
@@ -81,8 +94,6 @@ from promptpotter.infrastructure.store.io import read_yaml, write_yaml
 from promptpotter.shared.plugin_registry import Registry
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from promptpotter.application.session import Launch, Session
     from promptpotter.domain.bank import Sample
     from promptpotter.domain.records import CycleRecord
@@ -154,6 +165,41 @@ def _tree_digest(root: Path) -> dict[str, tuple[int, int]]:
     }
 
 
+# A run killed as its first cell is asked (`World.vanished`): the parent reads "parked", then kills it.
+_VANISHING = """
+import asyncio, sys, tempfile
+from pathlib import Path
+from offline_run import campaign_config, synthetic_rows, text_templates
+from offline_world import ByCallIdentity, FakeBackend
+from factories import workspace
+from promptpotter.shared.identity import default_identity
+from promptpotter.application.embedded_run import run_campaign
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.spend import Budget
+
+async def park():
+    # Bytes, as `spawning.tell_spawner` says it: a text stdout says "parked\\r\\n" on Windows.
+    sys.stdout.buffer.write(b"parked\\n")
+    sys.stdout.buffer.flush()
+    await asyncio.Event().wait()
+
+world.llm.says = ByCallIdentity(
+    Path(tempfile.mkdtemp()), text_templates(campaign_config("potter", 1, bench_trigger="at_end"))
+)
+world.backend = FakeBackend(synthetic_rows(int(sys.argv[3])))
+world.backend.before_answer = park
+hop = CycleHop(campaign_id=sys.argv[1], cycle_id=sys.argv[2])
+asyncio.run(
+    run_campaign(
+        hop,
+        stores=workspace(default_identity(tenant_id=sys.argv[4])),
+        readout_sink=lambda _line: None, budget=Budget(), mode=RunMode()
+    )
+)
+"""
+
+
 @dataclass
 class World:
     stores: Stores
@@ -212,6 +258,7 @@ class World:
         hardness: int = 0,
         origin_gate: str | None = None,
         down: bool = False,
+        budget: Budget | None = None,
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
@@ -227,16 +274,116 @@ class World:
             stated(config),
             stores=self.stores,
             readout_sink=lambda _line: None,
-            budget=Budget(),
+            budget=budget or Budget(),
             step_rounds=step_rounds,
             mode=RunMode(),
         )
         return self._ran(session, result)
 
-    async def minted(self, rows: int = 40) -> CycleHop:
+    @asynccontextmanager
+    async def walking(
+        self, until: RunPhase = RunPhase.RUNNING, *, rows: int = 40
+    ) -> AsyncIterator[CycleHop]:
+        """A minted campaign's run walking in a thread of its own, its hop yielded once the run's own
+        ledger reads *until*. RUNNING parks the run before its first cell is answered
+        (`FakeBackend.before_answer`); GATE is where the run parks itself, at its arms hold
+        (`arm_gate: review`). Leaving the block lets the run end."""
+        assert until in (RunPhase.RUNNING, RunPhase.GATE), until
+        config = campaign_config("potter", 1, bench_trigger="at_end")
+        if until is RunPhase.GATE:
+            held = config.optimization.model_copy(update={"arm_gate": "review"})
+            config = config.model_copy(update={"optimization": held})
+        self._lay(Script(config, rows, 0))
+        parked, released = threading.Event(), threading.Event()
+
+        async def park() -> None:
+            parked.set()
+            await asyncio.to_thread(released.wait)
+
+        hop = await self.minted(rows, config=config)
+        if until is RunPhase.RUNNING:
+            self.net.backend.before_answer = park
+        run = asyncio.get_running_loop().run_in_executor(
+            None,
+            contextvars.copy_context().run,
+            asyncio.run,
+            run_campaign(
+                hop,
+                stores=self.stores,
+                readout_sink=lambda _line: None,
+                budget=Budget(),
+                mode=RunMode(),
+            ),
+        )
+        try:
+            while not (
+                parked.is_set()
+                if until is RunPhase.RUNNING
+                else self.stores.campaigns.run_state(hop).run_phase is until
+            ):
+                assert not run.done(), f"the run ended before it read {until}"
+                await asyncio.sleep(0.01)
+            yield hop
+        finally:
+            self.net.backend.before_answer = None
+            released.set()
+            if until is RunPhase.GATE:
+                # A pause ends a hold resumably (`arm_gate`'s own words).
+                await CommandDispatcher(self.stores).dispatch(
+                    CommandCall(
+                        PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id),
+                        door=Door.TERMINAL,
+                    )
+                )
+            await run
+
+    @asynccontextmanager
+    async def vanished(self, rows: int = 40) -> AsyncIterator[CycleHop]:
+        """A minted run walked in a child process of its own (`offline_world.py::child`), its hop
+        yielded while the child holds it parked as its first cell is asked. Leaving the block kills
+        the child: its cycle says RUNNING and no producer holds it."""
+        hop = await self.minted(rows, config=campaign_config("potter", 1, bench_trigger="at_end"))
+        tests = Path(__file__).parent
+        child = await asyncio.create_subprocess_exec(
+            *child_line(
+                _VANISHING,
+                hop.campaign_id,
+                hop.cycle_id,
+                str(rows),
+                self.stores.identity.tenant_id,
+            ),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=(said := (self.scratch / f"vanished-{hop.cycle_id}.err").open("w")),
+            env={
+                **os.environ,
+                "PYTHONPATH": os.pathsep.join(
+                    map(str, (tests.parent, tests, tests.parent / "scripts"))
+                ),
+                "BOX_KEY_FILE": settings.BOX_KEY_FILE,
+                "PROMPTPOTTER_ENV_FILE": str(self.scratch / ".env"),
+            },
+        )
+        assert child.stdout is not None
+        try:
+            assert await child.stdout.readline() == b"parked\n", (
+                f"the child run ended before its cell; its stderr is {said.name}"
+            )
+            yield hop
+        finally:
+            if child.returncode is None:
+                child.kill()
+            await child.wait()
+            said.close()
+            # Windows releases a killed process's locks when it gets to them, after its exit reads.
+            cycle_dir, deadline = self.stores.campaigns.cycle_dir(hop), time.monotonic() + 5
+            while await asyncio.to_thread(cycle_held, cycle_dir):
+                assert time.monotonic() < deadline, "the killed run's cycle lock outlived it"
+                await asyncio.sleep(0.01)
+
+    async def minted(self, rows: int = 40, *, config: CampaignConfig | None = None) -> CycleHop:
         """A fresh potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`),
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
-        config = campaign_config("potter", 0, bench_trigger="at_end")
+        config = config or campaign_config("potter", 0, bench_trigger="at_end")
         self._lay(Script(config, rows, 0))
         async with init_services(
             runnable_definition(resolve_dataset(self.stores, DATASET)),

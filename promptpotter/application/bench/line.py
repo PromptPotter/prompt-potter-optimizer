@@ -66,7 +66,6 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
 from promptpotter.domain.paired_reading import (
-    ROUND_LIFT_SPEC,
     ArmKey,
     ArmName,
     CellSetName,
@@ -118,6 +117,8 @@ class _PassReading(NamedTuple):
 @dataclass(frozen=True, kw_only=True)
 class BenchLine:
     hop: CycleHop
+    # The benchmark the cycle is filed under: a bench row naming none measures it.
+    dataset: str
     on_live_cycle: bool
     inner: bool
     # The campaign's own refusal (`admission.py::campaign_refusal`): its pass is refused with it.
@@ -391,13 +392,10 @@ def read_bench(
     if vs_origin is None:
         state = status.state
         assert state is not ReadingState.READ, "a read bench carries its pair"
-        vs_origin = UnreadPair(
-            state=state,
-            a=None,
-            b=None,
+        vs_origin = UnreadPair.of(
+            state,
             cell_set=None if passes is None else bench_split(passes.origin.sample_keys),
             scope=RoleScope.BENCH,
-            spec=ROUND_LIFT_SPEC,
             instrument_id=line.instrument_id,
         )
     return BenchScore(
@@ -409,7 +407,7 @@ def read_bench(
         selected=None if selected is None else selected.reading,
         vs_origin=vs_origin,
         cost=LiftCost.of(vs_origin, None if line.spend is None else line.spend.search_incurred_usd),
-        scopes=[] if graded is None else _read_scopes(graded, scorer),
+        scopes=[] if graded is None else _read_scopes(graded, scorer, line.dataset),
     )
 
 
@@ -418,8 +416,9 @@ def _on_rows(sheet: CellSheet, keys: Sequence[str]) -> CellSheet:
     return sheet.where(lambda cell: cell.key in held)
 
 
-def _read_scopes(graded: _Graded, scorer: Scorer) -> list[BenchScope]:
-    """Each dataset's rows read and paired apart; none where the bench measures one."""
+def _read_scopes(graded: _Graded, scorer: Scorer, filed: str) -> list[BenchScope]:
+    """Each dataset's rows read and paired apart; none where the bench measures one. *filed* is
+    the benchmark the cycle is filed under."""
     groups = graded.origin.bench_pass.by_dataset()
     if len(groups) < 2:
         return []
@@ -435,7 +434,10 @@ def _read_scopes(graded: _Graded, scorer: Scorer) -> list[BenchScope]:
         return replace(member, sheet=_on_rows(member.sheet, keys), cell_set_id=bench_split(keys).id)
 
     scopes: list[BenchScope] = []
-    for dataset, keys in sorted(groups.items(), key=lambda group: group[0] or ""):
+    named: dict[str, list[str]] = {}
+    for dataset, keys in groups.items():
+        named.setdefault(filed if dataset is None else dataset, []).extend(keys)
+    for dataset, keys in sorted(named.items()):
         a, b = (narrowed(m, keys) for m in graded.members)
         scopes.append(
             BenchScope(
@@ -879,6 +881,7 @@ def bench_line(
     drawn = drawn_partition(stores.campaigns, hop)
     return BenchLine(
         hop=hop,
+        dataset=campaign.dataset_name,
         on_live_cycle=holder == hop,
         inner=stores.campaigns.inner,
         refused=_refused(stores, campaign),

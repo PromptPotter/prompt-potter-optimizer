@@ -48,7 +48,6 @@ from factories import (
     laid_ledger,
     minted_dataset,
     on_jumping_clock,
-    run_wiring,
     workspace,
 )
 from fastapi import APIRouter, BackgroundTasks, FastAPI, Request, Response
@@ -130,6 +129,7 @@ from promptpotter.application.jobs.launcher.held import JobSpec
 from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle
 from promptpotter.application.jobs.machine_status import machine_status, machine_version
 from promptpotter.application.jobs.reaper import (
+    SWEEP_STEP,
     reclaim_orphan_sandboxes,
     sweep,
     sweep_dead_cycles,
@@ -1524,25 +1524,25 @@ def test_a_reads_version_moves_with_the_kinds_its_reader_files(exhibit: _Exhibit
     )
 
 
-def test_a_reader_is_offered_only_the_acts_its_capabilities_file(exhibit: _Exhibit) -> None:
+async def test_a_reader_is_offered_only_the_acts_its_capabilities_file(
+    exhibit: _Exhibit, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
     # The gate and the offer are one rule: the follower reads with no capability, the host with all.
     # The run stands where a verb is offered (held, then gone with its definition readable), then
     # where it asks nothing (its definition unread): its own refusal stands for every reader.
-    hop, follower = exhibit
+    follower = exhibit.follower
     host = workspace(default_identity(tenant_id="host-1"))
-    campaign = host.campaigns.campaign(hop.campaign_id)
-    minted_dataset(host, campaign)
-    cycle_dir = host.campaigns.cycle_dir(hop)
-    _running(cycle_dir)
-    cycle = CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
-    for stand, verb in (("held", "pause"), ("gone", "start"), ("unread", None)):
-        if stand == "gone":
-            release_cycle(cycle_dir)
+    hosting = World(host, world.net, world.scratch)
+
+    def offered(hop: CycleHop, stand: str, verb: str | None) -> None:
+        monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", hop.campaign_id)
         if stand == "unread":
-            definition = host.tenant_datasets.dataset_dir(campaign.dataset_name) / DEFINITION_FILE
+            dataset = host.campaigns.campaign(hop.campaign_id).dataset_name
+            definition = host.tenant_datasets.dataset_dir(dataset) / DEFINITION_FILE
             write_yaml(definition, {"pipeline": {"connector": "moved"}})
         phase = RunPhase.RUNNING if stand == "held" else RunPhase.DETACHED
         assert host.campaigns.run_state(hop).run_phase is phase
+        cycle = CycleDashboardParams(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
         for reader, kinds in ((follower, []), (host, list(CommandKind))):
             tree = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(reader))
             listed = HierarchyParams(campaign=hop.campaign_id).answer(Caller(reader)).entries
@@ -1567,6 +1567,13 @@ def test_a_reader_is_offered_only_the_acts_its_capabilities_file(exhibit: _Exhib
                         f"a reader with no capability was offered {verb}"
                     )
                     assert refused is not None and refused.code == "read_only", refused
+
+    async with hosting.walking() as held:
+        await asyncio.to_thread(offered, held, "held", "pause")
+    async with hosting.vanished() as gone:
+        pass
+    for stand, verb in (("gone", "start"), ("unread", None)):
+        await asyncio.to_thread(offered, gone, stand, verb)
 
 
 def test_a_scoped_reader_of_a_command_is_offered_only_the_acts_its_scope_files() -> None:
@@ -2495,6 +2502,18 @@ class _HeldCycle(NamedTuple):
     delete_refused: Callable[[JobRegistry], None]
 
 
+def _attached_alike(stores: Stores, hop: CycleHop) -> None:
+    # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
+    asked = Controls(pauses=(PauseAsk("pause", acting_principal(stores.identity), "now", "job"),))
+    held = stores.campaigns.run_state(hop).producer.attached
+    cycle_dir, jobs = stores.campaigns.cycle_dir(hop), stores.jobs_dir
+    assert (
+        derive_run_state(cycle_dir, Controls(), jobs).producer.attached
+        is held
+        is derive_run_state(cycle_dir, asked, jobs).producer.attached
+    )
+
+
 @pytest.fixture
 def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle:
     """A campaign's run cycle, and the two checks every hold of it must pass."""
@@ -2504,16 +2523,7 @@ def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle
     cycle_dir = campaigns.cycle_dir(hop)
 
     def attached_alike() -> None:
-        # Attachment reads no command: a standing pause moves it for no cycle, held, claimed or free.
-        asker = acting_principal(built_stores.identity)
-        asked = Controls(pauses=(PauseAsk("pause", asker, "now", "job"),))
-        held = built_stores.campaigns.run_state(hop).producer.attached
-        jobs = built_stores.jobs_dir
-        assert (
-            derive_run_state(cycle_dir, Controls(), jobs).producer.attached
-            is held
-            is derive_run_state(cycle_dir, asked, jobs).producer.attached
-        )
+        _attached_alike(built_stores, hop)
 
     def delete_refused(jobs: JobRegistry) -> None:
         # Every destroyer's guard, asked of each of the campaign's cycles under the admission gate.
@@ -2521,16 +2531,6 @@ def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle
             pytest.fail("a destroyer passed a taken cycle")
 
     return _HeldCycle(hop, cycle_dir, attached_alike, delete_refused)
-
-
-def _running(cycle_dir: Path) -> Path:
-    """A producer holding *cycle_dir* that banked its RUNNING phase; the cycle's ledger."""
-    running = CycleEventLog.open(CycleDir(cycle_dir))
-    running.append(RunPhaseRecord(state=Running()))
-    running.append(run_wiring())
-    ledger = CycleLayout(cycle_dir).ledger
-    hold_cycle(cycle_dir)
-    return ledger
 
 
 def _pass_started(stores: Stores, on: CycleHop) -> tuple[JobRegistry, Job]:
@@ -2726,25 +2726,25 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
 
 @pytest.mark.usefixtures("optimizing_memory")
 async def test_a_silent_producer_holding_its_cycle_reads_wedged_and_only_the_dashboard_pins_it(
-    built_stores: Stores, held_cycle: _HeldCycle
+    world: World,
 ) -> None:
-    hop, cycle_dir, attached_alike, _ = held_cycle
-    ledger = await asyncio.to_thread(_running, cycle_dir)
-    os.utime(ledger, (0, 0))
-    quiet = built_stores.campaigns.run_state(hop).producer
-    attached_alike()
-    assert (quiet.state, quiet.attached) == (ProducerState.WEDGED, True)
-    # A wedge is read against the clock: the dashboard pins it, the listing a 304 answers never does.
-    dash = served_dashboard(built_stores, hop)
-    said = dash.said if isinstance(dash, ServedDashboard) else None
-    assert said is not None and (said.key, said.tone) == ("producer_wedged", "warn"), (
-        "a wedged run pinned no warning"
-    )
-    listed = await cmd_read(
-        argparse.Namespace(
-            root=fact_root(), command="cycles", tenant=None, verbose=False, attached=False
+    built_stores = world.stores
+    async with world.walking() as hop:
+        os.utime(built_stores.campaigns.ledger(hop), (0, 0))
+        quiet = built_stores.campaigns.run_state(hop).producer
+        _attached_alike(built_stores, hop)
+        assert (quiet.state, quiet.attached) == (ProducerState.WEDGED, True)
+        # A wedge is read against the clock: the dashboard pins it, a 304's listing never does.
+        dash = served_dashboard(built_stores, hop)
+        said = dash.said if isinstance(dash, ServedDashboard) else None
+        assert said is not None and (said.key, said.tone) == ("producer_wedged", "warn"), (
+            "a wedged run pinned no warning"
         )
-    )
+        listed = await cmd_read(
+            argparse.Namespace(
+                root=fact_root(), command="cycles", tenant=None, verbose=False, attached=False
+            )
+        )
     assert listed.human is not None and listed.data is not None
     [cycle] = listed.data["entries"][0]["children"]
     assert cycle["said"] is None, "the listing pinned a line read against the clock"
@@ -2756,15 +2756,14 @@ async def test_a_silent_producer_holding_its_cycle_reads_wedged_and_only_the_das
 
 @pytest.mark.usefixtures("optimizing_memory")
 async def test_the_dashboard_offers_a_skip_while_its_walk_appends_and_refuses_it_once_it_died(
-    built_stores: Stores, held_cycle: _HeldCycle
+    world: World,
 ) -> None:
-    hop, cycle_dir, _, _ = held_cycle
-    await asyncio.to_thread(_running, cycle_dir)
-    live = served_dashboard(built_stores, hop)
-    assert isinstance(live, ServedDashboard) and live.skip_refusal == "", (
-        "the dashboard refused a skip its walk was there to take"
-    )
-    release_cycle(cycle_dir)
+    built_stores = world.stores
+    async with world.vanished() as hop:
+        live = served_dashboard(built_stores, hop)
+        assert isinstance(live, ServedDashboard) and live.skip_refusal == "", (
+            "the dashboard refused a skip its walk was there to take"
+        )
     died = served_dashboard(built_stores, hop)
     assert isinstance(died, ServedDashboard) and died.skip_refusal, (
         "the dashboard offered a skip no walk would take"
@@ -2804,24 +2803,23 @@ async def test_a_terminals_act_by_an_id_prefix_reports_the_campaign_it_acted_on_
         assert said is not None and said.startswith(held), "it said the prefix"
 
 
-@pytest.mark.usefixtures("optimizing_memory", "offline")
-def test_a_follower_shows_the_running_run_and_a_verb_naming_no_cycle_acts_on_the_paused_latest(
-    built_stores: Stores, held_cycle: _HeldCycle, offline: Router, tmp_path: Path
+async def test_a_follower_shows_the_running_run_and_a_verb_naming_no_cycle_acts_on_the_paused_latest(
+    world: World,
 ) -> None:
     # A runs while B, launched last, was paused by Ctrl+C; `resume` acts on B.
-    campaigns, (hop, cycle_dir, _, _) = built_stores.campaigns, held_cycle
-    _running(cycle_dir)
-    launched_last = asyncio.run(_mint(built_stores, offline, tmp_path / "last"))
-    campaigns.append(
-        launched_last, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT)
-    )
-    save_active_pointer(built_stores.base_dir, launched_last)
-    assert followed_cycle(built_stores).hop == hop, (
-        "a door followed a later launch past a running run"
-    )
-    assert cycle_target(built_stores, "", "") == launched_last, (
-        "a resume naming no cycle targeted the running run, not the paused latest launch"
-    )
+    built_stores = world.stores
+    async with world.walking() as hop:
+        launched_last = await world.minted()
+        built_stores.campaigns.append(
+            launched_last, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT)
+        )
+        save_active_pointer(built_stores.base_dir, launched_last)
+        assert followed_cycle(built_stores).hop == hop, (
+            "a door followed a later launch past a running run"
+        )
+        assert cycle_target(built_stores, "", "") == launched_last, (
+            "a resume naming no cycle targeted the running run, not the paused latest launch"
+        )
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -2943,8 +2941,7 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     built_stores: Stores, monkeypatch: pytest.MonkeyPatch, held_cycle: _HeldCycle
 ) -> None:
     # The served count is the sweep's list.
-    campaigns, (hop, cycle_dir, _, _) = built_stores.campaigns, held_cycle
-    await asyncio.to_thread(_running, cycle_dir)
+    campaigns, hop = built_stores.campaigns, held_cycle.hop
     passes = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 1)
     fork = _forked(built_stores, hop)
     family = Subject(hop.campaign_id).address
@@ -2983,26 +2980,34 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
 # Each step reads the producer state the step before it left on the one cycle.
 @pytest.mark.usefixtures("optimizing_memory")
 async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycle(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch, held_cycle: _HeldCycle
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    campaigns, (hop, cycle_dir, _, delete_refused) = built_stores.campaigns, held_cycle
-    ledger = await asyncio.to_thread(_running, cycle_dir)
-    os.utime(ledger, (0, 0))
+    built_stores = world.stores
+    campaigns = built_stores.campaigns
     registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
-    await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
-    quiet = campaigns.read(hop, CYCLE_FACTS, moment=None)
-    assert quiet.stop_reason is None, "a quiet held producer was reaped"
-    assert built_stores.campaigns.mark_producer_vanished(hop) is False
-    with pytest.raises(ConflictError):
-        await asyncio.to_thread(hold_cycle, cycle_dir)
-    await asyncio.to_thread(delete_refused, registry)
-    assert campaigns.read(hop, CYCLE_FACTS, moment=None).ended_at is None
-    # A fresh heartbeat with no lock held is still dead, and a pause it accepted before it died
-    # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
-    pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
-    await CommandDispatcher(built_stores).dispatch(CommandCall(pause, door=Door.HOST))
-    assert built_stores.campaigns.inbox(hop).pause is not None
-    release_cycle(cycle_dir)
+
+    def delete_refused(jobs: JobRegistry) -> None:
+        with pytest.raises(CycleBusyError), destroying(built_stores, jobs, hop.campaign_id):
+            pytest.fail("a destroyer passed a taken cycle")
+
+    async with world.vanished() as hop:
+        cycle_dir, ledger = campaigns.cycle_dir(hop), campaigns.ledger(hop)
+        os.utime(ledger, (0, 0))
+        await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
+        quiet = campaigns.read(hop, CYCLE_FACTS, moment=None)
+        assert quiet.stop_reason is None, "a quiet held producer was reaped"
+        assert built_stores.campaigns.mark_producer_vanished(hop) is False
+        with pytest.raises(ConflictError):
+            await asyncio.to_thread(hold_cycle, cycle_dir)
+        await asyncio.to_thread(delete_refused, registry)
+        assert campaigns.read(hop, CYCLE_FACTS, moment=None).ended_at is None
+        # A fresh heartbeat with no lock held is still dead, and a pause it accepted before it died
+        # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
+        pause = PauseCyclePayload(
+            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C"
+        )
+        await CommandDispatcher(built_stores).dispatch(CommandCall(pause, door=Door.HOST))
+        assert built_stores.campaigns.inbox(hop).pause is not None
     os.utime(ledger)
     gone = built_stores.campaigns.run_state(hop)
     assert (gone.run_phase, gone.producer.state, gone.producer.attached) == (
@@ -3010,16 +3015,6 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
         ProducerState.SILENT,
         False,
     ), "a dead producer's accepted pause read as a clean pause"
-    # A pause its producer declares between the reaper's read and its lock leaves the cycle paused.
-    with monkeypatch.context() as patched:
-        patched.setattr(CampaignStore, "run_state", lambda _campaigns, _hop: gone)
-        campaigns.append(hop, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.COMMAND))
-        assert built_stores.campaigns.mark_producer_vanished(hop) is False
-    raced = campaigns.last(hop, RunPhaseRecord)
-    assert raced is not None and isinstance(raced.state, Paused), (
-        "a pause landed after the reaper's read was ended vanished"
-    )
-    campaigns.append(hop, RunPhaseRecord(state=Running()))
     await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     swept = campaigns.read(hop, CYCLE_FACTS, moment=None)
     assert swept.stop_reason is StopReason.PRODUCER_VANISHED
@@ -3035,18 +3030,28 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     release_cycle(cycle_dir)
     ended = built_stores.campaigns.run_state(hop)
     assert (ended.run_phase, ended.producer.state) == (RunPhase.TERMINAL, ProducerState.ABSENT)
+    # A pause landed between the reaper's read (the dead producer's) and its lock stands.
+    with monkeypatch.context() as patched:
+        patched.setattr(CampaignStore, "run_state", lambda _campaigns, _hop: gone)
+        campaigns.append(hop, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.COMMAND))
+        assert built_stores.campaigns.mark_producer_vanished(hop) is False
+    raced = campaigns.last(hop, RunPhaseRecord)
+    assert raced is not None and isinstance(raced.state, Paused), (
+        "a pause landed after the reaper's read was ended vanished"
+    )
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows deletes no cycle under a held lock")
-def test_a_cycle_deleted_between_a_reap_writes_temporary_and_its_replace_leaves_the_sweep_whole(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch, held_cycle: _HeldCycle
+async def test_a_cycle_deleted_between_a_reap_writes_temporary_and_its_replace_leaves_the_sweep_whole(
+    world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    built_stores = world.stores
     campaigns = built_stores.campaigns
-    hops = (held_cycle.hop, held_cycle.hop.model_copy(update={"cycle_id": "cycle-1"}))
-    campaigns.mint_cycle(hops[1])
-    for hop in hops:
-        _running(campaigns.cycle_dir(hop))
-        release_cycle(campaigns.cycle_dir(hop))
+    # One after the other: a second run would wait on the first's claim of the same cell.
+    async with world.vanished() as first:
+        pass
+    async with world.vanished() as second:
+        hops = (first, second)
     deleted: list[CycleHop] = []
     replace = os.replace
 
@@ -3058,11 +3063,13 @@ def test_a_cycle_deleted_between_a_reap_writes_temporary_and_its_replace_leaves_
 
     with monkeypatch.context() as patched:
         patched.setattr(os, "replace", deleting_first)
-        sweep_dead_cycles(built_stores.projects_root)
+        await asyncio.to_thread(sweep_dead_cycles, built_stores.projects_root)
     # The first replace is a projection's, past the ending's append: that cycle was reaped, then deleted.
     assert deleted, "the sweep reaped no cycle"
     unswept = JobRegistry.attach(jobs_dir(built_stores.projects_root)).unswept()
-    assert unswept == [], f"a cycle deleted under the sweep aborted it: {unswept}"
+    # The second run's own launch swept the first's dead producer: its orphans step is not this.
+    swept_faults = [fault for fault in unswept if fault.startswith(f"{SWEEP_STEP}:")]
+    assert swept_faults == [], f"a cycle deleted under the sweep aborted it: {swept_faults}"
     assert not campaigns.cycle_dir(deleted[0]).exists(), "the reap re-made the deleted cycle"
     (kept,) = set(hops) - set(deleted)
     swept = campaigns.read(kept, CYCLE_FACTS, moment=None)
@@ -4147,43 +4154,29 @@ async def test_a_pause_sent_under_a_pass_parks_its_outer_cycle(
 
 # Taken and voided are the next states of the one loop's two commands.
 async def test_a_loop_command_accepted_by_its_act_is_taken_by_its_loop_or_voided_as_it_ends(
-    command_log: _Log, offline: Router, tmp_path: Path
+    command_log: _Log, world: World
 ) -> None:
     log, stores = command_log, command_log.stores
-    # The looped cycle and this one are the two dead loops the sweep reaps.
-    held: list[Path] = []
-    hops: list[CycleHop] = []
-    for name in ("ended", "looped"):
-        hop = await _mint(stores, offline, tmp_path / name)
-        hops.append(hop)
-        cycle_dir = stores.campaigns.cycle_dir(hop)
-        CycleEventLog.open(CycleDir(cycle_dir)).append(RunPhaseRecord(state=Running()))
-        await asyncio.to_thread(hold_cycle, cycle_dir)
-        held.append(cycle_dir)
-    release_cycle(held[0])
-    looped = hops[1]
-    asked = CommandCall(
-        PauseCyclePayload(campaign_id=looped.campaign_id, cycle_id=looped.cycle_id, reason="stop"),
-        "loop-pause",
-        door=Door.HOST,
-    )
-    await log.sender.dispatch(asked)
-    standing = ("accepted", "working", "TaskUncancellableError", "replayed", 1)
-    assert await log.reading("loop-pause", asked) == standing
-    assert RunControl(
-        commands=stores.commands, cycle=stores.campaigns.subject(looped)
-    ).take_pause(), "its loop never took a standing pause"
-    taken = ("applied", "completed", "completed", "replayed", 2)
-    assert await log.reading("loop-pause", asked) == taken
-    skipped = SkipSearchpointPayload(campaign_id=looped.campaign_id, cycle_id=looped.cycle_id)
-    await log.sender.dispatch(CommandCall(skipped, "loop-left", door=Door.HOST))
-    release_cycle(held[1])
-    await asyncio.to_thread(sweep_dead_cycles, stores.projects_root)
-    for dead in hops:
-        reaped = stores.campaigns.read(dead, CYCLE_FACTS, moment=None)
-        assert reaped.stop_reason is StopReason.PRODUCER_VANISHED, (
-            f"{dead.campaign_id}: a dead loop's cycle was not reaped"
+    async with world.walking() as looped:
+        asked = CommandCall(
+            PauseCyclePayload(
+                campaign_id=looped.campaign_id, cycle_id=looped.cycle_id, reason="stop"
+            ),
+            "loop-pause",
+            door=Door.HOST,
         )
+        await log.sender.dispatch(asked)
+        standing = ("accepted", "working", "TaskUncancellableError", "replayed", 1)
+        assert await log.reading("loop-pause", asked) == standing
+    taken = ("applied", "completed", "completed", "replayed", 2)
+    assert await log.reading("loop-pause", asked) == taken, "its loop never took a standing pause"
+    # The dead loop the sweep reaps.
+    async with world.vanished() as dead:
+        skipped = SkipSearchpointPayload(campaign_id=dead.campaign_id, cycle_id=dead.cycle_id)
+        await log.sender.dispatch(CommandCall(skipped, "loop-left", door=Door.HOST))
+    await asyncio.to_thread(sweep_dead_cycles, stores.projects_root)
+    reaped = stores.campaigns.read(dead, CYCLE_FACTS, moment=None)
+    assert reaped.stop_reason is StopReason.PRODUCER_VANISHED, "a dead loop's cycle was not reaped"
     voided = ("voided", "cancelled", "cancelled", "-", 2)
     assert await log.reading("loop-left", None) == voided
     assert log.stays_ended("loop-left"), "an ended command moved on a stray ack"
@@ -4236,7 +4229,7 @@ type _HostCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 
 
 @contextmanager
-def _stdio_host(host: subprocess.Popen[str]) -> Iterator[_HostCall]:
+def _stdio_host(host: subprocess.Popen[str], stderr: Path) -> Iterator[_HostCall]:
     """The real stdio server as a host spawns it (`conftest.py::stdio_host`), spoken to in its own
     wire: one JSON-RPC message per line. A call answers its response, a refusal as an error or an
     ``isError`` result alike."""
@@ -4272,9 +4265,11 @@ def _stdio_host(host: subprocess.Popen[str]) -> Iterator[_HostCall]:
         send({"method": "notifications/initialized"})
         yield call
     finally:
-        # A closed stdin ends the server; its world then names any send no route answered.
-        stdin.close()
-        assert host.wait() == 0, "the host exited unclean or sent past the world"
+        # A closed stdin ends the server; its world then names any send no route answered. What
+        # it still says is drained: a wait on an unread pipe leaves the host blocked writing.
+        host.communicate()
+        said = stderr.read_text(encoding="utf-8", errors="replace")[-4000:]
+        assert host.returncode == 0, f"the host exited unclean or sent past the world: {said}"
 
 
 class _HostTenant(NamedTuple):
@@ -4326,7 +4321,7 @@ async def test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process
     _, _, _, answered, keyed, upload = stdio_tenant
     was = await answered("user-settings", {})
     beside = await answered("ingest-upload", keyed(upload))
-    with _stdio_host(stdio_host[0]) as host:
+    with _stdio_host(stdio_host[0], stdio_host[1].parent / "stderr") as host:
         # A command lands in the terminal principal's account, which a read then answers alike.
         flipped = not was["demo_mode_enabled"]
         sent = host("set-user-settings", keyed({"demo_mode_enabled": flipped}))
@@ -4579,37 +4574,38 @@ def test_a_task_reads_what_its_run_returned(host_tenant: _HostTenant, launches: 
         assert read(job) == status, f"a run that ended {stop} misread"
 
 
-def test_every_jobs_cancel_is_resolved_before_any_is_dispatched(
-    tmp_path: Path, host_tenant: _HostTenant, launches: _Launches
+async def test_every_jobs_cancel_is_resolved_before_any_is_dispatched(
+    tmp_path: Path, host_tenant: _HostTenant, launches: _Launches, world: World
 ) -> None:
     # One that no command cancels refuses all, a cycle refusing the pause among them.
     caller, (registry, launch, read) = host_tenant.caller, launches
-    running, queued = launch(), launch()
+    # The admission gate refuses the event loop: each registry act is offloaded.
+    running, queued = await asyncio.to_thread(launch), await asyncio.to_thread(launch)
     assert queued.queued and not running.queued
-    run_hop = CycleHop(campaign_id="c1", cycle_id="k1")
-    registry.move(running.job_id, LaunchMove.ADMIT)
-    registry.move(running.job_id, LaunchMove.LAND, hop=run_hop)
-    running = registry.get(running.job_id) or running
-    workspace = caller.stores.campaigns.workspace
-    run_dir = cycle_dir_for(workspace, run_hop)
-    run_dir.mkdir(parents=True)
+
+    def cancels(*jobs: Job) -> Awaitable[list[CommandCall[CommandPayload]]]:
+        return asyncio.to_thread(launch_cancels, list(jobs), caller.stores, Door.HOST)
+
+    def landed(job: Job, hop: CycleHop) -> Job:
+        registry.move(job.job_id, LaunchMove.ADMIT)
+        registry.move(job.job_id, LaunchMove.LAND, hop=hop)
+        return registry.get(job.job_id) or job
+
+    async with World(caller.stores, world.net, world.scratch).walking() as run_hop:
+        running = await asyncio.to_thread(landed, running, run_hop)
+        acts = await cancels(queued, running)
+        assert [(a.payload.kind, a.idempotency_key) for a in acts] == [
+            (CommandKind.CANCEL_QUEUED, f"cancel:{queued.job_id}"),
+            (CommandKind.PAUSE, f"cancel:{running.job_id}"),
+        ]
+        elsewhere = dataclasses.replace(running, workspace=str(tmp_path / "sandbox"))
+        with pytest.raises(TaskUncancellableError):
+            await cancels(queued, elsewhere)
+    # Its run ended: its cycle refuses the pause.
     with pytest.raises(TaskUncancellableError):
-        launch_cancels([queued, running], caller.stores, Door.HOST)
-    CycleEventLog.open(CycleDir(run_dir)).append(RunPhaseRecord(state=Running()))
-    hold_cycle(run_dir)
-    acts = launch_cancels([queued, running], caller.stores, Door.HOST)
-    release_cycle(run_dir)
-    assert [(a.payload.kind, a.idempotency_key) for a in acts] == [
-        (CommandKind.CANCEL_QUEUED, f"cancel:{queued.job_id}"),
-        (CommandKind.PAUSE, f"cancel:{running.job_id}"),
-    ]
-    hold_cycle(run_dir)
-    elsewhere = dataclasses.replace(running, workspace=str(tmp_path / "sandbox"))
-    with pytest.raises(TaskUncancellableError):
-        launch_cancels([queued, elsewhere], caller.stores, Door.HOST)
-    release_cycle(run_dir)
-    assert registry.cancel_queued(queued.job_id) is not None
-    assert read(queued) == "cancelled", "a withdrawn launch reads as run"
+        await cancels(queued, running)
+    assert await asyncio.to_thread(registry.cancel_queued, queued.job_id) is not None
+    assert await asyncio.to_thread(read, queued) == "cancelled", "a withdrawn launch reads as run"
 
 
 # The quota reads the launch whose run died beside the launches after it.
@@ -4778,7 +4774,6 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
 class _HeldTask(NamedTuple):
     session: HostSession
     task: HostTask
-    ledger: CycleEventLog
     cycle_dir: Path
     job: Job
     queuing: JobRegistry
@@ -4802,7 +4797,7 @@ async def _held_at_arms_gate(
     ledger = CycleEventLog.open(CycleDir(cycle_dir))
     await asyncio.to_thread(ledger.append, RunPhaseRecord(state=ArmsGate()))
     await asyncio.to_thread(hold_cycle, cycle_dir)
-    return _HeldTask(session, task, ledger, cycle_dir, job, queuing)
+    return _HeldTask(session, task, cycle_dir, job, queuing)
 
 
 def _arms_filed(stores: Stores) -> list[str]:
@@ -4825,7 +4820,7 @@ async def test_a_task_held_at_its_arms_gate_asks_its_host_and_its_answer_acts_on
     from promptpotter.presentation.mcp.server import host_server
 
     stores = host_tenant.caller.stores
-    session, task, ledger, cycle_dir, job, queuing = await _held_at_arms_gate(
+    session, task, cycle_dir, job, queuing = await _held_at_arms_gate(
         tmp_path, monkeypatch, stores, offline
     )
     arm = _ARM
@@ -4855,7 +4850,6 @@ async def test_a_task_held_at_its_arms_gate_asks_its_host_and_its_answer_acts_on
         again = await session.answer(TaskResultOf(task.task_id))
         assert isinstance(again, HostHold), "a hold already answered stopped reading as held"
         await session.answer(AnswerHold(again, {"arms": json.dumps([arm])}))
-        await asyncio.to_thread(ledger.append, RunPhaseRecord(state=Running()))
         await asyncio.to_thread(release_cycle, cycle_dir)
         stop = RunPhaseRecord.stop(StopReason.TARGET_HIT)
         assert job.hop is not None, "the held job names no cycle"

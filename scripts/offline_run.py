@@ -422,16 +422,14 @@ def campaign_config(
             "l1_generate": {"recombine": CROSSED_OFFSPRING, "recombination_host": crossover},
             **({"escalation": EVERY_L2} if crossover == "l2_context" else {}),
         }
+    sampler = select_optimizer(CampaignConfig.model_validate(raw).optimization).sampler
+    # A round's cells, laid under the caller's knobs: a caller may narrow a round.
+    sized = {} if sampler.size_knob is None else {sampler.name: {sampler.size_knob: ROUND_CELLS}}
     nodes = opt.setdefault("nodes", {})
-    for node, config in knobs.items():
+    for node, config in [*sized.items(), *knobs.items()]:
         held = dict(nodes.get(node) or {})
         held["config"] = {**(held.get("config") or {}), **config}
         nodes[node] = held
-    sampler = select_optimizer(CampaignConfig.model_validate(raw).optimization).sampler
-    if sampler.size_knob is not None:
-        nodes = opt.setdefault("nodes", {})
-        block = nodes[sampler.name] = dict(nodes.get(sampler.name) or {})
-        block["config"] = {**(block.get("config") or {}), sampler.size_knob: ROUND_CELLS}
     return CampaignConfig.model_validate(raw)
 
 

@@ -140,13 +140,6 @@ and `landing_key.py`; what it found is a row below).
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
   the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
-- **A write stats its file twice to stamp it** (b7-io, 11-29): `io.py::stamp` → `_stamped` fstats the handle and
-  `_names_its_file` stats the path on every write, which is 11.4k of the budget-cut test's 32.3k stats. Root: one
-  fstat of the handle just written names the version. **Rides with:** N6. **Re-test:** the budget-cut test's
-  `nt.stat` + `nt.fstat` count under cProfile falls by the writes' count.
-- **An append fstats its handle three times** (b7-io, 11-29): `write_lock` (nlink), `_append_held` and `_landed`
-  each fstat the same appended file, about 9.3k. Root: one fstat after the write serves all three. **Rides with:**
-  N6. **Re-test:** one `fstat` per append under cProfile.
 
 ## 03 · Runner, round, bench
 
@@ -276,9 +269,14 @@ optimizer node.
   all ties, about [0.66, 1] for all wins), replacing the floor. Action: the operator names which;
   if the bound, it replaces `floored_se`'s body and the offline run names every moved pick.
   **Rides with:** area 04's chain. **Re-test:** `statistics.py` holds one constant-side rule, the one decided.
-- **"Which benchmark a row measures" is spelled twice**: `BenchScope` partitions by benchmark under
-  the word `RulerScope` owns. Action: `BenchScope` takes a benchmark name. **Held:** l4-runs owns
-  `bench/line.py`. **Re-test:** `git grep -n "BenchScope" -- promptpotter` is empty.
+- **A bench's per-benchmark scopes have one writer and no reader** (b8-doors; merged by critique 6, 11-30):
+  `BenchScope` partitions by benchmark under the word `RulerScope` owns; its `dataset` is now the benchmark's
+  name, never `None`. On a bench spanning two datasets the levels above it are served null
+  (`bench/line.py::_read_pass`), and `BenchScore.scopes`, the one place they are read, has no reader in the
+  package, the webapp or the tests. Whether a shipped bench spans two datasets is unread. Root: the partition reads
+  `RulerScope`'s word, and the webapp renders `scopes` where the levels are null, or the state is refused at
+  admission. **Rides with:** area 04's chain. **Re-test:** `git grep -n "BenchScope" -- promptpotter` is empty, and
+  a two-dataset bench's per-dataset levels render.
 - **A hard-sample page resolves its own config** (tw-q; narrowed by w11-scoring2, 11-28): the round
   close now hands `cycle_hard_samples` its config. The one `cycle_config` call left in
   `views/measurement_log.py` is the page's own resolve. Root: the view is handed what its caller
@@ -290,11 +288,12 @@ optimizer node.
   Root: `InnerCellFacts` carries its series' `calibration_model`, and a θ-unit merge or formula read
   over cells of two models refuses. **Rides with:** area 10's chain. **Re-test:** a panel of one 1PL
   and one 2PL inner cell serves no merged `final_lift`.
-- **An unread pair is built by hand beside `read_pair`** (w11-scoring2, 11-28; narrowed by bb-pass, wr2-pairs):
-  `read_pair` and `mean_lift` own `ROUND_LIFT_SPEC` now, and a caller-known state rides `read_pair`'s
-  `unread`, but two builders of a memberless pair still stamp the spec (`bench/line.py::read_bench`,
-  `domain/paired_reading.py::UnreadPair.of`). Root: an unread pair is `read_pair`'s answer, never a second builder.
-  **Rides with:** area 04's chain. **Re-test:** `git grep -c "spec=ROUND_LIFT_SPEC" -- promptpotter` is 0.
+- **An unread pair has two builders: one memberless, one membered** (w11-scoring2, 11-28; narrowed by
+  bb-pass, wr2-pairs, b8-doors): `_Paired.spec` defaults to `ROUND_LIFT_SPEC`, so no builder stamps it;
+  `domain/paired_reading.py::UnreadPair.of` builds the memberless pair (`bench/line.py::read_bench`,
+  `domain/origin_panel.py`, which cannot import `scoring/paired.py`), `read_pair`'s `absent` the
+  membered one. Root: one builder, once the domain caller reads its pair through `read_pair`.
+  **Rides with:** area 04's chain. **Re-test:** `git grep -n "UnreadPair\.of(" -- promptpotter` is empty.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
   - The PoBB false-cut rate (RM592) needs an A/A leg beside capo-pobb, with identical arms and the
     cut rate read against ε.
@@ -431,6 +430,22 @@ written under the gate.
   catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
   pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
   **Re-test:** a stamp that fails leaves the claim reading its failure.
+- **A producer token does not say whether it claimed a machine** (w11-connectors3, b8-doors-2; merged by critique 6,
+  11-30). `docker_host.py::reap_dead_producers` asks docker before it reclaims any dead token. A box whose docker CLI
+  answers non-zero (no daemon) faults the `reaper.py::sweep` orphans step on every tick after the first dead
+  producer, though a producer that never claimed a machine (`claim_machine`) left no container. The box keeps 21
+  dead producers' locks (`jobs/producers/`, read 2026-11-27); a refused `docker ps` is the suspect, since one sweep
+  reaps a dead producer's containers and then its lock off a scripted `docker ps`. The claim itself is a process
+  global, `docker_host.py::_claimed`, though `producer_lock.py::_tokens` keys a producer per `jobs_dir`, so two data
+  roots in one process share one claim. Root: the token names whether it labelled a container, keyed by its jobs
+  dir, and only those wait on docker. **Rides with:** b9-token. **Re-test:** a dead producer that claimed no machine
+  is reclaimed with `docker` failing; no module-level claim flag stands in `docker_host.py`; `machine-status`'s
+  orphans step on the box names no fault, and `ls jobs/producers | wc -l` there falls to the live producers after
+  one sweep.
+- **A sweep on an event loop is recorded as unswept, not refused** (b8-doors-2, 11-30): `sweep_dead_cycles` reached
+  on a loop turns its lock refusal (`refuse_on_event_loop`) into an `unswept()` fault, so a door's wrong thread reads
+  as a dead producer's leftover. Root: the refusal raises to the door that called on the loop. **Re-test:** a sweep
+  called on a loop raises.
 
 ## 07 · Config, pipeline, datasets
 
@@ -492,18 +507,19 @@ sole route for a backend tunable.
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
   read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
   promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
-- **A launch selects its optimizer twice** (b8-resolved-2, 11-30): `initialization/wiring.py:285` selects over the
-  launch's admitted-budget config (`open_cycle.py:102`), beside `pipeline_resolve.py::Resolution.optimizer`'s
-  select over the held `cycle.config`. Root: the session carries the launch's admitted selection, and one select
-  serves both. **Re-test:** `git grep -n "select_optimizer(" -- promptpotter/application/initialization/wiring.py`
-  reads 0.
-- **An install's manifest shadows have no carrier below the config** (b8-home, 11-30): `select_optimizer`
-  resolves an install shadow off the process's home, and its 46 callers hold only a config
-  (`config_map.py::check_couplings`, `authored.py::selected_config`, `preflight.py`, `free_tier.py`,
-  `head_to_head*.py`, `Resolution.optimizer`, …). Root: a caller whose caller selected takes that selection; only
-  a door that selects first reads the shadows, off the `Root` its `Stores` carries. **Rides with:** N6 link 2
-  (b8-home-2). **Re-test:** `git grep -nE "\b(optimizer_manifest_path|checkin_manifest_path|free_tier_path)\(" --
-  promptpotter ':!promptpotter/config/paths.py'` reads 0 (5 today: `optimizer_manifest.py` ×4, `free_tier.py`).
+- **A selection has no carrier, so readers re-select and the install's shadows are read off the environment**
+  (b8-resolved-2, b8-home; merged by critique 6, 11-30). `select_optimizer` resolves an install shadow off the
+  process's home at 26 package call lines in 20 files. Sorted at `2931a102f`: 8 are readers whose caller already
+  holds the selection (`Cycle.start`, `Cycle.optimizer`, `config_map.py::check_couplings`,
+  `ab_replay.py::ab_replay_cycle`, `head_to_head_price.py::_arm_price`, `wiring.py::declare_run_wiring`,
+  `steered_selection`'s base, `origin.py::checkin_plan`); 3 are mixed (`held_out.py::verify_candidate`,
+  `preflight.py::check_cap_funds_round`, `entry.py::close_cycle`); 15 are doors. `declare_run_wiring` selects over
+  the launch's admitted-budget config (`open_cycle.py:102`) beside `Resolution.optimizer`'s select over
+  `cycle.config`, though `select_optimizer` reads no budget. Root: a door selects once, off the `Root` its `Stores`
+  carries, and the `ManifestSelection` rides the resolution, the session or a parameter. **Rides with:**
+  b9-selection. **Re-test:** every `select_optimizer(` call line is a door, and
+  `git grep -nE "\b(optimizer_manifest_path|checkin_manifest_path|free_tier_path)\(" -- promptpotter
+  ':!promptpotter/config/paths.py'` reads 0 (5 today: `optimizer_manifest.py` ×4, `free_tier.py`).
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -524,10 +540,6 @@ selection explicit.
   names `"TERMNORM_ENDPOINTS"` beside `TermNormEnv.ENDPOINTS`. Root: the refusal derives the name from the
   block's prefix and field. **Rides with:** area 08's chain. **Re-test:** `git grep -c 'Endpoint("' --
   promptpotter/connectors` is 0.
-- **The docker host's producer claim is a process global** (w11-connectors3, 11-28):
-  `infrastructure/docker_host.py::_claimed` stands in for a producer that `producer_lock.py::_tokens` keys
-  per `jobs_dir`, so two data roots in one process share one claim. Root: the claim is keyed by its jobs
-  dir. **Rides with:** area 08's chain. **Re-test:** no module-level claim flag in `docker_host.py`.
 
 - **TermNorm serves no rewrite field**: TermNorm's `GET /pipeline` `llm_only.prompt_info` lacks
   `rewrite_field`. Action (TermNorm repo): serve `rewrite_field: instruction`, then
@@ -556,13 +568,6 @@ selection explicit.
   `_MAX_ATTEMPTS` reads closed after that merge while the relay still resends; count the relay's
   resends for one 5xx instead (`grep -n "_MAX_ATTEMPTS = " <termnorm>/backend-api/core/llm_providers.py`
   on master, `max_attempts` in `pipeline.json` on `xconn`).
-- **The box keeps 21 dead producers' locks** (`jobs/producers/`), though one sweep reaps a dead
-  producer's containers and then its lock (re-tested 2026-11-27 off a dead lock and a scripted
-  `docker ps`; the w7-small symptom, a lock unlinked before the reaper reads it, holds no more). What
-  keeps them is a sweep that never reaches `docker_host.py::reap_dead_producers` or raises in it: a
-  raise in `application/jobs/reaper.py::sweep`'s earlier steps, or a `docker ps` the box refuses. **Rides with:** the
-  next box read. **Re-test:** `machine-status`'s orphans step on the box names no fault, and
-  `ls jobs/producers | wc -l` there falls to the live producers after one sweep.
 - **The live Signup Intake stores `account_count` as text** (box landing, 11-28; a note: micro-services
   owns it). The live n8n workflow `G766da6yCLuQS50T`'s Shape Web Signup and Normalize nodes write
   `$json.body.account_count || ''`. The repo copy (`micro-services/shared/signup-intake.n8n.json`)
@@ -870,38 +875,45 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
-- **The 2.0 s phase ceiling waits on `test_archive.py::line`'s production cost** (a12e02762's CI, 11-30):
-  b7-tests-2 cut every slow phase to what its fact needs, and `line`'s setup still read 2.12 s on CI. Its two
-  potter rounds on 32 rows are production cost per round. On the desk the same build is about 17 s at both tips:
-  Windows' opens (`read_tail`, lock and append opens, ~3,800 `_io.open`). The ceiling (`6089e67`'s hunks in
-  `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out. Root: N6's held handles and
-  the spend book's recount, the next two rows. **Rides with:** N6. **Re-test:** with `6089e67`'s hunks re-applied,
+- **A world run costs a production run's price, and the suite pays it per fact** (a12e02762's CI, tw-v, b7-io;
+  merged by critique 6, 11-30). `test_archive.py`'s world facts took 16.4–19.4 s against 3.4–3.5 s hand-seated
+  (`line`, `displaced`, `family_tree`, `origin_forks` and `gated` fork apart, so no shape merges). b7-tests-2 cut
+  every slow phase to what its fact needs, and `line`'s setup still read 2.12 s on CI's Linux `check` job. There
+  b8-home-3's held reads and the spend book's `money_on` total about 0.2 s, so neither is its cost. The ceiling
+  (`6089e67`'s hunks in `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out.
+  - On the desk (cProfile, 40 s profiled at `f7b60b8a7`): appends 10.4 s, `_open_read` 6.3 s, `read_tail` 5.6 s,
+    the landing key 4.6 s, and `paths.home_from_env` 4.4 s (3,488 calls from `io.py::_from_root`, a regression of
+    `821b67c68`'s deleted home cache).
+  - Stats per write: `_stamped` fstats the handle and `_names_its_file` stats the path (11.4k of the budget-cut
+    test's 32.3k stats); an append fstats its file in `write_lock`, `_append_held` and `_landed` (about 9.3k).
+    b8-home-3 refuted both one-stat roots: the path stat catches another process's move, and the pre-write fstat
+    decides `_cut_unterminated`.
+
+  Operator, 2026-11-26: close it once the indirections are removed, never by adding complexity for seconds. Door:
+  a cheaper run, not fewer runs. Root: unmeasured on Linux. **Next:** a Linux cProfile of `line`'s build names
+  its top cumulative entries. **Rides with:** b9-placer (the env reads and the landing key). **Re-test:**
+  `test_archive.py`'s file wall is under 8 s, and with `6089e67`'s hunks re-applied
   `CI=1 python scripts/gate.py --only pytest` on CI reads no phase over 2.0 s.
 - **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
   about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
   (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
   door reads the charge book and `read_model.py::cycle_money`: 1,855 `money_on` calls over 110 sends in `line`'s
   build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
-  process restating the reserve (set-limits). Root: a read is a held handle's tail (N6 link 3), so a door's read
-  costs the bytes appended since; within a door, `spend_book.py::_spent` reads `cycle_money` once per `_room`, not
-  per `_count`. **Rides with:** N6 link 3. **Re-test:** cProfile of `line`: `money_on`'s cumulative time, not its
-  count, under 5% of the build.
+  process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
+  reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
+  reads `cycle_money` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Re-test:**
+  cProfile of `line`: `money_on` calls per send at most the doors it passes (6).
 - **A process's first entry derives the landing key from every kind's JSON schema** (b7-tests-2, 11-30):
-  `maintenance/landing_key.py::derived_landing_key` costs ~0.5 s on a cloud box and ~1 s on CI, paid by every process's first entry. The suite missed it
-  until b7-tests-2, because `world.minted()` never lands. Root: the key is derived once per code revision and read
-  after that. **Re-test:** profile `land_at_entry` on a fresh process.
-- **`world.campaign(knobs=…)` loses a sampler-size knob** (b7-tests-2, 11-30): `scripts/offline_run.py::campaign_config`
-  writes `ROUND_CELLS` over it, so a caller cannot narrow a round. Root: the caller's knobs are laid last.
-  **Re-test:** a `world.campaign` given a 4-cell knob walks 4 cells a round.
+  `maintenance/landing_key.py::derived_landing_key` costs ~0.5 s on a cloud box, ~1 s on CI and 4.0 s on the desk
+  (cProfile at `f7b60b8a7`; `_code_digest`, which names the key file, 0.5 s more), paid by every process's first
+  entry. The suite missed it until b7-tests-2, because `world.minted()` never lands. Root: the key is derived once
+  per code revision and read after that. **Rides with:** b9-placer. **Re-test:** profile `land_at_entry` on a
+  fresh process.
 - **A pooled leg retires its producer token through `atexit`** (n7-judge, 11-29): `producer_lock.py::this_producer`
   mints one token per home for the process's life and retires it at exit. A pool worker serves a new home on each
   leg, so `scripts/offline_run.py::traced` calls the private `atexit._run_exitfuncs` after every leg. Root: the
   producer's life is the home handle's, not the process's. **Rides with:** N6 (the home as a value).
   **Re-test:** `git grep -n "_run_exitfuncs" -- scripts` reads 0.
-- **A filtered run names session payers it never ran** (b7-tests-2, 11-30): `tests/conftest.py::pytest_collection_modifyitems`
-  reads the payers off the collected items before `-k` deselects them, so `session setup:` can name a fact that did
-  not run. Root: the exemption reads the items that will run. **Rides with:** b8-doors. **Re-test:** `pytest -k <one
-  fact>` names only that fact as the session payer.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 
@@ -943,45 +955,6 @@ budgets.
   between a command's own steps, where tw-r2 and tw-r3 found their bugs. Root: the world steps the
   command and picks the cell that lands between two steps, by an event, never the clock. **Rides
   with:** wave 6. **Re-test:** a leg lands a cell between a pause's two steps, on every run.
-- **No door yields a dataset with a moved panel** (tw-x row 7; the capability half closed at
-  w11-tests2): `tests/test_identity.py::test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands`
-  sets the workload's panel before `Session.record_resolved_run`, since no world connector owns an
-  unpinned panel (L4's is pinned) and a moved roster is a moved bank, so the resume refuses on the
-  origin before run init restates it. Door: `world.campaign` on an owning connector whose panel
-  moves without its rows. **Rides with:** area 14's chain. **Re-test:** the fact sets no workload.
-  w11-tests5: `World.opened` takes a connector and `World.campaign` does not, so the door is a
-  `connector=` on `tests/world.py::World.campaign`.
-- **A knob layer's tiers have no world example** (tw-x row 10): the knob-layer fact reads only
-  "campaign"-level layers; dataset vs free_tier needs a `campaign(knobs=)` layer per tier. **Rides
-  with:** wave 6. **Re-test:** a knob fact names a layer of each tier.
-- **19 parked facts wait for a world door** (tw-j2; each is kept as a test until its door exists):
-  - test_identity I2: a dataset with two prompt nodes.
-  - I3, I4: a parent on fewer rows than its frontier.
-  - I6: an L4 origin past 16k chars.
-  - mixed ×2: an L4 leg mixing potter and capo.
-  - test_scoring S3, S6, S13: a leg that binds a budget (backend cells cost $0).
-  - S8, S14: a pause during a scoring pass's bench pass (the cycle reading as scoring), and a
-    refusal after it; the `bench-paused` leg pauses the run's own end pass.
-  - S9, S10, S12: the `replicated` leg with a row gone from its bank, and a replicate that stops or
-    raises.
-  - S17, S18: the `every-adoption` leg with a member whose point moved, and reading its set-aside.
-  - S19: an `arm_gate=author` leg.
-  - S20: a GEPA round proposing more than one arm.
-  - S25: a world LLM naming `stand_on`.
-  - test_spend's inner-stop: an L4 leg whose inner run rebases and whose provider refuses credit.
-  - The catch-up fact deleted at `af224d3bd` line 1222: a pause while a prior's catch-up is out past
-    the sure rows.
-  - The priced-replay facts at lines 1324 and 1349: a Compare leg paused mid-walk and resumed
-    (`search_incurred`). Mutating `claim_price` leaves every leg green.
-
-  **Rides with:** wave 6. **Re-test:** each fact moves to a leg on its door, or is deleted by a named
-  mutation.
-- **The suite runs ~3.6 s over `7dce00a96`, all of it test_archive's world runs** (tw-v, tw-v2): in one
-  session, `7dce00a96` 62.0–67.0 s and tw-v's tip 65.2–67.9 s. `test_archive.py` takes 16.4–19.4 s
-  against 3.4–3.5 s hand-seated. `line`, `displaced`, `family_tree`, `origin_forks` and `gated` have
-  distinct forks, so no shape merges. Operator, 2026-11-26: close it once the indirections are removed,
-  never by adding complexity for seconds. Door: a cheaper run, not fewer runs. **Rides with:** after
-  wave 6. **Re-test:** archive's file wall is under 8 s, and the suite's is below `7dce00a96`'s.
 - **Vitest's start meets load from outside the gate lock** (w7-gate, built, Windows re-test owed):
   inside a gate it starts beside no check (`gate.py::Check`'s `started`), and `npm test` outside one
   queues behind the clone's lock (`scripts/queue_then.py`) rather than sharing its hard-coded 90 s
@@ -1028,19 +1001,6 @@ budgets.
   decisions and cells MOVED" with every count equal; `--only offline-run` on the same tree was green.
   A green rerun is a gate or desk defect, never a pass: a twin's pause point or its replay depends on
   something the leg does not pin. **Re-test:** five desk runs of the leg read UNMOVED.
-- **No door holds a world cycle mid-walk, a refused inner rebase or a raised mid-run ceiling**
-  (w11-tests2). Each is hand-seated:
-  - A run phase seated `state=Running()`, 9 times: `factories.walking_cycle`, test_security,
-    test_scoring and test_spend.
-  - test_spend's `execute_round` patch: no offline leg drives an L4 inner run to a refused rebase,
-    because potter declines inner forks with no θ in the sandbox.
-  - test_spend's mid-run ceiling, through `StandingBudgetRecord` and `hold_on`: set-limits clamps
-    to the account allowance.
-
-  Root: the world holds a cycle mid-walk. The inner stop rule becomes a pure function in
-  `application/inner/spawn.py`, and a ceiling raise has a door. **Rides with:** area 14's chain,
-  with w11-runner (the inner stop rule). **Re-test:** `git grep -c "state=Running()" -- tests` is 0,
-  and test_spend patches no `execute_round`.
 - **A torn-bill fact takes 3.08 s** (w11-tests2):
   `test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill` runs over the 2 s budget.
   **Rides with:** area 14's chain. **Re-test:** `pytest --durations=10` does not list it.
@@ -1063,4 +1023,31 @@ budgets.
   an unknown short hex unchanged (`self.short.get(m, m)`), so scorer ids such as `auto_cfba5044` reach every
   potter key raw. No key reads them today. Root: the canon places an id by what the run minted, never by its
   shape. **Re-test:** an id the run did not mint fails the canon.
+- **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
+  11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, banks on `campaign`, and walks an L4
+  outer. The doors still missing, each with what it waits on:
+  - **A cell's budget:** `test_scoring.py`'s `_cut_by_budget` (2), the θ cut, and the parked S3, S6, S13. No declared
+    budget cuts at the hook's cell: USD never binds offline (backend cells cost $0), and tokens count the origin and
+    the proposer.
+  - **A bank on `campaign`:** `banked_line` (`world.campaign` declares no bench answers or bank); a dataset whose
+    panel moves without its rows (`test_identity.py`'s moved-panel fact sets the workload, since no world connector
+    owns an unpinned panel: the door is a `connector=` on `World.campaign`); a `campaign(knobs=)` layer per tier, so
+    a knob fact names dataset and free_tier layers.
+  - **A cycle mid-walk:** the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
+    `L3Memory`); test_spend's mid-run ceiling through `StandingBudgetRecord` and `hold_on` (set-limits clamps to the
+    account allowance); a pause during a scoring pass's bench pass, and a refusal after it (S8, S14); a Compare leg
+    paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
+    prior's catch-up is out past the sure rows (deleted at `af224d3bd`).
+  - **An L4 outer:** `test_security.py`'s inner leaf; test_spend's `execute_round` patch (potter declines inner
+    forks with no θ, so no leg reaches a refused rebase; the inner stop rule becomes a pure function in
+    `inner/spawn.py`); an inner run that rebases while its provider refuses credit; an L4 leg mixing potter and
+    capo (2); an L4 origin past 16k chars (I6).
+  - **The rest of the parked facts:** a dataset with two prompt nodes (I2); a parent on fewer rows than its
+    frontier (I3, I4); the `replicated` leg with a row gone and a replicate that stops or raises (S9, S10, S12);
+    the `every-adoption` leg with a moved member and its set-aside (S17, S18); an `arm_gate=author` leg (S19); a
+    GEPA round proposing two arms (S20); a world LLM naming `stand_on` (S25).
+
+  Each parked fact stays a test until its door exists, then moves to a leg or is deleted by a named mutation.
+  **Rides with:** b9-doors-3 (the first four doors). **Re-test:**
+  `git grep -cE "state=Running\(\)|execute_round\(" -- tests` is empty.
 

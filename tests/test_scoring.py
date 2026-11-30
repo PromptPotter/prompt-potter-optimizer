@@ -33,7 +33,6 @@ from math import comb, sqrt
 from pathlib import Path
 from statistics import fmean, stdev
 from typing import Any, NamedTuple, NoReturn, cast
-from unittest.mock import Mock
 
 import httpx
 import pytest
@@ -74,7 +73,6 @@ from factories import (
     set_cycle,
     sheet,
     spend_book,
-    walking_cycle,
     workspace,
 )
 from offline_world import FakeHarness, Router
@@ -109,6 +107,7 @@ from promptpotter.application.commands.dispatcher import (
     Applier,
     CommandCall,
     CommandDispatcher,
+    RejectedError,
 )
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import defaults_config, runnable_definition
@@ -281,7 +280,6 @@ from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
     CancelPayload,
-    CommandPayload,
     HeldOutPayload,
     PauseCyclePayload,
     SkipSearchpointPayload,
@@ -351,7 +349,7 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
-from promptpotter.domain.records.run_phase import Ended, Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.round import InRunCells, Reelection, Round
 from promptpotter.domain.ruler import RulerScope, RulerStamp
@@ -395,11 +393,12 @@ from promptpotter.infrastructure.llm.spend_book import (
     SpendBook,
     require_spend_book,
 )
-from promptpotter.infrastructure.producer_lock import cycle_held, release_cycle
+from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import write_yaml
+from promptpotter.infrastructure.store.io import write_json, write_yaml
+from promptpotter.infrastructure.store.layout import round_basename
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
@@ -3195,69 +3194,51 @@ def _human_intervened(space: Any, hop: Any) -> bool:
     return bool(index.human_intervened)
 
 
-# Each press reads the inbox and the phase the press before it left.
-def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_dropped(
+# Each press reads the inbox and the phase the run before it left.
+async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_never_dropped(
     world: World,
 ) -> None:
-    commanded, command_hop = world.stores, asyncio.run(world.minted())
-    command_dir = walking_cycle(commanded, command_hop)
-    commands = CycleEventLog.open(CycleDir(command_dir))
-    control = RunControl(
-        commands=commanded.commands, cycle=commanded.campaigns.subject(command_hop)
-    )
-    address = {"campaign_id": command_hop.campaign_id, "cycle_id": command_hop.cycle_id}
+    commanded = world.stores
 
-    def press(payload: CommandPayload, key: str) -> str:
-        outcome = asyncio.run(
-            CommandDispatcher(commanded).dispatch(CommandCall(payload, key, door=Door.HOST))
-        )
+    async def press(
+        hop: CycleHop, payload: type[SkipSearchpointPayload | PauseCyclePayload], key: str
+    ) -> str:
+        address = payload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
+        call = CommandCall(address, key, door=Door.HOST)
+        outcome = await CommandDispatcher(commanded).dispatch(call)
         return outcome.accepted.command_id
 
-    def acks(command_id: str) -> list[str]:
+    def acks(hop: CycleHop, command_id: str) -> list[str]:
         return [
             record.status
-            for record in commanded.commands.book().subject_events(
-                commanded.campaigns.subject(command_hop)
-            )
+            for record in commanded.commands.book().subject_events(commanded.campaigns.subject(hop))
             if isinstance(record, CommandAckRecord) and record.command_id == command_id
         ]
 
-    skip = SkipSearchpointPayload(**address)
-    try:
-        untaken = press(skip, "skip-1")
-        assert acks(untaken) == ["accepted"], "a press was acked as a cut"
-        assert not _human_intervened(commanded, command_hop), "the press alone marked it babysat"
-        # A second RUNNING record is a new launch: the press the last one never reached is not its.
-        commands.append(RunPhaseRecord(state=Running()))
-        commanded.campaigns.void_inbox(command_hop)
-        assert commanded.campaigns.inbox(command_hop).skips == ()
-        with scoped(ledger=commands):
-            assert not control.spend_skip(), "a skip no walk took cut the next launch's arm"
-            taken = press(skip, "skip-2")
-            assert control.spend_skip()
-            assert not control.spend_skip(), "one press cut two searchpoints"
-            assert (acks(taken), acks(untaken)) == (["accepted", "applied"], ["accepted", "voided"])
-            press(PauseCyclePayload(**address), "pause-1")
-            assert control.pause_requested()
-            waiting = commanded.campaigns.run_state(command_hop).stop
-            assert waiting is not None and waiting.stop_reason is None, (
-                "a pause the loop has not reached read as a run already stopped"
-            )
-            paused_by = control.take_pause()
-            assert paused_by is not None and paused_by[0] is PauseCause.COMMAND
-            commands.append(
-                RunPhaseRecord.stop(StopReason.PAUSED, cause=paused_by[0], detail=paused_by[1])
-            )
-    finally:
-        release_cycle(command_dir)
-    paused = commanded.campaigns.run_state(command_hop)
-    assert paused.run_phase is RunPhase.PAUSED
-    assert paused.stop is not None and paused.stop.cause is PauseCause.COMMAND
-    for late, key in ((skip, "skip-3"), (PauseCyclePayload(**address), "pause-2")):
+    async with world.walking(RunPhase.GATE) as held:
+        # No walk is there to spend it: accepted, the next launch would drop it.
+        with pytest.raises(RejectedError):
+            await press(held, SkipSearchpointPayload, "skip-1")
+    assert not _human_intervened(commanded, held), "a refused press marked it babysat"
+    async with world.walking() as hop:
+        taken = await press(hop, SkipSearchpointPayload, "skip-2")
+        paused = await press(hop, PauseCyclePayload, "pause-1")
+        waiting = commanded.campaigns.run_state(hop).stop
+        assert waiting is not None and waiting.stop_reason is None, (
+            "a pause the loop has not reached read as a run already stopped"
+        )
+    assert (acks(hop, taken), acks(hop, paused)) == (["accepted", "applied"],) * 2
+    assert _human_intervened(commanded, hop), "a searchpoint the skip cut was not marked babysat"
+    stopped = commanded.campaigns.run_state(hop)
+    assert stopped.run_phase is RunPhase.PAUSED
+    assert stopped.stop is not None and stopped.stop.cause is PauseCause.COMMAND
+    for late, key in ((SkipSearchpointPayload, "skip-3"), (PauseCyclePayload, "pause-2")):
         with pytest.raises(ConflictError):
-            press(late, key)
-    assert commanded.campaigns.inbox(command_hop).skips == ()
-    assert not control.pause_requested(), "a pause with no run to stop was left standing"
+            await press(hop, late, key)
+    inbox = commanded.campaigns.inbox(hop)
+    assert (inbox.skips, inbox.pauses) == ((), ()), (
+        "a press with no run to take it was left standing"
+    )
 
 
 def test_a_holed_panel_stops_as_no_interrupt_and_the_backends_hole_on_its_own_stop() -> None:
@@ -5231,31 +5212,26 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
     ), "one arm's parent bar decided another arm's gate"
 
 
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
 async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own(
-    monkeypatch: pytest.MonkeyPatch, offline: Router
+    monkeypatch: pytest.MonkeyPatch, world: World
 ) -> None:
-    # Round 2 closes over the round 1 whose file the disk refused; a round races one block.
-    nodes = _CAPO_NODES | {"blocks": {"config": {"block_size": 4, "max_blocks": 1}}}
-    async with _peer_round(
-        workspace(), offline, "capo", nodes, lambda _p, s: s.id % 2 == 0, panel_gate="off"
-    ) as ctx:
-        cycle = ctx.cycle
-        session = cycle.session
-        offline.llm.says = _capo_says()
-        with monkeypatch.context() as unwritable:
-            unwritable.setattr(closed_rounds, "write_json", Mock(side_effect=OSError("full")))
-            await post_round(cycle, await execute_round(cycle, 1), session)
-        with scoped(round=2):
-            await post_round(cycle, await execute_round(cycle, 2), session)
-        records = ledger_records(cycle_ledger(cycle))
+    # Round 2, on a resume, closes over the round 1 whose file the disk refused.
+    def refusing(path: Path, data: Any) -> None:
+        if path.name == round_basename(1):
+            raise OSError("full")
+        write_json(path, data)
+
+    with monkeypatch.context() as unwritable:
+        unwritable.setattr(closed_rounds, "write_json", refusing)
+        hop = (await world.campaign("capo", rounds=2, step_rounds=1)).hop
+    await world.resume(hop)
+    records = world.records(hop)
     warned = [r.kind for r in records if isinstance(r, RoundWarningRecord)]
     closed = [r.round for r in records if isinstance(r, RoundClosedRecord)]
-    round_files = session.store.campaigns.layout(session.hop)
     assert warned == ["derived_file_stale"] and closed == [0, 1, 2], (
         "a round file's disk fault unwound its close or went unreported"
     )
+    round_files = world.stores.campaigns.layout(hop)
     assert round_files.round_file(2).exists(), "a round file's disk fault stopped the next"
 
 

@@ -618,7 +618,7 @@ class Coverage(FrozenModel):
 
 class _Paired(FrozenModel):
     scope: RoleScope
-    spec: EstimatorSpec
+    spec: EstimatorSpec = ROUND_LIFT_SPEC
 
 
 class ReadPair(_Paired):
@@ -703,15 +703,17 @@ class UnreadPair(_Paired):
     instrument_id: str | None
 
     @classmethod
-    def of(cls, state: UnreadState) -> UnreadPair:
+    def of(
+        cls,
+        state: UnreadState,
+        *,
+        cell_set: CellSet | None = None,
+        scope: RoleScope = RoleScope.REPORT,
+        instrument_id: str | None = None,
+    ) -> UnreadPair:
+        """The memberless pair; `scoring/paired.py::read_pair` builds the membered one."""
         return cls(
-            state=state,
-            a=None,
-            b=None,
-            cell_set=None,
-            instrument_id=None,
-            scope=RoleScope.REPORT,
-            spec=ROUND_LIFT_SPEC,
+            state=state, a=None, b=None, cell_set=cell_set, scope=scope, instrument_id=instrument_id
         )
 
     @property

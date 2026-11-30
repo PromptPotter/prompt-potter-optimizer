@@ -1102,7 +1102,6 @@ export interface BenchStatus {
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
   state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
-  trigger: 'manual' | 'at_end' | 'every_adoption';
   /** Whether the grade control shows: admitted, or a pass still waited on. Never on
    * an inner run, whose line no command grades. */
   offered: boolean;
@@ -1162,8 +1161,8 @@ export interface LiftCost {
 /** One dataset's rows of a bench spanning several, read apart: a level is never
  * averaged across datasets. */
 export interface BenchScope {
-  /** The dataset these rows measure; `None` is the one the cycle is filed under. */
-  dataset: string | null;
+  /** The benchmark these rows measure. */
+  dataset: string;
   rows: number;
   /** `None` where the origin's pass read nothing. */
   origin: OwnLevel | null;
@@ -5714,7 +5713,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f37b8455c8e21b3d";
+export const SERVED_CONTRACT = "4699b046212130c9";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

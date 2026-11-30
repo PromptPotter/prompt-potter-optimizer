@@ -67,10 +67,12 @@ from factories import (
 from offline_run import (
     DATASET,
     RAN_LINES,
+    ROUND_CELLS,
     BehaviourTrace,
     Canon,
     _prose,
     _unvouched,
+    campaign_config,
     cut_from_keys,
     derived_moved,
     unrun,
@@ -1788,6 +1790,14 @@ def test_a_key_hashing_an_id_cut_from_a_held_key_is_refused_as_no_fixpoint() -> 
         ({"run": canon(f"inner run newbench.x__{held[:12]}: stopped")}, []),
     ]:
         assert cut_from_keys(hashed, [held]) == cut, hashed
+
+
+def test_a_world_campaigns_knob_narrows_its_round_under_the_offline_runs_default() -> None:
+    # `ROUND_CELLS` is laid first, so a fact's sampler-size knob is the round it walks.
+    for knobs, size in ((None, ROUND_CELLS), ({"adaptive_queue": {"sp_budget_round": 4}}, 4)):
+        config = campaign_config("potter", 1, bench_trigger="at_end", knobs=knobs)
+        laid = config.optimization.nodes["adaptive_queue"].config
+        assert laid["sp_budget_round"] == size, f"{knobs}: the round walks {laid}"
 
 
 def test_a_toolkit_file_a_member_imports_keys_that_members_built_in(tmp_path: Path) -> None:

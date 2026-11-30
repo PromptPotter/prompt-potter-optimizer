@@ -164,7 +164,6 @@ def read_pair(
 ) -> PairedReading:
     """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`); *unread* is a state
     only its caller knows, which names the members and set as a tried read does."""
-    spec = ROUND_LIFT_SPEC
     if not measurands:
         raise ValueError("a pair is read on one measurand or more")
     readers = [_Reader(m) for m in measurands]
@@ -193,7 +192,6 @@ def read_pair(
             b=member_b,
             cell_set=named,
             scope=scope,
-            spec=spec,
             instrument_id=instrument_id,
         )
 
@@ -244,7 +242,7 @@ def read_pair(
             measurand,
             [_owed(read(held_a[k]), measurand) for k in scored],
             [_owed(read(held_b[k]), measurand) for k in scored],
-            spec,
+            ROUND_LIFT_SPEC,
         )
         for measurand, read in zip(measurands, readers, strict=True)
     ]
@@ -254,7 +252,6 @@ def read_pair(
         cell_set=named,
         instrument_id=instrument_id,
         scope=scope,
-        spec=spec,
         coverage=Coverage(
             state=(
                 CoverageState.INCIDENTAL

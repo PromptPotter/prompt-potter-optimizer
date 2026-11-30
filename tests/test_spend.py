@@ -239,7 +239,7 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
-from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
@@ -1387,6 +1387,21 @@ async def test_a_ctrl_c_at_the_launchs_first_await_pauses_it_on_the_wiring_it_de
     )
 
 
+async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> None:
+    # The declared ceiling lives on the ledger alone, so a relaunch's flag sweep cannot take it.
+    paused = await world.campaign(rounds=3, rows=24, step_rounds=1)
+    hop = paused.hop
+    capped = ChangeRunLimitsPayload(
+        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=Budget(rounds=1)
+    )
+    await CommandDispatcher(world.stores).dispatch(CommandCall(capped, door=Door.HOST))
+    resumed = await world.resume(hop)
+    assert resumed.result.end.reason is StopReason.ROUNDS_BUDGET
+    assert world.stores.campaigns.standing_rounds(hop, moment=None).last_closed == 1, (
+        "a launch swept the ceiling: its run went on past the declared round cap"
+    )
+
+
 def _stopped_on(book: SpendBook) -> StopReason | None:
     return None if (stop := budget_stop(book)) is None else stop.reason
 
@@ -1414,8 +1429,6 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     )
     declare(Budget(usd=0.50))
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, "a mid-run ceiling reached no book"
-    CycleEventLog.open(CycleDir(cycle_dir)).append(RunPhaseRecord(state=Running()))
-    assert _stopped_on(book) is StopReason.SPEND_BUDGET, "a launch swept the ceiling"
     declare(Budget(tokens=5_000))
     assert _stopped_on(book) is StopReason.TOKEN_BUDGET, "a token ceiling bound nothing"
     config = _budgeted(Budget(usd=0.025, rounds=50))

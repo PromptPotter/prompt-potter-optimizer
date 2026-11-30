@@ -327,7 +327,6 @@ class BenchStatus(PassAdmission):
     """Where a campaign's bench stands, and whether asking for its pass would be admitted."""
 
     state: ReadingState
-    trigger: BenchTrigger
     offered: bool = Field(
         description="Whether the grade control shows: admitted, or a pass still waited on. "
         "Never on an inner run, whose line no command grades."
@@ -415,7 +414,6 @@ def bench_status(
         refusal = PassRefusal.NO_SELECTION
     return BenchStatus(
         state=state,
-        trigger=trigger,
         can_run=refusal is None,
         refusal=refusal,
         offered=refusal is None or (not inner and files and state.kind is ReadingStateKind.WAITING),
@@ -475,9 +473,7 @@ class BenchScope(FrozenModel):
     """One dataset's rows of a bench spanning several, read apart: a level is never averaged
     across datasets."""
 
-    dataset: str | None = Field(
-        description="The dataset these rows measure; `None` is the one the cycle is filed under."
-    )
+    dataset: str = Field(description="The benchmark these rows measure.")
     rows: int
     origin: OwnLevel | None = Field(description="`None` where the origin's pass read nothing.")
     selected: OwnLevel | None = Field(description="`None` where the selection's read nothing.")
