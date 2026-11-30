@@ -587,6 +587,7 @@ async def test_a_sweep_leaves_the_containers_of_a_producer_another_process_holds
     held, dead = take_lock(home / "live.lock", wait_s=0), take_lock(home / "dead.lock", wait_s=0)
     assert held is not None and dead is not None
     dead.release()
+    (home / "dead.machine").touch()
     removed = _docker_answering(monkeypatch, tmp_path, [("c-live", "live"), ("c-dead", "dead")])
     try:
         await docker_host.reap_dead_producers(home, overlays=())
@@ -605,10 +606,36 @@ def test_one_sweep_reclaims_a_dead_producers_containers_and_then_its_lock(
     dead = take_lock(home / "dead.lock", wait_s=0)
     assert dead is not None
     dead.release()
+    (home / "dead.machine").touch()
     removed = _docker_answering(monkeypatch, tmp_path, [("c-dead", "dead")])
     sweep(projects_root)
     assert removed == ["c-dead"], "a sweep left a dead producer's container"
     assert not (home / "dead.lock").exists(), "a sweep left a dead producer's lock"
+    assert not (home / "dead.machine").exists(), "a sweep left a dead producer's claim"
+
+
+async def test_a_dead_producer_that_claimed_no_machine_is_reclaimed_with_docker_failing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "machine" / "producers"
+    dead = take_lock(home / "dead.lock", wait_s=0)
+    assert dead is not None
+    dead.release()
+
+    async def refused(*_args: str, **_: object) -> tuple[int, str]:
+        return 1, "Cannot connect to the Docker daemon"
+
+    monkeypatch.setattr(docker_host, "docker", refused)
+    await docker_host.reap_dead_producers(home, overlays=())
+    assert not (home / "dead.lock").exists(), "a producer that left no container waited on docker"
+
+
+async def test_a_sweep_called_on_the_event_loop_raises_and_files_no_fault(tmp_path: Path) -> None:
+    projects_root = tmp_path / "home" / "projects"
+    projects_root.mkdir(parents=True)
+    with pytest.raises(RuntimeError):
+        sweep_dead_cycles(projects_root)
+    assert JobRegistry.attach(jobs_dir(projects_root)).unswept() == [], "a loop's sweep was filed"
 
 
 async def test_a_blocking_lock_refuses_on_the_event_loop_and_takes_nothing(tmp_path: Path) -> None:

@@ -140,6 +140,8 @@ class InProcessWorkload:
     program: object | None
     # The session's L4 spawn, laid by its scope (`scoring_scope.py::session_scope`).
     spawn: Any = None
+    # The jobs dir whose producer's machine claim its cells' containers carry (`docker_host.py::claim_machine`).
+    jobs_dir: Path | None = None
 
 
 PROBE_WORKLOAD = InProcessWorkload(experiment=None, experiment_dir=None, program=None)

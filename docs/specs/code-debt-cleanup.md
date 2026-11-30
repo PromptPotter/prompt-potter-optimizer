@@ -430,22 +430,6 @@ written under the gate.
   catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
   pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
   **Re-test:** a stamp that fails leaves the claim reading its failure.
-- **A producer token does not say whether it claimed a machine** (w11-connectors3, b8-doors-2; merged by critique 6,
-  11-30). `docker_host.py::reap_dead_producers` asks docker before it reclaims any dead token. A box whose docker CLI
-  answers non-zero (no daemon) faults the `reaper.py::sweep` orphans step on every tick after the first dead
-  producer, though a producer that never claimed a machine (`claim_machine`) left no container. The box keeps 21
-  dead producers' locks (`jobs/producers/`, read 2026-11-27); a refused `docker ps` is the suspect, since one sweep
-  reaps a dead producer's containers and then its lock off a scripted `docker ps`. The claim itself is a process
-  global, `docker_host.py::_claimed`, though `producer_lock.py::_tokens` keys a producer per `jobs_dir`, so two data
-  roots in one process share one claim. Root: the token names whether it labelled a container, keyed by its jobs
-  dir, and only those wait on docker. **Rides with:** b9-token. **Re-test:** a dead producer that claimed no machine
-  is reclaimed with `docker` failing; no module-level claim flag stands in `docker_host.py`; `machine-status`'s
-  orphans step on the box names no fault, and `ls jobs/producers | wc -l` there falls to the live producers after
-  one sweep.
-- **A sweep on an event loop is recorded as unswept, not refused** (b8-doors-2, 11-30): `sweep_dead_cycles` reached
-  on a loop turns its lock refusal (`refuse_on_event_loop`) into an `unswept()` fault, so a door's wrong thread reads
-  as a dead producer's leftover. Root: the refusal raises to the door that called on the loop. **Re-test:** a sweep
-  called on a loop raises.
 
 ## 07 · Config, pipeline, datasets
 

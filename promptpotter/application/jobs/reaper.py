@@ -12,6 +12,7 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
+from promptpotter.infrastructure.store.io import refuse_on_event_loop
 from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     inner_sandboxes_dir,
@@ -86,7 +87,9 @@ def _recorded(projects_root: Path, step: str, run: Callable[[], list[str]]) -> N
 
 def sweep_dead_cycles(projects_root: Path) -> None:
     """Every launch's, and the server's tick: each cycle it could not read stands in
-    `machine-status` until a pass reads it."""
+    `machine-status` until a pass reads it. Called on an event loop it raises: that is its door's
+    fault, never a dead producer's leftover."""
+    refuse_on_event_loop("the sweep")
     _recorded(
         projects_root,
         SWEEP_STEP,

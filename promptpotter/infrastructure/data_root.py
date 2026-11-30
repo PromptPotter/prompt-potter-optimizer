@@ -353,6 +353,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     ),
     Kind("admission lock", _INSTALL, f"{JOBS_DIR}/{ADMISSION_LOCK}", Fate.MACHINE, _HELD),
     Kind("producer lock", _INSTALL, f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", Fate.MACHINE, _HELD),
+    Kind("machine claim", _INSTALL, f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", Fate.MACHINE, _HELD),
     Kind("machine slot", _INSTALL, f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", Fate.MACHINE, _HELD),
     Kind("unswept step", _INSTALL, f"{JOBS_DIR}/{UNSWEPT_DIR}/*.json", Fate.RUN, UNSWEPT_FAULTS),
     Kind("account opening lock", _INSTALL, f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", Fate.MACHINE, _HELD),

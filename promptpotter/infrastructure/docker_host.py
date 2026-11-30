@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import contextlib
 import logging
 import os
@@ -8,6 +9,7 @@ import tempfile
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
+from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import rmtree_robust
@@ -20,20 +22,27 @@ _PRODUCER_LABEL = "com.promptpotter.producer"
 _COMPOSE_FILES_LABEL = "com.docker.compose.project.config_files"
 # Scratch only, in the temp dir for MAX_PATH: a private /tmp is per process, so no liveness lives here.
 _SCRATCH_HOME = Path(tempfile.gettempdir()) / "promptpotter-cells"
-# The producer token this process's containers carry (`producer_lock.py::this_producer`), set by
-# its first claim: its lock is how the next run tells what a hard kill left from a live sibling.
-_claimed: str | None = None
 
 
-def machine_producer() -> str:
-    """The token a container started here is labelled with; only a claimed machine starts one."""
-    if _claimed is None:
-        raise RuntimeError("no machine claimed: `claim_machine` runs before any container starts")
-    return _claimed
+def _claim_path(home: Path, token: str) -> Path:
+    """A producer's claim of the machine, beside its lock: the lock tells a hard kill from a live
+    sibling, this file whether the producer left any container."""
+    return home / f"{token}.machine"
 
 
-def producer_scratch() -> Path:
-    return _SCRATCH_HOME / machine_producer()
+def machine_producer(jobs_dir: Path | None) -> str:
+    """The token a container started under *jobs_dir* carries; only a claimed machine starts one."""
+    if (
+        jobs_dir is not None
+        and (token := producer_lock.minted_producer(jobs_dir))
+        and _claim_path(jobs_dir / PRODUCERS_DIR, token).is_file()
+    ):
+        return token
+    raise RuntimeError("no machine claimed: `claim_machine` runs before any container starts")
+
+
+def producer_scratch(jobs_dir: Path | None) -> Path:
+    return _SCRATCH_HOME / machine_producer(jobs_dir)
 
 
 PACKAGE_CACHE = "promptpotter-package-cache"
@@ -93,9 +102,9 @@ def machine_step() -> Iterator[None]:
 
 
 async def run_cell_container(
-    name: str, *args: str, env: Mapping[str, str], timeout: float
+    jobs_dir: Path | None, name: str, *args: str, env: Mapping[str, str], timeout: float
 ) -> tuple[int, str]:
-    label = f"{_PRODUCER_LABEL}={machine_producer()}"
+    label = f"{_PRODUCER_LABEL}={machine_producer(jobs_dir)}"
     try:
         return await docker(
             "run", "--rm", "--name", name, "--label", label, "--add-host", HOST_ROUTE, *args,
@@ -145,11 +154,12 @@ def forget_package_cache() -> None:
     _package_cache_running = False
 
 
-def _dead_producers(home: Path) -> set[str]:
+def _dead_producers(home: Path) -> tuple[set[str], set[str]]:
     # Only a token this home minted is judged: another home's lock is not here to read.
     locks = home.glob("*.lock") if home.is_dir() else ()
     # The lock, never an mtime: a cell runs for minutes writing nothing; this process's own reads held.
-    return {lock.stem for lock in locks if not producer_lock.held(lock)}
+    dead = {lock.stem for lock in locks if not producer_lock.held(lock)}
+    return dead, {token for token in dead if _claim_path(home, token).is_file()}
 
 
 def _forget_producers(home: Path, dead: set[str]) -> None:
@@ -158,16 +168,11 @@ def _forget_producers(home: Path, dead: set[str]) -> None:
         with contextlib.suppress(OSError):
             rmtree_robust(left)
     for token in dead:
+        _claim_path(home, token).unlink(missing_ok=True)
         producer_lock.reclaim_producer(home / f"{token}.lock")
 
 
-async def reap_dead_producers(home: Path, *, overlays: Iterable[Path]) -> None:
-    """THE reclaim of a dead producer, every sweep's: its containers, found by its lock, then it;
-    and, while it lists, any unlabelled container one of *overlays* (a connector's) names."""
-    ours = [str(overlay).lower() for overlay in overlays]
-    dead = await asyncio.to_thread(_dead_producers, home)
-    if not dead:
-        return
+async def _remove_left_by(claimed: set[str], ours: list[str]) -> None:
     try:
         code, out = await docker(
             "ps", "-a", "--format",
@@ -191,18 +196,31 @@ async def reap_dead_producers(home: Path, *, overlays: Iterable[Path]) -> None:
         # Unlabelled yet naming our overlay is nobody's: nothing this code starts is unlabelled.
         elif any(overlay in compose_files.lower() for overlay in ours):
             gone.append(cid)
-    gone += [cid for token in dead for cid in by_token.get(token, [])]
+    gone += [cid for token in claimed for cid in by_token.get(token, [])]
     if gone:
         code, out = await docker("rm", "--force", *gone, timeout=120)
         if code != 0:
             raise OSError(f"`docker rm` could not remove what a dead producer left: {out[-300:]}")
         logger.info("removed %d container(s) left by a run that is gone", len(gone))
+
+
+async def reap_dead_producers(home: Path, *, overlays: Iterable[Path]) -> None:
+    """THE reclaim of a dead producer, every sweep's: its containers, found by its lock, then it;
+    and, while it lists, any unlabelled container one of *overlays* (a connector's) names. Only a
+    producer that filed a machine claim waits on docker: one that never claimed left no container."""
+    dead, claimed = await asyncio.to_thread(_dead_producers, home)
+    if claimed:
+        await _remove_left_by(claimed, [str(overlay).lower() for overlay in overlays])
     await asyncio.to_thread(_forget_producers, home, dead)
 
 
 def claim_machine(jobs_dir: Path) -> None:
     """This process's producer token labels its containers; what a dead producer left is the
     sweep's to reclaim (`reaper.py::sweep`), whose fault `machine-status` serves."""
-    global _claimed
-    _claimed = producer_lock.this_producer(jobs_dir)
-    producer_scratch().mkdir(parents=True, exist_ok=True)
+    token = producer_lock.this_producer(jobs_dir)
+    claim = _claim_path(jobs_dir / PRODUCERS_DIR, token)
+    if not claim.exists():
+        claim.touch()
+        # A clean exit retires its claim with its lock (`producer_lock.py::_retire`).
+        atexit.register(claim.unlink, missing_ok=True)
+    producer_scratch(jobs_dir).mkdir(parents=True, exist_ok=True)

@@ -3205,12 +3205,16 @@ def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
 
 @pytest.mark.usefixtures("run_bound")
 async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured(
-    world: World, monkeypatch: pytest.MonkeyPatch
+    world: World,
 ) -> None:
-    async def ran(*_args: Any) -> dict[str, Any]:
-        return {"data": {"answer": docker_host.machine_producer(), "terminal_node": "agent"}}
+    async def ran(workload: InProcessWorkload, *_args: Any) -> dict[str, Any]:
+        return {
+            "data": {
+                "answer": docker_host.machine_producer(workload.jobs_dir),
+                "terminal_node": "agent",
+            }
+        }
 
-    monkeypatch.setattr(docker_host, "_claimed", None)
     held = fake_connector(
         "held",
         execution="in_process",
@@ -3244,8 +3248,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
 
     monkeypatch.setattr(Trial, "create", compose_down)
     # The machine claimed off the loop, as a session's opening claims it, and the producer its trials are
-    # labelled with: both restored after.
-    monkeypatch.setattr(docker_host, "_claimed", None)
+    # labelled with: restored after.
     monkeypatch.setenv(harbor._PRODUCER_ENV, "")
     docker_host.claim_machine(tmp_path / "jobs")
     client = BackendClient(
@@ -3258,6 +3261,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
             ),
             experiment_dir=tmp_path,
             program=None,
+            jobs_dir=tmp_path / "jobs",
         ),
         jobs_dir=tmp_path / "jobs",
     )
