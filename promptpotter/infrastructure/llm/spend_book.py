@@ -18,8 +18,6 @@ from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
     Hold,
-    Lapse,
-    Release,
     RootFiling,
 )
 from promptpotter.domain.spend import (
@@ -448,16 +446,14 @@ class SpendBook:
         for book, filed_as in self._levels(label.kind):
             book.refuse_unless_room(book._past_cells(money, bound, parent), filed_as, what, paid_by)
         hold_id = uuid.uuid4().hex
-        self.charges.append(
-            Hold(
-                hold_id=hold_id,
-                parent=parent,
-                key_source=paid_by,
-                bound=bound.budget,
-                resource=label.kind,
-                node=label.node,
-                ledger=ledger,
-            )
+        self.charges.hold(
+            hold_id,
+            bound.budget,
+            parent=parent,
+            key_source=paid_by,
+            resource=label.kind,
+            node=label.node,
+            ledger=ledger,
         )
         return hold_id
 
@@ -571,21 +567,17 @@ class SpendBook:
     def set_aside(self, usd: float, tokens: int, *, paid_by: KeySource) -> None:
         """The bench's set-aside, a hold under the job on the key source its cells draw, so every
         door folds it and the coupon holds none of it for a run on the account's own keys."""
-        self.charges.append(
-            Hold(
-                hold_id=self._aside_id,
-                parent=self.hold_id,
-                key_source=paid_by,
-                bound=Budget(usd=usd, tokens=tokens),
-                resource="bench",
-                node=None,
-                ledger=None,
-            )
+        self.charges.hold(
+            self._aside_id,
+            Budget(usd=usd, tokens=tokens),
+            parent=self.hold_id,
+            key_source=paid_by,
+            resource="bench",
         )
 
     def release_aside(self) -> None:
         if self._aside_id in self._money().open:
-            self.charges.append(Release(hold_id=self._aside_id))
+            self.charges.release(self._aside_id)
 
     def root_filing(self) -> RootFiling | None:
         """How the root files a send of this nested book: the spawner's kind, in the ROOT's round
@@ -665,7 +657,7 @@ def reserved(label: CallLabel, bound: SendBound, *, paid_by: KeySource) -> Itera
         with scoped(reservation=cell):
             yield
     finally:
-        book.charges.append(Release(hold_id=cell))
+        book.charges.release(cell)
 
 
 class Billed(NamedTuple):
@@ -757,37 +749,28 @@ class Admission:
         elif outcome.may_have_billed:
             self.unreported()
         else:
-            self.release()
+            self.settle()
 
     def settle(self, *parts: Billed, unknown: SendBound | None = None) -> None:
         """Every part is on the account, in one append, before any ledger write can raise."""
         self._finish()
         priced = [self._price(part) for part in parts]
-        bills = [
-            Bill(
-                hold_id=self._hold_id, key_source=self._paid_by, price=one.price, tokens=one.tokens
-            )
-            for one in priced
-        ]
-        closing: list[Lapse | Release] = []
         self.booked_usd = booked_sum(
             *(one.price.cost_usd for one in priced), *(() if unknown is None else (unknown.usd,))
         )
-        if unknown is not None:
-            closing.append(Lapse(hold_id=self._hold_id, bound=unknown.budget))
-        elif not parts:
-            closing.append(Release(hold_id=self._hold_id))
-        self._charges.append(*bills, *closing)
+        bills = self._charges.settle(
+            self._hold_id,
+            self._paid_by,
+            [(one.price, one.tokens) for one in priced],
+            unknown=None if unknown is None else unknown.budget,
+        )
         for one, bill in zip(priced, bills, strict=True):
             self._write(one, bill)
-
-    def release(self) -> None:
-        self.settle()
 
     def unreported(self) -> None:
         self._finish()
         self.booked_usd = self._bound.usd
-        self._charges.append(Lapse(hold_id=self._hold_id, bound=self._bound.budget))
+        self._charges.lapse(self._hold_id, self._bound.budget)
 
     def _finish(self) -> None:
         if self.closed:

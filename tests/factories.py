@@ -133,7 +133,7 @@ from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, CallPrice, TokenUsageRecord
+from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, TokenUsageRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
@@ -175,12 +175,13 @@ from promptpotter.infrastructure.store.dataset_access import (
     FAMILY_FILE,
     resolve_dataset,
 )
-from promptpotter.infrastructure.store.io import read_yaml, write_json, write_yaml
+from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_json, write_yaml
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.read_model import ledger_line
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
+from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.identity import IdentityContext, default_identity
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
@@ -542,6 +543,11 @@ def billed_call(
     tokens = record["input_tokens"] + record["output_tokens"]
     bill = Bill(hold_id=hold_id, key_source=key_source, price=price, tokens=tokens)
     return TokenUsageRecord(money=price if replay else bill, **record)
+
+
+def booked(book: ChargeBook, *lines: ChargeLine) -> None:
+    """*lines* laid on an account's charge book as they stand there, past the verbs that build them."""
+    append_jsonl(book.path, *(line.model_dump(mode="json") for line in lines))
 
 
 PROMPT_INFO = NodePromptInfo(fields=PROMPT_FIELDS, rewrite_field="instruction")

@@ -6,16 +6,16 @@ from pathlib import Path
 from promptpotter.domain.cycle_paths import CycleDir, WorkspaceDir
 from promptpotter.domain.records import CycleRecord
 from promptpotter.infrastructure.run_scope import UNBOUND, held, run_scope
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, append_jsonl
+from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, ledger_log
 
 
 class CycleEventLog:
     """A ledger's appender: its offsets and its projections are its `LedgerIndex`'s."""
 
     def __init__(self, path: Path) -> None:
-        self._path = path
+        self._log = ledger_log(path)
 
     @classmethod
     def open(cls, cycle_dir: CycleDir) -> CycleEventLog:
@@ -33,16 +33,15 @@ class CycleEventLog:
 
     @property
     def path(self) -> Path:
-        return self._path
+        return self._log.path
 
     def append(self, *records: CycleRecord) -> int:
         """One locked write; the last record's offset. A scored cell's five appends are five moments,
         never one batch: the hold before its send (decisions.md § 0003), a bill per send, the start
         as the live marker, the priced key, the score."""
-        rows = (record.model_dump(mode="json", fallback=str) for record in records)
-        index = LedgerIndex.of(self._path)
+        index = LedgerIndex.of(self.path)
         # The offset is the record's LINE, as the index counts it, another writer's lines included.
-        landed = append_jsonl(self._path, *rows).each()
+        landed = self._log.append(*records).each()
         return [
             index.land(raw, at, record) for (raw, at), record in zip(landed, records, strict=True)
         ][-1]
@@ -51,7 +50,7 @@ class CycleEventLog:
     def next_offset(self) -> int:
         """Complete lines alone, as every reader counts them: a torn tail is no offset, and the next
         append cuts it away before it lands (`io.py::append_line`)."""
-        return LedgerIndex.of(self._path).line_count()
+        return LedgerIndex.of(self.path).line_count()
 
 
 def bound_ledger(what: str) -> CycleEventLog | None:

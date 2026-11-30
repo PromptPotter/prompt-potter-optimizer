@@ -73,7 +73,6 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.io import (
     ABSENT,
     FileMark,
-    append_jsonl,
     complete_lines,
     file_stat,
     home_of,
@@ -88,6 +87,7 @@ from promptpotter.infrastructure.store.layout import (
     cycle_ledgers,
     inner_cycle_ledgers,
 )
+from promptpotter.infrastructure.store.log import Log
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
@@ -343,6 +343,15 @@ def ledger_line(raw: bytes) -> CycleRecord:
     return RECORDS.parse(kind[1].decode(), raw)
 
 
+def ledger_log(path: Path) -> Log[CycleRecord]:
+    """A ledger's rows as `ledger_line` reads them back."""
+    return Log(path, _ledger_row)
+
+
+def _ledger_row(record: CycleRecord) -> bytes:
+    return json.dumps(record.model_dump(mode="json", fallback=str), ensure_ascii=False).encode()
+
+
 class _Feeder:
     def __init__(self, ledger: Path, folds: dict[_Make, LedgerFold[Any, Any]]) -> None:
         self.folds = folds
@@ -569,7 +578,7 @@ class LedgerIndex(_LedgerTail):
                 at = self._lines - 1 if at is None else at
             warning = stale_file_warning(projection.derives, at, _reason(fault))
             try:
-                appended = append_jsonl(self._path, warning.model_dump(mode="json", fallback=str))
+                appended = ledger_log(self._path).append(warning)
             except NotFoundError:
                 return
             ((raw, landed),) = appended.each()

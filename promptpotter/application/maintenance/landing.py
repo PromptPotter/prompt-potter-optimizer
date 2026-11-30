@@ -51,7 +51,7 @@ from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.job import JOB_ADAPTER, Job
 from promptpotter.domain.optimizer_state import STATE_KINDS
 from promptpotter.domain.prompt_block import Presumption
-from promptpotter.domain.records.money import BankedSpend, Refund
+from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.spend import ZERO_SPEND
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure import projections
@@ -181,11 +181,11 @@ class Refunded(NamedTuple):
 
     book: ChargeBook
     unit: Path
-    refund: Refund
+    refunded: BankedSpend
 
     @property
     def said(self) -> str:
-        spent = self.refund.refunded
+        spent = self.refunded
         return (
             f"refund {self.book.account_dir.name} ${spent.used_usd + spent.rate_priced_usd:.4f}"
             f" ({spent.used_tokens:,} tokens) for {self.unit}"
@@ -318,7 +318,7 @@ class Landing(NamedTuple):
 def _refunded_by_account(refunds: Sequence[Refunded]) -> dict[str, float]:
     by: dict[str, float] = {}
     for one in refunds:
-        spent = one.refund.refunded
+        spent = one.refunded
         name = one.book.account_dir.name
         by[name] = by.get(name, 0.0) + spent.used_usd + spent.rate_priced_usd
     return by
@@ -334,8 +334,7 @@ def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ..
         since = None if grant is None else grant.granted_at
         for unit in units:
             if (billed := billed_under(book, unit, since=since)) != ZERO_SPEND:
-                refunded = Refund(unit=book.held_on(unit), refunded=BankedSpend.of(billed))
-                refunds.append(Refunded(book, unit, refunded))
+                refunds.append(Refunded(book, unit, BankedSpend.of(billed)))
     return tuple(refunds)
 
 
@@ -607,7 +606,7 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
         gone = {one.path for one in (*runs, *torn)}
         refunds = tuple(refund for refund in landing.refunds if refund.unit in gone)
         for refund in refunds:
-            refund.book.append(refund.refund)
+            refund.book.refund(refund.unit, refund.refunded)
     applied = landing._replace(
         rows=tuple(rows), runs=tuple(runs), torn=tuple(torn), kept=tuple(kept), refunds=refunds
     )

@@ -40,6 +40,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from factories import (
     archive_row,
     billed_call,
+    booked,
     cycle_result,
     declaration_of,
     fact_root,
@@ -3484,7 +3485,7 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
         return bill
 
     book = ChargeBook(built_stores.campaigns.workspace)
-    book.append(hold("whole"), bill("whole"), Lapse(hold_id="whole", bound=Budget(usd=0.1)))
+    booked(book, hold("whole"), bill("whole"), Lapse(hold_id="whole", bound=Budget(usd=0.1)))
     assert not plan_landing(built_stores.root, reset=False).runs, "a whole settle dropped"
     # Written before one fact landed in one append: another writer's hold between a settle's parts.
     for line in (
@@ -3493,7 +3494,7 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
         hold("other"),
         Lapse(hold_id="split", bound=Budget()),
     ):
-        book.append(line)
+        booked(book, line)
     found = plan_landing(built_stores.root, reset=False)
     assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"
     assert not found.refused, "a run file no live run reaches refused the landing"
@@ -3513,7 +3514,7 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
             hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
             resource="optimizer", node="l1_generate", ledger=on,
         )  # fmt: skip
-        book.append(hold, bill)
+        booked(book, hold, bill)
     ledger.path.parent.mkdir(parents=True, exist_ok=True)
     ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
     before = account_bill(book).host.used_usd

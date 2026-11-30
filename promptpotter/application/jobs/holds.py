@@ -51,7 +51,6 @@ from promptpotter.domain.money_text import CEILING_METER_LABELS, LifetimeSpend, 
 from promptpotter.domain.phases import RunState
 from promptpotter.domain.records.money import (
     Hold,
-    Release,
     StandingBudgetRecord,
 )
 from promptpotter.domain.run_handles import Spawner
@@ -285,7 +284,7 @@ def change_budget(
             )
             if job is not None:
                 hold = money_on(stores.charges.path).holds[job.job_id]
-                stores.charges.append(hold.restated(hold.bound.over(reserve)))
+                stores.charges.restate(hold, hold.bound.over(reserve))
         _move_campaign_money(
             change, asked=requested, stores=stores, job_registry=job_registry, campaign=campaign
         )
@@ -465,13 +464,13 @@ def hold_job(stores: Stores, job_id: str, bound: Budget, *, spawner: Spawner | N
     its job, naming the kind the spawner files the run's sends as."""
     parent = None if spawner is None else draws_on(held(spawner.book, SpendBook))
     kind = None if spawner is None else spawner.kind
-    stores.charges.append(Hold.unspent(job_id, bound, parent=parent, resource=kind))
+    stores.charges.hold(job_id, bound, parent=parent, resource=kind)
 
 
 def release_run(stores: Stores, hold_id: str) -> None:
     """The job's hold closes once: at its line's end, its job's release, or `reap_dead_runs`."""
     if hold_id in money_on(stores.charges.path).open:
-        stores.charges.append(Release(hold_id=hold_id))
+        stores.charges.release(hold_id)
 
 
 def reap_dead_runs(projects_root: Path, job_registry: JobRegistry) -> None:

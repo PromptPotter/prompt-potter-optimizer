@@ -37,7 +37,8 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.infrastructure.holders import hold_released, producer_alive
-from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR, append_line, appending
+from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
+from promptpotter.infrastructure.store.log import Log
 from promptpotter.infrastructure.store.read_model import LineIndex
 from promptpotter.shared.errors import ConflictError, FileKind, IdempotencyKeyReusedError
 from promptpotter.shared.identity import Principal
@@ -424,16 +425,13 @@ class _Book:
         return self._state, self._line
 
 
-def _encoded(*rows: CommandLogRow) -> bytes:
-    return b"\n".join(COMMAND_LOG_ADAPTER.dump_json(row) for row in rows)
-
-
-class CommandLog:
+class CommandLog(Log[CommandLogRow]):
     """One account's log; `build_stores` opens it once, as `Stores.commands`. *jobs_dir* holds
     the producers whose death ends a filing they never ended."""
 
     def __init__(self, account: WorkspaceDir, jobs_dir: Path) -> None:
-        self.path, self.jobs_dir = command_log_path(account), jobs_dir
+        super().__init__(command_log_path(account), COMMAND_LOG_ADAPTER.dump_json)
+        self.jobs_dir = jobs_dir
 
     def book(self) -> CommandBook:
         state, line = LineIndex.of(self.path, (_Book,)).view(_Book)
@@ -442,7 +440,8 @@ class CommandLog:
     def file(self, record: CommandRecord) -> None:
         """A filing's id and its key are the log's own: refused inside the write that would land a
         second one, so two calls under one id, or one matched key, never both act."""
-        with appending(self.path) as put:
+
+        def check() -> None:
             book = self.book()
             if book.filing(record.command_id) is not None:
                 raise ConflictError(
@@ -458,10 +457,8 @@ class CommandLog:
                     "read its answer",
                     code="idempotency_key_acting",
                 )
-            put(_encoded(record))
 
-    def append(self, *rows: CommandLogRow) -> None:
-        append_line(self.path, _encoded(*rows))
+        self.append(record, check=check)
 
     def ack(self, command_id: str, status: CommandAckStatus, detail: str = "") -> None:
         self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))

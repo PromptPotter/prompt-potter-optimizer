@@ -1,0 +1,87 @@
+# Backbone v2: seven pieces on one spine
+
+Direction of travel, decided by the operator on 2026-11-30. When it has shipped, this file is deleted, and its
+history stays in git as the record of why the re-implementation took this shape. Why each boundary sits where it does:
+[`decisions.md`](../decisions.md) § 0013.
+
+## What PromptPotter is
+
+A server that many users share. A user connects their own systems: a pipeline's tunables, or a backend.
+PromptPotter compares and optimizes those configurations, and it spends the user's money on model calls to do it.
+The backbone should be as simple as that sentence.
+
+## Why the overhaul changed course
+
+By the end of November the package was the same size it had been three weeks earlier, after about 490 commits. Its
+seams had improved: type cycles fell from 81 to 7, and re-export shims and unread served fields reached zero. But
+successive chains rewrote each other's output, because the target was a module tree, and a module tree has no fixed
+point.
+
+Two measurements changed the target:
+- **No cut of the directories keeps a real change in one place.** Scored on the feature and fix commits since
+  v0.8.19, the best cut found keeps about half of them inside one piece; today's layers keep fewer. Drawing boxes
+  differently does not make change local.
+- **Changes scatter by kind.** An account fact, a new served field or refusal, where a fact is filed, a run setting
+  and a money rule each touch several pieces, every time. They scatter because each kind of change has no single
+  recipe.
+
+So the target is a mechanism every change follows, plus the few top-level pieces that are known for sure. Module
+names and class names are leaves, and they may change.
+
+## The spine
+
+Commands come in, events are appended, state is folded from them, workers react, and views project. Ports sit at
+the edge.
+- **Logs are the record.** Each subject (an account, a campaign and its cycles, the box) has one append-only log of
+  typed events, written through one appender type.
+- **State is a pure fold** of its log. An object that carries in-flight state from function to function is a
+  missing event plus a fold.
+- **Commands are the only way to change anything.** One dispatcher checks a command against the folded state and
+  appends its events. All five entry points send commands.
+- **Workers do the slow work.** A run is a worker that reads its fold, asks the optimizer, scores through the
+  connector and appends results, so a crash and a resume are the same thing.
+- **Ports are the only I/O:** the user's systems, model providers, identity and storage. The environment is read
+  once, at the edge.
+- **Views are projections.** A surface puts them into words and decides nothing.
+
+Every change then has the same recipe: an event type, a fold clause, a command handler and a view field.
+
+## The seven pieces
+
+| Piece | Owns |
+|---|---|
+| **Host** | The box: its log of launches, the jobs and workers, and the locks that prove a process alive. Under it, the kernel: the home and the install's frozen settings. |
+| **Accounts** | Who asks, what they may do, and what they own, including their workspace and datasets. Identity is checked once, at the edge, and the opened account is handed inward. |
+| **Money** | One book: a hold, then a charge, then a release or refund. Balance, ceiling and quota are folds of it. One send door prices, holds and charges every model call. |
+| **Pipelines** | Anything with tunables, in one shape: a user's pipeline and every optimizer (`pipeline.yaml`). Nodes come from one library of kinds. Inside it sit the grading rank and the model-provider port. |
+| **Runs** | The loop. It walks an optimizer pipeline over a target pipeline and scores through one gateway. Self-optimization (L4) is a run whose target is an optimizer. |
+| **Records** | The content-keyed measurement archive and the logs. |
+| **Control** | The catalogue of commands, reads and refusals, and the served contract. The doors (CLI, the run skill, the embedded run, REST, the webapp, the landing and the worker entry) only put it into words. |
+
+Imports point inward along that order, and the gate states it.
+
+## An optimizer is yaml
+
+A third party's optimizer is not special. It has the same shape as the pipeline it optimizes: a manifest of nodes,
+mapped onto the one loop's propose, measure, select and adapt phases. A race, a panel, an archive and a rewrite are
+shared node kinds, and CAPO, GEPA, LEVI and potter become configurations of them. A missing capability is written as
+a new node kind, generic and easy to send as a pull request. A user's own optimizer is a manifest folder in their
+workspace, read the way a dataset is.
+
+## How it lands
+
+Six waves of chains with disjoint files. Each wave lands on the shape that makes the next one easiest:
+| Wave | What lands | The before-and-after anyone can run |
+|---|---|---|
+| 1 | One table of refusals; one appender for the folded logs; one writer of the money book; the opened account; the first shared node kind; the first run facts on the fold | "Which refusals exist?" was 160 literals in 61 files; now it is one table |
+| 2 | The session stops holding run state; one money position and one admission (the 981-line hold module goes); one opener for accounts; each piece declares its own files | "Where is a launch admitted?" becomes one pure function and one test |
+| 3 | The box log; one fold engine for account commands; the browser as a generated door; resume as the first iteration; one send door; the optimizers as yaml | "What is job X doing?" was eight files and locks; now it is one log, in order |
+| 4 | One worker entry and one run entry, the launch carriers gone; forks as two records; bulletins on the box; knobs served from their model | "What does a detached run need?" was six sites in four files; now it is a job id |
+| 5 | One money tree on the book; the environment and settings read once, at the edge | "Raise a ceiling" appends to exactly one log per axis |
+| 6 | Commands decided by their handlers; L4 as the same run; holds as leases; the account and identity logs; the stores bag dissolved; the gate stating the piece order | "A new command" drops from eight steps to five, shown as one real diff |
+
+Every link keeps every offline leg's decisions and requests unchanged, unless its brief names a move. Every link
+writes its missing fact as a test before it changes code. No link reverses another.
+
+**How progress is judged:** by the demonstration column first. Beside it, each wave reports the package's size, its
+classes, its import cycles, its edges against the piece order, and its test lines.

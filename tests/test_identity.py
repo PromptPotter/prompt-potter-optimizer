@@ -41,6 +41,7 @@ from factories import (
     PROMPT_INFO,
     arm_state,
     arm_walk,
+    booked,
     declaration_of,
     defaulted_config,
     fact_root,
@@ -3916,7 +3917,8 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
         ("lapsed-cell", book.hold_id, ledger.path),
         ("sibling-cell", None, stores.campaigns.ledger(sibling)),
     ):
-        stores.charges.append(
+        booked(
+            stores.charges,
             Hold(
                 hold_id=cell,
                 parent=parent,
