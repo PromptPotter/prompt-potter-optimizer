@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import atexit
 from dataclasses import dataclass
 from pathlib import Path
 
 from promptpotter.config import paths
-from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store import io
 
 
@@ -19,10 +17,6 @@ class Root:
     def __post_init__(self) -> None:
         # Opened in this process, so a write under it is placed in it (`io.py::open_home`).
         io.open_home(self.home)
-
-    def close(self) -> None:
-        """This home closed in this process: its producer token retires."""
-        producer_lock.retire_producer(self.jobs_dir)
 
     @classmethod
     def from_env(cls) -> Root:
@@ -49,10 +43,3 @@ class Root:
         one; never its directory: the generated schema registry beside a manifest is ours."""
         override = self.home / relative
         return override if override.is_file() else shipped
-
-
-@atexit.register
-def _close_every() -> None:
-    """A clean exit closes every home this process opened."""
-    for home in io.opened_homes():
-        Root(home).close()

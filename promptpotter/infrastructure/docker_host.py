@@ -11,7 +11,9 @@ from pathlib import Path
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.infrastructure import producer_lock
+from promptpotter.infrastructure.run_scope import bound_account, held
 from promptpotter.infrastructure.store.io import rmtree_robust
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CellInfrastructureError
 
 logger = logging.getLogger(__name__)
@@ -29,18 +31,20 @@ def _claim_path(home: Path, token: str) -> Path:
     return home / f"{token}.machine"
 
 
-def machine_producer(jobs_dir: Path | None) -> str:
+def cell_jobs_dir() -> Path:  # the bound account's, where every send-path reader reads it
+    return held(bound_account("a cell's container"), Stores).jobs_dir
+
+
+def machine_producer(jobs_dir: Path) -> str:
     """The token a container started under *jobs_dir* carries; only a claimed machine starts one."""
-    if (
-        jobs_dir is not None
-        and (token := producer_lock.minted_producer(jobs_dir))
-        and _claim_path(jobs_dir / PRODUCERS_DIR, token).is_file()
-    ):
+    if (token := producer_lock.minted_producer(jobs_dir)) and _claim_path(
+        jobs_dir / PRODUCERS_DIR, token
+    ).is_file():
         return token
     raise RuntimeError("no machine claimed: `claim_machine` runs before any container starts")
 
 
-def producer_scratch(jobs_dir: Path | None) -> Path:
+def producer_scratch(jobs_dir: Path) -> Path:
     return _SCRATCH_HOME / machine_producer(jobs_dir)
 
 
@@ -101,9 +105,9 @@ def machine_step() -> Iterator[None]:
 
 
 async def run_cell_container(
-    jobs_dir: Path | None, name: str, *args: str, env: Mapping[str, str], timeout: float
+    name: str, *args: str, env: Mapping[str, str], timeout: float
 ) -> tuple[int, str]:
-    label = f"{_PRODUCER_LABEL}={machine_producer(jobs_dir)}"
+    label = f"{_PRODUCER_LABEL}={machine_producer(cell_jobs_dir())}"
     try:
         return await docker(
             "run", "--rm", "--name", name, "--label", label, "--add-host", HOST_ROUTE, *args,
@@ -218,6 +222,6 @@ def claim_machine(jobs_dir: Path) -> None:
     sweep's to reclaim (`reaper.py::sweep`), whose fault `machine-status` serves."""
     token = producer_lock.this_producer(jobs_dir)
     claim = _claim_path(jobs_dir / PRODUCERS_DIR, token)
-    # A home's close retires the claim with the lock (`producer_lock.py::retire_producer`).
+    # The token's retire takes the claim with the lock (`producer_lock.py::retire_producer`).
     claim.touch(exist_ok=True)
     producer_scratch(jobs_dir).mkdir(parents=True, exist_ok=True)

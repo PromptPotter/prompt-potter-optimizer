@@ -51,6 +51,7 @@ from promptpotter.infrastructure.dataset_hub import from_hub
 from promptpotter.infrastructure.docker_host import (
     HOST_ROUTE,
     PACKAGE_CACHE_PROXY,
+    cell_jobs_dir,
     docker,
     docker_daemon_fault,
     ensure_package_cache,
@@ -1035,7 +1036,6 @@ class _Episode:
     query: str
     task: dict[str, Any]
     task_root: Path
-    jobs_dir: Path | None
     reward_key: str
     agent_name: str
     agent_kwargs: dict[str, Any]
@@ -1089,7 +1089,6 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         query=sample.query,
         task=task,
         task_root=_panel_dir(workload),
-        jobs_dir=workload.jobs_dir,
         reward_key=panel.reward_key or DEFAULT_TASK_REWARD_KEY,
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
@@ -1113,11 +1112,11 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
 def _trial_config(episode: _Episode, skills: list[str]) -> Any:
     from harbor.models.trial import config as harbor_config
 
-    os.environ[_PRODUCER_ENV] = machine_producer(episode.jobs_dir)
+    os.environ[_PRODUCER_ENV] = machine_producer(cell_jobs_dir())
     os.environ[_HOST_ROUTE_ENV] = HOST_ROUTE
     return harbor_config.TrialConfig(
         task=_task_config(episode.task, episode.task_root, harbor_config),
-        trials_dir=producer_scratch(episode.jobs_dir),
+        trials_dir=producer_scratch(cell_jobs_dir()),
         agent=harbor_config.AgentConfig(
             name=episode.agent_name,
             model_name=episode.harbor_model_name,

@@ -226,7 +226,6 @@ async def _session(
             experiment=experiment,
             experiment_dir=None if panel is None else panel.directory,
             program=program,
-            jobs_dir=stores.jobs_dir,
         ),
         jobs_dir=stores.jobs_dir,
     )

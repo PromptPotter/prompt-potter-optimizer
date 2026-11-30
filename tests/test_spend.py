@@ -3207,10 +3207,10 @@ def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
 async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured(
     world: World,
 ) -> None:
-    async def ran(workload: InProcessWorkload, *_args: Any) -> dict[str, Any]:
+    async def ran(_workload: InProcessWorkload, *_args: Any) -> dict[str, Any]:
         return {
             "data": {
-                "answer": docker_host.machine_producer(workload.jobs_dir),
+                "answer": docker_host.machine_producer(docker_host.cell_jobs_dir()),
                 "terminal_node": "agent",
             }
         }
@@ -3250,7 +3250,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
     # The machine claimed off the loop, as a session's opening claims it, and the producer its trials are
     # labelled with: restored after.
     monkeypatch.setenv(harbor._PRODUCER_ENV, "")
-    docker_host.claim_machine(tmp_path / "jobs")
+    docker_host.claim_machine(docker_host.cell_jobs_dir())
     client = BackendClient(
         harbor.CONNECTOR,
         endpoint=None,
@@ -3261,7 +3261,6 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
             ),
             experiment_dir=tmp_path,
             program=None,
-            jobs_dir=tmp_path / "jobs",
         ),
         jobs_dir=tmp_path / "jobs",
     )

@@ -28,6 +28,7 @@ from promptpotter.domain.scoring import TurnRecord
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.infrastructure.docker_host import (
+    cell_jobs_dir,
     docker,
     docker_daemon_fault,
     machine_step,
@@ -411,7 +412,7 @@ async def _in_process_run(
         await _check_image(str(image))
 
     name = f"pp-dbllmbench-{uuid4().hex[:12]}"
-    work = producer_scratch(workload.jobs_dir) / name
+    work = producer_scratch(cell_jobs_dir()) / name
     work.mkdir()
     try:
         (work / "config.yml").write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
@@ -433,9 +434,7 @@ async def _in_process_run(
             args += ["-e", key]
         args += ["-v", f"{work}:{_WORK}", str(image), "sh", "-c", cut, "sh", str(template)]
         with machine_step():
-            code, log = await run_cell_container(
-                workload.jobs_dir, name, *args, env=env, timeout=_CELL_ENVELOPE_S
-            )
+            code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
         try:
             written = json.loads((work / "out.json").read_text(encoding="utf-8"))
             records = list(written["questions"][0]["dbs"][db]["results"])

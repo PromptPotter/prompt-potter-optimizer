@@ -184,10 +184,6 @@ def open_home(home: Path) -> None:
             _HOMES.sort(key=len, reverse=True)
 
 
-def opened_homes() -> list[Path]:
-    return [Path(long_form(root[:-1])) for root in _HOMES]
-
-
 def _placed(at: str) -> tuple[str, str] | None:
     root = next((root for root in _HOMES if at.startswith(root)), None)
     return None if root is None else (root[:-1], at[len(root) :].replace(os.sep, "/"))

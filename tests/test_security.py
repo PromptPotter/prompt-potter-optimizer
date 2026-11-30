@@ -2979,18 +2979,18 @@ def test_a_write_is_placed_in_the_home_that_opened_it_and_one_before_any_raises(
     assert not (outer / "jobs" / "j.json").exists(), "an unplaced write landed"
 
 
-def test_a_closed_home_retires_its_producer_token_and_its_machine_claim(
+def test_a_retired_producer_takes_its_token_and_its_machine_claim(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # A token outliving its home reads as a live producer there: its jobs are never reclaimed. A
-    # claim outliving it would make the next sweep ask docker for a producer that is gone.
+    # A token outliving its process reads as a live producer: its jobs are never reclaimed. A claim
+    # outliving it would make the next sweep ask docker for a producer that is gone.
     monkeypatch.setattr(docker_host, "_SCRATCH_HOME", tmp_path / "scratch")
     root = fact_root()
     docker_host.claim_machine(root.jobs_dir)
     token = producer_lock.this_producer(root.jobs_dir)
     claim = producer_lock.producer_path(root.jobs_dir, token).with_suffix(".machine")
     assert claim.exists(), "the claim was never filed beside the lock"
-    root.close()
+    producer_lock.retire_producer(root.jobs_dir)
     assert not producer_lock.producer_path(root.jobs_dir, token).exists(), "the token stood"
     assert not claim.exists(), "the machine claim outlived its token"
     assert producer_lock.minted_producer(root.jobs_dir) is None, "the process still names it"

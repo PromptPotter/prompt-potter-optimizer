@@ -3,6 +3,7 @@ one producer token a process holds per jobs dir, which its jobs name and its con
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import secrets
@@ -101,9 +102,9 @@ def producer_path(jobs_dir: Path, producer_id: str) -> Path:
 
 
 def this_producer(jobs_dir: Path) -> str:
-    """This process's token for *jobs_dir*'s home, minted on first ask and held while the home is
-    open (`store/root.py::Root.close`): what admits a job (`Job.producer_id`) and labels a
-    container (`docker_host.py::claim_machine`)."""
+    """This process's token for *jobs_dir*'s home, minted on first ask and held until it retires
+    (`retire_producer`): what admits a job (`Job.producer_id`) and labels a container
+    (`docker_host.py::claim_machine`)."""
     key = jobs_dir.resolve()
     with _minting:
         if (producer_id := minted_producer(jobs_dir)) is not None:
@@ -138,7 +139,7 @@ def reclaim_producer(path: Path) -> None:
 
 
 def retire_producer(jobs_dir: Path) -> None:
-    """*jobs_dir*'s home closed in this process: its token's files go, its lock and a machine claim
+    """This process's token under *jobs_dir* retires: its files go, its lock and a machine claim
     (`docker_host.py::claim_machine`), since its jobs are terminal and no probe would reclaim them."""
     with _guard:
         producer_id = _tokens.pop(jobs_dir.resolve(), None)
@@ -147,3 +148,12 @@ def retire_producer(jobs_dir: Path) -> None:
         for held in path.parent.glob(f"{producer_id}.*"):
             with contextlib.suppress(OSError):
                 held.unlink()
+
+
+@atexit.register
+def _retire_every() -> None:
+    """A clean exit retires every token this process minted."""
+    with _guard:
+        minted = list(_tokens)
+    for jobs_dir in minted:
+        retire_producer(jobs_dir)

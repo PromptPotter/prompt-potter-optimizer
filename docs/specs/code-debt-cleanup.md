@@ -902,8 +902,13 @@ budgets.
   build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
   process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
   reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
-  reads `cycle_money` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Re-test:**
-  cProfile of `line`: `money_on` calls per send at most the doors it passes (6).
+  reads `cycle_money` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
+  b10-book** (stopped, `wip/b10-book` at `f3a3278e6`, unlanded): folding each door to one charge-book read and one
+  `cycle_money` read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
+  `fits` 3.2 (`turns.py::affordable`, from `launch`, each `fill` and each catch-up start), `exhausted` 1.8
+  (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
+  launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
+  **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
 
 **Unexamined:** none (w10-tests read each against the Target; what it found is a row below).
 

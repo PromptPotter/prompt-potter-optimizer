@@ -2264,7 +2264,7 @@ def traced(out: Path) -> Iterator[None]:
     """Files into *out* as the leg ends each package line a function of it ran, as PEP 669 reports
     it (once a line, then disabled, so the leg pays for each line once; re-enabled as the next leg
     starts), by package-relative POSIX path, so a trace reads the same from every tree, the lines
-    its home's close included."""
+    its producer's retire included."""
     package = f"{PACKAGE_ROOT}{os.sep}"
     ran: dict[str, set[int]] = defaultdict(set)
     monitoring = sys.monitoring
@@ -2281,9 +2281,9 @@ def traced(out: Path) -> Iterator[None]:
     try:
         yield
     finally:
-        # The leg's home closes inside its trace, straight or pooled (`serve_legs`), so both file
-        # the same lines and a pooled worker holds no token of a home it served.
-        Root.from_env().close()
+        # The leg's producer retires inside its trace, straight or pooled (`serve_legs`), so both
+        # file the same lines and a pooled worker holds no token of a home it served.
+        producer_lock.retire_producer(Root.from_env().jobs_dir)
         monitoring.set_events(monitoring.COVERAGE_ID, 0)
         monitoring.register_callback(monitoring.COVERAGE_ID, monitoring.events.LINE, None)
         monitoring.free_tool_id(monitoring.COVERAGE_ID)
