@@ -51,6 +51,9 @@ class CycleIndex(FrozenModel):
     spawned_by: SpawnedBy | None = None
     scorer_cell_formula: str | None = None
     interventions: list[Intervention] = Field(default_factory=list)
+    # The round of the line's first human act, a parent's below the fork's cut included: a cell the
+    # line measures at or past it grades C (`measurement_provenance.py::grade_answer`).
+    intervened_at: int | None = None
     superseded_by: str | None = None
     rounds: list[IndexRound] = Field(default_factory=list)
     # Rounds an arm walked in that no close stands for yet.
@@ -70,7 +73,7 @@ class CycleIndex(FrozenModel):
 
     @property
     def human_intervened(self) -> bool:
-        return bool(self.interventions)
+        return self.intervened_at is not None
 
     @property
     def rounds_closed(self) -> int:

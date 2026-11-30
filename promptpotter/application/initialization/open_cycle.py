@@ -40,8 +40,8 @@ from promptpotter.application.session import (
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import RUN_LIMITS
+from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase
@@ -58,7 +58,6 @@ from promptpotter.infrastructure.projections.live_dashboard import DashboardChec
 from promptpotter.infrastructure.run_scope import held, rescope
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.session_pointer import save_active_pointer
-from promptpotter.infrastructure.store.stores import Stores
 
 if TYPE_CHECKING:
     from promptpotter.application.jobs.launcher.opening import ForkCut
@@ -224,35 +223,18 @@ async def onto_fork(session: Session, cut: ForkCut) -> Session:
     return session
 
 
-def _init_cycle(session: Session, *, resume_from_round_override: int | None) -> None:
+def _init_cycle(session: Session) -> None:
     """A present-but-BROKEN cycle propagates: swallowing it re-spends the campaign from scratch."""
-    store = session.store.campaigns
-    hop = session.hop
-    # Before anything that can raise: a fork's state is its parent's until this line.
-    session.state.resumed_from_round = (
-        _next_round(session.store, hop)
-        if resume_from_round_override is None
-        else store.rewind_enters(hop, resume_from_round_override)
-    )
     # Restated on every launch: the backend may have moved its axes since.
     session.record_resolved_run()
-    store.write_optimized_surface(
-        hop,
+    session.store.campaigns.write_optimized_surface(
+        session.hop,
         session.bound_resolution.chain.value_tree(
             prompt_delivery=session.backend_client.connector.prompt_delivery(
                 session.pipeline_params
             )
         ),
     )
-    existing = store.load(hop, moment=None)
-    if existing is not None:
-        session.state.human_intervened = existing.human_intervened
-
-
-def _next_round(stores: Stores, hop: CycleHop) -> int:
-    """The round NUMBER after the highest one closed, never a count: round 0 on a line with none."""
-    last = stores.campaigns.standing_rounds(hop, moment=None).last_closed
-    return 0 if last is None else last + 1
 
 
 def _campaigns_on_origin(session: Session, survey: CampaignSurvey) -> list[str]:
@@ -324,7 +306,7 @@ async def open_line_cycle(
 
     INIT stays open: its caller moves onto a fork first (`onto_fork`), then closes it (`close_init`).
     """
-    _init_cycle(session, resume_from_round_override=mode.from_round)
+    _init_cycle(session)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
     await _enter_init(list(session.drawn.search), session, framing, survey)
@@ -333,9 +315,6 @@ async def open_line_cycle(
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
     cycle = Cycle.start(origin, framing=framing, session=session, survey=survey)
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
-    if cut is not None:
-        # Off the fork's own chain: one cut at round 0 walks the origin again.
-        session.state.resumed_from_round = _next_round(session.store, cut.child)
     return cycle, cut
 
 
@@ -359,7 +338,7 @@ def close_init(cycle: Cycle) -> None:
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),
-                resumed_from_round=session.state.resumed_from_round,
+                resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(cycle.framing),

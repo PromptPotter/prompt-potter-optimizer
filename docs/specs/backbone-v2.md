@@ -73,8 +73,8 @@ workspace, read the way a dataset is.
 Six waves of chains with disjoint files. Each wave lands on the shape that makes the next one easiest:
 | Wave | What lands | The before-and-after anyone can run |
 |---|---|---|
-| 1 | One table of refusals; one appender for the folded logs; one writer of the money book; the opened account; the first shared node kind; the first run facts on the fold | "Which refusals exist?" was 160 literals in 61 files; now it is one table |
-| 2 | The session stops holding run state; one money position and one admission (the 981-line hold module goes); one opener for accounts; each piece declares its own files | "Where is a launch admitted?" becomes one pure function and one test |
+| 1 | One appender for the folded logs; one writer of the money book; the opened account; the first shared node kind; the first run facts on the fold | "How does an optimizer race candidates?" was three race classes in three files; now it is one race whose one switch is its test |
+| 2 | One table of refusals; the session stops holding run state; one money position and one admission (the 981-line hold module goes); one opener for accounts; each piece declares its own files | "Where is a launch admitted?" becomes one pure function and one test |
 | 3 | The box log; one fold engine for account commands; the browser as a generated door; resume as the first iteration; one send door; the optimizers as yaml | "What is job X doing?" was eight files and locks; now it is one log, in order |
 | 4 | One worker entry and one run entry, the launch carriers gone; forks as two records; bulletins on the box; knobs served from their model | "What does a detached run need?" was six sites in four files; now it is a job id |
 | 5 | One money tree on the book; the environment and settings read once, at the edge | "Raise a ceiling" appends to exactly one log per axis |

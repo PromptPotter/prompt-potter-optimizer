@@ -140,6 +140,10 @@ and `landing_key.py`; what it found is a row below).
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
   the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
+- **A dry-run landing writes into the data root** (v0.9.0 prep, 11-30): `land-data --dry-run` on a copy of the
+  box left one `.cache/ledger-folds/*.pickle`, so a second dry-run proved 808 files where the first proved 807.
+  A ledger read under the landing snapshots its fold. Root: a dry-run's reads write nothing. **Re-test:** a
+  dry-run leaves the data root's file list unchanged.
 
 ## 03 · Runner, round, bench
 
@@ -430,6 +434,10 @@ written under the gate.
   catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
   pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
   **Re-test:** a stamp that fails leaves the claim reading its failure.
+- **A kept refusal is served again without its acts** (v2-K1a, 11-30): `domain/command_events.py::KeptRefusal.raised`
+  rebuilds a bare `PotterError` from code, message and details, so a retry or a later door drops the
+  `Refusal`'s `next_acts` and `notes`. Root: the kept `Refusal` is what a door serves, never re-raised through
+  a lossy error. **Rides with:** K1. **Re-test:** a rejected act read twice serves its `next_acts` both times.
 
 ## 07 · Config, pipeline, datasets
 
@@ -734,6 +742,14 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **No door can list the refusals it serves** (v2-K1a census, 11-30): codes come from literal `code=` (160
+  sites), a class default (`NotFoundError` → `not_found`), a default argument (`jobs/quota.py` `rate_limited`),
+  constants and f-strings (`origin_resolving.py`, `host_surface.py`), two enums above `shared/`
+  (`domain/bench.py::PassRefusal`, `config/prompt_blocks.py::PackRefusalKind`), `main.py`'s routing codes and
+  `worded_refusal`. `read_only` has two holders (`domain/hierarchy.py`, `PassRefusal.READ_ONLY`). Acts are
+  computed per instance at eight codes (`not_found`, `bad_request`, `diagnostic_refused`, `version_conflict`, …),
+  so a row holds code, status and words, never acts. Open: where the rows are declared. **Rides with:** K1
+  (backbone v2, wave 2). **Re-test:** one table lists every served code, and a test fails on a code outside it.
 - **The TS row union borrows the Python deep-read union's name** (wr3-subtree, 11-29): `webapp/lib/api/types.ts`'s
   `HierarchyEntry` is the listing's row union, while `domain/hierarchy.py::HierarchyEntry` is the deep-read union
   (TS `SubtreeEntry`). Separately, `CampaignMenu.tsx` guards a null `delete` that the listing never serves,

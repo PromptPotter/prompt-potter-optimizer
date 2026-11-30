@@ -9,6 +9,7 @@ from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, run_end
 from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
 from promptpotter.application.session import Session
+from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.stop import RunEnd, StopLoop
@@ -39,7 +40,7 @@ async def enter_round(cycle: Cycle, round_num: int) -> StopLoop | None:
 
 async def run_round_loop(cycle: Cycle) -> RunEnd:
     """The members initialize, then rounds run on: round 0, a closed one's replay past it."""
-    round_num = cycle.session.state.resumed_from_round
+    round_num = cycle.session.store.campaigns.read(cycle.session.hop, RESUMED_FROM_ROUND)
     # Round 0 counts toward no cap and no step pause.
     clean_rounds = round_num - 1
     try:

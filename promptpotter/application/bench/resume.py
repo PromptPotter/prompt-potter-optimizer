@@ -12,7 +12,7 @@ from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.mask.divergence import Verdict, VerdictOutcome, find_divergences
 from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRound
 from promptpotter.application.scoring.closed_rounds import closed_rounds
-from promptpotter.domain.cycle_state import StandingRounds
+from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
 from promptpotter.domain.records.lineage import ArmAct
@@ -177,17 +177,21 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut |
     included; a fork is answered cut and untaken (`initialization/open_cycle.py::onto_fork` takes it)."""
     session = cycle.session
     campaign_store, hop = session.store.campaigns, session.hop
-    resumed_from_round = session.state.resumed_from_round
+    # Decided on the round this run enters, before its rewind is written: a halt displaces nothing.
+    rewind, accept = mode.from_round, mode.on_divergence == OnDivergence.ACCEPT
+    resumed_from_round = (
+        campaign_store.read(hop, RESUMED_FROM_ROUND)
+        if rewind is None
+        else campaign_store.rewind_enters(hop, rewind)
+    )
     scorer = session.state.scoring.scorer
     prior = closed_rounds(session.store, hop, scorer, before_round=resumed_from_round, moment=None)
     cycle.replay_priors(prior)
 
-    # Decided on the round this run enters, before its rewind is written: a halt displaces nothing.
-    rewind, accept = mode.from_round, mode.on_divergence == OnDivergence.ACCEPT
     standing = campaign_store.standing_rounds(hop, moment=None)
     if rewind is not None:
         standing = standing.displaced(resumed_from_round, resumed_from_round)
-    found = None if accept else _divergence(cycle, prior, standing)
+    found = None if accept else _divergence(cycle, prior, standing, resumed_from_round)
     if found is not None and not found[1] and mode.on_divergence == OnDivergence.HALT:
         div = found[0]
         raise ResumeDivergenceError(
@@ -224,7 +228,7 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
 
 
 def _divergence(
-    cycle: Cycle, prior: list[Round], standing: StandingRounds
+    cycle: Cycle, prior: list[Round], standing: StandingRounds, resumed_from_round: int
 ) -> tuple[ReplayMismatch, bool] | None:
     """The first divergence of the line, and whether this resume CAUSED it."""
     session = cycle.session
@@ -232,5 +236,5 @@ def _divergence(
     if div is not None:
         return div, False
     # The round about to run has no round file, so the walk cannot visit it.
-    stale = _stale_generation(standing, prior, session.state.resumed_from_round, session.optimizer)
+    stale = _stale_generation(standing, prior, resumed_from_round, session.optimizer)
     return None if stale is None else (stale, True)

@@ -142,7 +142,12 @@ from promptpotter.domain.cycle_paths import (
     CycleHop,
     Subject,
 )
-from promptpotter.domain.cycle_state import CYCLE_FACTS, WALKED_ANSWERS, CycleState
+from promptpotter.domain.cycle_state import (
+    CYCLE_FACTS,
+    RESUMED_FROM_ROUND,
+    WALKED_ANSWERS,
+    CycleState,
+)
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
@@ -158,11 +163,14 @@ from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.narration import Narration
 from promptpotter.domain.origin_panel import OriginPanel, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
+from promptpotter.domain.phase_acts import InitClosed
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import (
+    ArmAct,
+    ArmActRecord,
     CycleMintedRecord,
     CycleStart,
     CycleSupersededRecord,
@@ -171,7 +179,7 @@ from promptpotter.domain.records.lineage import (
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
-from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.ruler import DeltaRuler
@@ -1553,6 +1561,25 @@ def test_a_resume_rewinding_that_halts_on_a_divergence_below_it_displaces_no_rou
 
 
 @pytest.mark.usefixtures("optimizing_memory")
+def test_a_resume_rewinding_enters_the_round_past_its_cut_on_its_init_and_its_final(
+    world: World, line: Shared
+) -> None:
+    adopted, (hop, _) = world.adopt(line), line.made
+    closed = adopted.stores.campaigns.standing_rounds(hop, moment=None).last_closed
+    assert closed is not None
+    ran = asyncio.run(adopted.resume(hop, from_round=closed - 1, step_rounds=0))
+    inits = [
+        r.act.resumed_from_round
+        for r in adopted.records(hop)
+        if isinstance(r, PhaseRecord) and isinstance(r.act, InitClosed)
+    ]
+    entered = adopted.stores.campaigns.read(hop, RESUMED_FROM_ROUND)
+    assert inits[-1] == ran.result.final.resumed_from_round == entered == closed, (
+        "the rewound launch entered another round than the one past its cut"
+    )
+
+
+@pytest.mark.usefixtures("optimizing_memory")
 def test_a_line_rebased_onto_a_fork_names_the_fork_in_its_stop(world: World, line: Shared) -> None:
     adopted, (hop, _) = world.adopt(line), line.made
     adopted.edit_proposer()
@@ -1948,6 +1975,59 @@ def test_a_panel_fork_off_a_candidate_runs_its_record_and_sends_only_the_operato
         assert index is not None and not index.human_intervened, (
             "a panel fork steering inside the menu was stamped babysat"
         )
+
+
+# A human act stands at the round it landed in: a fork that lifts that round keeps it, one that
+# re-runs it starts clean.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_fork_inherits_the_lines_human_act_it_lifts_and_starts_clean_where_it_reruns_it(
+    world: World, line: Shared
+) -> None:
+    stores, (hop, _) = world.adopt(line).stores, line.made
+    store = stores.campaigns
+    # What a walk holds over its pass (`walk.py::open_walk`), taken before the act lands.
+    walking = LedgerIndex.of(store.ledger(hop)).live(CycleState)
+    store.act(hop, ArmAct.SKIP)
+    acted = store.load(hop, moment=None)
+    assert acted is not None and acted.intervened_at == walking.intervened_at == 2, (
+        "the act stood off the line's round, or a pass's held fold never read it"
+    )
+    held = {}
+    for cut in (1, 2, 3):
+        asked = ForkCyclePayload(
+            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=cut, keep_rounds=True
+        )
+        index = store.load(cut_operator_fork(stores, asked, CycleStart()).child, moment=None)
+        assert index is not None
+        held[cut] = (index.intervened_at, index.human_intervened)
+    assert held == {1: (None, False), 2: (None, False), 3: (2, True)}, (
+        "a fork inherited an act its cut displaced, or dropped one its cut keeps"
+    )
+
+
+# Graded once, as filed: the line's cells filed before its act keep their grade, and a fork
+# keeping the act grades C what it files past it.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_cell_filed_before_the_lines_human_act_keeps_its_grade_and_one_past_it_grades_c(
+    world: World, line: Shared
+) -> None:
+    adopted, (hop, _) = world.adopt(line), line.made
+    stores = adopted.stores
+    stores.campaigns.act(hop, ArmAct.SKIP)
+    acted = stores.campaigns.last(hop, ArmActRecord)
+    assert acted is not None
+    fork = asyncio.run(adopted.fork(hop, 3, keep_rounds=True, budget=Budget(rounds=3))).hop
+    graded = {
+        (answer.created_at >= acted.timestamp, answer.provenance == "C")
+        for at in (hop, fork)
+        for r in adopted.records(at)
+        if isinstance(r, SampleScoredRecord)
+        and r.result.facts.answer
+        and (answer := stores.archive.answer(r.result.facts.answer)) is not None
+    }
+    assert graded == {(False, False), (True, True)}, (
+        "a cell was graded by its cycle, not by where it was filed against the line's act"
+    )
 
 
 def test_a_rewind_fork_asked_to_rewind_its_parent_too_refuses() -> None:

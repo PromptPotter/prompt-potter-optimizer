@@ -124,14 +124,11 @@ class LaunchSpan:
 class SessionState:
     """What the runner moves on its bound cycle: a fork's starts as a copy of its parent's."""
 
-    resumed_from_round: int = 1
     # Seated once, before any cell is read: by run init (`initialization/open_cycle.py`) or a pass's opener.
     scoring: ScorerSetup = field(init=False)
     # The ledger the seated scorer's basis was last filed on, and that basis: a re-seat or a fork
     # files it again.
     filed_basis: tuple[object, FoldBasis] | None = None
-    # Seeded off the cycle's index at init; afterwards written only by `act`.
-    human_intervened: bool = False
 
 
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
@@ -242,7 +239,6 @@ class Session(Launch):
     def act(self, act: ArmAct) -> None:
         """decisions.md § 0005: the act is banked on the cycle, and every run it scores after grades C."""
         self.store.campaigns.act(self.hop, act)
-        self.state.human_intervened |= act.babysits
 
     @property
     def campaign_id(self) -> str:

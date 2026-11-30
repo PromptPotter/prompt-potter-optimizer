@@ -480,6 +480,8 @@ class CycleState:
         self._frozen: dict[tuple[int, ArmKey], StandingArm] = {}
         # How far the live leg has re-read its round's read order.
         self._reread = 0
+        # The round of the line's first human act: a fork keeps its parent's below its cut.
+        self.intervened_at: int | None = None
         self._start_own()
 
     def _start_own(self) -> None:
@@ -503,6 +505,8 @@ class CycleState:
         # The rounds this ledger ran or restated, and the first it entered.
         self._own: set[int] = set()
         self._own_entered: int | None = None
+        # The standing launch's first entry, a rewind's or a fork's cut always: unset once it stops.
+        self._launch_entered: int | None = None
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -531,6 +535,8 @@ class CycleState:
             self.formula = formula
         if isinstance(record, _FACTS):
             self.facts = _fact(self.facts, cast("_CycleFact", record))
+        if isinstance(record, ArmActRecord) and record.act.babysits:
+            self._intervene()
         if isinstance(record, _LIMITS):
             self._limits.feed(record)
         if isinstance(record, _AUDITED):
@@ -550,6 +556,7 @@ class CycleState:
                     self._answer(rnd)
             case RunPhaseRecord(state=Paused() | Ended()):
                 self._answer(rnd)
+                self._launch_entered = None
             case RunPhaseRecord():
                 pass
             case LLMCallRecord():
@@ -590,9 +597,14 @@ class CycleState:
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
-            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's.
-            if record.cut_round is not None:
-                self._enter(record.cut_round, rewound=True, at=record.timestamp)
+            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's,
+            # and a parent's act in the cut's round or past it lands in a round the fork re-runs.
+            if (cut := record.cut_round) is not None:
+                self._enter(cut, rewound=True, at=record.timestamp)
+                if self.intervened_at is not None and self.intervened_at >= cut:
+                    self.intervened_at = None
+            if record.babysat:
+                self._intervene()
             return
         if isinstance(
             record, FoldBasisRecord | RunPhaseRecord | ProviderHoldRecord | ProviderEasedRecord
@@ -679,10 +691,16 @@ class CycleState:
         )
         self._own.add(rnd)
         self._own_entered = _earliest(self._own_entered, rnd)
+        if rewound or self._launch_entered is None:
+            self._launch_entered = rnd
         self._cells = _before(self._cells, rnd)
         self._frozen = _before(self._frozen, rnd)
         self.live = rnd
         self._reread = 0
+
+    def _intervene(self) -> None:
+        """A human act stands at the live round, a babysat mint's at its cut."""
+        self.intervened_at = _earliest(self.intervened_at, self.live or 0)
 
     def _read(self, order: list[tuple[ArmKey, int]], call: tuple[ArmKey, int]) -> None:
         if order[self._reread : self._reread + 1] != [call]:
@@ -711,12 +729,19 @@ class CycleState:
         return self._limits.value()
 
     @property
+    def resumed_from_round(self) -> int:
+        """The round the standing launch entered, else the next: round 0 on a line with no close."""
+        entered = self._launch_entered
+        return max(self.standing.rounds, default=-1) + 1 if entered is None else entered
+
+    @property
     def standing_budget(self) -> StandingBudgetRecord:
         return self._limits.standing
 
     def value(self) -> CycleView:
         """The aggregate plus the live round: a closed round's arms stand frozen at its close."""
-        return CycleView(self.facts, self._rounds(self.standing, self._frozen), self.formula)
+        rounds = self._rounds(self.standing, self._frozen)
+        return CycleView(self.facts, rounds, self.formula, self.intervened_at)
 
     def own_rounds(self) -> StandingRounds:
         """The rounds this ledger ran or restated, never those it stands on: a rebase fork stands on
@@ -1085,6 +1110,7 @@ class CycleView(NamedTuple):
     facts: CycleFacts
     rounds: StandingRounds
     formula: str | None
+    intervened_at: int | None
 
 
 def _own[V](_held: V, own: V, _span: NamedSpan) -> V:
@@ -1103,6 +1129,9 @@ DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
 # A fork stands on its parent's wiring and patches until its own.
 RUN_LIMITS: Line[RunLimits | None, RunLimits | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=attrgetter("limits")
+)
+RESUMED_FROM_ROUND: Line[int, int] = Line(
+    CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round")
 )
 
 
@@ -1123,6 +1152,7 @@ def _index_of(_held: CycleIndex | None, own: CycleView, span: NamedSpan) -> Cycl
         spawned_by=facts.spawned_by,
         scorer_cell_formula=formula,
         interventions=list(facts.interventions),
+        intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         rounds=[
             IndexRound(

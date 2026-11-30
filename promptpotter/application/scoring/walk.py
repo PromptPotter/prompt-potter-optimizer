@@ -27,6 +27,7 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import (
@@ -60,6 +61,7 @@ from promptpotter.infrastructure.run_scope import run_scope, scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
 from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.measurement_context import MeasuredPass, MeasurementRole
@@ -98,6 +100,8 @@ class WalkState:
     recorded: MeasuredPass | None
     # Where its cells are filed (`filed_entry`).
     entry: ArchiveEntry
+    # The cycle's fold, taken once a pass and fed as the run appends: a skip mid-pass moves it.
+    line: CycleState
     # The archive's answers by sample key, first read when a row is first sent or taken, never at
     # open: a row the walk never reaches costs no read.
     filed: dict[str, FiledAnswer] | None = None
@@ -143,7 +147,9 @@ class WalkState:
             self.kind,
             cell.facts,
             session.bound_resolution.chain,
-            human_intervened=session.state.human_intervened,
+            # Measured at the line's live round, at or past the act it holds: a fork's cut drops a
+            # later one, and a rewind in place keeps the cycle's own.
+            human_intervened=self.line.intervened_at is not None,
         )
         (answer,) = session.store.archive.file_answers(
             self.entry,
@@ -602,6 +608,7 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
         feed=feed,
         recorded=measuring,
         entry=entry,
+        line=LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState),
     )
     return Walk(
         order=dataset,
