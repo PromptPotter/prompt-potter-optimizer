@@ -1603,6 +1603,21 @@ def test_a_third_fork_is_refused_while_its_siblings_hold_the_ceiling_whole(
         shared_ceiling.launch(fork_c, 1.0)
 
 
+# The window the operator forks in: the run said it ended, and its job has not exited yet.
+def test_a_sibling_whose_run_recorded_its_stop_holds_none_of_the_ceiling_while_its_job_exits(
+    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
+) -> None:
+    fork_b, fork_c, job_b, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
+    built_stores.campaigns.declare_stop(fork_b, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
+    still = shared_ceiling.shared.get(job_b.job_id)
+    assert still is not None and still.holds_spend, "fork b's job exited before the window opened"
+    _, held_c = shared_ceiling.launch(fork_c, 1.0)
+    assert shared_ceiling.share(held_c) == pytest.approx(0.5), (
+        "$1.00 ceiling, $0.375 spent, fork a holding $0.125 more: fork b's recorded end left fork c "
+        "$0.50, and its exiting job held it back"
+    )
+
+
 def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_run_opens(
     built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:

@@ -86,7 +86,10 @@ test("Start runs the round live, and it pauses, resumes and forks", async ({ pag
   await page.getByRole("button", { name: /^Candidate C1\.\d/ }).first().click();
   await page.getByRole("button", { name: "Steer & fork" }).click();
   await shot(page, "05-steer");
+  const answered = page.waitForResponse((r) => r.url().includes("/api/v1/commands/fork-cycle"));
   await page.getByRole("button", { name: "Confirm steered fork" }).click();
+  const answer = await answered;
+  expect(answer.ok(), `the steered fork was refused: ${await answer.text()}`).toBeTruthy();
   await expect.poll(tree, { message: "the steered fork cut no cycle", timeout: 120_000 }).toMatch(/_fork_/);
   const fork = { ...run!, cycleId: (await tree()).match(/cycle_[0-9a-f]+_fork_[0-9a-f]+/)![0] };
   await expect

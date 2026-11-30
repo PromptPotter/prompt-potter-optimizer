@@ -125,12 +125,13 @@ def _live_on(
     stores: Stores, job_registry: JobRegistry, campaign_id: str
 ) -> list[tuple[Job, CycleHop]]:
     """Launches, embedded and inner runs and scoring passes alike, each with the cycle it landed
-    on: each spends on the campaign."""
+    on, until its run's stop is recorded there: each spends on the campaign."""
     return [
         (job, hop)
         for job in job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
         if (hop := job.landed_on(stores.campaigns.workspace, campaign_id)) is not None
         and job.admitted
+        and not stores.campaigns.holds(hop).stopped
     ]
 
 
@@ -151,7 +152,7 @@ def _share(
 ) -> Budget:
     """THE share of *campaign*'s ceiling a claim of *hop* is admitted at, read off the hold tree:
     the ceiling less the campaign's metered spend and what each other live cycle's claim still
-    holds (so a fork's parent holds its share until its pause is recorded), past this cycle's own
+    holds (a fork's parent holds its share until its pause or end is recorded), past this cycle's own
     metered spend. A fork not cut yet (*hop* ``None``) is shared beside every live cycle, and an
     axis binds every live cycle or none."""
     meter = ceiling_meter(campaign.declaration.purpose)
@@ -162,7 +163,7 @@ def _share(
             continue
         if admitting_before(other, job):
             raise launch_contended("this campaign's ceiling")
-        if not other.admitted:
+        if not other.admitted or stores.campaigns.holds(on).stopped:
             continue
         held = cycle_share(stores, other)
         for axis in sorted(MONEY_AXES):

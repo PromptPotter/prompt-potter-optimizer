@@ -80,13 +80,15 @@ export const test = base.extend<{ problems: Problem[]; rich: Campaign }>({
         if (why.includes("ERR_ABORTED")) return;
         note("requestfailed", `${r.method()} ${r.url()} — ${why}`);
       });
-      page.on("response", (r) => {
+      page.on("response", async (r) => {
         const url = r.url();
         const status = r.status();
         if (status < 400 || !url.includes(API)) return;
         seen4xx.set(url, status);
         if (status >= 500 || !expected(url, status)) {
-          note("http", `${status} ${r.request().method()} ${url}`);
+          // The refusal's own words: its code and message name the rule that refused it.
+          const said = (await r.text().catch(() => "")).slice(0, 400);
+          note("http", `${status} ${r.request().method()} ${url}${said ? ` — ${said}` : ""}`);
         }
       });
 
