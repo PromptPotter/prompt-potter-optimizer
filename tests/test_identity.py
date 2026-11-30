@@ -82,6 +82,7 @@ from offline_world import LLM_ONLY_NODE, Router, prompt_node
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from world import Shared, World, mint_now, minted_now, shared_run
 
+from promptpotter.application import optimizers
 from promptpotter.application.bench import llm_call as call_mod
 from promptpotter.application.bench.children import (
     admission_failures,
@@ -214,6 +215,7 @@ from promptpotter.application.optimizer_manifest import (
     select_optimizer,
     steered_selection,
 )
+from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.capo.members import cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
@@ -806,6 +808,22 @@ def test_two_block_packs_seed_two_treatments(packs: _Packs) -> None:
     packs.install("two", *packs.ranked)
     assert packs.treated(["one"], ["*"]).behaviour != packs.treated(["two"], ["*"]).behaviour, (
         "campaigns seeded from two different block packs share one treatment"
+    )
+
+
+def test_potters_treatment_keys_only_its_own_files_and_the_toolkit_files_it_instances() -> None:
+    toolkit = Path(optimizers.__file__).parent
+    roster = select_optimizer(bench_choice("potter"), fact_root()).member_nodes
+    keyed = {path for node in roster for path in member_files(NODE_MEMBERS.table[node])}
+    # Its own package, the library packages every manifest instances, and the toolkit's modules.
+    own = [toolkit / package for package in ("potter", "pools", "variation")]
+    stray = [
+        path
+        for path in keyed
+        if path.parent != toolkit and not any(path.is_relative_to(at) for at in own)
+    ]
+    assert toolkit / "potter" / "members.py" in keyed and not stray, (
+        f"potter's treatment keys {stray}: a commit there re-keys potter"
     )
 
 

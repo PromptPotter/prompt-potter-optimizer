@@ -8,7 +8,6 @@ from typing import Annotated, Literal
 from pydantic import Field
 
 from promptpotter.application.optimizer_contract import LengthKnobs, Omittable
-from promptpotter.application.optimizers.potter.row_policy import RowKnobs
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent, Vote
 from promptpotter.domain.layer_fold import Unbounded
@@ -172,40 +171,6 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "model fails to honour makes the round unparseable, scoring it "
             "``problem_rate = 1.0``. Unlocking changes the search space: it is ``policy`` "
             "and bound to ``Estimand.SEARCH``, so it must ride a fork, never a resume."
-        ),
-    )
-
-
-class PoBBKnobs(RowKnobs):
-    """Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE."""
-
-    # Under 0.5, so it never reaches a selector's admission bar and the two stops never cross.
-    epsilon: Annotated[float, Knob(Estimand.STOPPING)] = Field(
-        gt=0.0,
-        lt=0.5,
-        description="Stop a candidate when its posterior probability of being the "
-        "round's best drops below this threshold. Smaller → fewer stops. A stop ends "
-        "measurement; under ``paired_election.vote: overlap`` it ends the arm's election too, "
-        "since the panel that vote pairs on is read only for an arm walked to its draw's end. "
-        "What is crowned is ``paired_election.crown``'s.",
-    )
-    epsilon_floor: Annotated[float, Knob(Estimand.STOPPING)] = Field(
-        gt=0.0,
-        lt=1.0,
-        description=(
-            "The ε applied at exactly ``elimination_n_min``, ramping linearly up to "
-            "``epsilon`` by twice that depth and holding it to the panel's last cell. Equal to "
-            "``epsilon`` leaves the bar flat and elimination unchanged, so it grades only where "
-            "ε was deliberately raised above it: a raised ε then bites as cells accumulate "
-            "rather than on the thinnest reading, and an arm clearly behind is still cut "
-            "however few cells remain. Set ABOVE ``epsilon`` and the bar goes flat at "
-            "``epsilon`` instead — the ``epsilon_floor_inverted`` coupling reports it."
-        ),
-    )
-    epsilon_stop: Annotated[bool, Knob(Estimand.STOPPING)] = Field(
-        description=(
-            "Elimination: a candidate stops measuring once its posterior probability of being "
-            "the round's best falls below ε(n). Off → no candidate is cut for futility."
         ),
     )
 

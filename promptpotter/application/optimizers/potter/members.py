@@ -34,7 +34,6 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Selection,
     Steer,
-    Target,
 )
 from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
 from promptpotter.application.optimizers.potter.dispatch.bundle import injection_registry
@@ -95,7 +94,6 @@ from promptpotter.application.optimizers.potter.knobs import (
     ElectionKnobs,
     EscalationKnobs,
     L1GenerateKnobs,
-    PoBBKnobs,
     TranscriptKnobs,
 )
 from promptpotter.application.optimizers.potter.l1 import (
@@ -105,8 +103,6 @@ from promptpotter.application.optimizers.potter.l1 import (
     review_reading,
     yield_facts,
 )
-from promptpotter.application.optimizers.potter.pobb import ABORT_LENS_SUPPRESS
-from promptpotter.application.optimizers.potter.race import PoBBRace
 from promptpotter.application.optimizers.potter.records import (
     L1Readout,
     L2Memory,
@@ -115,6 +111,7 @@ from promptpotter.application.optimizers.potter.records import (
     Recombination,
 )
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
+from promptpotter.application.optimizers.race import PBestTest, Race
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
@@ -311,31 +308,6 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
         return await propose_l1_population(ctx)
-
-
-class PoBB(optimizer_contract.Eliminator):
-    name: ClassVar[str] = "pobb"
-    kind: ClassVar[NodeKind] = NodeKind.ELIMINATOR
-    knobs: ClassVar[type[StrictModel]] = PoBBKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset(
-        {Lineage, Parent, Ruler, Bounds, Progress, Replay, Target}
-    )
-    abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = ABORT_LENS_SUPPRESS
-    # A PoBB stop ends the buying of an arm: a `draw` vote reads it on its draw, `overlap` never
-    # seats it (`election.py::seated`).
-    stop_disqualifies: ClassVar[bool] = False
-    couplings: ClassVar[tuple[optimizer_contract.MemberCoupling, ...]] = POBB
-
-    def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        epsilon = selected.knobs_of(self.name, PoBBKnobs).epsilon
-        return (
-            OptimizerLimit(
-                node=self.name, knob="epsilon", label="PoBB ε", value=epsilon, integer=False
-            ),
-        )
-
-    def race(self, ctx: NodeContext, panel: RoundSamples) -> PoBBRace:
-        return PoBBRace(ctx, panel)
 
 
 class PairedElection(optimizer_contract.Selector):
@@ -771,7 +743,7 @@ L3 = L3Plan()
 MEMBERS = (
     AdaptiveQueue(),
     L1Generate(),
-    PoBB(),
+    Race("pobb", PBestTest, POBB),
     PairedElection(),
     L1Critique(),
     Escalation(),

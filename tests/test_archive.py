@@ -93,16 +93,16 @@ from promptpotter.application.maintenance.archive_maintenance import (
 from promptpotter.application.mask.divergence import VerdictOutcome, find_divergences
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskRound
-from promptpotter.application.optimizers.capo.members import (
-    CapoObjective,
-    PairedTCut,
-    PopulationKept,
-)
-from promptpotter.application.optimizers.gepa.members import MinibatchTested
+from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
-from promptpotter.application.optimizers.potter.pobb import PoBBCheck
-from promptpotter.application.optimizers.potter.race import EliminationCut
-from promptpotter.application.optimizers.potter.row_policy import (
+from promptpotter.application.optimizers.race import (
+    CapoObjective,
+    EliminationCut,
+    MinibatchTested,
+    PairedTCut,
+    PoBBCheck,
+)
+from promptpotter.application.optimizers.row_policy import (
     FieldRead,
     RowGround,
     RowKnobs,
@@ -117,6 +117,7 @@ from promptpotter.application.read_params import HierarchyParams, HierarchySubtr
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.race_protocol import View, WalkView
+from promptpotter.application.scoring.turns import Turn
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
@@ -1347,6 +1348,20 @@ def test_the_round_names_the_row_choice_its_race_ran() -> None:
         assert _row_knobs(row_choice=row_choice).rows_ran(ruler) == ran, (
             f"{row_choice} on a {'warm' if ruler else 'cold'} ruler reported as another choice"
         )
+
+
+def test_a_random_batch_decision_sends_the_next_block_and_moves_no_walks_rows() -> None:
+    taken = measurements([1.0] * 2)
+    # The walk's calls out → the block it is sent past them, read off its untaken rows.
+    for out, sent in ((0, [2, 3, 4]), (1, [3, 4]), (7, [])):
+        view = View({ArmKey("c1"): WalkView(taken, _TEN[2:], out, 10)}, opening=False)
+        knobs = _row_knobs(row_choice="random", refit="per_round")
+        decision = send_rows(view, {}, None, knobs, RowGround(None, 0.0, None, 3, {}))
+        assert [int(s.id) for s in decision.sends[ArmKey("c1")]] == sent, (
+            f"{out} out: a random batch race sent another block than its sampler's next"
+        )
+        ranked = Turn([*_TEN[:2], *decision.order.get(ArmKey("c1"), _TEN[2:])], 1, 1)
+        assert not ranked.moved(Turn(_TEN, 1, 1)), "a random batch decision moved a walk's rows"
 
 
 def _cut(

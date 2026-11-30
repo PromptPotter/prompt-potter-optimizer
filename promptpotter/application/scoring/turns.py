@@ -14,9 +14,9 @@ from promptpotter.application.run_stop import budget_cut, budget_stop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
     Decider,
-    Race,
+    Decision,
+    RoundRace,
     View,
-    next_block,
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.walk import (
@@ -106,7 +106,7 @@ class CatchUps:
     its stop rule makes is on identical cells, one measurement per (prior, cell), each on the
     prior's own pass (*passes*, by every key the race may admit)."""
 
-    race: Race
+    race: RoundRace
     passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole]]
 
 
@@ -313,8 +313,11 @@ class _ScoringPhase[K: Hashable]:
             {keys[i]: walk.view(self.owed(i)) for i, walk in racing.items()},
             opening=not self.opened,
         )
+        # Raceless, every walk is sent each row its budget takes, in its own order.
         decision = (
-            next_block(view, {}, sys.maxsize) if self.race is None else self.race.decide(view)
+            Decision({}, {key: w.untaken[w.out : w.left] for key, w in view.walks.items()})
+            if self.race is None
+            else self.race.decide(view)
         )
         for i, walk in racing.items():
             if (signal := decision.stops.get(keys[i])) is not None:

@@ -45,13 +45,14 @@ from promptpotter.application.optimizer_manifest import (
     bench_choice,
     select_optimizer,
 )
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, PoBBKnobs
+from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.optimizers.potter.records import (
     L1Readout,
     L2Memory,
     L3Memory,
     Ladder,
 )
+from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
 from promptpotter.application.runner.round import round_context, run_init

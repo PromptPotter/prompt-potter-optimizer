@@ -88,7 +88,7 @@ from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Eliminator
     from promptpotter.application.optimizer_manifest import RoundPlan
-    from promptpotter.application.scoring.race_protocol import Decider, Race
+    from promptpotter.application.scoring.race_protocol import Decider, RoundRace
 
 
 def round_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> list[int]:
@@ -118,7 +118,7 @@ async def read_origin_panel(
     scoring_pool: list[Sample],
     *,
     buys: bool,
-    race: Race | None,
+    race: RoundRace | None,
 ) -> tuple[dict[str, CellSheet], dict[ArmKey, Elimination]]:
     """Each member on the panel cells its draw left, for the election to pool; where *buys* is false the archive alone answers.
     The round's *race* walks on over what it buys, and each arm it reads as beaten there is returned cut."""
@@ -346,7 +346,7 @@ async def measure_population(
     population: Proposals,
     pool: list[Sample],
     eliminator: Eliminator | None,
-    race: Race | None,
+    race: RoundRace | None,
     plan: RoundPlan,
 ) -> MeasuredRound:
     cycle, selector, role = ctx.cycle, plan.selector, plan.reference.role
@@ -492,7 +492,7 @@ async def _walk_population(
     ctx: RoundContext,
     population: Proposals,
     eliminator: Eliminator | None,
-    race: Race | None,
+    race: RoundRace | None,
     *,
     keep_cut: bool,
 ) -> tuple[
@@ -605,7 +605,7 @@ def _conclude_arm(
     arm: Measuring,
     walk: Walk | None,
     key: ArmKey,
-    race: Race | None,
+    race: RoundRace | None,
     labels: Mapping[ArmKey, str],
 ) -> tuple[Concluded, CellSheet]:
     if walk is None:

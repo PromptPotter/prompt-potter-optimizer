@@ -1,6 +1,6 @@
 """A wrong score or a wrong decision.
 
-Owns `application/scoring/`, `shared/statistics.py`, `optimizers/potter/pobb.py` and
+Owns `application/scoring/`, `shared/statistics.py`, `optimizers/race.py` and
 `optimizers/potter/escalation.py`, the runner's election, `bench/held_out.py` and `evidence/`.
 The run completes, the dashboard looks fine, and a different candidate should have won.
 """
@@ -143,16 +143,12 @@ from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.record import SpineCycle
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
+    Eliminator,
     RoundSamples,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.capo.members import (
     seed_instructions,
-)
-from promptpotter.application.optimizers.gepa.members import (
-    MinibatchBar,
-    MinibatchBars,
-    MinibatchGate,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -178,9 +174,8 @@ from promptpotter.application.optimizers.potter.escalation import (
     l3_fired,
     rebase_request,
 )
-from promptpotter.application.optimizers.potter.knobs import EscalationLadder, PoBBKnobs
+from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.l1 import applied_edits
-from promptpotter.application.optimizers.potter.pobb import PoBBCheck, field_p_best
 from promptpotter.application.optimizers.potter.records import (
     L3Memory,
     Ladder,
@@ -190,6 +185,13 @@ from promptpotter.application.optimizers.potter.validators import (
     detect_invariants,
     l1_evidence_grounding,
     l1_prompt_fields_open,
+)
+from promptpotter.application.optimizers.race import (
+    MinibatchBar,
+    MinibatchBars,
+    PoBBCheck,
+    PoBBKnobs,
+    field_p_best,
 )
 from promptpotter.application.optimizers.variation.members import (
     Cross,
@@ -5098,7 +5100,7 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
         }
     )
     weak_child, strong_child = (ArmKey(cid) for cid in bars.bars)
-    gate = MinibatchGate()
+    gate = cast("Eliminator", NODE_MEMBERS.table["minibatch_gate"])
     minibatch = samples(2)
     async with opened_round(
         built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}

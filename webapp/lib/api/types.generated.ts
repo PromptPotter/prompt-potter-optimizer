@@ -6316,7 +6316,7 @@ export const SCORE_LENS_LABELS: Record<string, string> = {
   "score:fitness": "Fitness",
 };
 
-// Mirror of application/optimizers/potter/pobb.py::ABORT_LENS_LABELS, in display order.
+// Mirror of application/optimizers/race.py::ABORT_LENS_LABELS, in display order.
 export const ABORT_LENS_LABELS: Record<string, string> = {
   "abort:all_off": "No early abort",
 };

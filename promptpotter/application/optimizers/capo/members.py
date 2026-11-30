@@ -3,7 +3,7 @@ from __future__ import annotations
 import ast
 import random
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 
@@ -16,7 +16,6 @@ from promptpotter.application.optimizer_contract import (
     Lineage,
     MeasuredRound,
     NodeContext,
-    Progress,
     PromptArity,
     Proposals,
     Proposing,
@@ -27,7 +26,6 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import prompt_chars, shared_cells
 from promptpotter.application.optimizers.paper_templates import (
     rewrite,
     rewritten,
@@ -35,14 +33,14 @@ from promptpotter.application.optimizers.paper_templates import (
     task_description,
     unmarked,
 )
+from promptpotter.application.optimizers.race import CapoObjective, PairedTTest, Race
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
-from promptpotter.application.scoring.race_protocol import BlockRace, View
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import Elimination, Proposal
+from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
-from promptpotter.domain.optimizer_state import StatePart, StateSlice
+from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
@@ -51,23 +49,7 @@ from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.scoring import NO_CELLS, ROW_GRADES, CellSheet, GradedCell
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.validators import StopSignal
 from promptpotter.shared.bounded_parse import parse_bounded
-from promptpotter.shared.statistics import paired_mean_t
-
-
-# The population CAPO's selector keeps is the bench's (`OptimizerState.population`), banked beside this.
-class CapoObjective(StateSlice, kind="capo_objective"):
-    """What the race and the population rank on (§4), set by the initial population, which writes it first."""
-
-    length_penalty: float
-    # The longest initial prompt's scored length, the length term's divisor.
-    length_norm: int
-
-    def of(self, cell: GradedCell, chars: int) -> float:
-        """Unclamped, so a long prompt can take a cell below zero."""
-        fitness = float(ROW_GRADES["fitness"].read(cell))
-        return fitness - self.length_penalty * chars / self.length_norm
 
 
 def init_prompt(ctx: NodeContext) -> str:
@@ -97,27 +79,6 @@ def mutation_prompt(ctx: NodeContext, individual: OptSearchPoint) -> str:
             task_description=task_description(ctx, node), instruction=shown(ctx, individual, node)
         )
     )
-
-
-class PairedTCut(Replayed, kind="paired_t_cut"):
-    """The rivals are named, not their rows: a replay reads every arm off the rescored round."""
-
-    objective: CapoObjective
-    arm: ArmKey
-    queries_scored: int
-    alpha: float
-    survivors: int
-    raced_against: list[ArmKey]
-    outscored_by: list[ArmKey]
-
-    def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows
-        arm = _cell_objectives(rows(self.arm).cells[: self.queries_scored], self.objective)
-        rivals = {
-            pid: _cell_objectives(rows(pid).cells, self.objective) for pid in self.raced_against
-        }
-        beaten = sum(1 for p, _ in _readings(arm, rivals).values() if p < self.alpha)
-        return beaten >= self.survivors
 
 
 class PopulationKept(Replayed, kind="population_kept"):
@@ -257,181 +218,8 @@ class Blocks(optimizer_contract.Sampler):
         )
 
 
-class PairedTKnobs(StrictModel):
-    alpha: Annotated[float, Knob(Estimand.STOPPING)] = Field(
-        gt=0.0,
-        lt=1.0,
-        description="Significance level of the one-sided paired t-test asking whether another arm "
-        "scores above this one on the cells both measured. Larger → more arms read as beaten → "
-        "earlier cuts.",
-    )
-
-
-def _cell_objectives(cells: Sequence[GradedCell], objective: CapoObjective) -> dict[str, float]:
-    graded = [cell for cell in cells if cell.scored]
-    if not graded:
-        return {}
-    chars = prompt_chars(cells)
-    if chars is None:
-        raise ValueError(
-            "every graded cell of this arm is a charged error, so none says how long its prompt is"
-        )
-    return {cell.key: objective.of(cell, chars) for cell in graded}
-
-
 def _scores(cells: Sequence[GradedCell]) -> dict[str, float]:
     return {c.key: float(ROW_GRADES["fitness"].read(c)) for c in cells if c.scored}
-
-
-def _readings(
-    arm: Mapping[str, float], rivals: Mapping[ArmKey, Mapping[str, float]]
-) -> dict[ArmKey, tuple[float, int]]:
-    """A rival sharing under two cells with *arm* was not tested, and is absent from the result."""
-    out: dict[ArmKey, tuple[float, int]] = {}
-    for pid, rival in rivals.items():
-        shared = shared_cells(arm, rival)
-        p = paired_mean_t([rival[s] for s in shared], [arm[s] for s in shared], tail="greater")[3]
-        if p is not None:
-            out[pid] = (p, len(shared))
-    return out
-
-
-def _labels(labels: list[str], cap: int = 2) -> str:
-    return ", ".join(labels[:cap]) + (f" (+{len(labels) - cap})" if len(labels) > cap else "")
-
-
-class PairedTRace(BlockRace):
-    def __init__(
-        self,
-        ctx: NodeContext,
-        *,
-        survivors: int,
-        block_size: int,
-        n_cells: int,
-        objective: CapoObjective,
-    ) -> None:
-        super().__init__(ctx.node, block_size=block_size, n_cells=n_cells)
-        self._progress, self._replay = ctx.read(Progress), ctx.read(Replay)
-        self._alpha = ctx.knobs(PairedTKnobs).alpha
-        self._survivors = survivors
-        self._objective = objective
-
-    @property
-    def n_priors(self) -> int:
-        return len(self.racing) - 1
-
-    def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
-        rows = {key: walk.taken for key, walk in view.walks.items()}
-        readings: dict[ArmKey, dict[str, float]] = {
-            cid: _cell_objectives(r, self._objective) for cid, r in rows.items()
-        }
-        stops: dict[ArmKey, StopSignal] = {}
-        for cid, arm_rows in rows.items():
-            rivals = {pid: reading for pid, reading in readings.items() if pid != cid}
-            tested = _readings(readings[cid], rivals)
-            if not tested:
-                continue
-            # A rival's one-sided p is also P(arm beats it) as a t fiducial, which `p_better` reads.
-            breakdown = {pid: p for pid, (p, _) in tested.items()}
-            p_best = min(p for p, _ in tested.values())
-            snapshot = optimizer_contract.RaceSnapshot(p_best, cid, len(arm_rows), breakdown)
-            self._progress.race_standing(snapshot)
-            # Uncorrected for the multiple tests, as CAPO races: a correction makes cuts rarer.
-            beaten_by = sorted(pid for pid, (p, _) in tested.items() if p < self._alpha)
-            if len(beaten_by) >= self._survivors:
-                stops[cid] = self.signal(
-                    "eliminated",
-                    "outscored",
-                    len(arm_rows),
-                    raced_against=sorted(rivals),
-                    outscored_by=beaten_by,
-                    p_best=p_best,
-                    paired_breakdown=breakdown,
-                )
-        left = [cid for cid in rows if cid not in stops]
-        if len(left) <= self._survivors:
-            for cid in left:
-                if len(rows[cid]) < self.n_cells:
-                    stops[cid] = self.signal(
-                        "locked_in",
-                        "settled",
-                        len(rows[cid]),
-                        raced_against=sorted(pid for pid in rows if pid != cid),
-                    )
-        return stops
-
-    def ruling(
-        self,
-        signal: StopSignal,
-        context: dict[str, Any],
-        key: ArmKey,
-        labels: Mapping[ArmKey, str],
-    ) -> Elimination:
-        cr = signal.check_result
-
-        def walk_order(keys: list[ArmKey]) -> list[ArmKey]:
-            return [key for key in labels if key in keys]
-
-        context["block"] = -(-cr["queries_scored"] // self.block_size)
-        context["blocks"] = -(-cr["total_samples"] // self.block_size)
-        context["raced_against"] = walk_order(cr["raced_against"])
-        where = (
-            f"at block {context['block']}/{context['blocks']} "
-            f"(q{cr['queries_scored']}/{cr['total_samples']})"
-        )
-        if signal.outcome != "eliminated":
-            reason = f"settled {where}: {self._survivors} or fewer left racing"
-            return Elimination(reason=reason, context=context)
-        self._replay.decide(
-            PairedTCut(
-                objective=self._objective,
-                arm=key,
-                queries_scored=cr["queries_scored"],
-                alpha=self._alpha,
-                survivors=self._survivors,
-                raced_against=cr["raced_against"],
-                outscored_by=cr["outscored_by"],
-            ),
-            True,
-        )
-        context["outscored_by"] = walk_order(cr["outscored_by"])
-        outscored, raced = context["outscored_by"], context["raced_against"]
-        named = _labels([labels[k] for k in outscored])
-        reason = f"outscored {where} by {len(outscored)} of {len(raced)}: {named}"
-        return Elimination(reason=reason, context=context)
-
-
-class PairedT(optimizer_contract.Eliminator):
-    name: ClassVar[str] = "paired_t"
-    kind: ClassVar[NodeKind] = NodeKind.ELIMINATOR
-    knobs: ClassVar[type[StrictModel]] = PairedTKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({CapoObjective})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Progress, Replay})
-    abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = {}
-    # Cut once μ others are significantly better: it can no longer be among the μ kept.
-    stop_disqualifies: ClassVar[bool] = True
-
-    consults: ClassVar[frozenset[type]] = frozenset({Survival})
-
-    def round_facts(self, _selected: SelectedOptimizer, round_result: Round) -> list[OptimizerFact]:
-        arms = round_result.proposed
-        if not arms:
-            return []
-        cut = optimizer_contract.eliminated_arms(round_result)
-        return [
-            OptimizerFact(
-                key="cut", label="Cut", text=f"{cut} of {len(arms)} arms", value=cut, kind="stat"
-            )
-        ]
-
-    def race(self, ctx: NodeContext, panel: RoundSamples) -> PairedTRace:
-        return PairedTRace(
-            ctx,
-            survivors=ctx.knobs(SurvivalKnobs).size,
-            block_size=panel.block_size,
-            n_cells=len(panel.order),
-            objective=ctx.slice(CapoObjective),
-        )
 
 
 class CapoInitKnobs(RewriteKnobs):
@@ -690,7 +478,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
 MEMBERS = (
     FewShot(),
     Blocks(),
-    PairedT(),
+    Race("paired_t", PairedTTest),
     CapoInit(),
     CapoCrossover(),
     ShotCrossover(),

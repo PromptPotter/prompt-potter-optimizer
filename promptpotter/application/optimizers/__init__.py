@@ -21,9 +21,12 @@ def builtin_members() -> Iterator[tuple[str, object]]:
             yield module.__name__, obj
 
 
-def member_package_dir(member: NodeMember) -> Path:
-    """The built-in optimizer package declaring *member*, or the top package of a plugin's."""
-    package = type(member).__module__.removeprefix(f"{__name__}.").split(".")[0]
-    builtin = package in BUILTIN_PACKAGES
-    top = f"{__name__}.{package}" if builtin else type(member).__module__.split(".")[0]
-    return Path(str(sys.modules[top].__file__)).parent
+def member_files(member: NodeMember) -> list[Path]:
+    """The code declaring *member*: a built-in's package, a toolkit kind's own module, or the top
+    package of a plugin's."""
+    module = type(member).__module__
+    package = module.removeprefix(f"{__name__}.").split(".")[0]
+    if package not in BUILTIN_PACKAGES and module.startswith(f"{__name__}."):
+        return [Path(str(sys.modules[module].__file__))]
+    top = f"{__name__}.{package}" if package in BUILTIN_PACKAGES else module.split(".")[0]
+    return sorted(Path(str(sys.modules[top].__file__)).parent.rglob("*.py"))

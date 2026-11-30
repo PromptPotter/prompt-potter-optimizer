@@ -4,17 +4,16 @@ sends. The phase keeps one queue of the calls sent; the trigger names when it as
 
 from __future__ import annotations
 
-from abc import abstractmethod
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Literal, Protocol
 
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.scoring import CellSheet, GradedCell
-from promptpotter.domain.validators import StopSignal, WalkStop
+from promptpotter.domain.validators import StopSignal
 
 # When a race decides: once no call it sent is out, or on every returned row.
 Dispatch = Literal["batch", "rolling"]
@@ -94,22 +93,9 @@ def survivors[K: Hashable](view: View[K], stops: Mapping[K, StopSignal]) -> dict
     return {key: walk for key, walk in view.walks.items() if key not in stops and walk.left}
 
 
-def next_block[K: Hashable](view: View[K], stops: Mapping[K, StopSignal], size: int) -> Decision[K]:
-    """Each survivor its next *size* rows, its budget capping them: a block race on its sampler's
-    order, which chooses no row."""
-    return Decision(
-        stops,
-        {
-            key: walk.untaken[walk.out : min(size, walk.left)]
-            for key, walk in survivors(view, stops).items()
-        },
-    )
-
-
-class Race(Decider[ArmKey], Protocol):
-    """``judge`` reads a decided arm BEFORE ``admit`` makes it a prior; ``decide`` (`race_protocol.py`)
-    cuts and sends to every live walk at once. A race whose arms all walk one panel keeps no
-    prior, so it inherits ``priors``, ``admit`` and ``catch_up``."""
+class RoundRace(Decider[ArmKey], Protocol):
+    """``judge`` reads a decided arm BEFORE ``admit`` makes it a prior; ``decide`` cuts and sends
+    to every live walk at once. Its one implementation is the toolkit's (`optimizers/race.py::Test`)."""
 
     @property
     def n_priors(self) -> int: ...
@@ -117,12 +103,12 @@ class Race(Decider[ArmKey], Protocol):
     @property
     def priors(self) -> Mapping[ArmKey, CellSheet]:
         """Each prior a later arm is paired with, in prior order: the bench catches it up on a cell it lacks."""
-        return {}
+        ...
 
     @property
     def top_up(self) -> Decider[ArmKey] | None:
         """The race walked on over the origin panel's top-up; ``None`` where it ends with the draw."""
-        return None
+        ...
 
     def judge(
         self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]
@@ -130,67 +116,18 @@ class Race(Decider[ArmKey], Protocol):
 
     def admit(self, _key: ArmKey, _results: Sequence[GradedCell]) -> None:
         """A decided arm's rows: it joins the priors."""
-        return None
+        ...
 
     def catch_up(self, _key: ArmKey, _cells: Sequence[GradedCell]) -> None:
         """A prior's caught-up cells, folded onto the rows it holds."""
-        return None
+        ...
 
     @property
     def trigger(self) -> Trigger:
         """``batch``: a race decides once no call it sent is out."""
-        return BATCH
+        ...
 
     @property
     def rows_ran(self) -> RowsRan:
         """The row choice it runs, which the round's measure record names."""
-        return "random"
-
-
-class BlockRace(Race):
-    """A block race on its sampler's order (`next_block`): it cuts once a block closes, never at
-    the opening, and books every stop in ONE signal shape, which ``ruling`` words."""
-
-    def __init__(self, node: str, *, block_size: int, n_cells: int) -> None:
-        self.node, self.block_size, self.n_cells = node, block_size, n_cells
-        # The walks the last decision left racing.
-        self.racing: set[ArmKey] = set()
-
-    def decide(self, view: View[ArmKey]) -> Decision[ArmKey]:
-        stops = {} if view.opening else self.cut(view)
-        self.racing = {key for key in view.walks if key not in stops}
-        return next_block(view, stops, self.block_size)
-
-    @abstractmethod
-    def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]: ...
-
-    def signal(self, outcome: WalkStop, gate: str, taken: int, **context: Any) -> StopSignal:
-        return StopSignal(
-            self.node,
-            outcome,
-            {"gate": gate, "queries_scored": taken, "total_samples": self.n_cells, **context},
-        )
-
-    def judge(
-        self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]
-    ) -> Elimination | None:
-        if signal is None or signal.check_name != self.node:
-            return None
-        cr = signal.check_result
-        context = {
-            "gate": cr["gate"],
-            "queries_scored": cr["queries_scored"],
-            "total_queries": cr["total_samples"],
-        }
-        return self.ruling(signal, context, key, labels)
-
-    @abstractmethod
-    def ruling(
-        self,
-        signal: StopSignal,
-        context: dict[str, Any],
-        key: ArmKey,
-        labels: Mapping[ArmKey, str],
-    ) -> Elimination:
-        """*signal* worded on *context*, which holds what every block race's elimination names."""
         ...

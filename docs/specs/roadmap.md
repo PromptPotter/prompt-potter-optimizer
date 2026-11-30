@@ -570,7 +570,7 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
 4. **The arms differ less than their own intervals.** More cells, or candidates that differ more — the cheaper lever.
 5. **Cross-sample terms, unbuilt:** area-under-lift-vs-budget; `mean lift − λ·std` through the post-aggregate
    formula, never the election rank key; PoBB-decisive promotion over inner arms
-   (`application/optimizers/potter/pobb.py::field_p_best`).
+   (`application/optimizers/race.py::field_p_best`).
 6. **Self-adopt mode (unbuilt, off by default)** — SIFT's ([`../research/landscape.md`](../research/landscape.md))
    loop with our statistics in its gates: on a **decisive** outer election the winner's overrides become
    the outer campaign's `optimization.nodes` overlay and the outer cycle forks onto it; the instrument is

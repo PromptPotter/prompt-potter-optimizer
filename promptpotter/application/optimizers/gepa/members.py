@@ -5,7 +5,7 @@ from __future__ import annotations
 import random
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Annotated, Any, ClassVar
+from typing import Annotated, ClassVar
 
 from pydantic import Field
 
@@ -28,24 +28,23 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on, shared_cells
+from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on
 from promptpotter.application.optimizers.fence import fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown
-from promptpotter.application.scoring.race_protocol import BlockRace, View
+from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
 from promptpotter.application.scoring.row_diagnostics import cell_feedback
 from promptpotter.domain.arm_reading import DisplayMetric
-from promptpotter.domain.arms import Elimination, Measured
+from promptpotter.domain.arms import Measured
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import VariationMode
-from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
+from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
-from promptpotter.domain.records.decision import DecisionInputs, ReplayContext, Replayed
+from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.scoring import CellSheet, GradedCell
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.validators import StopSignal
+from promptpotter.domain.strict_model import StrictModel
 
 
 class ParetoSet(StateSlice, kind="pareto_set"):
@@ -65,18 +64,6 @@ class ReflectionModules(StateSlice, kind="reflection_modules"):
 
     # By candidate id, an index into the chain's prompt nodes; absent is the first.
     modules: dict[str, int] = Field(default_factory=dict)
-
-
-class MinibatchBar(FrozenModel):
-    parent_id: str
-    # By sample key, the parent's objective on each minibatch cell.
-    objectives: dict[str, float]
-
-
-class MinibatchBars(RoundOutput, kind="minibatch_bars"):
-    """By arm id, the bar that arm alone is tested against, as the reference's proposals each carry their parent's minibatch scores; required, so written first."""
-
-    bars: dict[str, MinibatchBar]
 
 
 _FENCE = "```"
@@ -113,18 +100,6 @@ def fenced(text: str) -> str | None:
         return None
     body = _LANGUAGE_TAG.sub("", text[start + len(_FENCE) : end], count=1).strip()
     return body or None
-
-
-class MinibatchTested(Replayed, kind="minibatch_gate"):
-    arm: ArmKey
-    parent_id: str
-    parent_scores: dict[str, float]
-    sigma: float | None
-    sigma_prime: float | None
-
-    def replay(self, ctx: ReplayContext) -> bool:
-        rows = ctx.round_data.rows(self.arm)
-        return minibatch_improves(self.parent_scores, cell_objectives(rows))[0]
 
 
 class CandidateRefused(DecisionInputs, kind="candidate_refused"):
@@ -244,110 +219,6 @@ class GepaReflect(optimizer_contract.Proposer):
         bar = MinibatchBar(parent_id=parent.id, objectives=cell_objectives(rows))
         ctx.emit(MinibatchBars(bars={proposal.individual.id: bar}))
         return optimizer_contract.Proposals(proposals=[proposal])
-
-
-def minibatch_improves(
-    bar: Mapping[str, float], child: Mapping[str, float]
-) -> tuple[bool, float | None, float | None]:
-    """Alg. 1 lines 13-14, over the cells BOTH graded: accepted only on a strict gain, and no shared cell shows none."""
-    if not (shared := shared_cells(bar, child)):
-        return False, None, None
-    sigma, sigma_prime = mean_on(bar, shared), mean_on(child, shared)
-    return sigma_prime > sigma, sigma, sigma_prime
-
-
-class _GateRace(BlockRace):
-    def __init__(
-        self,
-        ctx: NodeContext,
-        *,
-        bars: MinibatchBars,
-        block_size: int,
-        n_cells: int,
-    ) -> None:
-        super().__init__(ctx.node, block_size=block_size, n_cells=n_cells)
-        self._replay = ctx.read(Replay)
-        self._bars = bars.bars
-
-    @property
-    def n_priors(self) -> int:
-        return 1
-
-    def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
-        stops: dict[ArmKey, StopSignal] = {}
-        for cid, walk in view.walks.items():
-            arm_rows = walk.taken
-            # Tested once, on its minibatch: a walk past it passed.
-            if len(arm_rows) > self.block_size:
-                continue
-            if (held := self._bars.get(cid)) is None:
-                raise KeyError(
-                    f"{self.node} tests arm {cid[:8]}, for which no proposer this round banked a "
-                    "bar: the gate reads each arm against its own parent"
-                )
-            parent_id, bar = held.parent_id, held.objectives
-            graded = cell_objectives(arm_rows)
-            accepted, sigma, sigma_prime = minibatch_improves(bar, graded)
-            self._replay.decide(
-                MinibatchTested(
-                    arm=cid,
-                    parent_id=parent_id,
-                    parent_scores=bar,
-                    sigma=sigma,
-                    sigma_prime=sigma_prime,
-                ),
-                accepted,
-            )
-            if not accepted:
-                stops[cid] = self.signal(
-                    "eliminated",
-                    "not_improved",
-                    len(arm_rows),
-                    parent_id=parent_id,
-                    sigma=sigma,
-                    sigma_prime=sigma_prime,
-                )
-        return stops
-
-    def ruling(
-        self,
-        signal: StopSignal,
-        context: dict[str, Any],
-        _key: ArmKey,
-        _labels: Mapping[ArmKey, str],
-    ) -> Elimination:
-        cr = signal.check_result
-        mean, bar = cr["sigma_prime"], cr["sigma"]
-        reading = f"{mean:.3f} ≤ parent's {bar:.3f}" if mean is not None else "no shared cell"
-        return Elimination(
-            reason=(
-                f"no gain on the minibatch q{cr['queries_scored']}/{cr['total_samples']}  {reading}"
-            ),
-            context={
-                **context,
-                "n_priors": 1,
-                "parent": cr["parent_id"],
-                "sigma": cr["sigma"],
-                "sigma_prime": cr["sigma_prime"],
-            },
-        )
-
-
-class MinibatchGate(optimizer_contract.Eliminator):
-    name: ClassVar[str] = "minibatch_gate"
-    kind: ClassVar[NodeKind] = NodeKind.ELIMINATOR
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({MinibatchBars})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
-    abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = {}
-    stop_disqualifies: ClassVar[bool] = True
-
-    def race(self, ctx: NodeContext, panel: RoundSamples) -> _GateRace:
-        return _GateRace(
-            ctx,
-            bars=ctx.recall(MinibatchBars, ctx.round_num),
-            block_size=panel.block_size,
-            n_cells=len(panel.order),
-        )
 
 
 def pareto_frequencies(
@@ -478,4 +349,4 @@ class Pareto(optimizer_contract.RankingSelector):
         )
 
 
-MEMBERS = (Minibatch(), GepaReflect(), MinibatchGate(), Pareto())
+MEMBERS = (Minibatch(), GepaReflect(), Race("minibatch_gate", BeatsBarTest), Pareto())

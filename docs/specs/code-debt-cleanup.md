@@ -217,7 +217,7 @@ formula- and mode-relative and served, never recomputed; one tenant δ ruler; tw
 optimizer node.
 
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
-`scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/potter/row_policy.py`,
+`scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
 
 - **A walk's outcome repeats its rows** (wr2-pairs, 11-29): every `WalkOutcome` is built as
@@ -597,7 +597,7 @@ imports an optimizer package.
   point) stands in for the parent individual. **Re-test:** `parse_population` takes the parent once.
 
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
-  `capo/members.py::PairedTRace.cut`'s `settled` signal is reached by no leg, so a change to it moves no
+  `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
   --coverage` reaches it.
 - **"slot" survives in the text an LLM reads** (ren's report): prompt prose, `{{slot}}` tokens and the
@@ -996,7 +996,7 @@ budgets.
   (1.55 s); the cut's election is `runner/round.py::panel_gate_on`, with its table; the round file's refusal (`scoring/closed_rounds.py`) and
   the formula re-read expose no pure function, and test_scoring's
   hand-driven rounds (8 lines, 4681–5421 at `42bd9ca42`) are the same root. Root: each rule becomes a
-  pure function in the module that decides it (`optimizers/potter/row_policy.py::send_rows` is the model), its
+  pure function in the module that decides it (`optimizers/row_policy.py::send_rows` is the model), its
   facts a table, the walk left to a leg. **Rides with:** the chain owning `application/runner/` beside
   area 14's chain. **Re-test:** `pytest --durations=10` lists no `offline` fact over 1 s on Linux, and
   `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.

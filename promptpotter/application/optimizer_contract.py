@@ -25,7 +25,7 @@ from typing import (
 from pydantic import BaseModel, Field
 
 from promptpotter.application.scoring.paired import RoundPairs
-from promptpotter.application.scoring.race_protocol import Race
+from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
@@ -827,7 +827,7 @@ class Eliminator(NodeMember, Protocol):
     def stop_disqualifies(self) -> bool:
         """False where a stop only ends the buying of an arm, which its selector may still read; True takes it out of ``MeasuredRound.electable``."""
 
-    def race(self, ctx: NodeContext, panel: RoundSamples) -> Race: ...
+    def race(self, ctx: NodeContext, panel: RoundSamples) -> RoundRace: ...
 
 
 class Selector(NodeMember, Protocol):

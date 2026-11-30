@@ -119,7 +119,7 @@ from promptpotter.application.optimizer_manifest import (
     running_prompt,
     select_optimizer,
 )
-from promptpotter.application.optimizers import member_package_dir
+from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.served_dashboard import ServedDashboard
@@ -2185,16 +2185,16 @@ def _toolkit(path: Path) -> bool:
 
 
 def unrun(name: str, home: Path) -> dict[str, list[str]]:
-    """Per file of *name*'s member packages and each toolkit file they import, by package-relative
-    path, the code its straight run cannot vouch for: what the world ran is keyed by its behaviour,
-    the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
+    """Per file declaring *name*'s members (`member_files`) and each toolkit file they import, by
+    package-relative path, the code its straight run cannot vouch for: what the world ran is keyed
+    by its behaviour, the rest by its AST (`_unvouched`). Raises where the run's ran-lines name none of those files,
     which would read as "nothing ran" (a trace filed by another tree, a leg that filed nothing)."""
     ran = ran_lines(home / name, recursive=False)
     roster = select_optimizer(bench_choice(name), Root.from_env()).member_nodes
     files = {
         path.relative_to(PACKAGE_ROOT).as_posix(): path
-        for package in {member_package_dir(NODE_MEMBERS.table[n]) for n in roster}
-        for path in package.rglob("*.py")
+        for n in roster
+        for path in member_files(NODE_MEMBERS.table[n])
     }
     todo = list(files.values())
     while todo:
@@ -2204,7 +2204,7 @@ def unrun(name: str, home: Path) -> dict[str, list[str]]:
                 files[key] = path
                 todo.append(path)
     if not ran.keys() & files.keys():
-        raise LookupError(f"{home / name}'s ran-lines name no file of {name}'s member packages")
+        raise LookupError(f"{home / name}'s ran-lines name no file declaring {name}'s members")
     return {
         rel: _unvouched(
             ast.parse(path.read_text(encoding="utf-8")).body, ran[rel], "", inside=False
@@ -2349,9 +2349,11 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
         full = directory.resolve()
         return f"{full.relative_to(REPO).as_posix()}/" if full.is_relative_to(REPO) else None
 
+    # A toolkit kind's module is no member package: every optimizer reaches the toolkit (`shared`).
     packages = {
-        node: owned(Path(inspect.getfile(type(member))).parent)
+        node: owned(source.parent)
         for node, member in NODE_MEMBERS.table.items()
+        if (source := Path(inspect.getfile(type(member)))).parent != _OPTIMIZERS
     }
     owners = {d for d in packages.values() if d} | {
         d for n in MANIFESTS.table if (d := owned(MANIFESTS.get(n).directory))
@@ -2369,7 +2371,7 @@ def unreached(names: Sequence[str]) -> dict[str, tuple[str, ...]]:
     out = {}
     for name in names:
         selected = select_optimizer(bench_choice(name), Root.from_env())
-        named = [packages[n] for n in selected.member_nodes] + [
+        named = [packages.get(n) for n in selected.member_nodes] + [
             owned(d) for d in selected.directories
         ]
         reached = shared | {d for d in named if d}
