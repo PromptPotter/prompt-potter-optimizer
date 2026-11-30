@@ -24,7 +24,7 @@
 ## The world (`tests/world.py`)
 
 - `world` (fixture): `World(stores, net, scratch)` — the fact's stores at its own data root (`own_home`, which binds its account, so a fact that never sends asks for no `offline`), the network answered by `scripts/offline_world.py` (`offline`).
-- `await world.campaign(optimizer="potter", rounds=1, rows=40, step_rounds=None, knobs=None, hardness=0, origin_gate=None, down=False) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign`, on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`); `step_rounds` pauses at that boundary, `down` has the backend refuse every cell.
+- `await world.campaign(optimizer="potter", rounds=1, rows=40, step_rounds=None, knobs=None, hardness=0, origin_gate=None, panel_gate=None, down=False, budget=None, cell_usd=0.0) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign`, on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`); `step_rounds` pauses at that boundary, `down` has the backend refuse every cell, `cell_usd` is the cost each cell reports so a declared `budget` cuts a round (one cut a fact: the archive is the dataset's, so a second campaign in a home reads the first's cells free).
 - `await world.resume(hop, from_round=None, on_divergence=HALT, step_rounds=None) -> Ran`: the same entry, resuming; `from_round` rewinds as `--from` does.
 - `await world.fork(hop, round, **ForkCyclePayload) -> Ran`: a fork through the `fork_cycle` command door, run inline.
 - `await world.head_to_head(arms, h2h_id, rounds=1, rows=40) -> list[Ran]`: a head-to-head's arms minted in one act (`embedded_run.py::run_head_to_head`).

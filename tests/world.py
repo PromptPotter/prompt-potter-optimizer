@@ -121,6 +121,7 @@ class Script:
     config: CampaignConfig
     rows: int
     hardness: int
+    cell_usd: float = 0.0
 
     @cached_property
     def samples(self) -> list[Sample]:
@@ -230,7 +231,9 @@ class World:
         capture = self.scratch / f"requests-{len(self.ran)}"
         capture.mkdir(parents=True, exist_ok=True)
         self.net.llm.says = ByCallIdentity(capture, script.templates)
-        self.net.backend = FakeBackend(script.samples, hardness=script.hardness)
+        self.net.backend = FakeBackend(
+            script.samples, hardness=script.hardness, cell_usd=script.cell_usd
+        )
         self.script = script
 
     def _lay(self, script: Script) -> None:
@@ -257,17 +260,25 @@ class World:
         knobs: dict[str, dict[str, Any]] | None = None,
         hardness: int = 0,
         origin_gate: str | None = None,
+        panel_gate: str | None = None,
         down: bool = False,
         budget: Budget | None = None,
+        cell_usd: float = 0.0,
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
-        its origin, and *down* has the backend refuse every cell, as the `--gated` leg launches."""
+        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches. *cell_usd* is the cost each cell reports, which *budget*
+        cuts a round by."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
-        if origin_gate is not None:
-            gated = config.optimization.model_copy(update={"origin_gate": origin_gate})
+        gates = {
+            gate: mode
+            for gate, mode in (("origin_gate", origin_gate), ("panel_gate", panel_gate))
+            if mode is not None
+        }
+        if gates:
+            gated = config.optimization.model_copy(update=gates)
             config = config.model_copy(update={"optimization": gated})
-        self._lay(Script(config, rows, hardness))
+        self._lay(Script(config, rows, hardness, cell_usd))
         self.net.backend.down = down
         session, result = await run_campaign(
             DATASET,

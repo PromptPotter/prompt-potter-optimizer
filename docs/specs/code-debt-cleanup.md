@@ -992,11 +992,8 @@ budgets.
   the spinning reader's switch interval is the suspect.
 - **A rule the suite reaches only through a round is decided where no table can reach it** (w10-tests
   link 1): the slowest `offline` facts walk a campaign to reach one decision, e.g.
-  `tests/test_scoring.py::_cut_by_budget`
-  (2.58 s as one fact, a CAPO campaign per case, `execute_round` / `post_round` driven by hand) and
   `tests/test_scoring.py::test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own`
-  (1.55 s); the cut's election is now `runner/round.py::panel_gate_on`, with its table, so the first
-  fact's walk is the tests chain's to delete; the round file's refusal (`scoring/closed_rounds.py`) and
+  (1.55 s); the cut's election is `runner/round.py::panel_gate_on`, with its table; the round file's refusal (`scoring/closed_rounds.py`) and
   the formula re-read expose no pure function, and test_scoring's
   hand-driven rounds (8 lines, 4681–5421 at `42bd9ca42`) are the same root. Root: each rule becomes a
   pure function in the module that decides it (`optimizers/potter/row_policy.py::send_rows` is the model), its
@@ -1010,9 +1007,9 @@ budgets.
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, banks on `campaign`, and walks an L4
   outer. The doors still missing, each with what it waits on:
-  - **A cell's budget:** `test_scoring.py`'s `_cut_by_budget` (2), the θ cut, and the parked S3, S6, S13. No declared
-    budget cuts at the hook's cell: USD never binds offline (backend cells cost $0), and tokens count the origin and
-    the proposer.
+  - **A cell's budget:** `World.campaign(cell_usd=, budget=)` cuts a round (the cut lands somewhere in it, never at
+    its nth cell), so the stop and the rounds that stood are world facts; the election is `panel_gate_on`'s table.
+    Still hand-seated: the parked S3, S6, S13, which need the cut at one named cell. The door does not serve them.
   - **A bank on `campaign`:** `banked_line` (`world.campaign` declares no bench answers or bank); a dataset whose
     panel moves without its rows (`test_identity.py`'s moved-panel fact sets the workload, since no world connector
     owns an unpinned panel: the door is a `connector=` on `World.campaign`); a `campaign(knobs=)` layer per tier, so

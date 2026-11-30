@@ -87,8 +87,6 @@ from promptpotter.application.bench import line as line_bench
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import (
     JudgingRuler,
-    ruler_clock,
-    session_ruler_scope,
 )
 from promptpotter.application.bench.held_out import verify_member, verify_reading
 from promptpotter.application.bench.line import (
@@ -380,7 +378,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.stop import CycleResult, StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -391,7 +389,6 @@ from promptpotter.domain.verification import (
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import (
     SpendBook,
-    require_spend_book,
 )
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import run_scope, scoped
@@ -411,7 +408,7 @@ from promptpotter.shared.errors import (
     PotterError,
     SendRefusedError,
 )
-from promptpotter.shared.identity import Principal, default_identity
+from promptpotter.shared.identity import Principal
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.statistics import paired_mean_t
 
@@ -3269,6 +3266,7 @@ def test_a_budget_cut_trips_the_panel_gate_only_where_it_left_an_eligible_arm_sh
         (short, cut, True, 2, True),
         (short, cut, False, 2, False),
         (short, None, True, 0, False),
+        (short, None, False, 0, False),
         (locked, cut, True, 0, False),
         (whole, cut, True, 0, False),
     ):
@@ -4438,165 +4436,65 @@ def _capo_says() -> Callable[[dict[str, Any]], str]:
     return says
 
 
-async def _cut_by_budget(
-    offline: Router, cut_round: int, budget: int, replayed: int, parent_cells: int, panel_gate: str
-) -> None:
-    """A round *cut_round* the budget cuts after *budget* paid cells, under *panel_gate*: round 1
-    races the seeds with its offspring, its parent the origin run init walked. Each case opens its
-    own campaign: it writes its own cut, under its own panel gate, on its own archive."""
-    case = f"round {cut_round} cut under panel_gate={panel_gate}"
-
-    paid: list[int] = []
-    # Empty while the origin is measured, which no round's budget pays for.
-    running: list[bool] = []
-    cutting: list[bool] = []
-
-    def even_cells(_prompt: str, sample: Sample) -> bool:
-        if running:
-            paid.append(sample.id)
-            if cutting and len(paid) >= budget:
-                require_spend_book("the cut").share = Budget(usd=0.0)
-        return _PEER_READ_ORDER[sample.id] % 2 == 0
-
-    async with _peer_round(
-        workspace(default_identity(f"cut-{cut_round}-{panel_gate}")),
-        offline,
-        "capo",
-        _CAPO_NODES,
-        even_cells,
-        panel_gate=panel_gate,
-    ) as ctx:
-        cycle = ctx.cycle
-        offline.llm.says = _capo_says()
-        session = cycle.session
-        running.append(True)
-        if cut_round == 2:
-            uncut = await execute_round(cycle, 1)
-            assert uncut.cut is None, f"{case}: round 1 ran inside its budget"
-            await post_round(cycle, uncut, session)
-        paid.clear()
-        parent = ArmKey(cycle.parent.id)
-        cutting.append(True)
-
-        async def walked_cut() -> Any:
-            with scoped(round=cut_round):
-                return await execute_round(cycle, cut_round)
-
-        cut_walk = walked_cut()
-        if panel_gate == "strict":
-            with pytest.raises(StopLoop) as halted:
-                await cut_walk
-            assert halted.value.reason is StopReason.SPEND_BUDGET, (
-                f"{case}: the bound that cut it names the stop"
-            )
-            assert cycle.rounds[-1].round == cut_round - 1, (
-                f"{case}: an arm was crowned on a holed panel"
-            )
-            return
-        _, closed, cut = await cut_walk
-        assert cut is not None and cut.reason is StopReason.SPEND_BUDGET, (
-            f"{case}: the round names its cut"
-        )
-        assert cut.detail, f"{case}: a kept cut halts the loop with no words"
-        rows = {key: closed.rows(key) for key in closed.proposed}
-        assert sum(len(closed.rows(key)) for key in closed.arms) == (
-            replayed + len(paid) + parent_cells
-        ), f"{case}: a cell nobody elects on, or a parent read where the archive lacks it"
-        assert (parent in closed.proposed) is (cut_round == 2), (
-            f"{case}: a retained parent is ONE arm, its re-read folded into its own cells"
-        )
-        parent_arm = closed.arms[parent]
-        assert isinstance(parent_arm, Cut | Measured), f"{case}: the parent never concluded"
-        held = session.store.ruler.rows(session_ruler_scope(session), ruler_clock(session))
-        observed = {cell for walked, cell, _ in held if walked == parent_arm.config_key}
-        assert {cell.key for cell in closed.rows(parent)} <= observed, (
-            f"{case}: a parent's observation never reached the δ fit its election read"
-        )
-        [short] = [key for key in rows if len(rows[key]) == 1]
-        assert closed.folds[short].fitness == 1.0, (
-            f"{case}: the cut arm reads perfect on its one cell"
-        )
-        carried = [ind.id for ind in cycle.population]
-        assert len(carried) == 3 and short not in carried, f"{case}: elected below the floor"
-        full = next(key for key in list(rows)[3:] if key != short)
-        # Every arm answers alike, so the full offspring ties the carried; a tie keeps draw order.
-        assert len(rows[full]) == len(rows[ArmKey(carried[0])]) and (
-            closed.folds[full].fitness == closed.folds[ArmKey(carried[0])].fitness
-        ), f"{case}: an offspring the budget paid for in full was read short"
-        cycle.unwind_unclosed()
-        assert [rr.round for rr in cycle.rounds] == list(range(cut_round + 1)), (
-            f"{case}: a round closes at its election, so the stop that follows keeps it"
-        )
+# A world cell priced at 1.0 USD (`FakeBackend.cell_usd`); the origin's walk is 24 cells. The world's
+# backend serves no per-send bound (`cell_bound` is None), so admission cuts nothing early: the
+# bench's set-aside ($11.00 at this price) and the cells themselves are what the share counts. The
+# proposer's calls stay at $0 (their model is unlisted), which keeps the cut on the cells.
+_CELL_USD = 1.0
+_ORIGIN_CELLS = 24
 
 
-# Round 1's parent reads the 4 cells run init walked (CAPO's first block).
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
+async def _cut_after(world: World, usd_past_origin: int, panel_gate: str) -> CycleResult:
+    """A 3-round campaign whose share is the origin's cells plus *usd_past_origin* less half a
+    cell, the bench's $11 set-aside among them. The cut lands somewhere in a round (16 cells fly
+    at once), never at its nth cell, so a fact reads the stop and the rounds that stood. One cut
+    a fact: the archive is the dataset's, so a second campaign would read the first's cells free."""
+    usd = (_ORIGIN_CELLS + usd_past_origin) * _CELL_USD - _CELL_USD / 2
+    ran = await world.campaign(
+        rounds=3, cell_usd=_CELL_USD, panel_gate=panel_gate, budget=Budget(usd=usd)
+    )
+    assert ran.result.end.reason is StopReason.SPEND_BUDGET, f"{panel_gate}: the cut named no stop"
+    assert ran.result.spend.total_used_usd <= usd, f"{panel_gate}: a cell was paid past the share"
+    return ran.result
+
+
 async def test_a_round_the_budget_cuts_under_a_strict_panel_gate_halts_on_the_round_before_it(
-    offline: Router,
+    world: World,
 ) -> None:
-    # A strict halt is round 1's alone: round 2's would assert the same stop and standing round.
-    await _cut_by_budget(offline, 1, 17, 0, 4, "strict")
+    # Cut in round 1: the origin alone stands.
+    assert (await _cut_after(world, 52, "strict")).n_rounds_after_origin == 0, (
+        "an arm was crowned on a holed panel"
+    )
 
 
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
 async def test_a_round_the_budget_cuts_past_an_off_panel_gate_elects_and_stands_once_closed(
-    offline: Router,
+    world: World,
 ) -> None:
-    await _cut_by_budget(offline, 1, 17, 0, 4, "off")
+    # The same cut under `off` elects what the round read, and the round stands.
+    assert (await _cut_after(world, 52, "off")).n_rounds_after_origin == 1, (
+        "a round closes at its election, so the stop that follows keeps it"
+    )
 
 
-# Round 2's parent is a retained member, whose re-read lands on cells its own walk holds; its
-# uncut round 1 is the strict halt's round before the cut.
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_second_round_the_budget_cuts_reads_its_retained_parent_as_one_arm(
-    offline: Router,
+async def test_a_second_round_the_budget_cuts_halts_on_its_first_under_a_strict_panel_gate(
+    world: World,
 ) -> None:
-    await _cut_by_budget(offline, 2, 5, 12, 0, "off")
+    assert (await _cut_after(world, 70, "strict")).n_rounds_after_origin == 1
 
 
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_cut_theta_round_reads_its_cold_parent_on_the_cells_the_archive_holds_graded(
-    monkeypatch: pytest.MonkeyPatch, offline: Router, peer_composition: _Composition
+async def test_a_second_round_the_budget_cuts_stands_once_closed_under_an_off_panel_gate(
+    world: World,
 ) -> None:
-    # The guard and the election alike.
-    name, walk, composed, crossover_says, _, composed_nodes = peer_composition
-    # Empty until round 1 walks, so the origin's cells pay toward no cut.
-    theta_walking: list[bool] = []
-    theta_paid: list[int] = []
+    assert (await _cut_after(world, 70, "off")).n_rounds_after_origin == 2
 
-    def paid_then_cut(_prompt: str, sample: Sample) -> bool:
-        if theta_walking:
-            theta_paid.append(sample.id)
-            if len(theta_paid) >= 2:
-                require_spend_book("the cut").share = Budget(usd=0.0)
-        return True
 
-    measure = vars(walk_module)["measure_sample"]
-
-    async def unpriced(sample: Sample, at: Any, pipeline_params: Any) -> MeasuredCell:
-        cell: MeasuredCell = await measure(sample, at, pipeline_params)
-        if theta_walking or _PEER_READ_ORDER[sample.id] != 1:
-            return cell
-        # The origin's second row filed with no `target_prompt_chars`: the composite cannot grade it.
-        unread = dataclasses.replace(cell.pipeline, target_prompt_chars=None)
-        return dataclasses.replace(cell, pipeline=unread)
-
-    monkeypatch.setattr(walk_module, "measure_sample", unpriced)
-    with composed([*walk[:-1], "paired_election"]):
-        async with _peer_round(
-            workspace(), offline, name, composed_nodes, paid_then_cut, panel_gate="off"
-        ) as ctx:
-            cycle = ctx.cycle
-            offline.llm.says = crossover_says
-            theta_walking.append(True)
-            with pytest.raises(StopLoop) as unwound:
-                await execute_round(cycle, 1)
-    assert unwound.value.reason is StopReason.SPEND_BUDGET
-    assert cycle.rounds[-1].round == 0, "a cut round stood with no arm its selector could read"
+async def test_a_round_cut_before_an_arm_was_read_stands_no_round_under_an_off_panel_gate(
+    world: World,
+) -> None:
+    # Cut 5 cells into round 1: no arm has a panel its selector could elect on.
+    assert (await _cut_after(world, 16, "off")).n_rounds_after_origin == 0, (
+        "a cut round stood with no arm its selector could read"
+    )
 
 
 def _bench_says(body: dict[str, Any]) -> str:

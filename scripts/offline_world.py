@@ -736,7 +736,8 @@ class FakeBackend:
     """The backend edge: TermNorm's wire at `AT`, the node graph `nodes` walked in order (`llm_only`
     unless a test declares one, `prompt_node`), every path asked kept in `asked`. *faults* answer
     a path's requests, in order, before the backend does; *hardness* moves each row's `k` by its
-    own draw, so the δ ruler spans the rows and θ holds a level."""
+    own draw, so the δ ruler spans the rows and θ holds a level. *cell_usd* is the cost each cell
+    reports, so a declared budget cuts a round (0.0 prices nothing)."""
 
     AT = "127.0.0.1:8000"
     URL = f"http://{AT}"
@@ -754,7 +755,9 @@ class FakeBackend:
         interrupts: int = 0,
         faults: Mapping[str, Sequence[Fault]] | None = None,
         hardness: int = 0,
+        cell_usd: float = 0.0,
     ) -> None:
+        self.cell_usd = cell_usd
         self.truth = {s.query: s.ground_truth for s in samples}
         # The terms the run's session posted (`/sessions`): a row the world holds no truth for
         # (a served world's, whose rows are the operator's) takes its truth and answers from them.
@@ -884,7 +887,7 @@ class FakeBackend:
                     terminal: {
                         "input": 400 + len(prompt) // 4,
                         "output": 200 + draw("out", prompt) % 400,
-                        "cost_usd": 0.0,
+                        "cost_usd": self.cell_usd,
                         "model": str(node_cfg["model"]),
                         "served_by": "OfflineHost",
                         "finish_reason": "stop",
