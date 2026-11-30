@@ -1650,6 +1650,18 @@ def test_a_follower_descends_only_into_the_exhibits_own_inner_runs(
         viewed(private, inner)
 
 
+def test_an_l4_sandbox_sends_draw_its_owners_book_and_keys() -> None:
+    # Placement: the sandbox's wallet files sit in the OWNER's tree, never under the sandbox's.
+    host = workspace(default_identity(tenant_id="host-1"))
+    outer = CycleHop(campaign_id="outerds__20260101-000000", cycle_id="outer-cycle-0")
+    inner = sandbox_store(host, outer)
+    assert inner.base_dir != host.base_dir
+    for book in ("charges", "api_keys", "grant"):
+        owned = getattr(host, book).path
+        assert getattr(inner, book).path == owned
+        assert owned.is_relative_to(host.account_dir)
+
+
 async def test_a_followers_live_tail_ends_at_the_tick_its_switch_goes_off(
     exhibit: _Exhibit,
 ) -> None:

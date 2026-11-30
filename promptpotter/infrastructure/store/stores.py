@@ -15,6 +15,7 @@ from promptpotter.domain.cycle_paths import (
     validate_path_component,
 )
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
+from promptpotter.infrastructure.store.account import Account, open_account
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.draft_store import DraftStore
@@ -45,6 +46,7 @@ from promptpotter.shared.identity import IdentityContext, TenantId, default_iden
 @dataclass(frozen=True)
 class Stores:
     base_dir: WorkspaceDir
+    account: Account
     # The home this store was built at; ``projects_root`` is its own, or a sandbox's under it.
     root: Root
     projects_root: Path
@@ -131,10 +133,11 @@ def build_stores(
     refuse_off_workspace(tenant_dir := tenant_workspace(projects_root, identity.tenant_id))
     shared = root.projects_root
     home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
-    account = tenant_workspace(shared, identity.tenant_id)
-    commands = CommandLog(account, root.jobs_dir)
+    owner_dir = tenant_workspace(shared, identity.tenant_id)
+    commands = CommandLog(owner_dir, root.jobs_dir)
     return Stores(
         base_dir=tenant_dir,
+        account=open_account(identity, root, inside),
         root=root,
         projects_root=projects_root,
         install_datasets_root=install_datasets_root or paths.install_datasets_root(),
@@ -147,8 +150,8 @@ def build_stores(
         archive_home=home,
         # Rooted at the account beside the caches: a sandbox isolates campaign STATE, and a
         # dataset or the ruler an L4 cell reads is not state.
-        tenant_datasets=TenantDatasetStore(account),
-        ruler=RulerStore(account),
+        tenant_datasets=TenantDatasetStore(owner_dir),
+        ruler=RulerStore(owner_dir),
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, inside),
         drafts=DraftStore(tenant_dir),
         archive=MeasurementArchive.at(home.root),
@@ -156,9 +159,9 @@ def build_stores(
         judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
         users=UserStore(tenant_dir),
         # The account's, never a sandbox's: an L4 inner run spends from the wallet of its owner.
-        grant=GrantStore(account),
-        api_keys=TenantApiKeyStore(account),
-        charges=ChargeBook(account),
+        grant=GrantStore(owner_dir),
+        api_keys=TenantApiKeyStore(owner_dir),
+        charges=ChargeBook(owner_dir),
         commands=commands,
     )
 

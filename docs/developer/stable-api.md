@@ -122,7 +122,7 @@ What each file holds is [`../operations/persistence-and-state.md`](../operations
 
 ## 7b. A program's door: an API token
 
-A program reaches the campaign surface as an account, on a token that account minted in the webapp's API keys tab: `pp_` and 32 random bytes, shown once, kept as its SHA-256 (`infrastructure/identity/tokens.py`). It reads what its account reads and commands only within the scopes it was minted with (`account.py::mint_token`); it never mints, lists or revokes a token, nor sets the account's keys, and a host account's token is refused. Every request names it the same way:
+A program reaches the campaign surface as an account, on a token that account minted in the webapp's API keys tab: `pp_` and 32 random bytes, shown once, kept as its SHA-256 (`infrastructure/identity/tokens.py`). It reads what its account reads and commands only within the scopes it was minted with (`application/account.py::mint_token`); it never mints, lists or revokes a token, nor sets the account's keys, and a host account's token is refused. Every request names it the same way:
 
 ```bash
 H='Authorization: Bearer pp_…'                       # one credential: never beside the session cookie
