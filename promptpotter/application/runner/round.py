@@ -175,7 +175,11 @@ OWED_WRITE_ATTEMPTS = 3
 def round_context(cycle: Cycle, round_num: int) -> RoundContext:
     """THE writer of a round's plan, at its entry: check-in's until round 0 closes, so it sees the
     session the round runs on (a fork's own), then the optimizer's."""
-    plan = cycle.optimizer.plan if cycle.rounds[0].at_offset is not None else checkin_plan(cycle)
+    plan = (
+        cycle.session.optimizer.plan
+        if cycle.rounds[0].at_offset is not None
+        else checkin_plan(cycle)
+    )
     return RoundContext(cycle, round_num, plan)
 
 
@@ -184,7 +188,7 @@ def run_init(cycle: Cycle, round_num: int) -> None:
     if cycle.rounds[0].optimizer_state is not None:
         return
     ctx = round_context(cycle, round_num)
-    for initializer in cycle.optimizer.plan.initializers:
+    for initializer in cycle.session.optimizer.plan.initializers:
         initializer.initialize(BenchContext(ctx, initializer))
 
 
@@ -449,7 +453,7 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
-    result = _round_result(ctx, measured, selection, elects_on=cycle.optimizer.elects_on)
+    result = _round_result(ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
     await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)
@@ -524,14 +528,14 @@ async def close_round(
     session: Session,
 ) -> Round:
     stood = round_result.model_copy(update={"optimizer_state": cycle.close_state(round_num)})
-    facts = cycle.optimizer.round_facts(stood)
+    facts = cycle.session.optimizer.round_facts(stood)
     closing = cycle.lay(stood.model_copy(update={"optimizer_facts": facts}))
     flush_pending_decisions(cycle)
     close = RoundClosedRecord.of(
         closing,
         cycle.rounds[0],
         position_of=cycle.session.bank.position_of,
-        outlay=line_outlay(session, cycle.optimizer.phases),
+        outlay=line_outlay(session, cycle.session.optimizer.phases),
     )
     # Before the close it reads beside: a series no close stands on is read by nothing.
     append_record(line_series(closing, cycle.rounds, cycle.difficulty))

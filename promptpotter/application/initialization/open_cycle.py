@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import asyncio
 from copy import copy
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle
@@ -64,17 +64,6 @@ if TYPE_CHECKING:
     from promptpotter.application.jobs.launcher.opening import ForkCut
 
 
-@dataclass(frozen=True)
-class PreparedRun:
-    """No ceiling of its own: the held one rides the span (`LaunchSpan.run_budget`), so the value
-    that halts is served. ``dataset`` is the search split the line's cycles walk."""
-
-    # Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read under.
-    origin: Concluded
-    framing: TaskDecomposition
-    dataset: list[Sample]
-
-
 def start_launch(session: Session) -> None:
     """The launch's clock and control, fresh, keeping only the cycles it measures FOR."""
     session.span.clock = LaunchClock.now()
@@ -85,12 +74,14 @@ def start_launch(session: Session) -> None:
     )
 
 
-async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
-    """The launch walks the search split its cycle drew, under what its session resolved."""
-    partition = session.drawn
+async def open_launch(
+    session: Session, *, budget: HeldBudget
+) -> tuple[Concluded, TaskDecomposition]:
+    """Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read
+    under, on the search split its cycle drew. No ceiling of its own: the held one rides the span
+    (`LaunchSpan.run_budget`), so the value that halts is served."""
     # First: every stop the launch can meet from here closes with it (`entry.py::close_cycle`).
-    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=partition)
-    dataset = list(partition.search)
+    session.state.scoring = scorer_setup(session, session.bound_resolution, partition=session.drawn)
     # Before this launch takes a cell: a re-read of a cell the campaign priced prices nothing.
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
@@ -126,8 +117,7 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
         )
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
-    origin, framing = launch_origin(session, dataset)
-    return PreparedRun(origin, framing, dataset)
+    return launch_origin(session, list(session.drawn.search))
 
 
 def arm_run_controls(session: Session) -> None:
@@ -324,7 +314,8 @@ async def _enter_init(
 
 
 async def open_line_cycle(
-    prep: PreparedRun,
+    origin: Concluded,
+    framing: TaskDecomposition,
     *,
     session: Session,
     mode: RunMode,
@@ -336,11 +327,11 @@ async def open_line_cycle(
     _init_cycle(session, resume_from_round_override=mode.from_round)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(prep.dataset, session, prep.framing, survey)
+    await _enter_init(list(session.drawn.search), session, framing, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
-    cycle = Cycle.start(prep.origin, framing=prep.framing, session=session, survey=survey)
+    cycle = Cycle.start(origin, framing=framing, session=session, survey=survey)
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     if cut is not None:
         # Off the fork's own chain: one cut at round 0 walks the origin again.

@@ -100,10 +100,11 @@ from promptpotter.application.head_to_head_price import (
 )
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.initialization import mint, open_cycle, stages
-from promptpotter.application.initialization.mint import ForkAsk, LaunchRequest
 from promptpotter.application.initialization.stages import (
+    ForkAsk,
     HeldLaunch,
     Inline,
+    LaunchRequest,
     admit,
     admit_and_hold,
 )
@@ -839,11 +840,12 @@ def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(
     mode = RunMode(from_round=2)
     held_job = spawned.get(held.job_id)
     assert held_job is not None
+    at = _minted(stores, offline).at
     launched = HeldLaunch(
+        request=LaunchRequest(None, Budget(), at, mode=mode),
         opening=Opening(stores, spawned, held_job, held=held),
-        hop=_minted(stores, offline).hop,
+        hop=at.hop,
         closing=contextlib.AsyncExitStack(),
-        mode=mode,
         session=None,
     )
     spec = launched.job_spec()
@@ -1656,8 +1658,9 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asked = ForkCyclePayload(campaign_id=root.campaign_id, cycle_id=root.cycle_id)
     at = _at(built_stores, root)
     dataset = campaign_dataset(built_stores, at.campaign)
-    request = LaunchRequest(dataset, Budget(usd=0.5), ForkAsk(at, asked, CycleStart()))
-    forking = admit(request, RunMode(), stores=built_stores, job_registry=shared, inline=Inline())
+    fork = ForkAsk(at, asked, CycleStart())
+    request = LaunchRequest(dataset, Budget(usd=0.5), fork, inline=Inline())
+    forking = admit(request, stores=built_stores, job_registry=shared)
     (opening,) = forking.openings
     asyncio.run(admit_and_hold(request, opening))
     held = opening.granted

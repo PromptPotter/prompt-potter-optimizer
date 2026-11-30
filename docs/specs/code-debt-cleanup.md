@@ -742,7 +742,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   and no listing reader guards a null the listing never serves.
 - **The host door's import closure loads the LLM client** (w11-web3 census, 11-28; w11-cli, 11-28):
   `host_surface.py` imports `commands/dispatcher.py`, whose `initialization/open_cycle.py` →
-  `initialization/mint.py` imports `bench/task_context.py` (`campaign_framing`, `checkin_provider`, `commit_task_framing`,
+  `initialization/mint.py` imports `bench/task_context.py` (`campaign_framing`, `commit_task_framing`,
   `committed_task_context`), which imports `bench/llm_call.py`; so the stdio host fact in
   `tests/test_security.py` runs 2.2 s against the 2 s budget (2.4 s before `checkin_template` moved into
   `optimizer_manifest.py`). Root: the framing `initialization/mint.py` reads lives below `bench/`, beside the

@@ -458,7 +458,7 @@ class HostSession:
         act: Coroutine[Any, Any, object] = opened.act
         if command_answer(sent.kind) is LaunchAnswer:
             outcome = await opened.act
-            act = launched(outcome.result, outcome.payload, self._dispatcher(), sent.door)
+            act = launched(outcome.launch, outcome.payload, self._dispatcher(), sent.door)
         acting = asyncio.create_task(act)
         self._acting[command_id] = acting
         acting.add_done_callback(functools.partial(self._settled, command_id))

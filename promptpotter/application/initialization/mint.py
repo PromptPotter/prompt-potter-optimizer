@@ -4,25 +4,13 @@ import asyncio
 import functools
 from collections import Counter
 from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequence
-from contextlib import (
-    AbstractAsyncContextManager,
-    AsyncExitStack,
-    asynccontextmanager,
-    contextmanager,
-    nullcontext,
-)
+from contextlib import asynccontextmanager, contextmanager
 from copy import copy
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from promptpotter.application.bench.fork import (
-    cut_operator_fork,
-    fork_config,
-    operator_start,
-)
 from promptpotter.application.bench.task_context import (
     campaign_framing,
-    checkin_provider,
     commit_task_framing,
     committed_task_context,
     draft_ledger,
@@ -40,21 +28,14 @@ from promptpotter.application.datasets.draft_campaign import mint_draft_id, owne
 from promptpotter.application.datasets.origin_readiness import FieldGap, origin_readiness
 from promptpotter.application.datasets.startability import upload_source
 from promptpotter.application.initialization.wiring import (
-    bind_cycle_session,
     bind_resolution,
     declare_run_wiring,
     init_services,
     laid_session,
 )
-from promptpotter.application.jobs.holds import (
-    LaunchAsk,
-    campaign_sends,
-    draft_sends,
-    sends_on,
-)
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_contract import MintFacts
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -62,11 +43,9 @@ from promptpotter.application.pipeline_resolve import (
     campaign_admits,
     cycle_config,
     defaults_drift,
-    draft_config,
     draft_pipeline,
     draft_source,
     drawn_partition,
-    laid_config,
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
@@ -74,13 +53,10 @@ from promptpotter.application.preflight import (
     refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_unfit_pipeline,
-    refuse_unreachable,
     route_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.session import Launch, Session
-from promptpotter.connectors import CONNECTORS
-from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition, partition_bank
@@ -104,10 +80,9 @@ from promptpotter.domain.campaign_config import (
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import ArmRequest, ForkCyclePayload, HeadToHeadRequest
+from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
 from promptpotter.domain.pipeline_schema import CapabilityMenu, NodeSearchNarrowing, PipelineSchema
@@ -115,11 +90,8 @@ from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart, OriginSource
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift, RunWiringRecord
-from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
     DefinitionDocuments,
@@ -225,13 +197,9 @@ class CyclePlan:
         return root_cycle_id_of(self.origin_hash, self.declaration)
 
     @property
-    def optimizer(self) -> ManifestSelection:
-        """The selection every refusal was asked of: the mint hashes it into `Campaign.treatment`."""
-        return self.session.bound_resolution.optimizer
-
-    @property
     def treatment(self) -> Treatment:
-        return self.optimizer.treatment(self.admits, self.session.store.block_packs)
+        """The selection every refusal was asked of, hashed into `Campaign.treatment`."""
+        return self.session.optimizer.treatment(self.admits, self.session.store.block_packs)
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -763,9 +731,8 @@ async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -
     session = plans[0].session
     assert session.dataset_name, "a framing commits to the dataset the session opened"
     with scoped(ledger=draft_ledger(session.store, draft_id)):
-        async with paid_call(
-            stores=session.store, bucket="checkin", provider=checkin_provider(session.store.root)
-        ):
+        provider = checkin_manifest(session.store.root).config.answered_by()[0]
+        async with paid_call(stores=session.store, bucket="checkin", provider=provider):
             await commit_task_framing(
                 session.store,
                 session.dataset_name,
@@ -809,236 +776,6 @@ class Hosted:
     rows: Sequence[Sample] | None = None
 
 
-@dataclass(frozen=True, slots=True)
-class ForkAsk:
-    """An operator's fork of *parent*, admitted on its parent's campaign before any cut: its
-    request's `stand` cuts the child, so a refused fork writes nothing."""
-
-    parent: CampaignCycle
-    payload: ForkCyclePayload
-    start: CycleStart  # as `parse_cycle_start` froze it; `operator_start` lays it for the cut
-
-
-@dataclass(frozen=True, slots=True)
-class MintAsk:
-    """A cycle its open mints, or a head-to-head's *arms*: on *layers*; a check-in's Start on its
-    draft, under its *claim* (which refuses every edit until the mint closes) and on *checkin*, its
-    one backend read; an L4 inner seat landing back on the *campaign_id* it ran."""
-
-    layers: ConfigLayers | None = None
-    task_text: str | None = None
-    checkin: ServedPipeline | None = None
-    claim: DraftClaim | None = None
-    # A check-in's queue label alone (`DraftFile.dataset_name`); every decision reads the draft.
-    label: str | None = None
-    arms: HeadToHeadRequest | None = None
-    campaign_id: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LaunchRequest:
-    """What every launch states, all `stages.py::hold` reads, its admission's half as data (`ask`):
-    the *cycle* it opens, a campaign's, a fork its `stand` cuts, or one its open mints. *plans* are
-    set where it planned before admission (a *spawner*'s L4 inner seat, a head-to-head's arms off
-    their *source*), and its open then plans nothing."""
-
-    # Resolved and read once, where the request is built (`commands/launching.py`); a check-in's
-    # definition is its draft's, read at its open.
-    dataset: RunnableDefinition | None
-    budget: Budget
-    cycle: CampaignCycle | ForkAsk | MintAsk
-    step_rounds: int | None = None
-    hosted: Hosted | None = None
-    spawner: Spawner | None = None
-    plans: tuple[CyclePlan, ...] = ()
-    source: OpenedSource | None = None
-
-    @property
-    def at(self) -> CampaignCycle | None:
-        return self.cycle if isinstance(self.cycle, CampaignCycle) else None
-
-    @property
-    def campaign(self) -> Campaign | None:
-        """What it spends on: its cycle's campaign, a fork's parent's, none where it mints one."""
-        if isinstance(self.cycle, ForkAsk):
-            return self.cycle.parent.campaign
-        return None if self.at is None else self.at.campaign
-
-    def armed_budget(self, stores: Stores) -> Budget:
-        """The axes an operator named: its campaign's money and its cycle's own; a fork inherits
-        no standing budget of its parent's cycle."""
-        if isinstance(self.cycle, ForkAsk):
-            return stores.campaigns.read_campaign_ceiling(self.cycle.parent.campaign)
-        return Budget() if self.at is None else stores.campaigns.armed_budget(self.at)
-
-    @property
-    def dataset_name(self) -> str:
-        if self.dataset is not None:
-            return self.dataset.name
-        assert isinstance(self.cycle, MintAsk) and self.cycle.label is not None, "a check-in's"
-        return self.cycle.label
-
-    @property
-    def holder(self) -> CampaignLaunch | EmbeddedRun | InnerRun:
-        """Slotted unless a host or an enclosing run schedules it."""
-        name = self.dataset_name
-        if self.spawner is not None:
-            return InnerRun(name)
-        match self.cycle:
-            case ForkAsk(parent=parent):
-                return CampaignLaunch(name, campaign_id=parent.campaign.campaign_id)
-            case MintAsk(claim=DraftClaim() as claim):
-                return CampaignLaunch(name, draft_id=claim.draft_id)
-        return CampaignLaunch(name) if self.hosted is None else EmbeddedRun(name)
-
-    @property
-    def connector(self) -> Connector:
-        """Its campaign's, as minted; else what its definition names or a check-in's backend read."""
-        if self.campaign is not None:
-            return CONNECTORS.get(self.campaign.connector)
-        return self.dataset.owner if self.dataset is not None else self._served.connector
-
-    @property
-    def endpoint(self) -> str | None:
-        return self.dataset.endpoint if self.dataset is not None else self._served.endpoint
-
-    @property
-    def _served(self) -> ServedPipeline:
-        assert isinstance(self.cycle, MintAsk) and self.cycle.checkin is not None, "a check-in's"
-        return self.cycle.checkin
-
-    def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
-        """The budget its config declares and what that config sends, read once; a spawner's run
-        sends nothing of its own: each send is admitted by its book AND the ROOT's."""
-        if self.spawner is not None:
-            return self.plans[0].cycle.config.optimization.budget, ()
-        match self.cycle:
-            case CampaignCycle() as at:
-                budget = cycle_config(stores, at).config.optimization.budget
-                return budget, campaign_sends(stores, at)
-            case ForkAsk(parent=parent, payload=payload, start=start):
-                config = fork_config(stores, parent, operator_start(stores, payload, start)).config
-            case MintAsk(claim=DraftClaim() as claim):
-                draft = owned_draft(stores, claim.draft_id)
-                return draft_config(stores, draft).optimization.budget, draft_sends(stores, draft)
-            case MintAsk(layers=ConfigLayers() as layers):
-                # Bound to no node: what the mint admits and sends reads no pipeline.
-                config = laid_config(stores, layers, connector=self.connector, schema=None)[0]
-            case _:
-                raise AssertionError(f"a mint states its layers or its draft: {self.cycle}")
-        return config.optimization.budget, sends_on(stores, config, self.connector)
-
-    def ask(self, stores: Stores) -> LaunchAsk:
-        """What its admission reads, as data, in the process its run holds in."""
-        declared, sends = self.declares(stores)
-        armed, requested = self.armed_budget(stores), self.budget
-        at, campaign, step_rounds = self.at, self.campaign, self.step_rounds
-        return LaunchAsk(
-            self.holder, at, campaign, declared, armed, requested, step_rounds, sends, self.spawner
-        )
-
-    def stand(self, opening: Opening) -> LaunchRequest:
-        """What it opens once admitted, under its admission's gate: itself, but a fork cut, its
-        share landed on the child, so no sibling admitted after it reads the campaign without that
-        share, and a refusal before here cut nothing."""
-        if not isinstance(fork := self.cycle, ForkAsk):
-            return self
-        # Its exit withdraws the cut until the fork takes it.
-        cut = opening.cut = cut_operator_fork(opening.stores, fork.payload, fork.start)
-        opening.land(cut.child)
-        return replace(self, cycle=fork.parent._replace(cycle_id=cut.child.cycle_id))
-
-    @property
-    def closing(self) -> AbstractAsyncContextManager[object]:
-        """What opened the session its arms share, which the admission's act closes."""
-        if self.source is not None and self.source.closing is not None:
-            return self.source.closing
-        return nullcontext()
-
-    def release(self) -> None:
-        """A check-in's claim ends with its launch, however it ends."""
-        if isinstance(self.cycle, MintAsk) and self.cycle.claim is not None:
-            self.cycle.claim.release()
-
-    async def _plans(
-        self, stores: Stores, stack: AsyncExitStack
-    ) -> tuple[list[CyclePlan], OpenedSource]:
-        """Its plans off its source opened on *stack*, every refusal each owes asked before its
-        draft lands: a head-to-head's arms, else its one cycle's."""
-        cycle = self.cycle
-        assert isinstance(cycle, MintAsk), "a mint plans; a campaign's cycle resumes"
-        hosted = None if cycle.arms is not None else self.hosted
-        source = open_source(
-            stores,
-            self.dataset,
-            cycle.layers,
-            claim=cycle.claim,
-            served=cycle.checkin,
-            hosted=hosted,
-        )
-        opened = await stack.enter_async_context(source)
-        session, override = opened.session, opened.origin_override
-        if cycle.arms is not None:
-            samples = session.bank.samples
-            plans = await arm_plans(
-                session, opened.layers, cycle.arms, samples, origin_override=override
-            )
-        else:
-            laid, config = laid_session(session, opened.layers)
-            plans = [
-                resolve_cycle_plan(
-                    laid, config, Optimize(), laid.bank.samples, origin_override=override
-                )
-            ]
-        await asyncio.to_thread(opened.land)
-        return plans, opened
-
-    async def planned(self, stores: Stores) -> LaunchRequest:
-        """A head-to-head's arms planned before any is admitted, its source closing on a raise
-        here, else with its admission's act (`stages.py::Admitted`); any other plans past its slot."""
-        if not isinstance(cycle := self.cycle, MintAsk) or cycle.arms is None:
-            return self
-        await refuse_unreachable(stores, self.dataset, self.connector, self.endpoint)
-        async with AsyncExitStack() as refused:
-            closing = AsyncExitStack()
-            refused.push_async_exit(closing)
-            plans, opened = await self._plans(stores, closing)
-            refused.pop_all()
-        return replace(self, plans=tuple(plans), source=replace(opened, closing=closing))
-
-    @asynccontextmanager
-    async def open(self, openings: Sequence[Opening]) -> AsyncIterator[list[Session]]:
-        """Its cycles, one per opening, in the process its run runs in: a campaign's bound and
-        drift-checked, a mint's past its plans' refusals, so a refused one writes nothing; a mint
-        lands each job on its cycle once its ledger exists (`Opening.land`). Nothing before the
-        slot is HELD touches a lone check-in's draft: it plans, lands, mints and closes here."""
-        if self.spawner is not None:
-            # On the span every fork of the run shares, which its book arms nested in.
-            self.plans[0].session.span.spawner = self.spawner
-        stores, cycle = openings[0].stores, self.cycle
-        assert not isinstance(cycle, ForkAsk), "a fork opens the child its `stand` cut"
-        if isinstance(cycle, CampaignCycle):
-            if self.plans:
-                yield [resumed_session(self.plans[0])]
-                return
-            assert self.dataset is not None, "a campaign's launch names its definition"
-            async with bind_cycle_session(stores, cycle, self.dataset) as bound:
-                yield [resumed_session(resolve_resume(bound, cycle.campaign, bound.bank.samples))]
-            return
-        # A check-in's draft paid toward its first cycle, which adopts it.
-        adopting = None if cycle.claim is None else cycle.claim.draft_id
-        async with AsyncExitStack() as source:
-            plans = list(self.plans) or (await self._plans(stores, source))[0]
-            minting = mint(
-                plans,
-                openings=openings,
-                task_text=cycle.task_text,
-                adopting=adopting,
-                campaign_id=cycle.campaign_id,
-            )
-            yield [c async for c in minting]
-
-
 def upload_documents(
     stores: Stores, draft: DraftFile, pipeline: Resolution
 ) -> DefinitionDocuments | None:
@@ -1064,17 +801,14 @@ def upload_documents(
 @dataclass(frozen=True, slots=True)
 class OpenedSource:
     """THE opened source of a launch's plans: its session on the definition it runs, the layers
-    every plan declares on, planned before anything lands. A check-in's carries its *claim*, its
-    origin override and its landing (*draft*, an upload's *documents*); *closing* is set where the
-    door opened it for its admission to close (a head-to-head's arms)."""
+    every plan declares on, planned before anything lands. A check-in's carries its origin override
+    and its landing (*draft*, an upload's *documents*)."""
 
     session: Launch
     layers: ConfigLayers
     origin_override: dict[str, NodePrompt] | None = None
-    claim: DraftClaim | None = None
     draft: DraftFile | None = None
     documents: DefinitionDocuments | None = None
-    closing: AsyncExitStack | None = None
 
     def land(self) -> None:
         """Called once every plan passed its refusals: a refused Start takes no slug and writes no
@@ -1126,4 +860,4 @@ async def open_source(
         override = {step: NodePrompt(fields=fields) for step, fields in prompts.items()}
     async with init_services(definition, stores=stores, served=served) as session:
         layers = draft_source(stores, draft).layers
-        yield OpenedSource(session, layers, override, claim, draft, documents)
+        yield OpenedSource(session, layers, override, draft, documents)

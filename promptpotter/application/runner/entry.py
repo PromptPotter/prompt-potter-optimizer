@@ -23,9 +23,7 @@ from promptpotter.application.bench.line import (
     read_curve,
 )
 from promptpotter.application.datasets.startability import campaign_dataset
-from promptpotter.application.initialization.mint import LaunchRequest
 from promptpotter.application.initialization.open_cycle import (
-    PreparedRun,
     close_init,
     drain_cycle,
     enter_cycle,
@@ -35,7 +33,7 @@ from promptpotter.application.initialization.open_cycle import (
     start_launch,
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
-from promptpotter.application.initialization.stages import HeldLaunch
+from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest
 from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.holds import (
     declare_round_allowance,
@@ -54,6 +52,7 @@ from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER
+from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir
@@ -74,6 +73,7 @@ from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.stop import CycleResult, RunEnd
@@ -210,9 +210,11 @@ def launch_scope(session: Session) -> Iterator[None]:
         yield
 
 
-async def open_line(prep: PreparedRun, *, session: Session, mode: RunMode) -> Cycle:
+async def open_line(
+    origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
+) -> Cycle:
     """The line's cycle, INIT closed: a fork run init took is a cycle of its own."""
-    cycle, cut = await open_line_cycle(prep, session=session, mode=mode)
+    cycle, cut = await open_line_cycle(origin, framing, session=session, mode=mode)
     if cut is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
@@ -273,7 +275,8 @@ def _cut_rebase_fork(
 
 
 async def _run_line(
-    prep: PreparedRun,
+    origin: Concluded,
+    framing: TaskDecomposition,
     *,
     session: Session,
     mode: RunMode,
@@ -285,7 +288,7 @@ async def _run_line(
         cycle: Cycle | None = None
         book: SpendBook | None = None
         try:
-            cycle = await open_line(prep, session=session, mode=mode)
+            cycle = await open_line(origin, framing, session=session, mode=mode)
             session = cycle.session
             declare_round_allowance(
                 session.store,
@@ -365,13 +368,13 @@ async def run_optimization(
     try:
         with launch_scope(session):
             try:
-                prep = await open_launch(session, budget=budget)
+                origin, framing = await open_launch(session, budget=budget)
             except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
                 # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
                 ended = close_cycle(None, session, run_end(stop), rebasing=False)
             else:
                 session, ended = await _run_line(
-                    prep, session=session, mode=mode, step_rounds=budget.step_rounds
+                    origin, framing, session=session, mode=mode, step_rounds=budget.step_rounds
                 )
             if ended.end.owed is not None:
                 # The caught instance, not a fresh class — it carries the reason its raise site named.
@@ -402,7 +405,7 @@ async def run_held(
         return await _run_opened(
             held.opening,
             held.opened(),
-            mode=held.mode,
+            mode=held.request.mode,
             budget=held.opening.granted,
             readout_sink=readout_sink,
         )
@@ -424,8 +427,9 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
             # Asked here alone, under the claim: the admitting process opened nothing of the cycle.
             # A refusal is the job's, never the cycle's stop: the cycle keeps the one it had.
             refuse_campaign(stores, (at := stores.campaigns.campaign_cycle(spec.hop)).campaign)
-            request = LaunchRequest(campaign_dataset(stores, at.campaign), Budget(), at)
-            (opened,) = await closing.enter_async_context(request.open([opening]))
+            dataset = campaign_dataset(stores, at.campaign)
+            request = LaunchRequest(dataset, Budget(), at, openings=(opening,))
+            (opened,) = await closing.enter_async_context(request.open())
             opening.owns(spec.hop)
             _, result = await _run_opened(opening, opened, mode=spec.mode, budget=spec.budget)
     except (KeyboardInterrupt, asyncio.CancelledError):

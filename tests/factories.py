@@ -28,9 +28,15 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.loaders import cut_identity
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
-from promptpotter.application.initialization.mint import Hosted, LaunchRequest, MintAsk, run_spec
+from promptpotter.application.initialization.mint import Hosted, run_spec
 from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
-from promptpotter.application.initialization.stages import HeldLaunch, admit
+from promptpotter.application.initialization.stages import (
+    HeldLaunch,
+    Inline,
+    LaunchRequest,
+    MintAsk,
+    admit,
+)
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.jobs.holds import hold_job, hold_on
@@ -663,12 +669,10 @@ async def opened_round(
             runnable_definition(resolve_dataset(entered, dataset)),
             Budget(),
             MintAsk(layers),
-            hosted=Hosted(),
+            inline=Inline(hosted=Hosted()),
         ),
-        RunMode(),
         stores=stores,
         job_registry=JobRegistry.attach(stores.jobs_dir),
-        inline=None,
     )
     (held,) = await admitted.held()
     async with (
@@ -686,8 +690,8 @@ async def launched(held: HeldLaunch, *, round_num: int) -> AsyncIterator[RoundCo
     await asyncio.to_thread(enter_cycle, running)
     try:
         with launch_scope(running):
-            prep = await open_launch(running, budget=held.opening.granted)
-            cycle = await open_line(prep, session=running, mode=RunMode())
+            origin, framing = await open_launch(running, budget=held.opening.granted)
+            cycle = await open_line(origin, framing, session=running, mode=RunMode())
             run_init(cycle, 0)
             ended = await enter_round(cycle, 0)
             assert ended is None, f"round 0 ended the launch: {ended}"

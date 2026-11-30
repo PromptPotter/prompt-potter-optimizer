@@ -11,8 +11,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.draft_campaign import owned_draft
-from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.stages import Admitted, Inline, Launched
+from promptpotter.application.initialization.stages import Inline, Launched
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.views.render.phase import stop_next_lines
 from promptpotter.domain.campaign import CampaignCycle
@@ -206,9 +205,16 @@ class CommandOutcome[R, P: CommandPayload]:
     def answer(self) -> object:
         """What every door serves: the model its kind applies, else the filing it was accepted as."""
         if (answers := command_answer(self.payload.kind)) is LaunchAnswer:
-            assert isinstance(self.result, Admitted | Launched), "a launch kind answers its launch"
-            return LaunchAnswer(command_id=self.accepted.command_id, launches=self.result.launches)
+            return LaunchAnswer(command_id=self.accepted.command_id, launches=self.launch.launches)
         return self.accepted if answers is None else self.result
+
+    @property
+    def launch(self) -> Launched:
+        """A launch kind's one answer, its handler's `Applier[Launched]` (`command_answer`)."""
+        assert command_answer(self.payload.kind) is LaunchAnswer, (
+            f"{self.payload.kind} launches none"
+        )
+        return cast(Launched, self.result)
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,7 +303,7 @@ def command_answer(kind: CommandKind) -> object | None:
     if isinstance(applied, TypeAliasType):
         applied = applied.__value__
     arms = get_args(applied) if get_origin(applied) in (Union, types.UnionType) else (applied,)
-    if all(isinstance(arm, type) and issubclass(arm, Admitted | Launched) for arm in arms):
+    if arms == (Launched,):
         return LaunchAnswer
     if all(
         arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms
@@ -349,11 +355,6 @@ class CommandDispatcher:
         self.stores = stores
         self.inline = inline
         self._attached = job_registry
-
-    @property
-    def hosted(self) -> Hosted | None:
-        """The host program this process files its launches for, which they run slotless."""
-        return None if self.inline is None else self.inline.hosted
 
     @property
     def job_registry(self) -> JobRegistry:
@@ -419,7 +420,7 @@ class CommandDispatcher:
                 )
                 return await self._filed(WORKSPACE_SUBJECT, call, applier, recorded)
 
-    async def act_claimed(self, record: CommandRecord, door: Door) -> object:
+    async def act_claimed(self, record: CommandRecord, door: Door) -> Launched:
         """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its
         filing's handler run again, never filed again (its command was acked when it queued), on
         the job `Inline.claimed` names. Its payload was addressed at its filing."""
@@ -436,7 +437,7 @@ class CommandDispatcher:
                 dispatched = DispatchedToDraft(self, payload, command_id, claim, door=door)
             case _:
                 dispatched = Dispatched(self, payload, command_id, door=door)
-        return await (await self._applier(dispatched)).run()
+        return cast(Launched, await (await self._applier(dispatched)).run())
 
     async def _settled(
         self, subject: str, kind: CommandKind, act_digest: str, idempotency_key: str

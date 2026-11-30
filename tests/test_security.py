@@ -110,12 +110,8 @@ from promptpotter.application.host_surface import (
     TaskStatusOf,
 )
 from promptpotter.application.initialization import mint as init_mint
-from promptpotter.application.initialization.mint import (
-    LaunchRequest,
-    fresh_campaign_id,
-    resolve_cycle_plan,
-)
-from promptpotter.application.initialization.stages import Admitted, Launched
+from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
+from promptpotter.application.initialization.stages import Launched, MintAsk
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
 from promptpotter.application.jobs.launcher.admission import (
@@ -4474,25 +4470,24 @@ async def test_a_reopen_of_a_draft_its_queued_start_holds_serves_that_starts_sta
     draft = await answered("ingest-upload", keyed(upload))
     full = JobRegistry(caller.stores.jobs_dir, capacity=lambda _live: 0)
 
-    async def started() -> tuple[CommandCall[Any], object]:
+    async def started() -> tuple[CommandCall[Any], Launched]:
         call = CommandCall(
             StartCheckinPayload(draft_id=draft["draft_id"]), uuid.uuid4().hex, door=Door.HOST
         )
         sent = await CommandDispatcher(caller.stores, job_registry=full).dispatch(call)
-        return call, sent.result
+        return call, sent.launch
 
     with pytest.raises(PayloadInvalidError):
         await started()
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start, queued_start = await started()
-    assert isinstance(queued_start, Admitted), "guard: the Start was not queued"
+    assert queued_start.admitted is not None, "guard: the Start was not queued"
     reopened = await answered("draft", {"draft_id": draft["draft_id"]})
     assert reopened["start"] == {"stage": "queued", "command_id": start.command_id}, (
         "a reopen served another Start than the one holding its draft"
     )
     await queued_start.withdraw(RuntimeError("left the queue"))
-    assert isinstance(queued_start.asked, LaunchRequest), "guard"
-    queued_start.asked.release()
+    queued_start.admitted.release()
     assert (await answered("draft", {"draft_id": draft["draft_id"]}))["start"] is None, (
         "a withdrawn Start still held its reopened draft"
     )
@@ -4508,8 +4503,8 @@ async def test_a_start_queued_and_handed_on_still_holds_its_draft_against_a_seco
     monkeypatch.setattr(launching, "assert_origin_ready", lambda _draft, _pipeline: None)
     start = StartCheckinPayload(draft_id=draft["draft_id"])
     sender = CommandDispatcher(caller.stores, job_registry=full)
-    queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).result
-    assert isinstance(queued, Admitted) and queued.openings[0].job.queued, "guard"
+    queued = (await sender.dispatch(CommandCall(start, "first", door=Door.HOST))).launch.admitted
+    assert queued is not None and queued.openings[0].job.queued, "guard"
     await queued.launched()
     with pytest.raises(ConflictError) as held:
         await sender.dispatch(CommandCall(start, "second", door=Door.HOST))
@@ -4543,13 +4538,13 @@ async def test_a_head_to_head_start_withdrawn_unrun_closes_the_client_its_arms_o
     call = CommandCall(
         StartCheckinPayload(draft_id=draft["draft_id"], head_to_head=arms), "k", door=Door.HOST
     )
-    admitted = (await dispatcher.dispatch(call)).result
-    assert isinstance(admitted, Admitted), "guard"
-    source = admitted.asked.source
-    assert source is not None and source.claim is not None, "guard"
-    client = source.session.backend_client
+    admitted = (await dispatcher.dispatch(call)).launch.admitted
+    assert admitted is not None, "guard"
+    ask = admitted.cycle
+    assert isinstance(ask, MintAsk) and ask.claim is not None, "guard"
+    client = admitted.plans[0].session.backend_client
     await admitted.withdraw(RuntimeError("the act raised past its answer"))
-    source.claim.release()
+    ask.claim.release()
     assert client.http.is_closed, (
         "a head-to-head withdrawn before its launch left its arms' backend client open"
     )

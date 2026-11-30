@@ -98,7 +98,7 @@ def checkin_plan(cycle: Cycle) -> RoundPlan:
     )
     member = CheckInSeat(cells)
     return replace(
-        cycle.optimizer.plan,
+        cycle.session.optimizer.plan,
         initial_population=(),
         gate="off",
         sampler=member,

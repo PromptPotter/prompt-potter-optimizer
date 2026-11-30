@@ -13,12 +13,15 @@ from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
-    LaunchRequest,
-    MintAsk,
     resolve_cycle_plan,
     resolve_resume,
 )
-from promptpotter.application.initialization.stages import HeldLaunch, admit
+from promptpotter.application.initialization.stages import (
+    HeldLaunch,
+    LaunchRequest,
+    MintAsk,
+    admit,
+)
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import (
     InnerTasks,
@@ -62,7 +65,6 @@ from promptpotter.domain.records.lineage import SpawnedBy, SpawnedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.domain.spend import Budget
@@ -289,14 +291,8 @@ async def _open_seat(
         # Admitted BEFORE the mint, as every slotless door is: a refusal mints no seat.
         opens = MintAsk(campaign_id=cell.campaign_id) if at is None else at
         seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
-        admitted = await asyncio.to_thread(
-            admit,
-            seat,
-            RunMode(),
-            stores=store,
-            job_registry=JobRegistry.attach(store.jobs_dir),
-            inline=None,
-        )
+        jobs = JobRegistry.attach(store.jobs_dir)
+        admitted = await asyncio.to_thread(admit, seat, stores=store, job_registry=jobs)
         (held,) = await admitted.held()
         yield held
 

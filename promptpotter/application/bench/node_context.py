@@ -268,7 +268,7 @@ class BenchLineage(_BenchRead, Lineage):
             rows=held.held_rows,
             priors=cycle.rounds,
             panel=ReadingState.NOT_ASKED,
-            permanent=cycle.optimizer.plan.reference.permanent,
+            permanent=cycle.session.optimizer.plan.reference.permanent,
         )
         rr = held.model_copy(
             update={
@@ -521,7 +521,9 @@ class BenchChildren(_BenchRead, Children):
         variation = (
             self._variation
             if hosted_by is None
-            else Variation(node=node_source(self._cycle.optimizer.name, hosted_by), mode="llm")
+            else Variation(
+                node=node_source(self._cycle.session.optimizer.name, hosted_by), mode="llm"
+            )
         )
         asked = overlay or {}
         prompts, config, carried = carried_writes(
@@ -623,7 +625,7 @@ class BenchChildren(_BenchRead, Children):
         node = (
             OPERATOR_SOURCE
             if mode == "operator"
-            else node_source(self._cycle.optimizer.name, self._member.name)
+            else node_source(self._cycle.session.optimizer.name, self._member.name)
         )
         return Variation(node=node, mode=mode)
 

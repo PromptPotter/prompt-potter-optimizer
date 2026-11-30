@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
+from dataclasses import replace
 from typing import Any
 
 from promptpotter.application.commands.dispatcher import (
@@ -19,21 +20,18 @@ from promptpotter.application.commands.dispatcher import (
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
-from promptpotter.application.initialization.mint import (
-    ForkAsk,
-    LaunchRequest,
-    MintAsk,
-    assert_origin_ready,
-)
+from promptpotter.application.initialization.mint import assert_origin_ready
 from promptpotter.application.initialization.stages import (
-    Admitted,
-    Asked,
+    ForkAsk,
     HeldLaunch,
     Inline,
     Launched,
+    LaunchRequest,
+    MintAsk,
     admit,
 )
 from promptpotter.application.jobs.holds import declare_run_budget, launch_money_refusal
+from promptpotter.application.jobs.launcher.held import launched_as
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -55,7 +53,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
-from promptpotter.domain.command_events import CommandEffect
+from promptpotter.domain.command_events import CommandEffect, QueuedLaunch
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelQueuedRunPayload,
@@ -82,7 +80,6 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema, narrowing_of
 from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
@@ -219,24 +216,23 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
 
 
 async def _admitted[P: CommandPayload](
-    dispatched: Dispatched[P], request: LaunchRequest, mode: RunMode
-) -> Admitted:
-    """*request* planned (`LaunchRequest.planned`), then admitted for the command it acts, off the
-    loop: its sweep and its admission wait on the gate. A refusal closes what its arms planned off."""
+    dispatched: Dispatched[P], request: LaunchRequest
+) -> LaunchRequest:
+    """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
+    then admitted for the command it acts, off the loop: its sweep and its admission wait on the
+    gate. A refusal closes what its arms planned off. A queued one's ask names that command, which
+    its own process acts again (`QueuedLaunch`)."""
     dispatcher = dispatched.dispatcher
-    request = await request.planned(dispatcher.stores)
+    stores, jobs = dispatcher.stores, dispatcher.job_registry
+    request = await replace(request, inline=dispatcher.inline).planned(stores)
     async with AsyncExitStack() as refused:
         refused.push_async_exit(request.closing)
-        admitted = await asyncio.to_thread(
-            admit,
-            request,
-            mode,
-            stores=dispatcher.stores,
-            job_registry=dispatcher.job_registry,
-            inline=dispatcher.inline,
-            asked=Asked(dispatched.command_id, dispatched.door),
-        )
+        admitted = await asyncio.to_thread(admit, request, stores=stores, job_registry=jobs)
         refused.pop_all()
+    for job in (opening.job for opening in admitted.openings if opening.job.queued):
+        launch = launched_as(stores, jobs.jobs_dir, job.job_id)
+        ask = QueuedLaunch(**dict(launch), command_id=dispatched.command_id, door=dispatched.door)
+        await asyncio.to_thread(jobs.file_ask, ask)
     return admitted
 
 
@@ -244,7 +240,7 @@ async def _hand_over(
     dispatcher: CommandDispatcher,
     door: Door,
     press: LookaheadPress | None,
-    admitted: Admitted,
+    admitted: LaunchRequest,
     holding: Awaitable[list[HeldLaunch]] | None = None,
 ) -> Launched:
     """*admitted* handed where its runs go, at the depth *press* asks: *holding* is a held step
@@ -278,12 +274,12 @@ async def _held_at_depth(
     return held
 
 
-def _launched_effect(ran: Admitted | Launched) -> CommandEffect:
+def _launched_effect(ran: Launched) -> CommandEffect:
     """Every launch kind's ack: each job its act launched or admitted."""
     return LaunchedEffect(launches=ran.launches)
 
 
-async def relaunched(replaying: Replaying[Any]) -> StartAnswer:
+async def relaunched(replaying: Replaying[Any]) -> Launched:
     """Every launch kind's retry: each job its first act's ack recorded, read live as
     `read_command` reads them (the cycle a queued mint took since that ack included), as the ack
     recorded them once a record is reaped; arm by arm where it asked a head-to-head, watching no
@@ -358,9 +354,9 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
             payload.budget,
             at,
             step_rounds=payload.step_rounds,
-            hosted=dispatcher.hosted,
+            mode=payload.mode,
         )
-        admitted = await _admitted(dispatched, request, payload.mode)
+        admitted = await _admitted(dispatched, request)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
     return _launch_applier(dispatcher, _apply_start, refused_on=hop)
@@ -374,10 +370,10 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
     async def _apply_fork() -> Launched:
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
-        request = LaunchRequest(
-            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start)
-        )
-        admitted = await _admitted(dispatched, request, payload.mode)
+        dataset = campaign_dataset(stores, at.campaign)
+        fork = ForkAsk(at, payload, start)
+        request = LaunchRequest(dataset, payload.budget, fork, mode=payload.mode)
+        admitted = await _admitted(dispatched, request)
         held = _held_fork(dispatched, admitted)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted, held)
 
@@ -385,7 +381,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
 
 async def _held_fork(
-    dispatched: Dispatched[ForkCyclePayload], admitted: Admitted
+    dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest
 ) -> list[HeldLaunch]:
     """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves
     its parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its
@@ -431,50 +427,31 @@ async def mint_campaign(dispatched: Dispatched[MintCampaignPayload]) -> Applier[
     async def _apply_mint() -> Launched:
         dataset = offered_dataset(dispatcher.stores, payload.dataset_name)
         layers = ConfigLayers.of(dataset, payload.campaign_config).over(sent(payload.optimization))
-        request = LaunchRequest(
-            dataset,
-            payload.budget,
-            MintAsk(layers, payload.task_text),
-            step_rounds=payload.step_rounds,
-            hosted=dispatcher.hosted,
-        )
+        ask = MintAsk(layers, payload.task_text)
+        request = LaunchRequest(dataset, payload.budget, ask, step_rounds=payload.step_rounds)
         # Refused here, before a slot is asked for: a queued mint would refuse it only later.
         request.declares(dispatcher.stores)
-        admitted = await _admitted(dispatched, request, RunMode())
+        admitted = await _admitted(dispatched, request)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
     return _launch_applier(dispatcher, _apply_mint)
 
 
-# A Start's answer, and a hosted head-to-head's: its admission, launched once its mint closes (a
-# host's held, its arms minted in its own loop); or, answering a retry, the launch its first act
-# recorded.
-type StartAnswer = Admitted | Launched
-
-
-async def _withdraw(answer: StartAnswer, exc: BaseException) -> None:
-    if isinstance(answer, Admitted):
-        await answer.withdraw(exc)
-
-
-async def mint_head_to_head(
-    dispatched: Dispatched[MintHeadToHeadPayload],
-) -> Applier[StartAnswer]:
+async def mint_head_to_head(dispatched: Dispatched[MintHeadToHeadPayload]) -> Applier[Launched]:
+    """A host's arms answer at their admission, run in its own loop (`LaunchRequest.run_here`)."""
     dispatcher, payload = dispatched.dispatcher, dispatched.payload
-    stores, request, hosted = dispatcher.stores, payload.head_to_head, dispatcher.hosted
-    name = payload.dataset_name
+    stores, request, name = dispatcher.stores, payload.head_to_head, payload.dataset_name
 
-    async def _act() -> StartAnswer:
+    async def _act() -> Launched:
         dataset = offered_dataset(stores, name)
         ask = MintAsk(ConfigLayers.of(dataset, payload.campaign_config), arms=request)
-        launch = LaunchRequest(dataset, Budget(), ask, hosted=hosted)
-        admitted = await _admitted(dispatched, launch, RunMode())
-        return admitted if hosted is not None else await admitted.launched()
+        admitted = await _admitted(dispatched, LaunchRequest(dataset, Budget(), ask))
+        return admitted.answer if admitted.hosted is not None else await admitted.launched()
 
-    return Applier(_act, effect_fn=_launched_effect, rides=_withdraw)
+    return Applier(_act, effect_fn=_launched_effect, rides=Launched.withdraw)
 
 
-async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[StartAnswer]:
+async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Applier[Launched]:
     dispatcher, start, claim = dispatched.dispatcher, dispatched.payload, dispatched.claim
     stores = dispatcher.stores
     _press_admitted(dispatcher, start)
@@ -489,26 +466,25 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
     # The claim and the slot ride the admitted launch to its mint; a second Start refuses while it
     # holds the claim, and is not found once it minted. A retry under its key answers the first
     # launch, minted or not (`relaunched`). Arms land its draft once every arm passed its refusals.
-    async def _run() -> StartAnswer:
+    async def _run() -> Launched:
         draft, served = await _ready()
         ask = MintAsk(
             checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head
         )
-        return await _admitted(dispatched, LaunchRequest(None, start.budget, ask), RunMode())
+        return (await _admitted(dispatched, LaunchRequest(None, start.budget, ask))).answer
 
-    return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=_withdraw)
+    return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=Launched.withdraw)
 
 
 async def launched(
-    result: object, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door
+    result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door
 ) -> Launched:
     """A launch kind's act carried past its ack: a Start's admission, minted and launched at the
     depth it asked, as every door that waits on the launch takes it."""
-    if isinstance(result, Admitted):
-        press = payload.lookahead if isinstance(payload, LaunchPayload) else None
-        return await _hand_over(dispatcher, door, press, result)
-    assert isinstance(result, Launched), "a launch kind answers its launch"
-    return result
+    if result.admitted is None:
+        return result
+    press = payload.lookahead if isinstance(payload, LaunchPayload) else None
+    return await _hand_over(dispatcher, door, press, result.admitted)
 
 
 async def dispatch_start_checkin(

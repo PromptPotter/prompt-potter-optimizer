@@ -12,6 +12,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any
 
 from promptpotter.application.datasets.authored import RunnableDefinition
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl
 from promptpotter.application.scoring.evaluators import SampleEvaluator
@@ -201,6 +202,11 @@ class Launch:
                 "this session is bound to no resolution: `bind_resolution` binds one."
             )
         return self.resolution
+
+    @property
+    def optimizer(self) -> ManifestSelection:
+        """What its resolution selected: a manifest edit lands at the next launch."""
+        return self.bound_resolution.optimizer
 
     @property
     def measured_dataset(self) -> str:

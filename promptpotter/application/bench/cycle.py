@@ -130,7 +130,7 @@ class Cycle:
     ) -> Cycle:
         sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
-        selected = session.bound_resolution.optimizer
+        selected = session.optimizer
         key, rows = ArmKey(arm.individual.id), NO_CELLS
         scorer, schema = session.state.scoring.scorer, session.bound_resolution.chain
         seated = ended_on(
@@ -187,11 +187,6 @@ class Cycle:
         return random.Random(f"{seed}:{round_num}:{tag}")
 
     @property
-    def optimizer(self) -> ManifestSelection:
-        """What its session's resolution selected: a manifest edit lands at the next launch."""
-        return self.session.bound_resolution.optimizer
-
-    @property
     def selection(self) -> Round:
         return declared_selection(self.rounds)
 
@@ -239,7 +234,7 @@ class Cycle:
         """The line's closes laid over the seat; none re-seats it, as a fork cut at round 0 does."""
         self.restate_rounds(sorted(priors, key=lambda rr: rr.round))
         self.population = []
-        self.slices = SliceMap(self.optimizer.slices)
+        self.slices = SliceMap(self.session.optimizer.slices)
         if not priors:
             return
         last = self.rounds[-1]
@@ -352,7 +347,7 @@ class Cycle:
 
     def round_state(self, round_num: int) -> OptimizerState:
         """The ONE builder of a round's state: its slices as they stand and every output kind it carries."""
-        selected = self.optimizer
+        selected = self.session.optimizer
         produced = self.outputs.get(round_num, {})
         return OptimizerState(
             manifest=selected.name,
@@ -440,15 +435,12 @@ class RoundContext:
     @property
     def optimizer(self) -> ManifestSelection:
         """The cycle's selection with its `Steer` laid last as it stands (ADAPT lays it mid-round)
-        what a member's walk reads; identity, roster and plan read `Cycle.optimizer`."""
-        cycle = self.cycle
+        what a member's walk reads; identity, roster and plan read `Launch.optimizer`."""
+        cycle, selected = self.cycle, self.cycle.session.optimizer
         if not cycle.slices.carries(Steer) or not (steer := cycle.slices.get(Steer)).nodes:
-            return cycle.optimizer
+            return selected
         if self._steered is None or self._steered[0] != steer:
-            self._steered = (
-                steer,
-                steered_selection(cycle.optimizer, cycle.config.optimization, steer),
-            )
+            self._steered = (steer, steered_selection(selected, cycle.config.optimization, steer))
         return self._steered[1]
 
     @property

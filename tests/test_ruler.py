@@ -391,7 +391,7 @@ def warm(offline: Router) -> _Warm:  # ~0.5 s a fact
     made = _Warm(
         drawing,
         graded_pool,
-        drawing.cycle.optimizer.plan.sampler,
+        drawing.cycle.session.optimizer.plan.sampler,
         list(session.state.scoring.partition.search),
     )
     made.folded("f", lambda s: 1.0 - (s.id + 0.5) / 40)

@@ -136,10 +136,9 @@ def inline_launch(args: argparse.Namespace) -> Inline:
     return Inline(no_wait=args.no_wait)
 
 
-async def held_run(launched: object, dispatcher: CommandDispatcher) -> HeldLaunch | CommandResult:
+async def held_run(launched: Launched, dispatcher: CommandDispatcher) -> HeldLaunch | CommandResult:
     """The run held here; a launch queued on a full machine says its place in line, as
     `machine-status` words it, and ends this process: its own starts it when a slot frees."""
-    assert isinstance(launched, Launched), "a launching command answers its launch"
     if launched.held:
         (held,) = launched.held
         return held
@@ -485,7 +484,7 @@ def _named_dataset(dispatcher: CommandDispatcher) -> Iterator[None]:
 
 async def mint_and_run(dispatcher: CommandDispatcher, mint: MintCampaignPayload) -> CommandResult:
     with _named_dataset(dispatcher):
-        launched = (await dispatcher.dispatch(CommandCall(mint, door=Door.TERMINAL))).result
+        launched = (await dispatcher.dispatch(CommandCall(mint, door=Door.TERMINAL))).launch
     held = await held_run(launched, dispatcher)
     if isinstance(held, CommandResult):
         return held
@@ -639,10 +638,9 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
         PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
         for _, hop in arms
     ]
-    launched = outcome.result
-    assert isinstance(launched, Launched), "a terminal head-to-head is detached"
     with ctrl_c_pauses(dispatcher, pauses):
-        await asyncio.gather(*launched.exits)
+        # A terminal head-to-head is detached.
+        await asyncio.gather(*outcome.result.exits)
     ended = [
         f"  {arm_key}: {hop.campaign_id} — {dispatcher.stores.campaigns.run_state(hop).run_phase.value}"
         for arm_key, hop in arms
@@ -722,7 +720,7 @@ async def _dispatch_held(
     """*ctx* follows the cycle the command answers (a fork) and stays put when the hold is refused."""
     dispatcher = CommandDispatcher(ctx.store, inline=inline_launch(args))
     outcome = await dispatcher.dispatch(CommandCall(payload, door=Door.TERMINAL))
-    held = await held_run(outcome.result, dispatcher)
+    held = await held_run(outcome.launch, dispatcher)
     if isinstance(held, HeldLaunch):
         ctx.cycle_id = held.hop.cycle_id
     return held

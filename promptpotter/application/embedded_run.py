@@ -10,7 +10,7 @@ from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.initialization.mint import Hosted
-from promptpotter.application.initialization.stages import Admitted, HeldLaunch, Inline, Launched
+from promptpotter.application.initialization.stages import HeldLaunch, Inline
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
@@ -122,9 +122,8 @@ async def run_campaign(
             campaign_config=campaign_config,
         )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted(program, rows)))
-    launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).result
-    assert isinstance(launched, Launched), "a hosted launch is held"
-    (held,) = launched.held
+    launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
+    (held,) = launched.held  # a hosted launch is held
     return await run_held(held, readout_sink=readout_sink)
 
 
@@ -152,7 +151,7 @@ async def run_head_to_head(
         dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config
     )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted()))
-    admitted = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).result
-    assert isinstance(admitted, Admitted), "a hosted head-to-head is held"
-    ran = await admitted.run_here(_run)
+    answer = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
+    assert answer.admitted is not None, "a hosted head-to-head answers its admission"
+    ran = await answer.admitted.run_here(_run)
     return [(arm.arm_key, *run) for arm, run in zip(request.arms, ran, strict=True)]
