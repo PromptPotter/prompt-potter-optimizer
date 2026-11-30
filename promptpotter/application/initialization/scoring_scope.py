@@ -19,7 +19,6 @@ from promptpotter.application.session import ScorerSetup, Session, inner_spawn_o
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.phases import stop_refused
@@ -105,7 +104,6 @@ def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
 @dataclass(frozen=True)
 class OpenedDiagnostic:
     session: Session
-    config: CampaignConfig
     framing: TaskDecomposition
 
     @property
@@ -133,9 +131,7 @@ async def open_diagnostic(
         )
         # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.
         with arm_diagnostic_scoring(session):
-            yield OpenedDiagnostic(
-                session, config, campaign_framing(stores, config, session.dataset)
-            )
+            yield OpenedDiagnostic(session, campaign_framing(stores, config, session.dataset))
 
 
 async def diagnostic_pass(scoring: Awaitable[DrivenPass[str]], session: Session) -> DrivenPass[str]:

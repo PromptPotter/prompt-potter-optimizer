@@ -13,15 +13,17 @@ from promptpotter.application.bench.line import line_launches
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
-from promptpotter.application.optimizer_manifest import ManifestSelection
-from promptpotter.application.pipeline_resolve import merge_outside_run, served_pipeline
+from promptpotter.application.pipeline_resolve import (
+    Resolution,
+    merge_outside_run,
+    served_pipeline,
+)
 from promptpotter.application.preflight import (
     check_cap_funds_round,
     check_search_split_holds_round,
 )
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import partition_bank
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
 from promptpotter.domain.cycle_state import LINE_SPEND_BY_ROUND
@@ -175,7 +177,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
         )
     return priced_head_to_head(
         heads,
-        [(merge.cycle.config, merge.optimizer) for merge in merges],
+        merges,
         dataset_hash=bank.dataset_hash,
         search=len(partition.search),
         bench=len(partition.bench),
@@ -189,7 +191,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
 
 def priced_head_to_head(
     heads: Sequence[MintHeadToHeadPayload],
-    armed: Sequence[tuple[CampaignConfig, ManifestSelection]],
+    armed: Sequence[Resolution],
     *,
     dataset_hash: str,
     search: int,
@@ -198,8 +200,8 @@ def priced_head_to_head(
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
 ) -> HeadToHeadPrice:
-    """*armed*: each arm's config as its mint declares it (`mint.py::arm_config`) and what it
-    selects, in *heads*' order."""
+    """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), in *heads*'
+    order."""
     keyed = [
         (head.head_to_head.head_to_head_id, arm.arm_key)
         for head in heads
@@ -209,15 +211,14 @@ def priced_head_to_head(
         _arm_price(
             head_to_head_id,
             arm_key,
-            config,
-            selected,
+            res,
             search=search,
             bench=bench,
             cell=cell,
             optimizers=optimizers,
             cells_in_flight=cells_in_flight,
         )
-        for (head_to_head_id, arm_key), (config, selected) in zip(keyed, armed, strict=True)
+        for (head_to_head_id, arm_key), res in zip(keyed, armed, strict=True)
     ]
     return HeadToHeadPrice(
         heads=list(heads),
@@ -242,8 +243,7 @@ def _in_turn(seconds: Iterable[float | None]) -> float | None:
 def _arm_price(
     head_to_head_id: str,
     arm_key: str,
-    config: CampaignConfig,
-    selected: ManifestSelection,
+    res: Resolution,
     *,
     search: int,
     bench: int,
@@ -251,8 +251,9 @@ def _arm_price(
     optimizers: Mapping[str, OptimizerRoundPrice | None],
     cells_in_flight: int,
 ) -> ArmPrice:
-    if (unfit := check_search_split_holds_round(selected, search)) is not None:
+    if (unfit := check_search_split_holds_round(res, search)) is not None:
         raise PayloadInvalidError(unfit, code="search_split_holds_no_round")
+    config, selected = res.cycle.config, res.optimizer
     held = optimizers[selected.name]
     optimizer_usd = 0.0 if held is None else held.usd
     rounds, opened, search_cells = _search_bought(
@@ -264,7 +265,7 @@ def _arm_price(
     )
     cells = search_cells + 2 * bench
     calls_s = 0.0 if held is None else opened * held.seconds
-    refusal = check_cap_funds_round(selected, config, search, None, cell.usd)
+    refusal = check_cap_funds_round(res, config.optimization.budget.usd, search, None, cell.usd)
     return ArmPrice(
         head_to_head_id=head_to_head_id,
         arm_key=arm_key,

@@ -16,7 +16,7 @@ from typing import get_args
 from pydantic import Field
 
 from promptpotter.application.account import AccountKey, account_of, account_or_opening
-from promptpotter.application.free_tier import model_calls, tier_ceiling
+from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.quota import (
     QuotaExceededError,
     admitting_before,
@@ -622,9 +622,10 @@ def account_wallet(stores: Stores) -> AccountWallet:
 
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
     """What a run declaring *config* on *connector* sends, and who pays each: its cells on the
-    providers its overlay lays (`cells_paid_by`), then each provider its `model_calls` name."""
+    providers its overlay lays (`cells_paid_by`), then each provider its
+    `ManifestSelection.model_calls` name."""
     keys = stores.api_keys.load()
-    calls = model_calls(select_optimizer(config.optimization, stores.root), config)
+    calls = select_optimizer(config.optimization, stores.root).model_calls(config.judges)
     cells = (connector.priced_as(cfg)[1] for cfg in config.pipeline_overlay.values())
     return (
         BackendCells(

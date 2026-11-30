@@ -11,11 +11,7 @@ from promptpotter.application.free_tier import (
     outside_free_tier_refusal,
 )
 from promptpotter.application.optimizer_contract import unfit_pipeline
-from promptpotter.application.optimizer_manifest import (
-    ManifestSelection,
-    checkin_manifest,
-)
-from promptpotter.application.pipeline_resolve import experiment_outside_run
+from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
@@ -36,7 +32,6 @@ from promptpotter.domain.phase_acts import (
     SurveyUnread,
     Unframed,
 )
-from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -44,20 +39,9 @@ from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.extras import MissingExtraError, missing
-
-
-def _check_sp_budget_vs_dataset(
-    selected: ManifestSelection, dataset: Sequence[Sample]
-) -> RoundOverBank | None:
-    # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
-    m = len(dataset)
-    n = selected.round_cells_asked(m)
-    return RoundOverBank(asked=n, bank=m) if m > 0 and n > m else None
-
 
 _PARAMS_B_RE = re.compile(r"(\d+(?:\.\d+)?)\s*b\b", re.IGNORECASE)
 
@@ -89,17 +73,18 @@ def _check_task_context_present(
 
 
 def check_cap_funds_round(
-    selected: ManifestSelection,
-    config: CampaignConfig,
+    res: Resolution,
+    cap: float | None,
     search: int,
     cell_usd: float | None,
     measured_cell_usd: float | None,
 ) -> CapUnderRound | None:
-    """Priced at what a cell BILLED where the archive says; the ``cell_usd`` bound alone warns on every run."""
-    cap = config.optimization.budget.usd
+    """*cap* is a run's own (`LaunchSpan.run_budget`), else what *res* declares. Priced at what
+    a cell BILLED where the archive says; the ``cell_usd`` bound alone warns on every run."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
     if cap is None or price is None:
         return None
+    selected = res.optimizer
     cells = selected.round_cells_ceiling(search)
     if (need := cells * price) <= cap:
         return None
@@ -126,19 +111,18 @@ def _check_labels_have_ranker(
     return None if connector is not None and connector.answer_key else NoRanker()
 
 
-def check_search_split_holds_round(selected: ManifestSelection, search: int) -> str | None:
+def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
-    if selected.round_cells_ceiling(search) > 0:
+    if res.optimizer.round_cells_ceiling(search) > 0:
         return None
     return (
-        f"the search split holds {search} rows, which optimizer {selected.name!r} cannot draw "
+        f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw "
         "one round's panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or "
         "narrow the round in `optimization.nodes`."
     )
 
 
 def run_preflight_checks(
-    config: CampaignConfig,
     session: Session,
     dataset: Sequence[Sample],
     *,
@@ -151,14 +135,17 @@ def run_preflight_checks(
     unread: Mapping[str, Exception],
 ) -> tuple[PreflightNote, ...]:
     """*unread* is each campaign the survey of earlier runs could not read, by its fault."""
-    selected = session.bound_resolution.optimizer
+    res, budget = session.bound_resolution, session.span.run_budget()
+    selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
     novel = (
         instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     )
+    # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
+    bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     found = [
-        _check_sp_budget_vs_dataset(selected, dataset),
-        check_cap_funds_round(selected, config, len(dataset), cell_usd, measured_cell_usd),
+        RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
+        check_cap_funds_round(res, budget.usd, len(dataset), cell_usd, measured_cell_usd),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, framing),
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
@@ -183,7 +170,7 @@ def run_preflight_checks(
                 relation=c.relation,
                 consequence=c.consequence,
             )
-            for c in check_couplings(selected, config)
+            for c in check_couplings(selected, config, budget)
         ),
     ]
     return tuple(note for note in found if note is not None)
@@ -191,8 +178,7 @@ def run_preflight_checks(
 
 def refuse_arm_below_round(
     arm: ArmSeat,
-    selected: ManifestSelection,
-    config: CampaignConfig,
+    res: Resolution,
     *,
     search: int,
     cell_usd: float | None,
@@ -203,7 +189,7 @@ def refuse_arm_below_round(
     graded beside the arms that searched. A first run has no billed price, so the bound prices it,
     and an arm neither prices is refused rather than let through. *unpriced* names the routes no
     rate prices, where the backend bounds the cell."""
-    cap = config.optimization.budget.usd
+    cap = res.cycle.config.optimization.budget.usd
     if cap is None:
         return
     where = f"arm {arm.arm_key} of head-to-head {arm.head_to_head_id}"
@@ -221,7 +207,7 @@ def refuse_arm_below_round(
             code="arm_unpriced",
             next_acts=(MINT_FRESH,),
         )
-    short = check_cap_funds_round(selected, config, search, cell_usd, measured_cell_usd)
+    short = check_cap_funds_round(res, cap, search, cell_usd, measured_cell_usd)
     if short is None:
         return
     raise PayloadInvalidError(
@@ -233,11 +219,9 @@ def refuse_arm_below_round(
     )
 
 
-def refuse_unfit_pipeline(
-    selected: ManifestSelection, schema: PipelineSchema, connector: str
-) -> None:
+def refuse_unfit_pipeline(res: Resolution) -> None:
     """A member that cannot write the chain's prompt nodes would raise inside round 1, after the origin is paid."""
-    if (unfit := unfit_pipeline(selected, schema, connector)) is not None:
+    if (unfit := unfit_pipeline(res.optimizer, res.chain, res.connector.name)) is not None:
         raise PayloadInvalidError(unfit, code="optimizer_unfit_pipeline")
 
 
@@ -256,15 +240,6 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
             "refused (wire_key_unknown):\n  - " + "\n  - ".join(refused),
             code="wire_key_unknown",
         )
-
-
-def optimizer_node_configs(selected: ManifestSelection, root: Root) -> list[tuple[str, NodeCall]]:
-    """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
-    escalation node escapes."""
-    return [
-        *((n, selected.node_configs.get(n) or NodeCall()) for n in selected.llm_nodes),
-        (CHECKIN_NODE, checkin_manifest(root).config),
-    ]
 
 
 def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -> None:
@@ -323,17 +298,13 @@ def task_routes(pipeline_params: PipelineParams, schema: PipelineSchema) -> list
     return list(routes)
 
 
-def unpriced_routes(
-    selected: ManifestSelection,
-    config: CampaignConfig,
-    pipeline_params: PipelineParams,
-    schema: PipelineSchema,
-) -> list[str]:
-    """Every route a run may send on, the optimizer's too, that no rate prices — under a dollar
-    ceiling only. An unreachable price list refuses nothing here."""
-    if config.optimization.budget.usd is None:
+def unpriced_routes(res: Resolution) -> list[str]:
+    """Every route a run may send on, the optimizer's too, that no rate prices — under the dollar
+    ceiling it declares only. An unreachable price list refuses nothing here."""
+    if res.cycle.config.optimization.budget.usd is None:
         return []
-    routes = dict.fromkeys(task_routes(pipeline_params, schema))
+    routes = dict.fromkeys(task_routes(res.params, res.chain))
+    selected = res.optimizer
     for cfg in (selected.node_config(n) for n in selected.llm_nodes):
         provider, model = cfg.answered_by()
         hosts = cfg.route_order
@@ -356,23 +327,16 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
     return None
 
 
-def route_refusal(
-    selected: ManifestSelection,
-    config: CampaignConfig,
-    pipeline_params: PipelineParams,
-    schema: PipelineSchema,
-    *,
-    stores: Stores,
-    connector: Connector,
-) -> PayloadInvalidError | None:
+def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
     """What a run's routes refuse, a model no rate prices, then a send the free tier does not
     list: the mint raises it, and a check-in's draft serves it (`draft_build.py::draft_wire`)."""
-    unpriced = unpriced_refusal(unpriced_routes(selected, config, pipeline_params, schema))
-    if unpriced is not None or (fence := free_fence(stores, connector)) is None:
+    unpriced = unpriced_refusal(unpriced_routes(res))
+    if unpriced is not None or (fence := free_fence(stores, res.connector)) is None:
         return unpriced
-    return outside_free_tier_refusal(
-        outside_free_tier(selected, config, pipeline_params, schema, fence), fence.tier
-    )
+    config = res.cycle.config
+    calls = res.optimizer.model_calls(config.judges)
+    space = res.chain.narrow(config.optimizer_narrowing)
+    return outside_free_tier_refusal(outside_free_tier(calls, res.params, space, fence), fence.tier)
 
 
 async def probe_backend(

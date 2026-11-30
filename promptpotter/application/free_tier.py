@@ -7,7 +7,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -44,17 +43,6 @@ def tier_ceiling(stores: Stores) -> float | None:
     """The USD one launch may hold on the free tier: an admission bound (`holds.py::_admitted`),
     so no operator axis lifts it. ``None`` off it."""
     return free_tier(stores.root).ceiling_usd if on_free_tier(stores) else None
-
-
-def model_calls(
-    selected: ManifestSelection, config: CampaignConfig
-) -> list[tuple[str, NodeCall | JudgeStage]]:
-    """THE roster of what a run declaring *config* calls beside its connector's cells, by role:
-    admission prices it and the free tier fences it, so a new kind of call is both by construction."""
-    return [
-        *(("optimizer", selected.node_config(node)) for node in selected.llm_nodes),
-        *(("judge", stage) for spec in config.judges.values() for stage in spec.stages),
-    ]
 
 
 class FreeFence(NamedTuple):
@@ -154,15 +142,14 @@ def _bounded_nodes(
 
 
 def outside_free_tier(
-    selected: ManifestSelection,
-    config: CampaignConfig,
+    calls: Sequence[tuple[str, NodeCall | JudgeStage]],
     pipeline_params: PipelineParams,
-    schema: PipelineSchema,
+    space: PipelineSchema,
     fence: FreeFence,
 ) -> list[str]:
-    """What the run could send on the coupon, launched or searched, that the tier does not list."""
+    """What the run could send on the coupon, launched or searched, that the tier does not list:
+    its *calls* (`ManifestSelection.model_calls`), and its params over the *space* it searches."""
     tier = fence.tier
-    space = schema.narrow(config.optimizer_narrowing)
     task = fence.task
     out = [
         f"the node {s}"
@@ -187,7 +174,7 @@ def outside_free_tier(
                     values += space.param_options(declared, param, model=m) or ["any"]
                 out += [f"{param} {v} on {m}" for v in values if v not in admitted]
     # A judge runs on the box's models under the optimizer's bar: one table, one rule.
-    for role, called in model_calls(selected, config):
+    for role, called in calls:
         if called.provider not in fence.providers:
             continue
         model = called.answered_by()[1]

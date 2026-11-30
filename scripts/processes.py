@@ -410,8 +410,16 @@ def free_mb() -> int:
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths.
 _OFFLINE_RUN_CHILD_MB = 171
+# The offline run's peak less its children's: 1,022 MB at width 4, less four slopes.
+_OFFLINE_RUN_BASE_MB = 338
 # Past this, free memory is no reason to widen: the OS kills concurrent processes on low memory.
-OFFLINE_RUN_CHILDREN_MAX = 8
+_OFFLINE_RUN_CHILDREN_MAX = 8
+# The widest pool the run takes on this machine; free memory and its tasks only narrow it.
+OFFLINE_RUN_WIDEST = max(2, min(os.cpu_count() or 2, _OFFLINE_RUN_CHILDREN_MAX))
+# Its check's cap at that width (×1.25): a cap fixed at one width fails a wider machine's honest run.
+OFFLINE_RUN_CAP_MB = round(
+    1.25 * (_OFFLINE_RUN_BASE_MB + OFFLINE_RUN_WIDEST * _OFFLINE_RUN_CHILD_MB)
+)
 
 
 @dataclass(frozen=True)
@@ -426,4 +434,4 @@ class RamBudget:
 
     def offline_run_children(self, tasks: int) -> int:
         fit = self.free_mb // _OFFLINE_RUN_CHILD_MB
-        return max(2, min(fit, tasks, os.cpu_count() or 2, OFFLINE_RUN_CHILDREN_MAX))
+        return max(2, min(fit, tasks, OFFLINE_RUN_WIDEST))

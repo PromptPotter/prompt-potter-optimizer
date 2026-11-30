@@ -516,12 +516,6 @@ sole route for a backend tunable.
   `Resolution`. **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
-- **A fork's session copies its parent's resolution** (b9-selection, 11-30): `session.py::Launch.bound` carries the
-  parent's `Resolution` onto a fork, though a rebase fork carries its start's overrides (`runner/entry.py:260`,
-  through `prep.campaign_config`, a second carrier of one cycle's config). Only `open_cycle.py::onto_fork` rebinds it
-  today, so a reader of `bound_resolution.cycle` after a rebase elsewhere reads the parent's config. Root: the
-  resolution is a fact of the bound cycle, never a launch field. **Re-test:** `Launch.bound` takes no resolution,
-  and `prep.campaign_config` goes.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -773,21 +767,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   served rows carry what the adapters join. **Rides with:** webd. **Re-test:**
   `git grep -c "\.facts\." -- webapp/components webapp/lib`. w11-web3: `HardSamplesPreview.tsx:27`
   re-checks `walk.ids.length > 0`, though `served_dashboard.py::_walk` serves `None` when no arm walks.
-- **The browser recomputes engine facts**: `webapp/lib/derivations/` (~2.2k lines, plus tests) derives
-  node config, spend, run phase and the search point the engine already computes. Action: each fact is
-  served on its existing read and the TypeScript copy and its tests go; so do `wonOnTheta` (9 hits in 5 files; its filed row and `electedMetric` went, ec96b1cda) and
-  `ConfigMode` (`lib/derivations/node-config.ts:11`; no row files it). So does `run-phase.ts:51`'s copy
-  of a cycle's acts, which drops only `start-run` where `phases.py:447` drops every act of a refused
-  admission (narr-2's review): the acts are served once faults 1 serves `next_acts`. **Rides with:** webd. **Re-test:**
-  `git ls-files webapp/lib/derivations | grep -v __tests__ | xargs wc -l` falls by the served facts.
-  w11-web3: `candidate-search-point.ts::nodeConfigs` still filters non-dict nodes out of
-  `resolved_params`.
-- **A hand-kept mirror of the served shapes, Python side**: the webapp's went (b5-fixtures: its
-  values are `webapp/lib/served-values.generated.ts`, read off the offline world's served run by
-  `scripts/offline_world.py::served_reads`). `tests/factories.py` (1,571 lines), its Python twin,
-  co-changed with `domain/results.py` 31 times and `domain/records/run_records.py` 33 times since
-  2026-06-01. Action: it draws from the same snapshot. **Rides with:** tests-w. **Re-test:**
-  `tests/factories.py` holds no hand-written default of a served type.
 - **Served fields the browser never reads**: 157 of the 926 field names in
   `webapp/lib/api/types.generated.ts` (17%) appear in no webapp source outside the generated types,
   fixtures and tests: the whole `campaign_config` (`halt_at_fitness`, `origin_gate`, `panel_gate`,
@@ -813,13 +792,23 @@ the served contract is generated and the browser derives nothing; mobile first.
   `cycle_files.list_cycle_files` walks all of `.runtime/` and filters after; a `/hierarchy` 200
   replaces every entry object `lib/hooks/useRegistry.ts::useRegistry` indexes. The anti-rot pass
   re-finds them. **Rides with:** rel 3.
-- **The served contract is generated and the browser derives nothing (root E)**: `webapp/lib/derivations`
-  holds 44 files and 3,827 lines, about 1,780 of tests;
-  `.facts.` 121/47 over `webapp/`. **Closes:** **The browser inks a served state from its own map**,
-  **Adapters over a flat served shape**, **The browser recomputes engine facts**,
-  **A hand-kept mirror of the served shapes**, **Served fields the browser never reads**. About 4,500
-  TypeScript lines go. **Run data:** none. **Size:** large, a link per served fact. **Rides with:** webd.
-  **Re-test:** `git ls-files webapp/lib/derivations | grep -v __tests__ | xargs wc -l` falls by the served facts.
+- **The served contract is generated and the browser derives nothing (root E)**: re-measured at `a1329cc69`
+  (recon `.scratch/wave-10/recon-served.md`). `webapp/lib/derivations` has 37 files: 1,576 source lines and 2,111
+  of tests. Its 23 sources already read served facts (`facts.stands`, `facts.standing`, `main_line`, `origin`,
+  `RUN_PHASE_INFO.walks`) and recompute none. 19 are presentation (1,037 lines) and 4 are mixed (539), and the
+  mixed share is a surface's own:
+  - `run-phase.ts::withActs` and `refusalText` word served acts "in the browser's words", as the terminal's
+    `views/render/*::acts_line` does;
+  - `lineage-candidates.ts::withdrawnUnder` previews the operator's unrun scenario edits (`useScenarioEdits`);
+  - `node-config.ts::configRows` (`ConfigMode`) and `parseParam` lay and check an editor's rows over the served
+    schema and bounds;
+  - `wonOnTheta` and the run-phase act copy are gone.
+  What the root still owns is the rows that ride with it: the Candidates card and charts below, **Adapters over a
+  flat served shape** (with `candidate-search-point.ts::nodeConfigs`, which filters non-dict nodes out of
+  `resolved_params`), and **Served fields the browser never reads**. Its Python twin, `tests/factories.py`, was
+  measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
+  in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
+  webd. **Re-test:** the rows riding with root E are closed.
 - **The Candidates card derives what its reads should serve** (w11-web census, 11-27; the fork round,
   replay count and standing are served since b7-candidates): `useCandidatesModel.ts` sets the in-flight
   arms from `openCells`, and `SampleSetControl.tsx` derives the measuring rounds and `everywhere`.

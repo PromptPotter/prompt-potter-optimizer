@@ -70,7 +70,6 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.preflight import (
     check_search_split_holds_round,
-    optimizer_node_configs,
     refuse_arm_below_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
@@ -157,29 +156,24 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
 
 
 def refuse_unrunnable(
-    res: Resolution, dataset: Sequence[Sample], pipeline_params: PipelineParams, *, stores: Stores
+    res: Resolution, dataset: Sequence[Sample], *, stores: Stores
 ) -> BankPartition:
     """Every refusal a run owes on its connector, before anything is paid or written, asked of the
     selection its resolution makes."""
     campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
-    refuse_unfit_pipeline(selected, schema, res.connector.name)
-    refuse_off_contract(pipeline_params, schema)
+    refuse_unfit_pipeline(res)
+    refuse_off_contract(res.params, schema)
     partition = partition_bank(
         dataset, campaign_config.dataset_split, seed=campaign_config.run_seed
     )
-    refusal = check_search_split_holds_round(selected, len(partition.search))
+    refusal = check_search_split_holds_round(res, len(partition.search))
     if refusal is not None:
         raise PayloadInvalidError(refusal, code="search_split_below_round")
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise PayloadInvalidError("; ".join(pools), code="optimizer_overlay")
-    refuse_below_reasoning_floor(
-        [*pipeline_params.nodes.items(), *optimizer_node_configs(selected, stores.root)]
-    )
-    refused = route_refusal(
-        selected, campaign_config, pipeline_params, schema, stores=stores, connector=res.connector
-    )
-    if refused is not None:
+    refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
+    if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition
 
@@ -304,7 +298,7 @@ def _planned(
     res = configured.bound_resolution
     schema = res.declared
     pipeline_params = configured.pipeline_params
-    partition = refuse_unrunnable(res, dataset, pipeline_params, stores=session.store)
+    partition = refuse_unrunnable(res, dataset, stores=session.store)
     return CyclePlan(
         spec=spec,
         purpose=purpose,
@@ -588,8 +582,7 @@ async def arm_plans(
         )
         refuse_arm_below_round(
             _arm_of(plan),
-            plan.optimizer,
-            plan.cycle.config,
+            plan.session.bound_resolution,
             search=len(plan.partition.search),
             cell_usd=None if bound is None else bound.usd,
             unpriced=() if bound is None else bound.unpriced,
@@ -664,9 +657,9 @@ def _minted(
         declaration=declaration,
         lifecycle_status="active",
     )
-    session = session.bound(CampaignCycle(campaign, hop.cycle_id))
+    session = bind_resolution(session.bound(CampaignCycle(campaign, hop.cycle_id)), plan.cycle)
     session.record_resolved_run()
-    declare_run_wiring(session, plan.cycle.config)
+    declare_run_wiring(session, plan.cycle.config.optimization.budget)
     # The mint's commit, last: a mint that dies before it leaves no campaign to list.
     campaigns.create_campaign(campaign)
     # The name labels the bank its newest campaign declares; a sandbox's datasets are the account's.
@@ -733,7 +726,7 @@ async def mint(
     assert campaign_id is None or len(plans) == 1, "a caller's campaign id names one cycle"
     first = plans[0]
     description = (
-        _description_to_decompose(first.session, first.cycle.config, task_text)
+        _description_to_decompose(first.session, task_text)
         if adopting is None and campaign_id is None
         else None
     )
@@ -756,10 +749,8 @@ async def mint(
             raise
 
 
-def _description_to_decompose(
-    session: Launch, campaign_config: CampaignConfig, task_text: str | None
-) -> str | None:
-    if campaign_config.task_framing == "off":
+def _description_to_decompose(session: Launch, task_text: str | None) -> str | None:
+    if session.bound_resolution.cycle.config.task_framing == "off":
         return None
     if task_text:
         return task_text

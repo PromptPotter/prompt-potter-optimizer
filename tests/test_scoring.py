@@ -1655,7 +1655,8 @@ def test_an_epsilon_a_tied_field_reaches_is_named_before_it_cuts_the_leader() ->
             "l1_generate": {"config": {"n_variants": n_variants}},
         }
         config = defaulted_config({"optimization": {"optimizer": "potter", "nodes": nodes}})
-        named = check_couplings(select_optimizer(config.optimization, fact_root()), config)
+        selected = select_optimizer(config.optimization, fact_root())
+        named = check_couplings(selected, config, config.optimization.budget)
         assert any(c.severity == "collision" for c in named) is collides, (
             f"ε {epsilon} over {n_variants} arms and their parent: the tie the check reads moved"
         )
@@ -4554,7 +4555,7 @@ async def _banked_bench(offline: Router) -> tuple[Cycle, BenchPass]:
     origin's bench pass banked as a pass outside its loop banks it."""
     async with _peer_bench(offline) as cycle:
         session, stores = cycle.session, cycle.session.store
-        await post_round(cycle, await execute_round(cycle, 1), session)
+        await post_round(cycle, await execute_round(cycle, 1))
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(session.hop)) as opened:
         origin = cycle.rounds[0].origin.individual
         async with _outside_pass(opened.session):
@@ -4960,8 +4961,11 @@ async def test_every_adoption_sets_aside_one_pass_per_selection_it_will_grade(
             for trigger in ("at_end", "every_adoption"):
                 # A set-aside the fold reads (`Budget.amount` keeps 6 places), below one pass's price.
                 book.set_aside(0.001, 1, paid_by="host")
-                cycle.config = cycle.config.model_copy(update={"bench_trigger": trigger})
-                line_bench.reserve_selection_pass(cycle, session)
+                res = cycle.session.bound_resolution.configured_as(
+                    cycle.config.model_copy(update={"bench_trigger": trigger})
+                )
+                cycle.session = dataclasses.replace(cycle.session, resolution=res)
+                line_bench.reserve_selection_pass(cycle)
                 held[trigger] = book.count().set_aside.usd_amount
         assert held["at_end"] > 0.001, "vacuous — the selection's pass never raised the set-aside"
         assert held["every_adoption"] == pytest.approx(2 * held["at_end"]), (

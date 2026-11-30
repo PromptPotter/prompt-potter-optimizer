@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.scoring_scope import scorer_setup
-from promptpotter.application.initialization.wiring import declare_run_wiring
+from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.holds import move_campaign_money, stand_held_budget
@@ -40,7 +40,6 @@ from promptpotter.application.session import (
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import RUN_LIMITS
 from promptpotter.domain.l4.inner_origin import inner_origin_of
@@ -67,13 +66,12 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class PreparedRun:
-    """No ceiling of its own: the held one is SET INTO ``campaign_config``, so the value that halts
-    is served. ``dataset`` is the search split the line's cycles walk."""
+    """No ceiling of its own: the held one rides the span (`LaunchSpan.run_budget`), so the value
+    that halts is served. ``dataset`` is the search split the line's cycles walk."""
 
     # Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read under.
     origin: Concluded
     framing: TaskDecomposition
-    campaign_config: CampaignConfig
     dataset: list[Sample]
 
 
@@ -89,8 +87,6 @@ def start_launch(session: Session) -> None:
 
 async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
     """The launch walks the search split its cycle drew, under what its session resolved."""
-    cycle = session.bound_resolution.cycle
-    campaign_config = cycle.config
     partition = session.drawn
     # First: every stop the launch can meet from here closes with it (`entry.py::close_cycle`).
     session.state.scoring = scorer_setup(session, session.bound_resolution, partition=partition)
@@ -99,17 +95,10 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
     campaigns = session.store.campaigns
     rescope(priced=campaigns.campaign_root_dir(session.campaign_id))
     await asyncio.to_thread(refresh_rates)
-    # SET, never a `min`: admission already layered seed and standing.
-    campaign_config = campaign_config.model_copy(
-        update={
-            "optimization": campaign_config.optimization.model_copy(
-                update={"budget": budget.admitted}
-            )
-        }
-    )
+    # Admission already layered seed and standing: the run reads this, its config what it declared.
     session.span.held = budget
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
-    declare_run_wiring(session, campaign_config)
+    declare_run_wiring(session, session.span.run_budget())
     # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the
     # loop, under the gate.
     await asyncio.to_thread(
@@ -137,8 +126,8 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> PreparedRun:
         )
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
-    origin, framing = launch_origin(session, dataset, campaign_config, cycle=cycle)
-    return PreparedRun(origin, framing, campaign_config, dataset)
+    origin, framing = launch_origin(session, dataset)
+    return PreparedRun(origin, framing, dataset)
 
 
 def arm_run_controls(session: Session) -> None:
@@ -223,19 +212,20 @@ def _rebased(session: Session, cut: ForkCut) -> None:
     enter_cycle(session)
 
 
-async def onto_fork(session: Session, cut: ForkCut, *, prep: PreparedRun) -> Session:
+async def onto_fork(session: Session, cut: ForkCut) -> Session:
     """THE in-process move onto a fork, a rebase's and a divergence's: the take, the bind, the
     held share, the wiring and the parent's release. Taken and rebased off the loop: both wait
     on a gate."""
     # The parent's hold, which the launch's span leaves for the fork's once the fork stands.
     parent = copy(session.span)
-    session = session.bound(CampaignCycle(session.campaign, cut.child.cycle_id))
-    await asyncio.to_thread(_rebased, session, cut)
     # The fork resolves what its own chain lays, its start's overrides included.
-    fork = replace(session.bound_resolution, cycle=cycle_config(session.store, session.at))
-    session = replace(session, resolution=fork)
-    # A fork's config is already admitted, so it is wired as its projections open.
-    declare_run_wiring(session, prep.campaign_config)
+    at = CampaignCycle(session.campaign, cut.child.cycle_id)
+    session = bind_resolution(session.bound(at), cycle_config(session.store, at))
+    await asyncio.to_thread(_rebased, session, cut)
+    # A rebase's own caps ride the admitted run, which is wired as its projections open.
+    if (start := session.bound_resolution.cycle.own_start) is not None:
+        session.span.lay_budget(start.config_overrides.budget)
+    declare_run_wiring(session, session.span.run_budget())
     # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
     rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
     arm_run_controls(session)
@@ -301,7 +291,6 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
 
 
 async def _enter_init(
-    config: CampaignConfig,
     dataset: list[Sample],
     session: Session,
     framing: TaskDecomposition,
@@ -315,7 +304,6 @@ async def _enter_init(
     inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
     instrument = None if inner is None else session.instrument_id
     warnings = run_preflight_checks(
-        config,
         session,
         dataset,
         framing=framing,
@@ -345,17 +333,14 @@ async def open_line_cycle(
 
     INIT stays open: its caller moves onto a fork first (`onto_fork`), then closes it (`close_init`).
     """
-    config = prep.campaign_config
     _init_cycle(session, resume_from_round_override=mode.from_round)
     # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
     survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(config, prep.dataset, session, prep.framing, survey)
+    await _enter_init(prep.dataset, session, prep.framing, survey)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
-    cycle = Cycle.start(
-        prep.origin, framing=prep.framing, session=session, config=config, survey=survey
-    )
+    cycle = Cycle.start(prep.origin, framing=prep.framing, session=session, survey=survey)
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     if cut is not None:
         # Off the fork's own chain: one cut at round 0 walks the origin again.

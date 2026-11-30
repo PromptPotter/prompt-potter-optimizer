@@ -14,6 +14,7 @@ from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
@@ -133,7 +134,8 @@ COUPLING_SEVERITY_INFO: Worded[CouplingSeverity, CouplingSeverityInfo] = Worded(
 
 @dataclass(frozen=True)
 class Coupling:
-    """``predicate`` is True in the VIOLATING combination."""
+    """``predicate`` is True in the VIOLATING combination, of a config and the budget it runs
+    under: a run's own (`LaunchSpan.run_budget`), else the one it declares."""
 
     name: str
     knobs: tuple[str, ...]
@@ -141,7 +143,7 @@ class Coupling:
     relation: str
     consequence: str
     severity: CouplingSeverity
-    predicate: Callable[[CampaignConfig], bool]
+    predicate: Callable[[CampaignConfig, Budget], bool]
 
 
 COUPLINGS: tuple[Coupling, ...] = (
@@ -158,7 +160,7 @@ COUPLINGS: tuple[Coupling, ...] = (
             "degradation check is disarmed and the fast-path never fires."
         ),
         severity="inert",
-        predicate=lambda c: (
+        predicate=lambda c, _: (
             c.optimization.degradation_fatal_fastpath and c.optimization.degradation_threshold == 0
         ),
     ),
@@ -176,10 +178,10 @@ COUPLINGS: tuple[Coupling, ...] = (
             "budget.rounds to give it room."
         ),
         severity="inert",
-        predicate=lambda c: (
+        predicate=lambda c, budget: (
             c.optimization.lives is not None
-            and c.optimization.budget.rounds is not None
-            and c.optimization.lives.start >= c.optimization.budget.rounds
+            and budget.rounds is not None
+            and c.optimization.lives.start >= budget.rounds
         ),
     ),
 )
@@ -212,6 +214,7 @@ def _member_predicate(
     declared: object,
     selected: ManifestSelection,
     config: CampaignConfig,
+    _budget: Budget,
 ) -> bool:
     return coupling.predicate(config, knobs, declared, selected)
 
@@ -235,7 +238,7 @@ def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
         )
 
 
-def _starves_shots(shots: int, config: CampaignConfig) -> bool:
+def _starves_shots(shots: int, config: CampaignConfig, _budget: Budget) -> bool:
     return shots > 0 and config.dataset_split.demo == 0
 
 
@@ -243,8 +246,10 @@ def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
     return [*COUPLINGS, *_member_couplings(selected), *_draw_couplings(selected)]
 
 
-def check_couplings(selected: ManifestSelection, config: CampaignConfig) -> list[Coupling]:
-    return [c for c in declared_couplings(selected) if c.predicate(config)]
+def check_couplings(
+    selected: ManifestSelection, config: CampaignConfig, budget: Budget
+) -> list[Coupling]:
+    return [c for c in declared_couplings(selected) if c.predicate(config, budget)]
 
 
 # A coupling naming a knob that does not exist points the operator at one they cannot set.

@@ -271,7 +271,8 @@ async def verify_candidate(
     label = arm.label
 
     async with open_diagnostic(stores, at, acting=acting) as opened:
-        session, campaign_config, campaign = opened.session, opened.config, at.campaign
+        session, campaign = opened.session, at.campaign
+        campaign_config = session.bound_resolution.cycle.config
         schema = session.bound_resolution.chain
         # Before a cell is bought: fresh cells of another searchpoint would read as this one's.
         jsp = opened.points.measured(entry)

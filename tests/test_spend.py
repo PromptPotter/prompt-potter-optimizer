@@ -1402,6 +1402,20 @@ async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> No
     )
 
 
+async def test_a_launch_admitted_below_its_declared_cap_reads_one_budget(world: World) -> None:
+    # The admitted cap is run state on the span: the wiring, the loop's stop and the close read it.
+    ran = await world.campaign(rounds=3, rows=24, budget=Budget(rounds=1))
+    stores, at = world.stores, ran.session.at
+    limits = stores.campaigns.run_limits(at)
+    assert limits is not None
+    read = (limits.budget.rounds, ran.result.final.round_budget, ran.result.end.reason)
+    assert read == (1, 1, StopReason.ROUNDS_BUDGET), f"a launch admitted at 1 round read {read}"
+    assert stores.campaigns.standing_rounds(ran.hop, moment=None).last_closed == 1
+    assert cycle_config(stores, at).config.optimization.budget.rounds == 3, (
+        "the run's admitted cap was written onto the config, which keeps the one it declared"
+    )
+
+
 def _stopped_on(book: SpendBook) -> StopReason | None:
     return None if (stop := budget_stop(book)) is None else stop.reason
 
@@ -1431,10 +1445,10 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, "a mid-run ceiling reached no book"
     declare(Budget(tokens=5_000))
     assert _stopped_on(book) is StopReason.TOKEN_BUDGET, "a token ceiling bound nothing"
-    config = _budgeted(Budget(usd=0.025, rounds=50))
+    session.span.held = declared.model_copy(update={"admitted": Budget(usd=0.025, rounds=50)})
     declare(Budget(rounds=3))
-    bounded, pause_at = round_bounds(session, config)
-    assert (bounded.optimization.budget.rounds, pause_at) == (3, None), (
+    pause_at = round_bounds(session)
+    assert (session.span.run_budget().rounds, pause_at) == (3, None), (
         "a mid-run round cap reached no loop"
     )
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
@@ -1446,8 +1460,8 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
         "a share another process moved was hidden from the running book"
     )
     declare(Budget(rounds=UNBOUNDED))
-    bounded, _ = round_bounds(session, config)
-    assert bounded.optimization.budget.rounds is None, (
+    round_bounds(session)
+    assert session.span.run_budget().rounds is None, (
         "a LIFT of the round cap reads as no cap, never a fall back to the config's"
     )
 
@@ -2062,7 +2076,7 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
     plan, configs, _ = _planned_arms(built_stores)
     price = priced_head_to_head(
         plan.heads(),
-        [(c, select_optimizer(c.optimization, fact_root())) for c in configs],
+        [bank.bound_resolution.configured_as(c) for c in configs],
         dataset_hash=bank.bank.dataset_hash,
         search=30,
         bench=10,
@@ -4341,7 +4355,10 @@ def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(
         what
         for run in (config, tiered)
         for what in free_tier.outside_free_tier(
-            select_optimizer(run.optimization, fact_root()), run, launched, searched, boxed
+            select_optimizer(run.optimization, fact_root()).model_calls(run.judges),
+            launched,
+            searched.narrow(run.optimizer_narrowing),
+            boxed,
         )
         if what.startswith("the task model")
     ]
@@ -4374,10 +4391,9 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(
     ):
         params = {"steps": steps, "llm_only": {"model": oss, "reasoning_effort": effort}}
         off = free_tier.outside_free_tier(
-            select_optimizer(run.optimization, fact_root()),
-            run,
+            select_optimizer(run.optimization, fact_root()).model_calls(run.judges),
             PipelineParams.model_validate(params),
-            schema,
+            schema.narrow(run.optimizer_narrowing),
             fence,
         )
         assert len(off) == outside, f"Start ran {off or params} on the free tier, or refused it"
@@ -4411,8 +4427,9 @@ def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(
     tiered_params = PipelineParams.model_validate(
         {"steps": ["llm_only"], "llm_only": {"model": oss, "reasoning_effort": "low"}}
     )
-    selected = select_optimizer(judged.optimization, fact_root())
-    assert free_tier.outside_free_tier(selected, judged, tiered_params, schema, boxed) == [
+    calls = select_optimizer(judged.optimization, fact_root()).model_calls(judged.judges)
+    space = schema.narrow(judged.optimizer_narrowing)
+    assert free_tier.outside_free_tier(calls, tiered_params, space, boxed) == [
         "the judge model openai/dear"
     ], "a judge on a model the tier does not list ran free"
 

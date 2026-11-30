@@ -167,7 +167,7 @@ class InnerTasks(FrozenModel):
                     code="pipeline_config_invalid",
                 )
             selected = select_optimizer(laid.optimization, stores.root)
-            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring, stores.root))
+            by_dataset[name] = InnerCell(laid, cell_optimizer(selected, laid.scoring))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().cell_estimator
         return InnerCells(tuple(self.tasks), by_dataset, datasets, estimator), definitions
@@ -276,7 +276,7 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def cell_optimizer(inner: ManifestSelection, scoring: object, root: Root) -> CellOptimizer:
+def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
     """A cell's optimizer in the outer's terms, read once at resolve; *scoring* is its campaign's."""
     llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
     return CellOptimizer(
@@ -287,7 +287,7 @@ def cell_optimizer(inner: ManifestSelection, scoring: object, root: Root) -> Cel
         outer_levers={name: inner.outer_levers(name) for name in llm},
         fired_on=fired_on(inner.schema),
         measurement=inner.plan.measurement,
-        templates={name: base_optimizer_template(inner, name, root) for name in llm},
+        templates={name: base_optimizer_template(inner, name) for name in llm},
     )
 
 

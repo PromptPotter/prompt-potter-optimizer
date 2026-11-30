@@ -100,7 +100,8 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
     rounds = [standing[n] for n in sorted(standing)]
     async with open_diagnostic(stores, at, acting=acting) as opened:
-        session, config = opened.session, opened.config
+        session = opened.session
+        config = session.bound_resolution.cycle.config
         origin_sp = opened.points.measured(rounds[0].origin)
         clock = LaunchClock.now()
         optimizer = session.bound_resolution.optimizer
@@ -136,7 +137,7 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
                     if not session.span.control.paused(stop):
                         raise
                     banked = line_passes(stores, session.campaign)
-                score = declare_line_bench(session, config, launch=None)
+                score = declare_line_bench(session, launch=None)
             except RUN_STOPS as stop:
                 raise stop_refused(run_end(stop).reason) from None
             finally:

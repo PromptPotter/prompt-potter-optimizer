@@ -29,7 +29,6 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
@@ -143,7 +142,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
-    declare_line_bench(session, config, launch=LaunchWord(ending=None))
+    declare_line_bench(session, launch=LaunchWord(ending=None))
 
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:
@@ -172,12 +171,12 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     )
     locked = {k: v for k, v in block.items() if k != DIALS_KEY} | {"per_cell": formula}
     append_record(ScoringLockedRecord(declared=dict(block), locked=locked))
-    cycle.config = cycle.config.model_copy(update={"scoring": locked})
-    session.state.scoring = scorer_setup(
-        session,
-        session.bound_resolution.configured_as(cycle.config),
-        partition=session.state.scoring.partition,
+    # The lock is the cycle's resolution from here, as `cycle_config` reads the record back.
+    res = session.bound_resolution.configured_as(
+        cycle.config.model_copy(update={"scoring": locked})
     )
+    cycle.session = session = replace(session, resolution=res)
+    session.state.scoring = scorer_setup(session, res, partition=session.state.scoring.partition)
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
     sheet = session.state.scoring.scorer.sheet(cell.facts for cell in read.rows)
@@ -266,15 +265,11 @@ def resolve_origin_opt_search_point(
     return configured(origin.with_params(pipeline_params), schema)
 
 
-def launch_origin(
-    session: Session,
-    dataset: list[Sample],
-    campaign_config: CampaignConfig,
-    *,
-    cycle: CycleConfig,
-) -> tuple[Concluded, TaskDecomposition]:
+def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, TaskDecomposition]:
     """Round 0's head before its walk, unmeasured, and the framing it is read under. Check-in's
     plan walks it after INIT closes (`checkin_plan`); a line whose round 0 closed replays it."""
+    cycle = session.bound_resolution.cycle
+    campaign_config = cycle.config
     resolved_origin = resolve_origin_opt_search_point(
         dataset=session.dataset,
         start=cycle.origin,

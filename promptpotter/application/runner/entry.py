@@ -56,7 +56,6 @@ from promptpotter.config.logging import setup_logging
 from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter
-from promptpotter.domain.campaign_config import CampaignConfig, start_layer
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, wall_clock_of
@@ -121,7 +120,6 @@ def close_cycle(
     session: Session,
     end: RunEnd,
     *,
-    config: CampaignConfig,
     rebasing: bool,
 ) -> CycleResult:
     """THE close of a cycle, where every end of it converges: what it banks, then its stop, then
@@ -133,7 +131,7 @@ def close_cycle(
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
         scorer = session.state.scoring.scorer
-        bench = declare_line_bench(session, config, launch=LaunchWord(ending=end.reason))
+        bench = declare_line_bench(session, launch=LaunchWord(ending=end.reason))
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.selected_sp
         spent = round_budget = 0
@@ -141,7 +139,7 @@ def close_cycle(
         if cycle is not None:
             spans = line_spans(session.store, scorer, session.hop)
             spent = sum(len(span.own) for span in spans)
-            round_budget = line_round_budget(spans, cycle.config.optimization.budget.rounds)
+            round_budget = line_round_budget(spans, session.span.run_budget().rounds)
             curve = read_curve(
                 session.store, cycle.bench_passes, scorer, spans, budget=round_budget
             )
@@ -218,8 +216,8 @@ async def open_line(prep: PreparedRun, *, session: Session, mode: RunMode) -> Cy
     if cut is not None:
         # On the parent's own ledger, as a rebase's close ends it, before its readout names the fork.
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(session.store, cut))
-        close_cycle(None, session, end, config=prep.campaign_config, rebasing=True)
-        cycle.session = await onto_fork(session, cut, prep=prep)
+        close_cycle(None, session, end, rebasing=True)
+        cycle.session = await onto_fork(session, cut)
     close_init(cycle)
     return cycle
 
@@ -239,12 +237,9 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
 
 
 def _cut_rebase_fork(
-    prep: PreparedRun,
-    session: Session,
-    rebase_req: RebaseRequest,
-    learned: dict[str, StateSlice],
-) -> tuple[PreparedRun, ForkCut]:
-    """``config_overrides`` re-snapshot BEFORE the mint, so start and in-process config agree. The
+    session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]
+) -> ForkCut:
+    """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The
     fork's cap is what its line has left; its working state is what the optimizer *learned* on
     the line up to the fire that asked for the fork, since the cut rewinds the line, never that.
     A re-election is the round it hangs from, so the line continues from the arm a layer named.
@@ -257,7 +252,6 @@ def _cut_rebase_fork(
         .past_cut(cut)
         .under(rebase_req.config_overrides or ConfigOverrides())
     )
-    prep = replace(prep, campaign_config=prep.campaign_config.overlaid(start_layer(overrides)))
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None and hung.election is not None else None
     fork = cut_run_fork(
@@ -275,7 +269,7 @@ def _cut_rebase_fork(
         fork.child,
         branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})),
     )
-    return prep, fork
+    return fork
 
 
 async def _run_line(
@@ -288,8 +282,6 @@ async def _run_line(
     """Each cycle of the line to its close, onto the fork a rebase cut until one ends it. Answers
     the session the line ENDED on: run init may have forked it."""
     while True:
-        campaign_config = prep.campaign_config
-
         cycle: Cycle | None = None
         book: SpendBook | None = None
         try:
@@ -302,11 +294,14 @@ async def _run_line(
                 step_rounds=step_rounds,
             )
             book = require_spend_book("the bench's set-aside")
-            end = await run_round_loop(cycle, cycle.config, session)
+            end = await run_round_loop(cycle)
         except RUN_ENDS as exc:
             end = run_end(exc)
+        if cycle is not None:
+            # The scoring lock replaced the session its cycle carries: the close reads that one.
+            session = cycle.session
 
-        onto: tuple[PreparedRun, ForkCut] | None = None
+        onto: ForkCut | None = None
         try:
             if cycle is not None:
                 # Before the result is built: a decision made after the last round has no next
@@ -332,24 +327,18 @@ async def _run_line(
                 # Before the stop, which names the fork; off the loop: its reads wait on the line. A
                 # cancel waits the cut out, so the stop names every child it minted.
                 forked, owed = await completing(
-                    asyncio.to_thread(
-                        _cut_rebase_fork, prep, session, end.fork, cycle.slices.held()
-                    )
+                    asyncio.to_thread(_cut_rebase_fork, session, end.fork, cycle.slices.held())
                 )
                 onto, end = (
                     forked,
-                    replace(end, detail=rebased_detail(session.store, forked[1]), owed=owed),
+                    replace(end, detail=rebased_detail(session.store, forked), owed=owed),
                 )
         except RUN_ENDS as exc:
             # A pause leaves the pass owed, which the resume takes again; anything else that ends it
             # is the stop the cycle closes on, never an escape past `close_cycle`.
             end = run_end(exc)
         cycle_result = close_cycle(
-            cycle,
-            session,
-            end,
-            config=campaign_config,
-            rebasing=onto is not None and end.owed is None,
+            cycle, session, end, rebasing=onto is not None and end.owed is None
         )
         if book is not None:
             # Past the stop record, which names what is left of it: no later run's book holds it.
@@ -359,8 +348,7 @@ async def _run_line(
             return session, cycle_result
         # The operator's `--from` rewound the line's first cycle; a fork stands on its rebase's cut.
         mode = mode.model_copy(update={"from_round": None})
-        prep, cut = onto
-        session = await onto_fork(session, cut, prep=prep)
+        session = await onto_fork(session, onto)
 
 
 async def run_optimization(
@@ -374,16 +362,13 @@ async def run_optimization(
 
     Answers the session the run ENDED on: a fork run init or a rebase took is a cycle of its own.
     """
-    campaign_config = session.bound_resolution.cycle.config
     try:
         with launch_scope(session):
             try:
                 prep = await open_launch(session, budget=budget)
             except (*RUN_STOPS, KeyboardInterrupt, asyncio.CancelledError) as stop:
                 # Prep sits outside the line's try: unclosed, it leaves a dead run `running`.
-                ended = close_cycle(
-                    None, session, run_end(stop), config=campaign_config, rebasing=False
-                )
+                ended = close_cycle(None, session, run_end(stop), rebasing=False)
             else:
                 session, ended = await _run_line(
                     prep, session=session, mode=mode, step_rounds=budget.step_rounds

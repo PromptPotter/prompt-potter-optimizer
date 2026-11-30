@@ -41,7 +41,8 @@ from last_green import (
     reads,
 )
 from processes import (
-    OFFLINE_RUN_CHILDREN_MAX,
+    OFFLINE_RUN_CAP_MB,
+    OFFLINE_RUN_WIDEST,
     REPO,
     Outcome,
     alive,
@@ -2111,9 +2112,9 @@ CHECKS: tuple[Check, ...] = (
         OFFLINE_RUN,
         "py",
         _offline_run,
-        mb=1280,  # the pool's legs peak at 1022 MB together at width 4 (×1.25)
+        mb=OFFLINE_RUN_CAP_MB,  # the pool's legs peak at 1022 MB together at width 4
         tier="landing",
-        slots=0.84 * min(OFFLINE_RUN_CHILDREN_MAX, _CORES),  # 3.34 at four children
+        slots=0.84 * OFFLINE_RUN_WIDEST,  # 3.34 at four children
         reads=(*OFFLINE_RUN_READS, "scripts/build_ts_types.py", _SERVED_VALUES, *_GATE),
         builds=(str(_OFFLINE_HOME),),
         platform_bound=True,

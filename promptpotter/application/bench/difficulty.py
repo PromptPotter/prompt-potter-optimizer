@@ -13,7 +13,6 @@ from promptpotter.application.intelligence.rasch import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_fold import is_prior_dominated
 from promptpotter.domain.measurement_provenance import meets_grade
 from promptpotter.domain.round import InRunCells, Round
@@ -175,9 +174,9 @@ class DifficultyView:
     judging: JudgingRuler
 
     @classmethod
-    def open(cls, session: Session, config: CampaignConfig, *, origin: str) -> DifficultyView:
+    def open(cls, session: Session, *, origin: str) -> DifficultyView:
         """Round 0's view: the origin is the one individual it judges."""
-        opt = config.optimization
+        opt = session.bound_resolution.cycle.config.optimization
         judged = frozenset({origin})
         n_min = opt.elimination_n_min
         judging = _session_ruler(session, ruler_clock(session), judged, n_min)

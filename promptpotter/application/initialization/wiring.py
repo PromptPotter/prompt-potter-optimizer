@@ -54,6 +54,7 @@ from promptpotter.domain.pipeline_parsing import (
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
@@ -274,10 +275,11 @@ async def bind_cycle_session(
         yield launch.bound(at)
 
 
-def declare_run_wiring(session: Session, campaign_config: CampaignConfig) -> None:
-    """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's, a
-    launch's or a fork's, under the selection its config makes."""
+def declare_run_wiring(session: Session, budget: Budget) -> None:
+    """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's under
+    the *budget* it declared, a launch's or a fork's under its run's (`LaunchSpan.run_budget`)."""
     campaign = session.campaign
+    campaign_config = session.bound_resolution.cycle.config
     selected = session.bound_resolution.optimizer
     session.store.campaigns.append(
         session.hop,
@@ -288,7 +290,7 @@ def declare_run_wiring(session: Session, campaign_config: CampaignConfig) -> Non
             max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,
-            budget=campaign_config.optimization.budget,
+            budget=budget,
             optimizer_limits=list(selected.limits),
             defaults_drift=defaults_drift(
                 campaign,

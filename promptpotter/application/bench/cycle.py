@@ -91,7 +91,6 @@ def _assert_overlay_preserved(sp: JobSearchPoint, session_pipeline_params: Pipel
 @dataclass
 class Cycle:
     session: Session
-    config: CampaignConfig
     slices: SliceMap
     difficulty: DifficultyView
     # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
@@ -127,7 +126,6 @@ class Cycle:
         *,
         framing: TaskDecomposition,
         session: Session,
-        config: CampaignConfig,
         survey: CampaignSurvey,
     ) -> Cycle:
         sp = session.points(framing).job(arm.individual)
@@ -153,16 +151,19 @@ class Cycle:
         )
         cycle = cls(
             session=session,
-            config=config,
             slices=SliceMap(selected.slices),
             survey=survey,
-            difficulty=DifficultyView.open(session, config, origin=arm.config_key),
+            difficulty=DifficultyView.open(session, origin=arm.config_key),
             _seated=seated,
             framing=framing,
         )
         selected.refuse_pipeline(schema)
         cycle.restate_rounds([])
         return cycle
+
+    @property
+    def config(self) -> CampaignConfig:
+        return self.session.bound_resolution.cycle.config
 
     @property
     def origin(self) -> OptSearchPoint:
@@ -175,7 +176,7 @@ class Cycle:
         """Round 0's view again, on the scorer its walk locked."""
         head = self._rounds[0].head
         assert head is not None, "round 0 ends on the origin"
-        self.difficulty = DifficultyView.open(self.session, self.config, origin=head.config_key)
+        self.difficulty = DifficultyView.open(self.session, origin=head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
         """A function of ``run_seed``, the arm's replicate, *round_num* and *tag* alone, so a resume
@@ -446,9 +447,7 @@ class RoundContext:
         if self._steered is None or self._steered[0] != steer:
             self._steered = (
                 steer,
-                steered_selection(
-                    cycle.optimizer, cycle.config.optimization, steer, cycle.session.store.root
-                ),
+                steered_selection(cycle.optimizer, cycle.config.optimization, steer),
             )
         return self._steered[1]
 

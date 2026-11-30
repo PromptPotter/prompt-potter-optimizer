@@ -34,7 +34,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, PipelineRead
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import HeldBudget
+from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.store.read_model import Projecting, Projection
@@ -95,6 +95,17 @@ class LaunchSpan:
         if self.clock is None:
             raise RuntimeError("a launch's clock is read only inside the `run_optimization` it set")
         return self.clock
+
+    def run_budget(self) -> Budget:
+        """THE budget a running cycle reads, admitted, raised by `lay_budget`; its config's is declared."""
+        if self.held is None:
+            raise RuntimeError("a run's budget is read only past the admission that held it")
+        return self.held.admitted
+
+    def lay_budget(self, budget: Budget) -> None:
+        """*budget*'s axes over the run's, so a moved cap reads one way at every reader."""
+        laid = self.run_budget().over(budget)
+        self.held = self.held and self.held.model_copy(update={"admitted": laid})
 
     def release(self) -> None:
         """The run boundary, on every exit: its projections close undrained, as only a drain drains,
@@ -161,13 +172,14 @@ class Launch:
 
     def bound(self, at: CampaignCycle) -> Session:
         """The bank and partition are what *at*'s chain drew, and the mint's own layers of the read
-        what its mint laid: an account leaving the tier moves no minted run. A bound session's
-        fork starts on a copy of its state; a launch's first cycle on a fresh one."""
+        what its mint laid: an account leaving the tier moves no minted run. Its resolution is
+        *at*'s own, which `wiring.py::bind_resolution` binds. A bound session's fork starts on a
+        copy of its state; a launch's first cycle on a fresh one."""
         hop = at.hop
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
         minted = self.store.campaigns.read(hop, RESOLVED_RUN)
-        launch = {f.name: getattr(self, f.name) for f in fields(Launch)}
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "resolution"}
         return Session(
             **launch
             | {

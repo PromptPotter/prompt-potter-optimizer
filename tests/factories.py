@@ -883,9 +883,7 @@ def inner_cells(
     by_dataset = {
         on[name]: InnerCell(
             laid,
-            cell_optimizer(
-                select_optimizer(bench_choice(name), fact_root()), laid.scoring, fact_root()
-            ),
+            cell_optimizer(select_optimizer(bench_choice(name), fact_root()), laid.scoring),
         )
         for name in optimizers
     }

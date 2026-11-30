@@ -316,7 +316,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
             round=ctx.round_num,
             act=ProposeOpened(
                 node=walk.lead.name if node is None else node,
-                budget_rounds=cycle.config.optimization.budget.rounds,
+                budget_rounds=cycle.session.span.run_budget().rounds,
                 parent_round=cycle.elected[0].round,
                 arms=opening.arms,
                 facts=opening.facts,
@@ -546,10 +546,10 @@ async def close_round(
     return round_result
 
 
-async def post_round(cycle: Cycle, walked: RoundWalked, session: Session) -> None:
+async def post_round(cycle: Cycle, walked: RoundWalked) -> None:
     # Before the stop below, so a perfect round that also ends the campaign still gets its check.
     await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
-    reserve_selection_pass(cycle, session)
+    reserve_selection_pass(cycle)
 
     closes, optimization = cycle.closes, cycle.config.optimization
     standing = closes.standing

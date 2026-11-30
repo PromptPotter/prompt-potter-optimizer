@@ -685,9 +685,7 @@ def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> 
     cap = base.n_variants * base.n_variants_steer_cap
     for asked, lands in ((1, 1), (cap, cap), (cap + 7, cap)):
         steer = Steer().onto("l1_generate", {"n_variants": asked, "temperature": 0.9})
-        selected = steered_selection(
-            select_optimizer(choice, fact_root()), choice, steer, fact_root()
-        )
+        selected = steered_selection(select_optimizer(choice, fact_root()), choice, steer)
         laid = selected.knobs_of("l1_generate", L1GenerateKnobs).n_variants
         sent = selected.call_settings("l1_generate")["temperature"]
         assert (laid, sent) == (lands, 0.9), f"a steer of {asked} variants laid {laid}"
@@ -3374,7 +3372,9 @@ def test_a_manifest_over_moved_defaults_runs_on_them_and_says_so(
         "a moved bench defaults pin drifted nothing, or blamed another part"
     )
     for on_disk, served_drift in ((stale, drift), (held_campaign, None)):
-        declare_run_wiring(replace(opened, campaign=on_disk), effective_config(declared.spec))
+        declare_run_wiring(
+            replace(opened, campaign=on_disk), effective_config(declared.spec).optimization.budget
+        )
         served = stores.campaigns.read(held_campaign.root_hop, DASHBOARD)
         assert served is not None and served.defaults_drift == served_drift, (
             "a launch past moved bench defaults served no drift, or one on its own served one"
@@ -3445,7 +3445,10 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
             "a resume under another grader than its cells were graded by ran, or named another leaf"
         )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
-    declare_run_wiring(replace(opened, backend_revision=ran), effective_config(decl.declared.spec))
+    declare_run_wiring(
+        replace(opened, backend_revision=ran),
+        effective_config(decl.declared.spec).optimization.budget,
+    )
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
     assert refused(bumped, rows_30)["backend_revision_moved"], (
         "a resume on a backend that moved its revision under an unmoved origin ran"
@@ -3685,7 +3688,7 @@ def launch(built_stores: Stores, decl: _Declared, held: _Held) -> _Launch:
     root_dir = CycleDir(built_stores.campaigns.cycle_dir(campaign.root_hop))
     config = effective_config(decl.declared.spec)
     # The wiring a launch declares before its observers build.
-    declare_run_wiring(opened, config)
+    declare_run_wiring(opened, config.optimization.budget)
     return _Launch(built_stores, opened, campaign, config, CycleEventLog.open(root_dir), root_dir)
 
 
@@ -3842,7 +3845,7 @@ def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
     opened, held_campaign = held
     hop = held_campaign.root_hop
     launched = effective_config(decl.declared.spec)
-    declare_run_wiring(opened, launched)
+    declare_run_wiring(opened, launched.optimization.budget)
     root_dir = CycleDir(stores.campaigns.cycle_dir(hop))
     with scoped(ledger=CycleEventLog.open(root_dir)):
         stores.campaigns.declare_stop(hop, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
@@ -3860,7 +3863,7 @@ def test_an_arm_landing_in_the_unfiled_round_moves_the_round_reads_validator(
     opened, held_campaign = held
     hop = held_campaign.root_hop
     launched = effective_config(decl.declared.spec)
-    declare_run_wiring(opened, launched)
+    declare_run_wiring(opened, launched.optimization.budget)
     stood = entries_version([stores])
     arm_walk(CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))), [], individual="c0")
     assert entries_version([stores]) != stood, (
@@ -3903,7 +3906,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
     sibling = CycleHop(campaign_id=held_campaign.campaign_id, cycle_id="cycle_sibling")
     stores.campaigns.mint_cycle(sibling)
-    declare_run_wiring(opened, launched)
+    declare_run_wiring(opened, launched.optimization.budget)
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
@@ -3982,7 +3985,7 @@ def test_a_pause_admitted_as_its_run_releases_never_reaches_the_next_run(
     opened, held_campaign = held
     launched = effective_config(decl.declared.spec)
     CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held_campaign.root_hop)))
-    declare_run_wiring(opened, launched)
+    declare_run_wiring(opened, launched.optimization.budget)
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
     address = {"campaign_id": opened.hop.campaign_id, "cycle_id": opened.hop.cycle_id}
 
@@ -5238,12 +5241,12 @@ async def test_a_mixed_panels_outer_nodes_are_each_shown_as_their_manifests(
     assert laid["capo"] <= set(capo.manifest.nodes) and laid["potter"], (
         f"the panel laid another optimizer's nodes over its CAPO seat: {laid}"
     )
-    base_text = base_optimizer_template(capo, "capo_mutate", fact_root()).instruction
+    base_text = base_optimizer_template(capo, "capo_mutate").instruction
     assert f"[capo_mutate.instruction]\n{base_text}" in shown, (
         "a CAPO inner's prompt was never shown"
     )
     potter_base = base_optimizer_template(
-        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate", fact_root()
+        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate"
     )
     assert f"[l1_generate.instruction]\n{potter_base.instruction}" in shown, (
         "the potter cell's prompt was never shown beside the CAPO cell's"
@@ -5268,10 +5271,10 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
 ) -> None:
     # Each step reads the proposals the step before parsed: the edit, then what the inner cell sent.
     base_text = base_optimizer_template(
-        select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate", fact_root()
+        select_optimizer(bench_choice("capo"), fact_root()), "capo_mutate"
     ).instruction
     potter_base = base_optimizer_template(
-        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate", fact_root()
+        select_optimizer(bench_choice("potter"), fact_root()), "l1_generate"
     )
     edit = {Locus("capo_mutate", "instruction"): base_text + " Keep the rewrite under 80 words."}
     severed = {Locus("capo_mutate", "instruction"): "Rewrite the prompt."}

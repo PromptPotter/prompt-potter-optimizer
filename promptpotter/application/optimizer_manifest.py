@@ -28,6 +28,7 @@ from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmRole
 from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, OptimizerChoice
 from promptpotter.domain.dashboard_rows import OptimizerLimit
+from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.phases import CampaignPhase
@@ -296,6 +297,8 @@ class ManifestSelection:
     called: Mapping[str, tuple[str, ...]]
     # Every manifest directory it resolved from: its own, then what a switch extends and swaps from.
     directories: tuple[Path, ...]
+    # The install it was selected under, whose manifests and templates it reads.
+    root: Root
 
     @property
     def version(self) -> str:
@@ -571,6 +574,24 @@ class ManifestSelection:
     @property
     def llm_nodes(self) -> tuple[str, ...]:
         return tuple(n.name for n in self.schema.declared_nodes if n.kind is NodeKind.LLM)
+
+    def model_calls(
+        self, judges: Mapping[str, JudgeSpec]
+    ) -> list[tuple[str, NodeCall | JudgeStage]]:
+        """THE roster of what a run calls beside its connector's cells, by role, its *judges*
+        included: admission prices it and the free tier fences it, so a new kind of call is both."""
+        return [
+            *(("optimizer", self.node_config(node)) for node in self.llm_nodes),
+            *(("judge", stage) for spec in judges.values() for stage in spec.stages),
+        ]
+
+    def declared_node_configs(self) -> list[tuple[str, NodeCall]]:
+        """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
+        escalation node escapes."""
+        return [
+            *((n, self.node_configs.get(n) or NodeCall()) for n in self.llm_nodes),
+            (CHECKIN_NODE, checkin_manifest(self.root).config),
+        ]
 
     @property
     def proposer(self) -> str:
@@ -954,6 +975,7 @@ def _select(
         node_levers=node_levers,
         called=called,
         directories=_directories(root, name),
+        root=root,
     )
     # At load, never mid-round: an edge no roster member closes would raise inside round 1.
     if open_ := _open_edges(selected):
@@ -1097,14 +1119,14 @@ def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
 
 
 def steered_selection(
-    base: ManifestSelection, choice: OptimizerChoice, steer: Steer, root: Root
+    base: ManifestSelection, choice: OptimizerChoice, steer: Steer
 ) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's."""
     stated = llm_nodes()
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return select_optimizer(choice.model_copy(update={"nodes": nodes}), root)
+    return select_optimizer(choice.model_copy(update={"nodes": nodes}), base.root)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:
@@ -1208,11 +1230,9 @@ def resolved_overrides(overrides: Mapping[str, Mapping[str, Any]]) -> dict[str, 
     return nodes
 
 
-def base_optimizer_template(
-    inner: ManifestSelection, name: str, root: Root
-) -> OptimizerPromptTemplate:
+def base_optimizer_template(inner: ManifestSelection, name: str) -> OptimizerPromptTemplate:
     """L4-override-free: the bench's check-in where it declares *name*, else *inner*'s under its overlay's edits."""
-    checkin = checkin_manifest(root)
+    checkin = checkin_manifest(inner.root)
     if checkin.schema.get_node(name) is not None:
         return running_prompt(name, checkin.config, checkin.manifest)
     return running_prompt(name, inner.node_config(name), inner.manifest)

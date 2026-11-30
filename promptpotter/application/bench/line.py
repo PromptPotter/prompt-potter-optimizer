@@ -637,7 +637,7 @@ def _adoptions(
     return roster
 
 
-def reserve_selection_pass(cycle: Cycle, session: Session) -> None:
+def reserve_selection_pass(cycle: Cycle) -> None:
     """The set-aside opens at the ORIGIN's price; a selection that writes more would end its pass short."""
     book = require_spend_book("the selection's set-aside")
     aside = book.count().set_aside
@@ -653,17 +653,17 @@ def reserve_selection_pass(cycle: Cycle, session: Session) -> None:
     trigger = cycle.config.bench_trigger
     origin = cycle.origin.id
     passes = (
-        len(_adoptions(session, cycle.rounds, origin=origin, trigger=trigger))
+        len(_adoptions(cycle.session, cycle.rounds, origin=origin, trigger=trigger))
         if trigger == "every_adoption"
         else 1
     )
     if not passes:
         return
     # One cell on top of the mean: the last row is admitted at the dearest bill, never the average.
-    usd = passes * (len(session.state.scoring.partition.bench) * fmean(costs) + max(costs))
+    usd = passes * (len(cycle.session.state.scoring.partition.bench) * fmean(costs) + max(costs))
     if usd > aside.usd_amount:
         tokens = round(aside.token_amount * usd / aside.usd_amount)
-        paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
+        paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
         book.set_aside(usd, tokens, paid_by=paid_by)
 
 
@@ -924,10 +924,8 @@ def bench_under(
     return read_bench(stores, passes if line.on_live_cycle else None, scorer, line=line)
 
 
-def declare_line_bench(
-    session: Session, config: CampaignConfig, *, launch: LaunchWord | None
-) -> BenchScore:
-    stores, at = session.store, session.at
+def declare_line_bench(session: Session, *, launch: LaunchWord | None) -> BenchScore:
+    stores, at, config = session.store, session.at, session.bound_resolution.cycle.config
     run = live_cycle_run(stores, at.hop, launch=launch)
     passes = line_passes(stores, at.campaign)
     score = bench_under(stores, at, passes, config, session.state.scoring.scorer, run=run)
