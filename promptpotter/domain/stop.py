@@ -11,6 +11,7 @@ from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.ruler import LevelSeries
+from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.spend_rollup import SpendRollup
 
 if TYPE_CHECKING:
@@ -58,6 +59,10 @@ class CycleResult:
 
     end: RunEnd
     final: CycleFinal
+    # The LINE's, origin-exclusive: every round its cycles ran, a rebase's discarded ones included.
+    n_rounds_after_origin: int
+    # `run_standing.py::round_clocks` over the cycle's own rounds past the origin.
+    clocks: RoundClocks
     bench: BenchScore
     # The individual each round ended on, never the proposals; `None` on a cycle that never started.
     level_series: LevelSeries | None

@@ -45,7 +45,7 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
     effective_l1_field_names,
 )
-from promptpotter.application.optimizers.potter.dispatch.prompts import node_layout
+from promptpotter.application.optimizers.potter.dispatch.layout import resolve_node_layout
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1Edit,
@@ -55,7 +55,6 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import (
     L1Readout,
-    L2Memory,
     Ladder,
     Recombination,
 )
@@ -106,16 +105,12 @@ class L1Generation:
     exploration_budget: str
 
 
-async def l1_generate(
-    ctx: NodeContext,
-    *,
-    n_variants: int,
-    temperature: float | None,
-) -> L1Generation:
+async def l1_generate(ctx: NodeContext) -> L1Generation:
+    """Under the round's knobs and call settings, L2's steer laid (`L1Generate.bounded_steer`)."""
+    calls, knobs = ctx.read(Calls), ctx.knobs(L1GenerateKnobs)
+    n_variants = knobs.n_variants
     if n_variants <= 0:
         raise ValueError(f"n_variants must be >0, got {n_variants}")
-
-    calls, knobs = ctx.read(Calls), ctx.knobs(L1GenerateKnobs)
     opt_sp = ctx.read(Lineage).parent
 
     view = PotterView(ctx, ctx.slice(Ladder))
@@ -123,7 +118,7 @@ async def l1_generate(
     filled = DispatchHub.fill(calls.prompt(), view)
     budget = view.exploration_budget
     citable = citable_fields(
-        node_layout("l1_generate", view.l2, calls.levers()),
+        resolve_node_layout("l1_generate", calls.levers()),
         exploration_budget=budget,
         rendered=filled.rendered,
     )
@@ -152,7 +147,6 @@ async def l1_generate(
         generated = await calls.answer(
             build_l1_response_model(field_names),
             replace(filled, prompt_vars={"n_variants": str(n_variants), **filled.prompt_vars}),
-            temperature=temperature,
             response_schema=output_schema,
         )
     except OptimizerPromptParseError as parse_err:
@@ -334,12 +328,6 @@ def parse_population(
     return parsed
 
 
-def variants_this_round(n_variants: int, l2: L2Memory) -> int:
-    """L2's `n_variants` steer, capped at 3× the knob so L2 cannot blow up the round budget."""
-    steered = l2.steered("l1_generate")
-    return min(int(steered.get("n_variants", n_variants)), n_variants * 3)
-
-
 def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
     """Called once every reject posture has read *generation*: the yield is counted here alone."""
     axes = ctx.read(Ruler).axes
@@ -362,7 +350,7 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
 async def propose_l1_population(ctx: NodeContext) -> Proposals:
     parent_point = ctx.read(Parent).point
     lineage, target = ctx.read(Lineage), ctx.read(Target)
-    generation = await _generate(ctx)
+    generation = await l1_generate(ctx)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
     parsed = parse_population(
         checked,
@@ -374,16 +362,6 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
     generation = replace(generation, proposals=parsed)
     ctx.emit(l1_readout(ctx, generation))
     return Proposals(proposals=generation.proposals)
-
-
-async def _generate(ctx: NodeContext) -> L1Generation:
-    l2 = ctx.slice(L2Memory)
-    # Unsteered, the call runs at the node's own temperature; `NodeCall` types a steered one.
-    return await l1_generate(
-        ctx,
-        n_variants=variants_this_round(ctx.knobs(L1GenerateKnobs).n_variants, l2),
-        temperature=l2.steered("l1_generate").get("temperature"),
-    )
 
 
 RoundOneVerdict = Literal["healthy", "degraded", "broken", "unknown"]

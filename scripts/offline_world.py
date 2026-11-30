@@ -312,7 +312,7 @@ def prompt_node(name: str, start: Mapping[str, str]) -> dict[str, Any]:
     }
 
 
-# What the rebase leg's L2 steers L1 onto (`L2Memory.steered_onto`): no other leg's L2 steers.
+# What the rebase leg's L2 steers L1 onto (`optimizer_contract.py::Steer`): no other leg's L2 steers.
 L2_STEER = {"temperature": 0.5}
 # The rebase leg's graph: `llm_only` offering the rename lever, which its L2 unlocks for the fork's
 # L1 (`escalation.py::rebase_request`); no other leg's graph offers it.
@@ -487,7 +487,7 @@ class ByCallIdentity:
         # Scripted invalid answers by call (`node_call`), one per send before the call heals.
         self.heals: dict[str, tuple[Heal, ...]] = {}
         # Scripted invalid answers by call on its every send: a structured call fails each rung.
-        self.wounds: dict[str, tuple[Heal, ...]] = {}
+        self.unhealed: dict[str, tuple[Heal, ...]] = {}
         self.sends: Counter[str] = Counter()
         # A structured node's call a heal left open, by asker: its next send retries it.
         self.healing: dict[tuple[str, str], tuple[str, int]] = {}
@@ -528,7 +528,7 @@ class ByCallIdentity:
         key = f"{node}_{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
-        script = self.heals.get(key) or self.wounds.get(key, ())
+        script = self.heals.get(key) or self.unhealed.get(key, ())
         said: Said = completion(content, model=body["model"], id=f"offline-{node}-{call}")
         shown: Any = content
         if attempt < len(script):
@@ -539,7 +539,7 @@ class ByCallIdentity:
                 if isinstance(said, httpx.Response)
                 else {k: v for k, v in said.items() if k != "usage"}
             )
-            # A wound's last send leaves the client no rung to retry it on.
+            # An unhealed call's last send leaves the client no rung to retry it on.
             retried = key in self.heals or attempt + 1 < len(script)
             if schema and script[attempt] is not Heal.REFUSED and retried:
                 self.healing[asker, node] = (call, turn)
@@ -566,7 +566,7 @@ class ByCallIdentity:
             for key, script in self.heals.items()
             if self.sends[key] != len(script) + (script[-1] is not Heal.REFUSED)
         ]
-        return healed + [k for k, script in self.wounds.items() if self.sends[k] != len(script)]
+        return healed + [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
 
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")

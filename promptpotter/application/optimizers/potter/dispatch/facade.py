@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import functools
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from promptpotter.application.optimizer_contract import (
     AxisMemory,
@@ -13,6 +13,7 @@ from promptpotter.application.optimizer_contract import (
     NodeContext,
     Parent,
     Ruler,
+    Steer,
     Target,
     Transcript,
 )
@@ -33,8 +34,8 @@ from promptpotter.application.optimizers.potter.dispatch.injections.registry imp
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_LAYOUT_REGIONS,
     NODE_LAYOUTS,
+    resolve_node_layout,
 )
-from promptpotter.application.optimizers.potter.dispatch.prompts import node_layout
 from promptpotter.application.optimizers.potter.knobs import (
     ElectionKnobs,
     EscalationKnobs,
@@ -170,7 +171,7 @@ class DispatchHub:
         """The layout and its share are the view's node's, RESOLVED here, so no caller can hand a node another node's panel set."""
         table = injection_table()
         node = view.ctx.node
-        layout = node_layout(node, view.l2, view.ctx.read(Calls).levers(node))
+        layout = resolve_node_layout(node, view.ctx.read(Calls).levers(node))
         order = layout.all_placeholders()
         placed = {name: _rendered(name, view) for name in order}
         view.ctx.record(*(cut for _, cut in placed.values() if cut is not None))
@@ -207,9 +208,15 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
 VIEW_READS: frozenset[type[StatePart]] = frozenset(
-    {L2Memory, L3Memory, Ladder, L1Readout, Critique}
+    {L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique}
 )
 VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
+
+
+def l1_overrides(steer: Steer) -> dict[str, Any]:
+    """L2's call settings on ``l1_generate`` (the rest of its `Steer`), its ``layout`` apart."""
+    held = steer.nodes.get("l1_generate")
+    return {} if held is None else {k: v for k, v in held.config.items() if k != "layout"}
 
 
 def _by_field(entries: tuple[PoolEntry, ...]) -> dict[str, tuple[PoolEntry, ...]]:
@@ -302,6 +309,10 @@ class PotterView:
     @functools.cached_property
     def l2(self) -> L2Memory:
         return self.ctx.slice(L2Memory)
+
+    @functools.cached_property
+    def steer(self) -> Steer:
+        return self.ctx.slice(Steer)
 
     @functools.cached_property
     def l3(self) -> L3Memory:

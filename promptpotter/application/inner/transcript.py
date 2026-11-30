@@ -5,7 +5,6 @@ from pathlib import Path
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import Cut
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
@@ -94,13 +93,11 @@ def _elected(close: RoundClosedRecord) -> str:
     return f"elected {close.arms[selected].label}"
 
 
-def _head(
-    hop: CycleHop, stop: StopReason, final: CycleFinal, facts: InnerCellFacts, *, floored: bool
-) -> str:
+def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bool) -> str:
     """The stop and the floor's words are its run's, read off the run; the levels, the cell's."""
     head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
-        said = floor_words(stop, final.n_rounds_after_origin)
+        said = floor_words(stop, facts.rounds_ran)
         return f"{head}, scored at the floor: {said}"
     origin, lift = facts.bench_origin_level, facts.bench_final_lift
     if origin is not None and lift is not None:
@@ -123,7 +120,7 @@ def inner_transcript(
     ran = campaigns.read(hop, CYCLE_FACTS, moment=None)
     if ran.final is None or ran.stop_reason is None:
         return unread
-    head = _head(hop, ran.stop_reason, ran.final.final, facts, floored=floored)
+    head = _head(hop, ran.stop_reason, facts, floored=floored)
     scanned = campaigns.standing_rounds(hop, moment=None)
     closes = [scanned.rounds[n] for n in sorted(scanned.rounds)]
     if not closes:

@@ -178,7 +178,7 @@ def fatal_validation_failures(failures: Iterable[ValidationFailure]) -> list[Val
 
 
 def rf_dedup_key(rf: RuntimeFailure) -> tuple[str, str, str]:
-    """Canonical, so intra-cycle dedup and cross-cycle sibling-wound inheritance match."""
+    """Canonical, so intra-cycle dedup and cross-cycle sibling-failure inheritance match."""
     return (rf.source, rf.dominant_warning, stable_hash(rf.observed.dump()))
 
 

@@ -116,10 +116,8 @@ class _Call:
         return keyed_client(self.provider)
 
 
-def _merged_config(context: LLMCallContext, model: str, *, temperature: float | None) -> NodeCall:
+def _merged_config(context: LLMCallContext, model: str) -> NodeCall:
     laid: dict[str, object] = {}
-    if temperature is not None:
-        laid["temperature"] = temperature
     # The determinism clamp goes LAST: it must beat every per-call setting, steered temperature included.
     if (clamp := context.clamp) is not None:
         laid |= clamp.model_dump(exclude_none=True, exclude={"route_order"})
@@ -242,11 +240,10 @@ async def llm_call(
     trace_meta: dict[str, Any] | None = None,
     response_model: type[BaseModel] | None = None,
     response_schema: dict[str, Any] | None = None,
-    temperature: float | None = None,
 ) -> LLMResponse:
     node = context.node
     provider, model = context.config.answered_by()
-    merged = _merged_config(context, model, temperature=temperature)
+    merged = _merged_config(context, model)
     call = _Call(
         label=node,
         provider=provider,
@@ -295,7 +292,6 @@ async def answer[M: BaseModel](
     reply: type[M],
     filled: FilledPrompt,
     *,
-    temperature: float | None = None,
     response_schema: dict[str, Any] | None = None,
     user_content: str | None = None,
 ) -> tuple[M, int]:
@@ -319,7 +315,6 @@ async def answer[M: BaseModel](
             "template_name": context.node,
             "template_fields": template.prompt_fields(),
         },
-        temperature=temperature,
     )
     repairs = len(response.schema_repair_errors)
     landed = response.parsed

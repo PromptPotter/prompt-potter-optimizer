@@ -195,6 +195,7 @@ from promptpotter.application.optimizer_contract import (
     MintFacts,
     Proposals,
     RoundSamples,
+    Steer,
     Target,
     unfit_pipeline,
 )
@@ -206,6 +207,7 @@ from promptpotter.application.optimizer_manifest import (
     checkin_template,
     running_prompt,
     select_optimizer,
+    steered_selection,
 )
 from promptpotter.application.optimizers.capo.members import cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
@@ -656,6 +658,21 @@ def test_the_inner_campaign_id_separates_candidates_and_cells(built_stores: Stor
     ), "a manifest walking its initial population apart ran under the treatment of one racing it"
 
 
+def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> None:
+    # Uncapped, one L2 answer buys a round any number of arms its campaign never priced.
+    choice = bench_choice("potter")
+    base = select_optimizer(choice).knobs_of("l1_generate", L1GenerateKnobs)
+    cap = base.n_variants * base.n_variants_steer_cap
+    for asked, lands in ((1, 1), (cap, cap), (cap + 7, cap)):
+        steer = Steer().onto("l1_generate", {"n_variants": asked, "temperature": 0.9})
+        selected = steered_selection(choice, steer)
+        laid = selected.knobs_of("l1_generate", L1GenerateKnobs).n_variants
+        sent = selected.call_settings("l1_generate")["temperature"]
+        assert (laid, sent) == (lands, 0.9), f"a steer of {asked} variants laid {laid}"
+    unsteered = select_optimizer(choice)
+    assert unsteered.knobs_of("l1_generate", L1GenerateKnobs) == base, "a steer reached the config"
+
+
 def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Stores) -> None:
     # The silent outcome is a pool-less search.
     earned_only = ManifestNodeOverlay(config={"active": [f"persona/{EARNED_SOURCE}"]})
@@ -832,11 +849,11 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
         content: str,
         clamp: DeterminismClamp | None = None,
         *,
-        temperature: float | None = None,
         seed: int | None = None,
         **laid: Any,
     ) -> Any:
-        """One optimizer call as an entry sends it; the body that reached the provider."""
+        """One optimizer call as an entry sends it, *laid* on its node's config (a steer's
+        temperature among them); the body that reached the provider."""
 
         async def entered() -> None:
             with (
@@ -859,7 +876,6 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                         clamp=clamp,
                         seed=seed,
                     ),
-                    temperature=temperature,
                 )
 
         asyncio.run(entered())

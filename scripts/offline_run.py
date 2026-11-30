@@ -180,6 +180,7 @@ from promptpotter.domain.records.lineage import ArmAct, CycleStart
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
+from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.registry import send_pacing
@@ -291,13 +292,13 @@ HEALS: dict[str, tuple[Heal, ...]] = {
     "L1CritiqueOutput_1": (Heal.NONCOMPLIANT, Heal.REFUSED),
     "L2ContextOutput_0": (Heal.NONCOMPLIANT, Heal.NONCOMPLIANT),
 }
-WOUNDED = "wounded"
+UNHEALED_LEG = "unhealed"
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # the straight run must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
 # Per optimizer, calls answered invalid on every send (by `requests/` name) and the mark its run
 # records: L1 no candidates, an L2 fire a warning, a text node's child its parse failure.
-WOUNDS: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
+UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
     "potter": {
         "L1GenerateOutput_0": ((Heal.NONCOMPLIANT,) * 3, PARSE_FAILURE_MALFORMED),
         # An empty answer is the provider's unless the clean re-ask reproduces it.
@@ -568,7 +569,7 @@ async def run_one(
     diverge: bool = False,
     crossover: str | None = None,
     heal: bool = False,
-    wound: bool = False,
+    unhealed: bool = False,
     hardness: int = 0,
     press: bool = False,
     arrival: bool = False,
@@ -610,8 +611,8 @@ async def run_one(
     if heal:
         harness.llm.heals = HEALS
     harness.backend.origin_errors = CHARGED if charged else 0
-    if wound:
-        harness.llm.wounds = {key: sent for key, (sent, _) in WOUNDS[optimizer].items()}
+    if unhealed:
+        harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
 
     stores = build_stores(default_identity(), projects_root=default_projects_root())
     stand_in_fetch(stores, samples)
@@ -763,7 +764,7 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
 
 def outside_the_fence(capture: Path, bank: Iterable[str]) -> list[str]:
     """The captured requests reading a bank row outside the dataset fence: a row is data, never an
-    instruction, wherever an optimizer quotes it (a row, a wound, a critique's evidence)."""
+    instruction, wherever an optimizer quotes it (a row, a failure, a critique's evidence)."""
     stems = [" ".join(query.split())[:40] for query in bank]
     unfenced = []
     for sent in sorted(capture.iterdir()):
@@ -1754,8 +1755,8 @@ ROUND: Pick = {
 }  # fmt: skip
 INDEX: Pick = {
     "stop_reason": "stop_reason",
-    "rounds_to_separable": "final.rounds_to_separable",
-    "rounds_to_improved": "final.rounds_to_improved",
+    "rounds_to_separable": "clocks.rounds_to_separable",
+    "rounds_to_improved": "clocks.rounds_to_improved",
     "mode": "final.mode",
     "prompt_fields": "final.result_prompt_fields",
     "pipeline_params": "final.result_pipeline_params",
@@ -1914,10 +1915,13 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     ids = _id_map(ledger)
     canon = Canon(ids, _fork_labels(cycle))
     facts = read_line(cycle, CYCLE_FACTS)
+    closes = read_line(cycle, STANDING_ROUNDS).rounds
     run = picked({
         **_cycle_index(cycle).model_dump(mode="json"),
         "stop_reason": facts.stop_reason,
         "final": facts.final and facts.final.final.model_dump(mode="json"),
+        # A banked cycle's clocks are its closes' (`run_standing.py::round_clocks`).
+        "clocks": round_clocks([c for n, c in sorted(closes.items()) if n > 0])._asdict(),
     }, INDEX)  # fmt: skip
     run["bench"] = None if bench is None else picked(bench.model_dump(mode="json"), HELD_OUT)
     return {
@@ -2548,7 +2552,7 @@ def healed_leg(potter: Path, leg: Future[int]) -> bool:
     return not moved
 
 
-def wound_marks(workspace: Path) -> Counter[str]:
+def unhealed_marks(workspace: Path) -> Counter[str]:
     """Each parse failure the run recorded: L1's by round, a layer's warning, a child's refusal."""
     doc = BehaviourTrace.read(workspace).decisions
     marks = Counter(w["kind"] for w in doc["ledger"]["round_warnings"])
@@ -2561,15 +2565,15 @@ def wound_marks(workspace: Path) -> Counter[str]:
     return Counter({mark: n for mark, n in marks.items() if mark in parse_failures})
 
 
-def wounded_leg(name: str, workspace: Path, leg: Future[int]) -> bool:
-    """Prints the wounded leg's reading; True where the run recorded each wound's mark once."""
-    wounded = workspace / WOUNDED
+def unhealed_leg(name: str, workspace: Path, leg: Future[int]) -> bool:
+    """Prints the unhealed leg's reading; True where the run recorded each call's mark once."""
+    unhealed = workspace / UNHEALED_LEG
     if rc := leg.result():
-        print(f"{name}: scripted wounds FAILED (exit {rc}) -- {wounded / 'run.log'}")
+        print(f"{name}: scripted unhealed calls FAILED (exit {rc}) -- {unhealed / 'run.log'}")
         return False
-    marks, owed = wound_marks(wounded), Counter(mark for _, mark in WOUNDS[name].values())
+    marks, owed = unhealed_marks(unhealed), Counter(mark for _, mark in UNHEALED[name].values())
     print(
-        f"{name}: {len(WOUNDS[name])} calls answered invalid on every send, recorded "
+        f"{name}: {len(UNHEALED[name])} calls answered invalid on every send, recorded "
         f"{dict(sorted(marks.items()))}{'' if marks == owed else f' (owed {dict(owed)})'}"
     )
     return marks == owed
@@ -3229,7 +3233,7 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 diverge=args.diverge,
                 crossover=args.crossover,
                 heal=args.heal,
-                wound=args.wound,
+                unhealed=args.unhealed,
                 hardness=args.hardness,
                 press=args.press,
                 arrival=args.arrival,
@@ -3292,7 +3296,7 @@ def main() -> int:
     ap.add_argument("--gated", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--crossover", choices=CROSSED_HOSTS, help=argparse.SUPPRESS)
     ap.add_argument("--heal", action="store_true", help=argparse.SUPPRESS)
-    ap.add_argument("--wound", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--unhealed", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--hardness", type=int, default=0, help=argparse.SUPPRESS)
     ap.add_argument("--press", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--arrival", action="store_true", help=argparse.SUPPRESS)
@@ -3362,10 +3366,10 @@ def main() -> int:
     pause_after = min(1, args.rounds - 1)
     # Potter's own legs need rounds past the one they pause at.
     potter_legs = legs and "potter" in due and pause_after > 0
-    # Each script wounds a call of the first two rounds.
-    wounded = [name for name in due if name in WOUNDS] if legs and args.rounds > 1 else []
+    # Each script answers a call of the first two rounds invalid on every send.
+    unhealable = [name for name in due if name in UNHEALED] if legs and args.rounds > 1 else []
     tasks = (
-        8 * len(due) + (len(INTERRUPTED) + 3) * firsts + 8 * potter_legs + len(wounded)
+        8 * len(due) + (len(INTERRUPTED) + 3) * firsts + 8 * potter_legs + len(unhealable)
         if legs
         else len(due)
     )
@@ -3421,7 +3425,7 @@ def main() -> int:
     rebasing = spawn("potter", home / "potter" / REBASED, "--rebase") if potter_legs else None
     # Only potter's nodes answer structured, so only its calls climb the client's repair ladder.
     healing = spawn("potter", home / "potter" / HEALED, "--heal") if potter_legs else None
-    wounding = {name: spawn(name, home / name / WOUNDED, "--wound") for name in wounded}
+    unhealing = {name: spawn(name, home / name / UNHEALED_LEG, "--unhealed") for name in unhealable}
     # The L4 fixture's outer and inner optimizer are potter's.
     nesting = spawn("potter", home / "potter" / L4, "--l4") if potter_legs else None
     warmly = (f"--hardness={REBASE_HARDNESS}",)
@@ -3494,8 +3498,8 @@ def main() -> int:
         failed["potter"] += not arrived_leg(home / "potter" / ARRIVED, arriving, pause_after)
     if healing is not None:
         failed["potter"] += not healed_leg(home / "potter", healing)
-    for name, wound in wounding.items():
-        failed[name] += not wounded_leg(name, home / name, wound)
+    for name, spawned in unhealing.items():
+        failed[name] += not unhealed_leg(name, home / name, spawned)
     said_leg(failed, "potter", home / "potter" / L4, nesting, "an L4 campaign over inner runs")
     # Each worker exits, retiring what its legs held, before the homes are landed.
     pool.shutdown()

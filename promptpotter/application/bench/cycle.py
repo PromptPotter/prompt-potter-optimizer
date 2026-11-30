@@ -12,11 +12,12 @@ from promptpotter.application.bench.difficulty import DifficultyView
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.optimizer_contract import ReadArm, RoundSamples
+from promptpotter.application.optimizer_contract import ReadArm, RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     RoundPlan,
     select_optimizer,
+    steered_selection,
 )
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
@@ -435,6 +436,18 @@ class RoundContext:
     drew: RoundSamples | None = None
     # Each arm the round walked, its panel walk and every read of it as a reference, whoever asked.
     walks: dict[ArmKey, ArmWalk] = field(default_factory=dict, init=False)
+    _steered: tuple[Steer, ManifestSelection] | None = field(default=None, init=False)
+
+    @property
+    def optimizer(self) -> ManifestSelection:
+        """The cycle's selection with its `Steer` laid last as it stands (ADAPT lays it mid-round)
+        what a member's walk reads; identity, roster and plan read `Cycle.optimizer`."""
+        cycle = self.cycle
+        if not cycle.slices.carries(Steer) or not (steer := cycle.slices.get(Steer)).nodes:
+            return cycle.optimizer
+        if self._steered is None or self._steered[0] != steer:
+            self._steered = (steer, steered_selection(cycle.config.optimization, steer))
+        return self._steered[1]
 
     @property
     def panel(self) -> RoundSamples:

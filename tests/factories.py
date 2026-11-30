@@ -148,6 +148,7 @@ from promptpotter.domain.ruler import (
 )
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.scoring import (
     CellSheet,
     GradedCell,
@@ -1341,7 +1342,6 @@ def cycle_result(
     return CycleResult(
         end=RunEnd(stop_reason),
         final=CycleFinal(
-            n_rounds_after_origin=len(rounds),
             result_fitness=0.5,
             fitness_unit="rate",
             result_round=len(rounds),
@@ -1358,11 +1358,11 @@ def cycle_result(
             round_budget=len(levels) if round_budget is None else round_budget,
             result_prompt_fields={},
             wall_clock=WallClock(elapsed_s=None),
-            rounds_to_separable=None,
-            rounds_to_improved=None,
             prompt_hashes={},
             scorer_id="",
         ),
+        n_rounds_after_origin=len(rounds),
+        clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),
         bench=bench,
         level_series=level_series(
             origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat

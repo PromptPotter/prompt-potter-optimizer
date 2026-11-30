@@ -1942,7 +1942,7 @@
       },
       "CycleFinal": {
         "additionalProperties": false,
-        "description": "What `CycleFinalRecord` banks: the result no other record states. Its rounds are the\nledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop\ndeclaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`); its bench, spend and\nstart the records stating each once, which `stop.py::CycleResult` reads back.",
+        "description": "What `CycleFinalRecord` banks: the result no other record states. Its round counts are the\ncloses' and its stop, end and failure the stop declaration's and the `ErrorRecord`'s\n(`cycle_state.py::CycleFacts`), which `stop.py::CycleResult` reads back with its bench.",
         "properties": {
           "curve": {
             "anyOf": [
@@ -1968,10 +1968,6 @@
           },
           "fitness_unit": {
             "$ref": "#/components/schemas/MeasurandUnit"
-          },
-          "n_rounds_after_origin": {
-            "title": "N Rounds After Origin",
-            "type": "integer"
           },
           "origin": {
             "anyOf": [
@@ -2035,28 +2031,6 @@
             "title": "Round Budget",
             "type": "integer"
           },
-          "rounds_to_improved": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rounds To Improved"
-          },
-          "rounds_to_separable": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rounds To Separable"
-          },
           "scorer_id": {
             "title": "Scorer Id",
             "type": "string"
@@ -2066,7 +2040,6 @@
           }
         },
         "required": [
-          "n_rounds_after_origin",
           "result_fitness",
           "fitness_unit",
           "result_round",
@@ -2074,8 +2047,6 @@
           "round_budget",
           "result_prompt_fields",
           "wall_clock",
-          "rounds_to_separable",
-          "rounds_to_improved",
           "prompt_hashes",
           "scorer_id",
           "curve"

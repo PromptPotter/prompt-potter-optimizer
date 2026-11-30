@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import enum
-from collections.abc import Mapping
-from typing import Any, cast
+from typing import cast
 
 from pydantic import Field
 
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
-from promptpotter.domain.pipeline_params import lay_nodes
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import ValidatorOutcome
 
@@ -51,35 +48,10 @@ class L2Memory(StateSlice, kind="l2_memory"):
         default=None,
         description="The round those children join; any other round's L1 adds none of them.",
     )
-
-    steer: dict[str, ManifestNodeOverlay] = Field(
-        default_factory=dict,
-        description=(
-            "What L2 wrote onto another node's config, keyed by that node — the "
-            "shape the campaign's own overlay takes. L2 steers ``l1_generate``: its "
-            "``layout`` (the panels ``DispatchHub.fill`` walks, whole) and the call "
-            "settings it widens or narrows."
-        ),
-    )
     guard_breaches: list[ValidatorOutcome] = Field(
         default_factory=list,
         description="What the post-parse guards caught on L2's last output; rendered to L2 next fire.",
     )
-
-    def steered(self, node: str) -> dict[str, Any]:
-        held = self.steer.get(node)
-        return {} if held is None else {k: v for k, v in held.config.items() if k != "layout"}
-
-    def steered_layout(self, node: str) -> L1Layout | None:
-        held = self.steer.get(node)
-        if held is None or (layout := held.config.get("layout")) is None:
-            return None
-        return L1Layout.model_validate(layout)
-
-    def steered_onto(self, node: str, config: Mapping[str, Any]) -> L2Memory:
-        laid = lay_nodes({n: o.config for n, o in self.steer.items()}, {node: config})
-        steer = {n: ManifestNodeOverlay(config=cfg) for n, cfg in laid.items()}
-        return self.model_copy(update={"steer": steer})
 
 
 class L3Memory(StateSlice, kind="l3_memory"):

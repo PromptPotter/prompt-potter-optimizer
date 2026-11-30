@@ -91,8 +91,9 @@ if TYPE_CHECKING:
     from promptpotter.application.scoring.race_protocol import Decider, Race
 
 
-def round_origin_panel(cycle: Cycle, scoring_pool: list[Sample]) -> list[int]:
+def round_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> list[int]:
     """Fixed before the round's election, so its own pick joins the line's cells from the next."""
+    cycle = ctx.cycle
     position_of = cycle.session.bank.position_of
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
     held = cycle.in_run_cells
@@ -106,7 +107,7 @@ def round_origin_panel(cycle: Cycle, scoring_pool: list[Sample]) -> list[int]:
         ),
         poolable={s.id for s in scoring_pool},
         benchmark_of={s.id: s.measured_dataset for s in scoring_pool},
-        size=cycle.optimizer.round_cells(len(scoring_pool)) if size is None else size,
+        size=ctx.optimizer.round_cells(len(scoring_pool)) if size is None else size,
     )
 
 
@@ -359,7 +360,7 @@ async def measure_population(
 
     def readable(key: ArmKey, parent: CellSheet) -> bool:
         answered = {cell.key for cell in parent.scoreable}
-        return selector.covered(cycle.optimizer, rows[key], answered) >= coverage_floor
+        return selector.covered(ctx.optimizer, rows[key], answered) >= coverage_floor
 
     # The REPLICATION cohort, deliberately the looser predicate: the election admits on `is_electable`.
     scored = [key for key, arm in arms.items() if is_leader_eligible(arm)]
@@ -382,7 +383,7 @@ async def measure_population(
         ctx.walked(taken, ctx.asked(parent.key, ()))
         parent = ctx.walks[parent.key].arm
     key_of = {s.id: s.key for s in pool}
-    origin_panel = {slot: key_of[slot] for slot in round_origin_panel(cycle, pool)}
+    origin_panel = {slot: key_of[slot] for slot in round_origin_panel(ctx, pool)}
     on_panel, topped_cuts = await read_origin_panel(
         cycle,
         [

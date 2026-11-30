@@ -439,24 +439,14 @@ sole route for a backend tunable.
   cannot hold the `Connector` (the ladder ranks `connectors/` above it). Root: the draft holds a validated
   connector through one door. **Re-test:** `git grep -n "connector: str" -- promptpotter/domain/checkin_draft.py`
   is empty (1 now).
-- **The L2 steer is a layer of no fold** (wr-config, 11-29): `potter/records.py::L2Memory.steered` /
-  `steered_layout` / `steered_onto` hold `l1_generate`'s `temperature`, `n_variants` and `layout` beside its
-  config, read by `l1.py::_generate`, `dispatch/prompts.py::node_layout` and `potter/members.py::L2Context`. Root: a
-  contract slice (per node, the config a steering member laid) the bench lays as the last layer of
-  `optimization.nodes` before `select_optimizer`, so `NodeContext.knobs`, `Calls.levers` and the call settings
-  read it and `llm_call`'s `temperature=` goes. Open: `layout` is no lever of `l1_generate` (the steer needs its
-  own roster); `variants_this_round` caps a steer at 3× the knob (declare the cap on the knob); `Cycle.optimizer`
-  is cached per config, so a steered selection keys on the steer. **Rides with:** W. **Re-test:**
-  `git grep -nE "L2Memory.steered|steered_layout" -- promptpotter` is empty (2 now).
 - **An origin finding with an unknown row is dropped unserved** (w11-config2, 11-28):
   `datasets/origin_resolve.py::raised_commands` drops through `_coerce` a finding whose row is unknown,
   whose evidence is empty or that names an absent header, and serves none of them, while a finding
   `EditDraftPatch` refuses is now served in `degraded_cause`. Root: a dropped finding is served with its
   reason, as a refused one is. **Rides with:** area 07's chain. **Re-test:** a finding naming an absent
   header reads in `degraded_cause`.
-- **The node document is typed two ways and the L2 steer is a side memory**: every door now parses a
-  patch through `layer_fold.py::fold_layers` (a null clears), but L2's steer is read through `L2Memory.steered` /
-  `steered_layout` beside the fold, not as a named layer of `l1_generate`'s config, and about 58 of
+- **The node document is typed two ways**: every door now parses a
+  patch through `layer_fold.py::fold_layers` (a null clears), and about 58 of
   the engine's `dict[str, Any]` sites are node-config bags (`dict[str, NodeCall]` on `CycleStart`,
   `dict[str, dict[str, Any]]` on `ForkStart`, which carries a null clear and text a `NodeCall` refuses
   before the schema types it), and schema, parsing, overlay and knobs each hold a view of the document
@@ -464,14 +454,12 @@ sole route for a backend tunable.
   `pipeline_schema`, `search_point`; 22 name `NodeCall`, 31 carry the bag). The untyped edges show it:
   `pipeline_parsing.py::_registered` answers `None` for a family no registry holds,
   `ManifestNode.optimizer` is a `dict[str, Any]`, and `layer_fold.py::_laid` ignores a non-list SUBSET value.
-  Action: one typed node document with knobs a view on it; the steer a named layer.
+  Action: one typed node document with knobs a view on it.
   **Rides with:** area 07's chain. w11-config2 counts 24 files naming `NodeCall`, and finds an edge
   of it: `datasets/ingest.py::_open_checkin_of` cannot tell an origin-opened draft from a plain pick
   (same `DatasetBasis`), so a plain pick may reopen it; the draft does not record its opener.
   w11-config3 typed the archive carrier (`NodeChain`) and cut the rest; b5-node made an optimizer
-  node's call the one `NodeCall` (`pipeline_manifest.py::laid_config`). The steer's readers are potter's `l1.py`, `members.py`,
-  `dispatch/injections/layer_state.py` and `dispatch/prompts.py`, and its layer would ride
-  `NodeContext.knobs`. The chain's Owns hold those. One edge of it: `ArchiveConfig.config_key` is
+  node's call the one `NodeCall` (`pipeline_manifest.py::laid_config`). One edge of it: `ArchiveConfig.config_key` is
   stored beside the `node_configs` it derives from.
 - **The MCP door's host guard reads the CORS origins** (box landing, 11-28):
   `presentation/mcp/server.py::_manager` takes `TransportSecuritySettings.allowed_hosts` from the netlocs
@@ -865,8 +853,8 @@ budgets.
   imports it: bb-resolve's first link broke its import unseen until its third. Action: the harness names
   the release it runs against, and a fix to it targets that release. **Rides with:** the next chain
   touching `paper/bbeh-comparison/`.
-- **Two wounded legs move under load** (narr-3's landing): `offline_run.py --against` read
-  gepa/wounded and levi/wounded MOVED on `decisions.ledger.round_warnings` while `gate.py --changed`
+- **Two unhealed legs move under load** (narr-3's landing): `offline_run.py --against` read
+  gepa/unhealed and levi/unhealed MOVED on `decisions.ledger.round_warnings` while `gate.py --changed`
   ran its pytest beside it on 16 cores, and 20/20 UNMOVED alone on the same tree. A round warning in
   a scripted world depends on wall time or scheduling. Root: the offline world's clock and order are
   its own, so no decision or warning reads the desk's load. **Rides with:** tests-w. **Re-test:** the

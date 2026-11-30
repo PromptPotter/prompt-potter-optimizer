@@ -19,6 +19,7 @@ from promptpotter.application.optimizer_contract import (
     LengthKnobs,
     Reviewer,
     RoundWalk,
+    Steer,
     llm_nodes,
 )
 from promptpotter.config.paths import (
@@ -47,7 +48,7 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_edits,
     prompt_key,
 )
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, resolved_key
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, resolved_key
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
@@ -55,6 +56,7 @@ from promptpotter.domain.pipeline_schema import (
     MEMBER_KINDS,
     PHASE_PIPELINES,
     RUN_INIT,
+    ManifestNodeOverlay,
     NodeKind,
     PipelineNode,
     PipelineSchema,
@@ -554,12 +556,7 @@ class ManifestSelection:
 
     @property
     def steered_axes(self) -> dict[str, set[str]]:
-        stated = llm_nodes()
-        out: dict[str, set[str]] = {}
-        for node in self.llm_nodes:
-            for target, keys in (stated[node].steers if node in stated else {}).items():
-                out.setdefault(target, set()).update(keys)
-        return out
+        return _steered_axes(self.llm_nodes)
 
     def outer_levers(self, node: str) -> dict[str, str]:
         member = llm_nodes().get(node)
@@ -632,6 +629,16 @@ class ManifestSelection:
                 ]
             ),
         )
+
+
+def _steered_axes(nodes: Iterable[str]) -> dict[str, set[str]]:
+    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the node it lays on."""
+    stated = llm_nodes()
+    out: dict[str, set[str]] = {}
+    for node in nodes:
+        for target, keys in (stated[node].steers if node in stated else {}).items():
+            out.setdefault(target, set()).update(keys)
+    return out
 
 
 def _resolved_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:
@@ -738,15 +745,20 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
 
 
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:
+    laid = {n.name: n.current_config.laid_keys() for n in selected.schema.declared_nodes}
     for target, keys in selected.steered_axes.items():
-        held = selected.node_config(target).model_fields_set
-        if (knobs := selected.node_knobs.get(target)) is not None:
-            held = held | knobs.model_fields_set
+        held = set(laid.get(target, {})) | _steer_levers(target, keys)
         if unheld := sorted(keys - held):
             raise ValueError(
                 f"optimizer {selected.name!r} steers {unheld} on node {target!r}, whose config "
                 "holds no such key."
             )
+
+
+def _steer_levers(node: str, keys: set[str]) -> set[str]:
+    """The steered keys of *node* no call setting or knob holds: levers its render lays."""
+    knobs = NODE_MEMBERS.table[node].knobs.model_fields if node in NODE_MEMBERS.table else {}
+    return keys - set(NodeCall.model_fields) - set(knobs)
 
 
 def _knobs(name: str, kind: NodeKind | None, config: Mapping[str, Any]) -> StrictModel:
@@ -885,8 +897,12 @@ def _select(
     table = NODE_MEMBERS.table
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]
-    stated = llm_nodes()
-    levers = {n.name: stated[n.name].outer_levers for n in llm if n.name in stated}
+    stated, steered = llm_nodes(), _steered_axes(n.name for n in llm)
+    levers = {
+        n.name: {*stated[n.name].outer_levers, *_steer_levers(n.name, steered.get(n.name, set()))}
+        for n in llm
+        if n.name in stated
+    }
     node_configs = {
         n.name: laid_config(
             f"optimizer {name!r}",
@@ -1071,6 +1087,15 @@ def select_optimizer(choice: OptimizerChoice) -> ManifestSelection:
         raise PayloadInvalidError(
             f"optimization.nodes refused by optimizer {name!r}: {exc}", code="optimizer_overlay"
         ) from exc
+
+
+def steered_selection(choice: OptimizerChoice, steer: Steer) -> ManifestSelection:
+    """*choice*'s selection, *steer* laid last as each target bounds it: a round's."""
+    base, stated = select_optimizer(choice), llm_nodes()
+    bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
+    laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
+    nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
+    return select_optimizer(choice.model_copy(update={"nodes": nodes}))
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

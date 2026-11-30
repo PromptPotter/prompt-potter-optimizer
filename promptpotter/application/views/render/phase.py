@@ -41,6 +41,7 @@ from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
+from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.stop import CycleResult
 
 
@@ -254,7 +255,7 @@ def render_completion(
         case _:
             assert_never(info.outcome)
 
-    headline = f"Rounds       {result.final.n_rounds_after_origin:<15d}"
+    headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
     if result.final.result_fitness is not None:
         fitness = level_text(result.final.result_fitness, result.final.fitness_unit)
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
@@ -307,7 +308,7 @@ def _by_node(by_kind: Mapping[str, Mapping[str, float]]) -> list[str]:
     return [f"{name} {_minutes(s)}" for s, name in sorted(rows, key=lambda row: -row[0])]
 
 
-def render_cycle_final(final: CycleFinal) -> list[str]:
+def render_cycle_final(final: CycleFinal, clocks: RoundClocks) -> list[str]:
     """An ended cycle's round clocks and its wall clock, the two denominators APART: from the
     ledger's first record, never a clean machine, so `init` is preflight, not setup."""
     clock = final.wall_clock
@@ -319,8 +320,8 @@ def render_cycle_final(final: CycleFinal) -> list[str]:
     # `None` (no fresh cell measured) and 0.0 are opposite readings.
     unworked = "no fresh cell measured" if clock.unworked_s is None else _minutes(clock.unworked_s)
     lines = [
-        f"rounds_to_separable {rounds(final.rounds_to_separable)} · rounds_to_improved (a new "
-        f"best selected, no interval) {rounds(final.rounds_to_improved)}",
+        f"rounds_to_separable {rounds(clocks.rounds_to_separable)} · rounds_to_improved (a new "
+        f"best selected, no interval) {rounds(clocks.rounds_to_improved)}",
         " · ".join(
             [
                 f"wall clock: elapsed {_minutes(clock.elapsed_s)}",

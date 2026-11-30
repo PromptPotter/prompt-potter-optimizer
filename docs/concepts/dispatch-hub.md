@@ -184,8 +184,8 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 - **`demo_pool`** ← `PotterView.demo_pool` + the node's `k_max`: the value space of the `shots` slot — the parent's shots first (the one place L1 sees them), then a `pool_window` rotating by round. `L1_MANDATORY`; silent with no pool or `k_max: 0`. `potter/validators.py::l1_shots_in_demo_pool` rejects an id outside the pool, a repeat, or a list past `k_max`.
 - **`recombination_pool`** ← `Lineage.measured` ranked on `Lineage.theta`: the top `pool_window` marked main, then the rest, and the loci a main may take — the value space of the `recombinations` slot. `L1_MANDATORY` as its one carrier; silent at `recombine: 0`, under another `recombination_host`, or with no two tradable entries, which withdraws the slot. `l2_recombination_pool` is the same pool on `l2_context`'s floor under `recombination_host: l2_context`.
 - **`plan`** ← `L3Memory.plan`, L3's strategic replan, which every layer's prompt reads until L3 writes the next one; silent before L3 first fires.
-- **`l1_overrides`** ← `L2Memory.steered("l1_generate")`, the numeric steer L2 laid over `l1_generate` key by key; silent while L2 has laid none.
-- **`l1_layout`** — a structural input and a signal, resolved ONE way for every node (`dispatch/prompts.py::node_layout`: a layer's steer, else an outer's declared edit, else the floor). On `l2_context`'s floor too, since an edit names a panel and its target slot.
+- **`l1_overrides`** ← `dispatch/facade.py::l1_overrides`, the numeric steer L2 laid over `l1_generate` key by key; silent while L2 has laid none.
+- **`l1_layout`** — a structural input and a signal, resolved ONE way for every node (`dispatch/layout.py::resolve_node_layout` over the round's levers: a layer's steer, else an outer's declared edit, else the floor). On `l2_context`'s floor too, since an edit names a panel and its target slot.
 - **`l1_signal_catalogue`** (L2/L3 only) ← `NODE_LAYOUTS["l1_generate"].mandatory` — the one layout rule no JSON Schema states: after an edit, each mandatory signal still sits under SOME slot, binding the MERGED layout. Absent from `l1_generate`'s `possible`.
 
 ### The fields each signal renders
@@ -260,12 +260,12 @@ L2's injection set is `NODE_LAYOUTS["l2_context"].floor`; no L2-only surface obj
 
 ### How L2 steers L1
 
-Two channels, ONE carrier — a node overlay on `l1_generate` (`L2Memory.steer`), keyed as that node's config is:
+Two channels, ONE carrier — a node overlay on `l1_generate` (`optimizer_contract.py::Steer`), keyed as that node's config is and laid last on the round's selection (`bench/cycle.py::RoundContext.optimizer`), so `NodeContext.knobs`, `Calls.levers` and the call settings read it:
 
 | Channel | Overlay key | L1 effect |
 |---|---|---|
 | Attention | `layout` (whole, validated) | `DispatchHub.fill` walks it and appends each named injection to its slot |
-| Exploration | `n_variants`, `temperature` | the next call — `n_variants` via the `{{n_variants}}` caller extra, `temperature` out-of-prompt |
+| Exploration | `n_variants`, `temperature` | the next call — `n_variants` (capped at `n_variants_steer_cap` times the knob's, `L1Generate.bounded_steer`) via the `{{n_variants}}` caller extra, `temperature` out-of-prompt |
 
 Anything L2 wants L1 to see is a registered injection in `l1_generate`'s `possible`; L1's static template text and `answer_format` are out of its reach.
 

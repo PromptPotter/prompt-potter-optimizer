@@ -147,7 +147,6 @@ def close_cycle(
             )
         clock = session.span.launch_clock()
         final = CycleFinal(
-            n_rounds_after_origin=spent,
             result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
             fitness_unit=scorer.fitness_unit,
             result_round=0 if picked is None else picked.round,
@@ -163,10 +162,6 @@ def close_cycle(
                 finished_at=finished_at,
                 optimizer_phases=selected.phases,
             ),
-            # Round 0 is the reference the result is differenced against, never a search result.
-            **round_clocks(
-                [] if cycle is None else [r for r in cycle.rounds if r.round > 0]
-            )._asdict(),
             prompt_hashes=selected.prompt_hashes(),
             scorer_id=scorer.id,
             cycle_id=session.cycle_id,
@@ -177,6 +172,9 @@ def close_cycle(
         result = CycleResult(
             end=end,
             final=final,
+            n_rounds_after_origin=spent,
+            # Round 0 is the reference the result is differenced against, never a search result.
+            clocks=round_clocks([] if cycle is None else [r for r in cycle.rounds if r.round > 0]),
             bench=bench,
             level_series=None if standing is None else standing.level_series,
             spend=store.read(session.hop, LEDGER_SPEND).spend,

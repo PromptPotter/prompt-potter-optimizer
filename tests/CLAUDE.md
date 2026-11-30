@@ -14,7 +14,7 @@
 | tier | the fact | where | its shape |
 |---|---|---|---|
 | **Rules** | what a pure function returns | `tests/test_<area>.py`, beside its area's edges | a table: rows of input → expected, one function per rule; no stores, no session, no event loop |
-| **Journeys** | the loop's invariants over the REAL optimizers | `scripts/offline_run.py` legs, run by the gate's `offline-run` check | a leg compares records: press 1 against `PRESS`, straight against paused-and-resumed, interrupted, wounded, healed, forked, rebased, L4 |
+| **Journeys** | the loop's invariants over the REAL optimizers | `scripts/offline_run.py` legs, run by the gate's `offline-run` check | a leg compares records: press 1 against `PRESS`, straight against paused-and-resumed, interrupted, unhealed, healed, forked, rebased, L4 |
 | **Edges** | store, archive, landing, reclaim, security, tenancy, the REST/CLI/MCP doors, served shapes | `tests/test_<area>.py` on the `world` fixture | through the production door, on what the world ran |
 
 - **A rule a test reaches only through a walk is a rule left unexposed**: expose it in production as its own function, never a test seam. `optimizers/potter/row_policy.py::send_rows` is the model: pure, so its facts are a table.

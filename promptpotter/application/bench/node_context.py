@@ -197,7 +197,7 @@ async def measure_as_parent(
 def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
     """The one reading of a pool, by its reader's draw: its entries in draw order, none where it draws none."""
     cycle = round_.cycle
-    if kind not in cycle.optimizer.draws(member):
+    if kind not in round_.optimizer.draws(member):
         return ()
     demo = cycle.session.state.scoring.partition.demo
     return cycle.slices.get(kind).drawn({s.key: s for s in demo})
@@ -348,7 +348,7 @@ class BenchBounds(_BenchRead, Bounds):
 
     @property
     def admission(self) -> float | None:
-        return self._cycle.optimizer.admission
+        return self._round.optimizer.admission
 
     @property
     def budget_rounds(self) -> int | None:
@@ -449,18 +449,18 @@ class BenchCalls(_BenchRead, Calls):
     """Its own node's model, called under the run's ledger and reuse cache."""
 
     def prompt(self, node: str | None = None) -> OptimizerPromptTemplate:
-        node, selected = node or self._member.name, self._cycle.optimizer
+        node, selected = node or self._member.name, self._round.optimizer
         return running_prompt(node, selected.node_config(node), selected.manifest)
 
     def levers(self, node: str | None = None) -> dict[str, Any]:
-        return self._cycle.optimizer.levers(node or self._member.name)
+        return self._round.optimizer.levers(node or self._member.name)
 
     def _context(self, idx: int | None) -> LLMCallContext:
         session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
         return LLMCallContext(
             node=node,
             config=routed(
-                self._cycle.optimizer.node_config(node),
+                self._round.optimizer.node_config(node),
                 session.bound_resolution.schema.default_routes,
             ),
             template=self.prompt(),
@@ -481,15 +481,10 @@ class BenchCalls(_BenchRead, Calls):
         reply: type[M],
         filled: FilledPrompt,
         *,
-        temperature: float | None = None,
         response_schema: dict[str, Any] | None = None,
     ) -> M:
         bound, _repairs = await answer(
-            self._context(None),
-            reply,
-            filled,
-            temperature=temperature,
-            response_schema=response_schema,
+            self._context(None), reply, filled, response_schema=response_schema
         )
         return bound
 
@@ -547,7 +542,7 @@ class BenchChildren(_BenchRead, Children):
         )
         individual = configured(derived, schema)
         admitted = admission_failures(individual, config, schema, carried=carried)
-        bounded = length_failures(individual, parents[0], self._cycle.optimizer.length_budget)
+        bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(
             individual=individual,
             overlay=config,
@@ -601,7 +596,7 @@ class BenchChildren(_BenchRead, Children):
                 ),
                 *placeholder_failures(individual, schema),
             ]
-            if (budget := self._cycle.optimizer.length_budget) is not None:
+            if (budget := self._round.optimizer.length_budget) is not None:
                 # The verdict its mint booked is replaced, never stacked.
                 main = _parents(self._cycle, proposal.individual)[0]
                 stale = length_failures(proposal.individual, main, budget)
@@ -618,7 +613,7 @@ class BenchChildren(_BenchRead, Children):
         member = self._member
         if not any(locus.key == SHOTS_KEY for locus in loci):
             return frozenset()
-        if DemoPool not in self._cycle.optimizer.draws(member):
+        if DemoPool not in self._round.optimizer.draws(member):
             return None
         return frozenset(s.key for s in _drawn(self._round, member, DemoPool))
 
@@ -708,12 +703,12 @@ class BenchContext(NodeContext):
         return self._round.round_num
 
     def knobs[T: StrictModel](self, kind: type[T]) -> T:
-        return self._round.cycle.optimizer.reached_knobs(self._member, kind)
+        return self._round.optimizer.reached_knobs(self._member, kind)
 
     def fire(self, member: type) -> NodeContext:
         if member not in cast("Controller", self._member).fires:
             raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
-        selected = self._round.cycle.optimizer
+        selected = self._round.optimizer
         return BenchContext(self._round, NODE_MEMBERS.get(selected.roster_one(member)))
 
     def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
@@ -743,7 +738,7 @@ class BenchContext(NodeContext):
             append_record(*records)
 
     def access(self, kind: type[Pool]) -> Access:
-        selected = self._round.cycle.optimizer
+        selected = self._round.optimizer
         return selected.access(selected.draw_owner(self._member, kind), kind)
 
     @overload
@@ -751,5 +746,5 @@ class BenchContext(NodeContext):
     @overload
     def drawn(self, kind: type[BlockPool]) -> tuple[PoolEntry, ...]: ...
     def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
-        owner = self._round.cycle.optimizer.draw_owner(self._member, kind)
+        owner = self._round.optimizer.draw_owner(self._member, kind)
         return _drawn(self._round, owner, kind)

@@ -201,7 +201,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         peak_lift=None if origin is None else max(levels) - origin,
         mean_round_delta=None if origin is None else sum(padded) / len(padded) - origin,
         series_reason=series_reason(result),
-        rounds_ran=result.final.n_rounds_after_origin,
+        rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
         bench_origin_level=bench_origin,
         bench_final_lift=(

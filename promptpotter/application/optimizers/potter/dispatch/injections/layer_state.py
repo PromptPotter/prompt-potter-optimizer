@@ -15,13 +15,13 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     offers_param,
     signal,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_LAYOUT_REGIONS,
     NODE_LAYOUTS,
     VOLATILE_REGION,
+    resolve_node_layout,
 )
-from promptpotter.application.optimizers.potter.dispatch.prompts import node_layout
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.domain.arms import Measured, arm_name
 from promptpotter.domain.bank import sample_tag
@@ -108,7 +108,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
     citable=False,
 )
 def _r_l1_overrides(b: PotterView) -> list[Item]:
-    overrides = b.l2.steered("l1_generate")
+    overrides = l1_overrides(b.steer)
     return [Item(f"CURRENT L1 CONFIG: {json.dumps(overrides)}" if overrides else "")]
 
 
@@ -120,7 +120,7 @@ def _r_l1_overrides(b: PotterView) -> list[Item]:
 )
 def _r_l1_layout(b: PotterView) -> list[Item]:
     """Listed region → panels, the shape an edit takes, so each line is an edit ready to answer."""
-    layout = node_layout("l1_generate", b.l2, b.ctx.read(Calls).levers("l1_generate"))
+    layout = resolve_node_layout("l1_generate", b.ctx.read(Calls).levers("l1_generate"))
     lines = [
         f'  "{region}": {json.dumps([p for p in layout.region(region) if p not in b.silent_l1_panels])}'
         for region in L1_LAYOUT_REGIONS

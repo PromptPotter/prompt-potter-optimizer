@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Mapping
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, cast
 
 from pydantic import BaseModel
 
@@ -33,6 +33,7 @@ from promptpotter.application.optimizer_contract import (
     Ruler,
     SelectedOptimizer,
     Selection,
+    Steer,
     Target,
 )
 from promptpotter.application.optimizers.potter.couplings import LADDER, POBB
@@ -42,6 +43,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_SEES,
     DispatchHub,
     PotterView,
+    l1_overrides,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import (
     LayoutNode,
@@ -50,8 +52,8 @@ from promptpotter.application.optimizers.potter.dispatch.injections.registry imp
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     edit_layout,
+    resolve_node_layout,
 )
-from promptpotter.application.optimizers.potter.dispatch.prompts import node_layout
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1CritiqueOutput,
     L1GenerateOutput,
@@ -101,7 +103,6 @@ from promptpotter.application.optimizers.potter.l1 import (
     distil_critique,
     propose_l1_population,
     review_reading,
-    variants_this_round,
     yield_facts,
 )
 from promptpotter.application.optimizers.potter.pobb import ABORT_LENS_SUPPRESS
@@ -222,7 +223,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         }
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
-    # L2 moves this node's panels, so the outer's only lever here is its output schema's names.
+    # L2 steers this node's panels, so the outer's only lever here is its output schema's names.
     outer_levers: ClassVar[Mapping[str, str]] = {SCHEMA_RENAME_PARAM: "object"}
     priced_surface: ClassVar[Mapping[str, int]] = {"injections": len(injection_registry())}
 
@@ -231,18 +232,19 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
 
     def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
-        """The rename with each wire name stripped, here alone; an empty one renames nothing."""
+        """Its steered layout, and its rename with each wire name stripped (empty renames none)."""
+        laid = super().resolved_levers(declared)
         rename = declared.get(SCHEMA_RENAME_PARAM)
         if not isinstance(rename, Mapping):
-            return {} if rename is None else {SCHEMA_RENAME_PARAM: rename}
+            return laid if rename is None else {**laid, SCHEMA_RENAME_PARAM: rename}
         stripped = {f: w.strip() if isinstance(w, str) else w for f, w in rename.items()}
-        return {SCHEMA_RENAME_PARAM: stripped} if stripped else {}
+        return {**laid, SCHEMA_RENAME_PARAM: stripped} if stripped else laid
 
     def lever_refusals(self, declared: Mapping[str, Any]) -> list[str]:
         """A rename the emission and the parse twin cannot both apply, which would fail every parse."""
         rename = self.resolved_levers(declared).get(SCHEMA_RENAME_PARAM)
         if rename is None:
-            return []
+            return super().lever_refusals(declared)
         if not isinstance(rename, Mapping):
             return [f"{SCHEMA_RENAME_PARAM} is no field-to-name map"]
         fields = set(L1Variant.model_fields)
@@ -257,7 +259,15 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
                 )
             elif taken.count(wire) > 1:
                 refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for two fields")
-        return refused
+        return [*super().lever_refusals(declared), *refused]
+
+    def bounded_steer(self, knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
+        """L2's `n_variants`, capped at `n_variants_steer_cap` times the knob's."""
+        held = cast("L1GenerateKnobs", knobs)
+        if "n_variants" not in steer:
+            return dict(steer)
+        cap = held.n_variants * held.n_variants_steer_cap
+        return {**steer, "n_variants": min(int(steer["n_variants"]), cap)}
 
     def arms(self, selected: SelectedOptimizer) -> int:
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)
@@ -280,7 +290,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
                 "L2 after stalled rounds": CountFact(value=ctx.knobs(EscalationKnobs).l1_patience),
                 critique: CountFact(value=prior) if prior >= 0 else None,
             },
-            arms=variants_this_round(knobs.n_variants, ctx.slice(L2Memory)) + knobs.recombine,
+            arms=knobs.n_variants + knobs.recombine,
             replayed=bench.replayed,
         )
 
@@ -375,7 +385,7 @@ class L2Context(LayoutNode):
     name: ClassVar[str] = "l2_context"
     layer_id: ClassVar[Literal["L2", "L3"]] = "L2"
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
-    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory})
+    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(
@@ -383,7 +393,7 @@ class L2Context(LayoutNode):
     )
     # `l1_generate`'s empty manifest `param_keys` say L1 does not search its own config; L2 does.
     steers: ClassVar[Mapping[str, frozenset[str]]] = {
-        L1Generate.name: frozenset({"temperature", "n_variants"})
+        L1Generate.name: frozenset({"temperature", "n_variants", "layout"})
     }
 
     @property
@@ -407,9 +417,7 @@ class L2Context(LayoutNode):
             if key in self.steers[L1Generate.name]
         }
 
-        prior = node_layout(
-            "l1_generate", ctx.slice(L2Memory), ctx.read(Calls).levers("l1_generate")
-        )
+        prior = resolve_node_layout("l1_generate", ctx.read(Calls).levers("l1_generate"))
         accepted_layout, layout_result = edit_layout(
             raw.l1_layout, NODE_LAYOUTS[L1Generate.name], base=prior, prior=prior
         )
@@ -438,10 +446,10 @@ class L2Context(LayoutNode):
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
-        memory = ctx.slice(L2Memory)
-        steered = memory.steered_onto("l1_generate", result.steer) if result.steer else memory
+        if result.steer:
+            ctx.put(ctx.slice(Steer).onto("l1_generate", result.steer))
         ctx.put(
-            steered.model_copy(
+            ctx.slice(L2Memory).model_copy(
                 update={
                     "guard_breaches": list(result.l2_guard_breaches),
                     "recombinations": result.recombinations,
@@ -455,7 +463,7 @@ class L2Context(LayoutNode):
         return l2_fired(ladder, fire.ask.l2)
 
     def enter_act(self, ctx: NodeContext, fire: Fire) -> StepOpened:
-        steered = ctx.slice(L2Memory).steered("l1_generate")
+        steered = l1_overrides(ctx.slice(Steer))
         stalled = rounds_without_advance(ctx.read(Lineage).rounds)
         return StepOpened(
             node=self.name,
@@ -472,7 +480,7 @@ class L2Context(LayoutNode):
     def exit_act(self, ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
             facts={
-                "param changes": CountFact(value=len(ctx.slice(L2Memory).steered("l1_generate"))),
+                "param changes": CountFact(value=len(l1_overrides(ctx.slice(Steer)))),
                 # An edit's whole layout, as the panels it places.
                 "l1_layout panels": None
                 if result.l1_layout is None

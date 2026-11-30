@@ -105,13 +105,13 @@ def ran_to_output_ceiling(facts: MeasuredCell) -> bool:
 def classify_result(facts: MeasuredCell) -> ResultClassification:
     """Truncation and an empty answer are INFRA, row-deterministic at best; a backend 4xx is FATAL at once.
 
-    A fatal code is one row of the wound map: every wound is two axes. The DETECTION POINT picks the
+    A fatal code is one row of the failure map: every failure is two axes. The DETECTION POINT picks the
     record, its score effect and lifecycle (parse-time → `ValidationFailure`, synthetic 0, per
     candidate; mid-eval → `RuntimeFailure`, a real score and rate, accumulated and deduped;
     post-parse → `ValidatorOutcome`, no score effect, per round). The NURSE OWNER falls out of the
     record: only a `RuntimeFailure` carries a choice, `owner: NurseOwner` ∈ {L1, OPERATOR}.
 
-    | | Wound 1 | Wound 2 | Wound 3 | Wound 4 |
+    | | Failure 1 | Failure 2 | Failure 3 | Failure 4 |
     |---|---|---|---|---|
     | Producer → Nurse | L1 → L1 | L1 → L1 / OPERATOR | L2 → L3 | L2 → L3 |
     | Detector | `children.py::overlay_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`escalation.py::decide_heal`) | `layout.py::validate_l1_layout`, post-parse |

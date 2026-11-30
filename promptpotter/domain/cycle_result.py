@@ -30,13 +30,10 @@ class WallClock(FrozenModel):
 
 
 class CycleFinal(StrictModel):
-    """What `CycleFinalRecord` banks: the result no other record states. Its rounds are the
-    ledger's closes (`l4/proxies.py::floor_reason`); its stop, its end and its failure are the stop
-    declaration's and the `ErrorRecord`'s (`cycle_state.py::CycleFacts`); its bench, spend and
-    start the records stating each once, which `stop.py::CycleResult` reads back."""
+    """What `CycleFinalRecord` banks: the result no other record states. Its round counts are the
+    closes' and its stop, end and failure the stop declaration's and the `ErrorRecord`'s
+    (`cycle_state.py::CycleFacts`), which `stop.py::CycleResult` reads back with its bench."""
 
-    # The LINE's, origin-exclusive: every round its cycles ran, a rebase's discarded ones included.
-    n_rounds_after_origin: int
     result_fitness: float | None
     # The cycle scorer's: `result_fitness` and every fold read in it.
     fitness_unit: MeasurandUnit
@@ -50,9 +47,6 @@ class CycleFinal(StrictModel):
     result_prompt_fields: dict[str, dict[str, str]]
     result_pipeline_params: PipelineParams | None = None
     wall_clock: WallClock
-    # `run_standing.py::round_clocks` over the cycle's own rounds past the origin.
-    rounds_to_separable: int | None
-    rounds_to_improved: int | None
     prompt_hashes: dict[str, str]
     scorer_id: str
     cycle_id: str | None = None

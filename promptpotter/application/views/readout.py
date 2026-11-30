@@ -126,6 +126,7 @@ from promptpotter.domain.records.run_phase import (
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
+from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -400,7 +401,9 @@ class ReadoutProjection(Projection):
         self._write(render_pass_graded(record))
 
     def _handle_cycle_final(self, record: CycleFinalRecord) -> None:
-        for line in render_cycle_final(record.final):
+        # Round 0 is the reference the result is differenced against, never a search result.
+        searched = [r for r in self._rounds() if r.round > 0] if self._seated else []
+        for line in render_cycle_final(record.final, round_clocks(searched)):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:

@@ -35,14 +35,16 @@ from promptpotter.domain.campaign_config import ArmGateMode, CampaignConfig, Est
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
-from promptpotter.domain.optimizer_state import StatePart
+from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.origin_panel import Decided, RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadPair
 from promptpotter.domain.phase_acts import StepFact
+from promptpotter.domain.pipeline_params import lay_nodes
 from promptpotter.domain.pipeline_schema import (
     INITIAL_POPULATION,
     MEMBER_KINDS,
+    ManifestNodeOverlay,
     NodeKind,
     PipelineSchema,
 )
@@ -64,7 +66,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
     from promptpotter.domain.fork import ForkDecline
     from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
-    from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
+    from promptpotter.domain.optimizer_state import RoundOutput
     from promptpotter.domain.optimizer_template import FilledPrompt
     from promptpotter.domain.paired_reading import RoundArm
     from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened
@@ -104,6 +106,11 @@ class MemberCoupling:
 
 # How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
 PromptArity = Literal["none", "one", "each"]
+
+
+class Omittable:
+    """``Annotated`` metadata on a knob an install's manifest may omit (its shadow of an older
+    shipped one): the code default is its one source, and no shipped manifest declares it."""
 
 
 class RewriteKnobs(StrictModel):
@@ -342,7 +349,7 @@ class Calls(CycleRead, Protocol):
         """The one text *node* (its own, unnamed) runs under the cycle's selection."""
 
     def levers(self, node: str | None = None) -> dict[str, Any]:
-        """*node*'s (its own, unnamed) levers as the cycle's selection laid them."""
+        """*node*'s (its own, unnamed) levers as the round's selection laid them."""
 
     async def ask(self, prompt: str, idx: int | None = None) -> str: ...
     async def answer[M: BaseModel](
@@ -350,7 +357,6 @@ class Calls(CycleRead, Protocol):
         reply: type[M],
         filled: FilledPrompt,
         *,
-        temperature: float | None = None,
         response_schema: dict[str, Any] | None = None,
     ) -> M:
         """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
@@ -526,13 +532,24 @@ class OptimizerPhase:
     activity: str
 
 
+class Steer(StateSlice, kind="steer"):
+    """What a steering member (`LlmNode.steers`) laid on other nodes' config, by node, in the shape
+    the campaign's overlay takes: the round's selection lays it last, never the cycle's config."""
+
+    nodes: dict[str, ManifestNodeOverlay] = Field(default_factory=dict)
+
+    def onto(self, node: str, config: Mapping[str, Any]) -> Steer:
+        laid = lay_nodes({n: o.config for n, o in self.nodes.items()}, {node: config})
+        return Steer(nodes={n: ManifestNodeOverlay(config=cfg) for n, cfg in laid.items()})
+
+
 class LlmNode(NodeMember):
     kind: ClassVar[NodeKind] = NodeKind.LLM
     # ``None`` where the node answers in free text; else ``build_optimizer_schemas.py`` writes its schema.
     response_model: ClassVar[type[BaseModel] | None] = None
     # Set where its call runs outside the manifest's ``default``.
     phase: ClassVar[OptimizerPhase | None] = None
-    # Node config keys it moves mid-run, by the node it moves them on.
+    # The steer's roster: the config keys it lays mid-run (`Steer`), by the node it lays them on.
     steers: ClassVar[Mapping[str, frozenset[str]]] = {}
     # Config keys beyond the call keys and prompt fields an overlay of this node may lay, by JSON type.
     outer_levers: ClassVar[Mapping[str, str]] = {}
@@ -540,6 +557,10 @@ class LlmNode(NodeMember):
     def resolved_levers(self, _declared: Mapping[str, Any]) -> dict[str, Any]:
         """Its laid levers as they RESOLVE, the one form its render and the inner cell's identity read."""
         return {}
+
+    def bounded_steer(self, _knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
+        """A steer onto this node as a round lays it, bounded by its unsteered *_knobs*."""
+        return dict(steer)
 
     def lever_refusals(self, _declared: Mapping[str, Any]) -> list[str]:
         """Why its laid levers cannot render, which selection refuses (`optimizer_manifest.py::_select`)."""
@@ -1040,7 +1061,11 @@ def _validate(obj: object, origin: str) -> NodeMember:
             f"{where}: `draws` must map registered Pool kinds to an AccessKnob or CountKnob "
             "naming a knob of its own or a consulted member's knobs."
         )
-    if defaulted := sorted(n for n, f in knobs.model_fields.items() if not f.is_required()):
+    if defaulted := sorted(
+        n
+        for n, f in knobs.model_fields.items()
+        if not f.is_required() and not any(isinstance(m, Omittable) for m in f.metadata)
+    ):
         raise RuntimeError(
             f"{where}: knobs {defaulted} carry a default. The manifest declares every value, so "
             "a code default would be a second source for one number."

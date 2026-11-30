@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from promptpotter.application.optimizer_contract import LengthKnobs
+from promptpotter.application.optimizer_contract import LengthKnobs, Omittable
 from promptpotter.application.optimizers.potter.row_policy import RowKnobs
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.crowning_bar import CrowningStatistic, NextParent, Vote
@@ -104,6 +104,9 @@ class TranscriptKnobs(PanelShareKnobs):
 class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1, description="Candidates per round"
+    )
+    n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH), Omittable()] = Field(
+        default=3, ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
     )
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,

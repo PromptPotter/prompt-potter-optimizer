@@ -115,7 +115,7 @@ async def hold_for_operator[T](
 
 def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:
     """An undeclared node or field, or a shot no proposer of the round could draw, fails at ``Children.child``."""
-    cap = ctx.cycle.optimizer.shot_cap
+    cap = ctx.optimizer.shot_cap
     shots = {Locus(node, SHOTS_KEY): keys for node, keys in arm.shots.items()}
     over = [
         ValidationFailure(
@@ -304,7 +304,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
             "rounds without advance": CountFact(value=rounds_without_advance(cycle.rounds)),
             "seeds the population": TextFact(value=INITIAL_POPULATION) if walk.seeding else None,
         },
-        arms=None if walk.pipeline == INITIAL_POPULATION else cycle.optimizer.arms_per_round,
+        arms=None if walk.pipeline == INITIAL_POPULATION else ctx.optimizer.arms_per_round,
         replayed=cycle.banked_walk(ctx.round_num) is not None,
     )
     opening = walk.lead.opening(BenchContext(ctx, walk.lead), bench)
@@ -320,7 +320,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
                 parent_round=cycle.elected[0].round,
                 arms=opening.arms,
                 facts=opening.facts,
-                model=None if node is None else cycle.optimizer.model(node),
+                model=None if node is None else ctx.optimizer.model(node),
                 lives=cycle.closes.lives(cycle.config.optimization.lives),
             ),
         )
