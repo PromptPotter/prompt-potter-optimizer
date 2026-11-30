@@ -5,7 +5,7 @@ import { useDashboard } from "@/lib/state/poll";
 
 interface VerifyState {
   readings: ReadonlyMap<string, VerifyReading>;
-  // Each arm's latest verify pass on the cycle, by `arm.key`.
+  // served: each line arm's latest verify pass on the cycle, by `arm.key`.
   passes: ReadonlyMap<string, VerificationMark>;
   unit: MeasuredUnit | null;
 }
@@ -16,7 +16,7 @@ export function useVerify(
 ): VerifyState {
   const { dash } = useDashboard(path);
   const rounds = dash?.rounds;
-  const marks = dash?.verification;
+  const line = dash?.line;
   const unit = dash?.measured_unit ?? null;
   return useMemo(() => {
     const readings = new Map<string, VerifyReading>();
@@ -26,8 +26,8 @@ export function useVerify(
       }
     }
     const passes = new Map(
-      (marks ?? []).filter((m) => m.kind === "verify").map((m) => [m.arm.key, m]),
+      (line ?? []).flatMap((a) => (a.verify ? [[a.reading.arm.key, a.verify] as const] : [])),
     );
     return { readings, passes, unit };
-  }, [rounds, marks, unit]);
+  }, [rounds, line, unit]);
 }

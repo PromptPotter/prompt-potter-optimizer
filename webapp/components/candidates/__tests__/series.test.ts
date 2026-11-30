@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   CANDIDATE_SERIES,
   activeSeries,
+  partialPanel,
   seriesColumn,
   whiskerBands,
   type SeriesCtx,
@@ -45,29 +46,30 @@ const ctx = (over: Partial<SeriesCtx> = {}): SeriesCtx => ({
   showOverlap: false,
   views: [],
   overlapBasis: null,
-  unit: "sample",
   displayMetric: "fitness",
   ...over,
 });
 
 const spec = (key: string) => CANDIDATE_SERIES.find((s) => s.key === key)!;
 
-describe("a missing value renders as a gap or a floor, never as a measurement", () => {
+describe("a missing value draws blank, never as a measurement", () => {
   const started = [bar({ own: { ...own(0.5), composite: null } })];
 
-  it("floors the composite and the mask once scoring has begun", () => {
-    for (const key of ["composite", "mask"]) {
-      expect(seriesColumn(spec(key), started)).toEqual([0]);
-    }
-    for (const key of ["fitness", "composite", "mask"]) {
-      expect(seriesColumn(spec(key), [bar()])).toEqual([null]);
+  it("draws a null level blank, never 0 — not even on a bar whose scoring has begun", () => {
+    for (const key of ["composite", "mask", "overlap", "verify"]) {
+      expect(seriesColumn(spec(key), started)).toEqual([null]);
     }
   });
 
-  it("never floors overlap or verify — not even on a started bar", () => {
-    for (const key of ["overlap", "verify"]) {
-      expect(seriesColumn(spec(key), started)).toEqual([null]);
-    }
+  it("marks a panel partial by its served walk, never by counting its cells", () => {
+    const counted = { ...SERVED.ArmReading.samples, scored: 2, expected: 8 };
+    const walk = (state: "measuring" | "measured", walked_short: boolean) =>
+      partialPanel(bar({ state, walked_short, samples: counted }));
+    expect([walk("measuring", false), walk("measured", true), walk("measured", false)]).toEqual([
+      true,
+      true,
+      false,
+    ]);
   });
 
   it("reads its own served number and nothing else", () => {
@@ -81,7 +83,7 @@ describe("a missing value renders as a gap or a floor, never as a measurement", 
           cached_share: 0.25,
         },
       },
-      { overlap: { rate: 0.5, n: 4 } },
+      { overlap: OVERLAP },
     );
     expect(seriesColumn(spec("fitness"), [v])).toEqual([0.7]);
     expect(seriesColumn(spec("overlap"), [v])).toEqual([0.5]);
@@ -90,6 +92,8 @@ describe("a missing value renders as a gap or a floor, never as a measurement", 
     expect(seriesColumn(spec("cached"), [bar()])).toEqual([null]);
   });
 });
+
+const OVERLAP = { arm: { round: 1, label: "C1.1", key: "a" }, rate: 0.5, unit: "score", n: 4 } as const;
 
 describe("the series facts the chart cannot re-derive", () => {
   it("keeps provenance a line, drawn last", () => {
@@ -104,14 +108,14 @@ describe("the series facts the chart cannot re-derive", () => {
       "composite",
     ]);
     for (const s of CANDIDATE_SERIES) {
-      if (!s.metric) expect(s.legend).toBeTypeOf("function");
+      if (!s.metric) expect(s.words?.legend).toBeTypeOf("string");
     }
   });
 });
 
 describe("what is on screen", () => {
   it("shows the overlap bars at BOTH on-rungs, and only when a reading exists", () => {
-    const withReading = [bar({}, { overlap: { rate: 0.5, n: 4 } })];
+    const withReading = [bar({}, { overlap: OVERLAP })];
     const on = (c: Partial<SeriesCtx>) =>
       activeSeries(ctx(c)).map((s) => s.key);
     expect(on({ showOverlap: true, views: withReading })).toContain("overlap");

@@ -337,6 +337,13 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
+- **The account's coupon hold outlives a recorded stop** (landing of 53bbfd785, 11-30): `holds.py::_live_holds`
+  reads `money_on(...).held_back`, which an ended run's job holds until its opening appends `Release`. The
+  campaign share stopped at the run's recorded stop in 53bbfd785 (`CycleHolds.stopped`), so the coupon is the
+  one door still binding an exited run's money in that window. Root: a job's hold ends at its run's recorded
+  stop, on every money door; the job's exit retires the process alone. **Rides with:** E1 (`Opening`).
+  **Re-test:** a launch admitted between a sibling's recorded stop and its `Release` is held back none of the
+  sibling's coupon.
 
 ## 06 · Jobs, launch, commands
 
@@ -779,23 +786,19 @@ the served contract is generated and the browser derives nothing; mobile first.
   **A hand-kept mirror of the served shapes**, **Served fields the browser never reads**. About 4,500
   TypeScript lines go. **Run data:** none. **Size:** large, a link per served fact. **Rides with:** webd.
   **Re-test:** `git ls-files webapp/lib/derivations | grep -v __tests__ | xargs wc -l` falls by the served facts.
-- **The Candidates card derives what its reads should serve** (w11-web census, 11-27):
-  `webapp/components/candidates/useCandidatesModel.ts` takes `divergentRound` as a min over views
-  (:103), counts replayed cells that `CandidatesToolbar.tsx:152` shows "of" `views.length` (:170), and
-  sets the in-flight arms from `openCells` (:122); `ApplyScenarioPanel.tsx:30` falls back to
-  `history.length` for the fork round; `SampleSetControl.tsx:37,47` derives the measuring rounds and
-  `everywhere`; `lineage-tree.ts:89` (`standingElection`) re-decides a candidate's standing from its
-  election at three sites. Action: the dashboard and subtree reads serve the fork round, the replay
-  count, the in-flight arms, per-sample coverage and the standing; the browser copies go. **Rides with:**
-  root E (webd). **Re-test:** `git grep -cE "standingElection|divergentRound" -- webapp/components/candidates` is 0.
+- **The Candidates card derives what its reads should serve** (w11-web census, 11-27; the fork round,
+  replay count and standing are served since b7-candidates): `useCandidatesModel.ts` sets the in-flight
+  arms from `openCells`, and `SampleSetControl.tsx` derives the measuring rounds and `everywhere`.
+  Action: the dashboard read serves the in-flight arms and per-sample coverage; the browser copies go.
+  **Rides with:** root E (webd). **Re-test:** `git grep -cE "openCells\.length|everywhere" --
+  webapp/components/candidates` is 0.
 - **The Candidates charts re-decide what their reads serve** (w11-web3 census, 11-28):
-  `FitnessChart.tsx::shortPanels` tests `scored < expected` beside the served `arm_reading.py::ArmSamples.cut`,
-  and the two rules disagree on a proposed arm; `Forest.tsx` counts a lane's rounds beside the served
+  `Forest.tsx` counts a lane's rounds beside the served
   `rounds` figure, hand-words the `trigger` and `direction` sets and prints "undefined" on a missing
   `state` figure; `useCandidateBars.ts` finds `dash.overlap_line_round` in `rounds[]`, and its `?? null`
-  reads a missing round as no overlap. Root: each reads its served field (`samples.cut`, the figures and
+  reads a missing round as no overlap. Root: each reads its served field (the figures and
   `Worded` spawn rows, an overlap `panel_reading` on `dashboard.json`). **Rides with:** root E (webd).
-  **Re-test:** `git grep -cE "p\.scored < p\.expected|roundCount|r\.round === lineRoundNum" --
+  **Re-test:** `git grep -cE "roundCount|r\.round === lineRoundNum" --
   webapp/components` is 0.
 - **The node surface decides a run's chips and a snippet's version itself** (w11-web3 census, 11-28):
   `NodeDetail.tsx` picks the model chip from the untyped `block.config["model"]` over `block.model`, adds
@@ -840,6 +843,25 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **The 2.0 s phase ceiling waits on `test_archive.py::line`'s production cost** (a12e02762's CI, 11-30):
+  b7-tests-2 cut every slow phase to what its fact needs, and `line`'s setup still read 2.12 s on CI. Its two
+  potter rounds on 32 rows are production cost per round. On the desk the same build is about 17 s at both tips:
+  Windows' opens (`read_tail`, lock and append opens, ~3,800 `_io.open`). The ceiling (`6089e67`'s hunks in
+  `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out. Root: N6's held handles and
+  the spend book's recount, the next two rows. **Rides with:** N6. **Re-test:** with `6089e67`'s hunks re-applied,
+  `CI=1 python scripts/gate.py --only pytest` on CI reads no phase over 2.0 s.
+- **A round recounts the spend book per send** (b7-tests-2, 11-30): `infrastructure/llm/spend_book.py::_left`
+  re-reads the money per call (`exhausted` → `money_left` → `read_model.py::money_on`). In `line`'s build that is
+  197 sends, 1,129 `_left` calls and 1,940 `money_on` calls, about 20% of the build. Root: the book holds its money
+  view and folds its own appends. **Rides with:** N6. **Re-test:** cProfile of `line` reads at most one `money_on`
+  call per send.
+- **A process's first entry derives the landing key from every kind's JSON schema** (b7-tests-2, 11-30):
+  `maintenance/landing_key.py::derived_landing_key` costs ~0.5 s on a cloud box and ~1 s on CI, paid by every process's first entry. The suite missed it
+  until b7-tests-2, because `world.minted()` never lands. Root: the key is derived once per code revision and read
+  after that. **Re-test:** profile `land_at_entry` on a fresh process.
+- **`world.campaign(knobs=…)` loses a sampler-size knob** (b7-tests-2, 11-30): `scripts/offline_run.py::campaign_config`
+  writes `ROUND_CELLS` over it, so a caller cannot narrow a round. Root: the caller's knobs are laid last.
+  **Re-test:** a `world.campaign` given a 4-cell knob walks 4 cells a round.
 - **A pooled leg retires its producer token through `atexit`** (n7-judge, 11-29): `producer_lock.py::this_producer`
   mints one token per home for the process's life and retires it at exit. A pool worker serves a new home on each
   leg, so `scripts/offline_run.py::traced` calls the private `atexit._run_exitfuncs` after every leg. Root: the

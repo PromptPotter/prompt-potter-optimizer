@@ -573,7 +573,7 @@ export interface HierarchyTag {
  * by. */
 export interface Figure {
   /** Which figure, for code to look up; never shown. */
-  key: 'state' | 'optimizer' | 'spend' | 'spend_lifetime' | 'bench' | 'rounds' | 'candidates' | 'selection' | 'lift' | 'lift_per_usd' | 'lift_per_candidate' | 'time_per_lift' | 'lives' | 'fitness' | 'fitness_terms';
+  key: 'state' | 'optimizer' | 'spend' | 'spend_lifetime' | 'bench' | 'rounds' | 'candidates' | 'replayed' | 'selection' | 'lift' | 'lift_per_usd' | 'lift_per_candidate' | 'time_per_lift' | 'lives' | 'fitness' | 'fitness_terms';
   tone: 'quiet' | 'success' | 'live' | 'attention' | 'warn' | 'danger';
   label: string;
   value: string | null;
@@ -781,9 +781,6 @@ export interface CycleEntryFacts {
    * null on every other cycle (the line's reads `held_elsewhere` there) and
    * under a moment. */
   bench: BenchScore | null;
-  /** The line's held-out curve and its area, where `bench` is served and the line
-   * banked an origin pass; null otherwise. */
-  curve: BenchCurve | null;
   /** Whether `verify-candidate` on this cycle is admitted now; null under a moment. */
   verify: PassAdmission | null;
   /** The `per_cell` formula this cycle was read under for the request's lens — a
@@ -794,6 +791,9 @@ export interface CycleEntryFacts {
   /** How the request's lens reorders this cycle's candidates. Null without a lens,
    * where it ranked none of them, and in the listing. */
   lens_shift: LensShift | null;
+  /** Where a fork applying the request's lens or sample mask cuts. Null without
+   * one, and in the listing. */
+  lens_fork: LensFork | null;
   /** The address of the arm the cycle's standing is paired against: the round-0
    * pick its line holds, whichever cycle ran it. Null on a branch cut at
    * round 0 before it measured its own, and in the listing. */
@@ -1189,28 +1189,6 @@ export interface OwnLevel {
   n: number;
 }
 
-/** A line's held-out curve: per round of its budget, the standing selection's
- * headline on the bench rows, and its area, paired row by row with the
- * origin's. */
-export interface BenchCurve {
-  /** `read`, or why the area reads nothing: the first unread pass of the origin and
-   * each standing selection, in the order they stood. */
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
-  /** The origin's headline on its pass; null where it read nothing. */
-  origin: number | null;
-  /** Per round of the line's round budget, the standing selection's headline, the
-   * last held forward; null where its pass read nothing or was never sent. */
-  levels: (number | null)[];
-  /** Per bench row, the standing selection's grade averaged over the budget's
-   * rounds less the origin's, one paired t over the rows every pass scored.
-   * Null exactly where `state` is not `read`; a line that never adopted reads
-   * 0. */
-  area: MeasuredLift | null;
-  /** By `Sample.key`: the origin's headline grade, then the standing selection's
-   * per round; null where unscored. */
-  rows: Record<string, (number | null)[]>;
-}
-
 /** Whether asking for a pass on the cycle would be admitted now: a verify's
  * answer whole. */
 export interface PassAdmission {
@@ -1232,6 +1210,18 @@ export interface LensShift {
   moved_up: number;
   moved_down: number;
   unchanged: number;
+}
+
+/** Where the record and its re-reading part: the round a fork carrying the lens
+ * is cut at. */
+export interface LensFork {
+  /** The first round the re-reading re-elects or dims; where it parts nowhere, the
+   * next round, after every closed one. */
+  round: number;
+  /** The re-reading parts from the record at `round`. */
+  parts: boolean;
+  /** What applying the lens keeps and where it continues. */
+  lede: Said;
 }
 
 /** One round of a cycle's own ledger; its children are the candidates it
@@ -1295,6 +1285,11 @@ export interface CandidateFacts {
    * election is its round's as recorded: its `retired` verdict says it no
    * longer stands. */
   reading: ArmReading;
+  /** Its round's election selected it and it still stands on its line: false on a
+   * retired candidate, whatever `reading.election` recorded. */
+  selected: boolean;
+  /** `reading.election.crown` while it stands on its line; null once retired. */
+  crown: 'elected' | 'uncontested' | null;
   /** The newest crowned live candidate of its cycle — the parent the next round
    * mutates from. At most one per cycle. */
   stands: boolean;
@@ -1328,13 +1323,11 @@ export interface CandidateFacts {
    * `lens_value` against its position by the reading's composite. Null
    * without a lens, or where either value is. */
   lens_rank_move: 'up' | 'down' | 'unchanged' | null;
-  /** Fitness over the request's `samples=` subset, served only where this candidate
-   * carries a scoreable verdict for ALL of it. Null without a `samples=`
-   * mask. */
-  sample_set_fitness: number | null;
-  /** How many of the `samples=` subset this candidate carries a scoreable verdict
-   * for. Null without a `samples=` mask. */
-  sample_set_n: number | null;
+  /** Its rate on the request's shared basis: fitness over the `samples=` subset
+   * where it carries a scoreable verdict for ALL of it, else
+   * `reading.on_origin_panel`. Null short of the whole basis: a shorter
+   * denominator sat another exam. */
+  overlap: LineRate | null;
   /** Set on a closed round's crowned candidate where the request's lens would have
    * elected someone else. */
   divergence: LineageDivergence | null;
@@ -1621,9 +1614,6 @@ export interface ServedDashboard {
   stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | null;
   round: number;
   rounds: ServedRound[];
-  /** Each arm's latest verify and held-out bench pass on this cycle's ledger, in
-   * flight or ended; its rows are no round's cells. */
-  verification: VerificationMark[];
   composite_fitness_formula: string | null;
   display_metric: 'fitness' | 'composite';
   recent_backend_warnings: BackendWarning[];
@@ -1709,12 +1699,15 @@ export interface ServedDashboard {
   successor: Said | null;
   /** The cycle's candidate line, read across its fork chain: every closed round's
    * arms in round order, then the round in flight's while no round file holds
-   * it. The bars, the tree strip and the chart are views of it. */
+   * it; an arm the tree tags `superseded` is off it. The bars, the tree strip
+   * and the chart are views of it. */
   line: LineArm[];
   /** The masthead's CANDIDATES figure: the proposals of `line` scored so far,
    * counted over the whole line whether or not `series_held` elides its
    * closed arms. */
   line_count: Figure;
+  /** The arms of `line` carrying a replayed cell, as N of its M; no value at none. */
+  line_replayed: Figure;
   /** The closed series' version: `rounds` and their arms of `line`, as served. */
   series_version: string;
   /** The asker named this `series_version` as the one it holds: `rounds` is empty
@@ -1845,24 +1838,6 @@ export interface OptimizerFact {
   text: string;
   value: number | null;
   kind: 'stat' | 'note';
-}
-
-/** The latest verify or bench pass on one arm, as its records left it. */
-export interface VerificationMark {
-  kind: 'origin' | 'panel' | 'parent' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
-  /** The arm the pass measures; `arm.key` joins it to its row. */
-  arm: ArmName;
-  state: 'running' | 'done' | 'failed';
-  /** Rows the pass sends. */
-  rows: number;
-  /** Rows of it scored so far. */
-  scored: number;
-  /** Fitness over the rows scored: the running value, unbanded, while `running`;
-   * the pass's reading once `done`. Null before the first row, and on a
-   * `failed` pass, which reads nothing. */
-  level: Estimate | null;
-  /** How a `failed` pass reads, so why it ended without a reading; null otherwise. */
-  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
 /** A backend transport or 5xx retry; a 429 is ``backpressure``, never one of
@@ -2356,6 +2331,28 @@ export interface LineArm {
   address: string;
   /** `LiveCandidate.open_cells`; empty on a closed round. */
   open_cells: number[];
+  /** This arm's latest verify pass on the cycle's ledger, in flight or ended. */
+  verify: VerificationMark | null;
+  /** The same, of its held-out bench pass. */
+  bench: VerificationMark | null;
+}
+
+/** The latest verify or bench pass on one arm, as its records left it. */
+export interface VerificationMark {
+  kind: 'origin' | 'panel' | 'parent' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
+  /** The arm the pass measures; `arm.key` joins it to its row. */
+  arm: ArmName;
+  state: 'running' | 'done' | 'failed';
+  /** Rows the pass sends. */
+  rows: number;
+  /** Rows of it scored so far. */
+  scored: number;
+  /** Fitness over the rows scored: the running value, unbanded, while `running`;
+   * the pass's reading once `done`. Null before the first row, and on a
+   * `failed` pass, which reads nothing. */
+  level: Estimate | null;
+  /** How a `failed` pass reads, so why it ended without a reading; null otherwise. */
+  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
 /** The scoring walk of the arm being measured, plus a cursor: the cells it took,
@@ -5717,7 +5714,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "92511ec68c195621";
+export const SERVED_CONTRACT = "f37b8455c8e21b3d";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5982,9 +5979,6 @@ export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key
 // promptpotter.shared.account_tabs::AccountTab
 export type AccountTab = 'profile' | 'usage' | 'keys' | 'activity' | 'preferences' | 'storage' | 'about';
 
-// promptpotter.domain.arm_reading::CandidateCount
-export type CandidateCount = 'replayed';
-
 // promptpotter.domain.arm_reading::DisplayMetric
 export type DisplayMetric = 'fitness' | 'composite';
 
@@ -6006,11 +6000,20 @@ export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';
 
+// promptpotter.domain.dashboard_rows::CandidateSeries
+export type CandidateSeries = 'mask' | 'overlap' | 'verify' | 'bench' | 'cached';
+
 // promptpotter.domain.dataset_start::StartBlock
 export type StartBlock = 'verifier_graded' | 'empty' | 'missing_extra' | 'unreadable' | 'backend_unreachable' | 'source_unreachable';
 
 // promptpotter.domain.export::ExportTier
 export type ExportTier = 'chat' | 'report' | 'notebook' | 'deploy' | 'package';
+
+// promptpotter.domain.hierarchy::CandidatesEmpty
+export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no_registry';
+
+// promptpotter.domain.hierarchy::LensForkWay
+export type LensForkWay = 'parts' | 'held';
 
 // promptpotter.domain.origin_panel::RoundAdvance
 export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'held' | 'unread';
@@ -6104,6 +6107,11 @@ export interface ArchiveModeInfo {
 export interface BackendReachabilityInfo {
   label: string;
   tone: Tone;
+}
+
+export interface CandidateSeriesWords {
+  legend: string;
+  hint: string;
 }
 
 export interface ExportTierInfo {
@@ -6398,11 +6406,6 @@ export const ARM_VERDICT_LABELS: Record<'retired' | 'invalid' | 'origin' | 'elec
   "awaiting": "awaiting election",
 };
 
-// Mirror of domain/arm_reading.py::CANDIDATE_COUNT_WORDS, in display order.
-export const CANDIDATE_COUNT_WORDS: Record<CandidateCount, string> = {
-  "replayed": "Counted per candidate: N of the M shown carry at least one replayed cell.",
-};
-
 // Mirror of domain/arm_reading.py::DISPLAY_METRIC_INFO, in display order.
 export const DISPLAY_METRIC_INFO: Record<DisplayMetric, DisplayMetricInfo> = {
   "fitness": { label: "fitness", glyph: "ƒ", title: "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).", unit: "score" },
@@ -6491,6 +6494,15 @@ export const BACKEND_REACHABILITY_INFO: Record<'live' | 'unreachable' | 'missing
   "missing_extra": { label: "Python extra not installed", tone: "warn" },
 };
 
+// Mirror of domain/dashboard_rows.py::CANDIDATE_SERIES_WORDS, in display order.
+export const CANDIDATE_SERIES_WORDS: Record<CandidateSeries, CandidateSeriesWords> = {
+  "mask": { legend: "masked", hint: "Every score re-read under the criterion you built — the on-disk composite is untouched." },
+  "overlap": { legend: "overlap", hint: "Read on the same cells — the only bars here that can be differenced against each other, and a candidate that did not answer all of them is blank rather than short. By default the cells C0 and each new best since all answered; pin your own with the set below." },
+  "verify": { legend: "verify", hint: "An open diamond: this candidate on search cells its rounds never bought, read on those fresh cells alone — the check on the level its bar claims. Picked hardest-first, they sit below that level by construction." },
+  "bench": { legend: "bench · held out", hint: "A filled diamond: this candidate on the held-out bench set — questions no round of the search ever read. Graded for the origin as the run starts and for the selection as it ends, so most bars carry none." },
+  "cached": { legend: "share from cache", hint: "Share of each candidate's scored panel that was replayed from the archive rather than measured." },
+};
+
 // Mirror of domain/dashboard_rows.py::PRECISION_VERDICT_ADVICE, in display order.
 export const PRECISION_VERDICT_ADVICE: Record<'noise' | 'spread', string> = {
   "noise": "The panel is re-reading its own noise — sharpen the cells before buying more of them.",
@@ -6532,6 +6544,20 @@ export const EXPORT_TIER_INFO: Record<ExportTier, ExportTierInfo> = {
   "notebook": { label: "Notebook — candidates.jsonl and its dataset card", pasted: false },
   "deploy": { label: "Deploy — export.json", pasted: false },
   "package": { label: "Package — a skill folder for another agent", pasted: false },
+};
+
+// Mirror of domain/hierarchy.py::CANDIDATES_EMPTY_WORDS, in display order.
+export const CANDIDATES_EMPTY_WORDS: Record<CandidatesEmpty, string> = {
+  "no_candidates": "No candidate stands on this cycle yet: its rounds are read from the lineage, and it serves none here.",
+  "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing to draw.",
+  "no_rounds": "No rounds on disk yet — the tree appears once round 1 lands.",
+  "no_registry": "Evaluator registry loads with round 1, then candidates surface here as scoring completes — toggle these on/off to preview alternative scoring without re-running.",
+};
+
+// Mirror of domain/hierarchy.py::LENS_FORK_WORDS, in display order.
+export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
+  "parts": ["Under this criterion the record and the counterfactual", "part at round {at}", "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and continues from {at}. Nothing past that point is claimed: the run would have stood on a parent it never had, so there is no measurement to read."],
+  "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
 };
 
 // Mirror of domain/money_text.py::CEILING_METER_LABELS, in display order.
@@ -6819,7 +6845,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
   [ACCOUNT_TAB_INFO, ["profile", "usage", "keys", "activity", "preferences", "storage", "about"]],
   [ARM_VERDICT_LABELS, ["retired", "invalid", "origin", "elected", "uncontested", "selected", "not_elected", "unmeasured", "awaiting"]],
-  [CANDIDATE_COUNT_WORDS, ["replayed"]],
   [DISPLAY_METRIC_INFO, ["fitness", "composite"]],
   [ARM_END_INFO, ["invalid", "skipped", "broken", "refused", "eliminated", "locked_in"]],
   [COST_ABSENCE_WORDS, ["no_lift", "unpriced_tokens", "zero_spend"]],
@@ -6831,11 +6856,14 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [VERIFY_WORDS, ["saturated"]],
   [ARCHIVE_MODE_INFO, ["compact", "restore", "purge-cold", "reclaim"]],
   [BACKEND_REACHABILITY_INFO, ["live", "unreachable", "missing_extra"]],
+  [CANDIDATE_SERIES_WORDS, ["mask", "overlap", "verify", "bench", "cached"]],
   [PRECISION_VERDICT_ADVICE, ["noise", "spread"]],
   [SAMPLE_MOVEMENT_LABELS, ["new", "readded", "gained", "lost", "kept"]],
   [SAMPLE_MOVEMENT_TONE, ["new", "readded", "gained", "lost", "kept"]],
   [START_BLOCK_WORDS, ["verifier_graded", "empty", "missing_extra", "unreadable", "backend_unreachable", "source_unreachable"]],
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
+  [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
+  [LENS_FORK_WORDS, ["parts", "held"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],

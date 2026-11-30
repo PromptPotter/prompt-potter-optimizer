@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { useViewedDashboard } from "@/lib/state/poll";
 import type { LineArm, ServedRound } from "@/lib/api/types";
-import { useSelection } from "@/lib/state/selection";
 import {
   barsAreCycles,
   candidateBars,
@@ -20,7 +19,6 @@ export function useCandidateBars(index: LineageIndex) {
   const { viewed, pick } = useWorkspace();
   const viewedPath = viewed?.path ?? null;
   const pickedAddress = pick?.address ?? null;
-  const { sampleSet } = useSelection();
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
@@ -43,7 +41,6 @@ export function useCandidateBars(index: LineageIndex) {
   const line = dash?.line ?? NO_LINE;
   const areCycles = useMemo(() => barsAreCycles(viewedNode), [viewedNode]);
 
-  const marks = dash?.verification;
   const [every] = useEveryCandidate();
   const views = useMemo<CandidateBar[]>(
     () =>
@@ -51,11 +48,9 @@ export function useCandidateBars(index: LineageIndex) {
         index,
         viewedNode,
         line,
-        sampleSet,
-        marks: marks ?? [],
         every,
       }),
-    [index, viewedNode, line, sampleSet, marks, every],
+    [index, viewedNode, line, every],
   );
 
   return {

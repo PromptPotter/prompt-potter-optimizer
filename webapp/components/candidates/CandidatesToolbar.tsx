@@ -23,10 +23,8 @@ import { exportText, exportUrl } from "@/lib/api/reads";
 import type { CyclePath } from "@/lib/ids";
 import {
   ABORT_LENS_LABELS,
-  CANDIDATE_COUNT_WORDS,
   DISPLAY_METRIC_INFO,
   EXPORT_TIER_INFO,
-  PREFIX_STATE_TITLES,
   SCORE_LENS_LABELS,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
@@ -137,19 +135,14 @@ export function CandidatesToolbar({ model: m }: { model: CandidatesModel }) {
                 Scoring mask
               </MenuCheck>
             </HoverCard>
-            <HoverCard
-              content={
-                m.cacheHitCount > 0
-                  ? `${PREFIX_STATE_TITLES.replayed} ${CANDIDATE_COUNT_WORDS.replayed}`
-                  : PREFIX_STATE_TITLES.replayed
-              }
-            >
+            <HoverCard content={m.replayed.detail}>
               <MenuCheck
                 on={m.showCache}
                 onClick={() => setCandidatesState({ showCache: !m.showCache })}
               >
                 {/* "Replayed", never "cache": `cache` names the provider's prefix discount elsewhere. */}
-                Replayed{m.cacheHitCount > 0 ? ` · ${m.cacheHitCount} of ${m.views.length}` : ""}
+                {m.replayed.label}
+                {m.replayed.value ? ` · ${m.replayed.value}` : ""}
               </MenuCheck>
             </HoverCard>
             <HoverCard content="Off, each round shows the one arm its election is read off; the round in flight shows every arm it races.">

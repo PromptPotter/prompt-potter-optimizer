@@ -6,6 +6,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
+from promptpotter.application.hierarchy_subtree import line_retired
 from promptpotter.application.jobs.holds import (
     next_launch_limits,
     rounds_remainder,
@@ -13,6 +14,7 @@ from promptpotter.application.jobs.holds import (
 )
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -37,9 +39,9 @@ from promptpotter.domain.dashboard_rows import (
     ArmedCaps,
     CapReading,
     LineArm,
-    RoundHealth,
     RunLimits,
     SampleCoverage,
+    run_said,
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
@@ -56,15 +58,14 @@ from promptpotter.domain.phases import (
     RunState,
     StopReading,
 )
-from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.round_health import HEALTH_GRADE_INFO
-from promptpotter.domain.said import Said, pinned
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
     NO_OVERSHOOT,
     NOTHING_METERED,
+    PREFIX_STATE_TITLES,
     SPEND_KIND_LABELS,
     Budget,
     CapAxis,
@@ -81,6 +82,7 @@ from promptpotter.infrastructure.store.read_model import Moment, money_on, read_
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
@@ -491,12 +493,15 @@ class ServedDashboard(DashboardFacts):
     )
     line: list[LineArm] = Field(
         description="The cycle's candidate line, read across its fork chain: every closed round's "
-        "arms in round order, then the round in flight's while no round file holds it. The bars, "
-        "the tree strip and the chart are views of it."
+        "arms in round order, then the round in flight's while no round file holds it; an arm the "
+        "tree tags `superseded` is off it. The bars, the tree strip and the chart are views of it."
     )
     line_count: Figure = Field(
         description="The masthead's CANDIDATES figure: the proposals of `line` scored so far, "
         "counted over the whole line whether or not `series_held` elides its closed arms."
+    )
+    line_replayed: Figure = Field(
+        description="The arms of `line` carrying a replayed cell, as N of its M; no value at none."
     )
     series_version: str = Field(
         description="The closed series' version: `rounds` and their arms of `line`, as served."
@@ -551,35 +556,6 @@ def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | No
         detail=f"Waiting {held} on {holder}, sample {sample_tag(waiting.position)}. Calls are taken in "
         "walk order, so this one holds every call behind it.",
     )
-
-
-def run_said(
-    error: ErrorRecord | None,
-    run_phase: RunPhase,
-    health: RoundHealth | None,
-    *clocked: Said,
-) -> Said | None:
-    """The loudest of the run's fault, its last round's critical health and the *clocked* rows a
-    read with a clock adds, where loud enough: the one line each medium pins for this run."""
-    rows = list(clocked)
-    if error is not None:
-        rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
-    # A run holding for the operator says why on its own card.
-    if (
-        health is not None
-        and health.grade == "critical"
-        and health.reading is not None
-        and not RUN_PHASE_INFO[run_phase].awaits_operator
-    ):
-        rows.append(
-            Said(
-                key="round_critical",
-                tone=HEALTH_GRADE_INFO["critical"].tone,
-                label=health.reading.title,
-                detail=health.reading.advice,
-            )
-        )
-    return pinned(rows)
 
 
 type _Addresser = Callable[[int, ArmKey], str]
@@ -822,6 +798,7 @@ def _serve(
     run_limits: RunLimits,
     standing: _Present | None,
     owners: _Addresser,
+    retired: frozenset[str],
     held_series: str | None,
     spend: LedgerSpend,
     spend_by_round: dict[int, SpendRollup],
@@ -833,12 +810,13 @@ def _serve(
     in_flight, allowed = state.in_flight, state.lookahead_allowed
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
     banked["backpressure"] = None
+    passes = state.verification
     if standing is not None:
         if not run.producer.appending:
             # A killed run never publishes its closing zero, so it would go on reporting calls out.
             in_flight = allowed = 0
         if standing.orphaned:
-            banked["verification"] = state.orphaned()
+            passes = state.orphaned()
         elif (held := state.backpressure) is not None:
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
     verify = None if standing is None else standing.verify
@@ -849,27 +827,34 @@ def _serve(
     live = standing is not None and run.producer.appending
     line_round = next((r for r in reversed(rounds) if overlap_line(r.panel_reading)), None)
     axis = _round_axis(state, live=live)
-    closed_line = [
-        LineArm(address=owners(r.round, c.reading.arm.key), reading=c.reading)
-        for r in rounds
-        for c in r.candidates
-    ]
-    in_flight_line = [
-        LineArm(
-            address=owners(state.current_round.round, c.reading.arm.key),
-            reading=c.reading,
-            open_cells=c.open_cells,
+    marks = {(m.kind, m.arm.key): m for m in passes}
+
+    def line_arm(round_: int, reading: ArmReading, open_cells: list[int]) -> LineArm:
+        key = reading.arm.key
+        return LineArm(
+            address=owners(round_, key),
+            reading=reading,
+            open_cells=open_cells,
+            verify=marks.get((MeasurementRole.VERIFY, key)),
+            bench=marks.get((MeasurementRole.BENCH, key)),
         )
+
+    closed_line = [line_arm(r.round, c.reading, []) for r in rounds for c in r.candidates]
+    in_flight_line = [
+        line_arm(state.current_round.round, c.reading, c.open_cells)
         for c in state.current_round.candidates
         if state.unfiled() is not None
     ]
-    scored = sum(
-        1
-        for arm in (*closed_line, *in_flight_line)
-        if arm.reading.role.is_proposal and arm.reading.own is not None
+    # Only the arms on the line: a tail a supersede cut retired is the tree's to draw.
+    closed_line, in_flight_line = (
+        [a for a in arms if a.address not in retired] for arms in (closed_line, in_flight_line)
     )
+    line = [*closed_line, *in_flight_line]
+    scored = sum(1 for arm in line if arm.reading.role.is_proposal and arm.reading.own is not None)
+    replayed = sum(1 for arm in line if arm.reading.samples.cached)
     version = stable_hash(
         [r.model_dump(mode="json") for r in rounds]
+        # A closed arm's pass marks ride it, so a pass's progress re-sends the series.
         + [a.model_dump(mode="json") for a in closed_line]
     )
     elided = version == held_series
@@ -932,6 +917,14 @@ def _serve(
         series_held=elided,
         line=[*([] if elided else closed_line), *in_flight_line],
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
+        line_replayed=Figure(
+            key="replayed",
+            tone="quiet",
+            label="Replayed",
+            value=f"{replayed} of {len(line)}" if replayed else None,
+            detail=PREFIX_STATE_TITLES["replayed"]
+            + (f" {replayed} of the line's {len(line)} carry a replayed cell." if replayed else ""),
+        ),
         observed=_observed(state, live=live),
         walk=_walk(state, hop, live=live),
         round_axis=axis,
@@ -986,6 +979,7 @@ def served_dashboard(
             run_limits=folded,
             standing=None,
             owners=_addresser(stores, hop),
+            retired=line_retired(stores, hop, moment),
             held_series=series,
             spend=spend,
             spend_by_round=spend_by_round,
@@ -1019,6 +1013,7 @@ def served_dashboard(
             at=time.time(),
         ),
         owners=_addresser(stores, hop),
+        retired=line_retired(stores, hop, None),
         held_series=series,
         spend=spend,
         spend_by_round=spend_by_round,

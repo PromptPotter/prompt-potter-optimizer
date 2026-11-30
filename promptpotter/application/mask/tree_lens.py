@@ -12,6 +12,7 @@ from promptpotter.application.mask.divergence import (
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
+from promptpotter.domain.arm_reading import DISPLAY_METRIC_INFO
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
@@ -19,14 +20,18 @@ from promptpotter.domain.hierarchy import (
     HierarchyCycle,
     HierarchyEntry,
     HierarchyRound,
+    LensFork,
     LensShift,
     LineageDivergence,
     RankMove,
     entries_under,
 )
+from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError
+
+FITNESS = DISPLAY_METRIC_INFO["fitness"].unit
 
 
 def _abort_suppress(variant: str) -> frozenset[str]:
@@ -151,6 +156,12 @@ class _Overlay:
         }
         # Ranked here, not in the build: the lens values exist only once this fold stamps them.
         moves, shift = _rank_moves(list(read.values()))
+        parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
+        fork = (
+            LensFork.at(min(parted), parts=True)
+            if parted
+            else LensFork.at(entry.facts.rounds_closed + 1, parts=False)
+        )
         moved = {
             address: c.model_copy(
                 update={"facts": c.facts.model_copy(update={"lens_rank_move": moves[address]})}
@@ -166,7 +177,11 @@ class _Overlay:
                     for rnd in entry.children
                 ],
                 "facts": entry.facts.model_copy(
-                    update={"lens_criterion": self.criteria.get(path), "lens_shift": shift}
+                    update={
+                        "lens_criterion": self.criteria.get(path),
+                        "lens_shift": shift,
+                        "lens_fork": fork,
+                    }
                 ),
             }
         )
@@ -174,10 +189,11 @@ class _Overlay:
     def _candidate(self, cycle: CyclePath, c: HierarchyCandidate) -> HierarchyCandidate:
         arm = c.facts.reading.arm
         key = (cycle, arm.round)
-        read = (*key, arm.key) in self.readings
         reading = self.readings.get((*key, arm.key))
         lensed = self.criteria.get(cycle) is not None
-        subset_n = (reading.n_scored if reading else 0) if read else None
+        # A rate over part of the subset sat a different exam: short of the whole, none.
+        whole = reading is not None and reading.n_scored == self.subset_size
+        rate = reading.fitness if whole and reading is not None else None
         return c.model_copy(
             update={
                 "children": [self.apply(k) for k in c.children],
@@ -189,11 +205,11 @@ class _Overlay:
                         else None,
                         "divergent": key in self.dimmed,
                         "lens_value": reading.composite_fitness if reading and lensed else None,
-                        # A rate over part of the subset sat a different exam: short of it, the count alone.
-                        "sample_set_fitness": (
-                            reading.fitness if reading and subset_n == self.subset_size else None
-                        ),
-                        "sample_set_n": subset_n if self.subset_size is not None else None,
+                        "overlap": c.facts.overlap
+                        if self.subset_size is None
+                        else None
+                        if rate is None
+                        else LineRate(arm=arm, rate=rate, unit=FITNESS, n=self.subset_size),
                     }
                 ),
             }

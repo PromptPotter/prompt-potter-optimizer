@@ -2,6 +2,7 @@ import type {
   ArmReading,
   HierarchyCandidate,
   HierarchyCycle,
+  LineRate,
   VerificationMark,
 } from "@/lib/api/types";
 
@@ -20,9 +21,9 @@ export interface ArmBar extends BarBase {
   reading: ArmReading;
   // served: `LineArm.open_cells`, the positions of its cells out now.
   openCells: readonly number[];
-  // Null unless this bar answered the WHOLE shared basis.
-  overlap: { rate: number | null; n: number } | null;
-  // served: `dash.verification`, this cycle's own passes on the arm.
+  // served: `facts.overlap`, null unless this bar answered the WHOLE shared basis.
+  overlap: LineRate | null;
+  // served: `LineArm.verify` / `.bench`, this cycle's own passes on the arm.
   verify: VerificationMark | null;
   bench: VerificationMark | null;
 }

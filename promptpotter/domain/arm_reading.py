@@ -113,14 +113,6 @@ if set(DISPLAY_METRIC_INFO) != set(get_args(DisplayMetric.__value__)):
         "DISPLAY_METRIC_INFO is out of step with DisplayMetric (domain/arm_reading.py)"
     )
 
-# A count a surface takes over the candidates it shows, read as "N of M".
-type CandidateCount = Literal["replayed"]
-CANDIDATE_COUNT_WORDS: Worded[CandidateCount, str] = Worded(
-    {
-        "replayed": "Counted per candidate: N of the M shown carry at least one replayed cell.",
-    }
-)
-
 
 def panel_counts(arm: ArmState, fold: ScoreSummary | None) -> tuple[int | None, int | None]:
     match arm:

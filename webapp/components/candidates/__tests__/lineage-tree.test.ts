@@ -56,12 +56,10 @@ function cands(
       cand.facts.individual = id;
       cand.facts.descends_from = from;
       cand.facts.reading.arm = { round, label, key: id };
-      cand.facts.reading.election = {
-        held: true,
-        selected: !r.held && i === r.n - 1,
-        leading: false,
-        crown: null,
-      };
+      const selected = !r.held && i === r.n - 1;
+      cand.facts.reading.election = { held: true, selected, leading: false, crown: null };
+      cand.facts.selected = selected;
+      cand.facts.crown = null;
       cand.facts.main_line = [...line, { round, candidates: [cand.address] }];
       return cand;
     });
@@ -518,6 +516,16 @@ describe("layout, freed: placed", () => {
     expect(nodes.find((n) => n.round === 1)!.isWinner).toBe(true);
   });
 
+  it("a candidate its served facts no longer select wears no crown, whatever its election recorded", () => {
+    const tree = one([2]);
+    const won = candidatesOf(tree.children[0]!).find((c) => c.facts.selected)!;
+    won.facts.selected = false;
+    won.facts.reading.election.crown = "elected";
+    const { nodes } = freed(tree, new Set([A]));
+    const at = nodes.find((n) => n.candKey === won.address)!;
+    expect([at.isWinner, at.crown]).toEqual([false, null]);
+  });
+
   it("single expanded cycle reproduces the intraloop spine (the 'cool one')", () => {
     const { maxCol, nodes, spineByKeyRound } = freed(
       one([2, 2, 1]),
@@ -745,8 +753,8 @@ describe("layout, one tree two ways", () => {
       round: c.facts.reading.arm.round,
       label: c.label,
       address: c.address,
-      is_selected: c.facts.reading.election.selected,
-      crown: c.facts.reading.election.crown,
+      is_selected: c.facts.selected,
+      crown: c.facts.crown,
       descent: { ...NO_DESCENT, descends_from: c.facts.descends_from },
     }));
     const p = paired(rows);

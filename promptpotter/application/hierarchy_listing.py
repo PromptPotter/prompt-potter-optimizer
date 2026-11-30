@@ -4,17 +4,16 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from promptpotter.application.bench.line import cycle_bench, cycle_curve, cycle_verify
+from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.jobs.holds import binding_run_limits
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
-from promptpotter.application.served_dashboard import run_said
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
-from promptpotter.domain.bench import BenchCurve, BenchScore
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import (
     LIFECYCLE_STATUS_LABELS,
     Campaign,
@@ -34,6 +33,7 @@ from promptpotter.domain.cycle_paths import (
     Subject,
 )
 from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
+from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
     CampaignFacts,
@@ -270,7 +270,6 @@ def cycle_entry(
     root: Unread[CampaignRunsWith],
     line: Unread[CampaignConfig],
     bench: BenchScore | None,
-    curve: BenchCurve | None,
 ) -> HierarchyCycle:
     at = CampaignCycle(campaign, cycle_dir.name)
     hop = at.hop
@@ -326,18 +325,22 @@ def cycle_entry(
         elects_on=index.elects_on,
         spend=spent,
         bench=bench,
-        curve=curve,
         verify=None if moment is not None else cycle_verify(stores, at),
         lens_criterion=None,
         lens_shift=None,
+        lens_fork=None,
         origin=None,
         from_candidate=None,
     )
     return HierarchyCycle(
         address=Subject(hop.campaign_id, hop.cycle_id, inside=inside).address,
         parent=Subject(hop.campaign_id, inside=inside).address,
-        # An inner cycle is named for the outer panel cell it measures, by its last segment.
-        label=_cycle_label(mint, hop.cycle_id) if task is None else task.rpartition("/")[2],
+        # A root is named for its dataset, an inner cycle for the outer panel cell it measures.
+        label=campaign.dataset_name
+        if mint == "root"
+        else _cycle_label(mint, hop.cycle_id)
+        if task is None
+        else task.rpartition("/")[2],
         tags=tags,
         figures=_cycle_figures(
             state.status,
@@ -439,13 +442,11 @@ def campaign_entry(
     runs_with = root.value
     held_line = line_config(stores, live_at)
     bench: BenchScore | None = None
-    curve: BenchCurve | None = None
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
     if moment is None and held_line.value is not None:
         try:
             under = resolved(stores, live_at)
             bench = cycle_bench(stores, live_at, under)
-            curve = cycle_curve(stores, live_at, under)
         except ScoringFormulaError as exc:
             held_line = Unread(None, str(exc))
     cycles: dict[str, HierarchyCycle] = {}
@@ -466,7 +467,6 @@ def campaign_entry(
             if hop == holder
             else line_config(stores, CampaignCycle(campaign, hop.cycle_id)),
             bench=bench if hop == holder else None,
-            curve=curve if hop == holder else None,
         )
     live = cycles.get(holder.cycle_id)
     if live is None:
@@ -505,7 +505,7 @@ def campaign_entry(
             label=campaign.label or None,
             short_label=campaign_short_label(campaign),
             root=Subject(campaign.campaign_id, campaign.root_cycle_id, inside=inside).address,
-            root_label=_cycle_label("root", campaign.root_cycle_id),
+            root_label=campaign.dataset_name,
             live_cycle=Subject(campaign.campaign_id, holder.cycle_id, inside=inside).address,
             lifecycle=campaign.lifecycle_status,
             runs_with=runs_with,

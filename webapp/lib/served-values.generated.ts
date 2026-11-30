@@ -876,7 +876,7 @@ export const SERVED: ServedValues = {
     "label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
     "short_label": "OFFLINE — fake optimizer LLM and fake backend; every number is synthetic",
     "root": "justlogic.d234__000010::cycle_000000000011",
-    "root_label": "root ·000000",
+    "root_label": "justlogic/d234",
     "live_cycle": "justlogic.d234__000010::cycle_000000000011",
     "lifecycle": "active",
     "runs_with": {
@@ -912,7 +912,7 @@ export const SERVED: ServedValues = {
     {
      "address": "justlogic.d234__000010::cycle_000000000011",
      "parent": "justlogic.d234__000010",
-     "label": "root ·000000",
+     "label": "justlogic/d234",
      "tags": [
       {
        "kind": "dataset",
@@ -1515,80 +1515,13 @@ export const SERVED: ServedValues = {
        },
        "scopes": []
       },
-      "curve": {
-       "state": "read",
-       "origin": 0.0,
-       "levels": [
-        1.0
-       ],
-       "area": {
-        "measurand": {
-         "kind": "grade",
-         "key": "fitness",
-         "scorer_id": "auto_cfba5044",
-         "binary": false,
-         "unit": "rate"
-        },
-        "rate_a": 0.0,
-        "rate_b": 1.0,
-        "estimate": {
-         "value": 1.0,
-         "ci_lo": 0.943446,
-         "ci_hi": 1.056554,
-         "n": 10,
-         "se": 0.025,
-         "unit": "rate",
-         "form": "lift"
-        },
-        "side": "above",
-        "p_value": 0.001953,
-        "p_floor": 0.001953,
-        "flips": {
-         "gained": 10,
-         "lost": 0,
-         "unchanged": 0
-        },
-        "family": null
-       },
-       "rows": {
-        "000000000000006e": [
-         0.0
-        ],
-        "000000000000006f": [
-         0.0
-        ],
-        "0000000000000070": [
-         0.0
-        ],
-        "0000000000000071": [
-         0.0
-        ],
-        "0000000000000072": [
-         0.0
-        ],
-        "0000000000000073": [
-         0.0
-        ],
-        "0000000000000074": [
-         0.0
-        ],
-        "0000000000000075": [
-         0.0
-        ],
-        "0000000000000076": [
-         0.0
-        ],
-        "0000000000000077": [
-         0.0
-        ]
-       }
-      },
       "verify": {
        "can_run": true,
        "refusal": null
       },
       "lens_criterion": null,
       "lens_shift": null,
+      "lens_fork": null,
       "origin": null,
       "from_candidate": null
      },
@@ -1750,6 +1683,8 @@ export const SERVED: ServedValues = {
      },
      "vs_reference_name": null
     },
+    "selected": true,
+    "crown": "uncontested",
     "stands": false,
     "cycle_latest": false,
     "main_line": [
@@ -1766,8 +1701,16 @@ export const SERVED: ServedValues = {
     "gene_sources": [],
     "lens_value": null,
     "lens_rank_move": null,
-    "sample_set_fitness": null,
-    "sample_set_n": null,
+    "overlap": {
+     "arm": {
+      "key": "0000000000000001",
+      "round": 0,
+      "label": "C0"
+     },
+     "rate": 0.285714,
+     "unit": "rate",
+     "n": 14
+    },
     "divergence": null,
     "divergent": false
    },
@@ -1776,7 +1719,7 @@ export const SERVED: ServedValues = {
   HierarchyCycle: {
    "address": "justlogic.d234__000010::cycle_000000000011",
    "parent": "justlogic.d234__000010",
-   "label": "root ·000000",
+   "label": "justlogic/d234",
    "tags": [
     {
      "kind": "dataset",
@@ -2379,80 +2322,13 @@ export const SERVED: ServedValues = {
      },
      "scopes": []
     },
-    "curve": {
-     "state": "read",
-     "origin": 0.0,
-     "levels": [
-      1.0
-     ],
-     "area": {
-      "measurand": {
-       "kind": "grade",
-       "key": "fitness",
-       "scorer_id": "auto_cfba5044",
-       "binary": false,
-       "unit": "rate"
-      },
-      "rate_a": 0.0,
-      "rate_b": 1.0,
-      "estimate": {
-       "value": 1.0,
-       "ci_lo": 0.943446,
-       "ci_hi": 1.056554,
-       "n": 10,
-       "se": 0.025,
-       "unit": "rate",
-       "form": "lift"
-      },
-      "side": "above",
-      "p_value": 0.001953,
-      "p_floor": 0.001953,
-      "flips": {
-       "gained": 10,
-       "lost": 0,
-       "unchanged": 0
-      },
-      "family": null
-     },
-     "rows": {
-      "000000000000006e": [
-       0.0
-      ],
-      "000000000000006f": [
-       0.0
-      ],
-      "0000000000000070": [
-       0.0
-      ],
-      "0000000000000071": [
-       0.0
-      ],
-      "0000000000000072": [
-       0.0
-      ],
-      "0000000000000073": [
-       0.0
-      ],
-      "0000000000000074": [
-       0.0
-      ],
-      "0000000000000075": [
-       0.0
-      ],
-      "0000000000000076": [
-       0.0
-      ],
-      "0000000000000077": [
-       0.0
-      ]
-     }
-    },
     "verify": {
      "can_run": true,
      "refusal": null
     },
     "lens_criterion": null,
     "lens_shift": null,
+    "lens_fork": null,
     "origin": null,
     "from_candidate": null
    },
@@ -2621,6 +2497,8 @@ export const SERVED: ServedValues = {
        },
        "vs_reference_name": null
       },
+      "selected": true,
+      "crown": "uncontested",
       "stands": false,
       "cycle_latest": false,
       "main_line": [
@@ -2637,8 +2515,16 @@ export const SERVED: ServedValues = {
       "gene_sources": [],
       "lens_value": null,
       "lens_rank_move": null,
-      "sample_set_fitness": null,
-      "sample_set_n": null,
+      "overlap": {
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "rate": 0.285714,
+       "unit": "rate",
+       "n": 14
+      },
       "divergence": null,
       "divergent": false
      },
@@ -2695,7 +2581,7 @@ export const SERVED: ServedValues = {
      "detail": "0.89"
     },
     "round": 3,
-    "arm": "0000000000000079"
+    "arm": "000000000000006f"
    }
   },
   HierarchyTag: {
@@ -3128,7 +3014,7 @@ export const SERVED: ServedValues = {
     "cell_set": {
      "name": "origin_panel",
      "basis": "declared",
-     "id": "000000000000007a",
+     "id": "0000000000000070",
      "dataset_hash": "00000000000000000000000000000014",
      "size": 0
     },
@@ -4081,7 +3967,7 @@ export const SERVED: ServedValues = {
        "cell_set": {
         "name": "origin_panel",
         "basis": "declared",
-        "id": "000000000000007a",
+        "id": "0000000000000070",
         "dataset_hash": "00000000000000000000000000000014",
         "size": 0
        },
@@ -4103,29 +3989,6 @@ export const SERVED: ServedValues = {
       30
      ],
      "hold_up": null
-    }
-   ],
-   "verification": [
-    {
-     "kind": "bench",
-     "arm": {
-      "key": "0000000000000001",
-      "round": 0,
-      "label": "C0"
-     },
-     "state": "done",
-     "rows": 10,
-     "scored": 10,
-     "level": {
-      "value": 0.0,
-      "ci_lo": 0.0,
-      "ci_hi": 0.308497,
-      "n": 10,
-      "se": null,
-      "unit": "rate",
-      "form": "level"
-     },
-     "failed_as": null
     }
    ],
    "composite_fitness_formula": "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))",
@@ -4959,7 +4822,29 @@ export const SERVED: ServedValues = {
       "vs_reference_name": null
      },
      "address": "justlogic.d234__000010::cycle_000000000011/r0/0000000000000001",
-     "open_cells": []
+     "open_cells": [],
+     "verify": null,
+     "bench": {
+      "kind": "bench",
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "state": "done",
+      "rows": 10,
+      "scored": 10,
+      "level": {
+       "value": 0.0,
+       "ci_lo": 0.0,
+       "ci_hi": 0.308497,
+       "n": 10,
+       "se": null,
+       "unit": "rate",
+       "form": "level"
+      },
+      "failed_as": null
+     }
     }
    ],
    "line_count": {
@@ -4970,7 +4855,15 @@ export const SERVED: ServedValues = {
     "sub": null,
     "detail": null
    },
-   "series_version": "000000000000010d",
+   "line_replayed": {
+    "key": "replayed",
+    "tone": "quiet",
+    "label": "Replayed",
+    "value": null,
+    "sub": null,
+    "detail": "Replayed from our own archive — no provider was reached, so the cell cost nothing and there is no discount to report."
+   },
+   "series_version": "0000000000000103",
    "series_held": false,
    "observed": {
     "key": "0000000000000044",
@@ -5175,7 +5068,7 @@ export const SERVED: ServedValues = {
      "cell_set": {
       "name": "origin_panel",
       "basis": "declared",
-      "id": "000000000000007a",
+      "id": "0000000000000070",
       "dataset_hash": "00000000000000000000000000000014",
       "size": 0
      },

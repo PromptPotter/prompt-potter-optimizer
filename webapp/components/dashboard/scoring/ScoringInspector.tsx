@@ -38,8 +38,7 @@ function Inspector({ selected, onClose }: { selected: SelectedCandidate; onClose
     label: selected.label,
     datasetName: null,
   });
-  const benchPass =
-    dash?.verification.find((m) => m.kind === "bench" && m.arm.key === selected.arm) ?? null;
+  const benchPass = dash?.line.find((a) => a.reading.arm.key === selected.arm)?.bench ?? null;
 
   return (
     <section className="scoring-inspector" aria-label="Scoring inspector">

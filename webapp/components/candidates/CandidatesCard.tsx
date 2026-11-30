@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import type { ServedDashboard } from "@/lib/api/types";
+import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
 import { FitnessChart } from "./FitnessChart";
 import { DendrogramStrip } from "./DendrogramStrip";
 import { CandidatesToolbar } from "./CandidatesToolbar";
@@ -21,7 +21,8 @@ function FitnessLegend({ model: m }: { model: CandidatesModel }) {
   return (
     <div className="fitness-legend">
       {legend.map((s) => {
-        const hint = s.hint?.(seriesCtx);
+        const hint = s.words?.hint;
+        const count = s.count?.(seriesCtx);
         const item = (
           <>
             <span
@@ -33,7 +34,8 @@ function FitnessLegend({ model: m }: { model: CandidatesModel }) {
               )}
               style={{ "--ink": `var(${s.ink(seriesCtx)})` } as CSSProperties}
             />
-            {s.legend?.(seriesCtx)}
+            {s.words?.legend}
+            {count == null ? "" : ` · ${count}`}
           </>
         );
         return hint ? (
@@ -95,9 +97,7 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
           {/* A canvas with no reading to draw says so, never paints blank (I1). */}
           {views.every((v) => v.reading === null) && (
             <Empty className="lineage-empty">
-              {views.length === 0
-                ? "No candidate stands on this cycle yet: its rounds are read from the lineage, and it serves none here."
-                : "No candidate on this cycle has a served reading yet, so there is nothing to draw."}
+              {CANDIDATES_EMPTY_WORDS[views.length === 0 ? "no_candidates" : "no_reading"]}
             </Empty>
           )}
           <FitnessChart
@@ -146,8 +146,7 @@ function ReadCandidatesCard({ dash }: { dash: ServedDashboard }) {
             path={m.viewedPath}
             isLive={m.isLive}
             criterion={m.lensCriterion}
-            divergentRound={m.divergentRound}
-            nextRound={m.history.length}
+            fork={m.lensFork}
           />
         )}
       </div>

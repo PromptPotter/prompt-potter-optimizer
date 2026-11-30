@@ -1,16 +1,14 @@
-import type { MeasuredUnit, VerificationMark, DisplayMetric } from "@/lib/api/types";
-import { barLevel, barStarted } from "@/lib/derivations";
-import { unitCount } from "@/lib/format";
+import {
+  CANDIDATE_SERIES_WORDS,
+  type CandidateSeries,
+  type CandidateSeriesWords,
+  type DisplayMetric,
+  type VerificationMark,
+} from "@/lib/api/types";
+import { barLevel } from "@/lib/derivations";
 import type { CandidateBar } from "@/lib/types";
 
-type SeriesKey =
-  | "fitness"
-  | "composite"
-  | "mask"
-  | "overlap"
-  | "verify"
-  | "bench"
-  | "cached";
+type SeriesKey = DisplayMetric | CandidateSeries;
 
 export interface SeriesCtx {
   metrics: ReadonlySet<DisplayMetric>;
@@ -19,19 +17,19 @@ export interface SeriesCtx {
   showOverlap: boolean;
   views: readonly CandidateBar[];
   overlapBasis: number | null;
-  unit: MeasuredUnit;
   displayMetric: DisplayMetric;
 }
 
 interface SeriesSpec {
   key: SeriesKey;
   metric?: DisplayMetric;
-  legend?: (ctx: SeriesCtx) => string;
-  hint?: (ctx: SeriesCtx) => string;
+  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its metric instead.
+  words?: CandidateSeriesWords;
+  // The count its legend carries beside its words: the cells an overlap bar was read on.
+  count?: (ctx: SeriesCtx) => number | null;
   ink: (ctx: SeriesCtx) => string;
   // A mark is a diamond at its candidate's slot: a check on the bar, never a second bar.
   kind: "bar" | "line" | "mark";
-  gap: "floor-when-started" | "sparse";
   mark?: { of: (v: CandidateBar) => VerificationMark | null; filled: boolean };
   valueOf: (v: CandidateBar) => number | null;
   applies: (ctx: SeriesCtx) => boolean;
@@ -59,7 +57,6 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "fitness",
     ink: metricInk("fitness"),
     kind: "bar",
-    gap: "floor-when-started",
     valueOf: (v) => barLevel("fitness", v),
     applies: (c) => c.metrics.has("fitness"),
   },
@@ -68,65 +65,50 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "composite",
     ink: metricInk("composite"),
     kind: "bar",
-    gap: "floor-when-started",
     valueOf: (v) => barLevel("composite", v),
     applies: (c) => c.metrics.has("composite"),
   },
   {
     key: "mask",
-    legend: () => "masked",
-    hint: () =>
-      "Every score re-read under the criterion you built — the on-disk composite is untouched.",
+    words: CANDIDATE_SERIES_WORDS.mask,
     ink: () => "--series-counterfactual",
     kind: "bar",
-    gap: "floor-when-started",
     valueOf: (v) => (v.reading ? v.node.facts.lens_value : null),
     applies: (c) => c.showMask,
   },
   {
     key: "overlap",
-    legend: (c) => (c.overlapBasis == null ? "overlap" : `overlap · ${c.overlapBasis}`),
-    hint: (c) =>
-      `Read on the same ${c.overlapBasis == null ? "cells" : unitCount(c.overlapBasis, c.unit)} — the only bars here that can be differenced against each other, and a candidate that did not answer all of it is blank rather than short. By default the cells C0 and each new best since all answered; pin your own with the set below.`,
+    words: CANDIDATE_SERIES_WORDS.overlap,
+    count: (c) => c.overlapBasis,
     ink: () => "--color-overlap",
     kind: "bar",
-    gap: "sparse",
     valueOf: (v) => (v.reading ? (v.overlap?.rate ?? null) : null),
     applies: (c) =>
       c.showOverlap && c.views.some((v) => v.reading !== null && v.overlap?.rate != null),
   },
   {
     key: "verify",
-    legend: () => "verify",
-    hint: () =>
-      "An open diamond: this candidate on search cells its rounds never bought, read on those fresh cells alone — the check on the level its bar claims. Picked hardest-first, they sit below that level by construction.",
+    words: CANDIDATE_SERIES_WORDS.verify,
     ink: () => "--color-accent",
     kind: "mark",
     mark: { of: verifyOf, filled: false },
-    gap: "sparse",
     valueOf: (v) => markLevel(verifyOf(v)),
     applies: (c) => c.views.some((v) => markLevel(verifyOf(v)) != null),
   },
   {
     key: "bench",
-    legend: () => "bench · held out",
-    hint: () =>
-      "A filled diamond: this candidate on the held-out bench set — questions no round of the search ever read. Graded for the origin as the run starts and for the selection as it ends, so most bars carry none.",
+    words: CANDIDATE_SERIES_WORDS.bench,
     ink: () => "--color-accent",
     kind: "mark",
     mark: { of: benchOf, filled: true },
-    gap: "sparse",
     valueOf: (v) => markLevel(benchOf(v)),
     applies: (c) => c.views.some((v) => markLevel(benchOf(v)) != null),
   },
   {
     key: "cached",
-    legend: () => "share from cache",
-    hint: () =>
-      "Share of each candidate's scored panel that was replayed from the archive rather than measured.",
+    words: CANDIDATE_SERIES_WORDS.cached,
     ink: () => "--color-cache",
     kind: "line",
-    gap: "sparse",
     valueOf: (v) => v.reading?.samples.cached_share ?? null,
     applies: (c) => c.showCache,
   },
@@ -146,12 +128,13 @@ export function seriesColumn(
   spec: SeriesSpec,
   views: readonly CandidateBar[],
 ): (number | null)[] {
-  return views.map((v) => {
-    const raw = spec.valueOf(v);
-    if (raw != null) return raw;
-    return spec.gap === "floor-when-started" && barStarted(v) ? 0 : null;
-  });
+  // A null level draws blank, never 0: no reading is not a reading of nothing.
+  return views.map(spec.valueOf);
 }
+
+// served: a walk still measuring, or one stopped short of its panel, holds less than its panel.
+export const partialPanel = (v: CandidateBar): boolean =>
+  v.reading?.state === "measuring" || v.reading?.walked_short === true;
 
 export interface WhiskerBand {
   anchor: SeriesKey;

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { ServedDashboard } from "@/lib/api/types";
+import { CANDIDATES_EMPTY_WORDS, type ServedDashboard } from "@/lib/api/types";
 import {
   Badge,
   CardFrame,
@@ -149,7 +149,7 @@ function ReadForestCard({ dash }: { dash: ServedDashboard }) {
                 ) : null}
               </>
             ) : (
-              "No rounds on disk yet — the tree appears once round 1 lands."
+              CANDIDATES_EMPTY_WORDS.no_rounds
             )}
           </Empty>
         )}

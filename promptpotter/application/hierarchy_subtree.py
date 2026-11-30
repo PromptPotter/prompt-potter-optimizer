@@ -333,9 +333,9 @@ def _descent(c: _Candidate, everyone: list[_Candidate]) -> None:
 
 @dataclass
 class _ListedCycle:
-    entry: HierarchyCycle
     hop: CycleHop
     index: CycleIndex
+    address: str
     parent: _ListedCycle | None = None
     # Its reads by the ledger offset each stands at: `None` is its head.
     at: dict[int | None, _Read] = field(default_factory=dict)
@@ -347,10 +347,6 @@ class _ListedCycle:
     unplaced: list[HierarchyCampaign] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host.
     hangs_from: _Candidate | None = None
-
-    @property
-    def address(self) -> str:
-        return self.entry.address
 
     @cached_property
     def subject(self) -> Subject:
@@ -434,11 +430,65 @@ def _standing(c: _Candidate, *, stood_on: bool) -> CandidateStanding:
     return CandidateStanding.ORIGIN if c.round == 0 else CandidateStanding.PROPOSED
 
 
+def _listed(held: CycleReads, inside: CyclePath) -> list[_ListedCycle]:
+    """Each cycle *held* lists, in its order, addressed as its listing entry is."""
+    return [
+        _ListedCycle(hop, index, Subject(hop.campaign_id, hop.cycle_id, inside=inside).address)
+        for hop, index, _ in held.cycles
+    ]
+
+
+def _place_lines(
+    stores: Stores, cycles: list[_ListedCycle], moment: Moment | None
+) -> dict[str, _Candidate]:
+    """Every line first, then every candidate's status as a function of those lines: the one
+    verdict on what a supersede retired or a rewind re-ran. Every cycle is read once per offset."""
+    by_address = {c.address: c for c in cycles}
+    for cycle in cycles:
+        up = cycle.index.parent_cycle_id
+        if cycle.index.fork is not None and up is not None:
+            cycle.parent = by_address.get(cycle.subject._replace(cycle_id=up).address)
+
+    def read(cycle: _ListedCycle, offset: int | None) -> _Read:
+        """*cycle* at its head, or as its ledger stood at a fork's cut, over its parent as of ITS cut."""
+        if (got := cycle.at.get(offset)) is None:
+            at = (
+                moment if offset is None else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
+            )
+            rounds = read_cycle(stores, cycle.hop, moment=at)
+            cut, parent = cycle.index.forked_at_offset, cycle.parent
+            below = None if parent is None or cut is None else read(parent, cut)
+            got = cycle.at[offset] = _Read(cycle, rounds, below)
+        return got
+
+    for cycle in cycles:
+        read(cycle, None)
+    found: dict[str, _Candidate] = {}
+    for cycle in cycles:
+        for line in cycle.reads:
+            for key, arm in line.arms.items():
+                if key not in cycle.ran:
+                    c = _Candidate(cycle.at_round(*key), arm, line)
+                    cycle.ran[key] = found[c.address] = c
+                    cycle.candidates.append(c)
+    for cycle in cycles:
+        for line in cycle.reads:
+            for key, ref in line.rereads.items():
+                if (held := found.get(line.address(ref) or "")) is not None:
+                    cycle.ran.setdefault(key, held)
+        superseding = _superseding(cycle, cycles)
+        for c in cycle.candidates:
+            c.status = _status(c, superseding)
+    return found
+
+
 class _Build:
-    """Per-request and thrown away: one subtree read, every cycle read once per offset."""
+    """Per-request and thrown away: one subtree read."""
 
     def __init__(self, moment: Moment | None) -> None:
         self.moment = moment
+        # Each listed cycle's entry, by address: what its card and a retirement's tag name.
+        self.entries: dict[str, HierarchyCycle] = {}
 
     def campaign(
         self,
@@ -451,13 +501,18 @@ class _Build:
         host: _Candidate | None,
     ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
-        index_of = {hop.cycle_id: index for hop, index, _ in held.cycles}
-        cycles = [
-            _ListedCycle(listed, hop, index_of[hop.cycle_id])
-            for listed in entry.children
-            for hop in (Subject.parse_address(listed.address).path[-1],)
-        ]
-        self._place(stores, cycles, host)
+        self.entries |= {listed.address: listed for listed in entry.children}
+        cycles = _listed(held, inside)
+        found = _place_lines(stores, cycles, self.moment)
+        for cycle in cycles:
+            spec, then = cycle.index.fork, cycle.head.below
+            if spec is None:
+                cycle.hangs_from = host
+            elif then is not None and (address := then.address(spec.from_candidate)) is not None:
+                cycle.hangs_from = found[address]
+        everyone = list(found.values())
+        for c in everyone:
+            _descent(c, everyone)
         for cycle in cycles:
             sandbox = inner_sandbox_store(stores, cycle.hop)
             if sandbox is not None and depth > 0:
@@ -485,54 +540,6 @@ class _Build:
         return HierarchyCampaign(
             **dict(entry) | {"children": children, "delete": None, "facts": facts}
         )
-
-    def _place(self, stores: Stores, cycles: list[_ListedCycle], host: _Candidate | None) -> None:
-        """Every line first, then every candidate's status as a function of those lines."""
-        by_address = {c.address: c for c in cycles}
-        for cycle in cycles:
-            spawn = cycle.entry.facts.spawn
-            cycle.parent = None if spawn is None else by_address.get(spawn.parent)
-        for cycle in cycles:
-            self._read(stores, cycle, None)
-        found: dict[str, _Candidate] = {}
-        for cycle in cycles:
-            for read in cycle.reads:
-                for key, arm in read.arms.items():
-                    if key not in cycle.ran:
-                        c = _Candidate(cycle.at_round(*key), arm, read)
-                        cycle.ran[key] = found[c.address] = c
-                        cycle.candidates.append(c)
-        for cycle in cycles:
-            spec, then = cycle.index.fork, cycle.head.below
-            if spec is None:
-                cycle.hangs_from = host
-            elif then is not None and (address := then.address(spec.from_candidate)) is not None:
-                cycle.hangs_from = found[address]
-        for cycle in cycles:
-            for read in cycle.reads:
-                for key, ref in read.rereads.items():
-                    if (held := found.get(read.address(ref) or "")) is not None:
-                        cycle.ran.setdefault(key, held)
-            superseding = _superseding(cycle, cycles)
-            for c in cycle.candidates:
-                c.status = _status(c, superseding)
-        everyone = list(found.values())
-        for c in everyone:
-            _descent(c, everyone)
-
-    def _read(self, stores: Stores, cycle: _ListedCycle, offset: int | None) -> _Read:
-        """*cycle* at its head, or as its ledger stood at a fork's cut, over its parent as of ITS cut."""
-        if (read := cycle.at.get(offset)) is None:
-            moment = (
-                self.moment
-                if offset is None
-                else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
-            )
-            got = read_cycle(stores, cycle.hop, moment=moment)
-            cut, parent = cycle.index.forked_at_offset, cycle.parent
-            below = None if parent is None or cut is None else self._read(stores, parent, cut)
-            read = cycle.at[offset] = _Read(cycle, got, below)
-        return read
 
     def _inner(
         self,
@@ -602,7 +609,7 @@ class _Build:
             )
         hung = cycle.hangs_from
         facts = CycleEntryFacts(
-            **dict(cycle.entry.facts)
+            **dict(self.entries[cycle.address].facts)
             | {
                 "origin": head.crown(0) if 0 in head.owner.candidates else None,
                 "from_candidate": None
@@ -611,7 +618,8 @@ class _Build:
             }
         )
         return HierarchyCycle(
-            **dict(cycle.entry) | {"children": [*rounds, *cycle.unplaced], "facts": facts}
+            **dict(self.entries[cycle.address])
+            | {"children": [*rounds, *cycle.unplaced], "facts": facts}
         )
 
     def _candidate(
@@ -629,7 +637,7 @@ class _Build:
         tags = [HierarchyTag(kind="verdict", value=verdict, label=ARM_VERDICT_LABELS[verdict])]
         if retired:
             by = c.status.by if isinstance(c.status, _Retired) else cycle
-            tags.append(superseded_tag(by.address, by.entry.facts.mint))
+            tags.append(superseded_tag(by.address, self.entries[by.address].facts.mint))
         lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
@@ -637,6 +645,8 @@ class _Build:
             variations=list(lineage.variations),
             standing=standing,
             reading=reading,
+            selected=not retired and reading.election.selected,
+            crown=None if retired else reading.election.crown,
             stands=c.address == stands,
             cycle_latest=c.address == latest,
             main_line=_main_line(c),
@@ -646,8 +656,7 @@ class _Build:
             gene_sources=c.gene_sources,
             lens_value=None,
             lens_rank_move=None,
-            sample_set_fitness=None,
-            sample_set_n=None,
+            overlap=reading.on_origin_panel,
             divergence=None,
             divergent=False,
         )
@@ -765,6 +774,15 @@ def subtree_moment(
     if not layout.cycle_dir.is_dir():
         raise NotFoundError(f"Cycle '{leaf.campaign_id}/{leaf.cycle_id}' not found")
     return Moment(layout.ledger, at)
+
+
+def line_retired(stores: Stores, hop: CycleHop, moment: Moment | None) -> frozenset[str]:
+    """Every candidate of *hop*'s campaign the tree tags `superseded` (retired or rewound), by
+    address: its cycles' lines placed as the tree places them, and nothing of the tree built."""
+    inside = stores.campaigns.subject(hop).inside
+    held = campaign_cycle_reads(stores, stores.campaigns.campaign(hop.campaign_id), moment=moment)
+    placed = _place_lines(stores, _listed(held, inside), moment)
+    return frozenset(a for a, c in placed.items() if c.status != "live")
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:

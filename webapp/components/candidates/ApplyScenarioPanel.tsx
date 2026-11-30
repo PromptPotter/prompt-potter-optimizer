@@ -2,21 +2,20 @@ import { useState } from "react";
 import { commands, cycleAddress } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { FailureLine, HoverCard } from "@/components/ui";
+import { FailureLine, HoverCard, Said } from "@/components/ui";
 import { encodeCyclePath, type CyclePath } from "@/lib/ids";
+import type { LensFork } from "@/lib/api/types";
 
 export function ApplyScenarioPanel({
   path,
   isLive,
   criterion,
-  divergentRound,
-  nextRound,
+  fork,
 }: {
   path: CyclePath | null;
   isLive: boolean;
   criterion: string | null;
-  divergentRound: number | null;
-  nextRound: number;
+  fork: LensFork | null;
 }) {
   const scope = path && encodeCyclePath(path);
   const cmd = useCommand<"apply-scenario">("apply-scenario", scope);
@@ -26,8 +25,8 @@ export function ApplyScenarioPanel({
   // The readout is every reader's; the fork is pressed only where its reader files one.
   const forks = useFiles(path)("fork-cycle");
 
-  if (!criterion || !path) return null;
-  const at = divergentRound ?? nextRound;
+  if (!criterion || !path || !fork) return null;
+  const at = fork.round;
   const pending = cmd.pending !== null;
 
   const apply = () =>
@@ -46,23 +45,9 @@ export function ApplyScenarioPanel({
 
   return (
     <div className="mask-apply">
+      {/* served: `LensFork.lede`, worded where the cut is decided. */}
       <p className="note-lede">
-        {divergentRound !== null ? (
-          <>
-            Under this criterion the record and the counterfactual <strong>part at round{" "}
-            {divergentRound}</strong> — rounds 0–{divergentRound - 1} are a stretch both readings
-            agree on. Applying it keeps those and continues from {divergentRound}. Nothing past
-            that point is claimed: the run would have stood on a parent it never had, so there is
-            no measurement to read.
-          </>
-        ) : (
-          <>
-            This criterion <strong>never parts from the record</strong> — every election it
-            re-decides lands on the winner that was crowned. Applying it keeps all{" "}
-            {nextRound} measured round{nextRound === 1 ? "" : "s"} and changes only what happens
-            from round {nextRound}.
-          </>
-        )}
+        <Said tone={fork.lede.tone} label={fork.lede.label} value={fork.lede.value} sub={fork.lede.sub} />
       </p>
       <p className="note-info">
         The criterion and the sample subset are the only two settings a preview can reach: both

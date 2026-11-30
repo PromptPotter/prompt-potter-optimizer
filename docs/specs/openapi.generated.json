@@ -1578,81 +1578,6 @@
         "title": "BankSnippetPayload",
         "type": "object"
       },
-      "BenchCurve": {
-        "additionalProperties": false,
-        "description": "A line's held-out curve: per round of its budget, the standing selection's headline on the\nbench rows, and its area, paired row by row with the origin's.",
-        "properties": {
-          "area": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/MeasuredLift"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Per bench row, the standing selection's grade averaged over the budget's rounds less the origin's, one paired t over the rows every pass scored. Null exactly where `state` is not `read`; a line that never adopted reads 0."
-          },
-          "levels": {
-            "description": "Per round of the line's round budget, the standing selection's headline, the last held forward; null where its pass read nothing or was never sent.",
-            "items": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": "Levels",
-            "type": "array"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The origin's headline on its pass; null where it read nothing.",
-            "title": "Origin"
-          },
-          "rows": {
-            "additionalProperties": {
-              "items": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "type": "array"
-            },
-            "description": "By `Sample.key`: the origin's headline grade, then the standing selection's per round; null where unscored.",
-            "title": "Rows",
-            "type": "object"
-          },
-          "state": {
-            "$ref": "#/components/schemas/ReadingState",
-            "description": "`read`, or why the area reads nothing: the first unread pass of the origin and each standing selection, in the order they stood."
-          }
-        },
-        "required": [
-          "state",
-          "origin",
-          "levels",
-          "area",
-          "rows"
-        ],
-        "title": "BenchCurve",
-        "type": "object"
-      },
       "BenchPass": {
         "additionalProperties": false,
         "properties": {
@@ -3005,6 +2930,22 @@
         "additionalProperties": false,
         "description": "One arm a round proposed; everything measured or decided about it is its `reading`.",
         "properties": {
+          "crown": {
+            "anyOf": [
+              {
+                "enum": [
+                  "elected",
+                  "uncontested"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`reading.election.crown` while it stands on its line; null once retired.",
+            "title": "Crown"
+          },
           "cycle_latest": {
             "description": "The newest candidate its cycle proposed.",
             "title": "Cycle Latest",
@@ -3102,33 +3043,25 @@
             "title": "Main Line",
             "type": "array"
           },
+          "overlap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its rate on the request's shared basis: fitness over the `samples=` subset where it carries a scoreable verdict for ALL of it, else `reading.on_origin_panel`. Null short of the whole basis: a shorter denominator sat another exam."
+          },
           "reading": {
             "$ref": "#/components/schemas/ArmReading",
             "description": "`reading.arm` is the key every per-cycle document of this cycle speaks; `reading.sp_hash` joins to the archive rows. A retired candidate's election is its round's as recorded: its `retired` verdict says it no longer stands."
           },
-          "sample_set_fitness": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fitness over the request's `samples=` subset, served only where this candidate carries a scoreable verdict for ALL of it. Null without a `samples=` mask.",
-            "title": "Sample Set Fitness"
-          },
-          "sample_set_n": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How many of the `samples=` subset this candidate carries a scoreable verdict for. Null without a `samples=` mask.",
-            "title": "Sample Set N"
+          "selected": {
+            "description": "Its round's election selected it and it still stands on its line: false on a retired candidate, whatever `reading.election` recorded.",
+            "title": "Selected",
+            "type": "boolean"
           },
           "standing": {
             "$ref": "#/components/schemas/CandidateStanding"
@@ -3152,6 +3085,8 @@
           "variations",
           "standing",
           "reading",
+          "selected",
+          "crown",
           "stands",
           "cycle_latest",
           "main_line",
@@ -3161,8 +3096,7 @@
           "gene_sources",
           "lens_value",
           "lens_rank_move",
-          "sample_set_fitness",
-          "sample_set_n",
+          "overlap",
           "divergence",
           "divergent"
         ],
@@ -5192,17 +5126,6 @@
             ],
             "description": "The campaign's bench, on the cycle holding the line, read whole at the head; null on every other cycle (the line's reads `held_elsewhere` there) and under a moment."
           },
-          "curve": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchCurve"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The line's held-out curve and its area, where `bench` is served and the line banked an origin pass; null otherwise."
-          },
           "elects_on": {
             "anyOf": [
               {
@@ -5237,6 +5160,17 @@
             ],
             "description": "The `per_cell` formula this cycle was read under for the request's lens — a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a fork applying the lens carries as `scoring.per_cell`. Null without one, and in the listing.",
             "title": "Lens Criterion"
+          },
+          "lens_fork": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LensFork"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a fork applying the request's lens or sample mask cuts. Null without one, and in the listing."
           },
           "lens_shift": {
             "anyOf": [
@@ -5329,10 +5263,10 @@
           "elects_on",
           "spend",
           "bench",
-          "curve",
           "verify",
           "lens_criterion",
           "lens_shift",
+          "lens_fork",
           "origin",
           "from_candidate"
         ],
@@ -7592,6 +7526,7 @@
           "bench",
           "rounds",
           "candidates",
+          "replayed",
           "selection",
           "lift",
           "lift_per_usd",
@@ -9659,6 +9594,33 @@
         "title": "LeafShare",
         "type": "object"
       },
+      "LensFork": {
+        "additionalProperties": false,
+        "description": "Where the record and its re-reading part: the round a fork carrying the lens is cut at.",
+        "properties": {
+          "lede": {
+            "$ref": "#/components/schemas/Said",
+            "description": "What applying the lens keeps and where it continues."
+          },
+          "parts": {
+            "description": "The re-reading parts from the record at `round`.",
+            "title": "Parts",
+            "type": "boolean"
+          },
+          "round": {
+            "description": "The first round the re-reading re-elects or dims; where it parts nowhere, the next round, after every closed one.",
+            "title": "Round",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "round",
+          "parts",
+          "lede"
+        ],
+        "title": "LensFork",
+        "type": "object"
+      },
       "LensShift": {
         "additionalProperties": false,
         "description": "What the request's lens did to one cycle's candidate ordering.",
@@ -10064,6 +10026,17 @@
             "title": "Address",
             "type": "string"
           },
+          "bench": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationMark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same, of its held-out bench pass."
+          },
           "open_cells": {
             "description": "`LiveCandidate.open_cells`; empty on a closed round.",
             "items": {
@@ -10074,11 +10047,24 @@
           },
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
+          },
+          "verify": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerificationMark"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "This arm's latest verify pass on the cycle's ledger, in flight or ended."
           }
         },
         "required": [
           "reading",
-          "address"
+          "address",
+          "verify",
+          "bench"
         ],
         "title": "LineArm",
         "type": "object"
@@ -16472,7 +16458,7 @@
             "description": "The call holding the walk and for how long (`held_call`); null until a call has run past `CALL_HOLDS_AFTER_S`, and where its cell is unknown."
           },
           "line": {
-            "description": "The cycle's candidate line, read across its fork chain: every closed round's arms in round order, then the round in flight's while no round file holds it. The bars, the tree strip and the chart are views of it.",
+            "description": "The cycle's candidate line, read across its fork chain: every closed round's arms in round order, then the round in flight's while no round file holds it; an arm the tree tags `superseded` is off it. The bars, the tree strip and the chart are views of it.",
             "items": {
               "$ref": "#/components/schemas/LineArm"
             },
@@ -16482,6 +16468,10 @@
           "line_count": {
             "$ref": "#/components/schemas/Figure",
             "description": "The masthead's CANDIDATES figure: the proposals of `line` scored so far, counted over the whole line whether or not `series_held` elides its closed arms."
+          },
+          "line_replayed": {
+            "$ref": "#/components/schemas/Figure",
+            "description": "The arms of `line` carrying a replayed cell, as N of its M; no value at none."
           },
           "live": {
             "description": "Whether a producer is appending to the cycle now; false on a replay at a moment (`at`). The one liveness: `active`, `walk` and `round_axis.live` follow it.",
@@ -16665,14 +16655,6 @@
             ],
             "description": "The fork a supersede moved this cycle's line to, its cycle id the `value`: what runs now runs there. Null where the line is its own."
           },
-          "verification": {
-            "description": "Each arm's latest verify and held-out bench pass on this cycle's ledger, in flight or ended; its rows are no round's cells.",
-            "items": {
-              "$ref": "#/components/schemas/VerificationMark"
-            },
-            "title": "Verification",
-            "type": "array"
-          },
           "walk": {
             "anyOf": [
               {
@@ -16718,6 +16700,7 @@
           "successor",
           "line",
           "line_count",
+          "line_replayed",
           "series_version",
           "series_held",
           "observed",

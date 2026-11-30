@@ -137,8 +137,7 @@ describe("a press's state is the subject's it was pressed on", () => {
         path={path}
         isLive={false}
         criterion="mean"
-        divergentRound={null}
-        nextRound={2}
+        fork={{ round: 2, parts: false, lede: { key: "lens_fork", tone: "quiet", label: "held", value: null, sub: null, detail: null } }}
       />
     );
     await moved(panel, () =>
@@ -150,6 +149,21 @@ describe("a press's state is the subject's it was pressed on", () => {
     expect(
       screen.getByRole("button", { name: "Apply from round 2" }),
     ).toBeTruthy();
+  });
+
+  it("ApplyScenarioPanel: forks at the served lens_fork round under its served lede", async () => {
+    const fork = vi.spyOn(commands, "fork-cycle").mockResolvedValue({} as never);
+    view("A");
+    render(
+      <InWorkspace>
+        <ApplyScenarioPanel path={path} isLive={false} criterion="mean" fork={{ round: 3, parts: true, lede: { key: "lens_fork", tone: "quiet", label: "the readings", value: "part at round 3", sub: "past it", detail: null } }} />
+      </InWorkspace>,
+    );
+    const button = await screen.findByRole("button", { name: "Apply from round 3" });
+    // The lede's stressed part is the served `value`, drawn strong.
+    expect(screen.getByText("part at round 3").tagName).toBe("STRONG");
+    await act(async () => fireEvent.click(button));
+    expect(fork.mock.calls[0]![0]).toMatchObject({ round: 3, keep_rounds: true });
   });
 
   it("RunLimitsControl: A's applied note paints nothing on B", async () => {

@@ -64,6 +64,7 @@ from promptpotter.application.hierarchy_subtree import (
     LineOwners,
     Reach,
     Walked,
+    _Build,
     earlier_measured,
     hierarchy_subtree,
     inner_host,
@@ -2086,6 +2087,75 @@ def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain
     )
     assert on_fork.spend.billed_tokens == dash.spend_metered.billed_tokens, (
         "the fork's Spend figure is not the bill its dashboard folds beside it"
+    )
+
+
+# A superseded cycle's line is what its tree still stands on: the tail its fork retired is the
+# tree's to draw, and its CANDIDATES figure counts that same line.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_superseded_cycles_line_serves_only_the_arms_its_tree_stands_on(
+    displaced: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    parent = displaced.made.parent
+    built = 0
+    real = _Build.campaign
+
+    def counted(*args: Any, **kwargs: Any) -> HierarchyCampaign:
+        nonlocal built
+        built += 1
+        return real(*args, **kwargs)
+
+    with displaced.reading() as stores:
+        tree = hierarchy_subtree(
+            stores, Subject(parent.campaign_id).address, None, None, moment=None
+        )
+        monkeypatch.setattr(_Build, "campaign", counted)
+        dash = served_dashboard(stores, parent)
+    assert built == 0, "a dashboard read builds its campaign's tree"
+    retired = {
+        e.address
+        for e in entries_under(tree)
+        if isinstance(e, HierarchyCandidate) and e.tag("superseded") is not None
+    }
+    assert isinstance(dash, ServedDashboard) and retired, "guard: the fork retired no parent arm"
+    line = {a.address for a in dash.line}
+    assert line and not line & retired, "the line serves an arm its tree retired"
+    scored = sum(1 for a in dash.line if a.reading.role.is_proposal and a.reading.own is not None)
+    assert dash.line_count.value == str(scored), "CANDIDATES counts arms the line does not serve"
+
+
+# One name per cycle: a root is its dataset, and the sidebar's group reads that same label.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_campaigns_root_label_is_the_label_its_root_cycle_serves(displaced: Shared) -> None:
+    parent = displaced.made.parent
+    with displaced.reading() as stores:
+        tree = hierarchy_subtree(
+            stores, Subject(parent.campaign_id).address, None, None, moment=None
+        )
+    assert isinstance(tree, HierarchyCampaign)
+    cycles = {e.address: e for e in entries_under(tree) if isinstance(e, HierarchyCycle)}
+    root = cycles[tree.facts.root]
+    assert len(cycles) > 1, "guard: the campaign holds no fork to name apart"
+    dataset = root.tag("dataset")
+    assert dataset is not None and root.label == dataset.value, "a root is not named its dataset"
+    assert tree.facts.root_label == root.label, "the sidebar names the root apart from its tree"
+    assert all(c.label != root.label for a, c in cycles.items() if a != root.address), (
+        "a fork wears its root's name"
+    )
+
+
+# A fork replays its prefix: its REPLAYED figure counts the line's arms holding a replayed cell.
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_forks_replayed_figure_counts_the_line_arms_carrying_a_replayed_cell(
+    displaced: Shared,
+) -> None:
+    with displaced.reading() as stores:
+        dash = served_dashboard(stores, displaced.made.fork)
+    assert isinstance(dash, ServedDashboard)
+    replayed = sum(1 for a in dash.line if a.reading.samples.cached)
+    assert replayed, "guard: the fork replayed no cell its line carries"
+    assert dash.line_replayed.value == f"{replayed} of {len(dash.line)}", (
+        "REPLAYED counts arms other than the line's replayed ones"
     )
 
 

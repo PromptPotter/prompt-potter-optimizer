@@ -21,7 +21,6 @@ import {
   NODE_R,
   TOP_PAD,
   extentKeys,
-  laneName,
   layout,
   type CladogramAnchor,
   type Density,
@@ -290,7 +289,7 @@ export function Forest({
                 height={bandH(l)}
                 className="family-cladogram-lane-hit"
                 {...pressable(() => onLaneActivate(cycle.address))}
-                aria-label={`${verb} ${laneName(cycle)}`}
+                aria-label={`${verb} ${cycle.label}`}
                 style={{ cursor: "pointer" }}
               >
                 <title>
@@ -319,7 +318,7 @@ export function Forest({
               const cycleSelected = n.cyclePathKey === viewedKey;
               const layoutEntry = laneByKey.get(n.cycleKey);
               const nodeCycleId = pathLeaf(n.cyclePath).cycleId;
-              const cycName = layoutEntry ? laneName(layoutEntry.cycle) : nodeCycleId;
+              const cycName = layoutEntry ? layoutEntry.cycle.label : nodeCycleId;
               const isDivergence = n.divergence !== null;
               const isDivergent = n.divergent;
               const ink = inkOf(n);

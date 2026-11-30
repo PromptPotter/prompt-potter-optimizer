@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any, Literal, get_args
+from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import Field
 
@@ -21,12 +21,19 @@ from promptpotter.domain.origin_panel import (
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
+from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase
+from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import floor_said, health_reading
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.round_health import DegradationHealth, HealthGrade, HealthReading
+from promptpotter.domain.round_health import (
+    HEALTH_GRADE_INFO,
+    DegradationHealth,
+    HealthGrade,
+    HealthReading,
+)
 from promptpotter.domain.ruler import LevelSeries
-from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.said import Said, Tone, pinned
 from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
@@ -218,6 +225,54 @@ class LineArm(DashboardCandidate):
     open_cells: list[int] = Field(
         default_factory=list, description="`LiveCandidate.open_cells`; empty on a closed round."
     )
+    verify: VerificationMark | None = Field(
+        description="This arm's latest verify pass on the cycle's ledger, in flight or ended."
+    )
+    bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
+
+
+# A series the Candidates chart draws beside a metric's own bar, each named by its legend.
+type CandidateSeries = Literal["mask", "overlap", "verify", "bench", "cached"]
+
+
+class CandidateSeriesWords(NamedTuple):
+    legend: str
+    hint: str
+
+
+CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, CandidateSeriesWords] = Worded(
+    {
+        "mask": CandidateSeriesWords(
+            "masked",
+            "Every score re-read under the criterion you built — the on-disk composite is "
+            "untouched.",
+        ),
+        "overlap": CandidateSeriesWords(
+            "overlap",
+            "Read on the same cells — the only bars here that can be differenced against each "
+            "other, and a candidate that did not answer all of them is blank rather than short. By "
+            "default the cells C0 and each new best since all answered; pin your own with the set "
+            "below.",
+        ),
+        "verify": CandidateSeriesWords(
+            "verify",
+            "An open diamond: this candidate on search cells its rounds never bought, read on "
+            "those fresh cells alone — the check on the level its bar claims. Picked "
+            "hardest-first, they sit below that level by construction.",
+        ),
+        "bench": CandidateSeriesWords(
+            "bench · held out",
+            "A filled diamond: this candidate on the held-out bench set — questions no round of "
+            "the search ever read. Graded for the origin as the run starts and for the selection "
+            "as it ends, so most bars carry none.",
+        ),
+        "cached": CandidateSeriesWords(
+            "share from cache",
+            "Share of each candidate's scored panel that was replayed from the archive rather "
+            "than measured.",
+        ),
+    }
+)
 
 
 class OptimizerLimit(FrozenModel):
@@ -570,3 +625,32 @@ def served_rounds(
             )
         )
     return served
+
+
+def run_said(
+    error: ErrorRecord | None,
+    run_phase: RunPhase,
+    health: RoundHealth | None,
+    *clocked: Said,
+) -> Said | None:
+    """The loudest of the run's fault, its last round's critical health and the *clocked* rows a
+    read with a clock adds, where loud enough: the one line each medium pins for this run."""
+    rows = list(clocked)
+    if error is not None:
+        rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
+    # A run holding for the operator says why on its own card.
+    if (
+        health is not None
+        and health.grade == "critical"
+        and health.reading is not None
+        and not RUN_PHASE_INFO[run_phase].awaits_operator
+    ):
+        rows.append(
+            Said(
+                key="round_critical",
+                tone=HEALTH_GRADE_INFO["critical"].tone,
+                label=health.reading.title,
+                detail=health.reading.advice,
+            )
+        )
+    return pinned(rows)

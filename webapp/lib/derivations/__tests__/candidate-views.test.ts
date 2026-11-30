@@ -28,7 +28,6 @@ const EMPTY = {
   index: EMPTY_LINEAGE,
   line: [] as LineArm[],
   sampleSet: null,
-  marks: [],
   every: true,
 };
 
@@ -94,6 +93,8 @@ const lineOf = (kids: HierarchyCandidate[]): LineArm[] =>
     address: k.address,
     reading: k.facts.reading,
     open_cells: [],
+    verify: null,
+    bench: null,
   }));
 // A cycle viewed as served: the tree lists its candidates, its dashboard serves their line.
 const viewed = (kids: HierarchyCandidate[], line: LineArm[] = lineOf(kids)) => {
@@ -129,15 +130,7 @@ const run = (id: string, facts: Partial<CycleEntryFacts>, label?: string) => {
       { campaignId: "inner__1", cycleId: id },
     ]),
     parent: `${C}~inner__1`,
-    // A cycle measuring the `justlogic` dataset.
-    tags: [
-      fixture("HierarchyTag", {
-        kind: "dataset",
-        value: "justlogic",
-        label: "justlogic",
-      }),
-      fixture("HierarchyTag", { kind: "mint", value: "inner", label: "inner" }),
-    ],
+    tags: [fixture("HierarchyTag", { kind: "mint", value: "inner", label: "inner" })],
     ...(label === undefined ? {} : { label }),
   });
   c.facts = { ...c.facts, mint: "inner", ...facts };
@@ -154,7 +147,7 @@ describe("a bar is its line row, keyed into the tree by address", () => {
     const bars = candidateBars(
       viewed(
         [tree],
-        [{ address: tree.address, reading: live, open_cells: [3, 4] }],
+        [{ address: tree.address, reading: live, open_cells: [3, 4], verify: null, bench: null }],
       ),
     );
     expect(bars[0]?.reading).toBe(live);
@@ -168,6 +161,8 @@ describe("a bar is its line row, keyed into the tree by address", () => {
       address: `${C}/r1/gone`,
       reading: fixture("ArmReading"),
       open_cells: [],
+      verify: null,
+      bench: null,
     };
     expect(
       candidateBars(viewed(kids, [...lineOf(kids), gone])).map((b) => b.key),
@@ -177,13 +172,13 @@ describe("a bar is its line row, keyed into the tree by address", () => {
 
 describe("cycle bars carry no verdict", () => {
   const runs = runsUnder([
-    run("r1", { standing: standsAt(0.6) }),
+    run("r1", { standing: standsAt(0.6) }, "justlogic"),
     run("r2", { task: "justlogic/seed-2", standing: standsAt(0.3) }, "seed-2"),
     run("r3", {
       standing: fixture("RunStanding", {
         vs_origin: SERVED.OverlapReading.lead,
       }),
-    }),
+    }, "inner ·r3"),
   ]);
 
   it("draws a run at its selection's served rate against its origin, blank where no pair was read", () => {
@@ -194,19 +189,12 @@ describe("cycle bars carry no verdict", () => {
       null,
       null,
     ]);
-    expect(bars.map((b) => b.label)).toEqual([
-      "justlogic",
-      "seed-2",
-      "justlogic",
-    ]);
+    // served: `label`, the one name every surface reads; the bar derives none.
+    expect(bars.map((b) => b.label)).toEqual(["justlogic", "seed-2", "inner ·r3"]);
   });
 
   it("holds no reading and no basis — a run is not a scored row", () => {
-    const bars = candidateBars({
-      ...EMPTY,
-      viewedNode: runs,
-      sampleSet: [1, 2],
-    });
+    const bars = candidateBars({ ...EMPTY, viewedNode: runs });
     expect(bars[0]).toMatchObject({
       reading: null,
       node: { entry_kind: "cycle" },
@@ -222,50 +210,23 @@ describe("cycle bars carry no verdict", () => {
 });
 
 describe("the overlap channel — drawn only on the WHOLE basis", () => {
-  const onPanel = (n: number, onSet: number | null = 0.5) =>
-    viewed([
-      arm(
-        "a",
-        "C1.1",
-        {
-          own: own(0.7, 12),
-          on_origin_panel: {
-            arm: { round: 1, label: "C1.1", key: "a" },
-            rate: 0.55,
-            unit: "rate",
-            n,
-          },
-        },
-        { sample_set_fitness: onSet, sample_set_n: 6 },
-      ),
-    ]);
+  // served: `facts.overlap`, the subset's rate under `samples=`, else the origin-panel rate.
+  const rate = { arm: { round: 1, label: "C1.1", key: "a" }, rate: 0.55, unit: "score", n: 20 } as const;
+  const onBasis = (overlap: typeof rate | null) =>
+    viewed([arm("a", "C1.1", { own: own(0.7, 12) }, { overlap })]);
 
-  it("re-bases on a picked sample set and leaves the level alone", () => {
-    const bars = candidateBars({
-      ...onPanel(20),
-      sampleSet: [1, 2, 3, 4, 5, 6],
-    });
-    expect(bars[0]).toMatchObject({ overlap: { rate: 0.5, n: 6 } });
+  it("draws the served overlap as it came and leaves the level alone", () => {
+    const bars = candidateBars(onBasis(rate));
+    expect(bars[0]).toMatchObject({ overlap: rate });
     expect(barLevel("fitness", bars[0]!)).toBe(0.7);
   });
 
-  it("blanks a candidate served no rate on the picked set", () => {
-    const bars = candidateBars({
-      ...onPanel(20, null),
-      sampleSet: [1, 2, 3, 4, 5, 6, 7, 8],
-    });
-    // 6 of 8 is a different exam from 8 of 8, so the server holds the rate back.
-    expect(bars[0]).toMatchObject({ overlap: null });
-    expect(barLevel("fitness", bars[0]!)).toBe(0.7);
-  });
-
-  it("draws the SERVED origin-panel rate as it came", () => {
-    const bars = candidateBars(onPanel(20));
-    expect(bars[0]).toMatchObject({ overlap: { rate: 0.55, n: 20 } });
+  it("blanks a candidate the read served no overlap", () => {
+    expect(candidateBars(onBasis(null))[0]).toMatchObject({ overlap: null });
   });
 });
 
-it("drops the tail a supersede cut retired — one round of three, never six", () => {
+it("draws the served line whole: the tail a supersede cut retired is off it, never filtered here", () => {
   const retired = {
     tags: [
       fixture("HierarchyTag", {
@@ -275,15 +236,10 @@ it("drops the tail a supersede cut retired — one round of three, never six", (
       }),
     ],
   };
+  const tail = [arm("old1", "C10.1", { own: own(0.29) }, {}, retired), arm("old2", "C10.2")];
   const live = [arm("new1", "C10.1", { own: own(0.26) }), arm("new2", "C10.2")];
-  const bars = candidateBars(
-    // Both sides share labels, so nothing but the `superseded` tag separates them.
-    viewed([
-      arm("old1", "C10.1", { own: own(0.29) }, {}, retired),
-      arm("old2", "C10.2", { own: own(0.43) }, {}, retired),
-      ...live,
-    ]),
-  );
+  // served: the line holds the live arms alone; the tree still lists the tail.
+  const bars = candidateBars(viewed([...tail, ...live], lineOf(live)));
   expect(bars.map((b) => b.key)).toEqual(live.map((c) => c.address));
   // `idx` numbers the bars actually drawn — it is the join to the dendrogram beneath them.
   expect(bars.map((b) => b.idx)).toEqual([0, 1]);
@@ -333,7 +289,7 @@ it("reads a held round as its leading arm alone, and a round not yet held whole"
   expect(candidateBars(shown)).toHaveLength(5);
 });
 
-it("hangs each pass on the arm it measures, by kind, and on no other", () => {
+it("draws each pass its line row serves, by kind, and on no other", () => {
   const mark = (
     kind: VerificationMark["kind"],
     key: string,
@@ -348,10 +304,9 @@ it("hangs each pass on the arm it measures, by kind, and on no other", () => {
   });
   const bench = mark("bench", "b");
   const verify = mark("verify", "a");
-  const bars = candidateBars({
-    ...viewed([arm("a", "C1.1"), arm("b", "C1.2")]),
-    marks: [bench, verify],
-  });
+  const kids = [arm("a", "C1.1"), arm("b", "C1.2")];
+  const [a, b] = lineOf(kids);
+  const bars = candidateBars(viewed(kids, [{ ...a!, verify }, { ...b!, bench }]));
   expect(bars.map((b) => b.reading && [b.verify, b.bench])).toEqual([
     [verify, null],
     [null, bench],

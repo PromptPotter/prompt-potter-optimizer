@@ -16,13 +16,9 @@ import { useSelection } from "@/lib/state/selection";
 import { lensOf, useMaskState } from "@/lib/state/scoring-mask";
 import { useCellTerms } from "@/lib/hooks/useConnector";
 import type { HierarchyCycle, ServedDashboard, DisplayMetric } from "@/lib/api/types";
-import {
-  candidatesAtPath,
-  cycleAt,
-  type LineageIndex,
-} from "@/lib/derivations";
+import { cycleAt } from "@/lib/derivations";
 import { pickedAddressOf } from "@/lib/address";
-import { encodeCyclePath, pathOfAddress, type CyclePath } from "@/lib/ids";
+import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import { useWorkspace } from "@/lib/state/workspace";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
@@ -100,23 +96,16 @@ export function useCandidatesModel(dash: ServedDashboard) {
   );
   const drilled = viewedNode?.entry_kind === "candidate";
 
-  const divergentRound = useMemo(() => {
-    if (!overlay.maskActive || drilled) return null;
-    const { points, subtree } = divergenceRoundsFor(overlay.index, viewedPath);
-    let first = Infinity;
-    for (const r of points) first = Math.min(first, r);
-    for (const r of subtree) first = Math.min(first, r);
-    return Number.isFinite(first) ? first : null;
-  }, [overlay.maskActive, overlay.index, viewedPath, drilled]);
-
-  const lensCriterion =
-    cycleAt(overlay.index, viewedPath)?.facts.lens_criterion ?? null;
+  const lensed = cycleAt(overlay.index, viewedPath)?.facts;
+  const lensCriterion = lensed?.lens_criterion ?? null;
+  // served: where a fork carrying the lens cuts; a drilled card's bars are runs, cut nowhere.
+  const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
 
   const divergenceBoundary = useMemo(() => {
-    if (divergentRound == null) return null;
-    const idx = views.findIndex((v) => barRound(v) >= divergentRound);
+    if (!lensFork?.parts) return null;
+    const idx = views.findIndex((v) => barRound(v) >= lensFork.round);
     return idx >= 0 ? idx : null;
-  }, [divergentRound, views]);
+  }, [lensFork, views]);
 
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
   const inFlightIndices = useMemo(
@@ -157,19 +146,13 @@ export function useCandidatesModel(dash: ServedDashboard) {
       showOverlap: rung > 0,
       views,
       overlapBasis,
-      unit,
       displayMetric,
     }),
-    [metrics, maskOpen, showCache, rung, views, overlapBasis, unit, displayMetric],
+    [metrics, maskOpen, showCache, rung, views, overlapBasis, displayMetric],
   );
   const legend = useMemo(
     () => activeSeries(seriesCtx).filter((s) => s.metric == null),
     [seriesCtx],
-  );
-
-  const cacheHitCount = useMemo(
-    () => views.filter((v) => (v.reading?.samples.cached ?? 0) > 0).length,
-    [views],
   );
 
   const compareOn = !!compareKey && comparing.hasSubject(compareKey);
@@ -195,7 +178,8 @@ export function useCandidatesModel(dash: ServedDashboard) {
     metrics,
     toggleMetric: (m: DisplayMetric) => toggleMetric(m, cycleId, metrics),
     showCache,
-    cacheHitCount,
+    // served: the line's replayed arms, worded beside its CANDIDATES figure.
+    replayed: dash.line_replayed,
     treeFreed,
     setTreeFreed,
     candidates,
@@ -218,7 +202,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
     maskActive,
     readUnder,
     scoringMaskActive,
-    divergentRound,
+    lensFork,
     divergenceBoundary,
     inFlightIndices,
     overlap,
@@ -234,20 +218,4 @@ export function useCandidatesModel(dash: ServedDashboard) {
     compareDisabled: !compareKey || !campaignId,
     toggleCompare,
   };
-}
-
-// served: `divergence` rides the round's WINNER; `divergent` every candidate of a counterfactual round.
-function divergenceRoundsFor(
-  index: LineageIndex,
-  path: CyclePath | null,
-): { points: ReadonlySet<number>; subtree: ReadonlySet<number> } {
-  const points = new Set<number>();
-  const subtree = new Set<number>();
-  // Addressed, not scanned: inner cycle ids repeat across sandboxes.
-  for (const cand of candidatesAtPath(index, path)) {
-    const { round } = cand.facts.reading.arm;
-    if (cand.facts.divergence) points.add(round);
-    if (cand.facts.divergent) subtree.add(round);
-  }
-  return { points, subtree };
 }

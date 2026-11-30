@@ -213,11 +213,6 @@ class DashboardFacts(StrictModel):
     # Its verify readings are the serving seam's (`ServedRound.verified`).
     rounds: list[ServedRound] = Field(default_factory=list)
 
-    verification: list[VerificationMark] = Field(
-        default_factory=list,
-        description="Each arm's latest verify and held-out bench pass on this cycle's ledger, "
-        "in flight or ended; its rows are no round's cells.",
-    )
     composite_fitness_formula: str | None = None
     display_metric: DisplayMetric
 
@@ -271,6 +266,8 @@ class LiveDashboard(DashboardFacts):
     cell_reserve_usd: float | None = None
     # `1` says the look-ahead control does not apply.
     max_cells_in_flight: int
+    # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
+    verification: list[VerificationMark] = Field(default_factory=list)
 
     def orphaned(self, spare: MeasurementRole | None = None) -> list[VerificationMark]:
         """The passes, each still running and not of kind *spare* ended stopped: its process is gone ungraded."""

@@ -1,4 +1,4 @@
-import type { CandidateFacts, LensShift } from "@/lib/api/types";
+import { CANDIDATES_EMPTY_WORDS, type CandidateFacts, type LensShift } from "@/lib/api/types";
 import type { CandidateBar } from "@/lib/types";
 import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 
@@ -21,9 +21,7 @@ export function FitnessRankSummary({
 }) {
   if (views.length === 0) {
     return (
-      <span className="empty">
-        Evaluator registry loads with round 1, then candidates surface here as scoring completes — toggle these on/off to preview alternative scoring without re-running.
-      </span>
+      <span className="empty">{CANDIDATES_EMPTY_WORDS.no_registry}</span>
     );
   }
   if (!criterion) {

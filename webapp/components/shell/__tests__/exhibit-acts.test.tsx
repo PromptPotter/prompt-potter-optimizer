@@ -271,8 +271,7 @@ describe("exhibit acts — a reader is offered only what its served read offers 
                 path={path}
                 isLive={false}
                 criterion="mean"
-                divergentRound={null}
-                nextRound={2}
+                fork={{ round: 2, parts: false, lede: { key: "lens_fork", tone: "quiet", label: "never parts", value: null, sub: null, detail: null } }}
               />
             </div>
           ))}
@@ -288,7 +287,7 @@ describe("exhibit acts — a reader is offered only what its served read offers 
         /Verify C1|Steer & fork|Apply from/,
       );
       // The scenario's readout is every reader's: only its fork is pressed by whoever files one.
-      expect(exhibit.textContent).toMatch(/never parts from the record/);
+      expect(exhibit.textContent).toMatch(/never parts/);
       channels.unmount();
     }
   });

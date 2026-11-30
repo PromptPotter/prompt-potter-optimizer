@@ -856,16 +856,6 @@ def line_passes(stores: Stores, campaign: Campaign) -> BenchPasses | None:
     return stores.campaigns.read(campaign.root_hop, BENCH_PASSES)
 
 
-def cycle_curve(stores: Stores, at: CampaignCycle, under: Resolution) -> BenchCurve | None:
-    passes = line_passes(stores, at.campaign)
-    if passes is None:
-        return None
-    scorer = under.scorer
-    spans = line_spans(stores, scorer, at.hop)
-    budget = line_round_budget(spans, under.config.optimization.budget.rounds)
-    return read_curve(stores, passes, scorer, spans, budget=budget)
-
-
 def read_cycle_bench(stores: Stores, at: CampaignCycle) -> BenchScore:
     return cycle_bench(stores, at, resolved(stores, at))
 

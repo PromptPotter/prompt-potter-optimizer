@@ -14,6 +14,7 @@ import type { CandidateBar } from "@/lib/types";
 import {
   activeSeries,
   seriesByKey,
+  partialPanel,
   seriesColumn,
   whiskerBands,
   type SeriesCtx,
@@ -437,14 +438,7 @@ export const FitnessChart = memo(function FitnessChart({
     [views],
   );
 
-  const shortPanels = useMemo(
-    () =>
-      views.map((v) => {
-        const p = v.reading?.samples;
-        return p?.scored != null && p.expected != null && p.scored < p.expected;
-      }),
-    [views],
-  );
+  const partial = useMemo(() => views.map(partialPanel), [views]);
 
   const data = useMemo<ChartData<"bar" | "line">>(() => {
     const bars = active.filter((s) => s.kind === "bar").length;
@@ -495,7 +489,6 @@ export const FitnessChart = memo(function FitnessChart({
             borderWidth: 1.5,
             pointRadius: 0,
             fill: false,
-            spanGaps: false,
             yAxisID: "y",
             // Lowest `order` paints LAST in chart.js — +1 would hide the line behind the bars.
             order: -1,
@@ -510,14 +503,13 @@ export const FitnessChart = memo(function FitnessChart({
             ...lineLook(ink),
             // `partialPanels` draws a short panel's hexagon in place of the dot, where there is room.
             pointRadius: (c: { chart: ChartJS; dataIndex: number }) =>
-              c.dataIndex === picked ? 5 : shortPanels[c.dataIndex] || !markRoom(c.chart) ? 0 : 2,
-            pointHoverRadius: labels.map((_, i) => (shortPanels[i] ? 0 : 4)),
+              c.dataIndex === picked ? 5 : partial[c.dataIndex] || !markRoom(c.chart) ? 0 : 2,
+            pointHoverRadius: labels.map((_, i) => (partial[i] ? 0 : 4)),
             pointBorderColor: labels.map((_, i) =>
               i === picked && selectionBorder ? selectionBorder.colour : ink,
             ),
             pointHitRadius: 10,
             fill: false,
-            spanGaps: spec.gap === "sparse",
             yAxisID: "y",
           };
         }
@@ -536,7 +528,7 @@ export const FitnessChart = memo(function FitnessChart({
       }),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [labels, views, active, ctx, themeVersion, selectionBorder, asLines, shortPanels]);
+  }, [labels, views, active, ctx, themeVersion, selectionBorder, asLines, partial]);
 
   const options = useMemo<ChartOptions<"bar">>(() => ({
     responsive: true,
@@ -570,11 +562,11 @@ export const FitnessChart = memo(function FitnessChart({
       divergenceLine: { index: divergenceBoundary },
       inFlightPulse: { indices: inFlightIndices },
       ciWhisker: { bands, shaded: asLines },
-      partialPanels: { short: asLines ? shortPanels : [], picked: selectionBorder?.idx ?? null },
+      partialPanels: { short: asLines ? partial : [], picked: selectionBorder?.idx ?? null },
       xBridge: { onGeometry },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, cutCounts, onGeometry, bands, shortPanels, selectionBorder]);
+  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, cutCounts, onGeometry, bands, partial, selectionBorder]);
 
   return (
     <div className="chart-frame">

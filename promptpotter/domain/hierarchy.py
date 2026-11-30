@@ -6,14 +6,15 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import ArmReading, DisplayMetric
-from promptpotter.domain.bench import BenchCurve, BenchScore, PassAdmission
+from promptpotter.domain.arm_reading import ArmReading, Crown, DisplayMetric
+from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.fork import ForkDirection, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
+from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
@@ -28,6 +29,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
+from promptpotter.shared.worded import Worded
 
 type CycleMint = Literal["root", "fork", "inner"]
 type TagKind = Literal[
@@ -279,10 +281,6 @@ class CycleEntryFacts(FrozenModel):
         "head; null on every other cycle (the line's reads `held_elsewhere` there) and under a "
         "moment."
     )
-    curve: BenchCurve | None = Field(
-        description="The line's held-out curve and its area, where `bench` is served and the "
-        "line banked an origin pass; null otherwise."
-    )
     verify: PassAdmission | None = Field(
         description="Whether `verify-candidate` on this cycle is admitted now; null under a moment."
     )
@@ -297,6 +295,10 @@ class CycleEntryFacts(FrozenModel):
         description="How the request's lens reorders this cycle's candidates. Null without a "
         "lens, where it ranked none of them, and in the listing."
     )
+    lens_fork: LensFork | None = Field(
+        description="Where a fork applying the request's lens or sample mask cuts. Null without "
+        "one, and in the listing."
+    )
     origin: str | None = Field(
         description="The address of the arm the cycle's standing is paired against: the "
         "round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 "
@@ -306,6 +308,63 @@ class CycleEntryFacts(FrozenModel):
         description="The address of the candidate a fork hangs from: the arm its mint record "
         "names, on the cycle of its parent's line that ran it. Null on a root, and in the listing."
     )
+
+
+class LensFork(FrozenModel):
+    """Where the record and its re-reading part: the round a fork carrying the lens is cut at."""
+
+    round: int = Field(
+        description="The first round the re-reading re-elects or dims; where it parts nowhere, "
+        "the next round, after every closed one."
+    )
+    parts: bool = Field(description="The re-reading parts from the record at `round`.")
+    lede: Said = Field(description="What applying the lens keeps and where it continues.")
+
+    @classmethod
+    def at(cls, round_: int, *, parts: bool) -> LensFork:
+        kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
+        way: LensForkWay = "parts" if parts else "held"
+        label, value, sub = (
+            w.format(at=round_, last=round_ - 1, kept=kept) for w in LENS_FORK_WORDS[way]
+        )
+        lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
+        return cls(round=round_, parts=parts, lede=lede)
+
+
+type LensForkWay = Literal["parts", "held"]
+# Each way's lede as its `Said` reads it: the lead, the part it stresses, and the rest.
+LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str]] = Worded(
+    {
+        "parts": (
+            "Under this criterion the record and the counterfactual",
+            "part at round {at}",
+            "— rounds 0 to {last} are a stretch both readings agree on. Applying it keeps those and "
+            "continues from {at}. Nothing past that point is claimed: the run would have stood on a "
+            "parent it never had, so there is no measurement to read.",
+        ),
+        "held": (
+            "This criterion",
+            "never parts from the record",
+            "— every election it re-decides lands on the winner that was crowned. Applying it keeps "
+            "all {kept} and changes only what happens from round {at}.",
+        ),
+    }
+)
+
+# Why the Candidates card has nothing to draw, by what it was handed.
+type CandidatesEmpty = Literal["no_candidates", "no_reading", "no_rounds", "no_registry"]
+CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
+    {
+        "no_candidates": "No candidate stands on this cycle yet: its rounds are read from the "
+        "lineage, and it serves none here.",
+        "no_reading": "No candidate on this cycle has a served reading yet, so there is nothing "
+        "to draw.",
+        "no_rounds": "No rounds on disk yet — the tree appears once round 1 lands.",
+        "no_registry": "Evaluator registry loads with round 1, then candidates surface here as "
+        "scoring completes — toggle these on/off to preview alternative scoring without "
+        "re-running.",
+    }
+)
 
 
 class LensShift(FrozenModel):
@@ -379,6 +438,13 @@ class CandidateFacts(FrozenModel):
         "`reading.sp_hash` joins to the archive rows. A retired candidate's election is its "
         "round's as recorded: its `retired` verdict says it no longer stands."
     )
+    selected: bool = Field(
+        description="Its round's election selected it and it still stands on its line: false "
+        "on a retired candidate, whatever `reading.election` recorded."
+    )
+    crown: Crown | None = Field(
+        description="`reading.election.crown` while it stands on its line; null once retired."
+    )
     stands: bool = Field(
         description="The newest crowned live candidate of its cycle — the parent the next round "
         "mutates from. At most one per cycle."
@@ -417,13 +483,10 @@ class CandidateFacts(FrozenModel):
         "`lens_value` against its position by the reading's composite. Null without a lens, or "
         "where either value is."
     )
-    sample_set_fitness: float | None = Field(
-        description="Fitness over the request's `samples=` subset, served only where this "
-        "candidate carries a scoreable verdict for ALL of it. Null without a `samples=` mask."
-    )
-    sample_set_n: int | None = Field(
-        description="How many of the `samples=` subset this candidate carries a scoreable verdict "
-        "for. Null without a `samples=` mask."
+    overlap: LineRate | None = Field(
+        description="Its rate on the request's shared basis: fitness over the `samples=` subset "
+        "where it carries a scoreable verdict for ALL of it, else `reading.on_origin_panel`. Null "
+        "short of the whole basis: a shorter denominator sat another exam."
     )
     divergence: LineageDivergence | None = Field(
         description="Set on a closed round's crowned candidate where the request's lens would "
@@ -453,6 +516,7 @@ type FigureKey = Literal[
     "bench",
     "rounds",
     "candidates",
+    "replayed",
     "selection",
     "lift",
     "lift_per_usd",

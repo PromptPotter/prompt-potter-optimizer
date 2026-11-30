@@ -8,7 +8,7 @@ import type {
   HierarchyCampaign,
   HierarchyCycle,
 } from "@/lib/api/types";
-import { candidatesOf, figureOf, tagLabel, tagValue } from "@/lib/derivations";
+import { candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
 import { type CyclePath, pathOfAddress } from "@/lib/ids";
 import { fmtUnit } from "@/lib/format";
 import type { CandidateBar } from "@/lib/types";
@@ -85,19 +85,10 @@ export function barRound(bar: CandidateBar): number {
   return bar.reading?.arm.round ?? 0;
 }
 
-// Its round's election as recorded; an arm off its line (the served `retired` verdict) wears no crown.
-function standingElection(
-  node: HierarchyCandidate,
-  election: ArmElection,
-): Pick<ArmElection, "selected" | "crown"> {
-  return tagValue(node, "verdict") === "retired" ? { selected: false, crown: null } : election;
-}
-
+// served: `facts.selected` / `facts.crown`, a retired arm's already cleared; a run drawn as a bar wears none.
 export function pairedRow(bar: CandidateBar): PairedRow {
   const { selected, crown } =
-    bar.reading === null
-      ? { selected: false, crown: null }
-      : standingElection(bar.node, bar.reading.election);
+    bar.reading === null ? { selected: false, crown: null } : bar.node.facts;
   return {
     key: bar.key,
     round: barRound(bar),
@@ -228,10 +219,6 @@ export const DENSE: Density = {
 const forestWidth = (d: Density, maxCol: number): number =>
   d.leftPad + (maxCol + 1) * d.colW + d.rightPad;
 
-// A lane's name: a root by its dataset, any other cycle by its served card label.
-export const laneName = (cycle: HierarchyCycle): string =>
-  cycle.facts.mint === "root" ? (tagValue(cycle, "dataset") ?? cycle.label) : cycle.label;
-
 // A lane label in the mono face at --text-xs (11px, ~7px a character): up to three spawn glyphs, the
 // name 4px on, the hearts 6px after it. Counted, so the drawing is as wide as what it draws.
 const LABEL_CH = 7;
@@ -277,7 +264,7 @@ function groupRounds(cands: readonly HierarchyCandidate[]): Map<number, Hierarch
 }
 
 function pickWinner(cands: readonly HierarchyCandidate[]): HierarchyCandidate | null {
-  return cands.find((c) => standingElection(c, c.facts.reading.election).selected) ?? null;
+  return cands.find((c) => c.facts.selected) ?? null;
 }
 
 const innerCycles = (cand: HierarchyCandidate): HierarchyCycle[] =>
@@ -481,7 +468,7 @@ function placedNode(
   label: string,
 ): RoundNodePos {
   const { round } = cand.facts.reading.arm;
-  const { selected, crown } = standingElection(cand, cand.facts.reading.election);
+  const { selected, crown } = cand.facts;
   return {
     cycleKey: laneKey,
     cyclePath: pathOfAddress(l.cycle.address),
@@ -524,7 +511,7 @@ function laneEnds(laneByKey: ReadonlyMap<string, LaneLayout>, d: Density): LaneE
     const gap = l.expanded ? LANE_LABEL_GAP.expanded : LANE_LABEL_GAP.collapsed;
     const x = d.leftPad + (l.baseCol + Math.max(...rounds)) * d.colW + gap;
     const hearts = figureOf(l.cycle, "lives")?.value ?? null;
-    return [{ lane: l, x, y: bandCenterY(l), name: laneName(l.cycle), hearts }];
+    return [{ lane: l, x, y: bandCenterY(l), name: l.cycle.label, hearts }];
   });
 }
 
