@@ -96,6 +96,11 @@ class HierarchySpan(FrozenModel):
 READ_ONLY = worded_refusal("read_only", "You read this run; acting on it is not yours.")
 
 
+RUN_ACTION_WORDS: Worded[RunAction, str] = Worded(
+    {"pause": "Pause run", "resume": "Resume run", "start": "Start run"}
+)
+
+
 class RunAdmission(FrozenModel):
     """The launch half of a cycle's run verbs, its campaign's refusal and its reader's kinds
     joined: what the one run control offers. The loop's verbs answer off `RunState` alone, which
@@ -104,6 +109,7 @@ class RunAdmission(FrozenModel):
     offers: RunAction | None = Field(
         description="The verb the one run control offers; null where it offers none."
     )
+    label: str | None = Field(description="The offered verb's words; null where it offers none.")
     refusal: Refusal | None = Field(
         description="Why the control offers none, with the acts past it; null where it offers one."
     )
@@ -166,8 +172,10 @@ class RunAdmission(FrozenModel):
         acts = acts_filed(
             tuple(a for a in named if not refuses_launch or a.kind != "start-run"), filable
         )
+        offers = info.action if refusal is None else None
         return cls(
-            offers=info.action if refusal is None else None,
+            offers=offers,
+            label=offers and RUN_ACTION_WORDS[offers],
             refusal=refusal,
             payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()},
             stop_acts=acts,

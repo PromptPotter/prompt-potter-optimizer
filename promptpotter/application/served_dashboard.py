@@ -426,9 +426,9 @@ class ServedDashboard(DashboardFacts):
         description="The verb the run control offers now, its campaign's refusal joined "
         "(`admission.py::admitted`), or the sentence where it offers none."
     )
-    pause_waits_on: str = Field(
-        description="What a pause asked now waits on: the optimizer's step by its served name, "
-        "else the loop's `phase` worded (`PHASE_PAUSE_WORDS`)."
+    pausing_note: str = Field(
+        description="What a pause asked now waits on, as one sentence: the optimizer's step by "
+        "its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`)."
     )
     skip_refusal: str = Field(
         description="Why `skip-searchpoint` is refused, off the run (`RunState`), which no "
@@ -867,7 +867,8 @@ def _serve(
         run_phase=run.run_phase,
         producer=run.producer,
         admission=admission,
-        pause_waits_on=state.optimizer_step or PHASE_PAUSE_WORDS[state.phase],
+        pausing_note=f"Finishing {state.optimizer_step or PHASE_PAUSE_WORDS[state.phase]}"
+        " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
         overlap_line_round=None if line_round is None else line_round.round,

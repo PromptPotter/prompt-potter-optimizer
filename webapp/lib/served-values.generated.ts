@@ -853,6 +853,7 @@ export const SERVED: ServedValues = {
     },
     "admission": {
      "offers": "start",
+     "label": "Start run",
      "refusal": null,
      "payload": {},
      "stop_acts": [
@@ -949,6 +950,7 @@ export const SERVED: ServedValues = {
       },
       "admission": {
        "offers": "start",
+       "label": "Start run",
        "refusal": null,
        "payload": {},
        "stop_acts": [
@@ -1755,6 +1757,7 @@ export const SERVED: ServedValues = {
     },
     "admission": {
      "offers": "start",
+     "label": "Start run",
      "refusal": null,
      "payload": {},
      "stop_acts": [
@@ -2548,6 +2551,7 @@ export const SERVED: ServedValues = {
    },
    "admission": {
     "offers": "start",
+    "label": "Start run",
     "refusal": null,
     "payload": {},
     "stop_acts": [
@@ -4492,6 +4496,7 @@ export const SERVED: ServedValues = {
    },
    "admission": {
     "offers": "start",
+    "label": "Start run",
     "refusal": null,
     "payload": {},
     "stop_acts": [
@@ -4504,7 +4509,7 @@ export const SERVED: ServedValues = {
     ],
     "refused_with": null
    },
-   "pause_waits_on": "the optimizer's step",
+   "pausing_note": "Finishing the optimizer's step — will pause after the current sample.",
    "skip_refusal": "No searchpoint is being scored to skip.",
    "stop": {
     "stop_reason": "rounds_budget",

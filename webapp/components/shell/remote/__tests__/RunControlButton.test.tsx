@@ -17,11 +17,14 @@ import { InWorkspace } from "@/lib/test-utils/in-workspace";
 import { RunControlButton } from "../RunControlButton";
 
 // A cycle still running, which offers a pause.
+const PAUSE_WORDS = "Pause run";
+const PAUSING_NOTE = "Finishing scoring samples — will pause after the current sample.";
 const RUNNING = fixture("ServedDashboard", {
   run_phase: "running",
   stop_reason: null,
   stop: null,
-  admission: { ...SERVED.ServedDashboard.admission, offers: "pause" },
+  pausing_note: PAUSING_NOTE,
+  admission: { ...SERVED.ServedDashboard.admission, offers: "pause", label: PAUSE_WORDS },
 });
 
 // The viewed cycle, the link the test moves; both cycles run, so each offers a pause.
@@ -36,14 +39,16 @@ const view = (cycleId: string) =>
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   });
 
-const PAUSING = /will pause after the current sample/;
+const PAUSING = PAUSING_NOTE;
 
 // A stopped cycle whose last claim, a Start, was refused: it still offers a start.
 const REFUSED_WORDS = "Runs need an openrouter key: add one on the Account tab.";
+const START_WORDS = "Start run";
 const REFUSED = fixture("ServedDashboard", {
   admission: {
     ...SERVED.ServedDashboard.admission,
     offers: "start",
+    label: START_WORDS,
     refusal: null,
     refused_with: { code: "no_api_key", message: REFUSED_WORDS, details: {}, next_acts: [], notes: [] },
   },
@@ -82,7 +87,7 @@ describe("RunControlButton — the dock words the cycle it views", () => {
       </InWorkspace>,
     );
     expect(await screen.findByText(REFUSED_WORDS)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Start run" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: START_WORDS })).toBeTruthy();
   });
 
   const answers: [
@@ -110,14 +115,14 @@ describe("RunControlButton — the dock words the cycle it views", () => {
           <RunControlButton />
         </InWorkspace>,
       );
-      fireEvent.click(await screen.findByRole("button", { name: "Pause run" }));
+      fireEvent.click(await screen.findByRole("button", { name: PAUSE_WORDS }));
       expect(screen.getByText(PAUSING)).toBeTruthy();
       view("B");
       await act(async () => answer(settle));
       expect(screen.queryByText(PAUSING)).toBeNull();
       expect(screen.queryByRole("alert")).toBeNull();
       expect(
-        (await screen.findByRole("button", { name: "Pause run" })).hasAttribute(
+        (await screen.findByRole("button", { name: PAUSE_WORDS })).hasAttribute(
           "disabled",
         ),
       ).toBe(false);

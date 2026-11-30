@@ -243,7 +243,7 @@ class DashboardFacts(StrictModel):
 class LiveDashboard(DashboardFacts):
     # Says "running" forever after a kill: the answer is ``ServedDashboard.run_phase``.
     declared_phase: RunPhase = RunPhase.RUNNING
-    optimizer_step: str | None = None  # served only as `ServedDashboard.pause_waits_on`
+    optimizer_step: str | None = None  # served only as `ServedDashboard.pausing_note`
     # A FAILED stop's failure, else absent: served only as the run's pinned `said` row.
     error: ErrorRecord | None = None
     # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.

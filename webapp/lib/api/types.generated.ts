@@ -626,6 +626,8 @@ export interface StopReading {
 export interface RunAdmission {
   /** The verb the one run control offers; null where it offers none. */
   offers: 'pause' | 'resume' | 'start' | null;
+  /** The offered verb's words; null where it offers none. */
+  label: string | null;
   /** Why the control offers none, with the acts past it; null where it offers one. */
   refusal: Refusal | null;
   /** What the offered start or resume sends beside the cycle's address: the `start-
@@ -1644,9 +1646,9 @@ export interface ServedDashboard {
   /** The verb the run control offers now, its campaign's refusal joined
    * (`admission.py::admitted`), or the sentence where it offers none. */
   admission: RunAdmission;
-  /** What a pause asked now waits on: the optimizer's step by its served name, else
-   * the loop's `phase` worded (`PHASE_PAUSE_WORDS`). */
-  pause_waits_on: string;
+  /** What a pause asked now waits on, as one sentence: the optimizer's step by its
+   * served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`). */
+  pausing_note: string;
   /** Why `skip-searchpoint` is refused, off the run (`RunState`), which no campaign
    * moves, and its reader (`command_kinds.py::filable`); empty where it is
    * admitted. */
@@ -5713,7 +5715,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4699b046212130c9";
+export const SERVED_CONTRACT = "f23041089b7102e4";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6559,6 +6561,13 @@ export const LENS_FORK_WORDS: Record<LensForkWay, [string, string, string]> = {
   "held": ["This criterion", "never parts from the record", "— every election it re-decides lands on the winner that was crowned. Applying it keeps all {kept} and changes only what happens from round {at}."],
 };
 
+// Mirror of domain/hierarchy.py::RUN_ACTION_WORDS, in display order.
+export const RUN_ACTION_WORDS: Record<'pause' | 'resume' | 'start', string> = {
+  "pause": "Pause run",
+  "resume": "Resume run",
+  "start": "Start run",
+};
+
 // Mirror of domain/money_text.py::CEILING_METER_LABELS, in display order.
 export const CEILING_METER_LABELS: Record<'bill' | 'search_incurred', string> = {
   "bill": "billed + priced at our rate",
@@ -6863,6 +6872,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
   [LENS_FORK_WORDS, ["parts", "held"]],
+  [RUN_ACTION_WORDS, ["pause", "resume", "start"]],
   [CEILING_METER_LABELS, ["bill", "search_incurred"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],

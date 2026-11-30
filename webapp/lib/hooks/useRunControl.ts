@@ -75,11 +75,9 @@ export function useRunControl(): RunControl | null {
     pending: cmd.pending !== null,
     // A refused pause retires the note, or it promises a wait that never ends.
     pausing: pausedAt === address && cmd.failure === null,
-    pausingNote: dash
-      ? `Finishing ${dash.pause_waits_on} — will pause after the current sample.`
-      : "",
+    pausingNote: dash?.pausing_note ?? "",
     failure: cmd.failure,
-    label: action === "pause" ? "Pause run" : action === "resume" ? "Resume run" : "Start run",
+    label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
     stopNote: stop ? stopNote(stop, admission?.stop_acts ?? []) : null,

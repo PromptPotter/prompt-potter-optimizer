@@ -15489,6 +15489,18 @@
         "additionalProperties": false,
         "description": "The launch half of a cycle's run verbs, its campaign's refusal and its reader's kinds\njoined: what the one run control offers. The loop's verbs answer off `RunState` alone, which\nno campaign moves.",
         "properties": {
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The offered verb's words; null where it offers none.",
+            "title": "Label"
+          },
           "offers": {
             "anyOf": [
               {
@@ -15550,6 +15562,7 @@
         },
         "required": [
           "offers",
+          "label",
           "refusal",
           "payload",
           "stop_acts",
@@ -16525,9 +16538,9 @@
             ],
             "description": "The cycle's calls billed past their hold (`run_limits.overshoot`), off the account's charge book; null on a replay, which reads none."
           },
-          "pause_waits_on": {
-            "description": "What a pause asked now waits on: the optimizer's step by its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`).",
-            "title": "Pause Waits On",
+          "pausing_note": {
+            "description": "What a pause asked now waits on, as one sentence: the optimizer's step by its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`).",
+            "title": "Pausing Note",
             "type": "string"
           },
           "phase": {
@@ -16665,7 +16678,7 @@
           "run_phase",
           "producer",
           "admission",
-          "pause_waits_on",
+          "pausing_note",
           "skip_refusal",
           "stop",
           "overlap_line_round",

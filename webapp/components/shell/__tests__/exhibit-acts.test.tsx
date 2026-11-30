@@ -55,14 +55,25 @@ function decision(answers: boolean): ActivityDecision {
   };
 }
 
+// The words the server serves the owner's offered pause.
+const PAUSE_WORDS = "Pause run";
+
 // A campaign's tree as the server answers a reader filing *filable*: its one cycle's verify
 // joined to that reader, and two stubs to clean up where it may.
 function tree(campaignId: string, cycleId: string, filable: Filable[]) {
   const owner = filable.length > 0;
   const admission = owner
-    ? { offers: "pause" as const, refusal: null, payload: {}, stop_acts: [], refused_with: null }
+    ? {
+        offers: "pause" as const,
+        label: PAUSE_WORDS,
+        refusal: null,
+        payload: {},
+        stop_acts: [],
+        refused_with: null,
+      }
     : {
         offers: null,
+        label: null,
         refusal: {
           code: "read_only",
           message: READ_ONLY,
@@ -193,7 +204,7 @@ describe("exhibit acts — a reader is offered only what its served read offers 
     for (const act of ACTS)
       expect(screen.queryByRole("button", { name: act })).toBeNull();
     expect(
-      screen.queryByRole("button", { name: /Pause run|Resume run|Start run/ }),
+      screen.queryByRole("button", { name: PAUSE_WORDS }),
     ).toBeNull();
     const forest = renderHook(
       () =>
@@ -216,7 +227,7 @@ describe("exhibit acts — a reader is offered only what its served read offers 
     expect(await screen.findByText("Round 2 is critical")).toBeTruthy();
     for (const shown of [
       "Pause the campaign",
-      "Pause run",
+      PAUSE_WORDS,
       /Skip/,
       "Measure the drafts",
     ]) {
