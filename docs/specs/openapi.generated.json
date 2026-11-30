@@ -9905,7 +9905,7 @@
         "description": "What an account, or one campaign's share of it, was billed over its whole life.",
         "properties": {
           "bill": {
-            "description": "What the providers REPORTED they billed, over every cycle, fork and forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where a token no rate prices makes it a floor. Never an estimate: a call priced off our rate table and a send whose bill never came are `caveats`.",
+            "description": "What the providers REPORTED they billed, over every cycle, fork and forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where a token no rate prices makes it a floor. Never an estimate: a call priced off our rate table and one with no price are `caveats`.",
             "title": "Bill",
             "type": "string"
           },
@@ -9915,7 +9915,7 @@
             "type": "integer"
           },
           "caveats": {
-            "description": "What the allowance draws beyond the bill, a line each: the unpriced tokens, the rate-priced calls, the unreported sends; empty where the bill is the whole story.",
+            "description": "What the allowance draws beyond the bill, a line each: the unpriced tokens, the rate-priced calls, the unpriced calls' held bound; empty where the bill is the whole story.",
             "items": {
               "type": "string"
             },
@@ -17197,7 +17197,7 @@
           },
           "unreported": {
             "$ref": "#/components/schemas/Budget",
-            "description": "Sends that ended with no bill, each counted at the bound it was held at."
+            "description": "Sends billed in tokens with no price, each counted at the bound it was held at."
           }
         },
         "required": [

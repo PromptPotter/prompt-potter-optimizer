@@ -5,6 +5,8 @@
 PromptPotter is **LLM-driven program evolution** for prompts and pipeline params. The bench runs
 optimizers and is not one; backends are pluggable and read-only — node tunables ride the per-call
 overlay ([`promptpotter/assets/datasets/CLAUDE.md`](promptpotter/assets/datasets/CLAUDE.md) § Sole route).
+**Honest traces** (architecture §0): every number is what was measured or billed; the unobserved is
+unknown, never a zero, default or bound — measure every rule against it first.
 
 - **The default operating context is the cloud team deployment** ([`deploy-linux/`](deploy-linux/)), not a local box.
 - **Every run OPTIMIZES or COMPARES** ([`docs/decisions.md`](docs/decisions.md) § 0009); ask which before touching a mechanism that reads past the run.

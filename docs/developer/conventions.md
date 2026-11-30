@@ -22,7 +22,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 
 - **No fallbacks in service code.** Three sanctioned: the synthetic-0 on `validation_failures`; the load-boundary deprecated-sample gate (`classify_result()` fatal codes); an adapter re-run in its round's opening until it lands (`runner/round.py::open_round`). A new one is listed here.
 - **Where a return-value contract must let an exception escape outside `application/` and `domain/`, use `graceful()`** (`shared/errors.py`).
-- **Absent is not zero.** A failed or missing measurement is ABSENT (`None`, an absent channel), never `0.0`; a real 0.0 is a measurement. Counts, rates and money are honest zeros. Render the state, never the number's truthiness.
+- **Absent is not zero** ([`../architecture.md`](../architecture.md) § Honest traces): a failed or missing measurement is `None` or an absent channel, never `0.0`; a real 0.0 is a measurement. Render the state, never the number's truthiness.
 - **Ask the typed predicate, never a hand-authored set of names.** A literal set of dataset / node / stop-reason names silently skips what it failed to list: ask `stop_reason_outcome` (`domain/phases.py`), the resolved definition's `connector`, or the registry; a curated subset is pinned by an `assert subset <= derived`.
 - **Schema field order IS generation order.** Reasoning fields go above the fields they justify; a `description=` is prompt, measured like any prompt edit ([`../research/structured-output.md`](../research/structured-output.md)).
 - **A parameter that changes what a number MEANS takes no default** (`WalkOpening` takes `measured`).

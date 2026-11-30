@@ -3500,12 +3500,7 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
     booked(book, hold("whole"), bill("whole"), Lapse(hold_id="whole", bound=Budget(usd=0.1)))
     assert not plan_landing(built_stores.root, reset=False).runs, "a whole settle dropped"
     # Written before one fact landed in one append: another writer's hold between a settle's parts.
-    for line in (
-        hold("split"),
-        bill("split"),
-        hold("other"),
-        Lapse(hold_id="split", bound=Budget()),
-    ):
+    for line in (hold("split"), bill("split"), hold("other"), bill("split")):
         booked(book, line)
     found = plan_landing(built_stores.root, reset=False)
     assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"

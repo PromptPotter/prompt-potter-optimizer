@@ -932,7 +932,7 @@ def _serve(
         held_call=held_call(run.producer, state.waiting_on if live else None),
         said=run_said(
             state.error,
-            run.run_phase,
+            run,
             rounds[-1].health if rounds else None,
             producer_row(run.producer),
         ),

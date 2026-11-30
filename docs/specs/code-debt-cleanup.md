@@ -339,6 +339,14 @@ bill.
   sentence behind a tap. Expected: a refusal written as a person reads it, its doors as links. Seen:
   a joined string. **Rides with:** `area 05's chain`. **Re-test:** on the walk world, a free account's
   off-tier pick reads one capitalised sentence per refusal, and both doors render as links.
+- **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
+  nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
+  `scoring/sample_measurement.py::_unreported_attempts` and `wallet_store.py::ChargeBook.settle`'s
+  `unknown` (the `Lapse` it writes) carry a bound no fold reads. `charges.jsonl` is folded whole at
+  a landing, so reshaping `Lapse` alone would drop every live account's book. Action: `Lapse` loses
+  `bound` (or becomes a `Release`) and the three carriers go. **Rides with:** backbone-v2 wave 2,
+  "one money position", under the counted charge-book wipe that reshape names. **Re-test:**
+  `git grep -n "unknown=\|_unreported_attempts\|bound=unknown" -- promptpotter` is empty.
 - **An outer's served overshoot shows its own calls alone** (wr4-money, 11-29): `domain/money_fold.py` keys
   `overshot` by `call.ledger`, and `served_dashboard.py` reads the cycle's own ledger key, so an inner call
   that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.

@@ -145,9 +145,9 @@ class LLMResponse(StrictModel):
         None,
         description=(
             "What the call's admissions BOOKED across every send it made (a resend, a repair "
-            "rung): each answered send at the bill the provider reported, each send that may "
-            "have billed unreported at its held bound. Its own field rather than a ``usage`` "
-            "key because ``usage`` counts tokens and this is money. ``None`` means an answer "
+            "rung): each answered send at the bill the provider reported, a send that ended "
+            "with no bill at nothing. Its own field rather than a ``usage`` key because "
+            "``usage`` counts tokens and this is money. ``None`` means an answer "
             "reported no price — the honest answer, never a zero nobody measured; our rate "
             "prices it in its own field (``telemetry.py::rate_priced_usd``)."
         ),

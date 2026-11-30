@@ -369,15 +369,24 @@ admin bot.
 
 ### After the release
 
-1. **deep**, the first feature. 2. **Recombination at $0** (C9), then the mode head-to-head (PAID).
-3. **The optimizer climbs** (§ Optimizer tuning — the standing board). 4. **The preprint's evidence**:
+1. **honest**, every bill reconciled with the provider's. 2. **deep**, the first feature.
+3. **Recombination at $0** (C9), then the mode head-to-head (PAID).
+4. **The optimizer climbs** (§ Optimizer tuning — the standing board). 5. **The preprint's evidence**:
 the bench track first; the N-arm mint verb; `bbeh` with a wider bench partition; anytime-valid
 confidence sequences as the default stopping rule, PoBB selectable
 ([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2); then,
-priced first, the comparability run, the budget dimension and the ablation rows. 5. **The hosted beta**:
-A1, then anon. 6. **Lane C** by dependency. 7. **Embedding** (§ Embedding (M15)), R1 first.
-8. **The early-winner stop**, last, with one crown ending the round: potter cheaper per verdict once
+priced first, the comparability run, the budget dimension and the ablation rows. 6. **The hosted beta**:
+A1, then anon. 7. **Lane C** by dependency. 8. **Embedding** (§ Embedding (M15)), R1 first.
+9. **The early-winner stop**, last, with one crown ending the round: potter cheaper per verdict once
 its bound is derived (§ The right winner — redundant mechanisms).
+
+#### honest — every bill reconciled with the provider's
+
+[`../architecture.md`](../architecture.md) § Honest traces, made checkable: each bill is matched against
+the provider's own record of the call (OpenRouter's per-generation cost); a mismatch is pinned as a
+caution where the spend shows, never left to review. A send cut mid-flight that the provider may still
+bill gets its real bill fetched afterwards, never a guess; a backend cell that reports no usage shows
+its cost as unknown, not $0. *Closes:* a run whose bills disagree with the provider's pins a caution.
 
 #### deep — a managed deep-agents node
 

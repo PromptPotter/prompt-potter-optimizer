@@ -63,7 +63,7 @@ from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Lapse, Refund
+from promptpotter.domain.records.money import Bill, ChargeLine, Hold, Refund
 from promptpotter.domain.records.rounds import stale_file_warning
 from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit
@@ -966,8 +966,7 @@ _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)
 def charge_book_fold(raw: bytes) -> Money:
     """A charge book's bytes, folded as `money_on` folds the file: what proves one at a landing
     (`data_root.py::Folded`). A settle another writer's line split refuses, which a book written
-    before each fact landed in one append can hold: folded on, its late Bill draws nothing and its
-    late Lapse raises."""
+    before each fact landed in one append can hold: folded on, its late Bill draws nothing."""
     fold = MoneyFold()
     seen: set[str] = set()
     for line in complete_lines(BytesIO(raw)):
@@ -980,7 +979,7 @@ def charge_book_fold(raw: bytes) -> Money:
         if isinstance(record, Hold):
             seen.add(record.hold_id)
         elif (
-            isinstance(record, Bill | Lapse)
+            isinstance(record, Bill)
             and record.hold_id in seen
             and record.hold_id not in fold._holds
         ):

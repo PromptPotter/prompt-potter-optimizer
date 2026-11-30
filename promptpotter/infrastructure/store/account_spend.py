@@ -144,19 +144,18 @@ def billed_spend(ledgers: Iterable[Path]) -> PaidSpend:
 
 
 def unreported_under(charges: ChargeBook, root: Path) -> PaidSpend:
-    """What the account's sends that landed under *root* (a ledger, or a campaign's dir) left
-    unreported (`Money.unreported_holds`): a deleted ledger's too."""
+    """What the unpriced bills of the account's sends that landed under *root* (a ledger, or a
+    campaign's dir) still hold (`Money.unpriced`): a deleted ledger's too."""
     under = PurePosixPath(charges.held_on(root))
 
     def on(hold: Hold) -> bool:
         return hold.ledger is not None and PurePosixPath(hold.ledger).is_relative_to(under)
 
-    whole, unpriced = money_on(charges.path).unreported_holds()
-    return still_held(filter(on, whole), filter(on, unpriced))
+    return still_held(filter(on, money_on(charges.path).unpriced))
 
 
 def cycle_unreported(charges: ChargeBook, cycle_dir: Path) -> UserSpend:
-    """What a cycle's sends left unreported, its L4 inner cycles' too (`enclosing`)."""
+    """What a cycle's unpriced bills still hold, its L4 inner cycles' too (`enclosing`)."""
     spent = NOTHING_PAID
     for span in scope_spans(enclosing(CYCLE), cycle_dir):
         spent = spent.plus(unreported_under(charges, span.path))
@@ -190,21 +189,18 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
 def account_bill(charges: ChargeBook, *, since: str | None = None) -> PaidSpend:
     """Every send the account made, a deleted campaign's and an L4 sandbox's included: no delete
     reaches a charge, and a landing's refund is a line of its own, less. *since* (a coupon's
-    `CouponGrant.granted_at`) windows it: each bill, unreported send and refund at or after it."""
+    `CouponGrant.granted_at`) windows it: each bill, unpriced hold and refund at or after it."""
     money = money_on(charges.path)
     bills = LedgerIndex.of(charges.path).view(_Bills)
     if since is None:
-        bill = money.spent.plus(money.unreported)
+        bill = money.spent.plus(still_held(money.unpriced))
     else:
         start = datetime.fromisoformat(since)
 
         def after(line: Hold) -> bool:
             return datetime.fromisoformat(line.timestamp) >= start
 
-        whole, unpriced = money.unreported_holds()
-        bill = bills.billed_since(since).plus(
-            still_held(filter(after, whole), filter(after, unpriced))
-        )
+        bill = bills.billed_since(since).plus(still_held(filter(after, money.unpriced)))
     return bill._replace(host=bill.host.less(bills.refunded(since)))
 
 

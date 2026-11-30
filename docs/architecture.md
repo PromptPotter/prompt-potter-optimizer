@@ -12,6 +12,13 @@ flag. When §0 changes, the layers' `CLAUDE.md` files change in the same PR.
 Evolve a target prompt + pipeline params toward a fitness goal by running an optimizer — ours or
 a peer's — against a scoring dataset, under one harness that measures every optimizer the same way.
 
+#### Honest traces — the open-world assumption
+
+Every number PromptPotter shows, bills or decides on is exactly what was measured or billed. A trace
+holds what was observed; the unobserved is UNKNOWN, never closed with a zero, a default or a
+worst-case bound. A deviation from a source of record is cautioned where it shows and detected
+automatically, never left to review. A narrower rule this one covers is deleted, not added.
+
 #### Pipeline-agnostic
 
 A backend is optimizable by publishing a `pipeline.yaml` of its tunables, so a new backend is a new
@@ -255,6 +262,6 @@ the model is [`methods/verdict-resolution.md`](methods/verdict-resolution.md)'s,
 **A budget is never one value — ask "at which position?"** One `Budget` stands at four: asked,
 admitted, standing, spent (a fold of spend facts, never a record) — [`decisions.md`](decisions.md) § 0003.
 
-- **Only the run's spend book halts a run**; an unreported call binds at the most it may cost,
-  never counted spent.
+- **Only the run's spend book halts a run**; a call out, or billed with no price, binds at the
+  most it may cost, never counted spent; a send that ends with no bill costs nothing.
 - **An L4 inner cycle spends under its root's book** and charges its owner's account.

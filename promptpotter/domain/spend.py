@@ -354,7 +354,7 @@ class SpendCount(FrozenModel):
 
     billed: Budget = Field(description="Sent and billed, or priced off the rate table.")
     unreported: Budget = Field(
-        description="Sends that ended with no bill, each counted at the bound it was held at."
+        description="Sends billed in tokens with no price, each counted at the bound it was held at."
     )
     set_aside: Budget = Field(description="Held back for the bench's passes.")
     out: Budget = Field(description="What the calls and cells still out hold.")
@@ -518,7 +518,6 @@ class UserSpend(NamedTuple):
     used_tokens: int
     unpriced_tokens: int
     unreported_usd: float = 0.0
-    unreported_tokens: int = 0
     rate_priced_usd: float = 0.0
 
     @property
@@ -530,10 +529,6 @@ class UserSpend(NamedTuple):
         return self.sent_usd + self.unreported_usd
 
     @property
-    def at_most_tokens(self) -> int:
-        return self.used_tokens + self.unreported_tokens
-
-    @property
     def sends_unreported(self) -> bool:
         return self.unreported_usd > 0
 
@@ -543,7 +538,6 @@ class UserSpend(NamedTuple):
             self.used_tokens + other.used_tokens,
             self.unpriced_tokens + other.unpriced_tokens,
             self.unreported_usd + other.unreported_usd,
-            self.unreported_tokens + other.unreported_tokens,
             self.rate_priced_usd + other.rate_priced_usd,
         )
 
@@ -553,7 +547,6 @@ class UserSpend(NamedTuple):
             self.used_tokens - other.used_tokens,
             self.unpriced_tokens - other.unpriced_tokens,
             self.unreported_usd - other.unreported_usd,
-            self.unreported_tokens - other.unreported_tokens,
             self.rate_priced_usd - other.rate_priced_usd,
         )
 

@@ -121,8 +121,7 @@ class Release(FrozenModel):
 
 
 class Lapse(FrozenModel):
-    """A send that may have billed and reported nothing: it closes its call's hold, and *bound* is
-    what it may have cost, drawn on every hold above it and unreported at once."""
+    """A send that ended with no bill: it closes its call's hold and costs nothing."""
 
     record_type: Literal["lapse"] = "lapse"
     hold_id: str
@@ -141,7 +140,7 @@ class BankedSpend(FrozenModel):
 
     @classmethod
     def of(cls, spent: UserSpend) -> BankedSpend:
-        """Bills alone: an unreported send's cost stays on the account (`Lapse`), past any delete."""
+        """Bills alone: an unpriced bill's held bound stays on the account, past any delete."""
         return cls(
             used_usd=spent.used_usd,
             rate_priced_usd=spent.rate_priced_usd,

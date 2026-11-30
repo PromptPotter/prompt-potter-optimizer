@@ -152,13 +152,13 @@ export interface LifetimeSpend {
   /** What the providers REPORTED they billed, over every cycle, fork and forwarded
    * inner run, plus what a deleted cycle banked, as a person reads it: `≥`
    * where a token no rate prices makes it a floor. Never an estimate: a call
-   * priced off our rate table and a send whose bill never came are `caveats`. */
+   * priced off our rate table and one with no price are `caveats`. */
   bill: string;
   /** Every token the sends billed, priced or not: what a token allowance counts. */
   billed_tokens: number;
   /** What the allowance draws beyond the bill, a line each: the unpriced tokens,
-   * the rate-priced calls, the unreported sends; empty where the bill is the
-   * whole story. */
+   * the rate-priced calls, the unpriced calls' held bound; empty where the
+   * bill is the whole story. */
   caveats: string[];
 }
 
@@ -2290,7 +2290,8 @@ export interface CapReading {
 export interface SpendCount {
   /** Sent and billed, or priced off the rate table. */
   billed: Budget;
-  /** Sends that ended with no bill, each counted at the bound it was held at. */
+  /** Sends billed in tokens with no price, each counted at the bound it was held
+   * at. */
   unreported: Budget;
   /** Held back for the bench's passes. */
   set_aside: Budget;
@@ -5715,7 +5716,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f23041089b7102e4";
+export const SERVED_CONTRACT = "3e9211cae52d0e8e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

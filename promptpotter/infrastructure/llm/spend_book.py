@@ -90,7 +90,7 @@ FRAMING_TOKENS = 512
 
 
 class ReportedSpend(NamedTuple):
-    """``unknown`` is the bound of attempts inside the send that reported nothing; it stays held."""
+    """``unknown`` is the bound of attempts inside the send that reported nothing; it costs nothing."""
 
     parts: tuple[Billed, ...]
     unknown: SendBound | None = None
@@ -282,14 +282,11 @@ class SpendBook:
             above = parent.parent
         return None if above is None else kind
 
-    def _spent(self, money: Money, *, host: bool) -> UserSpend:
-        """What the share (*host*: the reserve, on the box's key) counts as spent and unreported:
-        its run's sends, and an earlier run's on its cycle."""
-        if self.metered_on is None:
-            drawn = money.drawn.get(self.hold_id, NOTHING_PAID)
-            return drawn.host if host else drawn.total
-        on = cycle_money(self.metered_on)
-        ledgers = {self.charges.held_on(ledger) for ledger in on.ledgers}
+    def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
+        """The unpriced bills whose bound the share (*host*: the reserve) counts: its job's sends
+        of a kind it meters, and an earlier run's on its cycle."""
+        metered = () if self.metered_on is None else cycle_money(self.metered_on).ledgers
+        ledgers = {self.charges.held_on(ledger) for ledger in metered}
 
         def mine(hold: Hold) -> bool:
             kind = self._filed(money, hold)
@@ -297,19 +294,30 @@ class SpendBook:
                 return hold.ledger in ledgers
             return host or self.binds(kind)
 
-        whole, unpriced = money.unreported_holds()
-        left = still_held(filter(mine, whole), filter(mine, unpriced))
+        return [hold for hold in money.unpriced if mine(hold)]
+
+    def _spent(self, money: Money, *, host: bool) -> UserSpend:
+        """What the share (*host*: the reserve, on the box's key) counts as spent and unreported:
+        its run's sends, and an earlier run's on its cycle."""
+        if self.metered_on is None:
+            drawn = money.drawn.get(self.hold_id, NOTHING_PAID)
+            return drawn.host if host else drawn.total
+        on = cycle_money(self.metered_on)
+        left = still_held(self.unpriced(money, host=host))
         if host:
             return on.spent.host.plus(left.host)
         metered = on.metered[self.meters]
         return UserSpend(metered.usd_amount, metered.token_amount, 0).plus(left.total)
 
     def _out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> tuple[float, int]:
-        """What the calls and cells out under its job still hold, on the share those it meters;
-        *beside*'s are the caller's to count."""
+        """What the calls and cells out under its live job still hold, on the share those it
+        meters; *beside*'s are the caller's to count."""
         usd, tokens = 0.0, 0
         for hold in money.open.values():
             if hold.parent != self.hold_id or hold.hold_id == self._aside_id:
+                continue
+            # A send its closed job left open ended with no bill: it costs nothing.
+            if not money.holding(hold.hold_id):
                 continue
             if (kind := hold.resource) is None or kind == beside:
                 continue
@@ -324,7 +332,7 @@ class SpendBook:
         aside = money.open.get(self._aside_id)
         return SpendCount(
             billed=Budget(usd=spent.sent_usd, tokens=spent.used_tokens),
-            unreported=Budget(usd=spent.unreported_usd, tokens=spent.unreported_tokens),
+            unreported=Budget(usd=spent.unreported_usd, tokens=0),
             set_aside=Budget.amount(*(money.kept(aside, host=host) if aside else (0.0, 0))),
             out=Budget(usd=out_usd, tokens=out_tokens),
         )
@@ -560,8 +568,8 @@ class SpendBook:
         return (
             f"{what} holds {each.tokens:,} tokens while it is out, and the "
             f"{bounds.token_amount:,}-token {limit} holds {count.billed.token_amount:,} spent, "
-            f"{count.unreported.token_amount:,} unreported, {count.out.token_amount:,} for calls "
-            f"out and {count.set_aside.token_amount:,} set aside for the bench"
+            f"{count.out.token_amount:,} for calls out and {count.set_aside.token_amount:,} set "
+            "aside for the bench"
         )
 
     def set_aside(self, usd: float, tokens: int, *, paid_by: KeySource) -> None:
@@ -707,7 +715,7 @@ class Admission:
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
         self._ledger = billing_ledger(label.node)
         self.closed = False
-        # What the close booked: each reported bill, and a send that may have billed at its bound.
+        # What the close booked: each reported bill; a send that ended with no bill books nothing.
         self.booked_usd: float | None = None
         what = f"{label.node} on {model}" if model else label.node
         self._hold_id = book.hold(
@@ -755,9 +763,7 @@ class Admission:
         """Every part is on the account, in one append, before any ledger write can raise."""
         self._finish()
         priced = [self._price(part) for part in parts]
-        self.booked_usd = booked_sum(
-            *(one.price.cost_usd for one in priced), *(() if unknown is None else (unknown.usd,))
-        )
+        self.booked_usd = booked_sum(*(one.price.cost_usd for one in priced))
         bills = self._charges.settle(
             self._hold_id,
             self._paid_by,
@@ -769,12 +775,11 @@ class Admission:
 
     def unreported(self) -> None:
         self._finish()
-        self.booked_usd = self._bound.usd
         self._charges.lapse(self._hold_id, self._bound.budget)
 
     def _finish(self) -> None:
         if self.closed:
-            # A second close would close the hold twice and draw a lapse nobody sent.
+            # A second close would close the hold twice and file a lapse nobody sent.
             raise RuntimeError(f"{self._label.node}: an admission is closed once")
         self.closed = True
 

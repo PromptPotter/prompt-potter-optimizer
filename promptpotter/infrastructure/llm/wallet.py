@@ -63,9 +63,9 @@ class Coupon(NamedTuple):
 
     @property
     def drawn(self) -> Budget:
-        """What the face is compared against: unreported sends counted, since what they may have
-        cost is not the coupon's to give again."""
-        return Budget.amount(self.spent.at_most_usd, self.spent.at_most_tokens)
+        """What the face is compared against: an unpriced bill counted at its bound, since what it
+        may have cost is not the coupon's to give again."""
+        return Budget.amount(self.spent.at_most_usd, self.spent.used_tokens)
 
     @property
     def left(self) -> Remainder:
@@ -219,9 +219,7 @@ class AccountWallet(NamedTuple):
     def _coupon_left(self) -> Remainder:
         """`headroom` less the history it makes room for, which a campaign ceiling counts and the
         coupon already drew: what the coupon itself has for the launch."""
-        return self.headroom.less(
-            Budget.amount(self.history.at_most_usd, self.history.at_most_tokens)
-        )
+        return self.headroom.less(Budget.amount(self.history.at_most_usd, self.history.used_tokens))
 
     @property
     def coupon_room(self) -> Budget:

@@ -86,14 +86,15 @@ class LifetimeSpend(StrictModel):
         description="What the providers REPORTED they billed, over every cycle, fork and "
         "forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where "
         "a token no rate prices makes it a floor. Never an estimate: a call priced off our rate "
-        "table and a send whose bill never came are `caveats`."
+        "table and one with no price are `caveats`."
     )
     billed_tokens: int = Field(
         description="Every token the sends billed, priced or not: what a token allowance counts."
     )
     caveats: list[str] = Field(
         description="What the allowance draws beyond the bill, a line each: the unpriced tokens, "
-        "the rate-priced calls, the unreported sends; empty where the bill is the whole story."
+        "the rate-priced calls, the unpriced calls' held bound; empty where the bill is the whole "
+        "story."
     )
 
     @classmethod
@@ -120,9 +121,8 @@ class LifetimeSpend(StrictModel):
                     ),
                     (
                         spent.sends_unreported,
-                        f"Up to {usd_text(spent.unreported_usd)} unreported: sends that ended "
-                        "with no bill (cancelled, timed out, killed), drawn at the most they may "
-                        "have cost.",
+                        f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed in "
+                        "tokens alone, with no price, drawn at the most they may have cost.",
                     ),
                 )
                 if shown

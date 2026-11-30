@@ -381,7 +381,7 @@ from promptpotter.domain.pool import EARNED_SOURCE, entry_id
 from promptpotter.domain.prompt_block import Authored, BlockPack, Presumption, PromptPart, Snippet
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleStart
-from promptpotter.domain.records.money import Hold, Lapse
+from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -3912,12 +3912,12 @@ def test_a_verb_refuses_a_scope_it_would_not_land_on_before_it_opens_its_cycle(
     assert not stores.campaigns.cycle_dir(hop).exists(), "a refused verb opened its cycle"
 
 
-def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
+def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside(
     built_stores: Stores, decl: _Declared, held: _Held
 ) -> None:
     # The stop record's lines read the count the book stopped on, never the bills alone. A pause
     # grades no selection, so its record lands with the set-aside held (`entry.py::_run_line`);
-    # the caps bind the campaign, so a sibling cycle's unreported cell counts against them, while
+    # the caps bind the campaign, so a sibling cycle's priceless cell counts against them, while
     # the stopping cycle's own line reads its book alone.
     stores = built_stores
     opened, held_campaign = held
@@ -3931,8 +3931,11 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
         book = spend_book(1.0, metered_on=ledger.path)
     hold_on(stores, opened.hop, book.hold_id, Budget())
     bound = Budget(usd=0.25, tokens=0)
+    priceless = CallPrice(
+        kind="backend", model=None, provider=None, cost_usd=None, rate_priced_usd=None
+    )
     for cell, parent, on in (
-        ("lapsed-cell", book.hold_id, ledger.path),
+        ("priceless-cell", book.hold_id, ledger.path),
         ("sibling-cell", None, stores.campaigns.ledger(sibling)),
     ):
         booked(
@@ -3946,7 +3949,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
                 node="cell",
                 ledger=stores.charges.held_on(on),
             ),
-            Lapse(hold_id=cell, bound=bound),
+            Bill(hold_id=cell, key_source="host", price=priceless, tokens=0),
         )
     book.set_aside(0.125, 0, paid_by="host")
     with scoped(book=book):
@@ -3967,7 +3970,7 @@ def test_a_stopped_runs_stop_record_counts_its_lapsed_cells_and_its_set_aside(
         counted.set_aside,
         counted.unreported,
     ), (
-        "the stop record's campaign count dropped a lapsed cell, its sibling's or the set-aside its "
+        "the stop record's campaign count dropped a priceless cell, its sibling's or the set-aside its "
         "book stopped on, or the cycle's count took the sibling's"
     )
     cycle_line = stop.spend.meter_lines()[0]

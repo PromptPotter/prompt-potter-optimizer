@@ -235,7 +235,6 @@ from promptpotter.domain.records.money import (
     Bill,
     CallPrice,
     Hold,
-    Lapse,
     PricedKeyRecord,
     Release,
     StandingBudgetRecord,
@@ -1331,13 +1330,14 @@ _BENCH = CallLabel("b", "bench")
 _OPTIMIZER = CallLabel("o", "optimizer")
 
 
-def _bill(hold_id: str, usd: float, *, key_source: KeySource = "host") -> Bill:
+def _bill(hold_id: str, usd: float | None, *, key_source: KeySource = "host") -> Bill:
+    """``None``: a bill in tokens alone, naming no price."""
     price = CallPrice(kind="backend", model=None, provider=None, cost_usd=usd, rate_priced_usd=None)
     return Bill(hold_id=hold_id, key_source=key_source, price=price, tokens=0)
 
 
-def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", lapsed: bool) -> None:
-    """A call under *book*'s job that billed *usd*, or lapsed at it, as its admission writes it."""
+def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", priced: bool) -> None:
+    """A call under *book*'s job held at *usd* that billed it, or billed no price."""
     call = Hold(
         hold_id=uuid.uuid4().hex,
         parent=book.hold_id,
@@ -1347,17 +1347,14 @@ def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", lapse
         node="cell",
         ledger="drawn.jsonl",
     )
-    booked(book.charges, call)
-    closed = Lapse(hold_id=call.hold_id, bound=call.bound) if lapsed else None
-    booked(book.charges, closed or _bill(call.hold_id, usd, key_source=key_source))
+    booked(book.charges, call, _bill(call.hold_id, usd if priced else None, key_source=key_source))
 
 
-def _unreported_sends(ledger: CycleEventLog) -> int:
-    """The account's sends on *ledger* left unreported (`Money.unreported_holds`)."""
+def _unpriced_sends(ledger: CycleEventLog) -> int:
+    """The account's sends on *ledger* billed with no price, which hold their bound."""
     charges = _charges()
     on = charges.held_on(ledger.path)
-    whole, unpriced = money_on(charges.path).unreported_holds()
-    return sum(hold.ledger == on for hold in (*whole, *unpriced))
+    return sum(hold.ledger == on for hold in money_on(charges.path).unpriced)
 
 
 def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_cancel() -> None:
@@ -2125,7 +2122,7 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
 def test_a_hold_and_a_refund_are_fsynced_and_a_settle_is_flushed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # A hold lost to a crash bills less than was spent; a settle lost leaves its hold as the bill.
+    # A hold lost to a crash bills less than was spent; a settle lost leaves its hold out.
     book, bound = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
     spent = BankedSpend(used_usd=0.1, rate_priced_usd=0.0, used_tokens=5, unpriced_tokens=0)
     price = CallPrice(kind="backend", model=None, provider=None, cost_usd=0.1, rate_priced_usd=None)
@@ -2429,14 +2426,14 @@ def test_a_launch_standing_its_held_budget_keeps_the_pause_its_allowance_declare
 def test_a_sends_room_is_the_ceiling_less_bills_unpriced_sends_and_the_set_aside() -> None:
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.125)
     owed = spend_book(0.5)
-    _drawn(owed, 0.125, lapsed=True)
+    _drawn(owed, 0.125, priced=False)
     assert owed.fits(worst, paid_by="host") == 3, "a send no bill priced left its room open"
     owed.set_aside(0.25, 0, paid_by="host")
     assert owed.fits(worst, paid_by="host") == 1, (
         "the search could spend what the bench was set aside"
     )
     assert owed.exhausted() is None, "a set-aside read as spent"
-    _drawn(owed, 0.125, lapsed=False)
+    _drawn(owed, 0.125, priced=True)
     assert owed.fits(worst, paid_by="host") == 0 and owed.exhausted() is not None, (
         "a send's room is the ceiling less EVERYTHING owed: bills, unpriced sends, the set-aside"
     )
@@ -2446,9 +2443,9 @@ def test_a_sends_room_is_the_ceiling_less_bills_unpriced_sends_and_the_set_aside
 def test_a_free_send_fits_at_exactly_nothing_left_and_never_once_overdrawn() -> None:
     free = SendBound(input_tokens=0, output_tokens=0, usd=0.0)
     book = spend_book(0.25)
-    _drawn(book, 0.25, lapsed=False)
+    _drawn(book, 0.25, priced=True)
     assert book.fits(free, paid_by="host") > 0, "a send costing nothing was refused at nothing left"
-    _drawn(book, 0.125, lapsed=False)
+    _drawn(book, 0.125, priced=True)
     assert (book.money_left().usd, book.coupon_left().usd) == pytest.approx((-0.125, -0.125)), (
         "the remainder lost the overdraft a bill past its bound drew"
     )
@@ -2595,32 +2592,22 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
         "no reply reported a cost: each record is priced at our rate, and the ceiling binds on that"
     )
     assert any(isinstance(o, SendRefusedError) for o in outcomes), "the ceiling never bound"
-    unreported = sum(isinstance(o, asyncio.CancelledError | httpx.ReadTimeout) for o in outcomes)
-    left_out = unreported_under(_charges(), burst_ledger.path).host.unreported_usd
-    assert unreported and _unreported_sends(burst_ledger) == unreported, (
-        "a send that left unbilled lapsed nowhere"
-    )
+    cut = sum(isinstance(o, asyncio.CancelledError | httpx.ReadTimeout) for o in outcomes)
+    assert cut and book.spent.unreported_usd == 0.0, "a send that ended with no bill cost something"
     assert len(records) == sum(not isinstance(o, BaseException) for o in outcomes), (
         "a reply left no bill, or a failed send left one"
     )
-    assert book.spent.unreported_usd == pytest.approx(left_out), "the book forgot a lapsed send"
-    assert book.spent.at_most_usd <= ceiling_usd + 1e-12, (
-        "bills and lapsed sends together ran past the ceiling"
-    )
 
 
-# The killed send's hold is read beside the sends the burst left unreported.
 @pytest.mark.usefixtures("run_bound")
-def test_a_killed_hold_stays_out_of_a_bursts_spend_while_its_job_holds_and_is_unreported_after(
+def test_a_killed_hold_is_out_while_its_job_holds_and_costs_nothing_after(
     tmp_path: Path, offline: Router
 ) -> None:
-    burst_ledger, _, outcomes = _burst(tmp_path, offline)
+    burst_ledger, _, _ = _burst(tmp_path, offline)
     recorded = sum(r.price.rate_priced_usd or 0.0 for r in _token_bills(burst_ledger))
-    unreported = sum(isinstance(o, asyncio.CancelledError | httpx.ReadTimeout) for o in outcomes)
     charges = _charges()
-    left_out = unreported_under(charges, burst_ledger.path).host.unreported_usd
     # A hard exit runs no `finally`: the hold written ahead of the call is held while its job
-    # holds, and unreported at its bound once the job's hold closes.
+    # holds, and ends with no bill once the job's hold closes.
     killed = Hold(
         hold_id="killed",
         parent="reaped",
@@ -2631,19 +2618,20 @@ def test_a_killed_hold_stays_out_of_a_bursts_spend_while_its_job_holds_and_is_un
         ledger=charges.held_on(burst_ledger.path),
     )
     reaped = {"hold_id": "reaped", "parent": None, "resource": None, "node": None, "ledger": None}
-    booked(charges, killed.model_copy(update=reaped))
-    booked(charges, killed)
-    assert _unreported_sends(burst_ledger) == unreported, "a send out under a live job lapsed"
+    booked(charges, killed.model_copy(update=reaped), killed)
+    job = SpendBook(charges=charges, hold_id="reaped", metered_on=None, meters="bill")
+    assert job.count().out.usd_amount == pytest.approx(_HOLD_USD), (
+        "a send out under a live job was not held"
+    )
     booked(charges, Release(hold_id="reaped"))
     account = (
         billed_spend([burst_ledger.path]).plus(unreported_under(charges, burst_ledger.path)).host
     )
     assert account.used_usd == 0.0, "a price off our rate table was read as spent"
     assert account.rate_priced_usd == pytest.approx(recorded), "the rate-priced sum moved"
-    assert account.unreported_usd == pytest.approx(left_out + _HOLD_USD), (
-        "a killed send's hold was not counted as out"
+    assert (account.unreported_usd, job.count().out.usd_amount) == (0.0, 0.0), (
+        "a killed send whose job closed with no bill still cost something"
     )
-    assert _unreported_sends(burst_ledger) == unreported + 1, "a killed send's hold went unread"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -2903,7 +2891,7 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     assert [(r.node, r.root_filing and r.root_filing.kind) for r in _token_bills(nested)] == [
         ("inner", "backend")
     ], "a nested send was not filed once, on its own ledger, naming how its root files it"
-    assert _unreported_sends(nested) == 0, "a billed nested send stayed held"
+    assert _unpriced_sends(nested) == 0, "a billed nested send stayed held"
     metered_usd = book.spent.sent_usd
     assert 0.0 < metered_usd == pytest.approx(billed_spend([nested.path]).total.sent_usd), (
         "the root's book read another bill than the nested ledger holds"
@@ -2919,19 +2907,19 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
         "a nested send past its ROOT's ceiling was admitted on its own book's room, or held "
         "half-way"
     )
-    cut = SendBound(input_tokens=600, output_tokens=1500, usd=_HOLD_USD)
+    held = SendBound(input_tokens=600, output_tokens=1500, usd=_HOLD_USD)
     with _billing_on(nested, inner):
         Admission(
             inner,
-            CallLabel("cut", "optimizer"),
-            cut,
-            model="gpt-x",
-            provider="openai",
+            CallLabel("priceless", "optimizer"),
+            held,
+            model="m:nitro",
+            provider="openrouter",
             paid_by="host",
-        ).unreported()
-    assert _unreported_sends(nested) == 1, "a nested send cut short lapsed off its own ledger"
+        ).settle(Billed(TokenAccount(input=600, output=100), None))
+    assert _unpriced_sends(nested) == 1, "a nested priceless send was held off its own ledger"
     assert book.spent.unreported_usd == pytest.approx(_HOLD_USD), (
-        "a nested send cut short stayed held on its own book and freed its root's"
+        "a nested priceless send stayed held on its own book and freed its root's"
     )
 
 
@@ -2978,12 +2966,14 @@ def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(
     assert not inner.money_left().run_out, "the inner's own ceiling, not the outer's, halted it"
 
 
-# A cut send lapses on the charge book, never a ledger: the cycle's row reads it there.
-async def test_a_cycles_row_says_the_sends_a_pause_cut_never_a_bare_bill(world: World) -> None:
+# A priceless bill's bound is held on the charge book, not a ledger: the cycle's row reads it.
+async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare_bill(
+    world: World,
+) -> None:
     hop = await world.minted()
     charges = world.stores.charges
-    cut = Hold(
-        hold_id="cut",
+    priceless = Hold(
+        hold_id="priceless",
         parent=None,
         key_source="host",
         bound=Budget(usd=_HOLD_USD, tokens=0),
@@ -2991,7 +2981,7 @@ async def test_a_cycles_row_says_the_sends_a_pause_cut_never_a_bare_bill(world: 
         node="o",
         ledger=charges.held_on(world.stores.campaigns.ledger(hop)),
     )
-    booked(charges, cut, Lapse(hold_id="cut", bound=cut.bound))
+    booked(charges, priceless, _bill("priceless", None))
     [entry] = list_hierarchy(
         world.stores,
         inside=(),
@@ -3004,7 +2994,7 @@ async def test_a_cycles_row_says_the_sends_a_pause_cut_never_a_bare_bill(world: 
     assert isinstance(entry, HierarchyCampaign), "a minted campaign listed as an open check-in"
     spend = [f.sub for cycle in entry.children for f in cycle.figures if f.key == "spend"]
     assert spend == [f"up to {usd_text(_HOLD_USD)} more unreported"], (
-        "a cycle's row read a send a pause cut as nothing spent"
+        "a cycle's row read a priceless bill as nothing spent"
     )
 
 
@@ -3032,7 +3022,7 @@ def test_an_inner_campaign_whose_provider_reports_no_bill_is_not_a_free_cell() -
 
 # Each send's count reads on from the sends held before it.
 @pytest.mark.usefixtures("run_bound")
-def test_a_send_that_left_and_named_no_price_stays_held_at_its_bound(
+def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill_costs_nothing(
     tmp_path: Path, offline: Router
 ) -> None:
     wire = _priced_wire(offline)
@@ -3043,21 +3033,18 @@ def test_a_send_that_left_and_named_no_price_stays_held_at_its_bound(
     wire.broken_once = True
     with _billing_on(held_ledger, book):
         jumping_clock(_owned_chat("tls"))
-    assert _unreported_sends(held_ledger) == 1, (
-        "a TLS record fault after the request left is resent like a 5xx, and the broken send held"
-    )
     wire.unbilled = True
     bills, spent_usd = len(_token_bills(held_ledger)), book.spent.sent_usd
     with _billing_on(held_ledger, book):
         jumping_clock(_owned_chat("unbilled"))
-    assert _unreported_sends(held_ledger) == 2 and book.spent.sent_usd == spent_usd, (
-        "a reply reporting no usage is a bill that never came: held, never settled at 0"
+    assert book.spent.at_most_usd == spent_usd, (
+        "a TLS-broken send, or a reply reporting no usage, ended with no bill and cost something"
     )
     assert len(_token_bills(held_ledger)) == bills, "a reply with no usage wrote a bill"
     wire.unbilled = False
     nitro = CallLabel("nitro", "optimizer")
     sends_before, before, held_usd, spent_usd = (
-        _unreported_sends(held_ledger),
+        _unpriced_sends(held_ledger),
         unreported_under(charges, held_ledger.path).host,
         book.spent.unreported_usd,
         book.spent.sent_usd,
@@ -3076,35 +3063,38 @@ def test_a_send_that_left_and_named_no_price_stays_held_at_its_bound(
         "it was not held at its bound"
     )
     after = unreported_under(charges, held_ledger.path).host
-    assert (_unreported_sends(held_ledger), after.unreported_tokens) == (
-        sends_before + 1,
-        before.unreported_tokens,
-    ), "a priceless bill's hold was not counted as out"
+    assert _unpriced_sends(held_ledger) == sends_before + 1, "a priceless bill's hold went unread"
     assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), (
         "a priceless hold left its bound"
     )
 
 
+# A preview run capped at $0.15 halted at $0.115 billed: each 5xx lapsed at its whole bound.
 @pytest.mark.usefixtures("run_bound")
-def test_a_resent_call_costs_what_its_admissions_booked(tmp_path: Path, offline: Router) -> None:
+def test_a_capped_call_resent_past_a_5xx_costs_its_bill_alone_and_admits_the_next(
+    tmp_path: Path, offline: Router
+) -> None:
     _priced_wire(offline)
     sent: list[int] = []
 
     def blip_then_answer(_body: dict[str, Any]) -> Said:
         sent.append(1)
         if len(sent) == 1:
-            return httpx.Response(500, json={"error": "blip"})
+            return httpx.Response(503, json={"error": "blip"})
         return completion("ok", model="gpt-x", usd=0.0042)
 
     offline.llm.says = blip_then_answer
-    book = spend_book(0.05)
+    # A share with room for the bill and less than one send's bound past it.
+    book = spend_book(0.0042 + 0.0001, usd_reserve=1.0)
     with _billing_on(CycleEventLog(tmp_path / "resent.jsonl"), book):
         reply = jumping_clock(_owned_chat("resent"))
-    booked = book.spent.sent_usd + book.spent.unreported_usd
-    assert len(sent) == 2 and book.spent.unreported_usd > 0, "the 5xx was not resent and held"
-    assert reply.cost_usd == pytest.approx(booked), (
-        "a call's cost read below what its resent sends booked"
-    )
+        count = book.count()
+        assert len(sent) == 2, "the 5xx was not resent"
+        assert reply.cost_usd == count.counted.usd_amount == pytest.approx(0.0042), (
+            "a resent call's cost or its book's count read past its one bill"
+        )
+        jumping_clock(_owned_chat("next"))
+    assert len(sent) == 3, "a send that ended with no bill used up the room of the next"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -3160,14 +3150,6 @@ def test_one_unit_of_work_resends_from_one_budget_whichever_loop_asks(offline: R
         f"{attempts} attempts on one grading: a grading opens its own budget, and spends that"
     )
     wire.down = False
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_repaired_nodes_resend_is_in_its_sums_never_held_again() -> None:
-    # Holding it again halted runs short of their cap.
-    repaired = {"step_tokens": {"n": {"attempts": 2, "input": 10, "output": 5, "cost_usd": 0.001}}}
-    bill, _ = cell_billing(pipeline_schema([]), {}, {"n": SendBound(40, 20, 0.004)})(repaired)
-    assert bill is not None and bill.unknown is None, "an answered attempt was held as unreported"
 
 
 _CELL_ATTEMPT = SendBound(input_tokens=40, output_tokens=20, usd=0.004)
@@ -3240,11 +3222,8 @@ def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(
     assert [r.price.cost_usd for r in _token_bills(cell_ledger)] == [0.001], (
         "a failed POST's reported step spend went unbilled"
     )
-    assert wallet.spent.unreported_usd == pytest.approx(2 * 0.01 + 2 * 0.004), (
-        "a cell that may bill was freed"
-    )
-    assert wallet.spent.unreported_tokens == 2 * 150 + 2 * 60, (
-        "a cell that may bill freed its tokens"
+    assert wallet.spent.at_most_usd == pytest.approx(0.001), (
+        "a cell, or an attempt inside one, that ended with no bill cost something"
     )
 
 
@@ -3736,12 +3715,7 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
     assert purse.spent.sent_usd == pytest.approx(cut_usd), (
         "the book read another bill than the turns wrote"
     )
-    out = unreported_under(_charges(), turns_ledger.path).host.unreported_usd
-    assert whole.usd is not None
-    assert _unreported_sends(turns_ledger) == 1 and out < whole.usd / 100, (
-        f"a cancel left ${out} unreported"
-    )
-    assert purse.spent.unreported_usd == pytest.approx(out), "the book held another sum than is out"
+    assert purse.spent.unreported_usd == 0.0, "a turn the cancel cut with no bill cost something"
     assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
 
 
@@ -4295,7 +4269,7 @@ def test_a_reserve_its_ceiling_sized_halts_the_run_on_that_ceiling_never_the_all
 def test_in_flight_the_reserve_binds_only_a_send_on_the_boxs_key() -> None:
     book = spend_book(None, usd_reserve=0.05)
     send = SendBound(input_tokens=1, output_tokens=1, usd=0.04)
-    _drawn(book, 1.0, key_source="user", lapsed=False)
+    _drawn(book, 1.0, key_source="user", priced=True)
     assert book.exhausted() is None, "a run spending its own key stopped at the host's coupon"
     book.hold(send, _OPTIMIZER, what="o", paid_by="host", ledger="o")
     with pytest.raises(HostAllowanceExhaustedError) as past:
@@ -4792,7 +4766,7 @@ def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(offline: Rout
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
     with scoped(account=stores):
         _pay(ledger, 0.2, input_tokens=1_000, output_tokens=0)
-    # A cell that broke mid-send under its run's job: no bill, so it lapsed at its bound.
+    # A cell under its run's job billed with no price: its bound stays held.
     job, cell, bound = uuid.uuid4().hex, uuid.uuid4().hex, Budget(usd=0.3, tokens=0)
     for record in (
         Hold(
@@ -4813,7 +4787,7 @@ def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(offline: Rout
             node="cell",
             ledger=stores.charges.held_on(ledger.path),
         ),
-        Lapse(hold_id=cell, bound=bound),
+        _bill(cell, None),
         Release(hold_id=job),
     ):
         booked(stores.charges, record)
@@ -4827,17 +4801,19 @@ def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(offline: Rout
         meters=ceiling_meter(_at(stores, hop).campaign.declaration.purpose),
         opened=0.0,
     )
-    assert book.exhausted() is ErrorCategory.SPEND_CEILING, "vacuous — the lapse never tipped it"
+    assert book.exhausted() is ErrorCategory.SPEND_CEILING, (
+        "vacuous — the held bound never tipped it"
+    )
     spend = next(cap for cap in current_caps(stores, hop).caps if cap.axis == "usd")
     counted = book.count().counted.usd_amount
     assert counted > 0.2 and spend.used == pytest.approx(counted), (
-        "the served cap read the bills alone, short of the lapsed cell its book's stop counts"
+        "the served cap read the bills alone, short of the priceless cell its book's stop counts"
     )
 
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_door_reads_a_live_runs_bench_set_aside_as_its_book_stops_on_it(offline: Router) -> None:
-    # C0 run__265c4d's shape: billed, a lapsed cell and the bench's set-aside tip the cap together.
+    # Billed, a priceless cell and the bench's set-aside tip the cap together.
     stores = _web_account("sub-9")
     hop = _minted(stores, offline).hop
     ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
@@ -4855,7 +4831,7 @@ def test_a_door_reads_a_live_runs_bench_set_aside_as_its_book_stops_on_it(offlin
             node="cell",
             ledger=stores.charges.held_on(ledger.path),
         ),
-        Lapse(hold_id=cell, bound=bound),
+        _bill(cell, None),
     ):
         booked(stores.charges, record)
     meters = ceiling_meter(_at(stores, hop).campaign.declaration.purpose)
@@ -4885,6 +4861,38 @@ def test_a_door_reads_a_live_runs_bench_set_aside_as_its_book_stops_on_it(offlin
     book.release_aside()
     assert served().set_aside.usd_amount == 0 and book.exhausted() is None, (
         "a released set-aside still binds"
+    )
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once(
+    offline: Router,
+) -> None:
+    # A rebase inside one job leaves its root and its fork both claiming the job's hold.
+    stores = _web_account("sub-9")
+    hop = _minted(stores, offline).hop
+    fork = CycleHop(campaign_id=hop.campaign_id, cycle_id="cycle_rebased")
+    stores.campaigns.mint_cycle(fork)
+    job = uuid.uuid4().hex
+    for at in (hop, fork):
+        hold_on(stores, at, job, Budget())
+    on_fork = stores.charges.held_on(stores.campaigns.ledger(fork))
+    booked(
+        stores.charges,
+        Hold.unspent(job, Budget(usd=1.0, tokens=0), parent=None),
+        _open_send("out", job, 0.1, on_fork),
+        _open_send("priceless", job, 0.2, on_fork),
+        _bill("priceless", None),
+    )
+    meter = ceiling_meter(_at(stores, hop).campaign.declaration.purpose)
+    SpendBook(charges=stores.charges, hold_id=job, metered_on=None, meters=meter).set_aside(
+        0.05, 0, paid_by="host"
+    )
+    cycle, campaign = spend_counts(stores, fork, meter)
+    parts = ("out", "set_aside", "unreported")
+    assert all(getattr(cycle, part).usd_amount for part in parts), "vacuous — a part held nothing"
+    assert [getattr(campaign, p) for p in parts] == [getattr(cycle, p) for p in parts], (
+        "the campaign counted a job's call out, set-aside or priceless bill once per cycle claiming it"
     )
 
 
@@ -5186,8 +5194,8 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
     assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a live run's billed $0.10 was held twice: once billed, once inside its $0.20 reserve"
     )
-    # Liveness is the book's: the run's end closes its hold, and a send it left open is then
-    # unreported at its bound.
+    # Liveness is the book's: the run's end closes its hold, and a send it left open then ended
+    # with no bill.
     booked(biller.charges, _open_send("left", live.job_id, 0.05, forked_ledger))
     assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a send open under a live run's reserve was held twice"
@@ -5196,14 +5204,14 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
     assert stamped is not None
     with pytest.raises(RuntimeError), Opening(biller, billing, stamped):
         raise RuntimeError("the run raised")
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.15), (
-        "an ended run kept its reserve, or the send it left open went unread"
+    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.20), (
+        "an ended run kept its reserve, or the send it left open cost something"
     )
 
 
-# The sweep closes the dead chat turn's job beside the crashed run's, and reads its send unreported.
+# The sweep closes the dead chat turn's job beside the crashed run's: its open send costs nothing.
 @pytest.mark.usefixtures("run_bound")
-def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_reads_it_unreported(
+def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_frees_it(
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     biller = _web_account("sub-6")
@@ -5227,17 +5235,13 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_rea
     crashed = _slot(billing, biller, "sub-6", billed_hop)
     _admitted(biller, billing, crashed.job_id, Budget(usd=0.05))
     assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.06)
-    unreported = money_on(biller.charges.path).unreported.host.unreported_usd
     with monkeypatch.context() as dead:
         dead.setattr(holders, "producer_alive", lambda *_: False)
         sweep(biller.projects_root)
-        assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
-            "a crashed run held the coupon past the sweep"
+        assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.15), (
+            "a crashed run, or a dead chat turn's open send, held the coupon past the sweep"
         )
-    money = money_on(biller.charges.path)
-    assert chat.job_id not in money.open and money.unreported.host.unreported_usd == (
-        pytest.approx(unreported + 0.04)
-    ), "a dead chat turn's open send stayed held, never read as unreported"
+    assert chat.job_id not in money_on(biller.charges.path).open, "the sweep left the chat open"
 
 
 class _Duel(NamedTuple):
@@ -6026,7 +6030,7 @@ def test_a_settle_whose_ledger_write_fails_still_closes_its_book_whole(
 ) -> None:
     stores = built_stores
 
-    # Its part billed and the remainder held, never the whole bound held again on top of the bill.
+    # Its part billed and the attempts that reported nothing free, never its bound held on top.
     def unwritable(*_: object, **__: object) -> None:
         raise OSError("the ledger's disk is full")
 
@@ -6050,8 +6054,8 @@ def test_a_settle_whose_ledger_write_fails_still_closes_its_book_whole(
             Billed(TokenAccount(input=2_000, output=400), 0.2),
             unknown=SendBound(input_tokens=0, output_tokens=400, usd=0.1),
         )
-    assert book.money_left().usd == pytest.approx(1.0 - 0.2 - 0.1), (
-        "a settle that raised left its book holding another sum than it billed and kept held"
+    assert book.money_left().usd == pytest.approx(1.0 - 0.2), (
+        "a settle that raised left its book holding another sum than it billed"
     )
 
 

@@ -37,25 +37,15 @@ def bill_paid(bill: Bill) -> PaidSpend:
     return PaidSpend.of(bill.key_source, UserSpend(usd, tokens, 0, rate_priced_usd=rate_priced))
 
 
-def _unreported_of(hold: Hold) -> PaidSpend:
-    """Unpriced lands in the token residue: `$0.00` would report an unpriceable send as a free one."""
-    bound = hold.bound
-    tokens = bound.tokens or 0
-    if bound.usd is None:
-        return PaidSpend.of(hold.key_source, UserSpend(0.0, 0, tokens, 0.0, tokens))
-    return PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, bound.usd, tokens))
-
-
 def _unpriced_of(hold: Hold) -> PaidSpend:
     """Its bill already filed the tokens, as residue (:func:`bill_paid`); only the money is kept."""
     usd = hold.bound.usd
     return NOTHING_PAID if usd is None else PaidSpend.of(hold.key_source, UserSpend(0.0, 0, 0, usd))
 
 
-def still_held(open_holds: Iterable[Hold], unpriced: Iterable[Hold]) -> PaidSpend:
+def still_held(unpriced: Iterable[Hold]) -> PaidSpend:
+    """What *unpriced* bills' holds keep of their bound: a send that ended with no bill keeps none."""
     total = NOTHING_PAID
-    for hold in open_holds:
-        total = total.plus(_unreported_of(hold))
     for hold in unpriced:
         total = total.plus(_unpriced_of(hold))
     return total
@@ -77,7 +67,7 @@ class NodeCalls(NamedTuple):
 
     def plus(self, cost: UserSpend, *, first: bool) -> NodeCalls:
         return NodeCalls(
-            self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.at_most_tokens
+            self.calls + first, self.usd + cost.at_most_usd, self.tokens + cost.used_tokens
         )
 
 
@@ -93,14 +83,12 @@ class Money(NamedTuple):
     open: dict[str, Hold]
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names it.
     holds: dict[str, Hold]
-    # What was drawn under each kept hold, by every call beneath it: its bills, a lapse at its
-    # bound, an unpriced bill's bound money.
+    # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced
+    # bill's bound money.
     drawn: dict[str, PaidSpend]
     # The holds a bill closed in tokens alone, naming neither a provider's figure nor a rate's
     # price: the bound's money stays held.
     unpriced: tuple[Hold, ...]
-    # Each send a lapse closed, at what it may have cost.
-    lapsed: tuple[Hold, ...]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
     metered: dict[CeilingMeter, Budget]
@@ -123,20 +111,6 @@ class Money(NamedTuple):
             above = self.open[above].parent
         return True
 
-    def unreported_holds(self) -> tuple[list[Hold], list[Hold]]:
-        """The sends no open hold covers, at their bound and at its money alone: each send left
-        open under a closed hold, each lapsed one and each unpriced one."""
-        left = [
-            hold
-            for hold in self.open.values()
-            if hold.ledger is not None and not self.holding(hold.hold_id)
-        ]
-        return [*left, *self.lapsed], list(self.unpriced)
-
-    @property
-    def unreported(self) -> PaidSpend:
-        return still_held(*self.unreported_holds())
-
     def _spent(self, hold_id: str, host: bool) -> UserSpend:
         drawn = self.drawn.get(hold_id, NOTHING_PAID)
         return drawn.host if host else drawn.total
@@ -157,7 +131,7 @@ class Money(NamedTuple):
         bound, spent = hold.bound, self._spent(hold.hold_id, host)
         return (
             usd if bound.usd is None else max(usd, bound.usd - spent.at_most_usd),
-            tokens if bound.tokens is None else max(tokens, bound.tokens - spent.at_most_tokens),
+            tokens if bound.tokens is None else max(tokens, bound.tokens - spent.used_tokens),
         )
 
     def left(self, hold: Hold) -> Remainder:
@@ -167,7 +141,7 @@ class Money(NamedTuple):
         bound, spent = hold.bound, self._spent(hold.hold_id, False)
         return Remainder(
             None if bound.usd is None else bound.usd - spent.at_most_usd - usd,
-            None if bound.tokens is None else bound.tokens - spent.at_most_tokens - tokens,
+            None if bound.tokens is None else bound.tokens - spent.used_tokens - tokens,
         )
 
     def held_back(self, excluding: str | None) -> Budget:
@@ -183,9 +157,9 @@ class Money(NamedTuple):
 
 class MoneyFold:
     """THE fold of money: a hold opens under its parent, each bill closes a call's and draws on
-    every hold above it, a release closes one, a lapse closes a call's and draws what it may have
-    cost, a replay is priced and charges nothing. It keeps aggregates and the holds still named:
-    a settle's lines land in one append, so a closed call leaves at the first line naming another."""
+    every hold above it, a release or a lapse closes one and draws nothing, a replay is priced and
+    charges nothing. It keeps aggregates and the holds still named: a settle's lines land in one
+    append, so a closed call leaves at the first line naming another."""
 
     records: ClassVar[RecordClasses] = get_args(MoneyRecord)
 
@@ -199,11 +173,10 @@ class MoneyFold:
         self._children: dict[str, int] = {}
         # The call a bill closed, whose settle's later lines may still name it.
         self._settling: str | None = None
-        # Unreported sends, kept with every hold above them for the books that file them.
+        # Unpriced bills' holds, kept with every hold above them for the books that file them.
         self._unreported: set[str] = set()
         # Replaced, never mutated, so a view shares them: they grow past what one send changes.
         self._unpriced: tuple[Hold, ...] = ()
-        self._lapsed: tuple[Hold, ...] = ()
         self._ledgers: frozenset[str] = frozenset()
         self._overshot: dict[str, Overshoot] = {}
         self._usd: dict[CeilingMeter, float] = dict.fromkeys(get_args(CeilingMeter), 0.0)
@@ -220,7 +193,7 @@ class MoneyFold:
     def feed(self, record: MoneyRecord) -> None:
         self._view = None
         match record:
-            case Bill() | Lapse() if record.hold_id == self._settling:
+            case Bill() if record.hold_id == self._settling:
                 pass
             case _:
                 self._settled()
@@ -229,14 +202,7 @@ class MoneyFold:
                 self._hold(record)
             case Bill():
                 self._bill(record)
-            case Release():
-                self._close(record.hold_id)
-            case Lapse():
-                lapsed = self._holds[record.hold_id].model_copy(update={"bound": record.bound})
-                self._lapsed = (*self._lapsed, lapsed)
-                self._unreported.add(record.hold_id)
-                self._draw(lapsed.parent, _unreported_of(lapsed))
-                self._settling = None
+            case Release() | Lapse():
                 self._close(record.hold_id)
             case TokenUsageRecord():
                 self._call(record)
@@ -348,7 +314,6 @@ class MoneyFold:
                 dict(self._holds),
                 dict(self._drawn),
                 self._unpriced,
-                self._lapsed,
                 self._ledgers,
                 {m: Budget.amount(self._usd[m], self._tokens[m]) for m in self._usd},
                 {n: held.model_copy(deep=True) for n, held in self._by_round.items()},

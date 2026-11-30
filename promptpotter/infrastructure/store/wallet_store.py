@@ -188,8 +188,8 @@ class ChargeBook:
     reads a ledger to keep it; its verbs build every line it holds. A verb's lines land in one
     locked write, so no crash or other writer lands between them. A hold is fsynced before its
     send and a refund before its landing goes on, since either lost under-charges or re-bills; a
-    bill, release or lapse is flushed: lost to a crash, its hold stands as the bill, never less
-    than was spent (operator, 11-29)."""
+    bill, release or lapse is flushed: lost to a crash, its hold is out while its job holds and
+    costs nothing after, as a send with no bill does."""
 
     def __init__(self, account_dir: Path) -> None:
         self.account_dir = account_dir

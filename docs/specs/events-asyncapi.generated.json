@@ -8411,7 +8411,7 @@
           },
           "unreported": {
             "$ref": "#/components/schemas/Budget",
-            "description": "Sends that ended with no bill, each counted at the bound it was held at."
+            "description": "Sends billed in tokens with no price, each counted at the bound it was held at."
           }
         },
         "required": [

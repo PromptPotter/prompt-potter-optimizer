@@ -189,7 +189,7 @@ def cell_billing(
     pairs: Mapping[str, PricedPair],
     each: Mapping[str, SendBound],
 ) -> CellBilling[PipelineData]:
-    """``None`` where the reply reports no usage at all, which is charged the cell's whole bound."""
+    """``None`` where the reply reports no usage at all: the cell lapses, costing nothing."""
 
     def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, PipelineData]:
         spent = _reply_spend(data, pairs)

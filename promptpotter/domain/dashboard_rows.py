@@ -21,7 +21,7 @@ from promptpotter.domain.origin_panel import (
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
-from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase
+from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopOutcome
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import floor_said, health_reading
@@ -629,21 +629,34 @@ def served_rounds(
 
 def run_said(
     error: ErrorRecord | None,
-    run_phase: RunPhase,
+    run: RunState,
     health: RoundHealth | None,
     *clocked: Said,
 ) -> Said | None:
-    """The loudest of the run's fault, its last round's critical health and the *clocked* rows a
-    read with a clock adds, where loud enough: the one line each medium pins for this run."""
+    """The loudest of the run's fault, the stop it ended on, its last round's critical health and
+    the *clocked* rows a read with a clock adds, where loud enough: the one line each medium pins
+    for this run."""
     rows = list(clocked)
     if error is not None:
         rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
+    # An ended run's stop, inked by its outcome: a halt pins its reason and the step past it.
+    if (stop := run.stop) is not None and stop.stop_reason is not None:
+        info = STOP_REASON_INFO[stop.stop_reason]
+        if info.outcome is not StopOutcome.PAUSED:
+            rows.append(
+                Said(
+                    key="run_stop",
+                    tone=info.outcome.mark[1],
+                    label=stop.said,
+                    detail=info.next_step,
+                )
+            )
     # A run holding for the operator says why on its own card.
     if (
         health is not None
         and health.grade == "critical"
         and health.reading is not None
-        and not RUN_PHASE_INFO[run_phase].awaits_operator
+        and not RUN_PHASE_INFO[run.run_phase].awaits_operator
     ):
         rows.append(
             Said(

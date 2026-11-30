@@ -47,6 +47,7 @@ from promptpotter.domain.job import (
     LaunchMove,
 )
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
+from promptpotter.domain.money_fold import still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, LifetimeSpend, budget_text
 from promptpotter.domain.phases import RunState
 from promptpotter.domain.records.money import (
@@ -525,20 +526,27 @@ def spend_counts(
     stores: Stores, hop: CycleHop, meter: CeilingMeter
 ) -> tuple[SpendCount, SpendCount]:
     """This cycle's count, under the job holding it, and the count the caps bind on: the
-    campaign's bills (a deleted cycle's banked) and every cycle's count's other parts."""
+    campaign's bills (a deleted cycle's banked), each priceless bill its cycles count, and each
+    claimed job's set-aside and calls out, once however many of its cycles a rebase claimed."""
     books = {
         cycle: SpendBook(
             charges=stores.charges,
             hold_id=claim.hold_id if (claim := stores.campaigns.holds(cycle).claim) else "",
             metered_on=stores.campaigns.ledger(cycle),
             meters=meter,
-        ).count()
+        )
         for cycle in {hop, *stores.campaigns.campaign_cycle_hops(hop.campaign_id)}
     }
-    parts = reduce(SpendCount.plus, books.values())
+    counts = {cycle: book.count() for cycle, book in books.items()}
+    parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
+    money = money_on(stores.charges.path)
+    unpriced = {h.hold_id: h for book in books.values() for h in book.unpriced(money, host=False)}
     billed = stores.campaigns.metered_spend(hop.campaign_id, meter)
-    return books[hop], SpendCount(
-        billed=billed, unreported=parts.unreported, set_aside=parts.set_aside, out=parts.out
+    return counts[hop], SpendCount(
+        billed=billed,
+        unreported=Budget(usd=still_held(unpriced.values()).total.unreported_usd, tokens=0),
+        set_aside=parts.set_aside,
+        out=parts.out,
     )
 
 
@@ -604,7 +612,7 @@ def read_account_wallet(
         else _grace_bounded(max(0.0, left.usd - held.usd_amount), spent) + history.at_most_usd,
         tokens=None
         if left.tokens is None
-        else max(0, left.tokens - held.token_amount) + history.at_most_tokens,
+        else max(0, left.tokens - held.token_amount) + history.used_tokens,
     )
     return AccountWallet(coupon, headroom, history=history, held=held)
 

@@ -123,7 +123,7 @@ def _state_row(status: RunStatus) -> Figure:
 
 
 def _spend_row(spent: MeteredSpend, unreported_usd: float) -> Figure:
-    """A send a pause cut lapses on the charge book, never its ledger: said beside the bill."""
+    """An unpriced bill's bound is held on the charge book, not its ledger: said beside the bill."""
     said = f"up to {usd_text(unreported_usd)} more unreported" if unreported_usd > 0 else None
     return _figure("spend", "Spend", spent.bill, said or spent.rate_priced_line)
 
@@ -363,7 +363,7 @@ def cycle_entry(
         facts=facts,
         said=run_said(
             stores.campaigns.read(hop, CYCLE_FACTS, moment=None).error,
-            run.run_phase,
+            run,
             index.rounds[-1].health if index.rounds else None,
         ),
         children=[],
