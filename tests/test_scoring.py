@@ -241,7 +241,7 @@ from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import n8n
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.arm_reading import order_floor
+from promptpotter.domain.arm_reading import order_floor, panel_short_of
 from promptpotter.domain.arms import (
     ArmPosition,
     BankedSearchPointError,
@@ -1259,6 +1259,15 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
         "an EMPTY round has NO score, never a 0.0 that reads as an arm that failed every cell"
     )
     assert order_floor(None) < order_floor(0.0), "an unscored arm ranks below a failed one"
+    # A walk cut short names the count it fell short of, never a panel it already passed: the
+    # preview's C3.2 read "eliminated 36 of 34" beside a 38-cell walk.
+    assert panel_short_of([(38, 34), (36, 34), (34, 34), (6, 34), (None, None)]) == [
+        None,
+        38,
+        38,
+        34,
+        None,
+    ]
     # A CACHED replay stamps `total_time` 0.0, so latency reads `step_timings`; empty is absent.
     for steps, cost_s in (({"inner": 600.0}, 600.0), ({}, None)):
         timed = measurement(0, None, pipeline_data={"total_time": 0.0, "step_timings": steps})

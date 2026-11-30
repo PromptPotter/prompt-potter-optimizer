@@ -6,7 +6,8 @@ import { HoverCard } from "@/components/ui";
 export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
   const fitness = reading?.own?.fitness?.value;
   if (reading == null || fitness == null) return null;
-  const { scored, expected, cut } = reading.samples;
+  const { scored, short_of: shortOf } = reading.samples;
+  const cut = shortOf != null;
   return (
     <div className="subject-headline">
       <HoverCard
@@ -17,7 +18,7 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
             <p className="subject-lift-note">This candidate on the rows it measured.</p>
             {cut ? (
               <p className="subject-lift-note">
-                Measurement stopped at {scored} of the round&rsquo;s {expected} samples — a
+                Measurement stopped at {scored} of the {shortOf} samples its round reached — a
                 partial panel, not a verdict.
               </p>
             ) : null}
@@ -29,7 +30,7 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
           {cut ? (
             <span className="subject-headline-cut">
               {" "}
-              {scored}/{expected}
+              {scored}/{shortOf}
             </span>
           ) : null}
         </span>

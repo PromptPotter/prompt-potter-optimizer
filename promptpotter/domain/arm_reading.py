@@ -122,10 +122,18 @@ def panel_counts(arm: ArmState, fold: ScoreSummary | None) -> tuple[int | None, 
             return (None if fold is None else fold.walked), arm.expected_samples
 
 
-def panel_cuts(panels: Sequence[tuple[int | None, int | None]]) -> list[bool]:
+def panel_short_of(panels: Sequence[tuple[int | None, int | None]]) -> list[int | None]:
+    """The cells each walk stopped short of: its own *expected* where under it, else the fullest
+    walk of *panels*; ``None`` where it reached both."""
     fullest = max((scored for scored, _ in panels if scored is not None), default=0)
     return [
-        scored is not None and ((expected is not None and scored < expected) or scored < fullest)
+        None
+        if scored is None
+        else expected
+        if expected is not None and scored < expected
+        else fullest
+        if scored < fullest
+        else None
         for scored, expected in panels
     ]
 
@@ -150,17 +158,20 @@ class ArmSamples(FrozenModel):
     cached_share: float | None = Field(
         description="`cached` over `scored`. Null where either is, and on a walk holding no cell."
     )
-    cut: bool = Field(
-        description="Stopped short of its round's panel (`panel_cuts`): under its own `expected`, "
-        "or, for a proposed arm, under the fullest walk a proposed arm of its round reached."
+    short_of: int | None = Field(
+        description="The cells its walk stopped short of (`panel_short_of`): its own `expected` "
+        "where under it, else, for a proposed arm, the fullest walk a proposed arm of its round "
+        "reached. Null where it reached both, and on an arm never measured."
     )
 
     @classmethod
     def of(
-        cls, scored: int | None, expected: int | None, cached: int | None, *, cut: bool
+        cls, scored: int | None, expected: int | None, cached: int | None, *, short_of: int | None
     ) -> ArmSamples:
         share = cached / scored if scored and cached is not None else None
-        return cls(scored=scored, expected=expected, cached=cached, cached_share=share, cut=cut)
+        return cls(
+            scored=scored, expected=expected, cached=cached, cached_share=share, short_of=short_of
+        )
 
 
 class ArmElection(FrozenModel):
@@ -351,7 +362,7 @@ class ArmReading(FrozenModel):
         arm: ArmState,
         *,
         fold: ScoreSummary | None,
-        cut: bool,
+        short_of: int | None,
         election: ArmElection,
         vs_reference: PairedReading | None,
     ) -> ArmReading:
@@ -363,7 +374,7 @@ class ArmReading(FrozenModel):
             None if fold is None else fold.walked,
             None if walked is None else walked.expected_samples,
             None if fold is None else fold.cached,
-            cut=cut,
+            short_of=short_of,
         )
         return cls(
             arm=name,

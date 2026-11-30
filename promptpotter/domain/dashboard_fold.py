@@ -12,7 +12,7 @@ from promptpotter.domain.arm_reading import (
     ArmReading,
     DisplayMetric,
     panel_counts,
-    panel_cuts,
+    panel_short_of,
 )
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
@@ -124,14 +124,14 @@ def build_candidate_rows(
         for key in announced
         if (arm := narration.state(round_num, key)).role.is_proposal
     ]
-    cuts = panel_cuts([panel_counts(arm, fold) for _, arm, fold in arms])
+    shorts = panel_short_of([panel_counts(arm, fold) for _, arm, fold in arms])
     rows: list[LiveCandidate] = []
-    for (key, arm, fold), cut in zip(arms, cuts, strict=True):
+    for (key, arm, fold), short_of in zip(arms, shorts, strict=True):
         reading = ArmReading.of(
             arm_name(key, arm, round_num),
             arm,
             fold=fold,
-            cut=cut,
+            short_of=short_of,
             election=ArmElection.of(
                 key,
                 held=election is not None,

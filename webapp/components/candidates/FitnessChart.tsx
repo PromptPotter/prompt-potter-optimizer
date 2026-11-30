@@ -434,7 +434,7 @@ export const FitnessChart = memo(function FitnessChart({
   }, [views]);
 
   const cutCounts = useMemo(
-    () => views.map((v) => (v.reading?.samples.cut ? v.reading.samples.scored : null)),
+    () => views.map((v) => (v.reading?.samples.short_of != null ? v.reading.samples.scored : null)),
     [views],
   );
 

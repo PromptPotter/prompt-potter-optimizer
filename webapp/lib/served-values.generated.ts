@@ -79,7 +79,7 @@ export const SERVED: ServedValues = {
     "expected": 14,
     "cached": 0,
     "cached_share": 0.0,
-    "cut": false
+    "short_of": null
    },
    "tokens": {
     "input": 9856,
@@ -281,7 +281,7 @@ export const SERVED: ServedValues = {
        "expected": 20,
        "cached": 0,
        "cached_share": 0.0,
-       "cut": false
+       "short_of": null
       },
       "tokens": {
        "input": 13780,
@@ -731,7 +731,7 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "cut": false
+     "short_of": null
     },
     "tokens": {
      "input": 9856,
@@ -1617,7 +1617,7 @@ export const SERVED: ServedValues = {
       "expected": 14,
       "cached": 0,
       "cached_share": 0.0,
-      "cut": false
+      "short_of": null
      },
      "tokens": {
       "input": 9856,
@@ -2431,7 +2431,7 @@ export const SERVED: ServedValues = {
         "expected": 14,
         "cached": 0,
         "cached_share": 0.0,
-        "cut": false
+        "short_of": null
        },
        "tokens": {
         "input": 9856,
@@ -2639,7 +2639,7 @@ export const SERVED: ServedValues = {
      "expected": 20,
      "cached": 0,
      "cached_share": 0.0,
-     "cut": false
+     "short_of": null
     },
     "tokens": {
      "input": 13780,
@@ -3252,7 +3252,7 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "cut": false
+       "short_of": null
       },
       "tokens": {
        "input": 9856,
@@ -3373,7 +3373,7 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "cut": false
+     "short_of": null
     },
     "tokens": {
      "input": 9856,
@@ -3699,7 +3699,7 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "cut": false
+     "short_of": null
     },
     "tokens": {
      "input": 9856,
@@ -3836,7 +3836,7 @@ export const SERVED: ServedValues = {
          "expected": 14,
          "cached": 0,
          "cached_share": 0.0,
-         "cut": false
+         "short_of": null
         },
         "tokens": {
          "input": 9856,
@@ -4050,7 +4050,7 @@ export const SERVED: ServedValues = {
         "expected": 20,
         "cached": 0,
         "cached_share": 0.0,
-        "cut": false
+        "short_of": null
        },
        "tokens": {
         "input": 13780,
@@ -4757,7 +4757,7 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "cut": false
+       "short_of": null
       },
       "tokens": {
        "input": 9856,
@@ -4938,7 +4938,7 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "cut": false
+       "short_of": null
       },
       "tokens": {
        "input": 9856,

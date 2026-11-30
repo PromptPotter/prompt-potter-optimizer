@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.domain.arm_reading import ArmElection, ArmReading, panel_counts, panel_cuts
+from promptpotter.domain.arm_reading import ArmElection, ArmReading, panel_counts, panel_short_of
 from promptpotter.domain.arms import ArmState, arm_name
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
@@ -169,12 +169,12 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
     for at, held in standing.arms.items():
         if held.state.role.is_proposal:
             proposals.setdefault(at[0], []).append(at)
-    cut = {
-        at: flag
+    short_of = {
+        at: short
         for ats in proposals.values()
-        for at, flag in zip(
+        for at, short in zip(
             ats,
-            panel_cuts(
+            panel_short_of(
                 [panel_counts(standing.arms[at].state, standing.arms[at].fold) for at in ats]
             ),
             strict=True,
@@ -195,7 +195,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
             arm_name(key, held.state, rnd),
             held.state,
             fold=held.fold,
-            cut=cut[rnd, key],
+            short_of=short_of[rnd, key],
             election=_NO_ELECTION
             if election is None
             else ArmElection.of(

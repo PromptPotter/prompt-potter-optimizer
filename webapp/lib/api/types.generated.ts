@@ -1428,10 +1428,11 @@ export interface ArmSamples {
   cached: number | null;
   /** `cached` over `scored`. Null where either is, and on a walk holding no cell. */
   cached_share: number | null;
-  /** Stopped short of its round's panel (`panel_cuts`): under its own `expected`,
-   * or, for a proposed arm, under the fullest walk a proposed arm of its
-   * round reached. */
-  cut: boolean;
+  /** The cells its walk stopped short of (`panel_short_of`): its own `expected`
+   * where under it, else, for a proposed arm, the fullest walk a proposed arm
+   * of its round reached. Null where it reached both, and on an arm never
+   * measured. */
+  short_of: number | null;
 }
 
 /** What ONE metered thing consumed: a provider round-trip, a measured row or a
@@ -5716,7 +5717,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3e9211cae52d0e8e";
+export const SERVED_CONTRACT = "a61796493dbb1d70";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
