@@ -40,6 +40,7 @@ from promptpotter.application.jobs.capacity import resolve_run_capacity
 from promptpotter.application.jobs.holds import (
     declare_round_allowance,
     fork_remainder,
+    release_run,
     spend_counts,
 )
 from promptpotter.application.jobs.launcher.admission import refuse_campaign
@@ -184,6 +185,9 @@ def close_cycle(
             bank_campaign_result(
                 session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases
             )
+            # The line's end releases its job's hold: a reader seeing the stop finds it closed.
+            if (claim := store.holds(session.hop).claim) is not None:
+                release_run(session.store, claim.hold_id)
         if STOP_REASON_INFO[end.reason].outcome is not StopOutcome.PAUSED:
             # A pause leaves the cycle ACTIVE: the PAUSED it declares stays the last declaration read.
             store.append(session.hop, CycleFinalRecord(final=final))

@@ -42,13 +42,14 @@ def tier_ceiling(stores: Stores) -> float | None:
     return free_tier().ceiling_usd if on_free_tier(stores) else None
 
 
-def model_calls(selected: ManifestSelection, config: CampaignConfig) -> list[NodeCall | JudgeStage]:
-    """THE roster of what a run declaring *config* calls beside its connector's cells: its
-    optimizer's nodes, then its judges' stages. Admission prices it and the free tier fences it,
-    so a new kind of call is both by construction."""
+def model_calls(
+    selected: ManifestSelection, config: CampaignConfig
+) -> list[tuple[str, NodeCall | JudgeStage]]:
+    """THE roster of what a run declaring *config* calls beside its connector's cells, by role:
+    admission prices it and the free tier fences it, so a new kind of call is both by construction."""
     return [
-        *(selected.node_config(node) for node in selected.llm_nodes),
-        *(stage for spec in config.judges.values() for stage in spec.stages),
+        *(("optimizer", selected.node_config(node)) for node in selected.llm_nodes),
+        *(("judge", stage) for spec in config.judges.values() for stage in spec.stages),
     ]
 
 
@@ -183,11 +184,10 @@ def outside_free_tier(
                     values += space.param_options(declared, param, model=m) or ["any"]
                 out += [f"{param} {v} on {m}" for v in values if v not in admitted]
     # A judge runs on the box's models under the optimizer's bar: one table, one rule.
-    for called in model_calls(selected, config):
+    for role, called in model_calls(selected, config):
         if called.provider not in fence.providers:
             continue
-        role = "judge" if isinstance(called, JudgeStage) else "optimizer"
-        model = called.model if isinstance(called, JudgeStage) else called.answered_by()[1]
+        model = called.answered_by()[1]
         if (bounds := tier.optimizer_models.get(model)) is None:
             out.append(f"the {role} model {model}")
             continue

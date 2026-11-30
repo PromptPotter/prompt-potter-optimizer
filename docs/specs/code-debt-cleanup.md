@@ -344,13 +344,6 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
-- **The account's coupon hold outlives a recorded stop** (landing of 53bbfd785, 11-30): `holds.py::_live_holds`
-  reads `money_on(...).held_back`, which an ended run's job holds until its opening appends `Release`. The
-  campaign share stopped at the run's recorded stop in 53bbfd785 (`CycleHolds.stopped`), so the coupon is the
-  one door still binding an exited run's money in that window. Root: a job's hold ends at its run's recorded
-  stop, on every money door; the job's exit retires the process alone. **Rides with:** E1 (`Opening`).
-  **Re-test:** a launch admitted between a sibling's recorded stop and its `Release` is held back none of the
-  sibling's coupon.
 
 ## 06 · Jobs, launch, commands
 
@@ -489,9 +482,6 @@ sole route for a backend tunable.
   Root: the install's public host is one fact that the guard and the CORS list both derive from, never
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
-- **A judge-or-call model read is an isinstance at each site** (b5-node, 11-29): `free_tier.py::model_calls`
-  and `jobs/holds.py` both branch on `JudgeStage`. Root: one `answered_by` on both.
-  **Re-test:** `git grep -n "isinstance(.*JudgeStage" -- promptpotter` reads 0.
 - **Settings is a process global, re-read by hand** (recon 8, 11-30): `llm/registry.py::send_pacing` is an
   `lru_cache` whose limiter is built from `settings.RATE_LIMITS`, so `offline_run.py:3169` and `world.py:446,451`
   clear it by hand. `offline_run.py:3168` re-reads `BOX_KEY_FILE` from a leg's env. Root: settings is a value its
@@ -880,11 +870,15 @@ budgets.
   `scripts/gate.py` and `tests/CLAUDE.md` § Budget) was taken back out. Root: N6's held handles and
   the spend book's recount, the next two rows. **Rides with:** N6. **Re-test:** with `6089e67`'s hunks re-applied,
   `CI=1 python scripts/gate.py --only pytest` on CI reads no phase over 2.0 s.
-- **A round recounts the spend book per send** (b7-tests-2, 11-30): `infrastructure/llm/spend_book.py::_left`
-  re-reads the money per call (`exhausted` → `money_left` → `read_model.py::money_on`). In `line`'s build that is
-  197 sends, 1,129 `_left` calls and 1,940 `money_on` calls, about 20% of the build. Root: the book holds its money
-  view and folds its own appends. **Rides with:** N6. **Re-test:** cProfile of `line` reads at most one `money_on`
-  call per send.
+- **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
+  about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
+  (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
+  door reads the charge book and `read_model.py::cycle_money`: 1,855 `money_on` calls over 110 sends in `line`'s
+  build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
+  process restating the reserve (set-limits). Root: a read is a held handle's tail (N6 link 3), so a door's read
+  costs the bytes appended since; within a door, `spend_book.py::_spent` reads `cycle_money` once per `_room`, not
+  per `_count`. **Rides with:** N6 link 3. **Re-test:** cProfile of `line`: `money_on`'s cumulative time, not its
+  count, under 5% of the build.
 - **A process's first entry derives the landing key from every kind's JSON schema** (b7-tests-2, 11-30):
   `maintenance/landing_key.py::derived_landing_key` costs ~0.5 s on a cloud box and ~1 s on CI, paid by every process's first entry. The suite missed it
   until b7-tests-2, because `world.minted()` never lands. Root: the key is derived once per code revision and read

@@ -961,14 +961,12 @@ LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)
 
 class CycleHolds(NamedTuple):
     """A cycle ledger's last holds (`Hold`): on a root, its campaign's ceiling, which every cycle of
-    it reads; the job that last claimed the cycle, at its share of that ceiling; whether a run
-    declared itself since that claim; and whether it declared its stop, from which on the claim
-    binds none of the ceiling, however long its job takes to exit."""
+    it reads; the job that last claimed the cycle, at its share of that ceiling; and whether a run
+    declared itself since that claim."""
 
     ceiling: Hold | None = None
     claim: Hold | None = None
     declared: bool = False
-    stopped: bool = False
 
 
 class _HoldsFold:
@@ -980,19 +978,13 @@ class _HoldsFold:
     def feed(self, record: Hold | RunPhaseRecord) -> None:
         match record:
             case RunPhaseRecord():
-                claimed = self._held.claim is not None
-                self._held = self._held._replace(
-                    declared=claimed, stopped=claimed and record.stop_reading is not None
-                )
+                self._held = self._held._replace(declared=self._held.claim is not None)
             case Hold() if record.parent is None:
                 self._held = self._held._replace(ceiling=record)
-            case Hold() if (
-                self._held.claim is not None and self._held.claim.hold_id == record.hold_id
-            ):
-                # A restated share is the same claim: what its run declared stands.
-                self._held = self._held._replace(claim=record)
             case Hold():
-                self._held = self._held._replace(claim=record, declared=False, stopped=False)
+                # A restated share is the same claim: what its run declared stands.
+                same = (claim := self._held.claim) is not None and claim.hold_id == record.hold_id
+                self._held = CycleHolds(self._held.ceiling, record, same and self._held.declared)
             case _:
                 assert_never(record)
 

@@ -232,6 +232,10 @@ addopts = "-q --tb=short --no-header"
 # then leave the process (`read_model.py::_registered`) instead of riding the rest of the suite.
 tmp_path_retention_policy = "failed"
 filterwarnings = ["ignore::RuntimeWarning"]
+# A fact phase stuck this long is hung, never slow: every thread's stack prints and the suite exits,
+# so the gate names the wait instead of the runner spending its hours on silence.
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true
 
 [tool.mypy]
 # The plug point's example is its own distribution, typechecked so a contract change breaks it.

@@ -46,7 +46,6 @@ from promptpotter.domain.job import (
     Job,
     LaunchMove,
 )
-from promptpotter.domain.judges import JudgeStage
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, LifetimeSpend, budget_text
 from promptpotter.domain.phases import RunState
@@ -125,14 +124,19 @@ def _live_on(
     stores: Stores, job_registry: JobRegistry, campaign_id: str
 ) -> list[tuple[Job, CycleHop]]:
     """Launches, embedded and inner runs and scoring passes alike, each with the cycle it landed
-    on, until its run's stop is recorded there: each spends on the campaign."""
+    on, until its line ends: each spends on the campaign."""
     return [
         (job, hop)
         for job in job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
         if (hop := job.landed_on(stores.campaigns.workspace, campaign_id)) is not None
         and job.admitted
-        and not stores.campaigns.holds(hop).stopped
+        and not _ended(stores, job)
     ]
+
+
+def _ended(stores: Stores, job: Job) -> bool:
+    """Whether *job*'s line ended, its hold on the account released however long it takes to exit."""
+    return job.job_id not in money_on(stores.charges.path).open
 
 
 def _held(share: Budget, own: Budget) -> Budget:
@@ -152,7 +156,7 @@ def _share(
 ) -> Budget:
     """THE share of *campaign*'s ceiling a claim of *hop* is admitted at, read off the hold tree:
     the ceiling less the campaign's metered spend and what each other live cycle's claim still
-    holds (a fork's parent holds its share until its pause or end is recorded), past this cycle's own
+    holds (a fork's parent holds its share until its line ends), past this cycle's own
     metered spend. A fork not cut yet (*hop* ``None``) is shared beside every live cycle, and an
     axis binds every live cycle or none."""
     meter = ceiling_meter(campaign.declaration.purpose)
@@ -163,7 +167,7 @@ def _share(
             continue
         if admitting_before(other, job):
             raise launch_contended("this campaign's ceiling")
-        if not other.admitted or stores.campaigns.holds(on).stopped:
+        if not other.admitted or _ended(stores, other):
             continue
         held = cycle_share(stores, other)
         for axis in sorted(MONEY_AXES):
@@ -465,8 +469,9 @@ def hold_job(stores: Stores, job_id: str, bound: Budget, *, spawner: Spawner | N
 
 
 def release_run(stores: Stores, hold_id: str) -> None:
-    """The run's hold closes with its job: by its release, or `reap_dead_runs` for a dead producer."""
-    stores.charges.append(Release(hold_id=hold_id))
+    """The job's hold closes once: at its line's end, its job's release, or `reap_dead_runs`."""
+    if hold_id in money_on(stores.charges.path).open:
+        stores.charges.append(Release(hold_id=hold_id))
 
 
 def reap_dead_runs(projects_root: Path, job_registry: JobRegistry) -> None:
@@ -627,9 +632,7 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
         ),
         *(
             provider_send(keys, provider)
-            for provider in dict.fromkeys(
-                c.provider if isinstance(c, JudgeStage) else c.answered_by()[0] for c in calls
-            )
+            for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)
         ),
     )
 

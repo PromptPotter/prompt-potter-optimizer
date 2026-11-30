@@ -73,9 +73,7 @@ class Opening:
     ) -> None:
         if self._handed:
             return
-        held = self.job_registry.get(self.job_id)
-        if held is not None and held.admitted and not held.released:
-            release_run(self.stores, self.job_id)
+        release_run(self.stores, self.job_id)
         # A raise before admission is its job's refused file alone; an interrupt past the boundary
         # is the pause flag's SYNTHETIC one, its pause declared.
         if (

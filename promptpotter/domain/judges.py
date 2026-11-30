@@ -20,6 +20,9 @@ class JudgeStage(StrictModel):
     """0.0: a judge is a RULER, and a re-read landing elsewhere adds variance to the measurement."""
     max_tokens: int | None = None
 
+    def answered_by(self) -> tuple[str, str]:  # As `NodeCall.answered_by` names a call's.
+        return self.provider, self.model
+
 
 class JudgeSpec(StrictModel):
     """What a campaign declares to put a judge in its scoring: which judge, on which models."""

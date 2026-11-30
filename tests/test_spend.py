@@ -122,7 +122,9 @@ from promptpotter.application.jobs.holds import (
     declare_run_budget,
     hold_job,
     hold_on,
+    release_run,
     sends_on,
+    spend_counts,
     stand_held_budget,
 )
 from promptpotter.application.jobs.launcher.admission import (
@@ -1603,11 +1605,12 @@ def test_a_third_fork_is_refused_while_its_siblings_hold_the_ceiling_whole(
         shared_ceiling.launch(fork_c, 1.0)
 
 
-# The window the operator forks in: the run said it ended, and its job has not exited yet.
-def test_a_sibling_whose_run_recorded_its_stop_holds_none_of_the_ceiling_while_its_job_exits(
+# The window the operator forks in: the line ended, and its job has not exited yet.
+def test_a_sibling_whose_line_ended_holds_none_of_the_ceiling_while_its_job_exits(
     built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:
     fork_b, fork_c, job_b, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
+    release_run(built_stores, job_b.job_id)
     built_stores.campaigns.declare_stop(fork_b, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
     still = shared_ceiling.shared.get(job_b.job_id)
     assert still is not None and still.holds_spend, "fork b's job exited before the window opened"
@@ -4911,6 +4914,31 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
     )
 
 
+# The window between a sibling's line end, which releases its hold, and its job's exit.
+def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(
+    offline: Router,
+) -> None:
+    own = _web_account("sub-6")
+    own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
+    registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 2)
+    at = _minted(own, offline).hop
+    job = registry.request_slot(
+        user_id="sub-6",
+        principal_id="sub-6",
+        workspace=own.campaigns.workspace,
+        holder=CampaignLaunch("ds1"),
+        hop=at,
+    )
+    _admitted(own, registry, job.job_id, Budget(usd=0.5))
+    assert account_wallet(own).headroom.usd == pytest.approx(0.5), "vacuous: it held no coupon"
+    release_run(own, job.job_id)
+    exiting = registry.get(job.job_id)
+    assert exiting is not None and exiting.holds_spend, "its job exited before the window opened"
+    assert account_wallet(own).headroom.usd == pytest.approx(1.0), (
+        "a sibling whose line ended held the coupon back until its job exited"
+    )
+
+
 @pytest.mark.usefixtures("run_bound")
 def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(
     offline: Router,
@@ -5382,6 +5410,32 @@ def test_the_account_and_the_campaigns_ceiling_read_what_its_run_billed(ran_24: 
     assert used == pytest.approx(ceiling.usd_amount), (
         "the account read another sum than the campaign's ceiling"
     )
+
+
+# The line's end releases its job's hold before its stop, which counts what the open hold counted.
+@pytest.mark.usefixtures("account_bound")
+def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_run_spent(
+    ran_24: Shared,
+) -> None:
+    hop = ran_24.made
+    with ran_24.reading() as stores:
+        (stopped,) = [
+            r
+            for r in ledger_records(stores.campaigns.layout(hop).ledger)
+            if isinstance(r, RunPhaseRecord) and r.stop_reading is not None
+        ]
+        stop, claim = stopped.spend, stores.campaigns.holds(hop).claim
+        assert stop is not None and claim is not None, "vacuous: the run stopped on no claim"
+        released = [
+            row
+            for row in map(json.loads, read_lines(stores.charges.path))
+            if row["record_type"] == "release" and row["hold_id"] == claim.hold_id
+        ]
+        counted, _ = spend_counts(stores, hop, stop.meter)
+    assert stop.cycle.billed.token_amount > 0, "vacuous: the run billed nothing"
+    assert len(released) == 1, "a job's hold was released twice, or never"
+    assert released[0]["timestamp"] <= stopped.timestamp, "its hold outlived its recorded stop"
+    assert stop.cycle == counted, "the released hold counted other spend than the stop read"
 
 
 @pytest.mark.usefixtures("account_bound")
