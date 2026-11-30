@@ -62,6 +62,11 @@ class NodeLayoutSpec(FrozenModel):
     def possible(self) -> frozenset[str]:
         return frozenset(self.floor.all_placeholders()) | self.extras
 
+    def edit(self, layout: L1Layout) -> dict[str, list[str]]:
+        """*layout* as the edit that lays it on the floor, its editable regions whole: the one form
+        an overlay, a steer and a resolved lever carry, since `unplaceable_edit` refuses any other."""
+        return {region: layout.region(region) for region in self.regions}
+
 
 # `checkin` is excluded: it runs around the loop. `floor` is what a normal campaign runs UNCHANGED.
 NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
@@ -365,4 +370,4 @@ def layout_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:
     layout, breaches = resolve_layout_override(node, declared.get("layout"))
     if breaches:
         return {"layout": declared["layout"]}
-    return {} if layout == spec.floor else {"layout": layout.model_dump(mode="json")}
+    return {} if layout == spec.floor else {"layout": spec.edit(layout)}

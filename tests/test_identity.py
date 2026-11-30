@@ -225,7 +225,12 @@ from promptpotter.application.optimizers.potter.dispatch.injections.panels impor
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
+from promptpotter.application.optimizers.potter.dispatch.layout import (
+    NODE_LAYOUTS,
+    VOLATILE_REGION,
+    edit_layout,
+    resolve_node_layout,
+)
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.l1 import parse_population
 from promptpotter.application.optimizers.potter.records import Ladder
@@ -694,6 +699,20 @@ def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> 
         assert (laid, sent) == (lands, 0.9), f"a steer of {asked} variants laid {laid}"
     unsteered = select_optimizer(choice, fact_root())
     assert unsteered.knobs_of("l1_generate", L1GenerateKnobs) == base, "a steer reached the config"
+
+
+def test_an_l2_layout_edit_lands_on_the_rounds_selection_and_renders() -> None:
+    # Carried whole, every region named, it read as unplaceable: selection refused the round
+    # (`input_refused` after L2's first fire), and a resolved lever rendered the floor instead.
+    choice = bench_choice("potter")
+    spec = NODE_LAYOUTS["l1_generate"]
+    moved, _ = edit_layout({VOLATILE_REGION: ["diagnostics"]}, spec, base=spec.floor)
+    assert moved is not None and moved != spec.floor
+    steer = Steer().onto("l1_generate", {"layout": spec.edit(moved)})
+    selected = steered_selection(select_optimizer(choice, fact_root()), choice, steer)
+    assert resolve_node_layout("l1_generate", selected.levers("l1_generate")) == moved, (
+        "the round rendered a layout other than the one L2 laid"
+    )
 
 
 def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Stores) -> None:

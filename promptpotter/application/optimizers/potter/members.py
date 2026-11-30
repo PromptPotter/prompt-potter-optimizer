@@ -395,7 +395,7 @@ class L2Context(LayoutNode):
         )
         if accepted_layout is not None:
             # Whole, never the edit: a move lands relative to where each panel then sat.
-            steer["layout"] = accepted_layout.model_dump(mode="json")
+            steer["layout"] = NODE_LAYOUTS[L1Generate.name].edit(accepted_layout)
 
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
