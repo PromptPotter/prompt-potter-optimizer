@@ -16,7 +16,7 @@ os.environ["BOX_KEY_FILE"] = os.path.join(_BOX.name, "box.key")
 
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import offline_world
 import pytest
@@ -98,66 +98,110 @@ print(json.dumps(paid))
 """
 
 
-_dspy: dict[str, Any] = {}
+# The stdio server as a host spawns it, on its tenant's account in the child's home.
+_STDIO_HOST = """
+import sys
+from promptpotter.presentation.cli.main import main
+sys.argv = ["promptpotter", "--tenant", sys.argv[2], "mcp"]
+main()
+"""
+
+
+class Child(NamedTuple):
+    """A child the suite reads: its process, its data root, and the tenant it acts in, if named."""
+
+    process: subprocess.Popen[str]
+    home: Path
+    tenant: str | None
+
+
+# Each child by the session fixture that reads it, and the tenant it is handed, if any.
+_CHILDREN = {"dspy_child": (_DSPY_CHILD, None), "stdio_host": (_STDIO_HOST, "stdio-host")}
+_started: dict[str, tuple[Child, tempfile.TemporaryDirectory[str]]] = {}
+_pays_session_setup: list[str] = []
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """The facts reading the dspy child run last, so the child has finished beside the others."""
     items.sort(key=lambda item: "dspy_child" in getattr(item, "fixturenames", ()))
     reading = [i for i in items if "dspy_child" in getattr(i, "fixturenames", ())]
-    _dspy["pays_session_setup"] = [i.nodeid for i in (items[:1] + reading[:1])]
+    _pays_session_setup[:] = [i.nodeid for i in (items[:1] + reading[:1])]
 
 
 def pytest_terminal_summary(terminalreporter: Any) -> None:
     """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`): the gate's
     phase ceiling (`scripts/gate.py::_slow_phases`) exempts them."""
-    terminalreporter.write_line(f"session setup: {' '.join(_dspy.get('pays_session_setup', []))}")
+    terminalreporter.write_line(f"session setup: {' '.join(_pays_session_setup)}")
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """The dspy child starts here, while this process is still small, and runs beside the first
-    facts: the gate meters the two together (`scripts/processes.py::close_job`). A session that
-    runs no fact reading it starts none; `dspy_child` joins it."""
-    if not any("dspy_child" in getattr(item, "fixturenames", ()) for item in session.items):
-        return
-    # Held in `_dspy` so the directory outlives the child, off the data root as the box's is.
-    _dspy["dir"] = tempfile.TemporaryDirectory(prefix="pp-dspy-", ignore_cleanup_errors=True)
-    out, tests = Path(_dspy["dir"].name), Path(__file__).parent
-    _dspy["child"] = subprocess.Popen(
-        offline_world.child(_DSPY_CHILD, str(out)),
-        cwd=tests,
-        env={
-            **os.environ,
-            # The repo root first: the child imports the promptpotter this suite runs, never the install's.
-            "PYTHONPATH": os.pathsep.join(
-                (str(tests.parent), str(tests), str(tests.parent / "scripts"))
-            ),
-            "PROMPTPOTTER_HOME": str(out / "home"),
-            "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
-        },
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    """Each child a collected fact reads starts here, while this process is still small, and boots
+    beside the first facts: the gate meters them together (`scripts/processes.py::close_job`). A
+    session that runs no fact reading one starts none."""
+    asked = {name for item in session.items for name in getattr(item, "fixturenames", ())}
+    tests = Path(__file__).parent
+    for name, (code, tenant) in _CHILDREN.items():
+        if name not in asked:
+            continue
+        # Held in `_started` so the directory outlives the child, off the data root as the box's is.
+        held = tempfile.TemporaryDirectory(prefix=f"pp-{name}-", ignore_cleanup_errors=True)
+        out = Path(held.name)
+        with (out / "stderr").open("w") as stderr:
+            process = subprocess.Popen(
+                offline_world.child(code, str(out), *([tenant] if tenant else [])),
+                cwd=tests,
+                env={
+                    **os.environ,
+                    # The repo root first: the child imports the promptpotter this suite runs.
+                    "PYTHONPATH": os.pathsep.join(
+                        (str(tests.parent), str(tests), str(tests.parent / "scripts"))
+                    ),
+                    "PROMPTPOTTER_HOME": str(out / "home"),
+                    "PROMPTPOTTER_ENV_FILE": str(out / ".env"),
+                },
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=stderr,
+                text=True,
+            )
+        _started[name] = (Child(process, out / "home", tenant), held)
+
+
+def pytest_sessionfinish() -> None:
+    """A child its fact left running ends with the session."""
+    for child, _ in _started.values():
+        if child.process.poll() is None:
+            child.process.kill()
+            child.process.communicate()
 
 
 @pytest.fixture(scope="session")
 def dspy_child() -> dict[str, Any]:
     """What every dspy cell paid, run once for the suite in a child, where dspy is imported."""
-    stdout, stderr = _dspy["child"].communicate()
-    assert _dspy["child"].returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
+    child, held = _started["dspy_child"]
+    stdout, _ = child.process.communicate()
+    stderr = (Path(held.name) / "stderr").read_text()
+    assert child.process.returncode == 0, f"the dspy cells did not run: {stderr[-2000:]}"
     paid: dict[str, Any] = json.loads(stdout.splitlines()[-1])
     return paid
+
+
+@pytest.fixture(scope="session")
+def stdio_host() -> Child:
+    """The stdio server a host spawns, booted beside the suite's first facts; one fact speaks to it
+    and ends it (`test_security.py::_stdio_host`)."""
+    return _started["stdio_host"][0]
 
 
 @pytest.fixture(autouse=True, scope="session")
 def cold_start(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> None:
     """The process's first run pays its cold start (its first imports, the landing's key): paid
-    once here, by a mint, never by whichever fact or shared run comes first, beside the dspy child
-    that started at collection; a session running no world pays none."""
+    once here, by an origin measured through the entry that lands (`embedded_run.py`), never by
+    whichever fact or shared run comes first, beside the children that started at collection; a
+    session running no world pays none."""
     asked = [getattr(item, "fixturenames", ()) for item in request.session.items]
     if any("world" in names for names in asked):
-        shared_run(tmp_path_factory, lambda world: world.minted())
+        shared_run(tmp_path_factory, lambda world: world.campaign(rounds=0))
 
 
 @pytest.fixture(scope="session")

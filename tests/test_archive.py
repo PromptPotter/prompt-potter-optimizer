@@ -714,7 +714,7 @@ class _OriginForks(NamedTuple):
 @pytest.fixture(scope="module")
 def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
     """`line` steered at round 1 off its crown twice, its origin unmodified then edited, run once
-    for the module (~1.6 s on `line`'s): each fact adopts its own copy."""
+    for the module (~0.8 s on `line`'s): each fact adopts its own copy."""
 
     async def act(world: World) -> _OriginForks:
         (hop, scorer), stores = line.made, world.stores
@@ -726,8 +726,8 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
         before = _remembered_at(
             stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank
         )
-        # One round each: the facts read the memory of round 1's crown, never a later round's.
-        one = Budget(rounds=1)
+        # Round 0 each: the facts read the origin's walk off round 1's crown, never a later round's.
+        one = Budget(rounds=0)
         unmodified = await world.fork(hop, 1, candidate_id=str(key), start=ForkStart(), budget=one)
         # An edited origin re-measures, so the fork walks answers no cycle before it walked.
         [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
@@ -883,11 +883,11 @@ async def test_a_deleted_campaigns_cells_stay_the_memory_of_the_next_campaign_on
 
 @pytest.fixture(scope="module")
 def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """Potter's three rounds on 32 rows, run once for the module (~2.4 s): each fact takes
+    """Potter's two rounds on 32 rows, run once for the module (~1.5 s): each fact takes
     `world.adopt(line)`, its own copy, at ~25 ms."""
 
     async def act(world: World) -> tuple[CycleHop, Scorer]:
-        ran = await world.campaign(rounds=3, rows=32)
+        ran = await world.campaign(rounds=2, rows=32)
         return ran.hop, ran.session.state.scoring.scorer
 
     return shared_run(tmp_path_factory, act)
@@ -1990,7 +1990,6 @@ def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(
 
 
 class _Displaced(NamedTuple):
-    cut: ForkCut
     parent: CycleHop
     fork: CycleHop
     before: list[tuple[int, ArmKey]]
@@ -1998,23 +1997,33 @@ class _Displaced(NamedTuple):
 
 @pytest.fixture(scope="module")
 def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
-    """`line` (`parent`) forked at round 2 through the `fork_cycle` door (`fork`), and a campaign
-    paused after round 1 with a fork cut off it and not yet taken (`cut`); run once for the
-    module (~1.6 s on `line`'s): each fact adopts its own copy."""
+    """`line` (`parent`) forked at round 2 through the `fork_cycle` door (`fork`), its rounds 2
+    and 3 its own; run once for the module (~0.9 s on `line`'s): each fact adopts its own copy."""
 
     async def act(world: World) -> _Displaced:
         parent, _ = line.made
         before = sorted(world.stores.campaigns.standing_rounds(parent, moment=None).arms)
-        fork = (await world.fork(parent, 2, keep_rounds=True)).hop
+        # Two rounds past `line`'s, so a fork of the fork cut at 3 displaces one (`family_tree`).
+        fork = (await world.fork(parent, 2, keep_rounds=True, budget=Budget(rounds=3))).hop
+        return _Displaced(parent, fork, before)
+
+    return shared_run(tmp_path_factory, act, on=line)
+
+
+@pytest.fixture(scope="module")
+def paused_cut(tmp_path_factory: pytest.TempPathFactory) -> Shared:
+    """A campaign paused after its origin with a fork cut off it and not yet taken, run once for
+    the module (~0.4 s): each fact adopts its own copy."""
+
+    async def act(world: World) -> ForkCut:
         # Paused before its first round, so the fewest rows its cut needs.
         paused = (await world.campaign(rounds=2, rows=24, step_rounds=0)).hop
         asked = ForkCyclePayload(
             campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True
         )
-        cut = cut_operator_fork(world.stores, asked, CycleStart())
-        return _Displaced(cut, parent, fork, before)
+        return cut_operator_fork(world.stores, asked, CycleStart())
 
-    return shared_run(tmp_path_factory, act, on=line)
+    return shared_run(tmp_path_factory, act)
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -2022,7 +2031,7 @@ def test_a_forks_own_ledger_displaces_its_parents_prefix_once(
     world: World, displaced: Shared
 ) -> None:
     ran = world.adopt(displaced)
-    store, (_, parent, fork, before) = ran.stores.campaigns, displaced.made
+    store, (parent, fork, before) = ran.stores.campaigns, displaced.made
     on_parent = store.standing_rounds(parent, moment=None)
     on_fork = store.standing_rounds(fork, moment=None)
     own = {(r.round, r.arm) for r in ran.records(fork) if isinstance(r, ArmRecord)}
@@ -2044,7 +2053,7 @@ def test_a_forks_own_ledger_displaces_its_parents_prefix_once(
 def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain(
     displaced: Shared,
 ) -> None:
-    _, parent, fork, _ = displaced.made
+    parent, fork, _ = displaced.made
     with displaced.reading() as stores:
         tree = hierarchy_subtree(stores, Subject(fork.campaign_id).address, None, None, moment=None)
         dash = served_dashboard(stores, fork)
@@ -2129,10 +2138,9 @@ def test_a_steps_silence_is_the_familys_wherever_a_window_cuts_the_ray(
 # A holder declares its own stop.
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(
-    world: World, displaced: Shared
+    world: World, paused_cut: Shared
 ) -> None:
-    ran = world.adopt(displaced)
-    stores, cut = ran.stores, displaced.made.cut
+    stores, cut = world.adopt(paused_cut).stores, paused_cut.made
 
     def ended() -> StopReason | None:
         return stores.campaigns.read(cut.parent, CYCLE_FACTS, moment=None).stop_reason
@@ -2239,12 +2247,10 @@ def test_a_subtrees_validator_stands_while_another_campaign_of_its_store_appends
     world: World, displaced: Shared
 ) -> None:
     # A tree re-asked on every append of its store rebuilds behind each other run's beat.
-    stores, (_, parent, mounted, _) = world.adopt(displaced).stores, displaced.made
+    adopted, (_, mounted, _) = world.adopt(displaced), displaced.made
+    stores, elsewhere = adopted.stores, asyncio.run(adopted.minted())
     address = _listed(stores, mounted.campaign_id).address
-    family = {mounted.campaign_id, parent.campaign_id}
-    other = next(c for c in stores.campaigns.list_campaign_ids() if c not in family)
     validator = HierarchySubtreeParams(address=address).validated(Caller(stores)).version
-    elsewhere = stores.campaigns.campaign(other).root_hop
     stores.campaigns.append(elsewhere, PricedKeyRecord(priced_key="elsewhere"))
     assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version == validator, (
         "another campaign's append moved the mounted subtree's validator"
@@ -2280,11 +2286,10 @@ def test_a_hand_edit_to_an_authored_definition_moves_the_hierarchy_and_the_feed(
 
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_running_parents_pause_landing_after_its_supersede_keeps_it_superseded(
-    world: World, displaced: Shared
+    world: World, paused_cut: Shared
 ) -> None:
     # The fork files its parent's pause for the loop, then supersedes it: the pause lands last.
-    ran = world.adopt(displaced)
-    stores, cut = ran.stores, displaced.made.cut
+    stores, cut = world.adopt(paused_cut).stores, paused_cut.made
     cut.take(stores)
     stores.campaigns.append(
         cut.parent, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT)
@@ -2334,7 +2339,8 @@ class _Family(NamedTuple):
 @pytest.fixture(scope="module")
 def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> _Family:
     """`displaced`'s parent as the trunk and its fork as the kid, a rewind fork of the kid and a
-    steer off an uncrowned arm, run once for the module (~1.7 s on `displaced`'s): facts read it."""
+    steer off an uncrowned arm, its origin only, run once for the module (~1.1 s on `displaced`'s):
+    facts read it."""
 
     async def act(world: World) -> dict[str, CycleHop]:
         trunk, kid = displaced.made.parent, displaced.made.fork
@@ -2342,7 +2348,7 @@ def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> 
         grand = (await world.fork(kid, 3, keep_rounds=True, budget=one)).hop
         stood = world.stores.campaigns.standing_rounds(trunk, moment=None)
         uncrowned = next(k for k in stood.rounds[1].arms if k != stood.crowns[1])
-        steered = (await world.fork(trunk, 1, candidate_id=uncrowned, budget=one)).hop
+        steered = (await world.fork(trunk, 1, candidate_id=uncrowned, budget=Budget(rounds=0))).hop
         return {"trunk": trunk, "kid": kid, "grand": grand, "steered": steered}
 
     shared = shared_run(tmp_path_factory, act, on=displaced)

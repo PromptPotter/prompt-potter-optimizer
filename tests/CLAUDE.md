@@ -32,15 +32,16 @@
 - `async with world.opened(rows=40, connector=None) as session`: the real opening (`init_services` → `laid_session` → `mint` → `arm_diagnostic_scoring`), for a fact measuring one cell outside a run. `connector` serves the dataset as a plugin's does (`world.py::serving` registers it, the family names it; a graph other than the family's lays its nodes on the family's model and ships no origin); an in-process one declares the world's graph (`pipeline_declaration=world.net.backend.declared`).
 - `with world.family() as held`: the world's dataset family, edited as an operator edits a definition (an observation mapping, a node).
 - `world.edit_proposer()`: the proposer's template edited in this home's manifest shadow, so a resume diverges.
-- **A run several facts read is run once**: a module-scoped fixture returns `world.py::shared_run(tmp_path_factory, act)` (a `Shared`), and a fact that writes takes `world.adopt(shared)`, its own copy of that home (~25 ms) whose script the network answers, so it may rewind, fork or resume it; a fact or fixture that only reads takes `with shared.reading() as stores`, in place (no copy), never a re-pointed `PROMPTPOTTER_HOME`: a read that wrote fails at its exit (each file's size and write time, before and after). **Its fixture's line states the run's cost per module** (`~2.4 s once, ~25 ms a fact`). The process's cold start (its first imports; the landing's key is derived, `maintenance/landing_key.py`) is `conftest.py::cold_start`'s, a session fixture minting once after the dspy child: no fact or shared run pays it.
-- **One run per shape, the fewest rows and rounds its facts need**, built `on=` the run it extends:
+- **A run several facts read is run once**: a module-scoped fixture returns `world.py::shared_run(tmp_path_factory, act)` (a `Shared`), and a fact that writes takes `world.adopt(shared)`, its own copy of that home (~25 ms) whose script the network answers, so it may rewind, fork or resume it; a fact or fixture that only reads takes `with shared.reading() as stores`, in place (no copy), never a re-pointed `PROMPTPOTTER_HOME`: a read that wrote fails at its exit (each file's size and write time, before and after). **Its fixture's line states the run's cost per module** (`~1.5 s once, ~25 ms a fact`). The process's cold start (its first imports; the landing's key is derived, `maintenance/landing_key.py`) is `conftest.py::cold_start`'s, a session fixture measuring an origin through the entry that lands, beside the children: no fact or shared run pays it.
+- **One run per shape, the fewest rows and rounds its facts need**, built `on=` the run it extends; a world no fact reads beside another is a run of its own:
 
   | run | module | shape | once | facts |
   |---|---|---|---|---|
-  | `line` | archive | potter, 3 rounds, 32 rows (24 starve its elections) | ~2.4 s | 16, 26 through the runs on it |
-  | `displaced` | archive | on `line`: a rewind fork at 2; a paused campaign with a fork cut | ~1.6 s | 7 |
-  | `family_tree` | archive | on `displaced`: a fork of the fork at 3, a steer off an uncrowned arm | ~1.7 s | 1 (the mask; the subtree's rules are tables) |
-  | `origin_forks` | archive | on `line`: two steers off round 1's crown, origin unmodified and edited | ~1.6 s | 2 |
+  | `line` | archive | potter, 2 rounds, 32 rows (28 starve the index refresh, 24 its elections) | ~1.5 s | 16, 24 through the runs on it |
+  | `displaced` | archive | on `line`: a rewind fork at 2 that walks rounds 2 and 3 | ~1.0 s | 5 |
+  | `paused_cut` | archive | a campaign paused after its origin, with a fork cut off it | ~0.4 s | 2 |
+  | `family_tree` | archive | on `displaced`: a fork of the fork at 3, a steer off an uncrowned arm (its origin only) | ~1.1 s | 1 (the mask; the subtree's rules are tables) |
+  | `origin_forks` | archive | on `line`: two steers off round 1's crown, origin unmodified and edited, each its origin only | ~0.8 s | 2 |
   | `gated` | archive | an origin the gate halts | ~0.3 s | 2 (one reads in place) |
   | `steered_line` | identity | a root on a served menu (its origin only), forked at 0 on a wider one | ~1.7 s | 7 |
   | `banked_line` | scoring | a CAPO bench line opened through `opened_round`, round 1 closed, the origin's bench pass banked; its facts lay the backend's answers | ~0.6 s | 5 (2 read the run's `Cycle`, so walk their own) |

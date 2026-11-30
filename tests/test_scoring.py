@@ -4457,110 +4457,123 @@ def _capo_says() -> Callable[[dict[str, Any]], str]:
     return says
 
 
+async def _cut_by_budget(
+    offline: Router, cut_round: int, budget: int, replayed: int, parent_cells: int, panel_gate: str
+) -> None:
+    """A round *cut_round* the budget cuts after *budget* paid cells, under *panel_gate*: round 1
+    races the seeds with its offspring, its parent the origin run init walked. Each case opens its
+    own campaign: it writes its own cut, under its own panel gate, on its own archive."""
+    case = f"round {cut_round} cut under panel_gate={panel_gate}"
+
+    paid: list[int] = []
+    # Empty while the origin is measured, which no round's budget pays for.
+    running: list[bool] = []
+    cutting: list[bool] = []
+
+    def even_cells(_prompt: str, sample: Sample) -> bool:
+        if running:
+            paid.append(sample.id)
+            if cutting and len(paid) >= budget:
+                require_spend_book("the cut").share = Budget(usd=0.0)
+        return _PEER_READ_ORDER[sample.id] % 2 == 0
+
+    async with _peer_round(
+        workspace(default_identity(f"cut-{cut_round}-{panel_gate}")),
+        offline,
+        "capo",
+        _CAPO_NODES,
+        even_cells,
+        panel_gate=panel_gate,
+    ) as ctx:
+        cycle = ctx.cycle
+        offline.llm.says = _capo_says()
+        session = cycle.session
+        running.append(True)
+        if cut_round == 2:
+            uncut = await execute_round(cycle, 1)
+            assert uncut.cut is None, f"{case}: round 1 ran inside its budget"
+            await post_round(cycle, uncut, session)
+        paid.clear()
+        parent = ArmKey(cycle.parent.id)
+        cutting.append(True)
+
+        async def walked_cut() -> Any:
+            with scoped(round=cut_round):
+                return await execute_round(cycle, cut_round)
+
+        cut_walk = walked_cut()
+        if panel_gate == "strict":
+            with pytest.raises(StopLoop) as halted:
+                await cut_walk
+            assert halted.value.reason is StopReason.SPEND_BUDGET, (
+                f"{case}: the bound that cut it names the stop"
+            )
+            assert cycle.rounds[-1].round == cut_round - 1, (
+                f"{case}: an arm was crowned on a holed panel"
+            )
+            return
+        _, closed, cut = await cut_walk
+        assert cut is not None and cut.reason is StopReason.SPEND_BUDGET, (
+            f"{case}: the round names its cut"
+        )
+        assert cut.detail, f"{case}: a kept cut halts the loop with no words"
+        rows = {key: closed.rows(key) for key in closed.proposed}
+        assert sum(len(closed.rows(key)) for key in closed.arms) == (
+            replayed + len(paid) + parent_cells
+        ), f"{case}: a cell nobody elects on, or a parent read where the archive lacks it"
+        assert (parent in closed.proposed) is (cut_round == 2), (
+            f"{case}: a retained parent is ONE arm, its re-read folded into its own cells"
+        )
+        parent_arm = closed.arms[parent]
+        assert isinstance(parent_arm, Cut | Measured), f"{case}: the parent never concluded"
+        held = session.store.ruler.rows(session_ruler_scope(session), ruler_clock(session))
+        observed = {cell for walked, cell, _ in held if walked == parent_arm.config_key}
+        assert {cell.key for cell in closed.rows(parent)} <= observed, (
+            f"{case}: a parent's observation never reached the δ fit its election read"
+        )
+        [short] = [key for key in rows if len(rows[key]) == 1]
+        assert closed.folds[short].fitness == 1.0, (
+            f"{case}: the cut arm reads perfect on its one cell"
+        )
+        carried = [ind.id for ind in cycle.population]
+        assert len(carried) == 3 and short not in carried, f"{case}: elected below the floor"
+        full = next(key for key in list(rows)[3:] if key != short)
+        # Every arm answers alike, so the full offspring ties the carried; a tie keeps draw order.
+        assert len(rows[full]) == len(rows[ArmKey(carried[0])]) and (
+            closed.folds[full].fitness == closed.folds[ArmKey(carried[0])].fitness
+        ), f"{case}: an offspring the budget paid for in full was read short"
+        cycle.unwind_unclosed()
+        assert [rr.round for rr in cycle.rounds] == list(range(cut_round + 1)), (
+            f"{case}: a round closes at its election, so the stop that follows keeps it"
+        )
+
+
+# Round 1's parent reads the 4 cells run init walked (CAPO's first block).
 @pytest.mark.usefixtures("optimizing_memory")
 @on_jumping_clock
-async def test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stands_once_closed(
+async def test_a_round_the_budget_cuts_under_a_strict_panel_gate_halts_on_the_round_before_it(
     offline: Router,
 ) -> None:
-    # Round 1 races the seeds with its offspring; its parent is the origin run init walked. Each case
-    # opens its own campaign: it writes its own cut, under its own panel gate, on its own archive.
-    async def cut_by_budget(
-        cut_round: int, budget: int, replayed: int, parent_cells: int, panel_gate: str
-    ) -> None:
-        case = f"round {cut_round} cut under panel_gate={panel_gate}"
+    # A strict halt is round 1's alone: round 2's would assert the same stop and standing round.
+    await _cut_by_budget(offline, 1, 17, 0, 4, "strict")
 
-        paid: list[int] = []
-        # Empty while the origin is measured, which no round's budget pays for.
-        running: list[bool] = []
-        cutting: list[bool] = []
 
-        def even_cells(_prompt: str, sample: Sample) -> bool:
-            if running:
-                paid.append(sample.id)
-                if cutting and len(paid) >= budget:
-                    require_spend_book("the cut").share = Budget(usd=0.0)
-            return _PEER_READ_ORDER[sample.id] % 2 == 0
+@pytest.mark.usefixtures("optimizing_memory")
+@on_jumping_clock
+async def test_a_round_the_budget_cuts_past_an_off_panel_gate_elects_and_stands_once_closed(
+    offline: Router,
+) -> None:
+    await _cut_by_budget(offline, 1, 17, 0, 4, "off")
 
-        async with _peer_round(
-            workspace(default_identity(f"cut-{cut_round}-{panel_gate}")),
-            offline,
-            "capo",
-            _CAPO_NODES,
-            even_cells,
-            panel_gate=panel_gate,
-        ) as ctx:
-            cycle = ctx.cycle
-            offline.llm.says = _capo_says()
-            session = cycle.session
-            running.append(True)
-            if cut_round == 2:
-                uncut = await execute_round(cycle, 1)
-                assert uncut.cut is None, f"{case}: round 1 ran inside its budget"
-                await post_round(cycle, uncut, session)
-            paid.clear()
-            parent = ArmKey(cycle.parent.id)
-            cutting.append(True)
 
-            async def walked_cut() -> Any:
-                with scoped(round=cut_round):
-                    return await execute_round(cycle, cut_round)
-
-            cut_walk = walked_cut()
-            if panel_gate == "strict":
-                with pytest.raises(StopLoop) as halted:
-                    await cut_walk
-                assert halted.value.reason is StopReason.SPEND_BUDGET, (
-                    f"{case}: the bound that cut it names the stop"
-                )
-                assert cycle.rounds[-1].round == cut_round - 1, (
-                    f"{case}: an arm was crowned on a holed panel"
-                )
-                return
-            _, closed, cut = await cut_walk
-            assert cut is not None and cut.reason is StopReason.SPEND_BUDGET, (
-                f"{case}: the round names its cut"
-            )
-            assert cut.detail, f"{case}: a kept cut halts the loop with no words"
-            rows = {key: closed.rows(key) for key in closed.proposed}
-            assert sum(len(closed.rows(key)) for key in closed.arms) == (
-                replayed + len(paid) + parent_cells
-            ), f"{case}: a cell nobody elects on, or a parent read where the archive lacks it"
-            assert (parent in closed.proposed) is (cut_round == 2), (
-                f"{case}: a retained parent is ONE arm, its re-read folded into its own cells"
-            )
-            parent_arm = closed.arms[parent]
-            assert isinstance(parent_arm, Cut | Measured), f"{case}: the parent never concluded"
-            held = session.store.ruler.rows(session_ruler_scope(session), ruler_clock(session))
-            observed = {cell for walked, cell, _ in held if walked == parent_arm.config_key}
-            assert {cell.key for cell in closed.rows(parent)} <= observed, (
-                f"{case}: a parent's observation never reached the δ fit its election read"
-            )
-            [short] = [key for key in rows if len(rows[key]) == 1]
-            assert closed.folds[short].fitness == 1.0, (
-                f"{case}: the cut arm reads perfect on its one cell"
-            )
-            carried = [ind.id for ind in cycle.population]
-            assert len(carried) == 3 and short not in carried, f"{case}: elected below the floor"
-            full = next(key for key in list(rows)[3:] if key != short)
-            # Every arm answers alike, so the full offspring ties the carried; a tie keeps draw order.
-            assert len(rows[full]) == len(rows[ArmKey(carried[0])]) and (
-                closed.folds[full].fitness == closed.folds[ArmKey(carried[0])].fitness
-            ), f"{case}: an offspring the budget paid for in full was read short"
-            cycle.unwind_unclosed()
-            assert [rr.round for rr in cycle.rounds] == list(range(cut_round + 1)), (
-                f"{case}: a round closes at its election, so the stop that follows keeps it"
-            )
-
-    # Round 1's parent reads the 4 cells run init walked (CAPO's first block); round 2's is a
-    # retained member, whose re-read lands on cells its own walk holds.
-    # A strict halt is `(1, "strict")`'s alone: round 2's would assert the same stop and the same
-    # standing round, and its uncut round 1 is `(2, "off")`'s.
-    for cut_round, budget, replayed, parent_cells, panel_gate in (
-        (1, 17, 0, 4, "strict"),
-        (1, 17, 0, 4, "off"),
-        (2, 5, 12, 0, "off"),
-    ):
-        await cut_by_budget(cut_round, budget, replayed, parent_cells, panel_gate)
+# Round 2's parent is a retained member, whose re-read lands on cells its own walk holds; its
+# uncut round 1 is the strict halt's round before the cut.
+@pytest.mark.usefixtures("optimizing_memory")
+@on_jumping_clock
+async def test_a_second_round_the_budget_cuts_reads_its_retained_parent_as_one_arm(
+    offline: Router,
+) -> None:
+    await _cut_by_budget(offline, 2, 5, 12, 0, "off")
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -5223,9 +5236,10 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
 async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own(
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
-    # Round 2 closes over the round 1 whose file the disk refused.
+    # Round 2 closes over the round 1 whose file the disk refused; a round races one block.
+    nodes = _CAPO_NODES | {"blocks": {"config": {"block_size": 4, "max_blocks": 1}}}
     async with _peer_round(
-        workspace(), offline, "capo", _CAPO_NODES, lambda _p, s: s.id % 2 == 0, panel_gate="off"
+        workspace(), offline, "capo", nodes, lambda _p, s: s.id % 2 == 0, panel_gate="off"
     ) as ctx:
         cycle = ctx.cycle
         session = cycle.session

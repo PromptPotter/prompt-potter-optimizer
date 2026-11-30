@@ -991,8 +991,8 @@ budgets.
   the spinning reader's switch interval is the suspect.
 - **A rule the suite reaches only through a round is decided where no table can reach it** (w10-tests
   link 1): the slowest `offline` facts walk a campaign to reach one decision, e.g.
-  `tests/test_scoring.py::test_a_round_the_budget_cuts_elects_only_past_the_panel_gate_and_stands_once_closed`
-  (2.58 s, a CAPO campaign per case, `execute_round` / `post_round` driven by hand) and
+  `tests/test_scoring.py::_cut_by_budget`
+  (2.58 s as one fact, a CAPO campaign per case, `execute_round` / `post_round` driven by hand) and
   `tests/test_scoring.py::test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own`
   (1.55 s); the cut's election is now `runner/round.py::panel_gate_on`, with its table, so the first
   fact's walk is the tests chain's to delete; the round file's refusal (`scoring/closed_rounds.py`) and

@@ -26,15 +26,14 @@ import sys
 import threading
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from datetime import date
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal, NamedTuple, cast, override
 
 import httpx
-import offline_world
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -424,7 +423,6 @@ from promptpotter.shared.identity import (
 )
 from promptpotter.shared.measurement_context import MeasurementRole
 
-_REPO = Path(__file__).resolve().parents[1]
 # 1. Leaks and the perimeter
 
 
@@ -4226,64 +4224,49 @@ async def test_a_host_files_no_kind_its_press_keeps_from_hosts() -> None:
     assert not stores.api_keys.load(), "a host set the account's own key"
 
 
-# The stdio server as a host spawns it, in the offline world's child entry.
-_SERVE_MCP = """
-import sys
-from promptpotter.presentation.cli.main import main
-sys.argv = ["promptpotter", "--tenant", sys.argv[1], "mcp"]
-main()
-"""
+type _HostCall = Callable[[str, dict[str, Any]], dict[str, Any]]
 
 
-type _HostCall = Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]]
-
-
-@asynccontextmanager
-async def _stdio_host(tenant: str) -> AsyncIterator[_HostCall]:
-    """The real stdio server as a host spawns it, spoken to in its own wire: one JSON-RPC message
-    per line. A call answers its response, a refusal as an error or an ``isError`` result alike."""
-    child = await asyncio.create_subprocess_exec(
-        *offline_world.child(_SERVE_MCP, tenant),
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        cwd=_REPO,
-        limit=2**24,
-    )
-    assert child.stdin is not None and child.stdout is not None
-    stdin, stdout = child.stdin, child.stdout
+@contextmanager
+def _stdio_host(host: subprocess.Popen[str]) -> Iterator[_HostCall]:
+    """The real stdio server as a host spawns it (`conftest.py::stdio_host`), spoken to in its own
+    wire: one JSON-RPC message per line. A call answers its response, a refusal as an error or an
+    ``isError`` result alike."""
+    assert host.stdin is not None and host.stdout is not None
+    stdin, stdout = host.stdin, host.stdout
     asked = 0
 
-    async def send(message: dict[str, Any]) -> None:
-        stdin.write(json.dumps({"jsonrpc": "2.0", **message}).encode() + b"\n")
-        await stdin.drain()
+    def send(message: dict[str, Any]) -> None:
+        stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        stdin.flush()
 
-    async def ask(method: str, params: dict[str, Any]) -> dict[str, Any]:
+    def ask(method: str, params: dict[str, Any]) -> dict[str, Any]:
         nonlocal asked
         asked += 1
-        await send({"id": asked, "method": method, "params": params})
+        send({"id": asked, "method": method, "params": params})
         while True:
-            line = await stdout.readline()
+            line = stdout.readline()
             assert line, f"the server exited before answering {method}"
             said = json.loads(line)
             if said.get("id") == asked and "method" not in said:
                 return cast(dict[str, Any], said)
 
-    async def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-        said = await ask("tools/call", {"name": name, "arguments": arguments})
+    def call(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        said = ask("tools/call", {"name": name, "arguments": arguments})
         return said.get("result") or {"isError": True, "content": said.get("error")}
 
     try:
         hello = {"name": "test-host", "version": "0"}
-        opened = await ask(
+        opened = ask(
             "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": hello}
         )
         assert "result" in opened, opened
-        await send({"method": "notifications/initialized"})
+        send({"method": "notifications/initialized"})
         yield call
     finally:
         # A closed stdin ends the server; its world then names any send no route answered.
         stdin.close()
-        assert await child.wait() == 0, "the host exited unclean or sent past the world"
+        assert host.wait() == 0, "the host exited unclean or sent past the world"
 
 
 class _HostTenant(NamedTuple):
@@ -4298,7 +4281,21 @@ class _HostTenant(NamedTuple):
 @pytest.fixture
 def host_tenant() -> _HostTenant:
     """A fresh account in the terminal's home, the in-process host session on it, and an upload."""
-    tenant = f"host-{uuid.uuid4().hex[:8]}"
+    return _host_tenant(f"host-{uuid.uuid4().hex[:8]}")
+
+
+@pytest.fixture
+def stdio_tenant(
+    stdio_host: tuple[Any, Path, str | None], monkeypatch: pytest.MonkeyPatch
+) -> _HostTenant:
+    """`host_tenant` on the account the stdio host acts in: its tenant, in its home."""
+    _, home, tenant = stdio_host
+    assert tenant is not None
+    monkeypatch.setenv("PROMPTPOTTER_HOME", str(home))
+    return _host_tenant(tenant)
+
+
+def _host_tenant(tenant: str) -> _HostTenant:
     caller = Caller.holding(account.local_stores(tenant=tenant))
     session = HostSession(caller)
 
@@ -4316,28 +4313,24 @@ def host_tenant() -> _HostTenant:
 # One spawned host answers every act; the edits run on the draft its upload opened.
 @pytest.mark.usefixtures("offline")
 async def test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does(
-    host_tenant: _HostTenant,
+    stdio_tenant: _HostTenant, stdio_host: tuple[Any, Path, str | None]
 ) -> None:
-    tenant, _, _, answered, keyed, upload = host_tenant
-    async with AsyncExitStack() as stack:
-        # The child boots (~1.8 s of imports) while the in-process door answers what it is read against.
-        host, was, beside = await asyncio.gather(
-            stack.enter_async_context(_stdio_host(tenant)),
-            answered("user-settings", {}),
-            answered("ingest-upload", keyed(upload)),
-        )
+    _, _, _, answered, keyed, upload = stdio_tenant
+    was = await answered("user-settings", {})
+    beside = await answered("ingest-upload", keyed(upload))
+    with _stdio_host(stdio_host[0]) as host:
         # A command lands in the terminal principal's account, which a read then answers alike.
         flipped = not was["demo_mode_enabled"]
-        sent = await host("set-user-settings", keyed({"demo_mode_enabled": flipped}))
+        sent = host("set-user-settings", keyed({"demo_mode_enabled": flipped}))
         assert not sent.get("isError"), sent["content"]
         here = await answered("user-settings", {})
-        there = await host("user-settings", {})
+        there = host("user-settings", {})
         assert here == there.get("structuredContent") == {"demo_mode_enabled": flipped}, (
             "a command over stdio landed in another account than the terminal's"
         )
 
         # The bytes arrive base64 and open the draft the in-process door opens from them.
-        opened = await host("ingest-upload", keyed(upload))
+        opened = host("ingest-upload", keyed(upload))
         assert not opened.get("isError"), opened["content"]
         draft = opened["structuredContent"]
         reopened = await answered("draft", {"draft_id": draft["draft_id"]})
@@ -4350,7 +4343,7 @@ async def test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process
 
         # A payload nesting a model is digested in a process that built none of it before.
         patched = {"draft_id": draft["draft_id"], "patch": {"slug": "sums-host"}}
-        edited = await host("edit-draft-campaign", keyed(patched))
+        edited = host("edit-draft-campaign", keyed(patched))
         assert not edited.get("isError"), edited["content"]
 
 
