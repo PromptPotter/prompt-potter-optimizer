@@ -681,10 +681,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.OPERATOR,
             False,
-            "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the "
-            "gate grades it again; an origin still unhealthy when resumed passes on that resume. "
-            "The resume that proceeds runs the bench pass the halt skipped. An edited origin is a "
-            "new campaign or an operator-steered fork at round 0: resuming refuses it.",
+            "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, "
+            "and the gate grades it again; an origin still unhealthy when resumed passes on that "
+            "resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin "
+            "is a new campaign or an operator-steered fork at round 0: resuming refuses it.",
             False,
             (
                 NextAct(kind=CommandKind.START_RUN),

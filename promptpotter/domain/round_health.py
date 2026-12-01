@@ -29,6 +29,8 @@ HealthCause = Literal[
     "origin_unmeasured",
     # The origin measured SOME cells: `origin_unmeasured` is none, `holed` is any round's rate.
     "origin_incomplete",
+    # Every reply parsed, none right, well under the constant answer: the form or the matcher, not the pipeline.
+    "origin_none_right",
     "structural",
     "unscoreable",
     "holed",
@@ -60,6 +62,12 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
             "cells missing",
             "Re-score the origin before spending a round on top of it — errored cells are never "
             "served from cache.",
+        ),
+        "origin_none_right": HealthCauseInfo(
+            "no reply matches the truth",
+            "Look first at the form the prompt asks for and at the matcher: read one reply beside "
+            "its truth. Fix the answer_format or the matcher on a new campaign, or resume where the "
+            "replies are read as they should be and are wrong.",
         ),
         "structural": HealthCauseInfo(
             "failing structurally",
@@ -150,6 +158,11 @@ class DegradationHealth(FrozenModel):
     node_failure_rates: dict[str, float] = Field(default_factory=dict)
     node_warnings: dict[str, list[str]] = Field(default_factory=dict)
     last_error: str | None = None
+
+    @property
+    def pipeline_clean(self) -> bool:
+        """An origin none of whose replies matched still ran its pipeline clean."""
+        return self.grade == "healthy" or self.cause == "origin_none_right"
 
     @property
     def scored_cells(self) -> int:

@@ -38,7 +38,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.results_health import health_reading
+from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.domain.run_standing import RoundClocks
@@ -191,6 +191,9 @@ def render_round_stats(
             lines.append(_node_line(f"{BOLD}{RED}⛔ CRITICAL — {reading.advice}{RESET}"))
         elif h.grade == "degraded":
             lines.append(_node_line(f"{YELLOW}⚠ DEGRADED — {reading.advice}{RESET}"))
+    start = origin_said(h, fold) if round_result.round == 0 else None
+    if start is not None and start.tone == "warn":
+        lines.append(_node_line(f"{YELLOW}⚠ {start.label} — {start.detail}{RESET}"))
 
     # No per-node tally: `terminal_node` is the deepest node each sample REACHED, constant on a healthy round.
     if fold is not None and fold.degraded and fold.walked:

@@ -50,7 +50,7 @@ from factories import (
 )
 from fastapi import Request
 from offline_run import DATASET
-from offline_world import Router
+from offline_world import FakeBackend, Router
 from world import Shared, World, shared_run
 
 from promptpotter.application.bench.difficulty import ruler_rows
@@ -115,7 +115,12 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
-from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
+from promptpotter.application.scoring.paired import (
+    RoundPairs,
+    grade_measurands,
+    origin_floor,
+    under_floor,
+)
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.scoring.turns import Turn
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
@@ -181,11 +186,13 @@ from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.results_health import compute_round_health
 from promptpotter.domain.round import Round, RoundRows
+from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
-from promptpotter.domain.scoring import CellSheet, MeasuredCell, Scorer
+from promptpotter.domain.scoring import NO_RESULT, CellSheet, MeasuredCell, Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -2785,6 +2792,85 @@ def test_a_resume_takes_the_origin_the_gate_halted_past_it_and_every_later_launc
         ended = asyncio.run(launch).result.end.reason
         assert ended is ending, f"a launch stepping {step} ended {ended}, not {ending}"
         assert _passes(run, hop) == ["resume"], "the override was lost, or banked twice"
+
+
+def _origin_health(said: list[str], truths: list[str], permanent: bool = True) -> DegradationHealth:
+    """A cell that said nothing errored."""
+    read = scorer_of().sheet(
+        measurement(
+            i, None, predicted=p, ground_truth=t, error_category=None if p else "SERVER"
+        ).facts
+        for i, (p, t) in enumerate(zip(said, truths, strict=True))
+    )
+    return compute_round_health(
+        results=read.cells,
+        prior_healths=[],
+        not_attempted=0,
+        permanent=permanent,
+        constant_floor=origin_floor(read) if permanent else None,
+        under_floor=permanent and under_floor(read),
+    )
+
+
+def test_an_origin_no_reply_of_which_matches_is_unhealthy_and_a_hard_one_is_not() -> None:
+    truths, form = ["TRUE"] * 38 + ["FALSE"] * 2, "**{'ok': 1}**"
+    for said, against, grade, cause in (
+        ([form] * 40, truths, "critical", "origin_none_right"),
+        # A cell that errored is no reply: the ones that came back still all miss.
+        (["", *[form] * 39], truths, "critical", "origin_none_right"),
+        ([form] * 40, ["TRUE", "FALSE"] * 20, "critical", "origin_none_right"),
+        (["TRUE", *[form] * 39], truths, "healthy", None),
+        (truths, truths, "healthy", None),
+        (["FALSE"] * 40, truths, "healthy", None),
+        # Replies no label parsed from, all of them or one.
+        ([NO_RESULT] * 40, truths, "critical", "unscoreable"),
+        ([NO_RESULT, *[form] * 39], truths, "degraded", "origin_incomplete"),
+        # Four wrong cells the constant answer gets right cannot separate the two, though the
+        # bracket on their difference clears zero; six can. A label per cell has no constant answer.
+        ([form] * 5, ["TRUE"] * 4 + ["FALSE"], "healthy", None),
+        ([form] * 7, ["TRUE"] * 6 + ["FALSE"], "critical", "origin_none_right"),
+        ([form] * 40, [f"t{i}" for i in range(40)], "healthy", None),
+    ):
+        health = _origin_health(said, against)
+        assert (health.grade, health.cause) == (grade, cause), (
+            f"{said[:2]} x{len(said)} against {against[:2]} grades {health.grade}, {health.cause}"
+        )
+    later = _origin_health([form] * 40, truths, permanent=False)
+    assert later.grade == "healthy", "a later round's arm is graded as the origin it is not"
+
+
+def test_a_round_after_an_origin_with_none_right_reads_its_pipeline_as_clean() -> None:
+    origin = _origin_health(["**{'ok': 1}**"] * 40, ["TRUE"] * 38 + ["FALSE"] * 2)
+    later = compute_round_health(
+        results=measurements([0.0] * 40),
+        prior_healths=[origin],
+        not_attempted=0,
+        permanent=False,
+        constant_floor=None,
+        under_floor=False,
+    )
+    assert later.prior_clean_rounds == 1, "a pipeline that answered every cell was never clean"
+
+
+async def test_a_strict_gate_halts_an_origin_with_none_right(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(FakeBackend.SKILL, None, 0)
+    # Rows enough that the origin's cells hold six of one label, the fewest the test separates on.
+    ran = await world.campaign(origin_gate="strict", rounds=0, rows=60)
+    assert ran.result.end.reason is StopReason.ORIGIN_GATE, f"it ended {ran.result.end}"
+
+
+async def test_an_origin_with_none_wrong_warns_at_round_0_and_never_halts(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(FakeBackend.SKILL, None, 10)
+    ran = await world.campaign(origin_gate="strict", rounds=0, rows=24)
+    assert ran.result.end.reason is StopReason.ROUNDS_BUDGET, f"it ended {ran.result.end}"
+    index = world.stores.campaigns.load(ran.hop, moment=None)
+    assert index is not None
+    said = index.rounds[0].health.origin
+    assert said is not None and said.tone == "warn", "an origin with no headroom said nothing"
 
 
 def test_a_halts_own_words_are_the_stop_its_run_serves_and_its_chat_says(gated: Shared) -> None:

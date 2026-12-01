@@ -40,6 +40,7 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES, CycleStart, OriginSource
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
+from promptpotter.domain.results_health import health_reading
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -127,8 +128,10 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     ):
         halt = StopReason.ORIGIN_GATE
         if session.store.campaigns.read(session.hop, CYCLE_FACTS).resumed_ending is not halt:
-            said = f"{health.grade} ({health.last_error or 'no error recorded'})"
-            raise StopLoop(halt, detail=f"strict: round {ctx.round_num} is {said}")
+            reading = health_reading(ctx.round_num, health)
+            assert reading is not None, "a degraded or critical grade names its cause"
+            error = f" Last error: {health.last_error}" if health.last_error else ""
+            raise StopLoop(halt, detail=f"{reading.title}: {reading.advice}{error}")
         append_record(
             decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num)
         )

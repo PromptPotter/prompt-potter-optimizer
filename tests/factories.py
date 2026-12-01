@@ -656,7 +656,7 @@ async def opened_round(
     budget, the mint declares the campaign, unframed, *layer* laid over it. An L4 *dataset*'s
     cells are inner campaigns on `LAUNCHED_DATASET`'s *bank*. Held open inside the launch's scope,
     so the block walks the round on the run's own ledger, book and client; a sync journey runs it
-    on `jumping_clock`."""
+    on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its cells right."""
     launched_bank(stores, world, bank)
     raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores, dataset))))
     held = raw["optimization"]
@@ -664,7 +664,9 @@ async def opened_round(
         # The template's node overlay is written for the optimizer it selects, and only that one.
         held.pop("nodes", None)
     raw |= {
-        "optimization": held | {"budget": {"usd": 1000.0}} | (optimization or {}),
+        "optimization": held
+        | {"budget": {"usd": 1000.0}, "origin_gate": "off"}
+        | (optimization or {}),
         "dataset_split": split or {"bench": 0, "demo": 0},
         "task_framing": "off",
     } | (layer or {})

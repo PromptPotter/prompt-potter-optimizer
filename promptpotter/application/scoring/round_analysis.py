@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from promptpotter.application.scoring.paired import origin_floor
+from promptpotter.application.scoring.paired import origin_floor, under_floor
 from promptpotter.application.scoring.row_diagnostics import extract_sample_diagnostics
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -55,6 +55,7 @@ def ended_on(
             else 0,
             permanent=permanent,
             constant_floor=origin_floor(sheet) if permanent else None,
+            under_floor=permanent and under_floor(sheet),
         ),
         origin_panel=OriginPanel(
             reading=OverlapReading.unpaired(panel, election.ending),

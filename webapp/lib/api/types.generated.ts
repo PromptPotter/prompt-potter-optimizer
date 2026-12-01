@@ -1777,16 +1777,17 @@ export interface RoundHealth {
   grade: 'healthy' | 'degraded' | 'critical' | 'unmeasured';
   /** Why the grade is not healthy, in words; null on `healthy` and on `unmeasured`. */
   reading: HealthReading | null;
-  /** The origin read paired against its constant-answer floor, `warn` where the
-   * floor is above it; null on every later round and where answers are no
+  /** How round 0 reads as a start: no reply right, no reply wrong, else read paired
+   * against its constant-answer floor, `warn` where the floor is above it.
+   * Null on every later round, and between the two ends where answers are no
    * repeated label. */
-  floor: Said | null;
+  origin: Said | null;
 }
 
 /** A graded cause in words, read off the facts its round stamped
  * (`results_health.py::health_reading`). */
 export interface HealthReading {
-  cause: 'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
+  cause: 'origin_unmeasured' | 'origin_incomplete' | 'origin_none_right' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient';
   /** The round and its cause in one line. */
   title: string;
   /** What the counts say, then the cause's remedy. */
@@ -5717,7 +5718,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "96ef067055af8486";
+export const SERVED_CONTRACT = "341cdd853db1910b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6676,7 +6677,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what is already spent", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits" }] },
-  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix the backend, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "fork-cycle" }] },
+  "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "fork-cycle" }] },
   "backend_unreachable": { label: "Backend unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "The unreached cell is a hole, not a score: restore the backend or the network it needs, then resuming re-measures it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "backend_hole": { label: "Backend left a cell unanswered", outcome: "halted", category: "external", has_traceback: false, next_step: "The backend answered a cell with a server error it did not recover from, in the words it gave: resuming re-measures the round's holes.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "provider_credit_exhausted": { label: "Provider out of credit", outcome: "halted", category: "external", has_traceback: false, next_step: "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
@@ -6727,9 +6728,10 @@ export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
 };
 
 // Mirror of domain/round_health.py::HEALTH_CAUSE_INFO, in display order.
-export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
+export const HEALTH_CAUSE_INFO: Record<'origin_unmeasured' | 'origin_incomplete' | 'origin_none_right' | 'structural' | 'unscoreable' | 'holed' | 'evidence_starved' | 'structural_untested' | 'persistent' | 'degraded' | 'transient', HealthCauseInfo> = {
   "origin_unmeasured": { title: "not measured", remedy: "Re-score the origin. If it stops in the same place, read the error on the last cell that was measured — the cause is upstream of the prompt. A cell measured but not graded is the formula's: fix the formula and re-read that cell, never re-buy it." },
   "origin_incomplete": { title: "cells missing", remedy: "Re-score the origin before spending a round on top of it — errored cells are never served from cache." },
+  "origin_none_right": { title: "no reply matches the truth", remedy: "Look first at the form the prompt asks for and at the matcher: read one reply beside its truth. Fix the answer_format or the matcher on a new campaign, or resume where the replies are read as they should be and are wrong." },
   "structural": { title: "failing structurally", remedy: "Consider aborting and fixing the config before spending more rounds." },
   "unscoreable": { title: "no extractable answer", remedy: "Fix the prompt's answer_format so the model commits one parseable label (or the extraction contract), then re-score — don't optimize against it." },
   "holed": { title: "cells returned nothing", remedy: "Re-measure: errored cells are never served from cache. If they keep failing, the cause is upstream of the prompt — read the row's error before changing anything." },
@@ -6888,7 +6890,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],
   [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
-  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
+  [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "origin_none_right", "structural", "unscoreable", "holed", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
   [HEALTH_GRADE_INFO, ["healthy", "degraded", "critical", "unmeasured"]],
   [THETA_CAVEAT_INFO, ["cold_ruler", "flat_ruler", "collapsed_band", "prior_pinned", "unmeasured_delta", "prior_dominated"]],
   [LIVES_WORDS, ["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]],

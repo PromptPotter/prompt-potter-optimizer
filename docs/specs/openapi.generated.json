@@ -8595,6 +8595,7 @@
             "enum": [
               "origin_unmeasured",
               "origin_incomplete",
+              "origin_none_right",
               "structural",
               "unscoreable",
               "holed",
@@ -15277,17 +15278,6 @@
         "additionalProperties": false,
         "description": "A round's degradation grade as a surface reads it, worded now off the facts its close stamped.",
         "properties": {
-          "floor": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The origin read paired against its constant-answer floor, `warn` where the floor is above it; null on every later round and where answers are no repeated label."
-          },
           "grade": {
             "enum": [
               "healthy",
@@ -15297,6 +15287,17 @@
             ],
             "title": "Grade",
             "type": "string"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How round 0 reads as a start: no reply right, no reply wrong, else read paired against its constant-answer floor, `warn` where the floor is above it. Null on every later round, and between the two ends where answers are no repeated label."
           },
           "reading": {
             "anyOf": [
@@ -15313,7 +15314,7 @@
         "required": [
           "grade",
           "reading",
-          "floor"
+          "origin"
         ],
         "title": "RoundHealth",
         "type": "object"

@@ -24,11 +24,10 @@ from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, Readin
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopOutcome
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.results_health import floor_said, health_reading
+from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_health import (
     HEALTH_GRADE_INFO,
-    DegradationHealth,
     HealthGrade,
     HealthReading,
 )
@@ -445,18 +444,18 @@ class RoundHealth(FrozenModel):
     reading: HealthReading | None = Field(
         description="Why the grade is not healthy, in words; null on `healthy` and on `unmeasured`."
     )
-    floor: Said | None = Field(
-        description="The origin read paired against its constant-answer floor, `warn` where the "
-        "floor is above it; null on every later round and where answers are no repeated label."
+    origin: Said | None = Field(
+        description="How round 0 reads as a start: no reply right, no reply wrong, else read paired "
+        "against its constant-answer floor, `warn` where the floor is above it. Null on every later "
+        "round, and between the two ends where answers are no repeated label."
     )
 
     @classmethod
-    def of(cls, round_num: int, health: DegradationHealth) -> RoundHealth:
-        floor = health.constant_floor
+    def of(cls, close: RoundClosedRecord) -> RoundHealth:
         return cls(
-            grade=health.grade,
-            reading=health_reading(round_num, health),
-            floor=None if floor is None else floor_said(floor),
+            grade=close.health.grade,
+            reading=health_reading(close.round, close.health),
+            origin=origin_said(close.health, close.fold) if close.round == 0 else None,
         )
 
 
@@ -610,7 +609,7 @@ def served_rounds(
                     for reading in readings
                 ],
                 selection=selection,
-                health=RoundHealth.of(close.round, close.health),
+                health=RoundHealth.of(close),
                 panel_reading=close.origin_panel.reading,
                 panel_precision=close.panel_precision,
                 optimizer_facts=close.optimizer_facts,

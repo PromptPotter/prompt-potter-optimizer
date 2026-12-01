@@ -567,12 +567,6 @@ sole route for a backend tunable.
   valid replies. Root: `domain/checkin_draft.py` writes the closed label line into an authored format and
   nothing was found that checks the two ask for one thing. **Re-test:** a draft whose format bolds a JSON object against a
   closed label set is refused, or its format rewritten, before Start.
-- **An origin that cannot be optimized grades `healthy` and the run goes on** (the same runs, 12-01):
-  `domain/results_health.py::floor_said` warned "under the constant-answer floor" at 0 of 40 against 0.95, but
-  its sentence (a candidate is paid for collapsing to one label) names another problem, the grade stayed
-  `healthy`, and rounds were bought. At the other end an origin at 40 of 40 has no sentence at all.
-  **Re-test:** an origin with no cell right on parsed replies, and one with no cell wrong, each say so in
-  words at round 0, before round 1's first bill.
 
 ## 08 · Connectors, backends, LLM clients
 

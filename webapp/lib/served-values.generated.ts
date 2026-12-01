@@ -3183,7 +3183,7 @@ export const SERVED: ServedValues = {
   RoundHealth: {
    "grade": "healthy",
    "reading": null,
-   "floor": {
+   "origin": {
     "key": "floor_rewards_collapse",
     "tone": "warn",
     "label": "Origin under the constant-answer floor",
@@ -3911,7 +3911,7 @@ export const SERVED: ServedValues = {
      "health": {
       "grade": "healthy",
       "reading": null,
-      "floor": {
+      "origin": {
        "key": "floor_rewards_collapse",
        "tone": "warn",
        "label": "Origin under the constant-answer floor",
@@ -5013,7 +5013,7 @@ export const SERVED: ServedValues = {
    "health": {
     "grade": "healthy",
     "reading": null,
-    "floor": {
+    "origin": {
      "key": "floor_rewards_collapse",
      "tone": "warn",
      "label": "Origin under the constant-answer floor",

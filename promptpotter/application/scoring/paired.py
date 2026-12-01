@@ -42,6 +42,7 @@ from promptpotter.domain.round_health import ConstantFloor
 from promptpotter.domain.scoring import (
     ROW_GRADES,
     CellSheet,
+    ConstantAnswer,
     GradeColumn,
     GradedCell,
     Scorer,
@@ -406,7 +407,7 @@ def _owed(value: float | None, measurand: Measurand) -> float:
     return value
 
 
-def origin_floor(rows: CellSheet) -> ConstantFloor | None:
+def _floor_lift(rows: CellSheet) -> tuple[ConstantAnswer, MeasuredLift] | None:
     """The origin's fitness over the constant answer, on its cells with a ground truth."""
     paired = [cell for cell in rows if cell.scored and cell.facts.ground_truth]
     if (truth := enumerable_truth_labels(paired)) is None or len(paired) < 2:
@@ -420,8 +421,19 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
         unit="score",
     )
     against, own = [constant.score(c) for c in paired], [fitness.read(c) for c in paired]
-    lift = _lift(measurand, against, own, ROUND_LIFT_SPEC).estimate
-    return ConstantFloor(label=constant.label, floor=constant.share, lift=lift)
+    return constant, _lift(measurand, against, own, ROUND_LIFT_SPEC)
+
+
+def origin_floor(rows: CellSheet) -> ConstantFloor | None:
+    if (read := _floor_lift(rows)) is None:
+        return None
+    constant, lift = read
+    return ConstantFloor(label=constant.label, floor=constant.share, lift=lift.estimate)
+
+
+def under_floor(rows: CellSheet) -> bool:
+    """The lift's own verdict: its bracket alone clears zero where the exact test does not."""
+    return (read := _floor_lift(rows)) is not None and read[1].side == "below"
 
 
 def mean_lift(

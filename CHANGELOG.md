@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
 - **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
+- **A start that gets no sample right stops and says why**: where every reply parses, none matches and one constant answer would do better, the run pauses before spending on candidates and points at the answer format or the matcher. A start with every sample right is only marked as having no room to improve.
 
 ## [0.9.0] — 2026-11-30
 

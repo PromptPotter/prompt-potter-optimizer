@@ -1158,7 +1158,7 @@ def _index_of(_held: CycleIndex | None, own: CycleView, span: NamedSpan) -> Cycl
             IndexRound(
                 round=n,
                 fitness=None if (fold := close.fold) is None else fold.fitness,
-                health=RoundHealth.of(n, close.health),
+                health=RoundHealth.of(close),
             )
             for n, close in standing.rounds.items()
         ],

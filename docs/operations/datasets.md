@@ -7,7 +7,7 @@ The measurement roster, the admission bar and the order of use are [`../research
 A focus dataset for L1 optimizer prompt evolution:
 
 1. **Origin in band** — the band, and how far to trust it, is [`../research/benchmarks.md`](../research/benchmarks.md) § The admission bar's.
-1b. **Origin clears its CONSTANT-ANSWER floor** — a stub emitting the commonest label, which every origin round serves paired against the origin on its cells (`RoundHealth.floor`, `warn` where the floor is above).
+1b. **Origin clears its CONSTANT-ANSWER floor** — a stub emitting the commonest label, which every origin round serves paired against the origin on its cells (`RoundHealth.origin`, `warn` where the floor is above). An origin with no reply right, the floor separated above it, grades critical and the origin gate halts it.
 2. **Reachable ceiling** of 50–75% under strong prompt engineering.
 3. **N ≥ 400, preferably 800+**; smaller N needs per-subtask stratification.
 4. **Multiple distinct subtask categories** — each an independent L1 lever.

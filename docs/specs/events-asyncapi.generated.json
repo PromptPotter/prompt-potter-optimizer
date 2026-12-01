@@ -2626,6 +2626,7 @@
                 "enum": [
                   "origin_unmeasured",
                   "origin_incomplete",
+                  "origin_none_right",
                   "structural",
                   "unscoreable",
                   "holed",

@@ -4,6 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from promptpotter.domain.cell_fold import CellFold
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_health import (
@@ -250,6 +251,8 @@ class _RoundCounts:
     dominant_node: str | None
     last_error: str | None
     constant_floor: ConstantFloor | None
+    under_floor: bool
+    none_right: bool
     node_failure_rates: dict[str, float]
     node_warnings: dict[str, list[str]]
     permanent: bool
@@ -335,6 +338,8 @@ def _grade(counts: _RoundCounts) -> tuple[HealthGrade, HealthCause | None]:
         return "critical", "structural_untested"
     if counts.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
+    if counts.under_floor and counts.none_right and not counts.no_result:
+        return "critical", "origin_none_right"
     if counts.permanent and (counts.holes or counts.no_result or counts.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent.
         return "degraded", "origin_incomplete"
@@ -435,6 +440,13 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 "silent: overlap lines will quote the surviving cells as though nothing were "
                 "missing."
             )
+        case "origin_none_right":
+            floor = health.constant_floor
+            assert floor is not None, "graded against the constant answer it reads under"
+            return (
+                f"all {health.scored_cells} replies parse and none matches its truth, where "
+                f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}."
+            )
         case "degraded":
             pct = round(health.degraded_rate * 100)
             return (
@@ -463,7 +475,22 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
     )
 
 
-def floor_said(floor: ConstantFloor) -> Said:
+def origin_said(health: DegradationHealth, fold: CellFold | None) -> Said | None:
+    """How round 0 reads as a start, off its stamped health and its *fold*: the loudest of no reply
+    right, none wrong, and its constant-answer floor."""
+    floor = health.constant_floor
+    if health.cause == "origin_none_right" and (reading := health_reading(0, health)) is not None:
+        return Said(key=reading.cause, tone="danger", label=reading.title, detail=reading.advice)
+    if fold is not None and fold.fitness is not None and fold.fitness >= 1.0:
+        return Said(
+            key="origin_no_headroom",
+            tone="warn",
+            label="Origin has no headroom",
+            detail=f"All {fold.total} cells the origin scored are right, so no candidate can raise "
+            "fitness on them. Measure harder cells.",
+        )
+    if floor is None:
+        return None
     lift = floor.lift
     collapse = floor.rewards_collapse
     verdict = (
@@ -527,7 +554,7 @@ def _trailing_degraded(prior_healths: Sequence[DegradationHealth]) -> int:
     for h in reversed(prior_healths):
         if h.grade == "unmeasured":
             continue
-        if h.grade not in ("degraded", "critical"):
+        if h.pipeline_clean:
             break
         count += 1
     return count
@@ -541,6 +568,7 @@ def compute_round_health(
     not_attempted: int,
     permanent: bool,
     constant_floor: ConstantFloor | None,
+    under_floor: bool,
 ) -> DegradationHealth:
     structural = transient = no_result = holes = 0
     # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
@@ -571,8 +599,9 @@ def compute_round_health(
     )
 
     # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
-    prior_clean = sum(1 for h in prior_healths if h.grade == "healthy")
+    prior_clean = sum(1 for h in prior_healths if h.pipeline_clean)
     consecutive = 1 + _trailing_degraded(prior_healths) if structural + transient + holes > 0 else 0
+    fitness = [f for r in results if r.scored and (f := r.grade.fitness) is not None]
 
     return _RoundCounts(
         attempted=len(results),
@@ -587,6 +616,8 @@ def compute_round_health(
         dominant_node=dominant,
         last_error=last_error,
         constant_floor=constant_floor,
+        under_floor=under_floor,
+        none_right=bool(fitness) and max(fitness) <= 0.0,
         node_failure_rates=_node_failure_rates(results),
         node_warnings=_collect_node_warnings(results),
         permanent=permanent,
