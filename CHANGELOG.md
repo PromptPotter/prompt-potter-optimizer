@@ -6,6 +6,11 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
+
 ## [0.9.0] — 2026-11-30
 
 > **0.8 → 0.9.** Six months and 14 releases after 0.8, PromptPotter grew from one prompt tuner into one framework that any optimizer and any system plug into. potter, CAPO, GEPA and LEVI are configurations of it, a new optimizer reuses every existing part, and an optimizer is a pipeline that PromptPotter can tune itself. A connector reaches any system, every optimizer is benchmarked the same way, and PromptPotter runs hosted for many accounts or on your own machine. This release rebuilds the engine underneath so that each fact is kept in one place. Upgrading wipes run data. 113 commits since `v0.8.21`; the commits carry the detail.

@@ -187,6 +187,11 @@ Checked 2026-10-31 through a summarizing fetch; re-read a source before quoting 
   — move pipeline params, skills and harnesses jointly with the prompt.
 - **Against weight updates, reflective search wins on rollout economics**: [GEPA](https://arxiv.org/abs/2507.19457)
   beats GRPO by 6% on average with up to 35× fewer rollouts.
+- **The buyer is whoever repeats a pipeline** (operator, 2026-11-29): search pays back only where the
+  same job runs at volume, never on a one-off agent task. As models get more capable fewer pipelines
+  leave headroom, so that pool can shrink; the pool that grows is teams reaching for LoRA, SFT or RL
+  first, for whom a program optimizer is the cheaper first move. The site says this as "Try it before
+  you fine-tune".
 - **Buyers lack evidence and audit trails, not horsepower** (MIT's *GenAI Divide*: 95% of pilots zero
   P&L impact, unverified; vendor case studies are uncontrolled). Lead with a controlled lift with its
   spend on one ledger.

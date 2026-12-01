@@ -1556,7 +1556,7 @@ export const SERVED: ServedValues = {
      "tone": "quiet",
      "label": "Fitness",
      "value": "29%",
-     "sub": "14 of 14 scored",
+     "sub": "14 scored",
      "detail": null
     }
    ],
@@ -2370,7 +2370,7 @@ export const SERVED: ServedValues = {
        "tone": "quiet",
        "label": "Fitness",
        "value": "29%",
-       "sub": "14 of 14 scored",
+       "sub": "14 scored",
        "detail": null
       }
      ],

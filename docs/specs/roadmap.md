@@ -41,6 +41,14 @@ The moves, each one root with its whole file set across areas:
    - Adopt all or Adopt selected writes back through a connector's declared `publish`, and "selected"
      is measured as its own arm first;
    - export is the fallback;
+   - a ledger row is read as one question, *accept this change?* (operator, 2026-11-29):
+     - **the verdict:** plain words first;
+     - **the decision view:** before and after with the interval, the held-out cases it fixed and
+       broke, and the one-line change;
+     - **on demand:** the diff, the cases, and every version the search tried;
+     - **beside it, the service's own usage facts:** runs per period, read through the connector. They
+       are no optimization input; they turn per-call deltas into the month at that volume, so the
+       reviewer can judge whether an update is worth adopting;
    - the engine ships only `retune`, and a host-edited model catalogue supplies new models' capabilities
      and prices.
 

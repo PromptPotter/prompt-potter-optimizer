@@ -355,6 +355,34 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
+- **A run halts on a cell still out, with 16% of its cap unspent** (v0.9.0 preview, 11-30; the stop has
+  counted calls out since 2026-11-18): `infrastructure/llm/spend_book.py::_admits` admits a send while any of the
+  share is left. But `application/run_stop.py::budget_stop`, read between samples, counts each call still
+  out at its worst-case hold. One read landed while a `backend_cell` was out: held at 119,112 tokens
+  ($0.02628), it billed $0.00019 0.7 s later. The run halted at round 5 of 10 with $0.126 of $0.150
+  billed. Raised to $0.210 and resumed, it spent the $0.024 the first halt had left unspent, then halted
+  again at $0.201 with the same $0.0263 out. The unspent part falls anywhere between zero and one
+  cell's hold, depending on when a read lands on a cell in flight.
+  Root: the run is stopped on a bound, not on settled spend (architecture §0, Honest traces).
+  Fix: one room with three answers, read by the walk's launch, the stop and a refused send alike:
+  admit; wait while calls out hold the room (launch nothing, await them); stop only when the settled
+  count leaves none. Symptom beside it: all 630 cells were held at 119,112 tokens, against bills 57–450×
+  smaller (median 153×). 119,112 = 3 attempts × (31,000 + 512 + 8,192): the `spend_bound` the backend
+  serves on the node (read 12-01 off a run's `resolved_run`), which `scripts/offline_world.py` copies.
+  **Re-test:** a capped offline leg bills to within one cell's bill of its cap.
+
+- **A dead run's reserve counts against its coupon until a sweep** (read 12-01, not reproduced): the live list
+  drops a job whose producer is gone, `domain/money_fold.py::held_back` sums every open root hold, and only
+  `jobs/holds.py::reap_dead_runs` closes it, at a launch or the 900 s tick and not at boot. **Re-test:** kill a
+  metered run mid-round; the first admission read offers a launch.
+- **`set-limits` indexes a hold the closing run released** (read 12-01, not reproduced): `runner/entry.py` releases
+  the job's hold before it writes the stop, while `infrastructure/holders.py::holder_of` still names the job and
+  `jobs/holds.py::change_budget` reads `holds[job.job_id]`. **Re-test:** the act, dispatched in that window,
+  answers the armed caps or a typed refusal.
+- **A closed arm files nothing that tells its draw from a catch-up cell** (read 12-01): what a walk was asked is
+  in memory (`bench/cycle.py::ArmWalk.asked`), so `layer_state.py::_how_won` tells L2 "locked in at n" with cells
+  caught up after the lock-in counted in n, and `views/readout.py` reads the block an arm was decided in off the
+  whole sheet. **Re-test:** an arm locked in at 20 and caught up to 38 reads "locked in at 20".
 
 ## 06 · Jobs, launch, commands
 
@@ -532,6 +560,19 @@ sole route for a backend tunable.
   `Resolution`. **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
+
+- **Check-in can author an answer form that can never equal the truth** (two live runs, 12-01): the truth was one
+  true/false label, and the authored `answer_format` asked for a JSON object of four keys in bold and, two lines
+  on, for exactly one of `false | true`. `label_match` reads the last bolded span whole, so every cell scored 0 on
+  valid replies. Root: `domain/checkin_draft.py` writes the closed label line into an authored format and
+  nothing was found that checks the two ask for one thing. **Re-test:** a draft whose format bolds a JSON object against a
+  closed label set is refused, or its format rewritten, before Start.
+- **An origin that cannot be optimized grades `healthy` and the run goes on** (the same runs, 12-01):
+  `domain/results_health.py::floor_said` warned "under the constant-answer floor" at 0 of 40 against 0.95, but
+  its sentence (a candidate is paid for collapsing to one label) names another problem, the grade stayed
+  `healthy`, and rounds were bought. At the other end an origin at 40 of 40 has no sentence at all.
+  **Re-test:** an origin with no cell right on parsed replies, and one with no cell wrong, each say so in
+  words at round 0, before round 1's first bill.
 
 ## 08 · Connectors, backends, LLM clients
 

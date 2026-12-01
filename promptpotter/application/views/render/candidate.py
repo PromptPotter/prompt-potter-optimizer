@@ -11,6 +11,7 @@ from promptpotter.application.views.render.primitives import (
     YELLOW,
     fmt_field_accuracy,
 )
+from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
 from promptpotter.domain.candidate_diff import loci_text
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -80,8 +81,9 @@ def individual_summary(
 
     cut = report.reason if isinstance(report, Cut) else None
     if cut is not None:
-        walked, expected_q = fold.walked, report.expected_samples
-        n_str = f"{unit_count(walked, unit)} {YELLOW}⚠ {cut.kind} {walked}/{expected_q}{RESET}"
+        short_of = ArmSamples.of(report, fold).short_of
+        panel = "" if short_of is None else f" {fold.walked}/{short_of}"
+        n_str = f"{unit_count(fold.walked, unit)} {YELLOW}⚠ {cut.kind}{panel}{RESET}"
     else:
         n_str = unit_count(fold.total, unit)
     if fold.cached:

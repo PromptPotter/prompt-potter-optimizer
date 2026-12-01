@@ -161,10 +161,10 @@ function FailedPass({ state }: { state: ReadingState }) {
   return <Said tone={fault ? "danger" : "quiet"} label={label} sub={sentence} />;
 }
 
-// "on 12 of 20" where the walk stopped short of its length.
-function onPanel({ scored, expected }: ArmReading["samples"]): string {
+// "on 12 of 20" where the arm is served short of its walk.
+function onPanel({ scored, short_of: shortOf }: ArmReading["samples"]): string {
   if (scored == null) return "";
-  return expected != null && expected !== scored ? ` on ${scored} of ${expected}` : ` on ${scored}`;
+  return shortOf == null ? ` on ${scored}` : ` on ${scored} of ${shortOf}`;
 }
 
 function Fact({ k, v, hint }: { k: string; v: React.ReactNode; hint?: string }) {

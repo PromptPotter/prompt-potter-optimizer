@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.domain.arm_reading import ArmElection, ArmReading, panel_counts, panel_short_of
+from promptpotter.domain.arm_reading import ArmElection, ArmReading
 from promptpotter.domain.arms import ArmState, arm_name
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_index import CycleIndex
@@ -164,22 +164,6 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
         held = standing.rounds.get(rnd)
         return None if held is None else held.election
 
-    # A round's panel is its proposals': a re-read parent is no arm of it.
-    proposals: dict[int, list[tuple[int, ArmKey]]] = {}
-    for at, held in standing.arms.items():
-        if held.state.role.is_proposal:
-            proposals.setdefault(at[0], []).append(at)
-    short_of = {
-        at: short
-        for ats in proposals.values()
-        for at, short in zip(
-            ats,
-            panel_short_of(
-                [panel_counts(standing.arms[at].state, standing.arms[at].fold) for at in ats]
-            ),
-            strict=True,
-        )
-    }
     arms: list[CycleArm] = []
     rereads: dict[tuple[int, ArmKey], RoundArm] = {}
     for (rnd, key), held in sorted(
@@ -195,7 +179,6 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
             arm_name(key, held.state, rnd),
             held.state,
             fold=held.fold,
-            short_of=short_of[rnd, key],
             election=_NO_ELECTION
             if election is None
             else ArmElection.of(

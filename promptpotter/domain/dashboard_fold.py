@@ -7,13 +7,7 @@ from typing import NamedTuple, get_args
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.arm_reading import (
-    ArmElection,
-    ArmReading,
-    DisplayMetric,
-    panel_counts,
-    panel_short_of,
-)
+from promptpotter.domain.arm_reading import ArmElection, ArmReading, DisplayMetric
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bench import BenchReading
@@ -119,19 +113,14 @@ def build_candidate_rows(
     open_cells: dict[ArmKey, list[int]],
 ) -> list[LiveCandidate]:
     """The narration's live round: each arm it announced at *round_num*, with the cells it walked."""
-    arms = [
-        (key, arm, narration.fold(round_num, key))
-        for key in announced
-        if (arm := narration.state(round_num, key)).role.is_proposal
-    ]
-    shorts = panel_short_of([panel_counts(arm, fold) for _, arm, fold in arms])
     rows: list[LiveCandidate] = []
-    for (key, arm, fold), short_of in zip(arms, shorts, strict=True):
+    for key in announced:
+        if not (arm := narration.state(round_num, key)).role.is_proposal:
+            continue
         reading = ArmReading.of(
             arm_name(key, arm, round_num),
             arm,
-            fold=fold,
-            short_of=short_of,
+            fold=narration.fold(round_num, key),
             election=ArmElection.of(
                 key,
                 held=election is not None,

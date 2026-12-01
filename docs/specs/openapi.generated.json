@@ -1198,7 +1198,7 @@
       },
       "ArmSamples": {
         "additionalProperties": false,
-        "description": "The cells one arm's walk holds of the panel its round asked of it.",
+        "description": "The cells one arm holds, beside the walk its round asked of it.",
         "properties": {
           "cached": {
             "anyOf": [
@@ -1245,7 +1245,7 @@
                 "type": "null"
               }
             ],
-            "description": "Cells the walk holds. Null on an arm with no score report — never measured, which is not a walk of zero cells.",
+            "description": "Cells the arm holds, those its race caught it up on past its own walk included. Null on an arm with no score report — never measured, which is not a walk of zero cells.",
             "title": "Scored"
           },
           "short_of": {
@@ -1257,7 +1257,7 @@
                 "type": "null"
               }
             ],
-            "description": "The cells its walk stopped short of (`panel_short_of`): its own `expected` where under it, else, for a proposed arm, the fullest walk a proposed arm of its round reached. Null where it reached both, and on an arm never measured.",
+            "description": "`expected`, where `scored` is under it; null where it holds as many or more, and on an arm never measured. Never whether a stop ended the walk (`walked_short`).",
             "title": "Short Of"
           }
         },

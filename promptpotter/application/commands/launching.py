@@ -196,13 +196,16 @@ def _launch_applier(
     refused_on: CycleHop | None = None,
 ) -> Applier[Launched]:
     """A launch's applier: its ack records the launch, which a retry under its key answers
-    (`relaunched`) before *refused_on*'s start refusal is asked."""
+    (`relaunched`) before *refused_on*'s start refusal is asked. A promoted launch's own claim is
+    on the cycle since it queued, and refuses nothing."""
+    claimed = None if dispatcher.inline is None else dispatcher.inline.claimed
+    own_job = None if claimed is None else claimed.job_id
 
     async def _run() -> Launched:
-        if refused_on is not None and (
-            refusal := dispatcher.stores.campaigns.run_state(refused_on).start_refusal
-        ):
-            raise RejectedError(refusal)
+        if refused_on is not None:
+            run_state = dispatcher.stores.campaigns.run_state(refused_on, own_job=own_job)
+            if run_state.start_refusal:
+                raise RejectedError(run_state.start_refusal)
         return await run()
 
     return Applier(_run, effect_fn=_launched_effect)

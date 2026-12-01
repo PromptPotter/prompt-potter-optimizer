@@ -124,16 +124,24 @@ def _graded(cycle_dir: Path) -> ProducerReading:
     return ProducerReading.of(state, silent_for_s=silent, open_for_s=open_for)
 
 
-def _claimed(cycle_dir: Path, jobs_dir: Path) -> LaunchStage | None:
+def _claimed(cycle_dir: Path, jobs_dir: Path, own_job: str | None = None) -> LaunchStage | None:
     holder = holder_of(jobs_dir, cycle_dir)
-    return None if holder is None else holder.stage
+    if holder is None or (holder.job is not None and holder.job.job_id == own_job):
+        return None
+    return holder.stage
 
 
 def derive_run_state(
-    cycle_dir: Path, inbox: Controls, jobs_dir: Path, *, own_hold: bool = False
+    cycle_dir: Path,
+    inbox: Controls,
+    jobs_dir: Path,
+    *,
+    own_hold: bool = False,
+    own_job: str | None = None,
 ) -> RunState:
     """*own_hold*: the reader holds the producer lock itself, so the hold is no producer's and a
-    run declared RUNNING with no live claim reads SILENT."""
+    run declared RUNNING with no live claim reads SILENT. *own_job*: the reader's, whose claim is
+    no other launch's."""
     held = not own_hold and cycle_held(cycle_dir)
     # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
     # a run whose lock is released and whose job has not ended yet stands for that run alone.
@@ -145,7 +153,7 @@ def derive_run_state(
     filed = None if path is None else read_file(path, Refusal.model_validate_json)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),
-        claimed=None if held else _claimed(cycle_dir, jobs_dir),
+        claimed=None if held else _claimed(cycle_dir, jobs_dir, own_job),
         asked=inbox.for_hold(hold).pause,
         cycle_held=held,
         pass_held=held and pass_held(cycle_dir),

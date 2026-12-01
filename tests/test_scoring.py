@@ -11,6 +11,7 @@ import asyncio
 import dataclasses
 import json
 import random
+import re
 import signal
 from collections import Counter
 from collections.abc import (
@@ -116,6 +117,7 @@ from promptpotter.application.evidence.head_to_head import (
     GuardState,
     pair_guard,
 )
+from promptpotter.application.hierarchy_listing import candidate_figures
 from promptpotter.application.host_surface import (
     IDEMPOTENCY_KEY,
     CallTool,
@@ -151,6 +153,7 @@ from promptpotter.application.optimizers.capo.members import (
     seed_instructions,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
+from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import _how_won
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Edit,
     L3PlanOutput,
@@ -211,6 +214,7 @@ from promptpotter.application.runner.round import (
 )
 from promptpotter.application.scoring import closed_rounds, evaluators
 from promptpotter.application.scoring import walk as walk_module
+from promptpotter.application.scoring.arm_states import cut_past_draw
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.formula import compiler
@@ -237,17 +241,20 @@ from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOutcome
 from promptpotter.application.session import Session
+from promptpotter.application.views.render.candidate import individual_summary
+from promptpotter.application.views.render.primitives import _scoreboard
 from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors import n8n
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.arm_reading import order_floor, panel_short_of
+from promptpotter.domain.arm_reading import ArmReading, order_floor
 from promptpotter.domain.arms import (
     ArmPosition,
     BankedSearchPointError,
     Concluded,
     Cut,
     CutKind,
+    Elimination,
     Measured,
     PointContext,
     Proposal,
@@ -1259,15 +1266,6 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
         "an EMPTY round has NO score, never a 0.0 that reads as an arm that failed every cell"
     )
     assert order_floor(None) < order_floor(0.0), "an unscored arm ranks below a failed one"
-    # A walk cut short names the count it fell short of, never a panel it already passed: the
-    # preview's C3.2 read "eliminated 36 of 34" beside a 38-cell walk.
-    assert panel_short_of([(38, 34), (36, 34), (34, 34), (6, 34), (None, None)]) == [
-        None,
-        38,
-        38,
-        34,
-        None,
-    ]
     # A CACHED replay stamps `total_time` 0.0, so latency reads `step_timings`; empty is absent.
     for steps, cost_s in (({"inner": 600.0}, 600.0), ({}, None)):
         timed = measurement(0, None, pipeline_data={"total_time": 0.0, "step_timings": steps})
@@ -1314,6 +1312,55 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     assert labelled.grade(asked(10, "ERROR", ground_truth="", **cut).facts).scored, (
         "with no label a cut cell left the fold, so its arm shed its own failure"
     )
+
+
+def test_a_walk_reads_short_only_of_the_cells_it_was_itself_asked() -> None:
+    # A race catches an admitted arm up on rows another arm took, so a sheet outgrows its own walk.
+    def arm(idx: int, **ended: Any) -> Cut | Measured:
+        at = ArmPosition(round=1, idx=idx, total=11)
+        return arm_state(f"c{idx}", position=at, total=34, **ended)
+
+    drawn = arm(4)
+    assert isinstance(drawn, Measured)
+    topped = cut_past_draw(drawn, Elimination(reason="pobb", context={}))
+    # the arm, the cells its sheet holds -> the count it is short of, whether a stop ended its walk
+    rows: list[tuple[Cut | Measured, int | None, int | None, bool]] = [
+        (arm(0), 34, None, False),  # its draw's end, beside a sheet of 38
+        (arm(1), 38, None, False),  # its draw's end, caught up
+        (arm(2), 20, 34, False),  # a kept budget cut
+        (arm(3, cut="eliminated"), 6, 34, True),
+        (topped, 36, None, True),  # eliminated on the top-up, past its draw's end
+        (arm(5, cut="broken"), 6, 34, True),
+        (arm(6, cut="refused"), 1, 34, True),
+        (arm(7, cut="skipped"), 6, 34, True),
+        (arm(8, locked_in=True), 20, 34, True),
+        (arm(9, locked_in=True), 38, None, True),  # locked in, then caught up
+        (arm(10, invalid_reason=ValidationReason.NO_OP_VARIANT), None, None, False),
+        (arm_state("parent", total=34), 38, None, False),
+    ]
+    folds = {
+        ArmKey(state.individual.id): score_summary(total=held, walked=held)
+        for state, held, *_ in rows
+        if held is not None
+    }
+    rr = round_result(1, arms=[state for state, *_ in rows], folds=folds, cells={})
+
+    def panels(reading: ArmReading, state: Cut | Measured) -> list[str]:
+        """The panel each surface that counts its cells names beside them."""
+        said = [candidate_figures(reading)[0].sub or "", _scoreboard([reading])]
+        if isinstance(state, Cut):
+            fold = folds.get(reading.arm.key)
+            said.append(individual_summary(state, fold, unit="sample").body_line)
+        if reading.end == "locked_in":
+            said.append(_how_won(rr, reading.arm.key))
+        return [" ".join(re.findall(r"(?:of |/)(\d+)", text)) for text in said]
+
+    readings = list(zip(rr.arm_readings(), [state for state, *_ in rows], strict=True))
+    read = [(r.arm.label, r.samples.short_of, r.walked_short, panels(r, s)) for r, s in readings]
+    assert read == [
+        (label, short, stopped, ["" if short is None else str(short)] * len(said))
+        for (label, *_, said), (*_, short, stopped) in zip(read, rows, strict=True)
+    ], "an arm was read short of cells its own walk was never asked, or a stop was read off a count"
 
 
 def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sentinel(

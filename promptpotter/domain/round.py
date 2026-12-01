@@ -12,8 +12,6 @@ from promptpotter.domain.arm_reading import (
     DisplayMetric,
     ScoreboardRankKey,
     ScoreboardRow,
-    panel_counts,
-    panel_short_of,
     scoreboard_rank_key,
 )
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
@@ -252,18 +250,12 @@ class Round(FrozenModel):
         selected, leading, electable = (
             (None, None, None) if e is None else (e.selected, e.leading, e.electable)
         )
-        counts = {key: panel_counts(arm, self.folds.get(key)) for key, arm in self.arms.items()}
-        proposed = list(self.proposed)
-        shorts = dict(zip(proposed, panel_short_of([counts[key] for key in proposed]), strict=True))
-        # A reference reads the cells its readers asked, so no proposed arm's fuller walk cuts it.
-        shorts |= {key: panel_short_of([counts[key]])[0] for key in self.arms if key not in shorts}
         line = line_by_individual(self.origin_panel.reading)
         return [
             ArmReading.of(
                 arm_name(key, arm, self.round),
                 arm,
                 fold=self.folds.get(key),
-                short_of=shorts[key],
                 election=ArmElection.of(
                     key, held=e is not None, selected=selected, leading=leading, electable=electable
                 ),

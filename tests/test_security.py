@@ -4697,7 +4697,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
 ) -> None:
     stores = host_tenant.caller.stores
     hop = await _mint(stores, offline, tmp_path)
-    machine = JobRegistry(tmp_path / "machine" / "jobs", capacity=lambda _live: 1)
+    machine = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     running = await asyncio.to_thread(
         machine.request_slot, user_id="ada-id", principal_id="ada-id",
         workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1"),

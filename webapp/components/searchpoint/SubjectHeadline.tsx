@@ -7,7 +7,6 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
   const fitness = reading?.own?.fitness?.value;
   if (reading == null || fitness == null) return null;
   const { scored, short_of: shortOf } = reading.samples;
-  const cut = shortOf != null;
   return (
     <div className="subject-headline">
       <HoverCard
@@ -16,10 +15,10 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
         content={
           <>
             <p className="subject-lift-note">This candidate on the rows it measured.</p>
-            {cut ? (
+            {shortOf != null ? (
               <p className="subject-lift-note">
-                Measurement stopped at {scored} of the {shortOf} samples its round reached — a
-                partial panel, not a verdict.
+                It holds {scored} of the {shortOf} samples its own walk was asked — a partial panel,
+                not a verdict.
               </p>
             ) : null}
           </>
@@ -27,8 +26,8 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
       >
         <span className="subject-headline-acc">
           {fmtUnit("score", fitness)}
-          {cut ? (
-            <span className="subject-headline-cut">
+          {shortOf != null ? (
+            <span className="subject-headline-short">
               {" "}
               {scored}/{shortOf}
             </span>

@@ -1416,10 +1416,11 @@ export interface ArmReading {
   vs_reference_name: string | null;
 }
 
-/** The cells one arm's walk holds of the panel its round asked of it. */
+/** The cells one arm holds, beside the walk its round asked of it. */
 export interface ArmSamples {
-  /** Cells the walk holds. Null on an arm with no score report — never measured,
-   * which is not a walk of zero cells. */
+  /** Cells the arm holds, those its race caught it up on past its own walk
+   * included. Null on an arm with no score report — never measured, which is
+   * not a walk of zero cells. */
   scored: number | null;
   /** The walk's length; null until its first cell announces it. */
   expected: number | null;
@@ -1428,10 +1429,9 @@ export interface ArmSamples {
   cached: number | null;
   /** `cached` over `scored`. Null where either is, and on a walk holding no cell. */
   cached_share: number | null;
-  /** The cells its walk stopped short of (`panel_short_of`): its own `expected`
-   * where under it, else, for a proposed arm, the fullest walk a proposed arm
-   * of its round reached. Null where it reached both, and on an arm never
-   * measured. */
+  /** `expected`, where `scored` is under it; null where it holds as many or more,
+   * and on an arm never measured. Never whether a stop ended the walk
+   * (`walked_short`). */
   short_of: number | null;
 }
 
@@ -5717,7 +5717,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "a61796493dbb1d70";
+export const SERVED_CONTRACT = "96ef067055af8486";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

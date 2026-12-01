@@ -23,6 +23,7 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     resolve_node_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
+from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Measured, arm_name
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_plural
@@ -315,9 +316,9 @@ def _read(rr: Round, key: ArmKey) -> str:
 def _how_won(rr: Round, key: ArmKey) -> str:
     arm = rr.arms[key]
     if isinstance(arm, Measured) and arm.locked_in is not None:
-        fold = rr.folds.get(key)
-        walked = 0 if fold is None else fold.walked
-        return f"locked in at {walked} of {arm.expected_samples} cells, {_read(rr, key)}"
+        walk = ArmSamples.of(arm, rr.folds[key])
+        panel = "" if walk.short_of is None else f" of {walk.short_of}"
+        return f"locked in at {walk.scored}{panel} cells, {_read(rr, key)}"
     return f"on the full panel, {_read(rr, key)}"
 
 

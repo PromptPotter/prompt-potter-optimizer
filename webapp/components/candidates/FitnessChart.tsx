@@ -57,7 +57,7 @@ declare module "chart.js" {
 const CROWN = "♛";
 // Clear space between two drawn labels, px.
 const LABEL_GAP = 6;
-// A point's own mark (its dot, a short panel's hexagon, a cut count) needs a dot's width of x-axis;
+// A point's own mark (its dot, a short panel's hexagon, a short count) needs a dot's width of x-axis;
 // on a narrower slot the line alone carries the reading. Before the first layout (a line's padding
 // asks its point radius) there is no plot area yet: marks are assumed.
 const MARK_ROOM_PX = 4;
@@ -433,7 +433,7 @@ export const FitnessChart = memo(function FitnessChart({
     return idx >= 0 ? idx : null;
   }, [views]);
 
-  const cutCounts = useMemo(
+  const shortCounts = useMemo(
     () => views.map((v) => (v.reading?.samples.short_of != null ? v.reading.samples.scored : null)),
     [views],
   );
@@ -558,7 +558,7 @@ export const FitnessChart = memo(function FitnessChart({
     },
     plugins: {
       legend: { display: false },
-      barCaps: { counts: cutCounts, standing: standingIdx },
+      barCaps: { counts: shortCounts, standing: standingIdx },
       divergenceLine: { index: divergenceBoundary },
       inFlightPulse: { indices: inFlightIndices },
       ciWhisker: { bands, shaded: asLines },
@@ -566,7 +566,7 @@ export const FitnessChart = memo(function FitnessChart({
       xBridge: { onGeometry },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, cutCounts, onGeometry, bands, partial, selectionBorder]);
+  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, shortCounts, onGeometry, bands, partial, selectionBorder]);
 
   return (
     <div className="chart-frame">

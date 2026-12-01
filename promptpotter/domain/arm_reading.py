@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field, computed_field
@@ -13,8 +13,6 @@ from promptpotter.domain.arms import (
     ArmState,
     ArmStateKind,
     Cut,
-    Measured,
-    Measuring,
     Proposed,
     Refused,
     arm_end,
@@ -114,39 +112,16 @@ if set(DISPLAY_METRIC_INFO) != set(get_args(DisplayMetric.__value__)):
     )
 
 
-def panel_counts(arm: ArmState, fold: ScoreSummary | None) -> tuple[int | None, int | None]:
-    match arm:
-        case Proposed():
-            return None, None
-        case Measuring() | Cut() | Measured():
-            return (None if fold is None else fold.walked), arm.expected_samples
-
-
-def panel_short_of(panels: Sequence[tuple[int | None, int | None]]) -> list[int | None]:
-    """The cells each walk stopped short of: its own *expected* where under it, else the fullest
-    walk of *panels*; ``None`` where it reached both."""
-    fullest = max((scored for scored, _ in panels if scored is not None), default=0)
-    return [
-        None
-        if scored is None
-        else expected
-        if expected is not None and scored < expected
-        else fullest
-        if scored < fullest
-        else None
-        for scored, expected in panels
-    ]
-
-
 Crown = Literal["elected", "uncontested"]
 
 
 class ArmSamples(FrozenModel):
-    """The cells one arm's walk holds of the panel its round asked of it."""
+    """The cells one arm holds, beside the walk its round asked of it."""
 
     scored: int | None = Field(
-        description="Cells the walk holds. Null on an arm with no score report — never measured, "
-        "which is not a walk of zero cells."
+        description="Cells the arm holds, those its race caught it up on past its own walk "
+        "included. Null on an arm with no score report — never measured, which is not a walk of "
+        "zero cells."
     )
     expected: int | None = Field(
         description="The walk's length; null until its first cell announces it."
@@ -159,18 +134,21 @@ class ArmSamples(FrozenModel):
         description="`cached` over `scored`. Null where either is, and on a walk holding no cell."
     )
     short_of: int | None = Field(
-        description="The cells its walk stopped short of (`panel_short_of`): its own `expected` "
-        "where under it, else, for a proposed arm, the fullest walk a proposed arm of its round "
-        "reached. Null where it reached both, and on an arm never measured."
+        description="`expected`, where `scored` is under it; null where it holds as many or more, "
+        "and on an arm never measured. Never whether a stop ended the walk (`walked_short`)."
     )
 
     @classmethod
-    def of(
-        cls, scored: int | None, expected: int | None, cached: int | None, *, short_of: int | None
-    ) -> ArmSamples:
-        share = cached / scored if scored and cached is not None else None
+    def of(cls, arm: ArmState, fold: ScoreSummary | None) -> ArmSamples:
+        expected = None if isinstance(arm, Proposed) else arm.expected_samples
+        scored, cached = (None, None) if fold is None else (fold.walked, fold.cached)
+        short = scored is not None and expected is not None and scored < expected
         return cls(
-            scored=scored, expected=expected, cached=cached, cached_share=share, short_of=short_of
+            scored=scored,
+            expected=expected,
+            cached=cached,
+            cached_share=cached / scored if scored and cached is not None else None,
+            short_of=expected if short else None,
         )
 
 
@@ -362,7 +340,6 @@ class ArmReading(FrozenModel):
         arm: ArmState,
         *,
         fold: ScoreSummary | None,
-        short_of: int | None,
         election: ArmElection,
         vs_reference: PairedReading | None,
     ) -> ArmReading:
@@ -370,12 +347,6 @@ class ArmReading(FrozenModel):
         election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         tokens = None if fold is None else fold.tokens
-        samples = ArmSamples.of(
-            None if fold is None else fold.walked,
-            None if walked is None else walked.expected_samples,
-            None if fold is None else fold.cached,
-            short_of=short_of,
-        )
         return cls(
             arm=name,
             role=arm.role,
@@ -389,7 +360,7 @@ class ArmReading(FrozenModel):
             else None,
             own=None if fold is None else _own_level(fold),
             fitness_terms={} if fold is None else fold.term_means,
-            samples=samples,
+            samples=ArmSamples.of(arm, fold),
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
             vs_reference=vs_reference,

@@ -180,8 +180,9 @@ class CampaignStore:
     def inbox(self, hop: CycleHop) -> Controls:
         return self._commands.book().controls(self.subject(hop))
 
-    def run_state(self, hop: CycleHop) -> RunState:
-        state = derive_run_state(self.cycle_dir(hop), self.inbox(hop), self._jobs_dir)
+    def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
+        cycle_dir, inbox = self.cycle_dir(hop), self.inbox(hop)
+        state = derive_run_state(cycle_dir, inbox, self._jobs_dir, own_job=own_job)
         return state._replace(inner=self.inner, runs_on=self.successor(hop))
 
     def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
