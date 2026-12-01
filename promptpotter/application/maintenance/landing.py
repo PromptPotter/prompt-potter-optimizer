@@ -1,6 +1,6 @@
-"""A landing's one write to the data root, under the code it lands: every migration staged, every
-file proven as it would then stand, and all of it written only where nothing refuses. Nothing may
-roll the code back once it has written: the old code would run on what it wrote."""
+"""A landing's one write to the data root, under the code it lands: every file proven to load, and
+all of it written only where nothing refuses. Nothing may roll the code back once it has written:
+the old code would run on what it wrote."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ from promptpotter.application.inner import spawn
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing_key import landing_key
-from promptpotter.application.maintenance.migrate import MIGRATIONS
 from promptpotter.application.maintenance.reset import (
     ResetPlan,
     holder_in_reach,
@@ -65,7 +64,6 @@ from promptpotter.infrastructure.data_root import (
     OPTIMIZER_SHADOW,
     Fate,
     Found,
-    Staged,
     classify,
     drop_unloadable_rows,
     run_owner,
@@ -89,7 +87,6 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     take_lock,
     unlink_robust,
-    write_bytes,
     write_lock_name,
     write_text,
 )
@@ -205,7 +202,6 @@ _NAMED = 3
 
 
 class Landing(NamedTuple):
-    staged: tuple[Staged, ...]
     # Asked with `--reset`: every account's run data, whether it loads or not.
     reset: ResetPlan | None
     # What the landing drops unasked: each cache file that does not load, each line cache's rows
@@ -237,16 +233,16 @@ class Landing(NamedTuple):
         if self.newer is not None:
             return LandingRefusal(f"v{self.newer} landed it, and this code is v{APP_VERSION}", ())
         survivors = [one for one in self.unloadable if one.found.kind.fate is Fate.SURVIVOR]
-        if migrated := tuple(
+        if unread := tuple(
             one.path for one in survivors if one.found.kind.shape is not JOB_ADAPTER
         ):
             return LandingRefusal(
-                "a survivor does not load, and no migration maps it",
-                migrated,
-                "the landed code owes one (`maintenance/migrate.py::MIGRATIONS`)",
+                "a survivor does not load",
+                unread,
+                "run the release that wrote it, or restore it from a backup",
             )
         if survivors:
-            # A job file is owed no migration: the code that wrote it is the code its run ends on.
+            # The code that wrote a job file is the code its run ends on.
             return LandingRefusal(
                 "a job file does not load",
                 tuple(one.path for one in survivors),
@@ -281,7 +277,6 @@ class Landing(NamedTuple):
         """What applying it writes, drops and keeps, a line each: `land_at_entry` logs the applied
         landing's, and the stamp keeps them."""
         return (
-            *(f"migrate {one.said}" for one in self.staged),
             *(f"complete the definition swap {swap}" for swap in self.swaps),
             *(f"drop {one.said}" for one in self.caches),
             *(f"drop {one.said}" for one in self.rows),
@@ -301,7 +296,6 @@ class Landing(NamedTuple):
             rows.update({(one.found.kind.name, why): n for why, n in one.why.items()})
         return ", ".join(
             (
-                *((f"migrated {len(self.staged)} file(s)",) if self.staged else ()),
                 *(f"dropped {n} {name}" for name, n in sorted(dropped.items())),
                 *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
                 *((f"deleted {len(self.torn)} torn mint(s)",) if self.torn else ()),
@@ -338,67 +332,36 @@ def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ..
     return tuple(refunds)
 
 
-def _staged(projects_root: Path) -> dict[Path, Staged]:
-    """Each migration, in `MIGRATIONS` order, reads the root as the ones before it staged it: a
-    release jump lands every reshape of a survivor since the last release, composed."""
-    staged: dict[Path, Staged] = {}
-    for name, migration in MIGRATIONS.items():
-        for one in migration(projects_root, {path: held.data for path, held in staged.items()}):
-            earlier = staged.get(one.path)
-            said = f"{name}: {one.said}"
-            staged[one.path] = one._replace(
-                said=said if earlier is None else f"{earlier.said}; {said}"
-            )
-    return staged
-
-
 def plan_landing(root: Root, *, reset: bool) -> Landing:
-    """Writes nothing under the data root (the box key a seal migration makes lives off it)."""
+    """Writes nothing under the data root."""
     data_root, projects_root = root.home, root.projects_root
-    staged = _staged(projects_root)
     found_at: dict[Path, Found | None] = {}
     why_at: dict[Path, str | None] = {}
     rows: list[RowDrops] = []
-    for path in sorted({path for path, _st in iter_files(data_root)} | staged.keys()):
+    for path in sorted(path for path, _st in iter_files(data_root)):
         found = found_at[path] = classify(PurePosixPath(path.relative_to(data_root).as_posix()))
         if found is not None and found.kind.drops_rows and not found.lock:
             if whys := unloadable_rows(path, found):
                 rows.append(RowDrops(path, found, whys))
             why_at[path] = None
         elif found is not None and found.kind.fate is not Fate.RUN:
-            held = staged.get(path)
-            why_at[path] = unloadable_why(
-                path, found, staged=None if held is None else held.data
-            ) or _shadow_why(root, path, found)
+            why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found)
     # A survivor that does not load refuses the landing whole; a reset is planned over survivors
-    # that load, read as staged.
+    # that load.
     survivor_refuses = any(
         why is not None
         and (found := found_at[path]) is not None
         and found.kind.fate is Fate.SURVIVOR
         for path, why in why_at.items()
     )
-    swept = (
-        plan_reset(projects_root, tenant_id=None, staged={p: one.data for p, one in staged.items()})
-        if reset and not survivor_refuses
-        else None
-    )
+    swept = plan_reset(projects_root, tenant_id=None) if reset and not survivor_refuses else None
     # A file no row names refuses whether or not the reset would drop it.
     gone = set() if swept is None else {drop.path for drop in swept.drops if drop.kind is not None}
     for path, found in found_at.items():
         if path not in gone and found is not None and path not in why_at:
-            held = staged.get(path)
-            why_at[path] = unloadable_why(path, found, staged=None if held is None else held.data)
+            why_at[path] = unloadable_why(path, found)
     # A job file that does not load refuses the landing as a survivor: no run is asked about then.
-    jobs = (
-        ()
-        if survivor_refuses
-        else live_jobs(
-            JobRegistry.as_staged(
-                jobs_dir(projects_root), {p: one.data for p, one in staged.items()}
-            )
-        )
-    )
+    jobs = () if survivor_refuses else live_jobs(JobRegistry.attach(jobs_dir(projects_root)))
     runs: dict[Path, Unloadable] = {}
     unloadable: list[Unloadable] = []
     # A run's directory is walked for its locks once, never once per file of it that fails.
@@ -458,7 +421,6 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         elif found.kind.fate is not Fate.RUN:
             unloadable.append(Unloadable(path, found, why))
     return Landing(
-        tuple(staged.values()),
         swept,
         tuple(caches),
         tuple(one for one in rows if one.path not in gone and dropped.isdisjoint(one.path.parents)),
@@ -559,15 +521,11 @@ def apply_landing(root: Root, landing: Landing) -> Landing:
     if (refused := landing.refused) is not None:
         raise _refusal(data_root, refused)
     # ONE registry: its gate is reentrant per instance, and every guard below retakes it.
-    registry = JobRegistry.as_staged(
-        jobs_dir(projects_root), {one.path: one.data for one in landing.staged}
-    )
+    registry = JobRegistry.attach(jobs_dir(projects_root))
     runs: list[Unloadable] = []
     torn: list[Unloadable] = []
     kept: list[Unloadable] = []
     with registry.admission_gate() if landing.reset is None else resetting(landing.reset, registry):
-        for one in landing.staged:
-            write_bytes(one.path, one.data)
         for swap in landing.swaps:
             complete_definition_swap(swap)
         for cache in landing.caches:

@@ -6018,7 +6018,7 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_the_accounts_charges_with_i
     assert activity.total_tokens == tokens_before + 2_800 + 400 + 700 + 2 * 15, (
         "the Activity pane lost the sends of what was deleted or never minted"
     )
-    apply_reset(plan_reset(stores.projects_root, tenant_id=None, staged={}))
+    apply_reset(plan_reset(stores.projects_root, tenant_id=None))
     assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
     # The account's charges are run data until the operator is no longer a solo developer (§0011).
     assert account_usd() == 0.0, "a reset kept the account's charges"

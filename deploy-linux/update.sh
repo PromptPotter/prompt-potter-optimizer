@@ -165,8 +165,8 @@ roll_back() {
 if [[ -n "${UPDATE_REEXECED:-}" ]] && ! provisioned; then
   roll_back "this code needs its own unit: run its install-service.sh first (README § Updating later)"
 fi
-# The landed code says, writing nothing, whether it can land the data root: its migrations staged,
-# every file proven as it would then stand. A refusal puts the old code back before the build.
+# The landed code says, writing nothing, whether it can land the data root: every file
+# proven to load. A refusal puts the old code back before the build.
 if ! dry_out="$(as_unit land-data --dry-run ${RESET:+--reset})"; then
   printf '%s\n' "$dry_out"
   roll_back "the data root does not land under this code"

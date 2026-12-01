@@ -32,7 +32,10 @@ def render_reset(plan: ResetPlan) -> str:
 
 
 def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None) -> str:
-    lines = [] if last is None else [f"last landed {last.at}", *(f"  {s}" for s in last.said)]
+    lines = [] if last is None else [f"last landed {last.at}"]
+    # The last landing's lines only where this one has none, so no total reads as a count of them.
+    if last is not None and not landing.said:
+        lines += [f"  {one}" for one in last.said]
     # A reset's line is among them: `reset --dry-run` breaks it down by kind.
     lines += landing.said
     lines += [f"unknown {path}" for path in landing.unknown]

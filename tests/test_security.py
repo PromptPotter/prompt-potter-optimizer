@@ -3226,14 +3226,14 @@ def test_a_resets_plan_carries_its_refusal_of_a_held_draft_or_cycle_so_a_dry_run
     )
     built_stores.drafts.write_draft(held_draft)
     written = plan_landing(built_stores.root, reset=False)
-    assert not (
-        written.refused or written.caches or written.rows or written.runs or written.staged
-    ), f"a writer files what no data-root row names, or what its reader refuses: {written}"
+    assert not (written.refused or written.caches or written.rows or written.runs), (
+        f"a writer files what no data-root row names, or what its reader refuses: {written}"
+    )
     with built_stores.drafts.hold(held_draft.draft_id):
-        held = plan_reset(built_stores.projects_root, tenant_id=None, staged={})
+        held = plan_reset(built_stores.projects_root, tenant_id=None)
     assert held.refusal is not None, "a reset's plan missed a held draft"
     hold_cycle(cycle_dir)
-    live = plan_reset(built_stores.projects_root, tenant_id=None, staged={})
+    live = plan_reset(built_stores.projects_root, tenant_id=None)
     assert live.refusal is not None, "a reset's plan missed a live producer"
     with pytest.raises(ConflictError):
         apply_reset(live)
@@ -3252,7 +3252,7 @@ def test_a_reset_racing_a_write_before_its_replace_is_refused_and_the_write_land
 
     def racing(tmp: str, path: Path) -> None:
         with pytest.raises(ConflictError):
-            apply_reset(plan_reset(built_stores.projects_root, tenant_id=None, staged={}))
+            apply_reset(plan_reset(built_stores.projects_root, tenant_id=None))
         raced.append(tmp)
         replace(tmp, path)
 
@@ -3273,7 +3273,7 @@ def test_a_reset_asks_again_at_its_act_and_never_refills_the_daily_launch_quota(
         stores=built_stores, job_registry=registry, holder=CampaignLaunch("ds1"), hop=hop
     )
     registry.cancel_queued(job.job_id)
-    planned = plan_reset(built_stores.projects_root, tenant_id=None, staged={})
+    planned = plan_reset(built_stores.projects_root, tenant_id=None)
     assert planned.refusal is None
     since_jobs, since = _pass_started(built_stores, hop)
     with pytest.raises(ConflictError):
@@ -3281,7 +3281,7 @@ def test_a_reset_asks_again_at_its_act_and_never_refills_the_daily_launch_quota(
     assert campaigns.iter_campaign_dirs(), "a reset dropped a run started since its plan"
     since_jobs.release(since.job_id)
     launched = len(registry.list_launched_today())
-    apply_reset(plan_reset(built_stores.projects_root, tenant_id=None, staged={}))
+    apply_reset(plan_reset(built_stores.projects_root, tenant_id=None))
     assert not campaigns.iter_campaign_dirs() and not draft_dirs(campaigns.workspace)
     assert launched == len(registry.list_launched_today()) == 1, (
         "a reset refilled the account's daily launch quota"
@@ -3610,9 +3610,7 @@ def test_a_landing_keeps_the_files_of_a_run_started_since_its_plan_and_drops_the
     apply_landing(stores.root, plan_landing(stores.root, reset=False))
     assert not unread.events.exists(), "a landing kept run data this build cannot read"
     again = plan_landing(stores.root, reset=False)
-    assert not again.staged and not again.refused, (
-        "a second landing migrated again, or left the tree unproven"
-    )
+    assert not again.refused, "a second landing left the tree unproven"
 
 
 @pytest.mark.usefixtures("optimizing_memory", "offline")

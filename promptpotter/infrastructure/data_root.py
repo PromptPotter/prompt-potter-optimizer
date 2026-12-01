@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable
 from enum import Enum
 from io import BytesIO
 from pathlib import Path, PurePosixPath
@@ -153,8 +153,7 @@ from promptpotter.shared.worded import Worded
 
 class Fate(Enum):
     # Who an account is, what the install is configured with, what launched today, who the host is,
-    # or what it told the accounts: kept, and one that does not load refuses a landing until a
-    # migration rewrites it.
+    # or what it told the accounts: kept, and one that does not load refuses a landing.
     SURVIVOR = "SURVIVOR"
     # Kept while it loads, and dropped by a landing once it does not, which says so: what is
     # content-keyed and paid for, or a sign-in its person makes again. A line file drops by the
@@ -736,20 +735,6 @@ class Found(NamedTuple):
     lock: bool
 
 
-class Staged(NamedTuple):
-    """What a landing writes in a file's place, proven before anything is written."""
-
-    path: Path
-    data: bytes
-    said: str
-
-
-def read_as_staged(path: Path, staged: Mapping[Path, bytes]) -> bytes | None:
-    """*path* as a landing's earlier migrations staged it, else as it stands: a migration reads
-    through it, so two reshapes of one survivor compose."""
-    return staged[path] if path in staged else read_bytes_optional(path)
-
-
 def classify(rel: PurePosixPath) -> Found | None:
     """``rel`` is from the data root; ``None`` is a file no row names."""
     if named := next((k for k in KINDS if k.matches(rel)), None):
@@ -769,12 +754,12 @@ def _check(shape: TypeAdapter[Any] | Parsed, kind: Kind, raw: bytes) -> None:
         shape.validate_json(raw)
 
 
-def load(path: Path, found: Found, staged: bytes | None) -> None:
-    """Raises what the file's own reader would; ``staged`` is what a landing writes in its place."""
+def load(path: Path, found: Found) -> None:
+    """Raises what the file's own reader would."""
     kind, shape = found.kind, found.kind.shape
     if found.lock or isinstance(shape, Opaque):
         return
-    raw = read_bytes_optional(path) if staged is None else staged
+    raw = read_bytes_optional(path)
     # Gone since the listing.
     if raw is None:
         return
@@ -799,10 +784,10 @@ def _why(exc: Exception) -> str:
     return " ".join(f"{type(exc).__name__}: {exc}".split())
 
 
-def unloadable_why(path: Path, found: Found, *, staged: bytes | None) -> str | None:
+def unloadable_why(path: Path, found: Found) -> str | None:
     """Names where and why, never the refused value: a survivor's may be a key."""
     try:
-        load(path, found, staged)
+        load(path, found)
     except (ValidationError, *LOAD_ERRORS) as exc:
         return _why(exc)
     return None

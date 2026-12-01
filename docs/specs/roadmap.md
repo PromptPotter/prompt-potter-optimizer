@@ -353,7 +353,7 @@ The re-keys end at the behaviour-key switch.
 check-in, their lift and n kept, the origin field's snippet ids served, the provenance chip (wave 4, pick).
 
 **Rules.** L4 spends now: each re-keying landing re-measures the L4 panel's C0. From batch/22 the landing drops
-unloadable run data itself; a survivor reshape ships its migration in its landing; the live box asks.
+unloadable run data itself; a survivor reshape refuses it until the operator's step; the live box asks.
 A short window defers from the end (pending tracks, ren, faults, the ts private-reach link, la, lw),
 never w0, the trim, stream, startb, stopb, land, admit-2, money, rk-opt, rk-run, payer or rel.
 

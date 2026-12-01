@@ -455,8 +455,8 @@ class ServiceUnavailableError(PotterError):
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a
 # terminal verb alone (`gate.py`'s refusal-words scans the remedy's sentence).
 _LANDED = (
-    "Landing the data root drops run data this build cannot read, and names the migration a "
-    "release owes a survivor.",
+    "Landing the data root drops run data this build cannot read, and refuses a survivor it "
+    "cannot.",
     (PlainAct(field="land-data"),),
 )
 
@@ -481,7 +481,7 @@ class FileKind(enum.Enum):
         "start.",
     )
     EXPORT = ("export_unreadable", 409, "An export is disposable: re-run the cycle to export it.")
-    # Never migrated: the landing drops the run it belongs to whole.
+    # The landing drops the run it belongs to whole.
     MANIFEST = ("manifest_unreadable", 409, *_LANDED)
     JOB = ("job_unreadable", 409, *_LANDED)
     # A line this build cannot read refuses every reader of its kind.

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Iterator
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -52,8 +52,6 @@ class ResetPlan:
     kept: int
     # Why the reset may not go now; asked again under the claims, since a run may start after the plan.
     refusal: str | None
-    # What a landing writes beside the reset, each file read as it would then stand.
-    staged: Mapping[Path, bytes]
 
 
 def _owned_sandboxes(projects_root: Path, tenant_id: str) -> list[Path]:
@@ -132,11 +130,9 @@ def _claimed(workspaces: tuple[WorkspaceDir, ...]) -> str | None:
     return None
 
 
-def plan_reset(
-    projects_root: Path, *, tenant_id: str | None, staged: Mapping[Path, bytes]
-) -> ResetPlan:
+def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
     """A named tenant is the caller's resolved identity, never a literal `default`: the first web
-    sign-in renames it. *staged* is what a landing writes beside the reset."""
+    sign-in renames it."""
     data_root = projects_root.parent
     if tenant_id is None:
         roots: tuple[Path, ...] = (data_root,)
@@ -158,7 +154,7 @@ def plan_reset(
             else:
                 drops.append(drop)
     held = tuple(sorted(drops, key=lambda d: d.path))
-    registry = JobRegistry.as_staged(jobs_dir(projects_root), staged)
+    registry = JobRegistry.attach(jobs_dir(projects_root))
     return ResetPlan(
         projects_root,
         roots,
@@ -166,15 +162,14 @@ def plan_reset(
         held,
         kept,
         _claimed(workspaces) or _live(roots, held, registry),
-        staged,
     )
 
 
 @contextmanager
 def resetting(plan: ResetPlan, registry: JobRegistry) -> Iterator[None]:
     """The plan's drops go as the block ends, once every draft's claim is held and, under
-    *registry*'s admission gate (the jobs read as the plan's staged files leave them), no run is
-    live in reach; a refusal or a raise inside the block drops nothing."""
+    *registry*'s admission gate, no run is live in reach; a refusal or a raise inside the block drops
+    nothing."""
     if plan.refusal is not None:
         raise ConflictError(f"refusing to reset: {plan.refusal}")
     with ExitStack() as held:
@@ -201,5 +196,5 @@ def resetting(plan: ResetPlan, registry: JobRegistry) -> Iterator[None]:
 
 def apply_reset(plan: ResetPlan) -> None:
     """Reads no ledger: a reset follows a reshape this build cannot read, and the account's charges hold its spend."""
-    with resetting(plan, JobRegistry.as_staged(jobs_dir(plan.projects_root), plan.staged)):
+    with resetting(plan, JobRegistry.attach(jobs_dir(plan.projects_root))):
         return

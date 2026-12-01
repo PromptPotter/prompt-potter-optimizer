@@ -48,9 +48,8 @@ _DATA_ROOT_DESCRIPTION = f"""\
 {_REGENERATE}
 
 Every SURVIVOR and CACHE row of `promptpotter/infrastructure/data_root.py`, by its patterns
-under the data root: a diff in a SURVIVOR's shape owes a migration
-(`promptpotter/application/maintenance/migrate.py::MIGRATIONS`) the landing runs before the code
-that reads it does; a CACHE file that stops loading is dropped by the landing, which says so.
+under the data root: a SURVIVOR that stops loading refuses the landing; a CACHE file that stops
+loading is dropped by the landing, which says so.
 """
 
 
@@ -60,7 +59,7 @@ def data_root() -> dict[str, Any]:
 
 def derived_landing_key() -> str:
     """Every row's patterns, fate and shape, a ledger's every record kind's: a move in any is what a
-    landing has to land, and a migration ships under the reshape it lands (decisions.md § 0011)."""
+    landing has to land."""
     return stable_hash({kind.name: row_schema(kind) for kind in KINDS}, length=16)
 
 

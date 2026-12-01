@@ -48,18 +48,13 @@ def ended_path(jobs_dir: Path, job_id: str) -> Path:
     return job_path(jobs_dir, job_id).parent / ENDED_JOBS_DIR / f"{job_id}.json"
 
 
-def read_job(path: Path, staged: bytes | None = None) -> Job | None:
-    """``None``: no such job, or one deleted since the listing; a file that does not load raises.
-    *staged* reads as the file's bytes."""
-    raw: str | bytes
-    if staged is not None:
-        raw = staged
-    else:
-        try:
-            with open_text_robust(path) as fh:
-                raw = fh.read()
-        except FileNotFoundError:
-            return None
+def read_job(path: Path) -> Job | None:
+    """``None``: no such job, or one deleted since the listing; a file that does not load raises."""
+    try:
+        with open_text_robust(path) as fh:
+            raw = fh.read()
+    except FileNotFoundError:
+        return None
     try:
         return JOB_ADAPTER.validate_json(raw)
     except ValidationError as exc:

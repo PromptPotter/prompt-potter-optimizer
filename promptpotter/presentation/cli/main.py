@@ -844,10 +844,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",
         lands_at_entry=False,
-        help="A landing's one write to the data root, under THIS code: stage each survivor "
-        "migration (`application/maintenance/migrate.py::MIGRATIONS`), load every file under the "
-        "data root as its row of `infrastructure/data_root.py` shapes it would then stand, and "
-        "write the migrations and drop each cache file that no longer loads only if nothing refuses. "
+        help="A landing's one write to the data root, under THIS code: load every "
+        "file under the data root as its row of `infrastructure/data_root.py` shapes it, and "
+        "drop each cache file that no longer loads only if nothing refuses. "
         "A file no row names, or a survivor or run file that does not load, refuses: exit 3, "
         "nothing written. Zero spend.",
         args=(

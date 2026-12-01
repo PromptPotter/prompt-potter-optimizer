@@ -48,8 +48,6 @@ yet: he reads and edits the CHANGELOG and the body there, on the branch his edit
 - [ ] The release title (`gh release create --title`) is `vX.Y.Z/ Two Words, Two Words`, its first half the
       release's point; the operator picks it.
 - [ ] Bump the version in `pyproject.toml`, `uv.lock` (the version hunk only), `CITATION.cff` and `CHANGELOG.md`.
-- [ ] Delete each migration the last release landed on the box: its module and its `MIGRATIONS` row
-      (`application/maintenance/migrate.py`).
 
 ## 2. Commit and gate the COMMITTED tree
 
@@ -78,10 +76,10 @@ history stays rewritable until the box has passed.
 ## 4. Deploy the branch to the box and verify there (`/potter-box`)
 
 - [ ] Back up the data root: `tar -C /var/lib -czf ~/backups/promptpotter-data-pre-vX.Y.Z-<stamp>.tar.gz promptpotter`.
-- [ ] `git diff <last tag> -- docs/specs/data-root.generated.json` names every survivor whose shape moved;
-      each ships a migration in `MIGRATIONS` over the shape the last release wrote (`migrate.py`), which
-      `update.sh` stages and proves before it writes. Run data a BREAKING shape leaves unloadable is the
-      landing's own to drop; its line names each.
+- [ ] `git diff <last tag> -- docs/specs/data-root.generated.json` names every survivor whose shape moved.
+      One that stops loading refuses the landing, so each is the operator's step before the cut (decisions
+      § 0011: the user list, API keys and grants go only in one confirmed step). Run data a BREAKING shape
+      leaves unloadable is the landing's own to drop; its line names each.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
       promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a step the operator runs

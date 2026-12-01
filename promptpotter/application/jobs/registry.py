@@ -86,20 +86,8 @@ class JobRegistry:
     def attach(cls, jobs_dir: Path) -> JobRegistry:
         return cls(jobs_dir, capacity=resolve_run_capacity)
 
-    @classmethod
-    def as_staged(cls, jobs_dir: Path, staged: Mapping[Path, bytes]) -> JobRegistry:
-        """The jobs as a landing would leave them: each file *staged* names reads as staged."""
-        return cls(jobs_dir, capacity=resolve_run_capacity, staged=staged)
-
-    def __init__(
-        self,
-        jobs_dir: Path,
-        *,
-        capacity: Callable[[int], int],
-        staged: Mapping[Path, bytes] | None = None,
-    ) -> None:
+    def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
         self._dir = jobs_dir
-        self._staged = staged or {}
         # Made by its first write (a job, a lock), never here: a landing's plan reads it and writes nothing.
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
         self._gate = AdmissionGate(jobs_dir)
@@ -354,7 +342,7 @@ class JobRegistry:
         return self._read(self._path(job_id))
 
     def _read(self, path: Path) -> Job | None:
-        return read_job(path, self._staged.get(path))
+        return read_job(path)
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Released jobs included, until `reap_orphans` ends one launched before today."""
@@ -430,7 +418,7 @@ class JobRegistry:
 
     def _indexed(self) -> tuple[str, ...]:
         path = self._dir / LIVE_JOBS_INDEX
-        raw = self._staged.get(path) or read_text_optional(path)
+        raw = read_text_optional(path)
         return LIVE_JOB_IDS.validate_json(raw) if raw.strip() else ()
 
     def _index(self, ids: Iterable[str]) -> None:

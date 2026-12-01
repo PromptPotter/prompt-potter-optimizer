@@ -3048,10 +3048,10 @@ for at, root in enumerate(sys.argv[2:]):
     refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches, *landing.runs)]
     refused += [f"{u.path}: {u.why}" for u in landing.torn]
     refused += [one.said for one in landing.rows]
-    if unknown or refused or landing.staged:
+    if unknown or refused:
         print(json.dumps([at, (
-            f"the run wrote what no data-root row names {unknown}, what its row's reader refuses "
-            f"{refused}, or a shape a migration rewrites {[one.said for one in landing.staged]}"
+            f"the run wrote what no data-root row names {unknown}, or what its row's reader "
+            f"refuses {refused}"
         )]))
 """
 
@@ -3059,7 +3059,7 @@ for at, root in enumerate(sys.argv[2:]):
 def proven_homes(failed: dict[str, int], planned: Mapping[Path, str]) -> None:
     """Once every leg ran green, a landing's plan over what each wrote (*planned*: a projects root
     and the optimizer its leg ran): every file named by a row, loading as it shapes, and nothing for
-    a migration to stage or the landing to drop. One process of its own plans them all, as a landing
+    the landing to drop. One process of its own plans them all, as a landing
     does, so a state kind only an optimizer's import registers is refused here, its import paid once."""
     if any(failed.values()):
         return

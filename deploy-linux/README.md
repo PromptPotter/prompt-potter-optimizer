@@ -212,16 +212,14 @@ knowing:
   target starts, so nothing starts on the old code mid-deploy; a deploy that fails before the restart
   leaves launches refused until the next one lands.
 - **It refuses to land code that cannot load the data root, and never rolls back once it wrote it.**
-  Right after the checkout, the landed code's `land-data --dry-run` stages each migration of a
-  survivor — a file that outlives a release, pinned in `docs/specs/data-root.generated.json` — and
-  loads every file under the data root as it would then stand, writing nothing. On an `unloadable
-  SURVIVOR` line, the script checks the previous commit back out, reopens admission to it, starts it
-  again and exits 1: no migration maps that file yet, and only a release that ships one lands (a
-  migration maps every shape its record can take, so none waits on a sweep). A file no row names
-  refuses the same way. Run data and a cache that will not load are dropped unasked, a campaign or
-  draft whole when its own record is the file; a live run's refuses. `--reset`
-  (`./update.sh v0.8.19 --reset`) drops every account's run data besides, refused while a run is live. Last, with the API and the admin bot stopped, `land-data` plans again and writes; from
-  then on nothing rolls back. A roll-back that itself fails, or a `land-data` that crashed, exits 3,
+  Right after the checkout, the landed code's `land-data --dry-run` loads every file under the data
+  root (a survivor is pinned in `docs/specs/data-root.generated.json`), writing nothing. On an
+  `unloadable SURVIVOR` line, the script checks the previous commit back out, reopens admission to
+  it, starts it again and exits 1. A file no row names refuses the same way. Run data and a cache
+  that will not load are dropped unasked, a campaign or draft whole when its own record is the file;
+  a live run's refuses. `--reset` (`./update.sh v0.8.19 --reset`) drops every account's run data
+  besides, refused while a run is live. Last, with the API and the admin bot stopped, `land-data`
+  plans again and writes; from then on nothing rolls back. A roll-back that itself fails, or a `land-data` that crashed, exits 3,
   naming the commit the checkout is on, with the services stopped.
 - **Before the first update past `/site-records` (CHANGELOG, 2b82aa95a), move `site_records/` out of
   the data root**: no row names it, so the landing refuses it and the deploy rolls back. Re-runnable:
