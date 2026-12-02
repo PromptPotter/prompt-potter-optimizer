@@ -11,7 +11,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError, PayloadInvalidError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 
 class ServedBulletin(StrictModel):
@@ -49,7 +49,7 @@ def account_bulletins(stores: Stores) -> AccountBulletins:
 
 def _require_host(stores: Stores) -> None:
     if not stores.identity.host:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "Only whoever runs this box posts or withdraws a bulletin.",
             code="bulletin_posted_by_host",
         )

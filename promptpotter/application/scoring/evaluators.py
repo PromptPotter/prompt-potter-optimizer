@@ -27,7 +27,7 @@ from promptpotter.domain.scoring import (
     JudgeReading,
     MeasuredCell,
 )
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
@@ -178,7 +178,7 @@ def refuse_unowned_terms(terms: Iterable[str], beside: Sequence[NameOwner]) -> N
     """A criterion's name no owner binds would compile, then refuse at every cell it grades."""
     owners = (*cell_name_owners(), *beside)
     if unowned := sorted(t for t in terms if not any(o.holds(t) for o in owners)):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"the criterion names {unowned}, which no cell of this campaign carries: a term is "
             "a core cell term, its connector's, an observation of its pipeline or one of its judges.",
             code="pipeline_config_invalid",

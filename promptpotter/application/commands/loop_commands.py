@@ -13,7 +13,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.infrastructure.store.io import read_yaml
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 def read_payload_file(path: Path) -> Any:
@@ -21,7 +21,7 @@ def read_payload_file(path: Path) -> Any:
     try:
         return read_yaml(path)
     except (OSError, ValueError) as exc:
-        raise PayloadInvalidError(str(exc)) from exc
+        raise OperatorInputError(str(exc)) from exc
 
 
 async def pause_cycle(dispatched: DispatchedToCycle[PauseCyclePayload]) -> Applier[object]:

@@ -33,7 +33,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.scoring_spec import Dial, ScoringSpec, anchored_criterion
 from promptpotter.domain.spend import TokenAccount
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.hashing import stable_hash
 
 # Every arithmetic operand passes through here: an int never grows past a float, so `9**9**9`
@@ -309,7 +309,7 @@ def _refuse_label_formula(formula: str, names: frozenset[str], *, source: str) -
     """``label_match`` scores an empty prediction against the empty label as a PERFECT 1.0."""
     if _LABEL_TERM not in names:
         return
-    raise PayloadInvalidError(
+    raise OperatorInputError(
         f"the {source} {formula!r} compares against {_LABEL_TERM}, but this dataset's cells carry "
         f"no label — its backend answers with a number that its own verifier decided. Every cell "
         f"would be graded against an empty string, which `label_match` scores as a PERFECT 1.0 "
@@ -425,7 +425,7 @@ SCORING_BLOCK_KEYS = frozenset({"per_sample", "per_cell", DIALS_KEY, MATCHER_KEY
 
 def _refuse_dials(text: str, why: str, terms: Mapping[str, CellTerm]) -> PayloadInvalidError:
     dialable = sorted(name for name, term in terms.items() if term.dial is not None)
-    return PayloadInvalidError(
+    return OperatorInputError(
         f"the dials {text!r} cannot be read: {why}. Dials are spelled 'term=weight' joined by "
         f"commas, each weight between 0 and 1, over {dialable}.",
         code="pipeline_config_invalid",
@@ -483,7 +483,7 @@ def realize_dials(
             dials[name] = Dial(weight, rewards=term.direction == "high")
             continue
         if name not in anchors:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"the dial on {name!r} has nothing to be read against: the origin's cells "
                 f"measured no {name} above zero. Set it to 0, or score an origin that carries it.",
                 code="pipeline_config_invalid",

@@ -56,7 +56,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
-    PayloadInvalidError,
+    OperatorInputError,
     validation_reason,
 )
 
@@ -211,7 +211,7 @@ def selected_config(
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             validation_reason(exc, shown=1), code="campaign_config_invalid"
         ) from exc
     return out, select_optimizer(out.optimization, root)
@@ -346,7 +346,7 @@ def runnable_definition(dataset: ResolvedDataset) -> RunnableDefinition:
 
 def _runnable(definition: DatasetDefinition | None, dataset: ResolvedDataset) -> RunnableDefinition:
     if definition is None or definition.owner is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"pipeline.connector missing or empty in {dataset.directory / DEFINITION_FILE}",
             code="pipeline_config_invalid",
             details={"dataset_dir": str(dataset.directory)},

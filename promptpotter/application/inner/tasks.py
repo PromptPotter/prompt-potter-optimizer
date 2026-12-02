@@ -45,7 +45,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, PayloadInvalidError
+from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError, OperatorInputError
 
 
 def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
@@ -134,7 +134,7 @@ class InnerTasks(FrozenModel):
         """Each cell runs its own optimizer: the treatment is the cell's."""
         if "scoring" not in self.inner_campaign:
             # The inner scoring and ladder are the panel's alone (`_laid` clears each seat's).
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 "the panel's `inner_campaign` declares no `scoring`: every seat's inner run is "
                 "scored by the one measurand the panel declares, never its dataset's own",
                 code="pipeline_config_invalid",
@@ -146,14 +146,14 @@ class InnerTasks(FrozenModel):
                 resolved = resolve_dataset(stores, name)
             except DatasetAccessError as missing:
                 seats = ", ".join(cell.id for cell in self.tasks if self.dataset_for(cell) == name)
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"seat(s) {seats} measure {name!r}, which no tier this account reads holds",
                     code="pipeline_config_invalid",
                 ) from missing
             dataset = definitions[name] = runnable_definition(resolved)
             if dataset.owner.self_optimization:
                 # Its seat keys would be built at this panel's own init, and no inner run spawns one.
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"the panel's seats measure {name!r}, itself an outer dataset: name an "
                     "inner_benchmark on another backend",
                     code="pipeline_config_invalid",
@@ -162,7 +162,7 @@ class InnerTasks(FrozenModel):
                 CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root
             )
             if (refused := _unreadable_geometry(laid)) is not None:
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}",
                     code="pipeline_config_invalid",
                 )

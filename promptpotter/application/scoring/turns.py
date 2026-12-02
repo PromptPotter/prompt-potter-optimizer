@@ -53,7 +53,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
 from promptpotter.shared.errors import (
-    PayloadInvalidError,
+    OperatorInputError,
     SendRefusedError,
 )
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -158,7 +158,7 @@ async def run_walks[K: Hashable](
     calls its race's decisions sent read in the order its trigger names, a prior's catch-up on a
     cell beside the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
     if over := [w.budget for w in walks.values() if w is not None and w.budget > MAX_PASS_ROWS]:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"A pass scores at most {MAX_PASS_ROWS} rows, and this one asks for {max(over)}. "
             "Cut the set where it is defined: the dataset's split or the pass's sample size.",
             code="pass_too_large",

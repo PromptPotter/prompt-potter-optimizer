@@ -48,7 +48,7 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.measurement_context import MeasurementRole
 
 ORIGIN_POSITION = ArmPosition(round=0, idx=0, total=1)
@@ -289,7 +289,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
     dials = isinstance(campaign_config.scoring, dict) and DIALS_KEY in campaign_config.scoring
     if not dataset and dials:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "the campaign declares scoring dials, and dials are anchored on the origin's "
             "measured cells — this origin measures none. Declare 'per_cell' instead.",
             code="pipeline_config_invalid",

@@ -14,7 +14,7 @@ from promptpotter.domain.optimizer_template import (
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, resolved_key
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 def prompt_key(config: NodeCall) -> str | None:
@@ -43,7 +43,7 @@ def checked_call(owner: str, node: str, cfg: NodeCall, *, knobs: Collection[str]
     try:
         OptimizerPromptEdits.model_validate({f: laid[f] for f in prompt})
     except ValidationError as exc:
-        raise PayloadInvalidError.refusing(
+        raise OperatorInputError.refusing(
             exc.errors(include_input=False, include_url=False),
             under=("optimization", "nodes", node, "config"),
         ) from exc

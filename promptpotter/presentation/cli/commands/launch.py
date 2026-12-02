@@ -87,7 +87,7 @@ from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import (
     ConflictError,
     DatasetAccessError,
-    PayloadInvalidError,
+    OperatorInputError,
     PotterError,
 )
 
@@ -276,19 +276,19 @@ def _pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
     for item in sets:
         path, sep, raw = item.partition("=")
         if not sep:
-            raise PayloadInvalidError(f"expected {SET_GRAMMAR}, got {item!r}.")
+            raise OperatorInputError(f"expected {SET_GRAMMAR}, got {item!r}.")
         pairs.append((path.strip(), raw.strip()))
     return pairs
 
 
 def _sets_to_patch(sets: list[str]) -> EditDraftPatch:
     """Shape only: every bound is the patch model's and ``plan_draft_patch``'s, as for the browser."""
-    return PayloadInvalidError.validating(EditDraftPatch, path_patch(EditDraftPatch, _pairs(sets)))
+    return OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, _pairs(sets)))
 
 
 def _set_knobs(sets: list[str]) -> dict[str, Any]:
     if stray := [s.partition("=")[0] for s in sets if not s.startswith(f"{_KNOBS}.")]:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"--set {', '.join(stray)} confirms a check-in field, which a dataset name "
             f"does not have. On a name: {_KNOBS}.<knob>."
         )
@@ -340,7 +340,7 @@ async def _ingest_checkin(args: argparse.Namespace, dispatcher: CommandDispatche
         with file_path.open("rb") as fh:
             return fh.read(UPLOAD_READ_BYTES)
 
-    payload = PayloadInvalidError.validating(
+    payload = OperatorInputError.validating(
         IngestUploadPayload,
         {
             "blob": await asyncio.to_thread(_bounded_read),
@@ -420,7 +420,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         declared = campaign_file_block(path)
     dataset_name = args.dataset
     if not dataset_name:
-        refused = PayloadInvalidError("`new` requires a dataset name (`new justlogic/d234`).")
+        refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
     knobs = _set_knobs(args.sets)
@@ -428,7 +428,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text
     )
 
-    return PayloadInvalidError.validating(
+    return OperatorInputError.validating(
         MintCampaignPayload,
         {
             "dataset_name": dataset_name,
@@ -456,7 +456,7 @@ async def _new(args: argparse.Namespace) -> CommandResult:
         )
         return await mint_and_run(dispatcher, _named_mint(args, dispatcher))
     if args.step_rounds is not None or (args.draft and args.dataset):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "a check-in starts from a FILE or a kept --draft, one of them, and takes no "
             "--step-rounds."
         )
@@ -495,7 +495,7 @@ async def mint_and_run(dispatcher: CommandDispatcher, mint: MintCampaignPayload)
 def _arm_request(raw: str) -> dict[str, Any]:
     arm_key, sep, spec = raw.partition("=")
     if not sep or not spec:
-        raise PayloadInvalidError(f"--arm takes {ARM_GRAMMAR}, got {raw!r}")
+        raise OperatorInputError(f"--arm takes {ARM_GRAMMAR}, got {raw!r}")
     # A comma opens a knob only where `name=` follows it: a value may hold one.
     optimizer, *knobs = _KNOB_COMMA.split(spec)
     return {
@@ -507,7 +507,7 @@ def _arm_request(raw: str) -> dict[str, Any]:
 
 
 def _head_to_head_payload(args: argparse.Namespace) -> MintHeadToHeadPayload:
-    return PayloadInvalidError.validating(
+    return OperatorInputError.validating(
         MintHeadToHeadPayload,
         {
             "dataset_name": args.dataset,
@@ -678,7 +678,7 @@ async def _run_origin(held: HeldLaunch) -> CommandResult:
 
 def _run_mode(args: argparse.Namespace) -> RunMode:
     """`--from`'s bound is `RunMode.from_round`'s, refused as every door refuses a payload."""
-    return PayloadInvalidError.validating(
+    return OperatorInputError.validating(
         RunMode, {"from_round": args.resume_from_round, "on_divergence": args.on_divergence}
     )
 
@@ -697,8 +697,8 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkC
             lookahead=lookahead,
         )
     if args.step_rounds is not None:
-        raise PayloadInvalidError("--step-rounds steps a cycle's own run; a fork's run takes none.")
-    return PayloadInvalidError.validating(
+        raise OperatorInputError("--step-rounds steps a cycle's own run; a fork's run takes none.")
+    return OperatorInputError.validating(
         ForkCyclePayload,
         {
             "campaign_id": hop.campaign_id,
@@ -733,7 +733,7 @@ def _steer_overlay(specs: list[str]) -> dict[str, dict[str, str]]:
         key, sep, raw = spec.partition("=")
         node, dot, param = key.strip().partition(".")
         if not sep or not dot or not node or not param:
-            raise PayloadInvalidError(f"--steer expects NODE.PARAM=VALUE, got {spec!r}")
+            raise OperatorInputError(f"--steer expects NODE.PARAM=VALUE, got {spec!r}")
         overlay.setdefault(node, {})[param] = raw.strip()
     return overlay
 

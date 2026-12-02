@@ -40,7 +40,7 @@ from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import MissingExtraError, missing
 
 _PARAMS_B_RE = re.compile(r"(\d+(?:\.\d+)?)\s*b\b", re.IGNORECASE)
@@ -199,7 +199,7 @@ def refuse_arm_below_round(
             if unpriced
             else "the backend bounds no cell"
         )
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run "
             f"prices a cell on these models and {bound}. Nothing was minted. Measure the origin "
             "once with a plain campaign on this dataset, or bound the arms by tokens or rounds "
@@ -210,7 +210,7 @@ def refuse_arm_below_round(
     short = check_cap_funds_round(res, cap, search, cell_usd, measured_cell_usd)
     if short is None:
         return
-    raise PayloadInvalidError(
+    raise OperatorInputError(
         f"{where} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
         f"{'one round is expected to cost' if short.billed else 'certain to close one'}. "
         f"{short.costing}. Nothing was minted: raise the head-to-head's budget, "
@@ -222,7 +222,7 @@ def refuse_arm_below_round(
 def refuse_unfit_pipeline(res: Resolution) -> None:
     """A member that cannot write the chain's prompt nodes would raise inside round 1, after the origin is paid."""
     if (unfit := unfit_pipeline(res.optimizer, res.chain, res.connector.name)) is not None:
-        raise PayloadInvalidError(unfit, code="optimizer_unfit_pipeline")
+        raise OperatorInputError(unfit, code="optimizer_unfit_pipeline")
 
 
 def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema) -> None:
@@ -235,7 +235,7 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         if not declared.reads(key)
     ]
     if refused:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "a node is configured with a key its backend does not read, so every cell would be "
             "refused (wire_key_unknown):\n  - " + "\n  - ".join(refused),
             code="wire_key_unknown",
@@ -268,13 +268,13 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
                 f"max_tokens to >= {profile.min_max_tokens} and keep reasoning_effort low."
             )
     if refused:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "a model is configured with a reasoning_effort it refuses:"
             "\n  - " + "\n  - ".join(refused),
             code="reasoning_effort_refused",
         )
     if below_floor:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "a reasoning model is configured below its floor and would answer nothing:"
             "\n  - " + "\n  - ".join(below_floor),
             code="model_below_reasoning_floor",
@@ -318,7 +318,7 @@ def unpriced_routes(res: Resolution) -> list[str]:
 
 def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
     if unpriced:
-        return PayloadInvalidError(
+        return OperatorInputError(
             f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it "
             "sends. Pick a model the rate table prices, or drop the dollar cap and bound the run "
             "in tokens (`budget: {usd: unbounded, tokens: N}`).",

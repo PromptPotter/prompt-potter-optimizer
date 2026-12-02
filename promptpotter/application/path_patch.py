@@ -11,7 +11,7 @@ from typing import Any, Literal, Union, get_args, get_origin
 from pydantic import BaseModel
 
 from promptpotter.domain.layer_fold import wire_value
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 def path_patch(model: type[BaseModel], sets: Iterable[tuple[str, str]]) -> dict[str, Any]:
@@ -39,7 +39,7 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
             return raw if raw in words else wire_value(raw, text=str in members)
         except ValueError as exc:
             said = f"{raw!r} is none of {', '.join(map(str, words))}" if words else exc
-            raise PayloadInvalidError(f"{path}: {said}") from None
+            raise OperatorInputError(f"{path}: {said}") from None
     for member in members:
         if isinstance(member, type) and issubclass(member, BaseModel):
             return _lay(into if isinstance(into, dict) else {}, member, rest, raw, path)
@@ -49,7 +49,7 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
             out = into if isinstance(into, dict) else {}
             out[key] = _laid(out.get(key), value_type, more, raw, path)
             return out
-    raise PayloadInvalidError(f"{path!r} reaches past a field that takes a value.")
+    raise OperatorInputError(f"{path!r} reaches past a field that takes a value.")
 
 
 def _lay(
@@ -58,7 +58,7 @@ def _lay(
     head, *rest = path
     info = model.model_fields.get(head)
     if info is None and model.model_config.get("extra") != "allow":
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"{whole!r} names no field of {model.__name__}: {head!r} is not one of "
             f"{', '.join(model.model_fields)}."
         )

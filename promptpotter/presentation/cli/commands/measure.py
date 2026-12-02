@@ -21,7 +21,7 @@ from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, Rea
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import BadRequestError, PayloadInvalidError
+from promptpotter.shared.errors import BadRequestError, OperatorInputError
 
 
 async def cmd_ab(args: argparse.Namespace) -> CommandResult:
@@ -119,7 +119,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
         "strategy": args.strategy,
         "seed": args.seed,
     }
-    payload = PayloadInvalidError.validating(VerifyCandidatePayload, fields)
+    payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(stores)
     with ctrl_c_stops_pass(dispatcher, call):

@@ -52,7 +52,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 class DraftPatchPlan(NamedTuple):
@@ -77,12 +77,12 @@ async def plan_draft_patch(
     if patch.connector is not None and not (
         (chosen := connectors.CONNECTORS.table.get(patch.connector)) and chosen.serves_uploads
     ):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"patch.connector {patch.connector!r} does not serve an uploaded table; one of "
             f"{sorted(n for n, c in connectors.CONNECTORS.table.items() if c.serves_uploads)}."
         )
     if patch.connector is not None and isinstance(draft.basis, DatasetBasis):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."
         )
     held = await source_served(stores, draft_source(stores, draft))
@@ -125,7 +125,7 @@ async def plan_draft_patch(
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.node_output is not None:
         if (declared := was.chain.get_node(patch.node_output.node)) is None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline."
             )
         config = _authored_contract(config, was.params, patch.node_output, declared)
@@ -136,7 +136,7 @@ async def plan_draft_patch(
             try:
                 narrowed[node] = narrowing_of(rows.get(node, []), intents).model_dump()
             except ValueError as exc:
-                raise PayloadInvalidError(f"patch.node_narrowing.{node}: {exc}") from exc
+                raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
         config["optimizer_narrowing"] = narrowed
     if config != draft.config:
         laid = draft_pipeline(stores, draft.patch(**changes, config=config), served)
@@ -156,7 +156,7 @@ async def plan_draft_patch(
         ("column_ground_truth", patch.column_ground_truth),
     ):
         if col is not None and col not in draft.headers:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"patch.{label} {col!r} is not one of the uploaded headers {list(draft.headers)}."
             )
 
@@ -190,7 +190,7 @@ def _picked_mode(
     excluded from; a reused dataset's runs its own chain less what *mode* leaves out."""
     modes = draft_modes(served.over({}))
     if (steps := modes.get(mode)) is None:
-        raise PayloadInvalidError(f"patch.mode {mode!r} is none of {sorted(modes)}.")
+        raise OperatorInputError(f"patch.mode {mode!r} is none of {sorted(modes)}.")
     basis = changes.get("basis", draft.basis)
     if isinstance(basis, UploadBasis):
         changes["basis"] = UploadBasis(
@@ -198,7 +198,7 @@ def _picked_mode(
         )
         return {k: v for k, v in config.items() if k != "exclude_nodes"}
     if (excluded := mode_exclusions(held, steps)) is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"patch.mode {mode!r}: {draft.dataset_name!r} runs {list(held.active_steps)}, "
             f"which does not hold {steps}."
         )
@@ -230,7 +230,7 @@ def _scoring_edit(
     if not isinstance(edit, dict):
         return edit
     if unknown := sorted(set(edit) - SCORING_BLOCK_KEYS):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"patch.config.scoring names {unknown}; a scoring edit takes {sorted(SCORING_BLOCK_KEYS)}."
         )
     # Canonical: two drafts declaring one criterion mint one block, so an empty value is none.
@@ -315,21 +315,21 @@ async def _answer_terms(
     distinct values, or a parsed file."""
     sent = [name for name in _ANSWER_TERMS_SOURCES if getattr(patch, name) is not None]
     if len(sent) > 1:
-        raise PayloadInvalidError(f"patch sends {sent}; a library comes from one of them.")
+        raise OperatorInputError(f"patch sends {sent}; a library comes from one of them.")
     if patch.answer_terms_file is not None:
         upload = patch.answer_terms_file
         return await parse_answer_terms(upload.blob, upload.filename)
     if (column := patch.answer_terms_column) is None:
         return None if patch.answer_terms is None else tuple(patch.answer_terms)
     if column not in draft.headers:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"patch.answer_terms_column {column!r} is not one of the dataset's columns "
             f"{list(draft.headers)}."
         )
     rows = await asyncio.to_thread(checkin_rows, stores, draft)
     terms = answer_terms_from_rows(rows, column)
     if not terms:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"column {column!r} has no usable values.",
             code="ingest_failed",
             details={"reason": "empty"},

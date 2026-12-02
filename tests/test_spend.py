@@ -376,6 +376,7 @@ from promptpotter.shared.errors import (
     MachineBusyError,
     NoApiKeyError,
     NotFoundError,
+    OperatorInputError,
     PayloadInvalidError,
     SendRefusedError,
     ServiceUnavailableError,
@@ -6162,7 +6163,7 @@ def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mi
 
     async def framed(*_: object, **__: object) -> None:
         _pay(telemetry.billing_ledger("framing"), 0.03, input_tokens=500, output_tokens=200)
-        raise PayloadInvalidError("refused after the framing", code="refused")
+        raise OperatorInputError("refused after the framing", code="refused")
 
     monkeypatch.setattr(mint, "commit_task_framing", framed)
     with pytest.raises(PayloadInvalidError):

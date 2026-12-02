@@ -83,6 +83,7 @@ from promptpotter.shared.errors import (
     CellSendRefusedError,
     CellUnscoreableError,
     ErrorCategory,
+    OperatorInputError,
     PayloadInvalidError,
 )
 from promptpotter.shared.hashing import stable_hash
@@ -403,7 +404,7 @@ MAX_CELLS_IN_FLIGHT = 4
 
 def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> InnerCells:
     if experiment is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "an outer dataset's graph and identity derive from its panel, "
             "which this box does not hold.",
             code="pipeline_config_invalid",

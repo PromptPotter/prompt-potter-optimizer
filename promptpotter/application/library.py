@@ -20,7 +20,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_packs import bank_into_account_pack
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError, PayloadInvalidError
+from promptpotter.shared.errors import NotFoundError, OperatorInputError
 from promptpotter.shared.identity import acting_principal
 
 
@@ -166,7 +166,7 @@ def _written_in(stores: Stores, experiment: str) -> None:
 def bank_snippet(stores: Stores, *, supersedes: str, text: str, experiment: str) -> None:
     """An edit of a library snippet banked into the account's own pack as its next version."""
     if snippet_id(text) == supersedes:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "the text is the snippet's own: an unchanged edit is no new version",
             code="snippet_unchanged",
         )

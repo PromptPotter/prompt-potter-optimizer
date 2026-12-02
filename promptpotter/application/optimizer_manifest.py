@@ -71,6 +71,7 @@ from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
     NotFoundError,
+    OperatorInputError,
     PayloadInvalidError,
     PotterError,
     unknown_slots_said,
@@ -194,7 +195,7 @@ class RoundPlan:
 
 
 def _walk_refused(name: str, why: str) -> PayloadInvalidError:
-    return PayloadInvalidError(f"optimizer {name!r}: {why}", code="optimizer_roster_open")
+    return OperatorInputError(f"optimizer {name!r}: {why}", code="optimizer_roster_open")
 
 
 def _round_plan(
@@ -760,7 +761,7 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
         )
     ]
     if refused:
-        raise PayloadInvalidError("; ".join(refused), code="coupling_refused")
+        raise OperatorInputError("; ".join(refused), code="coupling_refused")
 
 
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:
@@ -979,7 +980,7 @@ def _select(
     )
     # At load, never mid-round: an edge no roster member closes would raise inside round 1.
     if open_ := _open_edges(selected):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"optimizer {name!r} names a roster whose edges do not close: " + "; ".join(open_),
             code="optimizer_roster_open",
         )
@@ -1110,7 +1111,7 @@ def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
     try:
         return _chosen(choice, root)
     except ValueError as exc:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}",
             code="optimizer_overlay",
         ) from exc

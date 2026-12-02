@@ -14,7 +14,7 @@ from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 class Lay(Enum):
@@ -213,7 +213,7 @@ def patch_between(
                 and isinstance(value, list)
                 and _list_laid(lay, held, value) != value
             ):
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"`{'.'.join(path)}` lays as a {lay.value} over {held!r}, so no patch "
                     f"makes it {value!r}",
                     code="fold_unexpressible",

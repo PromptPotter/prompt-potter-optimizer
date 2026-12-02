@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, NoReturn
 
 import pytest
-from factories import opened_round, samples, spend_book
+from factories import opened_round, prompted, samples, spend_book
 from offline_world import PolicyFault, Router
 from world import Shared, World, shared_run
 
@@ -25,9 +25,13 @@ from promptpotter.application.runner import loop
 from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.opt_search_point import IndividualLineage, Variation, VariationMode
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason
+from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_schema import NodeKind, NodeRole, ObservationMapping, PipelineNode
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
@@ -39,7 +43,7 @@ from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import default_identity
 
 # 1. Every process that prices refreshes the rates before it sends, and no refresh outlives it
@@ -212,24 +216,61 @@ def _served_stop(world: World, hop: CycleHop) -> str:
     return f"{said.label} {said.detail}"
 
 
-async def test_an_input_refused_past_closed_rounds_names_no_run_init_and_no_spend_cap(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    walked, refused = execute_round, "an arm's params name a node no pipeline declares"
+async def _refused_in_round_two(
+    world: World, monkeypatch: pytest.MonkeyPatch, mode: VariationMode
+) -> tuple[StopReason, str]:
+    """A round-2 individual *mode* wrote, setting a field its node takes from no one, refused as
+    its render refuses it (`OptSearchPoint.fields_of`): the stop and the served stop's words."""
+    node = PipelineNode(
+        name="rank",
+        kind=NodeKind.LLM,
+        role=NodeRole.RANKER,
+        observation_mappings=[ObservationMapping(pipeline_key="ranking")],
+        current_config=NodeCall(model="m"),
+        tunes_llm=False,
+    )
+    wrote = Variation(node="operator" if mode == "operator" else "potter:l1_generate", mode=mode)
+    point = prompted("rank", stray="text")
+    point = point.model_copy(update={"lineage": IndividualLineage(variations=[wrote])})
+    walked = execute_round
 
     async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
         if round_num == 2:
-            raise PayloadInvalidError(refused)
+            point.fields_of(node)
         return await walked(cycle, round_num)
 
     monkeypatch.setattr(loop, "execute_round", refusing)
-    ran = await world.campaign(rounds=3)
-    assert ran.result.end.reason is StopReason.INPUT_REFUSED, ran.result.end
+    ran = await world.campaign(rounds=2)
     said = _served_stop(world, ran.hop)
-    assert refused in said, f"the stop dropped the raiser's words: {said}"
+    assert "stray" in said, f"the stop dropped the raiser's words: {said}"
     assert "run init" not in said and "nothing was searched" not in said, said
-    acts = STOP_REASON_INFO[ran.result.end.reason].next_acts
-    assert all(act.field != "budget.usd" for act in acts), "a refused input was sent to the cap"
+    return ran.result.end.reason, said
+
+
+async def test_an_optimizers_refused_output_stops_in_the_optimizers_words(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reason, said = await _refused_in_round_two(world, monkeypatch, "llm")
+    info = STOP_REASON_INFO[reason]
+    assert "optimizer" in said.lower(), f"the served stop reads as no optimizer's: {said}"
+    assert "an optimizer wrote" in info.next_step and "operator's input stands" in info.next_step
+    assert all(act.kind is not CommandKind.START_RUN for act in info.next_acts), (
+        "an optimizer's output was sent back to a resume that meets it again"
+    )
+
+
+async def test_an_operators_refused_input_stops_in_the_operators_words(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    reason, said = await _refused_in_round_two(world, monkeypatch, "operator")
+    info = STOP_REASON_INFO[reason]
+    assert "optimizer" not in said.lower(), (
+        f"the operator's refusal reads as an optimizer's: {said}"
+    )
+    assert "the operator wrote" in info.next_step and "optimizer" not in info.next_step
+    assert all(act.field != "budget.usd" for act in info.next_acts), (
+        "a refused input was sent to the cap"
+    )
 
 
 async def _stops_on_its_count(world: World, axis: str, budget: Budget, cell_usd: float) -> None:
@@ -275,7 +316,7 @@ async def test_a_raise_in_round_two_files_and_says_round_two(
 
     async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
         if round_num == 2:
-            raise PayloadInvalidError("an arm's params name a node no pipeline declares")
+            raise OperatorInputError("an arm's params name a node no pipeline declares")
         return await walked(cycle, round_num)
 
     monkeypatch.setattr(loop, "execute_round", refusing)

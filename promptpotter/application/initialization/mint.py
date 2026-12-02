@@ -102,7 +102,7 @@ from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, PayloadInvalidError
+from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
@@ -140,10 +140,10 @@ def refuse_unrunnable(
     )
     refusal = check_search_split_holds_round(res, len(partition.search))
     if refusal is not None:
-        raise PayloadInvalidError(refusal, code="search_split_below_round")
+        raise OperatorInputError(refusal, code="search_split_below_round")
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
-        raise PayloadInvalidError("; ".join(pools), code="optimizer_overlay")
+        raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
     refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
     if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
@@ -549,7 +549,7 @@ async def arm_plans(
             measured_cell_usd=None if measured is None else measured.usd,
         )
         if not plan.partition.bench:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"arm {_arm_of(plan).arm_key} holds no rows out: a head-to-head is judged on its bench, "
                 "so declare a dataset_split with bench rows",
                 code="arm_bench_unsplit",
@@ -741,7 +741,7 @@ async def _framed(plans: Sequence[CyclePlan], description: str, draft_id: str) -
     ]
 
 
-class OriginIncompleteError(PayloadInvalidError):
+class OriginIncompleteError(OperatorInputError):
     code = "origin_incomplete"
 
     def __init__(self, gaps: tuple[FieldGap, ...]) -> None:

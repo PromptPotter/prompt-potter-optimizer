@@ -37,7 +37,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     write_own_definition,
 )
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 # This module IS the embedded surface: a capability it does not name is one a host cannot find.
 # Every verb but the run is a command the host files through `host_dispatcher`, and every read a
@@ -102,7 +102,7 @@ async def run_campaign(
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
         if campaign_config is not None or rows is not None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"{target.cycle_id} resumes under its campaign's declaration and bank: pass "
                 "no config and no rows to resume it",
                 code="resume_declared",

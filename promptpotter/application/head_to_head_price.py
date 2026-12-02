@@ -31,7 +31,7 @@ from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 
 class OptimizerRoundPrice(FrozenModel):
@@ -164,7 +164,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
     partition = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     cell = measured_cell_price(stores, bank.dataset_hash, merges[0].params)
     if cell is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"no archive row prices a cell of {plan.dataset_name} on the models it runs, so "
             "there is no measured price to read. Buy one with a campaign's origin round, whose "
             "cells the archive files.",
@@ -252,7 +252,7 @@ def _arm_price(
     cells_in_flight: int,
 ) -> ArmPrice:
     if (unfit := check_search_split_holds_round(res, search)) is not None:
-        raise PayloadInvalidError(unfit, code="search_split_holds_no_round")
+        raise OperatorInputError(unfit, code="search_split_holds_no_round")
     config, selected = res.cycle.config, res.optimizer
     held = optimizers[selected.name]
     optimizer_usd = 0.0 if held is None else held.usd
@@ -290,7 +290,7 @@ def _search_bought(
     if unread := sorted(
         axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None
     ):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"this budget point binds {', '.join(unread)}, which no cell price reads: bound it "
             "in `usd` or `rounds`, or price it by hand.",
             code="budget_unpriced",
@@ -299,7 +299,7 @@ def _search_bought(
     round_usd = per_round * cell_usd + optimizer_usd
     if budget.usd is None or round_usd <= 0:
         if cap is None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 "this budget point bounds no round: name `rounds`, or a `usd` a cell costs "
                 "against.",
                 code="budget_unbounded",

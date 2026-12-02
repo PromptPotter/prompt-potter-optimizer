@@ -64,7 +64,7 @@ from promptpotter.shared.errors import (
     ConflictError,
     FileUnreadableError,
     NotFoundError,
-    PayloadInvalidError,
+    OperatorInputError,
     PotterError,
 )
 from promptpotter.shared.identity import (
@@ -471,7 +471,7 @@ def require_host(stores: Stores, door: Door) -> None:
     """The host's administration of the box (decisions § 0004): never an inbound route, so the API
     door refuses it; every capability-holder reaches the kind, only the host's terminal or bot acts."""
     if door is Door.API or not stores.identity.host:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "Only whoever runs this box administers it, from its terminal or its bot.",
             code="administered_by_host",
         )
@@ -579,7 +579,7 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
 # An account's own provider keys; who pays a send is `infrastructure/llm/wallet.py::paying_key`'s.
 def check_provider(provider: str) -> str:
     if provider not in providers():
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"No provider is named {provider!r}. Known: {', '.join(sorted(providers()))}.",
             code="unknown_provider",
         )
@@ -600,7 +600,7 @@ def put_account_key(stores: Stores, provider: str, secret: SecretStr) -> Account
     """Stored as given: the provider is the one that says whether it is good, at the first send."""
     raw = secret.get_secret_value()
     if not raw or raw != raw.strip() or any(c.isspace() for c in raw) or len(raw) > _KEY_CHARS:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"A {provider} key is one unbroken string of at most {_KEY_CHARS} characters.",
             code="api_key_malformed",
         )
@@ -666,13 +666,13 @@ def mint_token(stores: Stores, name: str, scope_names: Iterable[str]) -> MintedT
     try:
         scopes = capabilities_from_names(scope_names)
     except ValueError as exc:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             str(exc),
             code="token_scope_unknown",
             next_acts=(NextAct(field="scopes", value="names from the list it gave"),),
         ) from exc
     if unheld := scopes - stores.identity.capabilities:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"Your account holds no {', '.join(capability_names(unheld))}, so no token of it may.",
             code="token_scope_unheld",
             next_acts=(NextAct(field="scopes", value="only what your account holds"),),

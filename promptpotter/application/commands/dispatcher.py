@@ -50,7 +50,7 @@ from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
     NotFoundError,
-    PayloadInvalidError,
+    OperatorInputError,
     PotterError,
 )
 from promptpotter.shared.identity import acting_principal, require_capability
@@ -394,7 +394,7 @@ class CommandDispatcher:
                 code="command_door_refused",
             )
         if (inner_refusal := _inner_refusal(call.payload)) is not None:
-            raise PayloadInvalidError(inner_refusal, code="inner_cycle_unaddressed")
+            raise OperatorInputError(inner_refusal, code="inner_cycle_unaddressed")
         filed_as, subject = await asyncio.to_thread(self._filed_on, call.payload)
         # Off the loop: an upload's act hashes its bytes.
         recorded = (filed_as, await asyncio.to_thread(filed_as.act_digest))

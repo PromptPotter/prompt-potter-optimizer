@@ -24,7 +24,7 @@ from promptpotter.application.views.trail import trail_notes, trail_rows
 from promptpotter.config.logging import setup_logging
 from promptpotter.presentation.cli.main import VERBS
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.named_rows import imported
 
 type Render = Callable[..., CommandResult]
@@ -83,7 +83,7 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     if model.model_fields.keys() >= _CYCLE:
         hop = cycle_target(stores, args.campaign, args.cycle)
         fields |= {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id}
-    params = PayloadInvalidError.validating(model, fields)
+    params = OperatorInputError.validating(model, fields)
     caller = Caller(stores)
     answer = await params.answered(caller)
     if (render := rendered(model)) is None:

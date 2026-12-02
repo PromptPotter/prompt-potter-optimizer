@@ -12,6 +12,7 @@ from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
+    REFUSAL_STOPS,
     STOP_REASON_INFO,
     PauseCause,
     StopCategory,
@@ -56,7 +57,7 @@ def _reason(exc: BaseException) -> StopReason:
         case ResumeDivergenceError():
             return StopReason.DIVERGED
         case PayloadInvalidError():
-            return StopReason.INPUT_REFUSED
+            return REFUSAL_STOPS[exc.author]
         case OptimizerTimeoutError():
             return StopReason.OPTIMIZER_TIMEOUT
         case _:

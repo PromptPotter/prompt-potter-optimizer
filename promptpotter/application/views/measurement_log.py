@@ -79,7 +79,7 @@ from promptpotter.infrastructure.store.dataset_access import (
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, NotFoundError, PayloadInvalidError
+from promptpotter.shared.errors import BadRequestError, NotFoundError, OperatorInputError
 
 _SPAN_KEYS = frozenset({"step_tokens", "step_timings", "terminal_node", "total_time"})
 
@@ -222,7 +222,7 @@ def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
     try:
         held = held_bank(stores, dataset)
     except (ValueError, OSError, ImportError) as exc:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"Dataset {dataset.name!r} declares rows that could not be read: {exc}",
             code="dataset_panel_invalid",
             details={"dataset_name": dataset.name},
@@ -294,7 +294,7 @@ def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> 
     """A cycle reads the bank it DREW, by hash, and only the rows a page shows."""
     rows = cells.stores.tenant_datasets.rows(drawn.dataset_hash, slots)
     if rows is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"This campaign drew its samples from a bank no longer held ({drawn.dataset_hash}).",
             code="campaign_roster_unreadable",
             details={"dataset_name": cells.name, "dataset_hash": drawn.dataset_hash},

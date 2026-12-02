@@ -23,7 +23,7 @@ from xml.etree import ElementTree
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.extras import Extra, require_extra
 
 # Per-upload row cap, an order of magnitude above any shipped bank: bounds the draft's footprint.
@@ -61,7 +61,7 @@ IngestReason = Literal[
 ]
 
 
-class IngestError(PayloadInvalidError):
+class IngestError(OperatorInputError):
     """``reason`` rides the error envelope's ``details`` (``main.py::_error_response``)."""
 
     code = "ingest_failed"

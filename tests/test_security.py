@@ -390,6 +390,7 @@ from promptpotter.shared.errors import (
     IdempotencyKeyReusedError,
     NoApiKeyError,
     NotFoundError,
+    OperatorInputError,
     PayloadInvalidError,
     PotterError,
     ServiceUnavailableError,
@@ -4053,7 +4054,7 @@ async def test_an_inner_cycle_takes_its_own_pass_and_refuses_a_kind_never_addres
     await asyncio.to_thread(hold_cycle, leaf_dir)
     running = admitted(inner, inner.campaigns.campaign_cycle(leaf), inner.campaigns.run_state(leaf))
     assert _refusal_said(running) == INNER_PAUSE_REFUSAL, "its own loop's run took a pause"
-    unfiled = ("-", "-", "-", "PayloadInvalidError", 0)
+    unfiled = ("-", "-", "-", "OperatorInputError", 0)
     paused = CommandCall(PauseCyclePayload(**into_leaf, reason="stop"), "inner-run", door=Door.HOST)
     with pytest.raises(PayloadInvalidError):
         await log.sender.dispatch(paused)
@@ -4945,7 +4946,7 @@ def test_a_union_field_refused_at_every_door_is_one_entry_naming_its_bound(
     monkeypatch.setattr(app.state, "job_registry", queuing, raising=False)
     pressed = {"campaign_id": "c", "cycle_id": "y", "cells": "bogus"}
     with pytest.raises(PayloadInvalidError) as raised:
-        PayloadInvalidError.validating(SetSampleLookaheadPayload, pressed)
+        OperatorInputError.validating(SetSampleLookaheadPayload, pressed)
     entries = raised.value.details["errors"]
     assert [entry["loc"] for entry in entries] == [["cells"]], f"a branch per entry: {entries}"
     assert "1" in entries[0]["msg"], f"the count's bound went unsaid: {entries}"

@@ -39,7 +39,7 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchiveP
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.presentation.cli.main import budget_from_args
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.extras import require_extra
 
 _ADDRESS = ("campaign_id", "cycle_id")
@@ -65,7 +65,7 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
             else cycle_target(stores, args.campaign, args.cycle)
         )
         fields["campaign_id"], fields["cycle_id"] = hop.campaign_id, hop.cycle_id
-    payload = PayloadInvalidError.validating(model, fields)
+    payload = OperatorInputError.validating(model, fields)
     sent = await CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.TERMINAL))
     # The address acted on, else the one field a workspace command names its subject by.
     acted = sent.payload.model_dump(mode="json")
@@ -178,7 +178,7 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
             data=inventory.model_dump(mode="json"),
             human=render_inventory(inventory, dataset=dataset),
         )
-    payload = PayloadInvalidError.validating(
+    payload = OperatorInputError.validating(
         CompactArchivePayload, {"mode": mode, "dataset": dataset, "apply": apply}
     )
     sent = await CommandDispatcher(stores).answer(

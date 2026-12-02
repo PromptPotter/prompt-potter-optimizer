@@ -18,7 +18,7 @@ from promptpotter.domain.pipeline_params import (
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.value_tree import Delivery, ValueLeaf, visibility_of
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import REFUSED_BY, InputAuthor
 from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash
 from promptpotter.shared.worded import Worded
 
@@ -589,11 +589,13 @@ class PipelineNode(FrozenModel):
         """The ones a search may write: every authored field the operator did not hold."""
         return [f for f in self.authored_prompt_fields if f not in self.prompt_fields_held]
 
-    def taking(self, fields: Mapping[str, str], *, by: str) -> Mapping[str, str]:
-        """*fields* as *by* sets them here, refusing one it takes from no one: a field it does not
-        declare (it would render nowhere), or the one its reply form supplies."""
+    def taking(
+        self, fields: Mapping[str, str], *, by: str, author: InputAuthor
+    ) -> Mapping[str, str]:
+        """*fields* as *by* (*author*'s) sets them here, refusing one it takes from no one: a field
+        it does not declare (it would render nowhere), or the one its reply form supplies."""
         if strays := sorted(set(fields) - set(self.authored_prompt_fields)):
-            raise PayloadInvalidError(
+            raise REFUSED_BY[author](
                 f"{by} sets {strays} on node {self.name!r}, which takes the prompt fields "
                 f"{list(self.authored_prompt_fields)}: {REPLY_FORM_FIELD!r} is its scorer's "
                 "where the scorer declares a form",

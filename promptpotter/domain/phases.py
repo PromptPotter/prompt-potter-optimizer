@@ -10,7 +10,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import DiagnosticError, ErrorCategory
+from promptpotter.shared.errors import DiagnosticError, ErrorCategory, InputAuthor
 from promptpotter.shared.worded import Worded
 
 
@@ -77,7 +77,10 @@ class StopReason(enum.StrEnum):
     OPTIMIZER_TIMEOUT = "optimizer_timeout"
     REBASED = "rebased_to_fork"
     PRODUCER_VANISHED = "producer_vanished"
+    # One per `InputAuthor` (`REFUSAL_STOPS`): whose value a `PayloadInvalidError` refused.
     INPUT_REFUSED = "input_refused"
+    OPTIMIZER_OUTPUT_REFUSED = "optimizer_output_refused"
+    BACKEND_ANSWER_REFUSED = "backend_answer_refused"
 
 
 class WalkEnd(enum.StrEnum):
@@ -770,14 +773,34 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
-        # Not CRASHED: a `PayloadInvalidError`, at init or in any round; its words are the stop's.
+        # Not CRASHED: a `PayloadInvalidError`, its author's (`REFUSAL_STOPS`); its words are the stop's.
         StopReason.INPUT_REFUSED: StopReasonInfo(
             "Input refused",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "The run declined the value its words name; the stop does not record whether the "
-            "operator or an optimizer authored it. Fix what it names, then resume.",
+            "The run declined a value the operator wrote, as its words name it: fix it there, "
+            "then resume.",
+            False,
+            (NextAct(kind=CommandKind.START_RUN),),
+        ),
+        StopReason.OPTIMIZER_OUTPUT_REFUSED: StopReasonInfo(
+            "Optimizer output refused",
+            StopOutcome.FAILED,
+            StopCategory.FAILURE,
+            False,
+            "The run declined a value an optimizer wrote, as its words name it; the operator's "
+            "input stands. Fork before the round to search past it, or change the optimizer.",
+            False,
+            (NextAct(kind=CommandKind.FORK_CYCLE),),
+        ),
+        StopReason.BACKEND_ANSWER_REFUSED: StopReasonInfo(
+            "Backend answer refused",
+            StopOutcome.FAILED,
+            StopCategory.EXTERNAL,
+            False,
+            "The run declined a value the backend or its registry answered, as its words name "
+            "it; the operator's input stands. Resume once the backend answers in its form.",
             False,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -836,6 +859,15 @@ SELF_PAUSE_CAUSE: dict[StopReason, PauseCause] = {
     StopReason.ADAPTER_OWED: PauseCause.OWED,
 }
 assert all(STOP_REASON_INFO[r].outcome is StopOutcome.PAUSED for r in SELF_PAUSE_CAUSE)
+
+
+# The stop a `PayloadInvalidError` ends a run on: its author's, so its words and acts are theirs.
+REFUSAL_STOPS: dict[InputAuthor, StopReason] = {
+    InputAuthor.OPERATOR: StopReason.INPUT_REFUSED,
+    InputAuthor.OPTIMIZER: StopReason.OPTIMIZER_OUTPUT_REFUSED,
+    InputAuthor.BACKEND: StopReason.BACKEND_ANSWER_REFUSED,
+}
+assert REFUSAL_STOPS.keys() == set(InputAuthor)
 
 
 def stop_reason_outcome(reason: StopReason) -> StopOutcome:

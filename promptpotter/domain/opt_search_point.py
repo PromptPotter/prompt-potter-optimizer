@@ -13,6 +13,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
 
 if TYPE_CHECKING:
@@ -114,6 +115,12 @@ class IndividualLineage(StrictModel):
         """Its FIRST variation, which no later one replaces; ``origin`` where the bench minted it."""
         return self.variations[0].node if self.variations else ORIGIN_SOURCE
 
+    @property
+    def author(self) -> InputAuthor:
+        """Its LAST writer: the operator (the origin, an edit at the arm gate) or an optimizer."""
+        last = self.variations[-1].mode if self.variations else "operator"
+        return InputAuthor.OPERATOR if last == "operator" else InputAuthor.OPTIMIZER
+
 
 class NodePrompt(FrozenModel):
     """One prompt node's loci: its fields by name and its shots, both written only through ``derive`` / ``edited``."""
@@ -173,7 +180,8 @@ class OptSearchPoint(FrozenModel):
     def fields_of(self, node: PipelineNode) -> dict[str, str]:
         """Its own text on *node*, refusing a field the node takes from no individual: one it does
         not declare (it would render nowhere) or the one its reply form supplies."""
-        return dict(node.taking(self.prompt(node.name).fields, by=f"individual {self.id[:12]}"))
+        by, author = f"individual {self.id[:12]}", self.lineage.author
+        return dict(node.taking(self.prompt(node.name).fields, by=by, author=author))
 
     def reply_asked(self, node: PipelineNode) -> str:
         """The form its render on *node* asks of a reply: the node's laid one, where its scorer

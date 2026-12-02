@@ -32,7 +32,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.run_standing import line_reference
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, PayloadInvalidError
+from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import Principal, acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -113,16 +113,16 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
     if named is not None:
         arm = standing.arms.get((named.round, named.arm))
         if arm is None:
-            raise PayloadInvalidError(f"round {named.round} of the parent holds no arm {named.arm}")
+            raise OperatorInputError(f"round {named.round} of the parent holds no arm {named.arm}")
         if arm.state.invalid:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"{arm.state.label} of round {named.round} is a refused proposal, keyed by its "
                 "position: it measured no individual to fork from"
             )
         if arm.state.role.is_proposal:
             return named
         if (position := arm.state.position) is None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"round {named.round} re-read {named.arm}, which no round of the parent walked: "
                 "name the candidate itself"
             )
@@ -187,7 +187,7 @@ def cut_fork(
         direction is ForkDirection.SUPERSEDE
         and fork_from_round > (-1 if standing.last_closed is None else standing.last_closed) + 1
     ):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"round {fork_from_round}: the parent's completed rounds are "
             f"{'none' if standing.last_closed is None else f'0..{standing.last_closed}'}"
         )

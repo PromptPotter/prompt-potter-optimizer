@@ -220,10 +220,6 @@ read standing rounds off the ledger.
   `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
-- **A refused input names no author** (read 12-02): `shared/errors.py::PayloadInvalidError` carries nothing that says
-  whether the operator's input or an optimizer's output was refused, so `INPUT_REFUSED` says it cannot tell. Root: the
-  raise sites name the author. **Re-test:** an optimizer's refused output reads as the optimizer's, an operator's as
-  the operator's.
 - **A ceiling stop cannot name the raise that lets a resume send** (read 12-02, x13-stop 12-02): a share with any
   room admits one send of any bound (`spend_book.py::_admits`), so a cap 1 token past the record's count and the
   set-aside a resume holds again (11,550) sends `l1_critique` (holds 24,691, spends 1,200) and refuses
@@ -492,6 +488,15 @@ runs, the second consuming the first. Params are one fold (`ParamLayers`); an op
 dataset file is a partial laid on its chain (`dataset_access.py::definition_chain`), and the overlay is the
 sole route for a backend tunable.
 
+- **An unstartable dataset is a refused input** (x13-author, 12-02): `domain/dataset_start.py::DatasetUnstartableError`
+  subclasses the refusal though `BACKEND_UNREACHABLE` / `SOURCE_UNREACHABLE` / `MISSING_EXTRA` name no value anyone
+  wrote, so a mid-run `datasets/loaders.py::fetch_bank` outage stops `input_refused`. Root: unstartable is its own
+  error, not a refusal. **Re-test:** a source outage at a resume stops on no `*_refused` reason.
+- **One declaration mixes the backend's layer and the operator's** (x13-author, 12-02):
+  `domain/pipeline_parsing.py::_refuse` refuses `served.over(local)` as the operator's. Root: each layer is parsed
+  before the fold, so a refusal names the layer's author. **Re-test:** a malformed served declaration stops
+  `backend_answer_refused`.
+
 - **An upload's connector is a name a draft patch validates and its basis looks up again** (w11-config):
   `UploadBasis.connector` is a `str` that `datasets/draft_patch.py::plan_draft_patch` checks against the
   registry and `pipeline_resolve.py::basis_source` looks up again; a `domain/` model persisted in `draft.json`
@@ -642,6 +647,11 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **An L2 steer the selection refuses crashes the run** (x13-author, 12-02):
+  `application/optimizer_manifest.py::steered_selection` raises `ValueError` for a steer it refuses (its docstring
+  calls it the optimizer's fault), so the run ends `crashed`. Root: the refusal is an `OptimizerOutputError` there.
+  **Re-test:** a refused steer stops `optimizer_output_refused`.
+
 - **A potter variant's evidence is one undeclared string, so a cited row id refuses it** (operator, EP 08
   live, 12-02): `citation_not_in_panel` refused 6+ arms across GPQA, word sorting and JustLogic, up to 2
   of 3 in one round. In every refused arm the cited text had been placed in that same call's prompt. The
@@ -715,6 +725,13 @@ imports an optimizer package.
 is `domain/l4/`, the machinery `inner/`; sandboxes a flat per-cycle registry; identity is a built-in's
 behaviour key on the offline world, so a rename on a run line re-keys no cell. Goal (operator): early-round
 AUC.
+
+- **An inner seat's selection refusal is typed the operator's** (x13-author, 12-02): an arm's edits laid at an inner
+  seat (`inner/spawn.py::_laid_seat`) are refused by `optimizer_manifest.py::select_optimizer` and
+  `initialization/mint.py::refuse_unrunnable` as `OperatorInputError` (`optimizer_overlay`), and
+  `spawn.py::_open_seat`'s catch tells them the arm's by `code`, banking a `CellUnscoreableError`. Root: the arm's
+  layer carries its author into the selection, so the catch reads the type. **Re-test:**
+  `git grep -c 'code != "optimizer_overlay"' -- promptpotter` is 0.
 
 **Unexamined:** `inner/tasks.py`, `domain/l4/proxies.py`, `inner/spawn.py`
 

@@ -117,7 +117,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
-    PayloadInvalidError,
+    OperatorInputError,
     validation_reason,
 )
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
@@ -705,7 +705,7 @@ def pipeline_read(
         except ValidationError as exc:
             path = f"pipeline.nodes.{node}.config"
             reason = validation_reason(exc, shown=1)
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"{path}: {reason}", code="pipeline_config_invalid", details={"path": path}
             ) from exc
     return PipelineRead(

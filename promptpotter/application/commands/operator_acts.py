@@ -16,7 +16,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.infrastructure.identity.accounts import host_user_id
 from promptpotter.infrastructure.outbound import notify_operator
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import (
     CAMPAIGN_CAP_BY_NAME,
     acting_principal,
@@ -44,14 +44,14 @@ async def grant_delegation(dispatched: Dispatched[GrantDelegationPayload]) -> Ap
     actor, payload = _host_acts(dispatched), dispatched.payload
     caps = capabilities_from_names(payload.capabilities.split(","))
     if not caps:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"Name at least one capability ({', '.join(sorted(CAMPAIGN_CAP_BY_NAME))})."
         )
 
     def apply() -> None:
         delegator = host_user_id(dispatched.dispatcher.stores.shared_root)
         if delegator is None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 "No host account to delegate from: sign in once first.", code="host_unsigned"
             )
         account.grant(payload.user_id, delegator=delegator, capabilities=caps, actor=actor)

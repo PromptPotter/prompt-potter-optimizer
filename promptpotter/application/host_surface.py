@@ -67,7 +67,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import (
     ConflictError,
     NotFoundError,
-    PayloadInvalidError,
+    OperatorInputError,
     PotterError,
 )
 from promptpotter.shared.named_rows import returned
@@ -168,7 +168,7 @@ class HostTool:
         try:
             validated = self.model.model_validate_json(json.dumps(fields))
         except ValidationError as exc:
-            raise PayloadInvalidError.refusing(exc.errors()) from exc
+            raise OperatorInputError.refusing(exc.errors()) from exc
         if isinstance(validated, ReadParams):
             return validated
         return CommandCall(validated, key, door=Door.HOST)
@@ -243,14 +243,14 @@ class HostHold(FrozenModel):
         try:
             arms = json.loads(str(content.get("arms") or "[]"))
         except ValueError as exc:
-            raise PayloadInvalidError(f"arms is no JSON list: {exc}") from exc
+            raise OperatorInputError(f"arms is no JSON list: {exc}") from exc
         sent = {
             "campaign_id": self.hold.hop.campaign_id,
             "cycle_id": self.hold.hop.cycle_id,
             "arms": arms,
             "keep": [int(i) for i in content.get("keep") or []],
         }
-        return PayloadInvalidError.validating(SubmitArmsPayload, sent)
+        return OperatorInputError.validating(SubmitArmsPayload, sent)
 
 
 class HostTask(FrozenModel):
@@ -532,7 +532,7 @@ class HostSession:
         if not uri.startswith(RESOURCE_PREFIX):
             raise NotFoundError(f"no resource {uri!r}")
         address = unquote(uri.removeprefix(RESOURCE_PREFIX))
-        read = PayloadInvalidError.validating(HierarchySubtreeParams, {"address": address})
+        read = OperatorInputError.validating(HierarchySubtreeParams, {"address": address})
         return _jsonable(await read.answered(self.caller))
 
     async def _render_prompt(self, name: str, arguments: Mapping[str, str]) -> str:
@@ -540,7 +540,7 @@ class HostSession:
         if prompt is None:
             raise NotFoundError(f"no prompt {name!r}")
         if missing := [a for a in prompt.arguments if not arguments.get(a)]:
-            raise PayloadInvalidError(f"prompt {name!r} needs {', '.join(missing)}")
+            raise OperatorInputError(f"prompt {name!r} needs {', '.join(missing)}")
         instruction = _TO_THE_GATE.format(draft_id=arguments["draft_id"])
         template = await off_loop(checkin_template, self.caller.stores.root)
         return template.compile_prompt(consultation_instruction=instruction)

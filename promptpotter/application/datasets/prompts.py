@@ -7,7 +7,7 @@ from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.pipeline_schema import PipelineNode
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import InputAuthor, OperatorInputError
 
 
 def has_dataset_prompts(dataset: DatasetDefinition) -> bool:
@@ -18,7 +18,7 @@ def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) ->
     if not isinstance(authored, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in authored.items()
     ):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"{dataset.directory}/origin.yaml: node {node!r} holds {authored!r}; a starting prompt is "
             "`{field: text}` under its node.",
             code="pipeline_config_invalid",
@@ -42,8 +42,9 @@ def declared_origin_prompts(
     """Each a node takes (`PipelineNode.taking`)."""
     authored = origin_prompts(dataset, [node.name for node in nodes])
     for node in nodes:
+        prompt = authored.get(node.name, NodePrompt())
         node.taking(
-            authored.get(node.name, NodePrompt()).fields, by=f"{dataset.directory}/origin.yaml"
+            prompt.fields, by=f"{dataset.directory}/origin.yaml", author=InputAuthor.OPERATOR
         )
     return authored
 

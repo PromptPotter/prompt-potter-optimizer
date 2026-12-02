@@ -22,7 +22,7 @@ from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
 
 def free_tier(root: Root) -> FreeTier:
@@ -192,7 +192,7 @@ def outside_free_tier(
 
 def outside_free_tier_refusal(outside: Sequence[str], tier: FreeTier) -> PayloadInvalidError | None:
     if outside:
-        return PayloadInvalidError(
+        return OperatorInputError(
             "\n".join(
                 f"{what} is not part of the free tier yet. To ask for it, open an issue: "
                 f"{settings.BRAND_DOCS_URL}/issues or message us on LinkedIn: "

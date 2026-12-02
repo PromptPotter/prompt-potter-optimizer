@@ -27,7 +27,7 @@ from promptpotter.infrastructure.dataset_hub import from_hub
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import write_bytes
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.extras import Extra
 from promptpotter.shared.hashing import ADDRESS_HEX, module_source_digest, stable_hash
 
@@ -90,7 +90,7 @@ class BankLoader:
         drawn: dict[str, str] = {}
         for query, truth in map(self.draw, rows):
             if drawn.setdefault(query, truth) != truth:
-                raise PayloadInvalidError(f"the source answers one query two ways: {query[:80]!r}")
+                raise OperatorInputError(f"the source answers one query two ways: {query[:80]!r}")
         samples = [
             Sample(id=i, query=query, ground_truth=truth)
             for i, (query, truth) in enumerate(list(drawn.items())[: self.cap])

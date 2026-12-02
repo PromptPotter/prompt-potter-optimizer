@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **A stop on a refused input says whose it was**: your config, dataset or command ("fix it there, then resume"), an optimizer's output (your input stands; fork the cycle), or the backend's answer (resume once it answers).
 - **Each sample says how its answer was read**: in the form the prompt asked for, by a fallback, or not at all. A start that misses because its replies ignore the form says so and points at the form, and an empty reply cut at its length reads as cut, not wrong.
 - **A round's headline is the reading it was decided on**, the same pair everywhere it shows.
 - **A re-election is its own round ending**, never a crown, and a fork never stands on a candidate measured on fewer samples or reading lower than the one it would replace.

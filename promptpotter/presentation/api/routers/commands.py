@@ -40,7 +40,7 @@ from promptpotter.presentation.api.deps import (
     StoresDep,
     bounded_read,
 )
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
 
 def refused_payload(
@@ -52,7 +52,7 @@ def refused_payload(
         {**error, "loc": error["loc"][1:]} if error["loc"][:1] == ("body",) else error
         for error in exc.errors()
     )
-    return PayloadInvalidError.refusing(located, model=model)
+    return OperatorInputError.refusing(located, model=model)
 
 
 class _CommandRoute(APIRoute):
@@ -101,7 +101,7 @@ async def ingest_upload(
         "filename": file.filename or "",
         "slug": slug,
     }
-    payload = PayloadInvalidError.validating(IngestUploadPayload, fields)
+    payload = OperatorInputError.validating(IngestUploadPayload, fields)
     dispatcher = CommandDispatcher(stores)
     stood = await _stood(dispatcher)
     outcome = await dispatcher.answer(

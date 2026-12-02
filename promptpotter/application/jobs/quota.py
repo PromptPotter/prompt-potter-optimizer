@@ -27,7 +27,7 @@ from promptpotter.domain.job import (
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import LaunchRefusalReason, PayloadInvalidError, PotterError
+from promptpotter.shared.errors import LaunchRefusalReason, OperatorInputError, PotterError
 from promptpotter.shared.identity import (
     CAMPAIGN_BUDGET_CAP,
     IdentityContext,
@@ -323,13 +323,13 @@ def concurrent_cycles_writable(stores: Stores) -> bool:
 def set_concurrent_cycles(*, stores: Stores, limit: int) -> User:
     """Refused rather than clamped: a limit written lower than asked is a ceiling nobody chose."""
     if not concurrent_cycles_writable(stores):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "This account's concurrent-cycles limit is set by whoever runs this box.",
             code="concurrency_set_by_host",
         )
     ceiling = settings.MACHINE_RUN_CAPACITY
     if limit > ceiling:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"This machine runs at most {ceiling} campaigns at once, so an account limit of "
             f"{limit} could never bind. That ceiling is MACHINE_RUN_CAPACITY in .env, read when "
             "the process starts: raise it there and restart the server.",

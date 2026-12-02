@@ -6,7 +6,7 @@ import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
@@ -343,9 +343,32 @@ class ContentTooLargeError(PotterError):
     code = "too_large"
 
 
+class InputAuthor(enum.StrEnum):
+    """Whose value a `PayloadInvalidError` refused, so its stop is theirs (`phases.py::REFUSAL_STOPS`):
+    the operator's request or config, an optimizer's individual, a backend's or registry's answer."""
+
+    OPERATOR = "operator"
+    OPTIMIZER = "optimizer"
+    BACKEND = "backend"
+
+
 class PayloadInvalidError(PotterError):
+    """A refused value; only its author's type is raised (`REFUSED_BY`), so no raise omits it."""
+
     http_status = 422
     code = "payload_invalid"
+    author: ClassVar[InputAuthor]
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str | None = None,
+        details: dict[str, Any] | None = None,
+        next_acts: tuple[PlainAct, ...] = (),
+    ) -> None:
+        assert type(self) is not PayloadInvalidError, "raise the refusal's author's type"
+        super().__init__(message, code=code, details=details, next_acts=next_acts)
 
     @classmethod
     def refusing(
@@ -369,6 +392,22 @@ class PayloadInvalidError(PotterError):
             return model.model_validate(fields)
         except ValidationError as exc:
             raise cls.refusing(exc.errors(), model=model, under=under) from exc
+
+
+class OperatorInputError(PayloadInvalidError):
+    author = InputAuthor.OPERATOR
+
+
+class OptimizerOutputError(PayloadInvalidError):
+    author = InputAuthor.OPTIMIZER
+
+
+class BackendAnswerError(PayloadInvalidError):
+    author = InputAuthor.BACKEND
+
+
+REFUSED_BY = {t.author: t for t in (OperatorInputError, OptimizerOutputError, BackendAnswerError)}
+assert REFUSED_BY.keys() == set(InputAuthor)
 
 
 class SlugTakenError(ConflictError):

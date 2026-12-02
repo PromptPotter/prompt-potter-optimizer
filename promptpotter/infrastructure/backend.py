@@ -54,10 +54,10 @@ from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import HeldLock, take_lock
 from promptpotter.shared.errors import (
+    BackendAnswerError,
     CellThrottledError,
     CellUnscoreableError,
     ErrorCategory,
-    PayloadInvalidError,
     cell_failure,
 )
 from promptpotter.shared.tls import tls_context
@@ -288,7 +288,7 @@ class BackendClient[C: CellConnector]:
             )
         declared = _reply_data(resp, data_envelope) if resp.is_success else None
         if not declared or not isinstance(declared.get("nodes"), dict) or not declared["nodes"]:
-            raise PayloadInvalidError(
+            raise BackendAnswerError(
                 f"GET {url} answered {resp.status_code} with no pipeline declaration: the "
                 f"backend's schema is its reply's `data` object, naming its `nodes`.",
                 code="pipeline_config_invalid",

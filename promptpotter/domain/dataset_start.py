@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.worded import Worded
 
 
@@ -33,7 +33,7 @@ START_BLOCK_WORDS: Worded[StartBlock, str] = Worded(
 assert START_BLOCK_WORDS.keys() == set(StartBlock)
 
 
-class DatasetUnstartableError(PayloadInvalidError):
+class DatasetUnstartableError(OperatorInputError):
     code = "dataset_unstartable"
 
     def __init__(self, name: str, block: StartBlock, *, source: str | None = None) -> None:

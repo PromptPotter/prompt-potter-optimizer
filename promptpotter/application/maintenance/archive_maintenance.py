@@ -30,7 +30,7 @@ from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,
     NotFoundError,
-    PayloadInvalidError,
+    OperatorInputError,
     fault_said,
 )
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -444,7 +444,7 @@ def _compacted(
 
 def _refuse_unowned_home(stores: Stores) -> None:
     if stores.archive_home.owner == "install" and not stores.identity.host:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "This archive is the install's, shared by every account: only whoever runs this box "
             "compacts, restores or purges it.",
             code="archive_home_owned_by_install",
@@ -556,7 +556,7 @@ def reclaim_dataset(stores: Stores, *, dataset: str | None, apply: bool = False)
     """Deletes every answer *dataset* measured, hot and cold, then the index rows left standing on
     nothing."""
     if dataset is None:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             "A reclaim deletes ONE dataset's answers, and this one is scoped to none: name the "
             "dataset it deletes.",
             code="reclaim_names_no_dataset",

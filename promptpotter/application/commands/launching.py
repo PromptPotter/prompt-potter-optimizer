@@ -85,7 +85,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
     NotFoundError,
-    PayloadInvalidError,
+    OperatorInputError,
     TaskUncancellableError,
 )
 from promptpotter.shared.identity import acting_principal, require_capability
@@ -99,7 +99,7 @@ def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, N
         declared = schema.get_node(node)
         if declared is None:
             names = ", ".join(n.name for n in schema.declared_nodes) or "(none)"
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"payload.start steers no node called {node!r}; nodes: {names}"
             )
         params: dict[str, Any] = {}
@@ -107,18 +107,18 @@ def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, N
             kind = declared.param_types.get(param)
             if kind is None:
                 known = ", ".join(sorted(declared.param_types)) or "(none)"
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"payload.start: {node!r} carries no {param!r}; params: {known}"
                 )
             if isinstance(value, str):
                 try:
                     value = wire_value(value, text=kind == "string")
                 except ValueError as exc:
-                    raise PayloadInvalidError(
+                    raise OperatorInputError(
                         f"payload.start steers {node}.{param}, declared {kind}: {exc}"
                     ) from None
             params[param] = value
-        typed[node] = PayloadInvalidError.validating(
+        typed[node] = OperatorInputError.validating(
             NodeCall, params, under=("start", "pipeline_overlay", node)
         )
     return typed
@@ -136,7 +136,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
                 for node, asked in sent.node_narrowing.items()
             }
         except ValueError as exc:
-            raise PayloadInvalidError(f"payload.start.node_narrowing invalid: {exc}") from exc
+            raise OperatorInputError(f"payload.start.node_narrowing invalid: {exc}") from exc
     verdict = steer_verdict(stores, permitted_narrowing(stores, at), sent.laid)
     if verdict == "refused":
         raise NotFoundError("Not found", code="not_found")
@@ -145,7 +145,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
         allowed = narrowing[node].param_allowed_values if node in narrowing else {}
         for param, value in call.laid_keys().items():
             if param in allowed and str(value) not in allowed[param]:
-                raise PayloadInvalidError(
+                raise OperatorInputError(
                     f"payload.start steers {node}.{param}={value!r} outside its own "
                     f"node_narrowing {allowed[param]}"
                 )

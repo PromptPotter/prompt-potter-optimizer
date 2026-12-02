@@ -248,6 +248,7 @@ from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
     NotFoundError,
+    OperatorInputError,
     PayloadInvalidError,
     PotterError,
 )
@@ -2070,7 +2071,7 @@ def test_a_cell_filed_before_the_lines_human_act_keeps_its_grade_and_one_past_it
 def test_a_rewind_fork_asked_to_rewind_its_parent_too_refuses() -> None:
     # `resume --rewind 2 --from 1`, as the terminal lays it: no run of its would rewind its parent.
     with pytest.raises(PayloadInvalidError):
-        PayloadInvalidError.validating(
+        OperatorInputError.validating(
             ForkCyclePayload,
             {
                 "campaign_id": "c",

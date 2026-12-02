@@ -44,7 +44,7 @@ from promptpotter.domain.run_mode import OnDivergence
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import PayloadInvalidError, PotterError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
 from promptpotter.shared.named_rows import imported
 
 
@@ -133,7 +133,7 @@ def _budget_axis(axis: str, cast: Callable[[str], float]) -> Callable[[str], Bud
         except ValueError:
             value = raw
         try:
-            return PayloadInvalidError.validating(Budget, {axis: value})
+            return OperatorInputError.validating(Budget, {axis: value})
         except PayloadInvalidError as refused:
             raise argparse.ArgumentTypeError(refused.message) from refused
 
@@ -211,12 +211,12 @@ def lookahead_from_args(args: argparse.Namespace) -> LookaheadPress | None:
     """The launch's look-ahead as its payload carries it, refused as every door refuses one."""
     if args.lookahead is None:
         if args.every_round or args.abreast is not None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 "--abreast and --every-round ride a depth: name it with --lookahead N|max."
             )
         return None
     press = {"cells": args.lookahead, "auto": args.every_round}
-    return PayloadInvalidError.validating(
+    return OperatorInputError.validating(
         LookaheadPress, press if args.abreast is None else {**press, "abreast": args.abreast}
     )
 

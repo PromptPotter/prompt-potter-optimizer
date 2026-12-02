@@ -31,7 +31,7 @@ from promptpotter.domain.pipeline_schema import (
     description_paths,
 )
 from promptpotter.domain.search_point import missing_template_vars
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 WELL_KNOWN_PARAM_TYPES: dict[str, str] = {
     "temperature": "number",
@@ -88,7 +88,7 @@ def strip_lone_surrogates(obj: Any) -> Any:
 
 
 def _refuse(message: str, **details: Any) -> NoReturn:
-    raise PayloadInvalidError(message, code="pipeline_config_invalid", details=details)
+    raise OperatorInputError(message, code="pipeline_config_invalid", details=details)
 
 
 def _block(value: object, where: str) -> Mapping[str, Any]:
@@ -137,7 +137,7 @@ def _node_kind(name: str, raw: object) -> NodeKind | None:
             return NodeKind(raw)
         except ValueError:
             pass
-    raise PayloadInvalidError(
+    raise OperatorInputError(
         f"node {name!r} declares type {raw!r}, which is not a node kind. One of: "
         f"{', '.join(sorted(k.value for k in NodeKind))}.",
         code="pipeline_config_invalid",
@@ -350,7 +350,7 @@ def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
         kind = _node_kind(name, node.get("type"))
         # Refused, not filtered downstream: a key left in EITHER block becomes a row on every surface.
         if kind is NodeKind.GATEWAY and (declared := sorted(set(nc) | pk)):
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"node {name!r} is a gateway ({kind.value}): it runs another pipeline, so its "
                 f"tunables belong to that pipeline and it declares none of its own. Remove "
                 f"{declared} from its `config` / `optimizer.param_keys`.",
@@ -535,7 +535,7 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
     if schema.prompt_nodes():
         return
     running = list(schema.running)
-    raise PayloadInvalidError(
+    raise OperatorInputError(
         f"dataset {dataset!r} ships starting prompts but no running node in {running} "
         f"declares `prompt_info`, so the rendered prompt is dropped before the wire and "
         f"every cell runs with an empty system prompt. An LLM node must declare it, in "
@@ -554,7 +554,7 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str
     assert node.prompt_info is not None
     declared = node.prompt_info.template_variables
     if missing := missing_template_vars(rendered, declared, fields=node.prompt_fields):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"Dataset {dataset!r} prompt for node {node.name!r} is missing required "
             f"template variables {missing} — the backend injects these by literal "
             f"{{{{name}}}} substitution, so without them the query / research / output "
@@ -569,7 +569,7 @@ def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, dat
     """The dataset owns its task model, never the backend default."""
     for node in schema.running_nodes:
         if node.is_llm and not params.node(node.name).model:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"dataset {dataset!r}: LLM node {node.name!r} has no owned model. "
                 f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
                 f"— the dataset owns its task model, never the backend default.",

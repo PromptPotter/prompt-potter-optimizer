@@ -59,7 +59,7 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -94,7 +94,7 @@ def _verify_required_observation_keys(
     declared = {key for node in schema.running_nodes for key in node.output_keys}
     missing = [k for k in required if k not in declared]
     if missing:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"backend {connector.name!r} always emits {missing}, but "
             f"{dataset_name or '<dataset>'}'s pipeline declares no observation_mappings for "
             "them — an undeclared key never reaches pipeline_data, so the scoring formula would "
@@ -112,7 +112,7 @@ def _verify_observation_names(
     """An observation named like another owner's term would give one name two values."""
     report = connector_report_owner(connector)
     if refused := observation_key_refusals(schema.observation_keys, report):
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"{dataset_name or '<dataset>'}'s pipeline maps {'; '.join(refused)}, and a cell's "
             "formula reads one value per name. Map the observation under another key.",
             code="pipeline_config_invalid",
@@ -130,7 +130,7 @@ def _verify_package_cache_scope(
     if scope is None or scope in connector.package_cache_scopes:
         return
     honoured = sorted(connector.package_cache_scopes)
-    raise PayloadInvalidError(
+    raise OperatorInputError(
         f"{dataset_name}'s panel declares `{PACKAGE_CACHE_KEY}: {scope}`, "
         f"but backend {connector.name!r} "
         + (f"honours only {honoured}." if honoured else "routes nothing through the package cache.")
@@ -156,7 +156,7 @@ async def session_bank(
     # First, never a fallback: rows cached under the same dataset name describe another instrument.
     if connector.extract_experiment is not None:
         if experiment is None:
-            raise PayloadInvalidError(
+            raise OperatorInputError(
                 f"Connector {connector.name!r} owns {dataset.name!r}'s panel, but its definition "
                 f"declares no `panel:` and no `source:` builds one.",
                 code="pipeline_config_invalid",
@@ -173,7 +173,7 @@ async def session_bank(
     if (bank := held_bank(stores, dataset)) is None:
         bank = fetch_bank(stores, dataset)
     if not bank.samples:
-        raise PayloadInvalidError(
+        raise OperatorInputError(
             f"Dataset {dataset.name!r} holds no rows: no bank under its name and no "
             f"`source:` in its definition to cut one from.",
             code="dataset_not_found",

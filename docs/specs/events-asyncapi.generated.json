@@ -8801,7 +8801,9 @@
           "optimizer_timeout",
           "rebased_to_fork",
           "producer_vanished",
-          "input_refused"
+          "input_refused",
+          "optimizer_output_refused",
+          "backend_answer_refused"
         ],
         "title": "StopReason",
         "type": "string"

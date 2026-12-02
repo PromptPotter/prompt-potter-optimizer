@@ -22,7 +22,7 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved
 from promptpotter.shared.errors import (
-    PayloadInvalidError,
+    OperatorInputError,
     PotterError,
     ServiceUnavailableError,
     UnauthorizedError,
@@ -171,7 +171,7 @@ def read_input(model: type[ReadParams]) -> Any:
         if body is not None:
             posted = sent.pop("body")
             sent |= {name: getattr(posted, name) for name in carried}
-        return PayloadInvalidError.validating(model, sent)
+        return OperatorInputError.validating(model, sent)
 
     signature = inspect.Signature(params, return_annotation=model)
     build.__signature__ = signature  # type: ignore[attr-defined]

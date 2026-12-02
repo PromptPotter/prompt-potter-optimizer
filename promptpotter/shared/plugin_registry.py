@@ -6,7 +6,7 @@ from importlib.metadata import EntryPoints, entry_points
 from types import MappingProxyType
 from typing import Protocol
 
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError
 
 BUILT_IN = "built-in"
 
@@ -110,5 +110,5 @@ class Registry[M: _Named]:
         table, origins = self._loaded
         if name not in table:
             known = ", ".join(f"{k} [{origins[k]}]" for k in sorted(table)) or "(none)"
-            raise PayloadInvalidError(f"{name!r} is not registered in {self.group}. Known: {known}")
+            raise OperatorInputError(f"{name!r} is not registered in {self.group}. Known: {known}")
         return table[name]

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
-from promptpotter.shared.errors import PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import Extra
 
 
@@ -27,7 +27,7 @@ class SourceKind(Enum):
 
 
 def _source_lacks(field: str, said: str) -> PayloadInvalidError:
-    return PayloadInvalidError(
+    return OperatorInputError(
         f"the definition's `source:` names no `{field}`: {said}.",
         code="source_incomplete",
         details={"lacks": field},
