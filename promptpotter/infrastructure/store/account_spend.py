@@ -24,7 +24,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
-from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on, scope_spans
+from promptpotter.infrastructure.store.read_model import LedgerIndex, folded, money_on, scope_spans
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
@@ -204,8 +204,11 @@ def account_bill(charges: ChargeBook, *, since: str | None = None) -> PaidSpend:
     return bill._replace(host=bill.host.less(bills.refunded(since)))
 
 
-def billed_under(charges: ChargeBook, root: Path, *, since: str | None) -> UserSpend:
+def billed_under(
+    charges: ChargeBook, roots: Iterable[Path], *, since: str | None
+) -> dict[Path, UserSpend]:
     """What the host's key billed the account, at or after *since*, for the sends that landed
-    under *root* (a run's directory): a landing that drops it refunds that (`Refund`)."""
-    under = PurePosixPath(charges.held_on(root))
-    return LedgerIndex.of(charges.path).view(_Bills).billed_under(under, since)
+    under each of *roots* (a run's directory): a landing that drops it refunds that (`Refund`).
+    Folded once, held by no index, so a landing's plan writes nothing (no fold snapshot)."""
+    bills = folded(charges.path, _Bills, start=None, until=None)
+    return {root: bills.billed_under(PurePosixPath(charges.held_on(root)), since) for root in roots}

@@ -208,6 +208,11 @@ class PipelineParams(FrozenModel):
     def laid_nodes(self) -> dict[str, dict[str, Any]]:
         return laid_calls(self.nodes)
 
+    @property
+    def models(self) -> dict[str, str]:
+        """The model each node pins; a node pinning none is absent."""
+        return {node: call.model for node, call in self.nodes.items() if call.model is not None}
+
     def __bool__(self) -> bool:
         return self.steps is not None or bool(self.nodes)
 

@@ -14,7 +14,7 @@ import { useWorkspace } from "@/lib/state/workspace";
 // backend probe's and the page's own build. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
   const { read, dash } = useViewedDashboard();
-  const { viewed, pinned, goneAddress } = useWorkspace();
+  const { viewed, chosen, goneAddress } = useWorkspace();
   const viewedPath = viewed?.path ?? null;
   const cycleId = viewed?.root.cycleId ?? null;
   const registryFailure = failureOf(useRegistry().read);
@@ -27,7 +27,7 @@ export function CriticalAlertBanner() {
   // unit in view, the reads that list and point at runs are the connection.
   const connection = connectionSaid(
     cycleId ? failureOf(read) : (pointerFailure ?? registryFailure),
-    goneAddress ? goneAddress.cause : !cycleId ? "listing" : pinned ? "pinned" : "followed",
+    goneAddress ? goneAddress.cause : !cycleId ? "listing" : chosen ? "chosen" : "followed",
   );
   const backend: SaidRow | null =
     health === null || health.status === "live"

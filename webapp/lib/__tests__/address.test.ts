@@ -112,6 +112,9 @@ describe("parseAddress reads a campaign's served address", () => {
     for (const [hash, views, keys] of [
       ["#/justlogic.d234__3ddd32", DEFAULT_VIEWS, NO_KEYS],
       ["#/a__b/samples;round=2", [view("samples")], { ...NO_KEYS, round: 2 }],
+      // A nested campaign's line: its chain of hops, then an id no cycle follows.
+      ["#/pp-self__aa11bb::cycle_outer0000~justlogic__cc22dd", DEFAULT_VIEWS, NO_KEYS],
+      ["#/a__b::cycle_x~c__d::cycle_y~e__f/samples", [view("samples")], NO_KEYS],
     ] as const) {
       const read = parseAddress(hash);
       expect(read).toEqual({ subject: { campaign: hash.slice(2).split(/[/;]/)[0] }, views, keys });
@@ -123,6 +126,8 @@ describe("parseAddress reads a campaign's served address", () => {
 describe("parseAddress refuses what is not an address", () => {
   const bad = [
     "#/a__b::cycle_x/r3", // a pick names its arm; a round alone is `;round=`
+    "#/a__b::~c__d", // a nested campaign's chain is whole hops
+    "#/a__b::cycle_x~c__d/r3/sp_9f2", // a campaign's line names no candidate
     "#/a__b::cycle_x/sp_9f2",
     "#/a__b::cycle_x/r3/sp_9f2/leftover",
     "#/samples/a__b::cycle_x", // the subject leads

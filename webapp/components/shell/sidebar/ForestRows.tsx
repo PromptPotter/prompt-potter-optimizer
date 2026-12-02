@@ -12,7 +12,6 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
-import { lineSubject } from "@/lib/address";
 import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
@@ -151,7 +150,7 @@ function CampaignRow({
   controls,
   children,
 }: {
-  campaign: HierarchyCampaign | HierarchyCampaign;
+  campaign: HierarchyCampaign;
   controls?: ReactNode;
   children: ReactNode;
 }) {
@@ -174,7 +173,7 @@ function CampaignRow({
           <button
             type="button"
             className="sidebar-tree-item"
-            onClick={() => navigate(lineSubject(campaign.address, campaign.facts.live_cycle), { resume: true })}
+            onClick={() => navigate({ campaign: campaign.address }, { resume: true })}
             aria-current={selected ? "true" : undefined}
             disabled={archived}
           >

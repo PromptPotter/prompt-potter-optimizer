@@ -51,9 +51,9 @@ else is wiped at a landing. The store holds no money rule and no served shape.
 **Unexamined:** `maintenance/archive_maintenance.py` (w11-store2 read every module under `store/**`
 and `landing_key.py`; what it found is a row below).
 
-- **The scope's ledger has three states** (b5-scope, 11-29): `RunScope.ledger` is a handle, a bound `None`
-  (a probe render mutes it) or `run_scope.py::UNBOUND`, an enum only `ledger.py::bound_ledger` reads. Root: a
-  probe render binds a muted log, so `None` alone means unbound. **Re-test:** `git grep -c UNBOUND --
+- **`MutedLog` has no production binder** (x15-kern, 12-02): only tests bind `ledger.py::MutedLog`, yet
+  `telemetry.py::billing_ledger` and `bench/fork.py` each raise on a muted scope. Root: if no probe render lands,
+  the mute and the `None` returns of `bound_ledger` / `append_record` go. **Re-test:** `git grep -c MutedLog --
   promptpotter` is 0.
 - **The feed's version spans a whole store**: a campaign is a subject its writers stamp
   (`io.py::stamp`), and a subtree reads its family's campaigns alone (`Stores.stamps`), but every
@@ -122,10 +122,10 @@ and `landing_key.py`; what it found is a row below).
   server read the new `promptpotter/assets/datasets/defaults.yaml` and refused its new keys (`stored_config_invalid`).
   Root: the box installs the wheel CI already builds (plus pins exported from the lock) as a release beside
   the live one, and switches at the stop. **Re-test:** `deploy-linux/update.sh` runs no `git reset` on the live tree.
-- **A dry-run landing writes into the data root** (v0.9.0 prep, 11-30): `land-data --dry-run` on a copy of the
-  box left one `.cache/ledger-folds/*.pickle`, so a second dry-run proved 808 files where the first proved 807.
-  A ledger read under the landing snapshots its fold. Root: a dry-run's reads write nothing. **Re-test:** a
-  dry-run leaves the data root's file list unchanged.
+- **A read through the shared index writes a snapshot** (x15-kern, 12-02): `read_model.py::LedgerIndex._snapshot`
+  writes under an opened home on a read path, so any read a landing's plan adds would bring the dry-run write back.
+  Root: a snapshot is written by a writer, never a read. **Re-test:** a dry-run that reads through the index leaves
+  the data root's file list unchanged.
 
 ## 03 · Runner, round, bench
 
@@ -696,6 +696,13 @@ never a copy of history.
 **Unexamined:** `views/render/phase.py`, `render/export.py`,
 `render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy_listing.py`, `hierarchy_subtree.py`
 
+- **Evidence pairs carry no bank** (x15-key, 12-02): `evidence/read.py::_member_rows` and
+  `comparison.py::pair_subjects` pass `dataset_hash=None` though the subject now holds its bank, so a served pair's
+  `CellSet.dataset_hash` reads unknown (the instrument id, which prefixes the bank, already refuses a cross-bank
+  pair). And `campaigns_on_dataset` pools on the manifest's spec hash while a row reports its drawn partition's.
+  Root: one record of a bank; `_member_rows` takes `_CycleBasis.dataset_hash`. **Re-test:** `git grep -c
+  "dataset_hash=None" -- promptpotter/application/evidence` is 0.
+
 - **Head-to-head re-reads every pair's bench per GET** (w10-survey): `evidence/head_to_head.py::_read_apart`
   reads each pair of graded rows once per request (every guard looks its pairs up), still a full
   `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` for the origin's
@@ -779,13 +786,12 @@ the served contract is generated and the browser derives nothing; mobile first.
   because `ListedCampaign` reuses the deep-read row type. Root: the TS names follow the generated Python names,
   and a listed row is typed by what the listing serves. **Re-test:** each union keeps one name in Python and TS,
   and no listing reader guards a null the listing never serves.
-- **The host door's import closure loads the LLM client** (w11-web3 census, 11-28; w11-cli, 11-28):
-  `host_surface.py` imports `commands/dispatcher.py`, whose `initialization/open_cycle.py` →
-  `initialization/mint.py` imports `bench/task_context.py` (`campaign_framing`, `commit_task_framing`,
-  `committed_task_context`), which imports `bench/llm_call.py`; so the stdio host fact in
-  `tests/test_security.py` runs 2.2 s against the 2 s budget (2.4 s before `checkin_template` moved into
-  `optimizer_manifest.py`). Root: the framing `initialization/mint.py` reads lives below `bench/`, beside the
-  manifest it reads. **Rides with:** area 05's chain. **Re-test:**
+- **mint pays the decomposition itself, so the host door loads `bench/llm_call`** (w11-web3 census, 11-28;
+  x15-kern, 12-02): the framing helpers moved below the bench, but `initialization/mint.py::_framed` still calls
+  `bench/task_context.py::commit_task_framing` (mint its only caller), which imports `bench/llm_call.py`; the stdio
+  host fact in `tests/test_security.py` runs near its 2 s budget. Root: the decomposition is the check-in's mode,
+  priced at mint only because the cycle id hashes the framing; it could move to the check-in stage
+  (`datasets/origin_resolve.py`), which moves when the call is paid. **Re-test:**
   `git grep -c "bench.task_context" -- promptpotter/application/initialization/mint.py` is 0.
 - **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
   `presentation/cli/commands/launch.py::_hold_checkin` lost its progress lines with the stderr summary, so the
@@ -857,21 +863,17 @@ the served contract is generated and the browser derives nothing; mobile first.
   `hierarchy_listing.py::candidate_lines` serves "proposed and measured" for a refused arm. Root: each arm's end is
   served as a `Worded` row (eliminated, measured, refused), and the strip prints it. **Rides with:** root E.
   **Re-test:** `git grep -c '"eliminated"' -- webapp/components` is 0.
-- **The running indicator hides behind another element** (EP 08, operator on air, 12-02). Which element is [U]: the
-  recon saw only the masthead's "N running elsewhere" dot. Recon first, at 390 px. **Re-test:** a running cycle's
-  dot is visible on its own page at 390 px.
-- **A campaign's page does not lead with its dataset and model** (EP 08, 12-02): on air the operator reasoned about
-  one benchmark while viewing another campaign's page, and dug for the run's model id. Both are served on the
-  campaign. Root: the masthead names the dataset and the resolved model id, served, never composed. **Rides
-  with:** root E. **Re-test:** the campaign page's first line at 390 px holds the dataset name and the model id.
+- **The running indicator hides behind another element** (EP 08, operator on air, 12-02). Which element is [U]:
+  x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the state
+  figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page and
+  width he saw it on. **Re-test:** a running cycle's dot is visible on its own page at 390 px.
 - **"Rounds budget reached" beside "2 of 8"** (EP 08): the stop's words and the served round count disagree on one
   card. **Rides with:** K1, the fork's round cap. **Re-test:** the card's count and its stop reason read one cap.
-- **An L4 inner campaign's line has no hash address** (x13-doors, 12-02): `address.ts::lineSubject` opens an inner
-  campaign's leaf as a pin, so a rebase of an inner run strands its page. Root: a hash grammar for a nested
-  campaign. **Re-test:** an inner campaign row's hash names no cycle.
-- **`WorkspaceState.pinned` spans two concepts** (x13-doors, 12-02): `webapp/lib/state/workspace.tsx` now means
-  "a chosen subject", a line or a cycle. Root: a rename beside `RunMasthead` and `CriticalAlertBanner`.
-  **Re-test:** no flag named `pinned` holds a line subject.
+- **An arm's walking cycle is not served** (x15-pageui, 12-02): `paired_reading.py::ArmName` serves round, key
+  and label but not the cycle that walked the arm, so `lineage-candidates.ts::armAt` climbs `CycleSpawn.parent` to
+  find an inherited arm (and `useOriginEvidence.ts` calls it twice per pick). Root: `ArmName` serves its walking
+  cycle's address and `armAt` reads it; `domain/arms.py::arm_name` does not know its cycle yet. **Re-test:**
+  `git grep -c "spawn.parent" -- webapp/lib/derivations` is 0.
 - **The Candidates card derives what its reads should serve** (w11-web census, 11-27; the fork round,
   replay count and standing are served since b7-candidates): `useCandidatesModel.ts` sets the in-flight
   arms from `openCells`, and `SampleSetControl.tsx` derives the measuring rounds and `everywhere`.

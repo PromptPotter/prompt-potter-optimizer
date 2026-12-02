@@ -135,7 +135,11 @@ class SubjectReading(StrictModel):
     cycle_id: str
     candidate_id: str
     label: str
+    # The bank its cycle drew, by content: what two subjects compare on. `dataset_name` labels it.
+    dataset_hash: str
     dataset_name: str
+    # The model each target node ran at this point: a replicate holds the bank and these.
+    models: dict[str, str]
     created_at: str
     # `None` is UNKNOWN (an unstamped ruler): never render it as `True`.
     comparable: bool | None

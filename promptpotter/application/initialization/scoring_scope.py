@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, assert_never
 
-from promptpotter.application.bench.task_context import campaign_framing
+from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import Resolution, cycle_config
@@ -24,9 +24,9 @@ from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, MutedLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
-from promptpotter.infrastructure.run_scope import UNBOUND, RunScope, held, run_scope, scoped
+from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import (
     ArmOf,
     CampaignWalks,
@@ -163,9 +163,9 @@ def verb_ledger(stores: Stores, hop: CycleHop) -> Iterator[CycleEventLog]:
     file is a second appender. A muted scope, or one bound on another ledger, is refused: a muted
     pass sends nothing, and the verb would land there."""
     path = stores.campaigns.ledger(hop)
-    if (bound := run_scope().ledger) is None:
+    if isinstance(bound := run_scope().ledger, MutedLog):
         raise RuntimeError(f"a verb on {path} runs under a muted scope")
-    if bound is not UNBOUND:
+    if bound is not None:
         if bound.path != path:
             raise RuntimeError(f"a verb on {path} runs under {bound.path}'s scope")
         yield held(bound, CycleEventLog)

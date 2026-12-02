@@ -1,8 +1,7 @@
 import { VendorLogo } from "@/components/ui";
 import {
-  type HierarchyCandidate,
-  type HierarchyEntry,
   type ListedCampaign,
+  type RunEntry,
   type HierarchyCampaign,
 } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
@@ -12,7 +11,7 @@ import { figureOf, tagLabel } from "@/lib/derivations";
 export function PhaseMark({
   entry,
 }: {
-  entry: Exclude<HierarchyEntry, HierarchyCandidate>;
+  entry: RunEntry;
 }) {
   const status = entry.state.status;
   return (

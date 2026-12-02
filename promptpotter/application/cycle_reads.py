@@ -174,15 +174,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
         )
     )
     arm = None if closed is None or selection is None else closed.arms.get(selection.key)
-    models = (
-        {}
-        if arm is None
-        else {
-            node: config.model
-            for node, config in arm.individual.pipeline_params.nodes.items()
-            if config.model is not None
-        }
-    )
+    models = {} if arm is None else arm.individual.pipeline_params.models
     no_export = "this cycle has none: it is written when the cycle ends with a round closed"
     export = cycle.stores.campaigns.read_export(hop)
     return export_files(

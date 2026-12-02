@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useState } from "react";
 import { filesRead } from "@/lib/api";
-import type { FileEntry } from "@/lib/api/types";
+import type { FileEntry, FilesResponse } from "@/lib/api/types";
 import { useActivePointer, useRegistry } from "@/lib/hooks/useRegistry";
 import { failureOf, useRead } from "@/lib/hooks/useRead";
 import { Empty, FailureLine, ReadState } from "@/components/ui";
@@ -74,16 +74,17 @@ export function FileTree({ campaignId, cycleId }: { campaignId: string | null; c
         )
       }
     >
-      {(listing) => <FileScopes entries={listing.entries} />}
+      {(listing) => <FileScopes listing={listing} />}
     </ReadState>
   );
 }
 
-function FileScopes({ entries }: { entries: FileEntry[] }) {
-  const tree = useMemo(() => buildTree(entries), [entries]);
+// The cycle scope is named by the cycle the listing served: a fork's own, never "the root".
+function FileScopes({ listing }: { listing: FilesResponse }) {
+  const tree = useMemo(() => buildTree(listing.entries), [listing.entries]);
   return (
     <div>
-      <ScopeBlock label="unit (root)" node={tree.cycle} scope="cycle" />
+      <ScopeBlock label={`cycle ${listing.cycle_id}`} node={tree.cycle} scope="cycle" />
       <ScopeBlock label="campaign (telemetry)" node={tree.campaign} scope="campaign" />
     </div>
   );

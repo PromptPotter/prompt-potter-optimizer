@@ -21,7 +21,7 @@ import { tagValue, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { pathLeaf, type CyclePath } from "@/lib/ids";
-import { useViewedCycle, useViewedDatasetName } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/poll";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { TERMS } from "@/lib/terms";
@@ -31,13 +31,14 @@ import { useViewedListing, useWorkspace } from "@/lib/state/workspace";
 // cycle's served figures, each the door to the view that reads it; any other open view gets a door
 // of its own. A phone's title row leads with the way back to the list.
 export function RunMasthead() {
-  const { viewed, pinned, checkin, navigate, open } = useWorkspace();
+  const { viewed, chosen, checkin, navigate, open } = useWorkspace();
   const viewedPath = viewed?.path ?? null;
   const { running } = useRegistry();
   const listing = useViewedListing();
   // A run's is its viewed leaf's; a check-in's, its unstarted campaign's.
   const leafDataset = useViewedDatasetName();
   const dataset = viewed ? leafDataset : tagValue(listing, "dataset");
+  const runsWith = useViewedCampaign()?.facts.runs_with ?? null;
   return (
     <header className={cx("run-header", listing === null && viewedPath === null && "is-bare")}>
       <div className="run-header-inner">
@@ -53,9 +54,18 @@ export function RunMasthead() {
             </Icon>
             {running.length > 0 && <span className="phase-dot" aria-hidden="true" />}
           </Button>
-          <span className="run-name">{listing?.label ?? (checkin ? "New campaign" : BRAND.shortName)}</span>
-          {/* The dataset as a chip only beside a name of the operator's own. */}
-          {dataset !== null && dataset !== listing?.label && <Badge>{dataset}</Badge>}
+          {/* What the page shows: the served dataset, then the model ids its pipeline resolved. */}
+          <span className="run-name">{dataset ?? (checkin ? "New campaign" : BRAND.shortName)}</span>
+          {runsWith && runsWith.vendors.length > 0 && (
+            <span className="run-models">
+              {runsWith.vendors.map((v) => (
+                <span key={v.vendor} className="run-model">
+                  <VendorLogo vendor={v.vendor} models={v.models} />
+                  {v.models.join(" · ")}
+                </span>
+              ))}
+            </span>
+          )}
           {viewed && (
             <span className="run-actions">
               <ToolbarFold
@@ -69,11 +79,11 @@ export function RunMasthead() {
               />
             </span>
           )}
-          {pinned && (
+          {chosen && (
             <Button
               className="figure-btn"
               onClick={() => navigate(null)}
-              aria-label="Follow your run instead of this pinned one"
+              aria-label="Follow your run instead of this chosen one"
             >
               Follow
             </Button>
@@ -87,6 +97,14 @@ export function RunMasthead() {
       </div>
     </header>
   );
+}
+
+// The viewed leaf's campaign off the deep read: a drilled-in inner run names its own pipeline.
+function useViewedCampaign(): HierarchyCampaign | null {
+  const cycle = useViewedCycle();
+  const { index } = useViewedLineage();
+  const entry = cycle?.parent ? index.byAddress.get(cycle.parent) : undefined;
+  return entry?.entry_kind === "campaign" ? entry : null;
 }
 
 // The open views no served figure is the door of; with one view open there is nowhere to go.
@@ -148,11 +166,7 @@ function RunFacts({ path, campaign }: { path: CyclePath; campaign: HierarchyCamp
           )}
           {campaign && (
             <>
-              <span className="run-setup-vendors">
-                {campaign.facts.runs_with?.vendors.map((v) => (
-                  <VendorLogo key={v.vendor} vendor={v.vendor} models={v.models} />
-                ))}
-              </span>
+              {campaign.facts.label && <Badge>{campaign.facts.label}</Badge>}
               {fmtAgo(campaign.span.last_at)}
             </>
           )}

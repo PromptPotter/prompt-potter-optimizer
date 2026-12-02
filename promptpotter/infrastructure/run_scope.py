@@ -7,12 +7,11 @@ typed by `domain/run_handles.py`, so nothing this module types imports it back."
 from __future__ import annotations
 
 import contextvars
-import enum
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from promptpotter.domain.run_handles import (
     AccountHandle,
@@ -25,20 +24,11 @@ from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.measurement_context import MeasuredPass
 
 
-class Unbound(enum.Enum):
-    """Nobody bound the field, which a bound ``None`` is not."""
-
-    UNBOUND = "unbound"
-
-
-UNBOUND: Literal[Unbound.UNBOUND] = Unbound.UNBOUND
-
-
 @dataclass(frozen=True)
 class RunScope:
-    # The ledger `ledger.py::append_record` lands on, lent to it on its own cycle; a bound ``None``
-    # is the declared mute of a probe render, every cycle's.
-    ledger: LedgerHandle | None | Literal[Unbound.UNBOUND] = UNBOUND
+    # The ledger `ledger.py::append_record` lands on, lent to it on its own cycle; ``None`` is one
+    # nobody bound, and a probe render binds `ledger.py::MutedLog`, every cycle's mute.
+    ledger: LedgerHandle | None = None
     # The round a record is measured in: a run binds 0 for its whole span, each round its own inside it.
     round: int | None = None
     # The bucket a send's bill lands in, where a bench pass files it apart from the search's.

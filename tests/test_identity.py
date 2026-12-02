@@ -100,9 +100,7 @@ from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.task_context import (
     CheckinOutput,
     OriginFinding,
-    campaign_framing,
     checkin_output,
-    committed_task_context,
 )
 from promptpotter.application.commands import launching, origin_resolving
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
@@ -123,6 +121,8 @@ from promptpotter.application.datasets import (
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
     campaign_file_block,
+    campaign_framing,
+    committed_task_context,
     dataset_campaign_block,
     declare_run,
     draft_definition,
@@ -404,7 +404,7 @@ from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
-from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.ledger import CycleEventLog, MutedLog, append_record
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
@@ -3877,15 +3877,21 @@ def test_a_run_whose_exit_unwound_on_an_error_drains_nothing_and_lets_go(
 def test_a_store_door_append_under_a_muted_scope_lands_nothing(
     built_stores: Stores, held: _Held
 ) -> None:
-    # A bound `None` is the declared mute of a probe render: the door answers it unopened.
+    # A `MutedLog` is the declared mute of a probe render: the door answers it unopened.
     hop = held.campaign.root_hop
     ledger = built_stores.campaigns.ledger(hop)
     before = ledger.read_bytes()
-    with scoped(ledger=None):
+    with scoped(ledger=MutedLog()):
         landed = built_stores.campaigns.append(hop, ArmActRecord(act=ArmAct.SKIP))
     assert landed is None and ledger.read_bytes() == before, (
         "a muted scope let a store-door append land on its cycle's ledger"
     )
+
+
+def test_a_scope_ledger_of_none_is_unbound_and_refuses_a_record() -> None:
+    # `None` alone means nobody bound a ledger (KERN): a record there would reach no file.
+    with scoped(ledger=None), pytest.raises(RuntimeError, match="no cycle ledger is bound"):
+        append_record(ArmActRecord(act=ArmAct.SKIP))
 
 
 def test_a_store_door_append_on_the_scopes_own_cycle_lands_through_its_handle(
@@ -3957,7 +3963,7 @@ def test_a_verb_refuses_a_scope_it_would_not_land_on_before_it_opens_its_cycle(
     stores = built_stores
     hop = CycleHop(campaign_id=held.campaign.campaign_id, cycle_id="cycle_unopened")
     elsewhere = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(held.campaign.root_hop)))
-    for bound in (elsewhere, None):
+    for bound in (elsewhere, MutedLog()):
         with (
             scoped(ledger=bound),
             pytest.raises(RuntimeError),

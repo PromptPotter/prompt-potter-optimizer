@@ -81,7 +81,7 @@ test.describe("the view axis", () => {
     await pressed(page, "Dashboard");
   });
 
-  test("the pinned cycle is named on screen and can be released", async ({ page, rich }) => {
+  test("the chosen cycle is named on screen and can be released", async ({ page, rich }) => {
     await open(page, rich.addr);
     // A phone folds the id behind the title row's ⋯.
     const fold = page.getByRole("button", { name: "This cycle's id" });

@@ -2652,7 +2652,9 @@ export interface SubjectReading {
   cycle_id: string;
   candidate_id: string;
   label: string;
+  dataset_hash: string;
   dataset_name: string;
+  models: Record<string, string>;
   created_at: string;
   comparable: boolean | null;
   comparable_note: string;
@@ -2774,7 +2776,6 @@ export interface CellMean {
 export interface Comparability {
   verdict: boolean | null;
   reason: 'one_ruler' | 'rulers_differ' | 'ruler_unstamped' | 'datasets_differ';
-  datasets: string[];
   note: string;
   roster_note: string | null;
 }
@@ -3091,13 +3092,13 @@ export interface FactorCell {
   n_cells: number;
 }
 
-/** One arm — a CONFIGURATION identity, which is what the word keeps meaning here
- * — that ran more than once. Computed over ``campaign`` subjects only: a
- * cycle and a candidate share their campaign's round-0 hashes, so grouping
- * them by it would report a branch as a replicate of the trunk it grew out
- * of. ``level_spread`` is the cheapest noise reading on the board — taken
- * from campaigns already paid for, and invisible to a roster that lists
- * campaigns rather than arms. */
+/** One arm — a CONFIGURATION identity — run more than once on one bank under one
+ * set of target models. Over ``campaign`` subjects only: a cycle and a
+ * candidate share their campaign's round-0 hashes, so a branch would read as
+ * a replicate of its trunk. ``level_spread`` is the cheapest noise reading on
+ * the board, from campaigns already paid for — ONLY at ``n_instruments ==
+ * 1``: above it the INSTRUMENT moved under the held arm, and the spread is
+ * the engine's own drift. */
 export interface ArmReplicate {
   arm_id: string;
   campaign_ids: string[];
@@ -5735,7 +5736,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "ba4d9899f6f4271b";
+export const SERVED_CONTRACT = "d1b6dd2eae309291";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

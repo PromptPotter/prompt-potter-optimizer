@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A campaign's page leads with its dataset and model**: the masthead's first line names the dataset and the model ids the run resolved, and holds them whole on a phone. A fork shows the leader it inherited and compares it with the origin; an L4 inner campaign has its own address; the files pane names the cycle it shows.
+- **Two campaigns compare when they measured the same rows**, not when their datasets share a name: a renamed dataset still pools, another bank under the same name does not, and replicates also need the same target models. A dry-run landing no longer writes into the data root.
 - **A refusal names the act it bars and keeps its next steps**: the run dock says "Start run is refused: …", a refusal read a second time still offers its next steps, a free account's off-tier pick reads one sentence per pick with its doors as links, a check-in's Propose is disabled on a draft it would refuse and a failed one says why without parser text, and a setting you can't change says why from the server.
 - **A proposed variant names the row it quotes**, so a quote with its row id in front of it is no longer refused, two joined lines are, a cut quote shows `…`, and a refusal names the words it could not find. GEPA's Pareto set is fixed when the run starts, not by whichever round draws first.
 - **A look-ahead press set for every round reads as standing** and no longer flips to "back to sequential" mid-round; a wait is said once with the time it started, not every ten seconds.

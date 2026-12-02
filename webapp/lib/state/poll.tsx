@@ -18,9 +18,9 @@ import { useMomentAt, useWorkspace, type GoneAddress } from "./workspace";
 
 export const DASHBOARD_PENDING = "Waiting for this run’s dashboard…";
 
-// Whose read failed: the viewed cycle's, pinned or followed, or with no cycle in view the reads that
+// Whose read failed: the viewed cycle's, chosen or followed, or with no cycle in view the reads that
 // list and point at runs; a `GoneAddress` cause is the workspace's own notice, whatever is read now.
-type FailureOf = "pinned" | "followed" | "listing" | GoneAddress["cause"];
+type FailureOf = "chosen" | "followed" | "listing" | GoneAddress["cause"];
 
 const REFUSED_ADDRESS: Record<AddressRefusal, Pick<Said, "label" | "detail">> = {
   retired: {

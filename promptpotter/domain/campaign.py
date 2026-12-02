@@ -50,11 +50,7 @@ def bench_set_of(
         split=split,
         bench_rows=bench_rows,
         scorer_id=scorer_id,
-        models={
-            node: cfg.model
-            for node, cfg in (origin_params.nodes if origin_params else {}).items()
-            if cfg.model is not None
-        },
+        models={} if origin_params is None else origin_params.models,
         origin=origin,
     )
 

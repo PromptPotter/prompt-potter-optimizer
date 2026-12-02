@@ -12,6 +12,7 @@ import {
 import {
   decodeCyclePath,
   encodeCyclePath,
+  ownerOfAddress,
   pathLeaf,
   pathOfAddress,
   pathRoot,
@@ -37,9 +38,12 @@ import {
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
-import type { ListedCampaign } from "@/lib/api/types";
+import { subtreeRead } from "@/lib/api/reads";
+import { CYCLE_PATH_HOP_SEP, type ListedCampaign } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
+import { indexLineage } from "@/lib/derivations";
 import { useActivePointer, useCampaign, useRegistry } from "@/lib/hooks/useRegistry";
+import { shownData, useRead } from "@/lib/hooks/useRead";
 import { useViewMemory } from "./view-memory";
 
 type Hop = CyclePath[number];
@@ -68,8 +72,8 @@ interface WorkspaceState {
   keys: ViewKeys;
   // The view keys' one writer. A round other than the pick's unpicks: a pick reads its own round.
   setViewKeys: (patch: Partial<ViewKeys>) => void;
-  // The subject is a path the operator picked, not the active run followed.
-  pinned: boolean;
+  // The subject is one the operator chose, a campaign's line or a cycle, not the active run followed.
+  chosen: boolean;
   // `resume` is a campaign ROOT row's: view memory may deepen the path.
   navigate: (subject: ViewedSubject, opts?: { resume?: boolean }) => void;
   // Opened again it moves to the end, never shows twice; an omitted key keeps the one it had.
@@ -83,7 +87,7 @@ interface WorkspaceState {
   goneAddress: GoneAddress | null;
 }
 
-// An address the workspace just left or would not open, said for `GONE_NOTICE_MS`: a pinned
+// An address the workspace just left or would not open, said for `GONE_NOTICE_MS`: a chosen
 // cycle whose campaign is gone, or a hash naming no address this version reads, which stays in
 // the bar until the screen moves.
 export interface GoneAddress {
@@ -175,16 +179,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [openHash]);
 
   const { subject, views, keys } = screen;
-  // A campaign's line stands on the leaf its listing serves now; one the listing does not hold is gone.
+  // A campaign's line stands on the leaf it is served now; one its read does not hold is gone. A
+  // nested campaign is no listing's: its top-level campaign's deep read serves it.
   const line = subject !== null && "campaign" in subject ? subject.campaign : null;
-  const lineEntry = line === null ? undefined : byAddress.get(line);
+  const lineOwner = line !== null && line.includes(CYCLE_PATH_HOP_SEP) ? ownerOfAddress(line) : null;
+  const lineTree = useRead(lineOwner ? subtreeRead(lineOwner, null, null) : null);
+  const lineTreeBody = shownData(lineTree);
+  const nested = useMemo(() => indexLineage(lineTreeBody).byAddress, [lineTreeBody]);
+  const lineEntry = line === null ? undefined : (lineOwner ? nested : byAddress).get(line);
   const lineLeaf = lineEntry?.entry_kind === "campaign" ? lineEntry.facts.live_cycle : null;
-  const listingLanded = listing.status === "ready";
+  const lineLanded = (lineOwner ? lineTree : listing).status === "ready";
   useEffect(() => {
-    if (line === null || lineLeaf !== null || !listingLanded) return;
+    if (line === null || lineLeaf !== null || !lineLanded) return;
     setScreen((s) => ({ ...s, subject: null, keys: NO_KEYS }));
     setGoneAddress({ address: line, cause: "gone" });
-  }, [line, lineLeaf, listingLanded]);
+  }, [line, lineLeaf, lineLanded]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // The writer below no-ops when the hash already matches, so this cannot loop against it.
@@ -194,7 +203,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, [openHash]);
 
-  const pinned = subject !== null && "path" in subject ? subject : null;
+  const chosenCycle = subject !== null && "path" in subject ? subject : null;
   const checkin = subject !== null && "draftId" in subject ? subject : null;
 
   // A pin moves only onto a fork of its OWN campaign; the first pointer only sets the baseline.
@@ -202,20 +211,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [prevPointer, setPrevPointer] = useState<string | null>(null);
   if (pointer !== null && pointer !== prevPointer) {
     setPrevPointer(pointer);
-    const root = pinned ? pathRoot(pinned.path) : null;
-    const forkOfPinned =
+    const root = chosenCycle ? pathRoot(chosenCycle.path) : null;
+    const forkOfChosen =
       root !== null &&
       active !== null &&
       root.campaignId === active.campaign_id &&
       root.cycleId !== active.cycle_id;
     // A followed run that moves is a new leaf: its keys go with the old one.
-    if (prevPointer !== null && (forkOfPinned || subject === null)) {
-      setScreen((s) => ({ ...s, subject: forkOfPinned ? null : s.subject, keys: NO_KEYS }));
+    if (prevPointer !== null && (forkOfChosen || subject === null)) {
+      setScreen((s) => ({ ...s, subject: forkOfChosen ? null : s.subject, keys: NO_KEYS }));
     }
   }
 
   // Memoized: consumers key reads and chart `options` on its identity.
-  const pinnedPath = pinned?.path ?? null;
+  const chosenPath = chosenCycle?.path ?? null;
   const viewed: ViewedCycle | null = useMemo(() => {
     const path: CyclePath | null =
       held !== null
@@ -226,21 +235,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
           : null
         : lineLeaf !== null
         ? pathOfAddress(lineLeaf)
-        : pinnedPath;
+        : chosenPath;
     return path
       ? { path, address: encodeCyclePath(path), root: pathRoot(path), leaf: pathLeaf(path) }
       : null;
-  }, [held, subject, active, lineLeaf, pinnedPath]);
+  }, [held, subject, active, lineLeaf, chosenPath]);
   const campaignId = viewed?.root.campaignId ?? null;
   const viewedAddress = viewed?.address ?? null;
 
-  const pinnedPick = pinned?.pick ?? null;
+  const chosenPick = chosenCycle?.pick ?? null;
   const pick = useMemo(
-    () => (viewed && pinnedPick ? { ...pinnedPick, address: pickedAddressOf(viewed.address, pinnedPick) } : null),
-    [viewed, pinnedPick],
+    () => (viewed && chosenPick ? { ...chosenPick, address: pickedAddressOf(viewed.address, chosenPick) } : null),
+    [viewed, chosenPick],
   );
-  const viewedPick = pinnedPick ? formatPick(pinnedPick) : null;
-  const at = pinned?.at ?? null;
+  const viewedPick = chosenPick ? formatPick(chosenPick) : null;
+  const at = chosenCycle?.at ?? null;
 
   // `replaceState`, not `push`: Back leaves the app.
   useEffect(() => {
@@ -264,8 +273,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!campaignId || !viewedAddress) return;
     // Only a pin is remembered: a followed line re-reads its leaf, never the one it stood on.
-    recordView(campaignId, { viewedPath: pinnedPath ? viewedAddress : null, viewedPick });
-  }, [campaignId, viewedAddress, pinnedPath, viewedPick, recordView]);
+    recordView(campaignId, { viewedPath: chosenPath ? viewedAddress : null, viewedPick });
+  }, [campaignId, viewedAddress, chosenPath, viewedPick, recordView]);
 
   const resumed = (to: { path: CyclePath } | { campaign: string }): ViewedSubject => {
     const entry = "campaign" in to ? byAddress.get(to.campaign) : undefined;
@@ -313,8 +322,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const setViewKeys = useCallback(
     (patch: Partial<ViewKeys>) =>
       setScreen((s) => {
-        const pinnedPick = s.subject !== null && "path" in s.subject ? s.subject.pick : null;
-        const unpicks = patch.round !== undefined && pinnedPick && pinnedPick.round !== patch.round;
+        const chosenPick = s.subject !== null && "path" in s.subject ? s.subject.pick : null;
+        const unpicks = patch.round !== undefined && chosenPick && chosenPick.round !== patch.round;
         return {
           ...s,
           subject: unpicks && s.subject !== null && "path" in s.subject ? { ...s.subject, pick: null } : s.subject,
@@ -373,15 +382,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   // Read by `reportAddressGone`, whose identity a polled read holds across renders.
-  const pinnedRef = useRef<CyclePath | null>(pinnedPath);
+  const chosenPathRef = useRef<CyclePath | null>(chosenPath);
   useEffect(() => {
-    pinnedRef.current = pinnedPath;
+    chosenPathRef.current = chosenPath;
   });
 
   // The caller has already confirmed the verdict (`read-cache.ts::GONE_CONFIRM_LIMIT`).
   const reportAddressGone = useCallback(
     (address: string) => {
-      const gone = pinnedRef.current;
+      const gone = chosenPathRef.current;
       if (!gone || encodeCyclePath(gone) !== address) return;
       // Memory would restore the dead address on reload; a reaped `.inner/` leaf's root campaign is still alive.
       recordView(pathRoot(gone).campaignId, { viewedPath: null, viewedPick: null });
@@ -407,8 +416,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       views,
       keys,
       setViewKeys,
-      // A chosen subject, a campaign's line or a pinned cycle: not the followed run.
-      pinned: pinned !== null || line !== null,
+      chosen: chosenCycle !== null || line !== null,
       navigate,
       open,
       reveal,
@@ -426,7 +434,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       views,
       keys,
       setViewKeys,
-      pinned,
+      chosenCycle,
       line,
       navigate,
       open,

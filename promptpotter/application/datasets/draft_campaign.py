@@ -16,12 +16,14 @@ from promptpotter.application.scoring.formula.matchers import matcher_of
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
+from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, PipelineSchema
 from promptpotter.domain.scoring_spec import anchored_criterion_dials
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
@@ -104,6 +106,11 @@ def owned_draft(stores: Stores, draft_id: str) -> DraftFile:
     if data is None:
         raise NotFoundError(f"draft {draft_id!r} not found.", code="draft_not_found")
     return data
+
+
+def draft_ledger(stores: Stores, draft_id: str) -> CycleEventLog:
+    """What a draft's resolver turn bills, which Start moves into the root cycle it mints."""
+    return CycleEventLog.open(CycleDir(stores.drafts.draft_dir(draft_id)))
 
 
 def owned_drafts(stores: Stores) -> list[DraftFile]:

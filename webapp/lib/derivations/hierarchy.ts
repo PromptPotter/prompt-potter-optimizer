@@ -1,6 +1,6 @@
 import type {
   HierarchyCampaign,
-  HierarchyEntry,
+  RunEntry,
   HierarchyTag,
   ListedCampaign,
   Figure,
@@ -36,7 +36,7 @@ export function groupByRoot(entries: readonly ListedCampaign[]): RootGroup[] {
 }
 
 export function campaignAt(
-  byAddress: ReadonlyMap<string, HierarchyEntry>,
+  byAddress: ReadonlyMap<string, RunEntry>,
   address: string,
 ): HierarchyCampaign | null {
   const entry = byAddress.get(address);

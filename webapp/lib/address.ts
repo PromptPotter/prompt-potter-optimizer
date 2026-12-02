@@ -1,8 +1,8 @@
 // The hash: the viewed subject in `domain/cycle_paths.py::Subject`'s hierarchy grammar
 // (`ids.ts::encodeCyclePath`, then `/r{round}/{arm}`), the open views, then the view keys as `;name=value`.
 
-import { CYCLE_PATH_UNIT_SEP } from "@/lib/api/types";
-import { decodeCyclePath, encodeCyclePath, pathOfAddress, validIdComponent, type CyclePath } from "./ids";
+import { CYCLE_PATH_HOP_SEP, CYCLE_PATH_UNIT_SEP } from "@/lib/api/types";
+import { decodeCyclePath, encodeCyclePath, validIdComponent, type CyclePath } from "./ids";
 
 // A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
@@ -70,19 +70,13 @@ export function pickedAddressOf(cycle: string, pick: CandidatePick): string {
 }
 
 // null follows the active run; a check-in's null draft is a fresh one no file or pick has minted. A
-// campaign's served `address` is its LINE: its leaf is the listing's `facts.live_cycle` on every
-// render, so a fork moves it; a `path` is a cycle a person pinned.
+// campaign's served `address` is its LINE, at any depth (`[<chain>~]<campaign>`): its leaf is the
+// served `facts.live_cycle` on every render, so a fork moves it; a `path` is a cycle a person chose.
 export type ViewedSubject =
   | { path: CyclePath; pick?: CandidatePick | null; at?: number | null }
   | { campaign: string }
   | { draftId: string | null }
   | null;
-
-// A campaign's line where the hash spells one: a nested campaign's address holds hops, so it opens
-// the leaf its line stands on now.
-export function lineSubject(campaign: string, liveCycle: string): ViewedSubject {
-  return campaign.includes(CYCLE_PATH_UNIT_SEP) ? { path: pathOfAddress(liveCycle) } : { campaign };
-}
 
 // What rides beside the subject on the viewed leaf; a subject switch clears them.
 // The `;observe=` key, in the order its picker offers it. The Leader shows the leader: the pick
@@ -180,10 +174,14 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
     return draftId !== undefined && validIdComponent(draftId) ? { draftId } : undefined;
   }
   if (head === undefined || isFamily(head.split(KEY_SEP)[0] ?? "")) return null;
-  // Only a hop holds the unit separator: anything else at the head is a campaign's address.
-  if (!head.includes(CYCLE_PATH_UNIT_SEP)) {
+  // A campaign's address ends on an id no unit separator follows: a nested one's chain of hops
+  // leads it (`domain/cycle_paths.py::Subject.address`).
+  const hops = head.split(CYCLE_PATH_HOP_SEP);
+  const last = hops.pop()!;
+  if (!last.includes(CYCLE_PATH_UNIT_SEP)) {
     segs.shift();
-    return validIdComponent(head) ? { campaign: head } : undefined;
+    const chain = hops.length === 0 || decodeCyclePath(hops.join(CYCLE_PATH_HOP_SEP)) !== null;
+    return chain && validIdComponent(last) ? { campaign: head } : undefined;
   }
   const path = decodeCyclePath(head);
   segs.shift();

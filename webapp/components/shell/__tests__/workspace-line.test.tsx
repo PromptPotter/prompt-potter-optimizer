@@ -41,4 +41,28 @@ describe("a campaign's address views its line, never the cycle it stood on when 
     // Pinned to that cycle, the next fork would strand the page on it.
     expect(window.location.hash).toBe(`#/${CAMPAIGN}`);
   });
+
+  it("views a nested campaign's line off its outer's deep read, and the bar names no cycle", async () => {
+    const inner = `${CAMPAIGN}::cycle_a~inner__bbbbbb`;
+    const innerLeaf = `${inner}::cycle_b`;
+    const outer = fixture("HierarchyCampaign");
+    const cycle = fixture("HierarchyCycle");
+    const nested = { ...outer, address: inner, facts: { ...outer.facts, live_cycle: innerLeaf }, children: [] };
+    const tree = { ...outer, address: CAMPAIGN, children: [{ ...cycle, address: `${CAMPAIGN}::cycle_a`, children: [nested] }] };
+    vi.stubGlobal("fetch", async (url: string) => {
+      const path = decodeURIComponent(new URL(url, "http://x").pathname);
+      if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
+      if (path.endsWith("/hierarchy")) return Response.json({ entries: [], docked: [] });
+      if (path.endsWith(`/hierarchy/${CAMPAIGN}`)) return Response.json(tree);
+      return new Response(null, { status: 404 });
+    });
+    window.history.replaceState(null, "", `#/${inner}`);
+    render(
+      <InWorkspace>
+        <Viewed />
+      </InWorkspace>,
+    );
+    expect(await screen.findByText(innerLeaf)).toBeTruthy();
+    expect(window.location.hash).toBe(`#/${inner}`);
+  });
 });

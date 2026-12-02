@@ -10,9 +10,9 @@ from pydantic import ValidationError
 from promptpotter.application.bench.task_context import (
     CheckinOutput,
     checkin_output,
-    draft_ledger,
     run_checkin,
 )
+from promptpotter.application.datasets.draft_campaign import draft_ledger
 from promptpotter.application.datasets.origin_readiness import (
     ChecklistField,
     checkin_questions,

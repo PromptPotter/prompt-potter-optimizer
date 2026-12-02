@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleDir, WorkspaceDir
 from promptpotter.domain.records import CycleRecord
-from promptpotter.infrastructure.run_scope import UNBOUND, held, run_scope
+from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, ledger_log
@@ -53,14 +54,20 @@ class CycleEventLog:
         return LedgerIndex.of(self.path).line_count()
 
 
+class MutedLog:
+    """A probe render's ledger: every cycle's records land nowhere (`append_record` answers ``None``)."""
+
+    path = Path(os.devnull)
+
+
 def bound_ledger(what: str) -> CycleEventLog | None:
     """The run scope's ledger; ``None`` where a probe render mutes it."""
-    if (ledger := run_scope().ledger) is UNBOUND:
+    if (ledger := run_scope().ledger) is None:
         raise RuntimeError(
             f"{what}: no cycle ledger is bound, so this record would reach no file. Bind one "
             "where the entry opens its run scope (`run_optimization`, `verb_ledger`)."
         )
-    return None if ledger is None else held(ledger, CycleEventLog)
+    return None if isinstance(ledger, MutedLog) else held(ledger, CycleEventLog)
 
 
 def append_record(
@@ -71,7 +78,7 @@ def append_record(
     the append. ``None``: the scope is muted, every cycle's. A failed append raises to the call site."""
     if on is None:
         ledger = bound_ledger(type(records[0]).__name__)
-    elif (bound := run_scope().ledger) is None:
+    elif isinstance(bound := run_scope().ledger, MutedLog):
         ledger = None
     else:
         ledger = CycleEventLog.open(on)

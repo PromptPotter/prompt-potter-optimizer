@@ -3,7 +3,8 @@ import type {
   LineageNode,
   HierarchyCampaign,
   HierarchyCycle,
-  SubtreeEntry,
+  HierarchyEntry,
+  HierarchyRow,
   SubjectReading,
   DisplayMetric,
 } from "@/lib/api/types";
@@ -54,7 +55,7 @@ export function selectedNodeOf(node: HierarchyCandidate, cycleId: string): Selec
 }
 
 export interface LineageIndex {
-  byAddress: ReadonlyMap<string, HierarchyCampaign | HierarchyCycle | HierarchyCandidate>;
+  byAddress: ReadonlyMap<string, HierarchyRow>;
   // Every cycle at any depth, a campaign's root first.
   cycles: readonly HierarchyCycle[];
   candidates: readonly HierarchyCandidate[];
@@ -64,10 +65,10 @@ export const EMPTY_LINEAGE: LineageIndex = { byAddress: new Map(), cycles: [], c
 
 export function indexLineage(root: HierarchyCampaign | null): LineageIndex {
   if (!root) return EMPTY_LINEAGE;
-  const byAddress = new Map<string, HierarchyCampaign | HierarchyCycle | HierarchyCandidate>();
+  const byAddress = new Map<string, HierarchyRow>();
   const cycles: HierarchyCycle[] = [];
   const candidates: HierarchyCandidate[] = [];
-  const visit = (entry: SubtreeEntry): void => {
+  const visit = (entry: HierarchyEntry): void => {
     if (entry.entry_kind !== "round") byAddress.set(entry.address, entry);
     if (entry.entry_kind === "cycle") cycles.push(entry);
     if (entry.entry_kind === "candidate") candidates.push(entry);
@@ -119,13 +120,20 @@ export function candidatesOf(cycle: HierarchyCycle): HierarchyCandidate[] {
   return cycle.children.flatMap((c) => (c.entry_kind === "round" ? c.children : []));
 }
 
-// By its hierarchy address: one arm re-measured in two rounds is two candidates.
+// By its hierarchy address on the cycle of *path*'s line that walked its round: a round below a
+// fork's cut is its parent line's (`CycleSpawn.cut_round`), so an arm a fork inherited resolves
+// where it ran. One arm re-measured in two rounds is two candidates.
 export function armAt(
   index: LineageIndex,
   path: CyclePath | null,
   pick: CandidatePick,
 ): HierarchyCandidate | null {
-  const entry = path && index.byAddress.get(pickedAddressOf(encodeCyclePath(path), pick));
+  let cycle = cycleAt(index, path);
+  while (cycle?.facts.spawn && pick.round < cycle.facts.spawn.cut_round) {
+    const parent = index.byAddress.get(cycle.facts.spawn.parent);
+    cycle = parent?.entry_kind === "cycle" ? parent : null;
+  }
+  const entry = cycle && index.byAddress.get(pickedAddressOf(cycle.address, pick));
   return entry?.entry_kind === "candidate" ? entry : null;
 }
 

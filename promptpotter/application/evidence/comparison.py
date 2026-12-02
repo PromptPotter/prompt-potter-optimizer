@@ -126,7 +126,6 @@ class Comparability(StrictModel):
 
     verdict: bool | None
     reason: ComparabilityReason
-    datasets: list[str]
     note: str
     roster_note: str | None
 
@@ -163,15 +162,11 @@ class EvidencePower(StrictModel):
 
 
 class ArmReplicate(StrictModel):
-    """One arm — a CONFIGURATION identity, which is what the word keeps meaning here — that ran
-    more than once. Computed over ``campaign`` subjects only: a cycle and a candidate share their
-    campaign's round-0 hashes, so grouping them by it would report a branch as a replicate of the
-    trunk it grew out of. ``level_spread`` is the cheapest noise reading on the board — taken from
-    campaigns already paid for, and invisible to a roster that lists campaigns rather than arms.
-
-    It is a noise reading ONLY at ``n_instruments == 1``. Above that the arm was held constant while
-    the INSTRUMENT moved underneath it, so the spread measures the engine's own drift and is served
-    as that — a replicate that was never one is the more useful finding, but it is not noise."""
+    """One arm — a CONFIGURATION identity — run more than once on one bank under one set of target
+    models. Over ``campaign`` subjects only: a cycle and a candidate share their campaign's round-0
+    hashes, so a branch would read as a replicate of its trunk. ``level_spread`` is the cheapest
+    noise reading on the board, from campaigns already paid for — ONLY at ``n_instruments == 1``:
+    above it the INSTRUMENT moved under the held arm, and the spread is the engine's own drift."""
 
     arm_id: str
     campaign_ids: list[str]
@@ -299,18 +294,19 @@ class _RowVerdict(NamedTuple):
 def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
     if not rows:
         return []
-    majority_dataset = Counter(r.dataset_name for r in rows).most_common(1)[0][0]
+    majority_bank = Counter(r.dataset_hash for r in rows).most_common(1)[0][0]
+    majority_name = next(r.dataset_name for r in rows if r.dataset_hash == majority_bank)
     stamped = [r.ability for r in rows if r.ability is not None]
     majority_id = Counter(a.ruler.id for a in stamped).most_common(1)[0][0] if stamped else None
     majority = next((a for a in stamped if a.ruler.id == majority_id), None)
 
     def verdict(row: SubjectReading) -> _RowVerdict:
-        if row.dataset_name != majority_dataset:
+        if row.dataset_hash != majority_bank:
             return _RowVerdict(
                 False,
                 "datasets_differ",
                 f"Measured on {row.dataset_name or 'another dataset'}, while the rest of this "
-                f"selection is on {majority_dataset or 'a different one'} — they share no "
+                f"selection is on {majority_name or 'a different one'} — they share no "
                 f"question, so nothing here pairs and only its own level is readable.",
             )
         # Unknown, never a yes: an unstamped origin may sit on any scale.
@@ -336,12 +332,13 @@ def stamp_comparable(rows: list[SubjectReading]) -> list[SubjectReading]:
 
 
 def replicates(rows: list[SubjectReading]) -> list[ArmReplicate]:
-    by_arm: dict[str, list[SubjectReading]] = {}
+    by_arm: dict[tuple[str, str, tuple[tuple[str, str], ...]], list[SubjectReading]] = {}
     for row in rows:
         if row.kind == "campaign" and row.arm_id is not None:
-            by_arm.setdefault(row.arm_id, []).append(row)
+            ran = (row.arm_id, row.dataset_hash, tuple(sorted(row.models.items())))
+            by_arm.setdefault(ran, []).append(row)
     out = []
-    for arm, same in sorted(by_arm.items()):
+    for (arm, _, _), same in sorted(by_arm.items()):
         levels = [r.estimate.value for r in same if r.estimate is not None]
         if len(levels) > 1:
             out.append(
@@ -397,7 +394,6 @@ def comparability(rows: list[SubjectReading]) -> Comparability:
     return Comparability(
         verdict=verdict,
         reason=reason,
-        datasets=sorted({r.dataset_name for r in rows if r.dataset_name}),
         note=note,
         roster_note=(
             next(iter(notes))

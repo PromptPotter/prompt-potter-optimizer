@@ -9,10 +9,7 @@ from pydantic import Field, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, routed
-from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
-from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.optimizer_template import (
     PROMPT_FIELDS,
     FilledPrompt,
@@ -20,7 +17,6 @@ from promptpotter.domain.optimizer_template import (
 )
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -182,28 +178,6 @@ def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
     return narrowed
 
 
-def campaign_framing(
-    stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition | None
-) -> TaskDecomposition:
-    if campaign_config.task_framing == "off":
-        return TaskDecomposition()
-    return committed_task_context(stores, dataset)
-
-
-def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) -> TaskDecomposition:
-    """A PURE read, so identity may use it: a decomposition needs the cycle a mint is still computing.
-    An upload's own framing wins; an install's yields to the one this tenant decomposed or edited,
-    which the read-only tier cannot hold. A blank record is absent; one over budget is refused here."""
-    if dataset is None:
-        return TaskDecomposition()
-    committed = dataset.framing.framing
-    decomposed = stores.tenant_datasets.load_task_context(dataset.name)
-    tiers = (committed, decomposed) if dataset.tier == "yours" else (decomposed, committed)
-    framing = next((held for held in tiers if held), TaskDecomposition())
-    framing.check_budget(source=f"{dataset.name}'s committed framing")
-    return framing
-
-
 async def run_checkin(
     *,
     response_model: type[CheckinOutput],
@@ -212,18 +186,13 @@ async def run_checkin(
     stores: Stores,
 ) -> tuple[CheckinOutput, int]:
     """Every record the call writes lands on the scope's ledger, which its door binds over the
-    draft's (`draft_ledger`): no run scope stands at a turn."""
+    draft's (`draft_campaign.py::draft_ledger`): no run scope stands at a turn."""
     return await answer(
         checkin_call_context(stores),
         response_model,
         FilledPrompt({}, {"consultation_instruction": consultation_instruction}),
         user_content=user_content,
     )
-
-
-def draft_ledger(stores: Stores, draft_id: str) -> CycleEventLog:
-    """What a draft's resolver turn bills, which Start moves into the root cycle it mints."""
-    return CycleEventLog.open(CycleDir(stores.drafts.draft_dir(draft_id)))
 
 
 def checkin_call_context(stores: Stores) -> LLMCallContext:

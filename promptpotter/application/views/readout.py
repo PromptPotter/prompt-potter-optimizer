@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Literal
 
-from promptpotter.application.bench.task_context import campaign_framing
+from promptpotter.application.datasets.authored import campaign_framing
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
 from promptpotter.application.optimizer_contract import ReviewReading
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank

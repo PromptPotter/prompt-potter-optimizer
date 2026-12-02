@@ -344,7 +344,6 @@ def _graded_cycle(stores: Stores, campaign_id: str, cycle_dir: Path) -> _Cycle |
 class _Head(NamedTuple):
     cycle_dir: Path
     label: str
-    dataset_name: str
     created_at: str
     point: _ChainPoint
     authorship: str
@@ -356,6 +355,8 @@ class _Head(NamedTuple):
 class _CycleBasis(NamedTuple):
     # Its campaign's treatment digest: replicates of one behaviour key pair, whoever minted them.
     arm_id: str
+    dataset_hash: str
+    dataset_name: str
     instrument_id: str
     # The fit the last close read its series on, so every subject of the cycle levels on one scale.
     scale: JudgingRuler | None
@@ -604,7 +605,6 @@ def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id:
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     stores, cycle_dir = at.stores, at.cycle_dir
-    dataset_name = at.campaign.dataset_name
     if spec.kind == "campaign":
         cycle = _graded_cycle(stores, spec.campaign_id, cycle_dir)
         origin = cycle.point(0) if cycle is not None else None
@@ -615,7 +615,6 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         return _Head(
             cycle_dir=cycle_dir,
             label=campaign_short_label(at.campaign),
-            dataset_name=dataset_name,
             created_at=at.campaign.created_at,
             point=c0,
             authorship=_authorship(c0, c0_index),
@@ -647,7 +646,6 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     return _Head(
         cycle_dir=cycle_dir,
         label=spec.cycle_id if spec.kind == "cycle" else point.label,
-        dataset_name=dataset_name,
         created_at="" if index is None else index.created_at,
         point=masked,
         authorship=_authorship(masked, index),
@@ -811,7 +809,7 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
     spend_by_round = stores.campaigns.read(hop, SPEND_BY_ROUND)
-    instrument_id = drawn_partition(stores.campaigns, hop).instrument_id
+    drawn = drawn_partition(stores.campaigns, hop)
     opt = cycle_config(stores, at).config.optimization
     scale = (
         None
@@ -824,7 +822,9 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
     )
     return _CycleBasis(
         arm_id=campaign.treatment.digest,
-        instrument_id=instrument_id,
+        dataset_hash=drawn.dataset_hash,
+        dataset_name=campaign.dataset_name,
+        instrument_id=drawn.instrument_id,
         scale=scale,
         # No bill at all priced nothing (`None`); bills summing to 0 measured it.
         spend_usd=stores.campaigns.read(hop, LEDGER_SPEND).spend.total_used_usd
@@ -862,7 +862,9 @@ def _reading_row(
         cycle_id=spec.cycle_id or head.cycle_dir.name,
         candidate_id=head.point.candidate_id,
         label=head.label,
-        dataset_name=head.dataset_name,
+        dataset_hash=cycle.dataset_hash,
+        dataset_name=cycle.dataset_name,
+        models=state.individual.pipeline_params.models,
         created_at=head.created_at,
         comparable=None,
         comparable_note="",

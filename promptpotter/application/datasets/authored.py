@@ -27,6 +27,7 @@ from promptpotter.domain.layer_fold import (
 )
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import KnobLayer
+from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
@@ -244,6 +245,28 @@ class DatasetDefinition(ResolvedDataset):
     def endpoint(self) -> str | None:
         """``pipeline.endpoint``: which of its connector's named addresses it runs on (`Endpoint`)."""
         return named if isinstance(named := self.pipeline.get("endpoint"), str) else None
+
+
+def campaign_framing(
+    stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition | None
+) -> TaskDecomposition:
+    if campaign_config.task_framing == "off":
+        return TaskDecomposition()
+    return committed_task_context(stores, dataset)
+
+
+def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) -> TaskDecomposition:
+    """A PURE read, so identity may use it: a decomposition needs the cycle a mint is still computing.
+    An upload's own framing wins; an install's yields to the one this tenant decomposed or edited,
+    which the read-only tier cannot hold. A blank record is absent; one over budget is refused here."""
+    if dataset is None:
+        return TaskDecomposition()
+    committed = dataset.framing.framing
+    decomposed = stores.tenant_datasets.load_task_context(dataset.name)
+    tiers = (committed, decomposed) if dataset.tier == "yours" else (decomposed, committed)
+    framing = next((held for held in tiers if held), TaskDecomposition())
+    framing.check_budget(source=f"{dataset.name}'s committed framing")
+    return framing
 
 
 def connector_of(pipeline: Mapping[str, Any]) -> Connector | None:

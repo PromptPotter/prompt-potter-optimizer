@@ -107,9 +107,13 @@ def levels_by_subject(
     rows: list[SubjectReading], configs: Mapping[str, dict[str, str]]
 ) -> dict[str, dict[str, str]]:
     """A key only some subjects carry stays, at `_UNSET_LEVEL` for the rest: a missing param is a finding."""
+    names: dict[str, set[str]] = {}
+    for row in rows:
+        names.setdefault(row.dataset_hash, set()).add(row.dataset_name or _UNSET_LEVEL)
     candidates: dict[str, dict[str, str]] = {}
     for row in rows:
-        flat = {_DATASET_FACTOR: row.dataset_name or _UNSET_LEVEL}
+        bank = row.dataset_hash
+        flat = {_DATASET_FACTOR: f"{' · '.join(sorted(names[bank]))} @{bank[:8]}"}
         flat.update(configs.get(row.key) or {})
         candidates[row.key] = flat
 
@@ -123,7 +127,7 @@ def levels_by_subject(
 
 
 def _poolable(rows: list[SubjectReading], spec: MetricSpec) -> bool:
-    return spec.unit in _POOLABLE_UNITS or len({r.dataset_name for r in rows}) == 1
+    return spec.unit in _POOLABLE_UNITS or len({r.dataset_hash for r in rows}) == 1
 
 
 def _pool_note(spec: MetricSpec, poolable: bool) -> str:

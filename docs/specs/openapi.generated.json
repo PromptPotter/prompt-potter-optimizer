@@ -1116,7 +1116,7 @@
       },
       "ArmReplicate": {
         "additionalProperties": false,
-        "description": "One arm — a CONFIGURATION identity, which is what the word keeps meaning here — that ran\nmore than once. Computed over ``campaign`` subjects only: a cycle and a candidate share their\ncampaign's round-0 hashes, so grouping them by it would report a branch as a replicate of the\ntrunk it grew out of. ``level_spread`` is the cheapest noise reading on the board — taken from\ncampaigns already paid for, and invisible to a roster that lists campaigns rather than arms.\n\nIt is a noise reading ONLY at ``n_instruments == 1``. Above that the arm was held constant while\nthe INSTRUMENT moved underneath it, so the spread measures the engine's own drift and is served\nas that — a replicate that was never one is the more useful finding, but it is not noise.",
+        "description": "One arm — a CONFIGURATION identity — run more than once on one bank under one set of target\nmodels. Over ``campaign`` subjects only: a cycle and a candidate share their campaign's round-0\nhashes, so a branch would read as a replicate of its trunk. ``level_spread`` is the cheapest\nnoise reading on the board, from campaigns already paid for — ONLY at ``n_instruments == 1``:\nabove it the INSTRUMENT moved under the held arm, and the spread is the engine's own drift.",
         "properties": {
           "arm_id": {
             "title": "Arm Id",
@@ -4315,13 +4315,6 @@
         "additionalProperties": false,
         "description": "Whether the selection's ABSOLUTE levels are one quantity, and WHY — two ways to fail and a\nreader must be able to tell them apart.\n\n``verdict`` is ``None`` for UNKNOWN, which is not ``True`` and must never render as it.\n``datasets_differ`` dominates: subjects on different datasets measure different things, so no\nruler agreement could rescue the comparison. Their cells never intersect either, which is why\nthe variance decomposition is correctly absent rather than empty.\n\nThis is the SELECTION's verdict; ``SubjectReading.comparable`` is the same question asked of\none channel, and it is what a surface strikes a row through on.",
         "properties": {
-          "datasets": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Datasets",
-            "type": "array"
-          },
           "note": {
             "title": "Note",
             "type": "string"
@@ -4362,7 +4355,6 @@
         "required": [
           "verdict",
           "reason",
-          "datasets",
           "note",
           "roster_note"
         ],
@@ -17879,6 +17871,10 @@
             ],
             "title": "Cycle Spend Usd"
           },
+          "dataset_hash": {
+            "title": "Dataset Hash",
+            "type": "string"
+          },
           "dataset_name": {
             "title": "Dataset Name",
             "type": "string"
@@ -17954,6 +17950,13 @@
               }
             ]
           },
+          "models": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Models",
+            "type": "object"
+          },
           "n_cells": {
             "title": "N Cells",
             "type": "integer"
@@ -18027,7 +18030,9 @@
           "cycle_id",
           "candidate_id",
           "label",
+          "dataset_hash",
           "dataset_name",
+          "models",
           "created_at",
           "comparable",
           "comparable_note",

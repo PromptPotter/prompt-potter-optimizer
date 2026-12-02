@@ -5,8 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from promptpotter.application.bench.line import own_level
-from promptpotter.application.bench.task_context import campaign_framing
-from promptpotter.application.datasets.authored import DatasetDefinition
+from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank

@@ -6,8 +6,8 @@
 .run-actions{flex:0 0 auto;margin-left:auto;display:inline-flex;align-items:center}
 .run-id{flex:0 0 auto;display:inline-flex;align-items:center;gap:var(--space-4);white-space:nowrap;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary)}
 .run-setup{min-width:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
-.run-setup-vendors{display:inline-flex;align-items:baseline;gap:2px;margin-inline-end:var(--space-6)}
-.run-setup-vendors:empty{display:none}
+.run-models{display:inline-flex;align-items:baseline;gap:var(--space-6);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono);color:var(--color-text-secondary)}
+.run-model{display:inline-flex;align-items:baseline;gap:2px}
 .run-setup .said{margin-inline-start:var(--space-8)}
 .run-setup-toggle{display:none;flex:0 0 auto;padding:0 var(--space-4);border:0;background:none;font:inherit;color:var(--color-accent);cursor:pointer}
 /* The header's own rule closes it: the figure row draws none here, and wraps at the column's width. */
@@ -28,7 +28,10 @@
 /* The phone's masthead: its title row leads with the way back. */
 @media (max-width:880px){
   .run-header{padding:var(--safe-top) var(--space-8) var(--space-6)}
-  .run-title{align-items:center}
+  /* The dataset and model ids are read whole: the row wraps before either is cut. */
+  .run-title{align-items:center;flex-wrap:wrap;row-gap:0}
+  .run-name,.run-models{flex:0 1 auto;max-width:100%}
+  .run-models{font-size:var(--text-xs)}
   .run-back{display:inline-flex;align-items:center;gap:2px;padding:var(--space-8)}
   .run-name{font-size:var(--text-md);font-weight:500}
   .run-setup-lines{flex:1 1 auto;min-width:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}

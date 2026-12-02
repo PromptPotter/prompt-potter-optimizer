@@ -5,9 +5,9 @@ import type {
   CycleHop,
   HierarchyCampaign,
   HierarchyCycle,
-  HierarchyEntry,
   HierarchyResponse,
   ListedCampaign,
+  RunEntry,
   UnstartedCampaign,
 } from "@/lib/api/types";
 import { campaignAt } from "@/lib/derivations";
@@ -22,7 +22,7 @@ interface RegistryIndex {
   // The open check-ins, most recently edited first; each `address` is its draft id.
   unstarted: readonly UnstartedCampaign[];
   // An unstarted campaign is reached by its check-in, never an address here.
-  byAddress: ReadonlyMap<string, HierarchyEntry>;
+  byAddress: ReadonlyMap<string, RunEntry>;
   running: readonly HierarchyCycle[];
 }
 
@@ -43,7 +43,7 @@ function indexOf(body: HierarchyResponse | null): RegistryIndex {
   if (hit) return hit;
   const entries = body.entries;
   const started = entries.filter((c): c is HierarchyCampaign => c.entry_kind === "campaign");
-  const byAddress = new Map<string, HierarchyEntry>();
+  const byAddress = new Map<string, RunEntry>();
   for (const campaign of started) {
     byAddress.set(campaign.address, campaign);
     for (const cycle of campaign.children) byAddress.set(cycle.address, cycle);
@@ -70,7 +70,7 @@ export function useRegistry(): RegistryIndex & { read: ReadResult<HierarchyRespo
   return useMemo(() => ({ read, ...index }), [read, index]);
 }
 
-export function useEntry(address: string | null): HierarchyEntry | null {
+export function useEntry(address: string | null): RunEntry | null {
   const { byAddress } = useRegistry();
   return address === null ? null : (byAddress.get(address) ?? null);
 }

@@ -1,5 +1,5 @@
 import type { APIRequestContext } from "@playwright/test";
-import type { HierarchyCycle, SubtreeEntry } from "@/lib/api/types";
+import type { HierarchyCycle, HierarchyEntry } from "@/lib/api/types";
 import { encodeCyclePath, pathOfAddress, type CyclePath } from "@/lib/ids";
 import { test, expect, open, campaigns, DASHBOARD_VIEWS } from "../harness";
 import { DESKTOP } from "../world";
@@ -14,7 +14,7 @@ type Found = { outer: CyclePath; named: HierarchyCycle[]; row: string };
 const hashOf = (path: CyclePath) => `#/${encodeCyclePath(path)}`;
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function cellsOf(n: SubtreeEntry, out: Cell[] = []): Cell[] {
+function cellsOf(n: HierarchyEntry, out: Cell[] = []): Cell[] {
   for (const c of n.children) {
     const cell = c.entry_kind === "cycle" && c.facts.task && pathOfAddress(c.address).length === 2;
     if (cell && n.entry_kind === "campaign") {
@@ -30,7 +30,7 @@ async function outerServing(request: APIRequestContext): Promise<Found | null> {
   for (const c of await campaigns(request)) {
     const res = await request.get(`${API}/hierarchy/${encodeURIComponent(c.id)}`);
     if (!res.ok()) continue;
-    const cells = cellsOf((await res.json()) as SubtreeEntry);
+    const cells = cellsOf((await res.json()) as HierarchyEntry);
     // Two arms measure one task, so a name may draw several rows: any of them is a correct landing.
     const first = cells[0];
     if (first) {
@@ -68,9 +68,10 @@ test("a seat cell drills into the inner run that measured it", DESKTOP, async ({
   }, `the tree lists no row for seat cell ${name}`).toPass({ timeout: 60_000, intervals: [1_000] });
   await row.click();
 
+  // The row is its inner campaign's line: the hash names that campaign (`[<chain>~]<campaign>`), no cycle.
   const landedOn = () => {
     const hash = new URL(page.url()).hash;
-    return named.find((c) => new RegExp(`^${escape(hashOf(pathOfAddress(c.address)))}(/|$)`).test(hash)) ?? null;
+    return named.find((c) => new RegExp(`^#/${escape(c.parent ?? "")}(/|;|$)`).test(hash)) ?? null;
   };
   await expect
     .poll(() => landedOn() !== null, { message: `${name} did not drill to a hop it names` })

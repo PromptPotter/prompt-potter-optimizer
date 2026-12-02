@@ -7,8 +7,7 @@ from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
-from promptpotter.application.bench.task_context import campaign_framing
-from promptpotter.application.datasets.authored import DatasetDefinition
+from promptpotter.application.datasets.authored import DatasetDefinition, campaign_framing
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
 from promptpotter.application.initialization.scoring_scope import scorer_setup

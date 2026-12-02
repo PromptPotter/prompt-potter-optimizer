@@ -3526,6 +3526,34 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     assert not again.refunds, "a landing refunded a campaign twice"
 
 
+def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_stores: Stores) -> None:
+    # A dry run is a plan (KERN): a book past SNAPSHOT_MIN_LINES once pickled its fold at the read.
+    campaigns, book = built_stores.campaigns, built_stores.charges
+    hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
+    ledger = laid_ledger(campaigns.cycle_dir(hop))
+    bill = billed_call(0.25, hold_id="in").money
+    assert isinstance(bill, Bill)
+    on = {"in": book.held_on(ledger.path), **{f"o{n}": None for n in range(500)}}
+    booked(
+        book,
+        *(
+            Hold(hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
+                 resource="optimizer", node="l1_generate", ledger=at)
+            for hold_id, at in on.items()
+        ),
+        bill,
+    )  # fmt: skip
+    ledger.path.parent.mkdir(parents=True, exist_ok=True)
+    ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
+    home = built_stores.root.home
+    before = sorted(path for path, _st in store_io.iter_files(home))
+    planned = plan_landing(built_stores.root, reset=False)
+    assert [one.unit for one in planned.refunds] == [campaigns.campaign_root_dir(hop.campaign_id)]
+    assert sorted(path for path, _st in store_io.iter_files(home)) == before, (
+        "a landing's plan wrote under the data root it planned"
+    )
+
+
 @pytest.mark.usefixtures("optimizing_memory")
 def test_a_job_file_that_does_not_load_is_named_in_machine_status_and_the_rest_listed(
     tmp_path: Path,

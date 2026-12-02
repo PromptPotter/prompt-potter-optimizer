@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Evidence, SubjectReading, HierarchyEntry } from "@/lib/api/types";
+import type { Evidence, SubjectReading, RunEntry } from "@/lib/api/types";
 import type { CladogramChannel } from "@/components/candidates/Forest";
 import { useCompareSelection } from "@/lib/state/compare-selection";
 import { subjectRoot } from "@/lib/api/reads";
@@ -21,7 +21,7 @@ export function ChannelCards({
   byAddress,
 }: {
   evidence: Evidence;
-  byAddress: ReadonlyMap<string, HierarchyEntry>;
+  byAddress: ReadonlyMap<string, RunEntry>;
 }) {
   // Read off the request, not the response, so a channel that answered nothing still gets a card.
   const { subjects } = useCompareSelection();

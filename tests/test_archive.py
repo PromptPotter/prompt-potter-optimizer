@@ -63,7 +63,14 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
+from promptpotter.application.evidence.comparison import (
+    ComparabilityReason,
+    comparability,
+    replicates,
+)
+from promptpotter.application.evidence.grid import levels_by_subject
 from promptpotter.application.evidence.read import select_evidence
+from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
     LineOwners,
@@ -3087,3 +3094,31 @@ def test_a_lines_head_to_head_row_counts_the_lines_rounds(displaced: Shared) -> 
     assert evidence.head_to_head is not None, "guard"
     [row] = evidence.head_to_head.rows
     assert row.rounds == len(line) - 1, f"the row counts {row.rounds} of the line's {len(line) - 1}"
+
+
+# 6. Two subjects compare when they measured the same bank
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared) -> None:
+    # Two names on one bank read `datasets_differ`, so `evidence <dataset>` refused its own pool.
+    hop, _ = line.made
+    with line.reading() as stores:
+        [read] = select_evidence(stores, subjects=[Subject(hop.campaign_id)]).subjects
+
+    def twin(**moved: object) -> SubjectReading:
+        return read.model_copy(update={"key": "twin", "campaign_id": "twin", **moved})
+
+    alone = comparability([read]).reason
+    cases: list[tuple[dict[str, object], ComparabilityReason, int, bool]] = [
+        # moved on the twin -> the selection's reason, its replicate arms, a dataset factor
+        ({"dataset_name": "relabelled"}, alone, 1, False),
+        ({"dataset_hash": "another-bank"}, "datasets_differ", 0, True),
+        ({"models": {"n": "another-model"}}, alone, 0, False),
+    ]
+    for moved, reason, n_replicates, factor in cases:
+        rows = [read, twin(**moved)]
+        assert comparability(rows).reason == reason, f"{moved}: {comparability(rows).reason}"
+        assert len(replicates(rows)) == n_replicates, f"{moved}: {replicates(rows)}"
+        levels = levels_by_subject(rows, {})
+        assert ("dataset" in levels[read.key]) == factor, f"{moved}: {levels}"

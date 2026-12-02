@@ -326,8 +326,8 @@ def _refunds(books: Sequence[Path], units: Sequence[Path]) -> tuple[Refunded, ..
         book = ChargeBook(path.parent)
         grant = GrantStore(path.parent).load()
         since = None if grant is None else grant.granted_at
-        for unit in units:
-            if (billed := billed_under(book, unit, since=since)) != ZERO_SPEND:
+        for unit, billed in billed_under(book, units, since=since).items():
+            if billed != ZERO_SPEND:
                 refunds.append(Refunded(book, unit, BankedSpend.of(billed)))
     return tuple(refunds)
 
