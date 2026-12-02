@@ -17189,7 +17189,7 @@
       },
       "SpendCount": {
         "additionalProperties": false,
-        "description": "A spend book's count, by part, each an amount: the ceiling's stop and a send's room both\nread `out` beside `counted`.",
+        "description": "A spend book's count, by part, each an amount: the ceiling's stop reads `counted`, and a\nsend's room `out` beside it.",
         "properties": {
           "billed": {
             "$ref": "#/components/schemas/Budget",

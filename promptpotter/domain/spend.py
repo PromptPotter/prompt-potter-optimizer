@@ -349,8 +349,8 @@ NOTHING_METERED = Budget.amount(0.0, 0)
 
 
 class SpendCount(FrozenModel):
-    """A spend book's count, by part, each an amount: the ceiling's stop and a send's room both
-    read `out` beside `counted`."""
+    """A spend book's count, by part, each an amount: the ceiling's stop reads `counted`, and a
+    send's room `out` beside it."""
 
     billed: Budget = Field(description="Sent and billed, or priced off the rate table.")
     unreported: Budget = Field(

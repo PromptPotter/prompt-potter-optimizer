@@ -4497,10 +4497,10 @@ def _capo_says() -> Callable[[dict[str, Any]], str]:
     return says
 
 
-# A world cell priced at 1.0 USD (`FakeBackend.cell_usd`); the origin's walk is 24 cells. The world's
-# backend serves no per-send bound (`cell_bound` is None), so admission cuts nothing early: the
-# bench's set-aside ($11.00 at this price) and the cells themselves are what the share counts. The
-# proposer's calls stay at $0 (their model is unlisted), which keeps the cut on the cells.
+# A world cell priced at 1.0 USD (`FakeBackend.cell_usd`), held at the $0.0193 the world's backend
+# serves; the origin's walk is 24 cells. The bench's set-aside ($11.00 at this price) and the cells
+# themselves are what the share counts. The proposer's calls stay at $0 (their model is unlisted),
+# which keeps the cut on the cells.
 _CELL_USD = 1.0
 _ORIGIN_CELLS = 24
 

@@ -408,13 +408,17 @@ class JobRegistry:
         """`holders.py::in_flight` over this jobs dir: what every live listing reads, and the quota."""
         return in_flight(self._dir, job)
 
+    def list_unreaped(self, *, user_id: str | None = None) -> list[Job]:
+        """Each job the sweep has yet to release, its producer gone: named here, never released."""
+        return [j for j in self._indexed_jobs(user_id) if not self.in_flight(j)]
+
     def _live(self, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
+        return [j for j in self._indexed_jobs(user_id) if wanted(j) and self.in_flight(j)]
+
+    def _indexed_jobs(self, user_id: str | None) -> Iterator[Job]:
         """Read off the live-jobs index, never a glob of every job file."""
-        return [
-            j
-            for j in self._loaded(self._path(job_id) for job_id in self._indexed())
-            if user_id in (None, j.user_id) and wanted(j) and self.in_flight(j)
-        ]
+        indexed = self._loaded(self._path(job_id) for job_id in self._indexed())
+        return (j for j in indexed if user_id in (None, j.user_id))
 
     def _indexed(self) -> tuple[str, ...]:
         path = self._dir / LIVE_JOBS_INDEX

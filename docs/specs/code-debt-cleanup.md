@@ -144,6 +144,12 @@ and `landing_key.py`; what it found is a row below).
   box left one `.cache/ledger-folds/*.pickle`, so a second dry-run proved 808 files where the first proved 807.
   A ledger read under the landing snapshots its fold. Root: a dry-run's reads write nothing. **Re-test:** a
   dry-run leaves the data root's file list unchanged.
+- **The dashboard says its stop twice** (read 12-02 by `offline_run.py::stop_as_declared`): `DashboardFacts.stop_reason`
+  names an end only, so a paused cycle serves `stop` "paused" beside a `stop_reason` of none. **Re-test:** one
+  field states a cycle's last declared phase, and nothing beside it.
+- **A cell that stops a walk files no `sample_scored` line** (read 12-02, capo/gated and potter/crossed): it is in
+  `round_closed.cells` and the archive only, so a reader of the line by kind misses it. **Re-test:** every cell a
+  round holds is one line of one kind.
 
 ## 03 · Runner, round, bench
 
@@ -355,30 +361,15 @@ bill.
 - **No offline leg throttles a provider** (wr4-money, 11-29): no `provider_hold` lands in any leg's ledger, so
   the filing rule is proven only by pytest. Root: the L4 leg's world answers one 429. **Re-test:** the L4
   leg holds at least one `ProviderHoldRecord`, each on its sender's ledger.
-- **A run halts on a cell still out, with 16% of its cap unspent** (v0.9.0 preview, 11-30; the stop has
-  counted calls out since 2026-11-18): `infrastructure/llm/spend_book.py::_admits` admits a send while any of the
-  share is left. But `application/run_stop.py::budget_stop`, read between samples, counts each call still
-  out at its worst-case hold. One read landed while a `backend_cell` was out: held at 119,112 tokens
-  ($0.02628), it billed $0.00019 0.7 s later. The run halted at round 5 of 10 with $0.126 of $0.150
-  billed. Raised to $0.210 and resumed, it spent the $0.024 the first halt had left unspent, then halted
-  again at $0.201 with the same $0.0263 out. The unspent part falls anywhere between zero and one
-  cell's hold, depending on when a read lands on a cell in flight.
-  Root: the run is stopped on a bound, not on settled spend (architecture §0, Honest traces).
-  Fix: one room with three answers, read by the walk's launch, the stop and a refused send alike:
-  admit; wait while calls out hold the room (launch nothing, await them); stop only when the settled
-  count leaves none. Symptom beside it: all 630 cells were held at 119,112 tokens, against bills 57–450×
-  smaller (median 153×). 119,112 = 3 attempts × (31,000 + 512 + 8,192): the `spend_bound` the backend
-  serves on the node (read 12-01 off a run's `resolved_run`), which `scripts/offline_world.py` copies.
-  **Re-test:** a capped offline leg bills to within one cell's bill of its cap.
+- **A cell is held far above its bill** (v0.9.0 preview, 11-30): all 630 cells were held at 119,112 tokens,
+  against bills 57–450× smaller (median 153×). 119,112 = 3 attempts × (31,000 + 512 + 8,192): the
+  `spend_bound` the backend serves on the node (read 12-01 off a run's `resolved_run`), which
+  `scripts/offline_world.py` copies. Near its cap a walk therefore sends one cell at a time, and a send
+  inside an L4 inner run is refused on another inner run's hold with settled room left. At Max speed
+  over several arms, `turns.py::affordable` admits cells past the read on the spend settled so far: two
+  latencies bill the same number of cells and read different rows (read 12-01, cells billing 93% of their
+  hold). **Re-test:** a cell's hold is within a small factor of its bill.
 
-- **A dead run's reserve counts against its coupon until a sweep** (read 12-01, not reproduced): the live list
-  drops a job whose producer is gone, `domain/money_fold.py::held_back` sums every open root hold, and only
-  `jobs/holds.py::reap_dead_runs` closes it, at a launch or the 900 s tick and not at boot. **Re-test:** kill a
-  metered run mid-round; the first admission read offers a launch.
-- **`set-limits` indexes a hold the closing run released** (read 12-01, not reproduced): `runner/entry.py` releases
-  the job's hold before it writes the stop, while `infrastructure/holders.py::holder_of` still names the job and
-  `jobs/holds.py::change_budget` reads `holds[job.job_id]`. **Re-test:** the act, dispatched in that window,
-  answers the armed caps or a typed refusal.
 - **A closed arm files nothing that tells its draw from a catch-up cell** (read 12-01): what a walk was asked is
   in memory (`bench/cycle.py::ArmWalk.asked`), so `layer_state.py::_how_won` tells L2 "locked in at n" with cells
   caught up after the lock-in counted in n, and `views/readout.py` reads the block an arm was decided in off the

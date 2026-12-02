@@ -101,12 +101,17 @@ def budget_cut(exc: BaseException) -> StopLoop | None:
     return exc if isinstance(exc, StopLoop) else StopLoop(reason, detail=refusal_words(exc))
 
 
+def clock_stop(book: SpendBook) -> StopLoop | None:
+    left = book.clock_left()
+    return None if left is None or left > 0.0 else StopLoop(StopReason.WALL_CLOCK)
+
+
 def budget_stop(book: SpendBook) -> StopLoop | None:
-    """Read between samples and at a round boundary, in the book's count; a SEND is the book's."""
+    """Read with none of its reader's calls out; a SEND is the book's."""
     refused = book.exhausted()
     if refused is None or (reason := ERROR_CATEGORY_INFO[refused].refuses) is None:
-        return None
-    return StopLoop(reason, detail="" if reason is StopReason.WALL_CLOCK else book.counted_words())
+        return clock_stop(book)
+    return StopLoop(reason, detail=book.counted_words())
 
 
 def panel_gate_tripped(

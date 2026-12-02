@@ -10,7 +10,7 @@ from functools import partial
 from typing import Any, NamedTuple
 
 from promptpotter.application.run_phase_control import Flight
-from promptpotter.application.run_stop import budget_cut, budget_stop
+from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import (
     BATCH,
     Decider,
@@ -208,6 +208,8 @@ class _TurnState:
     skip: bool
     pause: bool
     tripped: StopLoop | None
+    # The share is spent with calls out: it sends nothing, and stops once none is out.
+    awaiting: bool
     keeping: bool
 
     @property
@@ -469,7 +471,7 @@ class _ScoringPhase[K: Hashable]:
             return self.judged(walk)
         if now.head is not None:
             return self.take_head(walk, now.head)
-        if not now.stopping:
+        if not now.stopping and not now.awaiting:
             self.launch(walk, armed)
         await self.wait(walk, armed)
         return True
@@ -484,11 +486,8 @@ class _ScoringPhase[K: Hashable]:
         # A cancelled call is the pause's own doing: the throttle wait polls the same flag.
         skip = session.span.control.skip_requested()
         pause = cut or session.span.control.pause_requested()
-        tripped = (
-            None
-            if self.book is None or self.unbounded or walk.rereads_ahead(len(walk.results))
-            else budget_stop(self.book)
-        )
+        book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
+        out = bool(self.outstanding())
         return _TurnState(
             head=head,
             settle=settle,
@@ -496,7 +495,8 @@ class _ScoringPhase[K: Hashable]:
             cut=cut,
             skip=skip,
             pause=pause,
-            tripped=tripped,
+            tripped=None if book is None else (clock_stop if out else budget_stop)(book),
+            awaiting=out and book is not None and book.exhausted() is not None,
             # A returned cell or a started catch-up is paid for, so it is kept before a stop is honoured.
             keeping=(settle is not None and unstarted == 0) or head is not None,
         )

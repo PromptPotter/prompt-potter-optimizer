@@ -130,13 +130,8 @@ def _live_on(
         for job in job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
         if (hop := job.landed_on(stores.campaigns.workspace, campaign_id)) is not None
         and job.admitted
-        and not _ended(stores, job)
+        and money_on(stores.charges.path).job_holds((job.job_id,))
     ]
-
-
-def _ended(stores: Stores, job: Job) -> bool:
-    """Whether *job*'s line ended, its hold on the account released however long it takes to exit."""
-    return job.job_id not in money_on(stores.charges.path).open
 
 
 def _held(share: Budget, own: Budget) -> Budget:
@@ -167,7 +162,7 @@ def _share(
             continue
         if admitting_before(other, job):
             raise launch_contended("this campaign's ceiling")
-        if not other.admitted or _ended(stores, other):
+        if not other.admitted or not money_on(stores.charges.path).job_holds((other.job_id,)):
             continue
         held = cycle_share(stores, other)
         for axis in sorted(MONEY_AXES):
@@ -283,8 +278,8 @@ def change_budget(
             change, reserve = clamped_change(
                 requested, stores=stores, job_registry=job_registry, job=job, hop=hop, sends=sends
             )
-            if job is not None:
-                hold = money_on(stores.charges.path).holds[job.job_id]
+            running = () if job is None else (job.job_id,)
+            for hold in money_on(stores.charges.path).job_holds(running):
                 stores.charges.restate(hold, hold.bound.over(reserve))
         _move_campaign_money(
             change, asked=requested, stores=stores, job_registry=job_registry, campaign=campaign
@@ -885,13 +880,18 @@ def _reserve(budget: Budget, headroom: Budget) -> Budget:
 def _live_holds(
     stores: Stores, job_registry: JobRegistry, *, user_id: str, excluding_job_id: str | None
 ) -> Budget | None:
-    """What the open holds still hold of the coupon (`Money.held_back`). ``None`` fails closed on
-    an unstamped sibling, whose hold is not written yet. Exclusion is by job, never by hop."""
+    """What the open holds still hold of the coupon (`Money.held_back`), but a job's whose producer
+    is gone, though its hold stands until the sweep closes it: a hold no job is known dead for
+    counts, an unloadable job's included. ``None`` fails closed on an unstamped sibling, whose hold
+    is not written yet. Exclusion is by job, never by hop."""
     running = job_registry.list_holding_spend(user_id=user_id)
     own = next((j for j in running if j.job_id == excluding_job_id), None)
     if any(admitting_before(job, own) for job in running if job.job_id != excluding_job_id):
         return None
-    return money_on(stores.charges.path).held_back(excluding_job_id)
+    excluded = {job.job_id for job in job_registry.list_unreaped(user_id=user_id)}
+    if excluding_job_id is not None:
+        excluded.add(excluding_job_id)
+    return money_on(stores.charges.path).held_back(excluded)
 
 
 def _grace_bounded(remaining: float, spent: UserSpend) -> float:

@@ -2287,8 +2287,8 @@ export interface CapReading {
   clamped_by: 'allowance' | null;
 }
 
-/** A spend book's count, by part, each an amount: the ceiling's stop and a send's
- * room both read `out` beside `counted`. */
+/** A spend book's count, by part, each an amount: the ceiling's stop reads
+ * `counted`, and a send's room `out` beside it. */
 export interface SpendCount {
   /** Sent and billed, or priced off the rate table. */
   billed: Budget;
@@ -5718,7 +5718,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "341cdd853db1910b";
+export const SERVED_CONTRACT = "58c0b358ae141434";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

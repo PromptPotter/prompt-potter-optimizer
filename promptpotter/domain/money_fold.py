@@ -3,7 +3,7 @@ ledger's own lines, which every spend book and spend read folds."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import ClassVar, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
@@ -144,13 +144,18 @@ class Money(NamedTuple):
             None if bound.tokens is None else bound.tokens - spent.used_tokens - tokens,
         )
 
-    def held_back(self, excluding: str | None) -> Budget:
-        """What the open holds on the account still hold of its coupon, from each root but
-        *excluding* (`kept`): a bill past a bound is drawn all the same."""
+    def job_holds(self, jobs: Iterable[str]) -> list[Hold]:
+        """THE money *jobs* hold now, each job's hold filed under its id: while it is open, none
+        once its line ended, however long its job takes to exit."""
+        return [self.open[job] for job in jobs if job in self.open]
+
+    def held_back(self, excluding: Collection[str]) -> Budget:
+        """What the open holds on the account still hold of its coupon, from each root but those
+        *excluding* names (`kept`): a bill past a bound is drawn all the same."""
         roots = [
             self.kept(hold, host=True)
             for hold in self.open.values()
-            if hold.parent is None and hold.hold_id != excluding
+            if hold.parent is None and hold.hold_id not in excluding
         ]
         return Budget.amount(sum(u for u, _ in roots), sum(t for _, t in roots))
 

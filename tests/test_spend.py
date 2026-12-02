@@ -31,6 +31,7 @@ import httpx
 import offline_world
 import pytest
 from factories import (
+    L4_PANEL,
     LAUNCHED_DATASET,
     SANDBOX_CAMPAIGN,
     archive_row,
@@ -49,6 +50,7 @@ from factories import (
     inner_cells,
     inner_sandbox,
     jumping_clock,
+    l4_panel,
     laid_ledger,
     launched_bank,
     ledger_records,
@@ -66,13 +68,14 @@ from fastapi import Response
 from offline_world import (
     NOT_A_KEY,
     PROVIDER_KEYS,
+    FakeBackend,
     Hang,
     Router,
     Said,
     completion,
 )
 from pydantic import BaseModel, Field, SecretStr, ValidationError
-from world import Shared, World, mint_now, minted_plans
+from world import Shared, World, mint_now, minted_now, minted_plans, shared_run
 
 from promptpotter import connectors
 from promptpotter.application import free_tier
@@ -90,6 +93,7 @@ from promptpotter.application.commands.limits_and_queue import change_run_limits
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
+    dataset_campaign_block,
     effective_config,
     runnable_definition,
 )
@@ -188,6 +192,7 @@ from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandRecord
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
+    MAX_SPEED,
     ArmRequest,
     CancelQueuedRunPayload,
     ChangeRunLimitsPayload,
@@ -196,6 +201,7 @@ from promptpotter.domain.command_payloads import (
     ForkCyclePayload,
     HeadToHeadRequest,
     MintHeadToHeadPayload,
+    SetSampleLookaheadPayload,
     StartCheckinPayload,
 )
 from promptpotter.domain.connector import InProcessWorkload
@@ -491,6 +497,35 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
         config = config.overlaid(Layer("campaign", layer))
     plan = mint.resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
     return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0]
+
+
+async def _acted_at_terminal(stores: Stores, payload: Any) -> None:
+    await CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.TERMINAL))
+
+
+def _max_speed(hop: CycleHop) -> SetSampleLookaheadPayload:
+    """Max speed standing across launches, so it is pressed before its run opens."""
+    pressed = MAX_SPEED.model_copy(update={"auto": True}).model_dump()
+    return SetSampleLookaheadPayload(**hop.model_dump(), **pressed)
+
+
+def _answered_late(patched: pytest.MonkeyPatch, turns: Callable[[int], int]) -> None:
+    """The world's backend answers its *n*th cell *turns(n)* loop turns late."""
+    respond = FakeBackend.respond
+
+    def late(self: FakeBackend, request: httpx.Request, body: bytes) -> Any:
+        answer, n = respond(self, request, body), len(self.sent)
+        if not inspect.isawaitable(answer):
+            return answer
+
+        async def landed() -> httpx.Response:
+            for _ in range(turns(n)):
+                await asyncio.sleep(0)
+            return await answer
+
+        return landed()
+
+    patched.setattr(FakeBackend, "respond", late)
 
 
 def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]:
@@ -2314,10 +2349,6 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
         ]
         with pytest.raises(SendRefusedError):
             own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl")
-        # The stop reads the room the refused send read: the calls out fill the share.
-        assert own.exhausted() is ErrorCategory.SPEND_CEILING, (
-            f"reserve {reserve}: no stop at a full room"
-        )
         for hold in held:
             booked(own.charges, _bill(hold, worst.usd or 0.0))
         assert own.exhausted() is ErrorCategory.SPEND_CEILING, f"reserve {reserve}: billed, no stop"
@@ -2547,6 +2578,59 @@ def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(
     small = SendBound(input_tokens=1, output_tokens=1, usd=0.02)
     with pytest.raises(SendRefusedError):
         fresh.hold(small, _OPTIMIZER, what="o", paid_by="host", ledger="o")
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_the_stop_reads_settled_spend_never_what_a_call_out_holds() -> None:
+    worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.125)
+    book = spend_book(0.10, usd_reserve=1.0)
+    for billed, stops in ((0.06, None), (0.03, None), (0.02, StopReason.SPEND_BUDGET)):
+        assert _stopped_on(book) is None, "a run halted with its settled spend inside its cap"
+        out = book.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl")
+        assert _stopped_on(book) is None, "a run halted on a hold above the bill it settled at"
+        with pytest.raises(SendRefusedError):
+            book.hold(worst, _CELL, what="beside it", paid_by="host", ledger="cells.jsonl")
+        booked(book.charges, _bill(out, billed))
+        assert _stopped_on(book) is stops, f"${billed} billed"
+
+
+# The cap's last cell, more than Max speed sends before the first lands; each is held at $0.0193.
+_CUT_AT_CELL, _CUT_CELL_USD = 20, 0.001
+
+
+async def _cut_walk(world: World) -> tuple[StopReason, list[str]]:
+    """One walk at a time at Max speed, the cap lowered under what the calls out hold as the first
+    lands: how it ended, and each cell sent."""
+    hop, backend = await world.minted(), world.net.backend
+    backend.cell_usd = _CUT_CELL_USD
+    usd = (_CUT_AT_CELL - 0.5) * _CUT_CELL_USD
+    caps = [ChangeRunLimitsPayload(**hop.model_dump(), budget=Budget(usd=usd))]
+
+    async def lower() -> None:
+        while caps:
+            await _acted_at_terminal(world.stores, caps.pop())
+
+    await _acted_at_terminal(world.stores, _max_speed(hop))
+    backend.before_answer = lower
+    ran = await world.resume(hop)
+    return ran.result.end.reason, sorted(query for _, query, _ in backend.sent)
+
+
+# Two runs, differing in nothing but the order their calls land in.
+def test_a_capped_walk_ends_at_the_same_cell_whatever_order_its_calls_land_in(
+    tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ends = []
+    orders: tuple[Callable[[int], int], ...] = (lambda n: 40 * n, lambda n: 40 * (16 - n % 16))
+    for order in orders:
+        with monkeypatch.context() as patched:
+            _answered_late(patched, order)
+            ends.append(shared_run(tmp_path_factory, _cut_walk).made)
+    reason, sent = ends[0]
+    assert reason is StopReason.SPEND_BUDGET and len(sent) == _CUT_AT_CELL, (
+        f"{reason}: {len(sent)} cells sent, with room on settled spend for {_CUT_AT_CELL}"
+    )
+    assert ends[1] == ends[0], f"another latency cut the walk at {len(ends[1][1])} cells"
 
 
 _BURST_CEILING_USD = 0.05
@@ -2964,6 +3048,35 @@ def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(
     # A bill may pass its hold (overshoot), never by a send's worst case ($0.000585 here).
     assert 0.0009 < book.count().counted.usd_amount < 0.0015, "the outer halted off its ceiling"
     assert not inner.money_left().run_out, "the inner's own ceiling, not the outer's, halted it"
+
+
+async def test_an_outers_ceiling_binding_on_two_inner_runs_at_once_ends_its_run(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stores, backend, outs = world.stores, world.net.backend, set[int]()
+    launched_bank(stores, world.net, samples(8, "TRUE"))
+    l4_panel(stores, world.net, world.scratch)
+    # Two cells out hold $0.0386, and each inner run's own share is the outer's whole room.
+    outer = runnable_definition(resolve_dataset(stores, L4_PANEL))
+    raw = dict(dataset_campaign_block(outer))
+    raw["optimization"] = raw["optimization"] | {"budget": {"usd": 0.03}}
+    raw |= {"dataset_split": {"bench": 0, "demo": 0}, "task_framing": "off"}
+    async with init_services(outer, stores=stores) as session:
+        layers = ConfigLayers.over_defaults(raw)
+        (running,) = await minted_now(*laid_session(session, layers))
+    await _acted_at_terminal(stores, _max_speed(running.hop))
+    backend.cell_usd = 0.002
+
+    async def inner_runs_open() -> None:
+        held = money_on(stores.charges.path).open.values()
+        outs.add(sum(hold.node is None and hold.resource == "backend" for hold in held))
+
+    backend.before_answer = inner_runs_open
+    _answered_late(monkeypatch, lambda _n: 200)
+    async with asyncio.timeout(60):
+        ran = await world.resume(running.hop)
+    assert max(outs) == 2, "vacuous: the ceiling never bound two inner runs at once"
+    assert ran.result.end.reason is StopReason.SPEND_BUDGET, ran.result.end
 
 
 # A priceless bill's bound is held on the charge book, not a ledger: the cycle's row reads it.
@@ -5211,7 +5324,7 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
 
 # The sweep closes the dead chat turn's job beside the crashed run's: its open send costs nothing.
 @pytest.mark.usefixtures("run_bound")
-def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_frees_it(
+def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_closes_it(
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     biller = _web_account("sub-6")
@@ -5231,7 +5344,7 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_fre
     assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
         "a call on no run held nothing of the coupon"
     )
-    # A dead producer's hold closes at the sweep, never at a read; every admission sweeps first.
+    # A dead producer's hold closes at the sweep, never at a read.
     crashed = _slot(billing, biller, "sub-6", billed_hop)
     _admitted(biller, billing, crashed.job_id, Budget(usd=0.05))
     assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.06)
@@ -5242,6 +5355,29 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_until_the_sweep_fre
             "a crashed run, or a dead chat turn's open send, held the coupon past the sweep"
         )
     assert chat.job_id not in money_on(biller.charges.path).open, "the sweep left the chat open"
+
+
+# A read frees a hold only where it knows the job dead: its hold stands until the sweep closes it.
+@pytest.mark.usefixtures("run_bound")
+def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_never(
+    monkeypatch: pytest.MonkeyPatch, offline: Router
+) -> None:
+    killed = _web_account("sub-7")
+    killed.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
+    registry = JobRegistry(killed.jobs_dir, capacity=lambda _live: 1)
+    job = _slot(registry, killed, "sub-7", _minted(killed, offline).hop)
+    _admitted(killed, registry, job.job_id, Budget(usd=0.30))
+    booked(killed.charges, _open_send("cell", job.job_id, 0.05, "cell/events.jsonl"))
+    assert holds.account_wallet(killed).headroom.usd == 0.0, "vacuous: the run held no coupon"
+    with monkeypatch.context() as dead:
+        dead.setattr(holders, "producer_alive", lambda *_: False)
+        assert holds.account_wallet(killed).headroom.usd == pytest.approx(0.30), (
+            "a killed run's reserve held the coupon until a sweep"
+        )
+        holders.job_path(killed.jobs_dir, job.job_id).write_text("{", encoding="utf-8")
+        assert holds.account_wallet(killed).headroom.usd == 0.0, (
+            "a run whose job file does not load was read as dead, and its reserve freed"
+        )
 
 
 class _Duel(NamedTuple):
@@ -5424,7 +5560,7 @@ def test_a_hold_on_the_accounts_own_key_holds_back_what_its_host_paid_children_k
                 ledger=None,
             ),
         )
-    assert money_on(charges.path).held_back(None).usd == pytest.approx(0.3), (
+    assert money_on(charges.path).held_back(()).usd == pytest.approx(0.3), (
         "a host-paid send under an own-key hold held none of the coupon, or the own key's bound did"
     )
 

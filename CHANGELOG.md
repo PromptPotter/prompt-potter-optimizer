@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **A run stops when its budget is spent, not when its open calls might spend it**: it counts what is billed and waits for the calls out before it ends, so it no longer halts up to one sample's worst case short of its budget.
+- **A run that died frees its share of the allowance at once**: its cycle offers Run again instead of reading the allowance as held until the next cleanup.
+- **Changing a run's limits as it ends answers the new limits**, never an error.
 - **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
 - **A start that gets no sample right stops and says why**: where every reply parses, none matches and one constant answer would do better, the run pauses before spending on candidates and points at the answer format or the matcher. A start with every sample right is only marked as having no room to improve.
 
