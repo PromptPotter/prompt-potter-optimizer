@@ -60,6 +60,7 @@ from promptpotter.application.bench.resume import replay_all_mismatches
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import parse_cycle_start
+from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
@@ -2739,6 +2740,21 @@ def _forks(family: _Family) -> dict[str, _Fork]:
 # A lifted round keeps the crown its parent elected, and a parting dims every fork whose start
 # was proposed past it (a rewind's at its cut, a steer's where its arm was), the fork's forks with it.
 @pytest.mark.usefixtures("optimizing_memory")
+def test_a_campaign_named_alone_answers_its_live_leaf_and_a_named_cycle_its_own(
+    family_tree: _Family,
+) -> None:
+    # `dashboard`, `set-limits` and `resume` take `--campaign X` through this one door: a forked
+    # campaign named alone is the cycle its line stands on, never a refusal to pick one.
+    stores, hops = family_tree.stores, family_tree.hops
+    named = {
+        name: cycle_target(stores, hops["trunk"].campaign_id, cycle)
+        for name, cycle in (("alone", ""), ("trunk", hops["trunk"].cycle_id))
+    }
+    assert named == {"alone": hops["grand"], "trunk": hops["trunk"]}, (
+        "a campaign named alone missed its live leaf, or a named retired cycle was not its own"
+    )
+
+
 def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> None:
     stores, trunk, grand = family_tree.stores, family_tree.hops["trunk"], family_tree.hops["grand"]
     mask = load_mask_record(stores, trunk.campaign_id, lens=None)

@@ -602,6 +602,18 @@ class Resolution:
     def param_fold(self) -> Folded[ParamLayer]:
         return self._folded[1]
 
+    @property
+    def model_floors(self) -> dict[str, dict[str, Any]]:
+        """Per node, each key the `model_floor` layer laid and runs: all it read of a card."""
+        fold = self.param_fold
+        return {
+            node: laid
+            for node, stamps in fold.stamped().items()
+            if (
+                laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"}
+            )
+        }
+
     @functools.cached_property
     def chain(self) -> PipelineSchema:
         """The chain as run (`schema_as_run`): each node on its laid provider and model. A

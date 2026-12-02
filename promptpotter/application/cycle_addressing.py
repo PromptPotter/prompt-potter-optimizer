@@ -180,21 +180,17 @@ def cycle_target(stores: Stores, campaign: str, cycle: str) -> CycleHop:
 
 
 def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
-    """``hint=None`` names every cycle, so it resolves only where the campaign has ONE."""
-    matches = stores.campaigns.match_cycle_ids(campaign_id, hint or "")
+    """``hint=None`` names the campaign's live leaf, the cycle its line stands on."""
+    if not hint:
+        campaign = stores.campaigns.campaign(campaign_id)
+        return stores.campaigns.live_cycle(campaign.root_hop).cycle_id
+    matches = stores.campaigns.match_cycle_ids(campaign_id, hint)
     if len(matches) == 1:
         return matches[0]
     if not matches:
-        raise NotFoundError(
-            f"no cycle in {campaign_id!r} matches {hint!r}."
-            if hint
-            else f"campaign {campaign_id!r} has no cycles on disk."
-        )
+        raise NotFoundError(f"no cycle in {campaign_id!r} matches {hint!r}.")
     raise BadRequestError(
-        f"{hint!r} matches {len(matches)} cycles in {campaign_id!r}: {_listed(matches)}."
-        if hint
-        else f"campaign {campaign_id!r} has {len(matches)} cycles; name one. "
-        f"Available: {_listed(matches)}.",
+        f"{hint!r} matches {len(matches)} cycles in {campaign_id!r}: {_listed(matches)}.",
         code="ambiguous_id",
         next_acts=(NextAct(field="cycle_id", value="an id prefix of one"),),
     )

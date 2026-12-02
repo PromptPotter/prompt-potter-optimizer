@@ -11,7 +11,7 @@ from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.pipeline_schema import CapabilityMenu, KnobLayer, PipelineSchema
+from promptpotter.domain.pipeline_schema import KnobLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
@@ -132,8 +132,8 @@ class ResolvedRunRecord(CycleRecord):
     read: PipelineRead
     # The roster a connector only NAMES can move under its name; the one every round measured stands.
     experiment: dict[str, Any] | None
-    # The menu the run's schema answered with, its reasoning floors included; empty is UNKNOWN.
-    model_capabilities: CapabilityMenu
+    # What the resolution read of a model card: the floor it laid per node (`Resolution.model_floors`).
+    model_floors: dict[str, dict[str, Any]]
     # The roster this launch resolved where it differs from the one standing, which still stands:
     # its rows are not comparable to the earlier ones. ``None``: the launch resolved the standing one.
     moved_panel: dict[str, Any] | None = None

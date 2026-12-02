@@ -142,9 +142,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [screen, setScreen] = useState<Address>(FOLLOWING);
   const [initialized, setInitialized] = useState(false);
   const [goneAddress, setGoneAddress] = useState<GoneAddress | null>(null);
-  // A hash read but not yet a screen: a campaign's address until its listing lands (`campaign`), or a
-  // refused hash on load (`campaign: null`). While held nothing is viewed, never another run beneath.
-  const [held, setHeld] = useState<{ hash: string; campaign: string | null } | null>(null);
+  // A hash refused on load: while held nothing is viewed, never another run beneath.
+  const [held, setHeld] = useState<string | null>(null);
   const [reveal, setReveal] = useState<{ family: FamilyId } | null>(null);
   // The screen's address as the bar last showed it; null once a hash is read.
   const written = useRef<string | null>(null);
@@ -159,15 +158,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const a = parseAddress(hash);
     if ("refused" in a) {
       setGoneAddress({ address: hash, cause: a.refused });
-      if (onLoad) setHeld({ hash, campaign: null });
+      if (onLoad) setHeld(hash);
       return false;
     }
     written.current = null;
-    if ("campaign" in a) {
-      setHeld({ hash, campaign: a.campaign });
-      setScreen((s) => ({ ...s, views: a.views, keys: a.keys }));
-      return true;
-    }
     setHeld(null);
     setScreen(a);
     return true;
@@ -180,19 +174,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setInitialized(true);
   }, [openHash]);
 
-  // A held campaign opens the line its listing serves; one the listing does not hold is gone.
-  const heldCampaign = held?.campaign ?? null;
-  const heldEntry = heldCampaign === null ? undefined : byAddress.get(heldCampaign);
+  const { subject, views, keys } = screen;
+  // A campaign's line stands on the leaf its listing serves now; one the listing does not hold is gone.
+  const line = subject !== null && "campaign" in subject ? subject.campaign : null;
+  const lineEntry = line === null ? undefined : byAddress.get(line);
+  const lineLeaf = lineEntry?.entry_kind === "campaign" ? lineEntry.facts.live_cycle : null;
   const listingLanded = listing.status === "ready";
   useEffect(() => {
-    if (held === null || heldCampaign === null) return;
-    if (heldEntry?.entry_kind === "campaign") {
-      setHeld(null);
-      setScreen((s) => ({ ...s, subject: { path: pathOfAddress(heldEntry.facts.live_cycle) } }));
-    } else if (listingLanded) {
-      setGoneAddress({ address: held.hash, cause: "gone" });
-    }
-  }, [held, heldCampaign, heldEntry, listingLanded]);
+    if (line === null || lineLeaf !== null || !listingLanded) return;
+    setScreen((s) => ({ ...s, subject: null, keys: NO_KEYS }));
+    setGoneAddress({ address: line, cause: "gone" });
+  }, [line, lineLeaf, listingLanded]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // The writer below no-ops when the hash already matches, so this cannot loop against it.
@@ -202,7 +194,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, [openHash]);
 
-  const { subject, views, keys } = screen;
   const pinned = subject !== null && "path" in subject ? subject : null;
   const checkin = subject !== null && "draftId" in subject ? subject : null;
 
@@ -218,7 +209,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       root.campaignId === active.campaign_id &&
       root.cycleId !== active.cycle_id;
     // A followed run that moves is a new leaf: its keys go with the old one.
-    if (prevPointer !== null && (forkOfPinned || pinned === null)) {
+    if (prevPointer !== null && (forkOfPinned || subject === null)) {
       setScreen((s) => ({ ...s, subject: forkOfPinned ? null : s.subject, keys: NO_KEYS }));
     }
   }
@@ -233,11 +224,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ? active
           ? [{ campaignId: active.campaign_id, cycleId: active.cycle_id }]
           : null
+        : lineLeaf !== null
+        ? pathOfAddress(lineLeaf)
         : pinnedPath;
     return path
       ? { path, address: encodeCyclePath(path), root: pathRoot(path), leaf: pathLeaf(path) }
       : null;
-  }, [held, subject, active, pinnedPath]);
+  }, [held, subject, active, lineLeaf, pinnedPath]);
   const campaignId = viewed?.root.campaignId ?? null;
   const viewedAddress = viewed?.address ?? null;
 
@@ -270,20 +263,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!campaignId || !viewedAddress) return;
-    recordView(campaignId, { viewedPath: viewedAddress, viewedPick });
-  }, [campaignId, viewedAddress, viewedPick, recordView]);
+    // Only a pin is remembered: a followed line re-reads its leaf, never the one it stood on.
+    recordView(campaignId, { viewedPath: pinnedPath ? viewedAddress : null, viewedPick });
+  }, [campaignId, viewedAddress, pinnedPath, viewedPick, recordView]);
 
-  const resumed = (path: CyclePath): ViewedSubject => {
+  const resumed = (to: { path: CyclePath } | { campaign: string }): ViewedSubject => {
+    const entry = "campaign" in to ? byAddress.get(to.campaign) : undefined;
+    const path = "path" in to ? to.path : entry?.entry_kind === "campaign" ? pathOfAddress(entry.facts.live_cycle) : [];
     const hop = path[0];
     // Only a campaign SWITCH resumes: on the viewed campaign it re-drills forever against the record effect.
-    if (path.length !== 1 || !hop || hop.campaignId === campaignId) return { path };
+    if (path.length !== 1 || !hop || hop.campaignId === campaignId) return to;
     const mem = viewFor(hop.campaignId);
     const remembered = decodeCyclePath(mem.viewedPath ?? "");
     const root = remembered?.[0];
-    if (!remembered || !root || root.campaignId !== hop.campaignId) return { path };
+    if (!remembered || !root || root.campaignId !== hop.campaignId) return to;
     // Inner hops never appear in `/hierarchy`, so the ROOT hop's existence is the check.
     const known = byAddress.has(encodeCyclePath([root]));
-    return known ? { path: remembered, pick: parsePick(mem.viewedPick ?? "") } : { path };
+    return known ? { path: remembered, pick: parsePick(mem.viewedPick ?? "") } : to;
   };
   // Read by `navigate`, whose identity every consumer holds: a poll's 200 moves `byAddress`.
   const resumedRef = useRef(resumed);
@@ -300,8 +296,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // The list screen closes on a subject switch; a check-in opens on its chat.
   const navigate = useCallback((to: ViewedSubject, opts: { resume?: boolean } = {}) => {
     const target =
-      to !== null && "path" in to && opts.resume && !to.pick
-        ? resumedRef.current(to.path)
+      to !== null && opts.resume && (("path" in to && !to.pick) || "campaign" in to)
+        ? resumedRef.current(to)
         : to;
     setHeld(null);
     setScreen((s) => ({
@@ -411,7 +407,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       views,
       keys,
       setViewKeys,
-      pinned: pinned !== null,
+      // A chosen subject, a campaign's line or a pinned cycle: not the followed run.
+      pinned: pinned !== null || line !== null,
       navigate,
       open,
       reveal,
@@ -430,6 +427,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       keys,
       setViewKeys,
       pinned,
+      line,
       navigate,
       open,
       reveal,

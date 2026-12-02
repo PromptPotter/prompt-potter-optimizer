@@ -7110,14 +7110,12 @@
             ],
             "title": "Experiment"
           },
-          "model_capabilities": {
+          "model_floors": {
             "additionalProperties": {
-              "additionalProperties": {
-                "$ref": "#/components/schemas/ModelCapability"
-              },
+              "additionalProperties": true,
               "type": "object"
             },
-            "title": "Model Capabilities",
+            "title": "Model Floors",
             "type": "object"
           },
           "moved_panel": {
@@ -7150,7 +7148,7 @@
         "required": [
           "read",
           "experiment",
-          "model_capabilities"
+          "model_floors"
         ],
         "title": "ResolvedRunRecord",
         "type": "object"

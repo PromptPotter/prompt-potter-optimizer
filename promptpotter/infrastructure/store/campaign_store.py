@@ -7,7 +7,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from itertools import groupby
 from pathlib import Path, PurePosixPath
-from typing import Unpack
+from typing import Any, Unpack
 
 from pydantic import BaseModel
 
@@ -48,7 +48,6 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
-from promptpotter.domain.pipeline_schema import CapabilityMenu
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.lineage import (
@@ -107,6 +106,8 @@ from promptpotter.infrastructure.store.read_model import (
     money_on,
     read_file,
     read_line,
+    successor_of,
+    supersede_line,
 )
 from promptpotter.infrastructure.store.session_pointer import (
     clear_active_pointer,
@@ -183,7 +184,7 @@ class CampaignStore:
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self.inbox(hop)
         state = derive_run_state(cycle_dir, inbox, self._jobs_dir, own_job=own_job)
-        return state._replace(inner=self.inner, runs_on=self.successor(hop))
+        return state._replace(inner=self.inner, runs_on=successor_of(self.cycle_dir(hop)))
 
     def void_inbox(self, hop: CycleHop, *, sparing: str | None = None) -> None:
         """A run boundary: what the cycle's loop was asked and never took stands no more, less
@@ -613,11 +614,8 @@ class CampaignStore:
 
     def line(self, hop: CycleHop, *, moment: Moment | None = None) -> list[CycleHop]:
         """The supersede chain from *hop*; *moment* walks it as it stood then."""
-        out = [hop]
-        while successor := self.successor(hop, moment=moment):
-            hop = CycleHop(campaign_id=hop.campaign_id, cycle_id=successor)
-            out.append(hop)
-        return out
+        line = supersede_line(self.cycle_dir(hop), moment)
+        return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in line]
 
     def line_to(self, hop: CycleHop) -> list[CycleHop]:
         """The supersede chain ending at *hop*, oldest first: `line` walked back."""
@@ -626,19 +624,13 @@ class CampaignStore:
             parent := index.parent_cycle_id
         ) is not None:
             up = CycleHop(campaign_id=hop.campaign_id, cycle_id=parent)
-            if self.successor(up) != out[0].cycle_id:
+            if successor_of(self.cycle_dir(up)) != out[0].cycle_id:
                 break
             out.insert(0, up)
         return out
 
     def live_cycle(self, hop: CycleHop, *, moment: Moment | None = None) -> CycleHop:
         return self.line(hop, moment=moment)[-1]
-
-    def successor(self, hop: CycleHop, *, moment: Moment | None = None) -> str | None:
-        """The fork a supersede moved *hop*'s line to; ``None`` where its line is its own."""
-        ledger = self.ledger(hop)
-        until = None if moment is None else moment.span(ledger).until
-        return LedgerIndex.of(ledger).live(CycleState, until).facts.superseded_by
 
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, self.cycle_dir(hop))
@@ -781,7 +773,7 @@ class CampaignStore:
         read: PipelineRead,
         *,
         experiment: BaseModel | None,
-        model_capabilities: CapabilityMenu,
+        model_floors: dict[str, dict[str, Any]],
     ) -> None:
         """Appended whenever this launch resolves other than the chain holds: a moved panel is
         banked as such, the landed roster standing (the readout says it at INIT's exit)."""
@@ -791,7 +783,7 @@ class CampaignStore:
         record = ResolvedRunRecord(
             read=read,
             experiment=doc if held is None else held,
-            model_capabilities=model_capabilities,
+            model_floors=model_floors,
             moved_panel=doc if held is not None and doc not in (None, held) else None,
         )
         last = self.read(hop, RESOLVED_RUN)

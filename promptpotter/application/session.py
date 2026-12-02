@@ -233,7 +233,7 @@ class Session(Launch):
             self.hop,
             self.pipeline_read,
             experiment=self.backend_client.workload.experiment,
-            model_capabilities=self.bound_resolution.chain.model_capabilities,
+            model_floors=self.bound_resolution.model_floors,
         )
 
     def act(self, act: ArmAct) -> None:

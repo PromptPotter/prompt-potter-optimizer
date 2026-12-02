@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **A campaign's page follows its forks**: a campaign named alone (its page, `dashboard`, `set-limits`, `resume --campaign`) answers its live line, so a fork no longer strands the page on a retired cycle or refuses "has 4 cycles; name one".
+- **A reply cut off at its token limit is asked again**, never repaired into an answer.
+- **A resume refuses only where the model's settings the run used moved**, and names that setting; a change elsewhere on the model's card, such as its context length, no longer refuses with two equal hashes.
 - **A start reads apart from whether its pipeline ran clean**: a start that got nothing right while some samples errored reads both, so a later round no longer counts it as a clean run, and a graded or yes/no score now says whether the start beats always giving one answer.
 - **A prompt asks for the answer in the form its scorer reads**: the form comes from the scoring matcher, with the dataset's labels listed where they are a closed set, so two scorers no longer share one prompt, and a check-in or origin can no longer set an answer form the scorer could never match.
 - **A candidate decided early is read at the samples it was decided on**: one locked in at 20 samples and caught up to 38 afterwards reads "locked in at 20", in the readout and in what the optimizer is told, and a resumed round replays the samples each candidate was asked, in their order.

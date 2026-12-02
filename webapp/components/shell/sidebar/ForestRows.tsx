@@ -12,6 +12,7 @@ import {
   tagLabel,
   tagValue,
 } from "@/lib/derivations";
+import { lineSubject } from "@/lib/address";
 import { encodeCyclePath, pathOfAddress } from "@/lib/ids";
 import type {
   HierarchyCampaign,
@@ -163,9 +164,8 @@ function CampaignRow({
   const opens = showCandidates || hasTag(campaign, "self_optimization");
   const open = opens && nodes.isOpen(campaign.address);
   const archived = campaign.facts.lifecycle === "archived";
-  // The row is its line: it opens the cycle a supersede handed it to, never the root it left.
-  const line = campaign.facts.live_cycle;
-  const selected = useIsViewed(line);
+  // The row is its line: it opens whichever cycle the line stands on, and follows the next fork.
+  const selected = useIsViewed(campaign.facts.live_cycle);
   return (
     <>
       <RowHoverCard card={campaign}>
@@ -174,7 +174,7 @@ function CampaignRow({
           <button
             type="button"
             className="sidebar-tree-item"
-            onClick={() => navigate({ path: pathOfAddress(line) }, { resume: true })}
+            onClick={() => navigate(lineSubject(campaign.address, campaign.facts.live_cycle), { resume: true })}
             aria-current={selected ? "true" : undefined}
             disabled={archived}
           >

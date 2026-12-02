@@ -85,7 +85,7 @@ from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import PipelineParams, moved_leaves
-from promptpotter.domain.pipeline_schema import CapabilityMenu, NodeSearchNarrowing, PipelineSchema
+from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart, OriginSource
 from promptpotter.domain.records.partition import PartitionRecord
@@ -302,12 +302,13 @@ class ConfigDriftError(ConflictError):
         *,
         current_hash: str,
         drift: DefaultsDrift | None,
-        capabilities_moved: list[str],
+        floors_moved: list[str],
         revision_moved: str | None,
         identity_moved: list[str],
     ) -> None:
         # What moved under an unmoved origin: each alone refuses, as a moved origin does.
-        self.moved = bool(capabilities_moved or revision_moved or identity_moved)
+        self.moved = bool(floors_moved or revision_moved or identity_moved)
+        stored = campaign.root_content_hash
         causes: list[str] = []
         if identity_moved:
             causes.append(
@@ -316,11 +317,8 @@ class ConfigDriftError(ConflictError):
         if drift is not None:
             moved = ", ".join(drift.moved())
             causes.append(f"what its declaration is a delta over moved since the mint ({moved})")
-        if capabilities_moved:
-            causes.append(
-                f"the model capability snapshot moved for {', '.join(capabilities_moved)}, "
-                "so a reasoning floor laid into the origin may have moved"
-            )
+        if floors_moved:
+            causes.append(f"a model card moved the floor laid at {', '.join(floors_moved)}")
         if revision_moved is not None:
             causes.append(revision_moved)
         cause = "; ".join(causes) or (
@@ -328,16 +326,16 @@ class ConfigDriftError(ConflictError):
             "not its declaration"
         )
         super().__init__(
-            f"campaign {campaign.campaign_id} no longer runs as it was minted (origin stored "
-            f"{campaign.root_content_hash}, now {current_hash}): {cause}. Its "
-            "measurements may not apply. Revert the edit, or start a fresh campaign on "
-            f"{campaign.dataset_name} — this one is preserved.",
+            f"campaign {campaign.campaign_id} no longer runs as it was minted"
+            f"{'' if stored == current_hash else f' (origin stored {stored}, now {current_hash})'}"
+            f": {cause}. Its measurements may not apply. Revert the edit, or start a fresh "
+            f"campaign on {campaign.dataset_name} — this one is preserved.",
             details={
                 "campaign_id": campaign.campaign_id,
-                "stored_hash": campaign.root_content_hash,
+                "stored_hash": stored,
                 "current_hash": current_hash,
                 "defaults_pin_moved": drift is not None,
-                "capabilities_moved": capabilities_moved,
+                "floors_moved": floors_moved,
                 "backend_revision_moved": revision_moved is not None,
                 "identity_moved": identity_moved,
             },
@@ -350,11 +348,6 @@ class ConfigDriftError(ConflictError):
                 ),
             ),
         )
-
-
-def _capabilities_moved(recorded: CapabilityMenu, running: CapabilityMenu) -> list[str]:
-    """``provider/model`` whose answered capability moved; an empty *recorded* menu names none."""
-    return moved_leaves(recorded, running, joint="/") if recorded else []
 
 
 def _revision_moved(
@@ -389,10 +382,9 @@ def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sampl
         campaign,
         current_hash=checked.origin_hash,
         drift=defaults_drift(campaign, running=checked.treatment),
-        capabilities_moved=_capabilities_moved(
-            {} if recorded is None else recorded.model_capabilities,
-            checked.session.bound_resolution.chain.model_capabilities,
-        ),
+        floors_moved=[]
+        if recorded is None
+        else moved_leaves(recorded.model_floors, checked.session.bound_resolution.model_floors),
         revision_moved=_revision_moved(
             None if wired is None else wired.backend_revision, checked.session.backend_revision
         ),

@@ -576,6 +576,14 @@ round.
      bar (scored offline first), rounds × variants. The outer clip (±0.5) ties dyck's best arms at
      1.00, and widening it re-keys.
    - *Free first:* `evidence --subject campaign:<id>` on a finished control sizes all of the above.
+7. **Adoption on a bare point estimate does not hold out** (EP 08, 2026-12-02). Held out on unseen rows:
+   GPQA Diamond on gpt-oss-20b adopted its pick at 75% against 65% on 20 origin-panel cells, an interval
+   spanning 0, and read 57 → 52 on 60 held-out rows; GPQA Diamond on Nova Micro read 38 → 38; JustLogic
+   d456 on gpt-oss-20b read 41 → 39 on 150 rows. Both GPQA origins reproduce the published figures within
+   noise. `run_standing.py::RoundClocks` already says `rounds_to_improved` adopts on a bare point estimate.
+   The question: does the crown need `separated`, or a second panel, before the line moves? Measure it as
+   early-round AUC against held-out lift. **Waits on:** x13-form's FORM and DECIDED (instrument before
+   algorithm). Word sorting's held-out +28 is no gain: it is the origin's answer-format fallback (FORM).
 
 ## L4 closure
 

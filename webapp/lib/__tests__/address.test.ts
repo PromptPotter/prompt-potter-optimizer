@@ -107,18 +107,16 @@ describe("parseAddress tolerates what a person types", () => {
 });
 
 describe("parseAddress reads a campaign's served address", () => {
-  // `/hierarchy` serves a campaign's address without a cycle: the workspace opens its line.
-  it("reads a head that is no view and no hop as a campaign", () => {
-    expect(parseAddress("#/justlogic.d234__3ddd32")).toEqual({
-      campaign: "justlogic.d234__3ddd32",
-      views: DEFAULT_VIEWS,
-      keys: NO_KEYS,
-    });
-    expect(parseAddress("#/a__b/samples;round=2")).toEqual({
-      campaign: "a__b",
-      views: [view("samples")],
-      keys: { ...NO_KEYS, round: 2 },
-    });
+  // `/hierarchy` serves a campaign's address without a cycle: the workspace views its line.
+  it("reads a head that is no view and no hop as a campaign's line, and writes it back", () => {
+    for (const [hash, views, keys] of [
+      ["#/justlogic.d234__3ddd32", DEFAULT_VIEWS, NO_KEYS],
+      ["#/a__b/samples;round=2", [view("samples")], { ...NO_KEYS, round: 2 }],
+    ] as const) {
+      const read = parseAddress(hash);
+      expect(read).toEqual({ subject: { campaign: hash.slice(2).split(/[/;]/)[0] }, views, keys });
+      expect(formatAddress(read as Address)).toBe(hash);
+    }
   });
 });
 

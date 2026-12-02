@@ -779,6 +779,31 @@ async def test_a_truncated_attempt_keeps_its_token_split_past_the_reask_that_hea
     ] == [("length", (16000, 15000), 16)], "a truncated attempt's split was lost to its re-ask"
 
 
+class _Plan(BaseModel):
+    plan: str
+    decision: str = ""
+
+
+@pytest.mark.usefixtures("run_bound")
+async def test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate(
+    offline: Router,
+) -> None:
+    # Repaired, the prefix validates with `decision` defaulted: acted on, the line forks on an
+    # empty decision the model never wrote.
+    cut = completion('{"plan": "abc', model="m")
+    cut["choices"][0]["finish_reason"] = "length"
+    replies: Iterator[Said] = iter([cut, '{"plan": "abc", "decision": "keep"}'])
+    offline.llm.says = lambda _body: next(replies)
+    with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)):
+        response = await keyed_client("groq").chat(
+            ChatRequest(_MESSAGES, "m", response_model=_Plan), label=CallLabel("l1", "optimizer")
+        )
+    assert (
+        _Plan.model_validate(response.parsed).decision,
+        [a.finish_reason for a in response.schema_repair_errors],
+    ) == ("keep", ["length"]), "a reply cut at max_tokens was repaired and acted on"
+
+
 @pytest.mark.usefixtures("run_bound")
 async def test_an_ungraded_cell_bills_what_it_spent_and_a_replay_states_its_rows_price(
     tmp_path: Path, world: World

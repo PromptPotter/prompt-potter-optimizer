@@ -866,10 +866,18 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     return [LedgerSpan(path, until) for path, until in widest.items()]
 
 
-def _supersede_line(cycle_dir: Path) -> list[LedgerSpan]:
-    line = _own_ledger(cycle_dir)
-    while successor := LedgerIndex.of(line[-1].path).live(CycleState).facts.superseded_by:
-        line.append(LedgerSpan(CycleLayout(cycle_dir.parent / successor).ledger))
+def successor_of(cycle_dir: Path, moment: Moment | None = None) -> str | None:
+    """The fork a supersede moved *cycle_dir*'s line to; ``None`` where its line is its own."""
+    ledger = CycleLayout(cycle_dir).ledger
+    until = None if moment is None else moment.span(ledger).until
+    return LedgerIndex.of(ledger).live(CycleState, until).facts.superseded_by
+
+
+def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
+    """THE supersede walk: *cycle_dir*, then each fork its line moved to, as of *moment*."""
+    line = [cycle_dir]
+    while successor := successor_of(line[-1], moment):
+        line.append(cycle_dir.parent / successor)
     return line
 
 
@@ -886,7 +894,7 @@ _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
     CHAIN.name: fork_chain,
     CAMPAIGN.name: lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)],
     CAMPAIGN_WALKS.name: _widest_walks,
-    SUPERSEDE_LINE.name: _supersede_line,
+    SUPERSEDE_LINE.name: lambda d: [LedgerSpan(CycleLayout(p).ledger) for p in supersede_line(d)],
     OWN_RECORD.name: _own_record,
 }
 

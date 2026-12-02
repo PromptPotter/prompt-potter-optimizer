@@ -2,7 +2,7 @@
 // (`ids.ts::encodeCyclePath`, then `/r{round}/{arm}`), the open views, then the view keys as `;name=value`.
 
 import { CYCLE_PATH_UNIT_SEP } from "@/lib/api/types";
-import { decodeCyclePath, encodeCyclePath, validIdComponent, type CyclePath } from "./ids";
+import { decodeCyclePath, encodeCyclePath, pathOfAddress, validIdComponent, type CyclePath } from "./ids";
 
 // A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
@@ -69,11 +69,20 @@ export function pickedAddressOf(cycle: string, pick: CandidatePick): string {
   return `${cycle}/${formatPick(pick)}`;
 }
 
-// null follows the active run; a check-in's null draft is a fresh one no file or pick has minted.
+// null follows the active run; a check-in's null draft is a fresh one no file or pick has minted. A
+// campaign's served `address` is its LINE: its leaf is the listing's `facts.live_cycle` on every
+// render, so a fork moves it; a `path` is a cycle a person pinned.
 export type ViewedSubject =
   | { path: CyclePath; pick?: CandidatePick | null; at?: number | null }
+  | { campaign: string }
   | { draftId: string | null }
   | null;
+
+// A campaign's line where the hash spells one: a nested campaign's address holds hops, so it opens
+// the leaf its line stands on now.
+export function lineSubject(campaign: string, liveCycle: string): ViewedSubject {
+  return campaign.includes(CYCLE_PATH_UNIT_SEP) ? { path: pathOfAddress(liveCycle) } : { campaign };
+}
 
 // What rides beside the subject on the viewed leaf; a subject switch clears them.
 // The `;observe=` key, in the order its picker offers it. The Leader shows the leader: the pick
@@ -107,14 +116,6 @@ export interface RefusedAddress {
   refused: AddressRefusal;
 }
 
-// A campaign's served `address` (`/hierarchy`'s entry) names no cycle: the workspace opens the
-// line its listing serves (`facts.live_cycle`), or says it is gone.
-export interface CampaignAddress {
-  campaign: string;
-  views: readonly View[];
-  keys: ViewKeys;
-}
-
 const MALFORMED: RefusedAddress = { refused: "malformed" };
 // The cycle segment of the grammar before the hierarchy's.
 const RETIRED_CYCLE_SEG = "c";
@@ -136,6 +137,8 @@ export function formatAddress({ subject, views, keys }: Address): string {
   const named: string[] = [];
   if (subject !== null && "draftId" in subject) {
     segs.push(...(subject.draftId === null ? [NEW_SEG] : [DRAFT_SEG, subject.draftId]));
+  } else if (subject !== null && "campaign" in subject) {
+    segs.push(subject.campaign);
   } else if (subject !== null) {
     const cycle = encodeCyclePath(subject.path);
     segs.push(subject.pick ? pickedAddressOf(cycle, subject.pick) : cycle);
@@ -165,7 +168,7 @@ function parseView(seg: string): View | null {
 const COUNT_RE = /^\d+$/;
 
 // Takes the subject's segments off the front of *segs*; undefined is a malformed subject.
-function takeSubject(segs: string[]): ViewedSubject | { campaign: string } | undefined {
+function takeSubject(segs: string[]): ViewedSubject | undefined {
   const head = segs[0];
   if (head === NEW_SEG) {
     segs.shift();
@@ -191,7 +194,7 @@ function takeSubject(segs: string[]): ViewedSubject | { campaign: string } | und
   return pick ? { path, pick, at: null } : undefined;
 }
 
-export function parseAddress(hash: string): Address | CampaignAddress | RefusedAddress {
+export function parseAddress(hash: string): Address | RefusedAddress {
   const [head = "", ...named] = hash.replace(/^#\/?/, "").split(";");
   const segs = head.split("/").filter(Boolean);
   if (segs[0] === RETIRED_CYCLE_SEG) return { refused: "retired" };
@@ -219,9 +222,6 @@ export function parseAddress(hash: string): Address | CampaignAddress | RefusedA
     else if (name === "observe" && (OBSERVE_STATES as readonly string[]).includes(value)) keys.observe = value as ObserveState;
     else if (name === "samples" && /^(\d+(,\d+)*)?$/.test(value)) keys.samples = value ? value.split(",").map(Number) : [];
     else return MALFORMED;
-  }
-  if (subject !== null && "campaign" in subject) {
-    return { campaign: subject.campaign, views: withViews(views), keys };
   }
   return {
     subject: subject !== null && "path" in subject ? { ...subject, at } : subject,

@@ -3516,18 +3516,28 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
     )
 
 
-async def test_a_resume_past_a_moved_catalogue_card_refuses_naming_the_model(world: World) -> None:
-    # The capability menu the origin ran under is on record: the install's snapshot refreshed
-    # off a catalogue that moved one model's card refuses the resume, naming that model.
+async def test_a_resume_past_a_moved_card_refuses_only_where_it_moved_the_laid_floor(
+    world: World,
+) -> None:
+    # What the origin read of a card is the floor it laid: a card moving a leaf it never read
+    # resumes; one moving the laid floor refuses, naming that leaf and no unmoved origin hash.
     root = await world.campaign(rounds=0)
-    world.net.catalogue = [{"id": _MODELS[1], "context_length": 4096}]
-    assert await refresh_model_capabilities() == 1, "no snapshot refreshed"
-    with pytest.raises(ConfigDriftError) as refused:
-        await world.resume(root.hop)
-    # The card is the model's, so its `:nitro` route moves with it.
-    assert refused.value.details["capabilities_moved"] == sorted(
-        f"openrouter/{m}" for m in _MODELS
-    ), "a resume past a moved capability card ran, or named another route than the card moved"
+    for card, floors_moved in (
+        ({"context_length": 4096}, None),
+        ({"supported_parameters": ["temperature"]}, ["llm_only.reasoning_effort"]),
+    ):
+        world.net.catalogue = [{"id": _MODELS[1], **card}]
+        assert await refresh_model_capabilities() == 1, "no snapshot refreshed"
+        if floors_moved is None:
+            await world.resume(root.hop)
+            continue
+        with pytest.raises(ConfigDriftError) as refused:
+            await world.resume(root.hop)
+        details = refused.value.details
+        assert (details["floors_moved"], details["stored_hash"] in str(refused.value)) == (
+            floors_moved,
+            details["stored_hash"] != details["current_hash"],
+        ), f"{card}: the refusal named another leaf than the floor, or an unmoved origin as moved"
 
 
 def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(held: _Held) -> None:

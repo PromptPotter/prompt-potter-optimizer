@@ -576,6 +576,16 @@ selection explicit.
 **Unexamined:** none (w11-connectors read `connectors/harbor.py`, `connectors/dspy_module.py`,
 `infrastructure/llm/openai_compat.py` and `infrastructure/llm/base.py` against the Target).
 
+- **A catalogue model without its publisher cannot be completed into a model id** (EP 08, 12-02): the
+  new-campaign form's model picker showed `???/mercury-2.5`. No `???` literal is in `webapp/components`,
+  `webapp/lib` or `promptpotter/**/*.py`, so the string is composed at render (where is [U]). Root:
+  `model_catalogue.py::CatalogueRow` serves the full gateway id, publisher included, and the picker prints it.
+  Recon first. **Re-test:** every catalogue row served to the picker carries a publisher.
+- **A response schema without a response model is never validated** (x13-doors, 12-02):
+  `openai_compat.py::_one_attempt` validates a reply, and so refuses a cut one, only under a `response_model`, so a
+  reply cut at its ceiling under a bare `response_schema` still passes. Root: the schema guard lives on the
+  schema, not the model. **Re-test:** a cut reply under a bare schema climbs to the re-ask.
+
 - **A remote backend's cells ask the bound account** (recovered): `infrastructure/backend.py::BackendClient.cells_paid_by`
   reads `bound_account` for a backend that sends on its own keys, harmless while every sending entry
   binds one. Root: the payer is asked only of a connector that `holds_own_sends` or is host-paid
@@ -793,7 +803,8 @@ never a copy of history.
   `SampleStartedRecord` carries `sample_lookahead`/`sample_abreast` but no `auto` — the record
   should carry whether the press expires, so the narration reads a fact — **Rides with:** `area 11's
   chain` — **Re-test:** `git grep -n "expires when this round" -- promptpotter`; still one hit means
-  it stands.
+  it stands. EP 08 (12-02): the look-ahead flipped between "back to sequential" and "armed" 5 times at one
+  instant, and the operator asked on air that a speed set not reset after the round.
 - **The node surface re-words what `domain/` serves** (w11-web3 census, 11-28): `MeasurementRun.tsx`
   hand-writes "rejected" and its teaching sentences for an `invalid` arm, beside the served
   `domain/arms.py::ARM_END_INFO`; `SchemaTreeEditor.tsx::objectOf` forces `required` on every field and
@@ -809,34 +820,22 @@ never a copy of history.
   - So a resumed parent can read live in the listing and retired in the tree. Root: one verdict, the line's, read by
     both. **Rides with:** E4 (`hierarchy_listing.py`, `cycle_reads.py`).
   - **Re-test:** `git grep -n "superseded_by" -- promptpotter/application/hierarchy_listing.py` reads 0.
+  - x13-doors (12-02) found that deleting `superseded_by` as a rule turns a resumed parent's line into its fork for
+    good. **Decided:** the line's latest launch wins, so a resumed parent is the live leaf again and the fork reads
+    retired. Both readers derive that from the line's launches; `superseded_by` stops being a second rule.
+- **A wait is filed as one line per tick** (EP 08, 12-02): on a slow model, 844 of a readout's 1,760 lines were
+  10-second "still waiting" heartbeats (`domain/narration.py`, which def is [U]). A reader who opens the file sees
+  the heartbeats, not the round. Root: a wait is a state with a start, said once and aged by its reader, never said
+  again per tick. **Re-test:** a 10-minute wait on one cell leaves at most 2 lines in `readout.log`.
+- **`ab` spells its own campaign-to-cycle rule** (x13-doors, 12-02): `presentation/cli/commands/measure.py::cmd_ab`
+  reads a campaign named alone as its root, beside `cycle_target`, which answers the live leaf. Root: one door
+  into one address, `cycle_addressing.py`. **Re-test:** `cmd_ab` resolves through `cycle_target`.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
 **Target:** Five entry points share one orchestration layer; no business logic in an adapter; a CLI verb is
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
-
-- **A viewed campaign is pinned to a concrete cycle, so a fork strands the page** (operator, EP 08 live,
-  12-02): `gpqa-diamond-oss20b__636a93` forked three times by L2/L3, and its page kept the retired
-  `fork_118f1a79`: the chart and round list stopped at round 5 while the run was at round 10. The run controls
-  also died (`run_declined`), and the sidebar row lost its highlight. The server stitches the line correctly:
-  the live cycle's dashboard serves rounds 0..9, two forks deep. Defect:
-  `webapp/lib/state/workspace.tsx::WorkspaceProvider` stores the cycle id, not "this campaign's line".
-  `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
-  campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
-  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-memory.tsx`,
-  `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
-  viewed subject is the campaign line (`address.ts::CampaignAddress` already has the grammar), and its leaf
-  is derived from the served `live_cycle` on every render; a concrete cycle is pinned only when a person
-  picks an old one. Same fact elsewhere:
-  - `read_model.py::_supersede_line` walks the chain `campaign_store.py` already owns: delete the second
-    walk.
-  - CLI `dashboard --campaign X` refuses `ambiguous_id` on a forked campaign (`cycle_addressing.py`), though
-    its `--help` says "default: the active one".
-
-  **Rides with:** area 12's chain. **Re-test:** open a campaign, fork it twice (an offline run), and the
-  page follows to the live cycle without a reload; `dashboard --campaign` on a forked campaign answers the
-  live cycle.
 
 - **No door can list the refusals it serves** (v2-K1a census, 11-30): codes come from literal `code=` (160
   sites), a class default (`NotFoundError` → `not_found`), a default argument (`jobs/quota.py` `rate_limited`),
@@ -921,6 +920,31 @@ the served contract is generated and the browser derives nothing; mobile first.
   measured and its row dropped (`.scratch/wave-10/recon-factories.md`): 5 of its 69 names build a served type, all as
   in-memory engine inputs with hand-bent fields that no served read varies. **Run data:** none. **Rides with:**
   webd. **Re-test:** the rows riding with root E are closed.
+  - Riding (EP 08 and x13-doors, 12-02): `lib/hooks/useOriginEvidence.ts` and `useCompareWithOrigin.ts` pass the
+    viewed path to the cycle-scoped `lineage-candidates.ts::armAt`, so a candidate inherited from below a fork's
+    cut is looked up under the fork. On a fork's leader view "comparing to origin…" never resolves, the Signals
+    rows show the origin's numbers under the leader, and "Open in Compare" opens the origin alone.
+    `ArmReading.arm` already serves where an arm was walked.
+- **The dendrogram words every unselected arm "eliminated"** (EP 08, 12-02): `DendrogramStrip.tsx` titles measured
+  and refused arms alike "eliminated", a closed set worded by the client, while
+  `hierarchy_listing.py::candidate_lines` serves "proposed and measured" for a refused arm. Root: each arm's end is
+  served as a `Worded` row (eliminated, measured, refused), and the strip prints it. **Rides with:** root E.
+  **Re-test:** `git grep -c '"eliminated"' -- webapp/components` is 0.
+- **The running indicator hides behind another element** (EP 08, operator on air, 12-02). Which element is [U]: the
+  recon saw only the masthead's "N running elsewhere" dot. Recon first, at 390 px. **Re-test:** a running cycle's
+  dot is visible on its own page at 390 px.
+- **A campaign's page does not lead with its dataset and model** (EP 08, 12-02): on air the operator reasoned about
+  one benchmark while viewing another campaign's page, and dug for the run's model id. Both are served on the
+  campaign. Root: the masthead names the dataset and the resolved model id, served, never composed. **Rides
+  with:** root E. **Re-test:** the campaign page's first line at 390 px holds the dataset name and the model id.
+- **"Rounds budget reached" beside "2 of 8"** (EP 08): the stop's words and the served round count disagree on one
+  card. **Rides with:** K1, the fork's round cap. **Re-test:** the card's count and its stop reason read one cap.
+- **An L4 inner campaign's line has no hash address** (x13-doors, 12-02): `address.ts::lineSubject` opens an inner
+  campaign's leaf as a pin, so a rebase of an inner run strands its page. Root: a hash grammar for a nested
+  campaign. **Re-test:** an inner campaign row's hash names no cycle.
+- **`WorkspaceState.pinned` spans two concepts** (x13-doors, 12-02): `webapp/lib/state/workspace.tsx` now means
+  "a chosen subject", a line or a cycle. Root: a rename beside `RunMasthead` and `CriticalAlertBanner`.
+  **Re-test:** no flag named `pinned` holds a line subject.
 - **The Candidates card derives what its reads should serve** (w11-web census, 11-27; the fork round,
   replay count and standing are served since b7-candidates): `useCandidatesModel.ts` sets the in-flight
   arms from `openCells`, and `SampleSetControl.tsx` derives the measuring rounds and `everywhere`.

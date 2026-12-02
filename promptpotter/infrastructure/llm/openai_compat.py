@@ -709,7 +709,13 @@ class OpenAICompatibleClient:
         if response.choices[0].tool_calls:
             # The calls are the answer: no schema governs a turn that asks for tools.
             return response, content, None, None, booked
-
+        if response.finish_reason == "length" and response_model is not None:
+            # Cut at max_tokens, the JSON is a prefix: no repair may close it into a reply.
+            cut = ValidationError.from_exception_data(
+                response_model.__name__,
+                [{"type": "json_invalid", "loc": (), "input": content, "ctx": {"error": "cut"}}],
+            )
+            return response, content, cut, None, booked
         try:
             parsed = parse_response_content(
                 content, response_model, response_schema, self._provider_name
