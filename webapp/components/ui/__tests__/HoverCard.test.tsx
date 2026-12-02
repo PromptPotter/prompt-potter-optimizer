@@ -185,7 +185,6 @@ describe("HoverCard", () => {
     rect.mockReturnValue(new DOMRect(0, 300, 200, 20));
     settle();
     expect(card.style.top).toBe("300px");
-    rect.mockRestore();
   });
 
   it("dismisses on Escape", () => {

@@ -1,3 +1,4 @@
+import { LEAF_INFO } from "@/lib/api/types";
 import { test, expect, open, ready, showSidebar } from "../harness";
 
 const TABS = [
@@ -59,6 +60,19 @@ test.describe("account", () => {
     await page.getByRole("button", { name: "Close Account" }).click();
     await expect(account(page)).toBeHidden();
     await ready(page);
+  });
+
+  // A finger, not `press`: a phone's `click()` is a mouse (`harness.ts::press`), which never walks the
+  // card's tap-to-open (`HoverCard`'s `pointerup`).
+  test("a tapped term opens its card on a phone", async ({ page, rich }) => {
+    void rich; // skips a world with no campaign on disk to split
+    await open(page, "#/account=storage");
+    await account(page).locator("summary.wstorage-item").first().tap();
+    const term = account(page).locator(".leaf-split dt [tabindex]").first();
+    const label = (await term.textContent())!;
+    const leaf = Object.values(LEAF_INFO).find((info) => info.label === label)!;
+    await term.tap();
+    await expect(page.getByRole("note")).toHaveText(leaf.description);
   });
 
   // The walk is the auth-open box's host, which acts through its browser and mints no bearer.

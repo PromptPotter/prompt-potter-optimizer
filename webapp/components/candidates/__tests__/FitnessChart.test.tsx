@@ -33,15 +33,23 @@ beforeEach(() => {
   ) {
     return inert(this);
   });
-  // A responsive chart watches its frame; jsdom never resizes one.
-  globalThis.ResizeObserver = class {
-    observe() {}
-    unobserve() {}
-    disconnect() {}
-  };
+  // Stubbed, never assigned: files share a worker (`vitest.config.ts`), and the one teardown
+  // (`dom-setup.ts`) unstubs what a fact stubbed. A responsive chart watches its frame; jsdom never resizes one.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
   // jsdom has no media queries: the chart asks only `prefers-reduced-motion`.
-  window.matchMedia = (query: string) =>
-    ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }) as never;
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(() =>
     DOMRect.fromRect({ width: window.innerWidth - GUTTERS_PX, height: PLOT_H_PX }),
   );
@@ -108,7 +116,7 @@ function overlapDots(views: CandidateBar[]): number[] {
 
 describe("a bar draws its line row, whatever version the tree was read at", () => {
   it("shows no value from a tree read one version behind the dashboard", () => {
-    window.innerWidth = 375;
+    vi.stubGlobal("innerWidth", 375);
     const arm = { round: 1, key: "a", label: "C1.1" };
     const old = fixture("HierarchyCandidate", { address: "camp__aaaaaa/cycle_root/r1/a" });
     old.facts = {
@@ -141,19 +149,19 @@ describe("a bar draws its line row, whatever version the tree was read at", () =
 
 describe("a value between nulls draws its own mark in line mode", () => {
   it("marks the .65 of a 13-bar overlap column at phone width", () => {
-    window.innerWidth = 375;
+    vi.stubGlobal("innerWidth", 375);
     expect(overlapDots(OVERLAP.map((o, i) => bar(i, o)))[4]).toBeGreaterThan(0);
   });
 
   it("marks it on a slot too narrow for the dots a joined line can spare", () => {
-    window.innerWidth = GUTTERS_PX + 13 * 3;
+    vi.stubGlobal("innerWidth", GUTTERS_PX + 13 * 3);
     const dots = overlapDots(OVERLAP.map((o, i) => bar(i, o)));
     expect(dots[0]).toBeGreaterThan(0);
     expect(dots[4]).toBeGreaterThan(0);
   });
 
   it("marks it when its own walk stopped short of its panel", () => {
-    window.innerWidth = GUTTERS_PX + 13 * 3;
+    vi.stubGlobal("innerWidth", GUTTERS_PX + 13 * 3);
     const views = OVERLAP.map((o, i) => bar(i, o, i === 4 ? { walked_short: true } : {}));
     expect(overlapDots(views)[4]).toBeGreaterThan(0);
   });

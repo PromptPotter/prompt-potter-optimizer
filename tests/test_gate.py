@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import json
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -82,3 +83,24 @@ def test_a_leg_serving_otherwise_than_filed_fails(
     monkeypatch.setattr(ArmSamples, "of", of_another)
     with pytest.raises(SystemExit, match=offline_run.counted_as_drawn.__name__):
         offline_run.run_child_leg(leg)
+
+
+# 3. A red playwright run names each spec it left red, as the command that reruns it alone.
+def test_a_red_playwright_run_names_each_red_spec(tmp_path: Path) -> None:
+    def suite(file: str, line: int, *tests: tuple[str, str]) -> dict[str, object]:
+        ran = [{"projectName": project, "status": status} for project, status in tests]
+        return {"specs": [{"file": file, "line": line, "tests": ran}]}
+
+    nested = {"specs": [], "suites": [suite("walk/a.spec.ts", 49, ("touch", "unexpected"))]}
+    report = tmp_path / "durations.json"
+    for suites, red in (
+        ([], []),
+        ([suite("walk/a.spec.ts", 3, ("walk", "expected"), ("touch", "skipped"))], []),
+        (
+            [nested, suite("cold/b.spec.ts", 9, ("cold", "expected"))],
+            ["e2e/walk/a.spec.ts:49 --project=touch"],
+        ),
+    ):
+        report.write_text(json.dumps({"suites": suites}), encoding="utf-8")
+        assert gate._red_specs(report) == red, suites
+    assert gate._red_specs(tmp_path / "absent.json") == []

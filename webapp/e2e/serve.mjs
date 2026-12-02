@@ -94,10 +94,9 @@ const server = spawn(
 tee(server.stdout, process.stdout);
 tee(server.stderr, process.stderr);
 
+// A signal ends this process only once its server has: exiting first leaves the port bound, and the
+// next server on it (`fake_issuer.ts`'s, file after file) finds its health answered by the one going.
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.on(signal, () => {
-    server.kill(signal);
-    process.exit(0);
-  });
+  process.on(signal, () => server.kill(signal));
 }
 server.on("exit", (code) => process.exit(code ?? 0));

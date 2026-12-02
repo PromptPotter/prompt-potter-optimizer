@@ -74,11 +74,9 @@ _WEB_MODULES = ("webapp/app/", "webapp/components/", "webapp/lib/")
 
 @dataclass(frozen=True)
 class Selection:
-    staged: bool
-    py_files: tuple[str, ...]
-    web_files: tuple[str, ...]
+    # What moved: the index's paths under `--staged`, the tree's under `--changed`; both sides of a
+    # rename, a delete included, as either selects checks. `None` is the whole tree.
     changed: tuple[str, ...] | None = None
-    staged_paths: tuple[str, ...] = ()
     # ``None`` is the whole check.
     narrowed: tuple[str, ...] | None = None
     # Every check is commit-tier, so this gate runs beside a sibling's rather than queuing.
@@ -115,23 +113,10 @@ class Selection:
                     f"gate --changed: tree clean, reading against merge-base {base[:9]} with {ref}"
                 )
                 moved = [path for row in _name_status(base) for path in row[1:]]
-            return cls(False, (), (), (*moved, *fresh), note=note)
+            return cls((*moved, *fresh), note=note)
         if not staged:
-            return cls(False, (), ())
-        rows = _name_status("--cached")
-        # A delete or a rename's old side selects checks; only a path on disk is handed to a tool.
-        names = [row[-1] for row in rows if row[0] != "D"]
-        return cls(
-            True,
-            tuple(n for n in names if n.endswith((".py", ".ipynb"))),
-            # eslint and tsc both want to run from webapp/, so the prefix goes.
-            tuple(
-                n[len("webapp/") :]
-                for n in names
-                if n.startswith("webapp/") and n.endswith(_LINTED)
-            ),
-            staged_paths=tuple(path for row in rows for path in row[1:]),
-        )
+            return cls()
+        return cls(tuple(path for row in _name_status("--cached") for path in row[1:]))
 
 
 def _name_status(against: str) -> list[list[str]]:
@@ -1462,15 +1447,28 @@ def _doc_claims(_: Selection) -> Outcome:
 
 def _ruff(*argv: str) -> Callable[[Selection], Outcome]:
     def check(sel: Selection) -> Outcome:
-        # Staged, only its config or the gate moving lints the whole tree: others' files stay theirs.
         # Either way ruff's own discovery and `pyproject.toml`'s excludes are the one file set.
-        whole = not sel.staged or any(p in ("pyproject.toml", *_GATE) for p in sel.staged_paths)
-        paths = (".",) if whole else sel.py_files
+        paths = (".",) if sel.narrowed is None else sel.narrowed
         if not paths:
             return 0, ""
         return run(_py("ruff", *argv, "--force-exclude", *paths), REPO)
 
     return check
+
+
+def _own_files(
+    root: str, suffixes: tuple[str, ...], config: tuple[str, ...]
+) -> Callable[[Sequence[str]], tuple[str, ...] | None]:
+    """A per-file linter's narrowing: the changed files it lints that stand on disk, relative to
+    *root*, where it runs; only its config or the gate moving is the whole tree."""
+
+    def narrow(changed: Sequence[str]) -> tuple[str, ...] | None:
+        if any(path in (*config, *_GATE) for path in changed):
+            return None
+        mine = (p for p in changed if p.startswith(root) and p.endswith(suffixes))
+        return tuple(p[len(root) :] for p in mine if (REPO / p).is_file())
+
+    return narrow
 
 
 def _tsc(_sel: Selection) -> Outcome:
@@ -1479,7 +1477,9 @@ def _tsc(_sel: Selection) -> Outcome:
 
 
 def _eslint(sel: Selection) -> Outcome:
-    # `web_files` is empty outside --staged, where bare `eslint` means the whole tree.
+    if sel.narrowed == ():
+        return 0, ""
+    # Bare `eslint`, unnarrowed, means the whole tree.
     own: tuple[str, ...] = ()
     if sel.unqueued:
         # Beside a sibling, it lints on a copy of the tree's cache: eslint rewrites it every run.
@@ -1487,7 +1487,7 @@ def _eslint(sel: Selection) -> Outcome:
         with contextlib.suppress(FileNotFoundError):
             shutil.copyfile(_WEBAPP / ".eslintcache", copy)
         own = (f"--cache-location={copy}",)
-    lint = ("lint", "--", *own, *sel.web_files, *(sel.narrowed or ()))
+    lint = ("lint", "--", *own, *(sel.narrowed or ()))
     return run(_node("npm", "run", *lint), _WEBAPP)
 
 
@@ -1524,7 +1524,28 @@ def _playwright(sel: Selection) -> Outcome:
     )
     walk_home = str(Path(os.environ["PROMPTPOTTER_HOME"]) / "e2e-walk")
     world = {"PP_E2E_WALK_WORLD": str(sel.world), "PP_E2E_WALK_HOME": walk_home}
-    return run(tiers, _WEBAPP, **world, **_e2e_ports())
+    rc, out = run(tiers, _WEBAPP, **world, **_e2e_ports())
+    red = _red_specs(_WEBAPP / "test-results" / "durations.json") if rc else []
+    named = "".join(f"\n  npx playwright test {spec}" for spec in red)
+    return rc, f"{out}\nred, each rerun alone from webapp/ by:{named}" if red else out
+
+
+def _red_specs(report: Path) -> list[str]:
+    """Each spec its run left red, as the command that reruns it alone, off the JSON report every
+    run writes (`playwright.config.ts`): the summary names it, never only a count."""
+    if not report.is_file():
+        return []
+    red, suites = [], json.loads(report.read_text(encoding="utf-8"))["suites"]
+    while suites:
+        suite = suites.pop()
+        suites.extend(suite.get("suites", ()))
+        red += [
+            f"e2e/{spec['file']}:{spec['line']} --project={test['projectName']}"
+            for spec in suite.get("specs", ())
+            for test in spec["tests"]
+            if test["status"] == "unexpected"
+        ]
+    return sorted(red)
 
 
 def _lock_satisfies(requirer: str, dep: str, entries: frozenset[str]) -> bool:
@@ -1952,6 +1973,13 @@ def _extras(_: Selection) -> Outcome:
 
 _CORES = os.cpu_count() or 1
 
+# What each file's lint reads beside the file: moved, the whole tree is linted again.
+_PY_FILES = _own_files("", (".py", ".ipynb"), ("pyproject.toml",))
+_ESLINT_CONFIG = tuple(
+    f"webapp/{name}"
+    for name in ("eslint.config.mjs", "package.json", "package-lock.json", "tsconfig.json")
+)
+
 # Each `mb` is the job peak measured on a cold cache (after `#`) plus about a quarter; a check
 # at 0 spawns no process.
 CHECKS: tuple[Check, ...] = (
@@ -1962,8 +1990,17 @@ CHECKS: tuple[Check, ...] = (
         mb=185,  # 146
         tier="commit",
         reads=_TREE,
+        narrow=_PY_FILES,
     ),
-    Check("ruff-check", "py", _ruff("check"), mb=235, tier="commit", reads=_TREE),  # 186
+    Check(
+        "ruff-check",
+        "py",
+        _ruff("check"),
+        mb=235,  # 186
+        tier="commit",
+        reads=_TREE,
+        narrow=_PY_FILES,
+    ),
     Check("deptry", "py", lambda _: run(_py("deptry", "."), REPO), mb=50),  # 37
     Check("mypy", "py", _mypy, mb=715),  # 570
     Check(
@@ -2130,7 +2167,8 @@ CHECKS: tuple[Check, ...] = (
         platform_bound=True,
     ),
     # "web" as only `playwright` reads its world, so `--py` runs none; it runs the engine, so a
-    # `--web` gate runs in the pinned venv `walk` serves from.
+    # `--web` gate runs in the pinned venv `walk` serves from. Not platform-bound for the same
+    # reason: CI's `windows` job walks nothing, so a world built there is read by no check.
     Check(
         "walk-world",
         "web",
@@ -2140,7 +2178,6 @@ CHECKS: tuple[Check, ...] = (
         engine=True,
         reads=(*OFFLINE_RUN_READS, *_GATE),
         builds=(_WALK_WORLD,),
-        platform_bound=True,
     ),
     Check(
         "optimizer-plugin",
@@ -2167,7 +2204,7 @@ CHECKS: tuple[Check, ...] = (
         mb=2135,  # 1706
         slots=1.3,  # 1.27
         tier="commit",
-        narrow=_web_modules,
+        narrow=_own_files("webapp/", _LINTED, _ESLINT_CONFIG),
     ),
     Check(
         "vitest",
@@ -2265,7 +2302,7 @@ def _verdict(check: Check, sel: Selection, store: LastGreen | None) -> Result:
             mine = [path for path in sel.changed if reads(path, check.inputs() or ())]
             sel = dataclasses.replace(sel, narrowed=check.narrow(mine))
         rc, out = check.run(sel)
-        narrowed = sel.narrowed is not None or sel.staged
+        narrowed = sel.narrowed is not None
         # The world stands under the key the gate began on; a tree a generator edited since asks
         # another, so what was built is for no tree anyone can name.
         elsewhere = (
@@ -2607,13 +2644,10 @@ def _query(args: argparse.Namespace, sel: Selection) -> list[Check]:
             c for c in CHECKS if c.kind in _kinds(args) and (c.tier == "commit" or not args.staged)
         ]
     )
-    if args.staged:
-        checks = [
-            c for c in checks if any(reads(path, c.inputs() or ()) for path in sel.staged_paths)
-        ]
     if sel.changed is not None and not asked:
         # A landing check is left to the landing, unless what changed is a script it reads that the
         # gate itself is not (`offline_run.py`, the world it reads): a break there shows nowhere else.
+        # `--staged` asks only commit checks, so it keeps each that reads a staged path.
         checks = [
             c
             for c in checks
@@ -2709,8 +2743,7 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="while iterating: the checks that read a file changed since HEAD (on a clean tree, "
         "since the merge-base with the branch's upstream or nearest origin/land/*, named on stdout), "
-        "and inside vitest and eslint "
-        "only what owns one",
+        "and inside ruff, eslint and vitest only what owns one",
     )
     scope.add_argument(
         "--platform-bound",

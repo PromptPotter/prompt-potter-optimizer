@@ -82,8 +82,7 @@ export default defineConfig({
       name: "walk",
       testMatch: /walk[/\\].*\.spec\.ts/,
       grep: new RegExp(DESKTOP.tag),
-      // Cold and spend never retry: their workspace resets once per RUN, so a retry is a different test.
-      retries: process.env.CI ? 1 : 0,
+      // No project retries: a spec red then green on its retry is a defect, and the gate names it red.
       use: { ...devices["Desktop Chrome"], baseURL: WALK_URL },
     },
     {
@@ -91,7 +90,6 @@ export default defineConfig({
       name: "touch",
       testMatch: /walk[/\\].*\.spec\.ts/,
       grepInvert: new RegExp(DESKTOP.tag),
-      retries: process.env.CI ? 1 : 0,
       use: {
         ...devices["Desktop Chrome"],
         viewport: { width: 390, height: 844 },

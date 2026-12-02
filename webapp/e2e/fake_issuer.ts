@@ -44,13 +44,33 @@ export async function startFakeIssuer(
   delete env.PP_E2E_WALK_WORLD;
   const proc = spawn("node", [path.join(WEBAPP, "e2e", "serve.mjs"), "--auth=on", "--backend=offline"], {
     cwd: WEBAPP,
-    stdio: "inherit",
+    stdio: ["ignore", "pipe", "pipe"],
     env,
   });
+  // Relayed as it comes, and its start kept for the error: a runner piping its output (the gate) files
+  // the child's stderr after all of its own stdout, far from the failure it explains.
+  let start: string[] | null = [];
+  for (const [from, to] of [
+    [proc.stdout, process.stdout],
+    [proc.stderr, process.stderr],
+  ] as const) {
+    from.on("data", (chunk: Buffer) => {
+      to.write(chunk);
+      start?.push(chunk.toString());
+    });
+  }
 
   let died: number | null = null;
   proc.on("exit", (code) => (died = code ?? 1));
-  await waitForHealth(`${baseURL}/api/v1/health`, () => died);
+  // `close` follows `exit` once its pipes are read to their end.
+  const closed = new Promise((resolve) => proc.once("close", resolve));
+  try {
+    await waitForHealth(`${baseURL}/api/v1/health`, () => died);
+  } catch (error) {
+    await closed;
+    throw new Error(`${(error as Error).message}, saying:\n${start.join("")}`);
+  }
+  start = null;
 
   return {
     baseURL,
@@ -105,7 +125,7 @@ export async function startFakeIssuer(
 async function waitForHealth(url: string, exitCode: () => number | null): Promise<void> {
   for (;;) {
     const code = exitCode();
-    if (code !== null) throw new Error(`e2e/serve.mjs exited ${code} — see its output above`);
+    if (code !== null) throw new Error(`e2e/serve.mjs exited ${code}`);
     try {
       const res = await fetch(url);
       if (res.ok) return;

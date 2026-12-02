@@ -998,11 +998,23 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
-- **Two `HoverCard` placement facts fail under the gate's load and pass alone** (x12-world's chain and the desk,
-  12-02): `webapp/components/ui/__tests__/HoverCard.test.tsx` "grows away from the nearer viewport edge" and
-  "follows its trigger when the page moves it", on fake timers and a `getBoundingClientRect` spy on
-  `Element.prototype` that the first never restores. Unread: whether the spy leaks across facts in one worker or
-  the placement reads a frame the fake clock does not drive. **Re-test:** `gate.py --web` green three runs running.
+- **A steered fork is refused while its paused sibling's hold stands** (x14-gate, 12-02): `cold/launch.spec.ts:34`
+  went red 1 in 3 `--web` runs, the fork refused `campaign_ceiling_held` with $0.0236 of a $0.0250 ceiling still
+  held by the line's other cycle. Suspected root: a paused cycle's hold is released after the fork's admission
+  reads it (`jobs/holds.py`). **Re-test:** `gate.py --web` green three runs running.
+- **Three wall-budget tests are a security walk's cost** (x14-gate, 12-02): on 4-core Linux four
+  `test_security.py` facts take 2.3–3.2 s (the capabilities offer, the reap's temporary write, the stdio host, the
+  reaper's once) against § Budget's 2 s, and nine tests exceed 60 lines. Root unmeasured: each walks
+  `world.walking()` / `vanished()` in full. **Re-test:** `pytest --durations=10` lists none over 2 s.
+- **`surface-ledger` re-reads the whole tree on every change** (x14-gate, 12-02): 11–26 s in `--changed` and
+  `--staged` on the cloud, 402 s on a loaded desk: the costliest commit check. Root: the count is a fold over the
+  changed files' deltas. **Re-test:** `gate.py --changed` on a one-file diff runs `surface-ledger` under 3 s.
+- **A child's stderr is filed apart from the stdout it explains** (x14-gate, 12-02): `scripts/processes.py::run`
+  returns `out + err`. Root: one pipe (`stderr=STDOUT`) keeps their order. **Re-test:** a child interleaving both
+  reads in order.
+- **A spec edit stales the build stamp** (x14-gate, 12-02): `webapp/vite.config.ts::webappTree` hashes all of
+  `webapp/`, `e2e/` included, so `npm run e2e:fast` refuses to serve after a spec edit. Root: the stamp covers the
+  bundle's inputs only. **Re-test:** a spec edit leaves the stamp unmoved.
 - **The offline world's label hits all came through the fallback** (x13-form, 12-02): at its base, all 9,756
   `label_match` hits on the offline legs came from `extract_last_bold`'s last-line fallback, because the world
   answered bare labels (it now answers the form, `WORLD` 3). That is evidence about the world, not models: it
@@ -1012,11 +1024,6 @@ budgets.
   `tests/test_security.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
   saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root:
   draft state shared between workers. **Re-test:** the file green under `-n 16` five runs running.
-- **The e2e fake issuer's failure leaves no cause on record** (x13-health, 12-02): playwright's
-  `e2e/cold/onboarding-signed-in.spec.ts` failed once with "serve.mjs exited 2" (`webapp/e2e/fake_issuer.ts`),
-  none of the child's output in the gate log, and passed on rerun. Root: the issuer's child output is relayed
-  nowhere, so a flake there is unexplained. **Re-test:** a forced exit of the child prints its stderr in the
-  gate log.
 - **A world run costs a production run's price, and the suite pays it per fact** (a12e02762's CI, tw-v, b7-io;
   merged by critique 6, 11-30). `test_archive.py`'s world facts took 16.4–19.4 s against 3.4–3.5 s hand-seated
   (`line`, `displaced`, `family_tree`, `origin_forks` and `gated` fork apart, so no shape merges). b7-tests-2 cut
@@ -1101,24 +1108,6 @@ budgets.
   gate's load. `lib/diagnostics.ts` imported the whole `@/lib/api` barrel for two of `client.ts`'s
   names, so the re-import evaluated every API module; it imports `client` now (alone: 268 → 61–73 ms).
   **Re-test:** the file's slowest test stays under 1 s inside a full gate.
-- **A playwright spec went red once in a cloud gate and green on rerun** (bb-commands, 11-28, Linux):
-  the chain's first full gate had one red check, `playwright`, and the rerun passed with the other 30
-  cached. Which spec failed was not kept. A green rerun is a gate defect, never a pass. Root unknown:
-  the gate keeps no failing spec's name across a rerun. **Re-test:** the gate's summary names the red
-  spec, and a rerun of it alone reproduces or clears it.
-  A second sighting has a name. Main's push CI 46139335701 at 89e4cd808 went red on
-  `[touch] walk/account.spec.ts:49` on its retry too, while the PR run of the same tree was green: a
-  `HoverCard` covered the ⋯ "Account tabs" fold for 60 s. Its root is fixed: content that moves under
-  a resting mouse fires `pointerenter` and no `pointermove` (probed in Chromium), so a card now opens
-  on a mouse that moved. Whether bb-commands' red was this spec is not known.
-  A third has a name too: b5-dataset's and b5-round0's cloud gates (11-29) each timed out
-  `cold/launch.spec.ts` "the resumed run is never live" under the full gate's load, on two disjoint
-  diffs, so the spec, not either chain.
-- **The touch walk drives a phone with a mouse** (found at main's red, 11-28): Playwright's `click()`
-  sends `pointerType: "mouse"` under `hasTouch` + `isMobile`. So the `touch` project runs the mouse
-  paths, never a tap's: `HoverCard`'s tap-to-open and `press.ts::ownPress` go unwalked on the
-  operator's phone surface. **Re-test:** a touch walk spec opens a `Term` by `tap()` and reads its
-  card.
 - **A child's ran-lines differ between two runs of one tree** (s2-measure, 11-28):
   `offline_run.py::traced` saw 1 to 66 lines differ in 29 of 57 children (`capo/skipped`,
   `gepa/skipped` the most). So a key built from `unrun` can move on noise. bb-fold wrote the dashboard
