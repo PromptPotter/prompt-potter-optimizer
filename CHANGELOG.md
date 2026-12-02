@@ -13,6 +13,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A run that died frees its share of the allowance at once**: its cycle offers Run again instead of reading the allowance as held until the next cleanup.
 - **Changing a run's limits as it ends answers the new limits**, never an error.
 - **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
+- **The candidates chart marks a value that sits between gaps**: with many candidates drawn as lines, a lead whose neighbours have no value showed nothing; it now keeps its dot.
 - **A start that gets no sample right stops and says why**: where every reply parses, none matches and one constant answer would do better, the run pauses before spending on candidates and points at the answer format or the matcher. A start with every sample right is only marked as having no room to improve.
 
 ## [0.9.0] — 2026-11-30

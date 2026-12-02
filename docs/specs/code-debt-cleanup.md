@@ -655,6 +655,13 @@ imports an optimizer package.
   names `mechanism` and `claim` before `sample_ids` in the layout and `schemas.py::FailureCluster`'s
   order, and each id appears once in the whole reply. Open: the paid proof. **Re-test:** the banked
   inputs (`.scratch/wave-2/bank/row111/`) re-asked under `l1_critique/1` as it now renders finish `stop`.
+- **A layout edit lays back to itself only on a one-region node** (read 12-02, fuzz of 9000 edits): for
+  `l1_critique`, `l2_context` and `l3_plan`, `resolve_layout_override(node, spec.edit(L))` differs from an `L` laid on
+  a base that is not the floor (order within a region, no breach), because
+  `optimizers/potter/dispatch/layout.py::_laid` keeps a base's unmentioned panels in their region. Only `l1_generate`
+  is steered today, so no run reaches it; a layer steering another node would render a layout it did not accept.
+  Three sites also re-derive `resolve_node_layout(node, Calls.levers(node))` (`dispatch/facade.py`,
+  `injections/layer_state.py`, `l1.py`). **Re-test:** the round trip is the identity on every node's spec.
 
 ## 10 · L4
 

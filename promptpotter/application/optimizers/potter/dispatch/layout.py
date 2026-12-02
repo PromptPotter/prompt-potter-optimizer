@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 from promptpotter.application.optimizers.potter.records import L1Layout
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
@@ -263,14 +263,11 @@ def _laid(raw_layout: Mapping[str, list[str]], base: L1Layout) -> L1Layout:
     return base.model_copy(update=update, deep=True)
 
 
-class LayoutValidationResult:
+class LayoutValidationResult(NamedTuple):
     """What ``is_valid=False`` costs is the caller's: L2 keeps the prior layout, an L4 override is rejected at proposal."""
 
-    __slots__ = ("is_valid", "outcomes")
-
-    def __init__(self, is_valid: bool, outcomes: list[ValidatorOutcome]) -> None:
-        self.is_valid = is_valid
-        self.outcomes = outcomes
+    is_valid: bool
+    outcomes: list[ValidatorOutcome]
 
 
 def validate_l1_layout(
@@ -343,24 +340,42 @@ def resolve_layout_override(
 
 
 def edit_layout(
-    raw_layout: Any, spec: NodeLayoutSpec, *, base: L1Layout, prior: L1Layout | None = None
+    raw_layout: Any, spec: NodeLayoutSpec, *, base: L1Layout
 ) -> tuple[L1Layout | None, LayoutValidationResult]:
     """The one door of a layout edit: *raw_layout* refused (`unplaceable_edit`), else laid on
-    *base* as a per-slot edit and judged. The layout is ``None`` where none was asked or it fails."""
+    *base* as a per-slot edit and judged against it. The layout is ``None`` where none was asked
+    or it fails."""
     if breach := unplaceable_edit(raw_layout, spec):
         return None, LayoutValidationResult(False, [breach])
     if not raw_layout:
         return None, LayoutValidationResult(True, [])
     layout = _laid(raw_layout, base)
-    result = validate_l1_layout(layout, spec=spec, prior_layout=prior)
+    result = validate_l1_layout(layout, spec=spec, prior_layout=base)
     return layout if result.is_valid else None, result
 
 
 def resolve_node_layout(node: str, levers: Mapping[str, Any]) -> L1Layout:
-    """The layout *levers*, the cycle's selection's on *node*, lay, else its floor; a breaching
-    one never reaches here, refused at selection (`LayoutNode.lever_refusals`)."""
-    layout, _ = resolve_layout_override(node, levers.get("layout"))
+    """The layout *levers*, the cycle's selection's on *node*, lay, else its floor; one breaching
+    raises, its writer's check (`LayoutNode.lever_refusals`, `steered_layout`) having failed."""
+    layout, breaches = resolve_layout_override(node, levers.get("layout"))
+    if breaches:
+        raise RuntimeError(f"{node}'s laid layout breaks {[o.validator_id for o in breaches]}")
     return layout
+
+
+def steered_layout(
+    node: str, raw_layout: object, levers: Mapping[str, Any]
+) -> tuple[L1Layout | None, LayoutValidationResult]:
+    """A layer's edit laid on the layout *levers* render, judged too as the round's selection
+    lays it (`resolve_layout_override`), so a steer it refuses is the layer's breach, unwritten."""
+    spec, prior = NODE_LAYOUTS[node], resolve_node_layout(node, levers)
+    layout, result = edit_layout(raw_layout, spec, base=prior)
+    if layout is None:
+        return None, result
+    landed, refused = resolve_layout_override(node, spec.edit(layout))
+    if refused:
+        return None, LayoutValidationResult(False, [*result.outcomes, *refused])
+    return landed, result
 
 
 def layout_levers(node: str, declared: Mapping[str, Any]) -> dict[str, Any]:

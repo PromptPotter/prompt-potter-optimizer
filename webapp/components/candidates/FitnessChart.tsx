@@ -496,6 +496,8 @@ export const FitnessChart = memo(function FitnessChart({
         }
         if (asLines) {
           const picked = selectionBorder?.idx;
+          // A value between nulls joins no segment: its dot is its only mark, room or not.
+          const lone = data.map((v, i) => v != null && data[i - 1] == null && data[i + 1] == null);
           return {
             type: "line" as const,
             label: spec.key,
@@ -503,7 +505,11 @@ export const FitnessChart = memo(function FitnessChart({
             ...lineLook(ink),
             // `partialPanels` draws a short panel's hexagon in place of the dot, where there is room.
             pointRadius: (c: { chart: ChartJS; dataIndex: number }) =>
-              c.dataIndex === picked ? 5 : partial[c.dataIndex] || !markRoom(c.chart) ? 0 : 2,
+              c.dataIndex === picked
+                ? 5
+                : lone[c.dataIndex] || (!partial[c.dataIndex] && markRoom(c.chart))
+                  ? 2
+                  : 0,
             pointHoverRadius: labels.map((_, i) => (partial[i] ? 0 : 4)),
             pointBorderColor: labels.map((_, i) =>
               i === picked && selectionBorder ? selectionBorder.colour : ink,

@@ -241,7 +241,7 @@ L1_GENERATE's prompt is composed by walking a per-slot list of injection names (
 
 **Validation — HARD / SOFT.** `validate_l1_layout(layout, *, spec, prior_layout)` against the node's `NodeLayoutSpec`:
 
-- HARD — missing mandatory placeholder, name outside the node's `possible`. L2's edit keeps the prior layout and appends to the guard-breach stream. An L4 override is REJECTED at proposal (`potter/validators.py::l1_inner_layout_applies`) and rides `validation_failures` — substituting the floor would spend an inner campaign on the parent's information flow. `resolve_layout_override` is the one derivation both boundaries ask.
+- HARD — missing mandatory placeholder, name outside the node's `possible`. L2's edit keeps the prior layout and appends to the guard-breach stream; it is judged as the round's selection will lay it (`dispatch/layout.py::steered_layout`), so a steer the selection refuses is never written and a laid layout that breaks raises at render, never a silent floor. An L4 override is REJECTED at proposal (`potter/validators.py::l1_inner_layout_applies`) and rides `validation_failures` — substituting the floor would spend an inner campaign on the parent's information flow. `resolve_layout_override` is the one derivation both boundaries ask.
 - SOFT — `l1_layout_voids_prefix`, `l1_layout_unchanged_from_prior`: applied, reported on the same stream; a `ValidatorOutcome` carries no score and no severity, so no consumer escalates on the stream alone (§ Trigger — when L2 fires: a refusal, not the stream, fires L3).
 
 **A signal sits in at most ONE slot** — `fill` appends one render per occurrence. An edit names the slot a panel moves to, so only the floor could name one twice, and `dispatch/layout.py`'s import-time block asserts it does not.

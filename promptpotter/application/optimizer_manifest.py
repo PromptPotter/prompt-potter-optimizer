@@ -1107,26 +1107,32 @@ def bench_choice(optimizer: str) -> OptimizerChoice:
 def select_optimizer(choice: OptimizerChoice, root: Root) -> ManifestSelection:
     """The ONE selection, off *root*'s manifests: the roster must close as ``arm_gate`` walks it,
     under ``author`` the seat in its proposers' place. It reads no budget."""
-    name = choice.optimizer
-    overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     try:
-        stamps = _stamps(root, name)
-        return _select(root, name, stamps, choice.call_target, overlay, choice.arm_gate)
+        return _chosen(choice, root)
     except ValueError as exc:
         raise PayloadInvalidError(
-            f"optimization.nodes refused by optimizer {name!r}: {exc}", code="optimizer_overlay"
+            f"optimization.nodes refused by optimizer {choice.optimizer!r}: {exc}",
+            code="optimizer_overlay",
         ) from exc
+
+
+def _chosen(choice: OptimizerChoice, root: Root) -> ManifestSelection:
+    name = choice.optimizer
+    overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
+    return _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
 
 
 def steered_selection(
     base: ManifestSelection, choice: OptimizerChoice, steer: Steer
 ) -> ManifestSelection:
-    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's."""
+    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
+    writer judged the steer where it wrote it, so a refusal here is the optimizer's own fault,
+    never the operator's input."""
     stated = llm_nodes()
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return select_optimizer(choice.model_copy(update={"nodes": nodes}), base.root)
+    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

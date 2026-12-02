@@ -228,12 +228,13 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     VOLATILE_REGION,
-    edit_layout,
     resolve_node_layout,
 )
+from promptpotter.application.optimizers.potter.dispatch.schemas import L2ContextOutput
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
 from promptpotter.application.optimizers.potter.l1 import parse_population
-from promptpotter.application.optimizers.potter.records import Ladder
+from promptpotter.application.optimizers.potter.members import l2_steer
+from promptpotter.application.optimizers.potter.records import L1Layout, Ladder
 from promptpotter.application.optimizers.potter.validators import l1_shots_in_demo_pool
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.origin_listing import list_datasets, list_origins
@@ -701,18 +702,37 @@ def test_a_steer_lands_capped_on_the_rounds_selection_never_on_the_configs() -> 
     assert unsteered.knobs_of("l1_generate", L1GenerateKnobs) == base, "a steer reached the config"
 
 
-def test_an_l2_layout_edit_lands_on_the_rounds_selection_and_renders() -> None:
-    # Carried whole, every region named, it read as unplaceable: selection refused the round
-    # (`input_refused` after L2's first fire), and a resolved lever rendered the floor instead.
+def _l2_fire(steer: Steer, l1_layout: dict[str, Any]) -> tuple[Steer, L1Layout, list[str]]:
+    """One L2 reply through L2's writer, landed as `L2Context.land` lands it, then laid by the
+    next round's selection: the steer, the layout L1 renders, the breaches L2's record carries."""
     choice = bench_choice("potter")
+    base = select_optimizer(choice, fact_root())
+    laid = steered_selection(base, choice, steer) if steer.nodes else base
+    reply = L2ContextOutput.model_validate({"l1_layout": l1_layout})
+    wrote, _, result = l2_steer(reply, laid.levers("l1_generate"))
+    steer = steer.onto("l1_generate", wrote) if wrote else steer
+    rendered = steered_selection(base, choice, steer) if steer.nodes else base
+    breaches = [o.validator_id for o in result.outcomes]
+    return steer, resolve_node_layout("l1_generate", rendered.levers("l1_generate")), breaches
+
+
+def test_an_l2_layout_move_renders_on_the_next_round() -> None:
+    # Carried in a form its selection read as unplaceable, it ended the run `input_refused` a
+    # round late, and a resolved lever rendered the floor instead.
     spec = NODE_LAYOUTS["l1_generate"]
-    moved, _ = edit_layout({VOLATILE_REGION: ["diagnostics"]}, spec, base=spec.floor)
-    assert moved is not None and moved != spec.floor
-    steer = Steer().onto("l1_generate", {"layout": spec.edit(moved)})
-    selected = steered_selection(select_optimizer(choice, fact_root()), choice, steer)
-    assert resolve_node_layout("l1_generate", selected.levers("l1_generate")) == moved, (
-        "the round rendered a layout other than the one L2 laid"
-    )
+    for panel in ("diagnostics", "task_context", "axis_memory"):
+        _, layout, breaches = _l2_fire(Steer(), {VOLATILE_REGION: [panel]})
+        assert panel in layout.region(VOLATILE_REGION) and layout != spec.floor, panel
+        assert not breaches, (panel, breaches)
+
+
+def test_an_l2_layout_edit_naming_no_region_is_l2s_breach_and_the_last_layout_renders() -> None:
+    # A steer the selection refuses ends the run a round late, worded as the operator's fault.
+    moved, accepted, _ = _l2_fire(Steer(), {VOLATILE_REGION: ["axis_memory"]})
+    for stray in ({"nowhere": ["diagnostics"]}, {VOLATILE_REGION: ["no_such_panel"]}):
+        steer, layout, breaches = _l2_fire(moved, stray)
+        assert breaches and steer == moved, (stray, breaches)
+        assert layout == accepted, f"{stray} rendered a layout other than the last accepted"
 
 
 def test_a_pool_its_readers_could_draw_nothing_from_never_runs(built_stores: Stores) -> None:

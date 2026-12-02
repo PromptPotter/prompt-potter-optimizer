@@ -50,8 +50,8 @@ from promptpotter.application.optimizers.potter.dispatch.injections.registry imp
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
-    edit_layout,
-    resolve_node_layout,
+    LayoutValidationResult,
+    steered_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1CritiqueOutput,
@@ -104,6 +104,7 @@ from promptpotter.application.optimizers.potter.l1 import (
     yield_facts,
 )
 from promptpotter.application.optimizers.potter.records import (
+    L1Layout,
     L1Readout,
     L2Memory,
     L3Memory,
@@ -382,27 +383,13 @@ class L2Context(LayoutNode):
         )
 
     def parse(self, ctx: NodeContext, raw: L2ContextOutput) -> TransitionResult:
-        # Filtered here: a landed steer is carried forward on every later fire and never pruned.
-        steer: dict[str, Any] = {
-            key: value
-            for key, value in raw.l1_overrides.model_dump(exclude_none=True).items()
-            if key in self.steers[L1Generate.name]
-        }
-
-        prior = resolve_node_layout("l1_generate", ctx.read(Calls).levers("l1_generate"))
-        accepted_layout, layout_result = edit_layout(
-            raw.l1_layout, NODE_LAYOUTS[L1Generate.name], base=prior, prior=prior
-        )
-        if accepted_layout is not None:
-            # Whole, never the edit: a move lands relative to where each panel then sat.
-            steer["layout"] = NODE_LAYOUTS[L1Generate.name].edit(accepted_layout)
-
+        steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(L1Generate.name))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
             rationale=raw.rationale,
             steer=steer,
             axis_targeted=raw.axis_targeted,
-            l1_layout=accepted_layout,
+            l1_layout=accepted,
             l1_layout_refused=not layout_result.is_valid,
             l2_guard_breaches=list(layout_result.outcomes),
             fork_proposal=proposed_fork(raw),
@@ -462,6 +449,23 @@ class L2Context(LayoutNode):
             },
             audit=self.name,
         )
+
+
+def l2_steer(
+    raw: L2ContextOutput, levers: Mapping[str, Any]
+) -> tuple[dict[str, Any], L1Layout | None, LayoutValidationResult]:
+    """L2's steer onto `l1_generate` off its reply, on the *levers* its round laid; filtered here,
+    since a landed steer rides every later fire, and its layout judged (`steered_layout`)."""
+    steer: dict[str, Any] = {
+        key: value
+        for key, value in raw.l1_overrides.model_dump(exclude_none=True).items()
+        if key in L2Context.steers[L1Generate.name]
+    }
+    layout, result = steered_layout(L1Generate.name, raw.l1_layout, levers)
+    if layout is not None:
+        # Whole, never the edit: a move lands relative to where each panel then sat.
+        steer["layout"] = NODE_LAYOUTS[L1Generate.name].edit(layout)
+    return steer, layout, result
 
 
 class L3Plan(LayoutNode):
