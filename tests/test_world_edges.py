@@ -42,6 +42,7 @@ from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import write_text
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import default_identity
@@ -392,3 +393,16 @@ def test_a_pinned_poll_that_holds_its_series_folds_no_mask(
         moved = _line(stores, hop, other, sent.series_version)
         assert moved.series_version != sent.series_version, "another set kept the version"
         assert not moved.series_held and folds == [pinned, other]
+
+
+# 5. A launch's readout opens with what it runs on, at every door (x14-term)
+
+
+def test_a_launched_cycles_readout_opens_with_what_it_runs_on(ran_24: Shared) -> None:
+    hop = ran_24.made
+    with ran_24.reading() as stores:
+        readout = CycleLayout(stores.campaigns.cycle_dir(hop)).readout
+        said = "\n".join(readout.read_text(encoding="utf-8").splitlines()[:5])
+    assert "(24 queries)" in said and hop.campaign_id in said, (
+        f"the readout opened without the launch's dataset and campaign: {said}"
+    )

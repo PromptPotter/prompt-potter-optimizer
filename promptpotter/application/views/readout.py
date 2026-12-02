@@ -139,6 +139,23 @@ from promptpotter.shared.terminal_text import strip_terminal
 StatusFn = Callable[[str], None]
 
 
+def launch_header(session: Session) -> list[str]:
+    """What a launch runs on, said once at its readout's head at every door: an ``in_process``
+    connector is never dialled, so no URL is claimed for it."""
+    connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
+    wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
+    nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (
+        f" ({', '.join(steps)})" if steps else ""
+    )
+    campaign = session.campaign_id
+    return [
+        f"  backend   {connector.name} ({connector.execution}) · {wire}",
+        f"  dataset   {session.dataset_name or '?'} ({len(session.bank.samples)} queries)",
+        f"  pipeline  {nodes}",
+        f"  campaign  {campaign} · {session.store.campaigns.campaign_root_dir(campaign)}",
+    ]
+
+
 class ReadoutProjection(Projection):
     derives = "readout.log"
     # Its rows are the cycle's fold's: it takes every line the fold does.
@@ -195,10 +212,13 @@ class ReadoutProjection(Projection):
     def on_cycle(cls, session: Session) -> ReadoutProjection:
         """The launch's one readout, opened on *session*'s cycle: a fork's continues its parent's."""
         readout = session.span.readout
+        header = [] if isinstance(readout, cls) else launch_header(session)
         if not isinstance(readout, cls):
             readout = cls(session, sink=session.span.readout_sink)
             session.span.readout = readout
         readout.open_readout(session)
+        for line in header:
+            readout._write(line)
         return readout
 
     @property

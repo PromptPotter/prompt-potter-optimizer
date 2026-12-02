@@ -43,7 +43,6 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.render.phase import acts_line, render_completion
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
-from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import Door
@@ -64,12 +63,10 @@ from promptpotter.domain.command_payloads import (
     StartCheckinPayload,
     StartRunPayload,
 )
-from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phases import stop_reason_outcome
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.stop import CycleResult
@@ -99,37 +96,6 @@ def prepare_launch(args: argparse.Namespace) -> None:
     A `--json` caller is a program, asked nothing: a launch no key pays refuses at its admission."""
     if not args.json_output:
         ensure_api_key()
-
-
-def pipeline_summary(session: Session, pipeline_params: PipelineParams) -> str:
-    pipe = session.backend_client.connector.name
-    active = list(pipeline_params.steps or [])
-    nodes = f"{len(active)} node{'s' if len(active) != 1 else ''}"
-    if active:
-        nodes += f" ({', '.join(active)})"
-    return f"{pipe} · {nodes}"
-
-
-def log_startup_summary(
-    session: Session,
-    pipeline_params: PipelineParams,
-    dataset_len: int,
-    backend_url: str,
-    dataset_name: str | None,
-) -> None:
-    ds = f"{dataset_name or '?'} ({dataset_len} queries)"
-    logger.info(
-        "%s · backend %s · dataset %s", pipeline_summary(session, pipeline_params), backend_url, ds
-    )
-
-
-def backend_reach_line(connector: Connector, backend_url: str) -> str:
-    """Said of a held run, whose admission probed the backend live; an ``in_process`` connector was
-    never contacted, so no URL is claimed for it."""
-    reached = BACKEND_REACHABILITY_INFO["live"].label
-    if connector.execution == "in_process":
-        return f"{reached} in-process ({connector.name}) — no wire"
-    return f"{reached} at {backend_url}"
 
 
 def inline_launch(args: argparse.Namespace) -> Inline:
@@ -266,10 +232,6 @@ _KNOB_COMMA = re.compile(r",(?=[\w.]+=)")
 _KNOBS = "config.optimization"
 
 
-def _checkin_line(step: str, detail: str) -> None:
-    logger.info("✓ %-13s — %s", step, detail)
-
-
 def _pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
     """Each ``PATH=VALUE`` as its pair; the path's grammar is `path_patch.py::path_patch`'s."""
     pairs = []
@@ -354,7 +316,6 @@ async def _ingest_checkin(args: argparse.Namespace, dispatcher: CommandDispatche
             workspace_edits.ingest_upload, CommandCall(payload, door=Door.TERMINAL)
         )
     ).result
-    _checkin_line("ingest", f"{draft.n_samples} rows → check-in '{draft.slug}' ({draft.draft_id})")
     return draft.draft_id
 
 
@@ -375,7 +336,6 @@ async def _hold_checkin(
     last_turn: OriginResolution | None = None
     # A `new <file>` sends the one command an empty Send does: the server buys the turn only where
     # one is owed. One turn: a residual gap surfaces below with --set instructions.
-    _checkin_line("origin resolver", "asking for the AI check-in")
     try:
         turn = await dispatcher.answer(
             origin_resolving.resolve_origin,
@@ -384,9 +344,6 @@ async def _hold_checkin(
     except ConflictError as refused:
         if refused.code != origin_resolving.RESOLVER_NOT_OWED:
             raise
-        _checkin_line(
-            "origin resolver", "no turn owed: one already ran, or the prompts are authored"
-        )
     else:
         last_turn = turn.result.resolution
     # The Start checks the origin's readiness, once, on its one backend read.
@@ -405,11 +362,7 @@ async def _hold_checkin(
         )
     except OriginIncompleteError as refused:
         raise _said_incomplete(refused, last_turn, draft_id) from None
-    _checkin_line("origin", f"complete — check-in {draft_id} started")
-    held = await held_run(launched, dispatcher)
-    if isinstance(held, HeldLaunch):
-        _checkin_line("campaign", f"minted {held.hop.campaign_id} from check-in {draft_id}")
-    return held
+    return await held_run(launched, dispatcher)
 
 
 def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> MintCampaignPayload:
@@ -486,10 +439,7 @@ async def mint_and_run(dispatcher: CommandDispatcher, mint: MintCampaignPayload)
     with _named_dataset(dispatcher):
         launched = (await dispatcher.dispatch(CommandCall(mint, door=Door.TERMINAL))).launch
     held = await held_run(launched, dispatcher)
-    if isinstance(held, CommandResult):
-        return held
-    _checkin_line("campaign", f"minted {held.hop.campaign_id}")
-    return await _run_origin(held)
+    return held if isinstance(held, CommandResult) else await _run_origin(held)
 
 
 def _arm_request(raw: str) -> dict[str, Any]:
@@ -630,10 +580,9 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
         for arm, launch in zip(payload.head_to_head.arms, answer.launches, strict=True)
         if launch.hop is not None
     ]
-    for arm_key, hop in arms:
-        cycle_dir = stores.campaigns.cycle_dir(hop).absolute()
-        _checkin_line(f"arm {arm_key}", f"{hop.campaign_id} → {cycle_dir}")
-    logger.info("Each arm writes readout.log in its cycle; Ctrl+C pauses every arm.")
+    logger.info(
+        "Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm."
+    )
     pauses = [
         PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
         for _, hop in arms
@@ -660,20 +609,7 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
 
 
 async def _run_origin(held: HeldLaunch) -> CommandResult:
-    session = held.opened()
-    dataset_name = session.dataset_name or "?"
-    _checkin_line(
-        "backend",
-        backend_reach_line(session.backend_client.connector, session.backend_client.base_url),
-    )
-    _checkin_line("dataset", f"{dataset_name} ({len(session.bank.samples)} queries)")
-    _checkin_line("pipeline", pipeline_summary(session, session.pipeline_params))
-
-    logger.info("Campaign: %s", session.store.campaigns.campaign_root_dir(session.campaign_id))
-
-    _checkin_line("origin", "launching origin scoring")
-    result = await run_inline(held)
-    return cycle_result_command(session, result)
+    return cycle_result_command(held.opened(), await run_inline(held))
 
 
 def _run_mode(args: argparse.Namespace) -> RunMode:
@@ -807,14 +743,6 @@ async def _resume(args: argparse.Namespace) -> CommandResult:
         ctx.cycle_id,
         "" if args.resume_from_round is None else f" from after round {args.resume_from_round}",
     )
-    log_startup_summary(
-        session,
-        session.pipeline_params,
-        len(session.bank.samples),
-        session.backend_client.base_url,
-        session.dataset_name,
-    )
-    logger.info("Campaign: %s", session.store.campaigns.campaign_root_dir(ctx.campaign_id))
 
     # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
     cycle_result = await run_inline(held)

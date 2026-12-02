@@ -162,6 +162,16 @@ read standing rounds off the ledger.
 - **A pass's standing cell is chosen by line order** (x13-fold, 12-02): `domain/cycle_state.py::StandingRounds.passes`
   keeps `WalkedCell`s with no grade, so the last line wins, not `CellSheet.filled_from`. Root: passes are narrated as
   graded rows like an arm's. **Re-test:** a pass cell refiled with a worse grade later stands on the graded fill.
+- **An arm's label is reused across a fork's branches** (EP 08, 12-02): `domain/arms.py::arm_name` labels
+  `C{round}.{index}` by position in the cycle, so two branches of one line both hold a "C11.3". Root: a label is
+  unique per line, not per cycle. **Re-test:** no two arms of one line share a label.
+- **A run that ran and kept nothing reads SUCCESS** (EP 08, 12-02): a capo run kept 0 of 16 offspring and ended
+  SUCCESS; where SUCCESS is decided is [U]. Root: a run's ending names what it kept. **Re-test:** a run whose
+  rounds keep no child ends on a stop that says so.
+- **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
+  cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
+  named only round 1's cells, so round 2's spend appears nowhere in the stop. Owner [U]. Root: a halt closes the
+  round it stopped in. **Re-test:** a halt after the last arm is measured files the round's election and its cells.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
@@ -578,6 +588,10 @@ selection explicit.
 **Unexamined:** none (w11-connectors read `connectors/harbor.py`, `connectors/dspy_module.py`,
 `infrastructure/llm/openai_compat.py` and `infrastructure/llm/base.py` against the Target).
 
+- **A resume's defaults pin is compared whole** (EP 08, 12-02): `pipeline_resolve.py::defaults_drift` compares
+  `DefaultsPin(bench, treatment)` with `==`, so any moved leaf reads "manifest moved"; the one lead behind a resume
+  refused that way on stream. Root: the guard compares the leaves the run laid, as `moved_leaves` does for the
+  model floor. **Re-test:** a defaults pin moving a leaf the run never laid resumes.
 - **A response schema without a response model is never validated** (x13-doors, 12-02):
   `openai_compat.py::_one_attempt` validates a reply, and so refuses a cut one, only under a `response_model`, so a
   reply cut at its ceiling under a bare `response_schema` still passes. Root: the schema guard lives on the
@@ -836,9 +850,6 @@ never a copy of history.
   10-second "still waiting" heartbeats (`domain/narration.py`, which def is [U]). A reader who opens the file sees
   the heartbeats, not the round. Root: a wait is a state with a start, said once and aged by its reader, never said
   again per tick. **Re-test:** a 10-minute wait on one cell leaves at most 2 lines in `readout.log`.
-- **`ab` spells its own campaign-to-cycle rule** (x13-doors, 12-02): `presentation/cli/commands/measure.py::cmd_ab`
-  reads a campaign named alone as its root, beside `cycle_target`, which answers the live leaf. Root: one door
-  into one address, `cycle_addressing.py`. **Re-test:** `cmd_ab` resolves through `cycle_target`.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -873,15 +884,19 @@ the served contract is generated and the browser derives nothing; mobile first.
   `lib/hooks/useFiles.ts::useFiles` answers only a boolean from `filable`. Root: the served filable answer
   carries its refusal as a `Said` row, and `useFiles` returns it. **Rides with:** area 12's chain.
   **Re-test:** `git grep -c "not yours to set" -- webapp/components` is 0.
-- **A terminal launch's start-up summary is said on stderr only** (w11-web3 census, 11-28):
-  `cli/commands/launch.py::_run_origin` and `_resume` say the reached backend URL, the dataset and its query count,
-  the node list and the minted campaign through `_checkin_line` and `log_startup_summary`, a logger on
-  stderr; no `readout.log` holds them and no other door says them. Root: the readout's header renders
-  them, and the CLI hands only its line sink. w11-cli: the header's writer is
-  `readout.py::ReadoutProjection.on_cycle`, which builds the readout off the session and opens it;
-  the backend URL and the node list reach it there. **Rides with:** area 05's chain. **Re-test:**
-  `git grep -cE "_checkin_line\(|log_startup_summary\(" -- promptpotter/presentation/cli/commands/launch.py`
-  is 0 (14 now).
+- **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
+  `presentation/cli/commands/launch.py::_hold_checkin` lost its progress lines with the stderr summary, so the
+  resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
+  ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
+- **A head-to-head with a crashed arm prints nothing and exits 0** (EP 08, 12-02):
+  `cli/commands/launch.py::_head_to_head` drops an arm whose `launch.hop is None` and returns each arm's phase as
+  text; no exit code reads it. Root: the verb's result is its arms' typed ends. **Re-test:** a head-to-head whose
+  arm crashes exits non-zero, naming the arm.
+- **`.tone-live` and `.tone-success` are one green** (EP 08, 12-02): a live run and a finished one read alike.
+  Root: design (`/design`). **Re-test:** the two tones differ.
+- **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording; the stop box prints the `repr` of
+  `pipeline_overlay`; a `\\?\` path prefix in a printed path; "identical origin already run" on head-to-head arms;
+  "0 candidates on 40 cells". Root: each is a served row worded once. **Re-test:** none of the five strings prints.
 - **Adapters over a flat served shape** (webb-5's): `useCandidatesModel.ts` joins about twelve sources;
   `.facts.` is opened at many sites; liveness is re-derived at each `phaseWalks(` site. Action: the
   served rows carry what the adapters join. **Rides with:** webd. **Re-test:**
@@ -986,13 +1001,12 @@ the served contract is generated and the browser derives nothing; mobile first.
   derives `nodeLocked`; `NodeSurface.tsx:245` counts tunables; `L1Variants.tsx:62` casts an untyped
   value to a hand-declared `Variant[]`. Action: `/pipeline?at=` serves each flag and count, and the
   variant shape is generated. **Rides with:** area 11's chain. **Re-test:** `git grep -cE "axisMenu|as Variant" -- webapp/components` is 0.
-- **A read verb is still written beside its row** (s2-reads1, 11-28): `cli/main.py::_read_verb` rows
-  repeat each read's name, help and args, since the lazy `--help` imports no `application/` module.
-  Action: the grammar (help from the docstring, args from the fields) moves into a domain-level table,
-  as `CommandKind`'s did, and the verb derives whole. wr4-verbs (11-29) designed it but did not build it:
-  each `ReadParams` row's wire fields and docstring become a `domain/` input model beside `ReadKind`, and
-  `read_params.py` and the `views/render/*` flags read it. **Re-test:** a read declared by its row alone
-  answers `--help` with its args.
+- **A read's terminal help repeats its wire fields' descriptions** (x14-term, 12-02):
+  `domain/terminal_grammar.py::READ_VERBS` holds flag help for `evidence` and `cycles`, and
+  `read_params.py::EvidenceParams` and `HierarchyParams` describe the same fields again; `terminal_grammar.py::Arg`
+  holds argparse specs in `domain/`. Root: each read's wire fields become a `domain/` input model that `ReadParams`
+  extends and the verb derives from, and `Arg` returns to `cli/`. **Re-test:** `READ_VERBS` holds no `help=` for a
+  field its `ReadParams` model declares.
 
 ## 13 · Identity, accounts, access
 

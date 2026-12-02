@@ -8,7 +8,7 @@ import logging
 from promptpotter.application.account import local_stores
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.cycle_addressing import launched, named_campaign, resolve_cycle_id
+from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
 from promptpotter.application.views.render.primitives import bench_readout
@@ -16,7 +16,7 @@ from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
-from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
@@ -27,23 +27,7 @@ from promptpotter.shared.errors import BadRequestError, OperatorInputError
 async def cmd_ab(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
     stores = local_stores(args.root, tenant=args.tenant)
-
-    def target() -> CycleHop:
-        if args.campaign:
-            root = named_campaign(stores, args.campaign).root_hop
-            if args.cycle:
-                cycle_id = resolve_cycle_id(stores, root.campaign_id, args.cycle)
-                return CycleHop(campaign_id=root.campaign_id, cycle_id=cycle_id)
-            return root
-        hop = launched(stores)
-        if not args.cycle:
-            return hop
-        return CycleHop(
-            campaign_id=hop.campaign_id,
-            cycle_id=resolve_cycle_id(stores, hop.campaign_id, args.cycle),
-        )
-
-    hop = target()
+    hop = cycle_target(stores, args.campaign, args.cycle)
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as opened:
         report = ab_replay_cycle(hop, opened.session)
 

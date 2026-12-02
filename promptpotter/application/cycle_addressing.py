@@ -8,7 +8,6 @@ from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.config.settings import settings
-from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import MINT_FRESH, NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.said import Said
@@ -143,12 +142,6 @@ def resolve_subject(stores: Stores, subject: Subject) -> Subject:
     """Every door's one resolution of an addressed campaign id prefix, in the chain it names; left
     UNCHANGED where nothing matches, so the read or command it rides answers ``not_found``."""
     return _leaf(stores, subject)[1]
-
-
-def named_campaign(stores: Stores, needle: str) -> Campaign:
-    """The caller's campaign an id prefix names, resolved as every door's (`resolve_subject`);
-    another user's or none is ``not_found`` (`CampaignStore.campaign`)."""
-    return stores.campaigns.campaign(resolve_subject(stores, Subject(needle)).campaign_id)
 
 
 def resolve_cycle(stores: Stores, subject: Subject) -> Subject:

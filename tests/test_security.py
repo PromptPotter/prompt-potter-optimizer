@@ -16,6 +16,7 @@ import base64
 import contextlib
 import dataclasses
 import functools
+import io
 import json
 import logging
 import os
@@ -269,6 +270,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
+from promptpotter.domain.terminal_grammar import READ_VERBS, Arg, ReadVerb
 from promptpotter.infrastructure import docker_host, producer_lock
 from promptpotter.infrastructure.data_root import Fate, classify
 from promptpotter.infrastructure.identity import sealing
@@ -380,7 +382,7 @@ from promptpotter.presentation.cli import main as cli_main
 from promptpotter.presentation.cli.commands.measure import cmd_held_out
 from promptpotter.presentation.cli.commands.reads import cmd_read, rendered
 from promptpotter.presentation.cli.commands.writes import cmd_command
-from promptpotter.presentation.cli.main import Verb
+from promptpotter.presentation.cli.main import build_parser, read_verb
 from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -4962,7 +4964,7 @@ def test_a_union_field_refused_at_every_door_is_one_entry_naming_its_bound(
 
 
 def test_a_read_declared_by_its_row_alone_reaches_every_door(world: World) -> None:
-    """The route, the host tool, the terminal's text and the bot's relay read one row."""
+    """The route, the host tool, the terminal's verb and text and the bot's relay read one row."""
 
     class _Probe(StrEnum):
         READ = "probe-bulletins"
@@ -4981,6 +4983,7 @@ def test_a_read_declared_by_its_row_alone_reaches_every_door(world: World) -> No
         def answer(self, caller: Caller) -> AccountBulletins:
             return account_bulletins(caller.stores)
 
+    READ_VERBS[probe] = ReadVerb("probe", "What the host posted.", (Arg("--seen"),))
     try:
         route = mount_read(APIRouter(), _ProbeParams)
         assert (route.path, route.name, vars(route)["response_model"]) == (
@@ -4995,10 +4998,14 @@ def test_a_read_declared_by_its_row_alone_reaches_every_door(world: World) -> No
         assert render is not None, "the row's renderer went unread"
         said = render(_ProbeParams(), _ProbeParams().answer(caller), caller)
         assert said.human == "none", f"the terminal said another answer: {said.human}"
-        verb = Verb("probe", "cli.commands.reads:cmd_read", help="", read=probe)
+        verb, helped = read_verb(probe), io.StringIO()
+        with contextlib.redirect_stdout(helped), pytest.raises(SystemExit):
+            build_parser([verb]).parse_args(["probe", "--help"])
+        text = helped.getvalue()
+        assert "What the host posted." in text and "--seen" in text, f"--help said: {text}"
         assert "probe" in relayed([verb]), "the bot dropped a read its row relays"
     finally:
-        del PARAMS_FOR_READ[probe]
+        del PARAMS_FOR_READ[probe], READ_VERBS[probe]
 
 
 # 6. API tokens and the bearer door

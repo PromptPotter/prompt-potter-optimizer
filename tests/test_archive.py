@@ -242,6 +242,7 @@ from promptpotter.infrastructure.store.session_pointer import read_active_pointe
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
 from promptpotter.presentation.cli import main as cli_main
+from promptpotter.presentation.cli.commands import measure
 from promptpotter.shared.errors import (
     BadRequestError,
     ConflictError,
@@ -2762,6 +2763,30 @@ def test_a_campaign_named_alone_answers_its_live_leaf_and_a_named_cycle_its_own(
     assert named == {"alone": hops["grand"], "trunk": hops["trunk"]}, (
         "a campaign named alone missed its live leaf, or a named retired cycle was not its own"
     )
+
+
+class _ReplayedError(Exception):
+    pass
+
+
+def test_ab_names_a_campaign_by_its_live_leaf(
+    family_tree: _Family, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `ab --campaign X` replays the cycle the line stands on, as every verb addressing one does.
+    trunk, opened = family_tree.hops["trunk"], []
+
+    def replayed(_stores: object, cycle: object) -> None:
+        opened.append(cycle)
+        raise _ReplayedError
+
+    monkeypatch.setattr(measure, "local_stores", lambda *_a, **_k: family_tree.stores)
+    monkeypatch.setattr(measure, "open_diagnostic", replayed)
+    args = cli_main._PARSER.parse_args(["ab", "--campaign", trunk.campaign_id])
+    args.root = None
+    with pytest.raises(_ReplayedError):
+        asyncio.run(measure.cmd_ab(args))
+    grand = family_tree.stores.campaigns.campaign_cycle(family_tree.hops["grand"])
+    assert opened == [grand], "ab replayed the campaign's root, not the cycle its line stands on"
 
 
 def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> None:
