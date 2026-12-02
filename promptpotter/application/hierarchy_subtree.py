@@ -162,15 +162,24 @@ class Walked[T](NamedTuple):
     own_cycle: bool
 
 
-def earlier_measured[T](round_: int, walked: Iterable[Walked[T]]) -> dict[str, T]:
-    """Each individual's newest measurement in a round before *round_*: one on the reader's line
-    over one off it, then the later round, then one read in the reader's cycle; an invalid copy
-    measured nothing."""
-    latest: dict[str, T] = {}
-    kept = (w for w in walked if w.round < round_ and not w.invalid)
-    for w in sorted(kept, key=lambda w: (w.on_line, w.round, w.own_cycle)):
-        latest[w.individual] = w.of
-    return latest
+def measured_before[T](
+    rounds: Iterable[int], walked: Iterable[Walked[T]]
+) -> dict[int, dict[str, T]]:
+    """Per round of *rounds*, each individual's newest measurement in a round before it: one on the
+    reader's line over one off it, then the later round, then one read in the reader's cycle; an
+    invalid copy measured nothing. One sort, one sweep up the rounds."""
+    kept = sorted((w for w in walked if not w.invalid), key=lambda w: w.round)
+    latest: dict[str, tuple[tuple[bool, int, bool], T]] = {}
+    out: dict[int, dict[str, T]] = {}
+    i = 0
+    for r in sorted(set(rounds)):
+        while i < len(kept) and (w := kept[i]).round < r:
+            i += 1
+            rank = (w.on_line, w.round, w.own_cycle)
+            if w.individual not in latest or rank >= latest[w.individual][0]:
+                latest[w.individual] = (rank, w.of)
+        out[r] = {individual: of for individual, (_, of) in latest.items()}
+    return out
 
 
 def inner_host[C](
@@ -271,23 +280,32 @@ def _similarity(a: object, b: object) -> float:
     return 1.0 if a == b else 0.0
 
 
-def _descent(c: _Candidate, everyone: list[_Candidate]) -> None:
-    """The candidate *c* descends from: its main (first parent), its donor (second), and the loci each gave."""
-    parent_ids = c.individual.lineage.parent_ids
-    earlier = earlier_measured(
-        c.round,
-        (
+def _descents(everyone: list[_Candidate]) -> None:
+    """Every candidate's descent, over what its read measured before its round: one fold per read."""
+    by_read: dict[int, list[_Candidate]] = {}
+    for c in everyone:
+        by_read.setdefault(id(c.read_in), []).append(c)
+    for group in by_read.values():
+        line = group[0].read_in
+        walked = (
             Walked(
                 x,
                 x.individual.id,
                 x.round,
                 x.arm.state.invalid,
-                c.read_in.holds(x),
-                x.read_in.cycle is c.read_in.cycle,
+                line.holds(x),
+                x.read_in.cycle is line.cycle,
             )
             for x in everyone
-        ),
-    )
+        )
+        earlier = measured_before((c.round for c in group), walked)
+        for c in group:
+            _descent(c, earlier[c.round])
+
+
+def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
+    """The candidate *c* descends from: its main (first parent), its donor (second), and the loci each gave."""
+    parent_ids = c.individual.lineage.parent_ids
     parent = earlier.get(parent_ids[0]) if parent_ids else None
     c.descends_from = parent
     if parent is None:
@@ -372,11 +390,12 @@ class _ListedCycle:
 
 
 def _superseding(cycle: _ListedCycle, cycles: list[_ListedCycle]) -> list[_ListedCycle]:
-    """Every fork the line was superseded through below *cycle*, nearest link first, then newest."""
+    """Every fork the line still runs through below *cycle* (a launch clears `superseded_by`)."""
     supersedes = [
         (child.parent, child)
         for child in cycles
         if child.parent is not None
+        and child.parent.index.superseded_by is not None
         and (spec := child.index.fork)
         and spec.direction is ForkDirection.SUPERSEDE
     ]
@@ -510,9 +529,7 @@ class _Build:
                 cycle.hangs_from = host
             elif then is not None and (address := then.address(spec.from_candidate)) is not None:
                 cycle.hangs_from = found[address]
-        everyone = list(found.values())
-        for c in everyone:
-            _descent(c, everyone)
+        _descents(list(found.values()))
         for cycle in cycles:
             sandbox = inner_sandbox_store(stores, cycle.hop)
             if sandbox is not None and depth > 0:

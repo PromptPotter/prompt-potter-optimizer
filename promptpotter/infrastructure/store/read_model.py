@@ -59,7 +59,7 @@ from promptpotter.domain.cycle_state import (
 )
 from promptpotter.domain.money_fold import NO_MONEY, Money, MoneyFold, filed
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.pass_kinds import IndividualWalk
+from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
@@ -921,7 +921,9 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
 _MINT = last(CycleMintedRecord, CYCLE)
 
 
-def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk[WalkedCell]]:
+def line_walks(
+    cycle_dir: Path, *, moment: Moment | None
+) -> dict[str, list[IndividualWalk[WalkedCell]]]:
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
     closed = standing.rounds
     walks = [walk for held in closed.values() for walk in held.walks()]
@@ -942,7 +944,7 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk
         for view in read_line(cycle_dir, GRADED_PASSES, moment=moment)
         if view.verification.kind == MeasurementRole.VERIFY
     ]
-    return walks
+    return by_individual(walks)
 
 
 class CycleMoney(NamedTuple):

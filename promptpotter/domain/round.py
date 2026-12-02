@@ -24,7 +24,12 @@ from promptpotter.domain.origin_panel import (
     line_by_individual,
 )
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadPair, RoundArm
-from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, individual_cells
+from promptpotter.domain.pass_kinds import (
+    SCOPE_ROLES,
+    IndividualWalk,
+    by_individual,
+    individual_cells,
+)
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import (
     NO_CELLS,
@@ -344,22 +349,24 @@ class InRunCells:
 
     def __init__(self, rounds: Sequence[Round], held: InRunCells | None = None) -> None:
         kept = {} if held is None else held._rounds
-        self._rounds: dict[int, tuple[Round, list[IndividualWalk[_SampleCell]]]] = {
+        self._rounds: dict[int, tuple[Round, dict[str, list[IndividualWalk[_SampleCell]]]]] = {
             rr.round: kept[rr.round]
             if rr.round in kept and kept[rr.round][0] is rr
             else (
                 rr,
-                round_walks(
-                    {k: _by_sample(v) for k, v in rr.held_rows.cells.items()},
-                    {k: _by_sample(v) for k, v in rr.held_rows.panel.items()},
+                by_individual(
+                    round_walks(
+                        {k: _by_sample(v) for k, v in rr.held_rows.cells.items()},
+                        {k: _by_sample(v) for k, v in rr.held_rows.panel.items()},
+                    )
                 ),
             )
             for rr in rounds
         }
 
     def sheet(self, individual_id: str, scope: RoleScope) -> CellSheet:
-        walks = [walk for _, round_walks in self._rounds.values() for walk in round_walks]
-        folded = individual_cells(walks, individual_id, scope)
+        walks = (w for _, keyed in self._rounds.values() for w in keyed.get(individual_id, ()))
+        folded = individual_cells(walks, scope)
         if not folded:
             return NO_CELLS
         return replace(folded[0][2], cells=tuple(cell for _, cell, _ in folded)).standing()

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 
 from promptpotter.application.pipeline_resolve import drawn_partition
@@ -46,20 +46,15 @@ def walked_rows(stores: Stores, cells: Sequence[WalkedCell], scorer: Scorer) -> 
 
 
 class LineCells:
-    """A line's graded cells per individual: its walks keyed once at the read, so a reader asking
-    every individual visits each walk once, never every walk per individual."""
+    """A line's graded cells per individual, over its walks as `line_walks` keyed them."""
 
     def __init__(
-        self, stores: Stores, walks: Iterable[IndividualWalk[WalkedCell]], scorer: Scorer
+        self, stores: Stores, walks: Mapping[str, list[IndividualWalk[WalkedCell]]], scorer: Scorer
     ) -> None:
-        self._stores, self._scorer = stores, scorer
-        self._walks: dict[str, list[IndividualWalk[WalkedCell]]] = {}
-        for walk in walks:
-            self._walks.setdefault(walk.individual_id, []).append(walk)
+        self._stores, self._scorer, self._walks = stores, scorer, walks
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
-        walks = self._walks.get(individual_id, [])
-        measured = individual_cells(walks, individual_id, scope)
+        measured = individual_cells(self._walks.get(individual_id, ()), scope)
         return walked_rows(self._stores, measured, self._scorer).standing()
 
 

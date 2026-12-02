@@ -140,7 +140,7 @@ def render_population(
     columns.extend(
         (
             arm.label,
-            parent_flat | loci_text(loci_of(arm.overlay)) | _prompt_flat(arm.individual, schema),
+            parent_flat | loci_text(arm.individual.loci()) | _prompt_flat(arm.individual, schema),
         )
         for arm in arms
     )

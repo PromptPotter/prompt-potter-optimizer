@@ -149,7 +149,7 @@ def _read_pass(
     """A pass refused, stopped short, or past *tolerance* unscored rows, reads NOTHING, never a
     level over fewer rows."""
     expected = len(bench_pass.sample_keys)
-    held_out = individual_cells([bench_pass.walk()], bench_pass.arm.key, RoleScope.BENCH)
+    held_out = individual_cells([bench_pass.walk()], RoleScope.BENCH)
     sheet = walked_rows(stores, held_out, scorer).standing()
     scored = len(sheet.scoreable)
 

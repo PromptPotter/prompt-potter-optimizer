@@ -4134,13 +4134,13 @@ def test_a_cell_is_its_samples_content_whatever_query_it_shares_or_slot_it_holds
                 strict=True,
             ),
         )
-        return line_walks(built_stores.campaigns.cycle_dir(cycle_hop), moment=None)
+        return line_walks(built_stores.campaigns.cycle_dir(cycle_hop), moment=None)["c0"]
 
     first = filed_cycle("cycle_a", dict(enumerate(asks_one_thing)))
-    assert len(individual_cells(first, "c0", RoleScope.REPORT)) == 2, "one query, two cells"
+    assert len(individual_cells(first, RoleScope.REPORT)) == 2, "one query, two cells"
     second = filed_cycle("cycle_b", {7: asks_one_thing[1], 9: asks_one_thing[0]})
-    folded = individual_cells([*first, *second], "c0", RoleScope.REPORT)
-    later = individual_cells(second, "c0", RoleScope.REPORT)
+    folded = individual_cells([*first, *second], RoleScope.REPORT)
+    later = individual_cells(second, RoleScope.REPORT)
     assert {key: answer for key, answer, _ in folded} == {
         key: answer for key, answer, _ in later
     }, "the same two samples at other slots are still two cells, at the later read"

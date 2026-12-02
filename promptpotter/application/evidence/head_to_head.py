@@ -642,7 +642,7 @@ def _read(
             spend=spend,
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
-            rounds=reading.cycle_rounds_scored,
+            rounds=run.rounds_closed,
             incurred_usd_ratio=None,
             optimizer_incurred_usd_ratio=None,
             worked_ratio=None,

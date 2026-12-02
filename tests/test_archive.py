@@ -54,6 +54,7 @@ from offline_world import FakeBackend, Router
 from pydantic import ValidationError
 from world import Shared, World, shared_run
 
+from promptpotter.application import hierarchy_subtree as hierarchy_subtree_module
 from promptpotter.application.bench.difficulty import ruler_rows
 from promptpotter.application.bench.fork import cut_operator_fork, fork_edge
 from promptpotter.application.bench.resume import replay_all_mismatches
@@ -62,18 +63,19 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
+from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.hierarchy_listing import list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
     LineOwners,
     Reach,
     Walked,
     _Build,
-    earlier_measured,
     hierarchy_subtree,
     inner_host,
     line_owners,
     line_through,
     main_line,
+    measured_before,
     retired_by,
     subtree_cycle,
     supersede_line,
@@ -185,7 +187,7 @@ from promptpotter.domain.records.lineage import (
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
-from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import compute_round_health, origin_said
 from promptpotter.domain.round import Round, RoundRows
@@ -2726,7 +2728,9 @@ def test_a_child_descends_from_its_parents_newest_measurement_never_a_copy_that_
         ([walked("o@1", 1), walked("o@1'", 1, own=False)], {"o": "o@1"}),
     ]
     for measured, newest in rows:
-        assert earlier_measured(2, measured) == newest, f"{measured} descends from the wrong walk"
+        assert measured_before([2], measured) == {2: newest}, (
+            f"{measured} descends from the wrong walk"
+        )
 
 
 class _Fork(NamedTuple):
@@ -2982,3 +2986,63 @@ def test_a_halts_own_words_are_the_stop_its_run_serves_and_its_chat_says(gated: 
         "the halt served no words of its own"
     )
     assert any(said.detail == served.detail for said in notices), "the chat lost the halt's words"
+
+
+# 5. A line's standing is folded once, and every reader reads that
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_parent_resumed_past_its_supersede_reads_live_in_the_listing_and_the_tree(
+    world: World, displaced: Shared
+) -> None:
+    # The line's latest launch wins: a resumed parent is the live leaf again, at every reader.
+    stores, parent = world.adopt(displaced).stores, displaced.made.parent
+    stores.campaigns.append(parent, RunPhaseRecord(state=Running()))
+    at = Subject.of((parent,)).address
+    listed = _listed(stores, parent.campaign_id)
+    [cycle] = [c for c in listed.children if c.address == at]
+    assert cycle.tag("superseded") is None, "the listing reads a resumed parent retired"
+    tree = hierarchy_subtree(stores, listed.address, None, None, moment=None)
+    retired = [
+        e.address
+        for e in entries_under(tree)
+        if isinstance(e, HierarchyCandidate) and e.address.startswith(at)
+        if e.tag("superseded") is not None
+    ]
+    assert not retired, f"the tree reads a resumed parent's candidates retired: {retired}"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_subtree_read_folds_descent_once_per_read_never_per_candidate(
+    displaced: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Per candidate, every candidate was sorted again: O(n² log n) per poll of a live tree.
+    folds = 0
+    real = hierarchy_subtree_module.measured_before
+
+    def counted(*args: Any, **kwargs: Any) -> Any:
+        nonlocal folds
+        folds += 1
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(hierarchy_subtree_module, "measured_before", counted)
+    with displaced.reading() as stores:
+        tree = hierarchy_subtree(
+            stores, Subject(displaced.made.parent.campaign_id).address, None, None, moment=None
+        )
+    candidates = sum(isinstance(e, HierarchyCandidate) for e in entries_under(tree))
+    cycles = sum(isinstance(e, HierarchyCycle) for e in entries_under(tree))
+    assert candidates > 2 * cycles, "guard: too few candidates to tell a fold per candidate"
+    assert folds <= 2 * cycles, f"{folds} descent folds over {candidates} candidates"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_lines_head_to_head_row_counts_the_lines_rounds(displaced: Shared) -> None:
+    # A superseded root's rounds are a prefix: the row the contrast prints reads the line's.
+    fork = displaced.made.fork
+    with displaced.reading() as stores:
+        evidence = select_evidence(stores, subjects=[Subject(fork.campaign_id)])
+        line = stores.campaigns.standing_rounds(fork, moment=None).rounds
+    assert evidence.head_to_head is not None, "guard"
+    [row] = evidence.head_to_head.rows
+    assert row.rounds == len(line) - 1, f"the row counts {row.rounds} of the line's {len(line) - 1}"

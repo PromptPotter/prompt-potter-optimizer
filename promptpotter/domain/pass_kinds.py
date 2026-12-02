@@ -117,14 +117,20 @@ class IndividualWalk[C: tuple[Any, ...]](NamedTuple):
     cells: Sequence[C]
 
 
+def by_individual[C: tuple[Any, ...]](
+    walks: Iterable[IndividualWalk[C]],
+) -> dict[str, list[IndividualWalk[C]]]:
+    """Walks keyed once, so a reader of every individual never re-scans them per individual."""
+    keyed: dict[str, list[IndividualWalk[C]]] = {}
+    for walk in walks:
+        keyed.setdefault(walk.individual_id, []).append(walk)
+    return keyed
+
+
 def individual_cells[C: tuple[Any, ...]](
-    walks: Iterable[IndividualWalk[C]], individual_id: str, scope: RoleScope
+    walks: Iterable[IndividualWalk[C]], scope: RoleScope
 ) -> list[C]:
-    """Nothing is folded: the reader grades these and takes ``CellSheet.standing``."""
+    """One individual's walks' cells in *scope*; nothing is folded: the reader grades these and
+    takes ``CellSheet.standing``."""
     visible = SCOPE_ROLES[scope]
-    return [
-        cell
-        for walk in walks
-        if walk.individual_id == individual_id and walk.roles <= visible
-        for cell in walk.cells
-    ]
+    return [cell for walk in walks if walk.roles <= visible for cell in walk.cells]

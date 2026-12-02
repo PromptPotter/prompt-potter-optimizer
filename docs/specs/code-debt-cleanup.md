@@ -110,11 +110,6 @@ and `landing_key.py`; what it found is a row below).
   `logger.warning` then `continue`: the account holds a campaign no surface reports — the
   survey has a typed unreadable row — **Rides with:** `area 02's chain` — **Re-test:** a
   campaign with a corrupt manifest appears in the listing as unreadable.
-- **A line's walks are a flat list every reader re-scans per individual** (w11-reads, 11-28):
-  `read_model.py::line_walks` returns `list[IndividualWalk]`, and `pass_kinds.py::individual_cells` filters
-  it per individual, called from `bench/held_out.py::read_verify`, `closed_rounds.py`, `round.py` and
-  `line.py`. Root: `line_walks` serves the walks keyed by individual. **Re-test:**
-  `git grep -c "walk.individual_id == individual_id" -- promptpotter` is 0.
 - **A sandbox whose owner file does not parse is kept and reported nowhere** (w11-store2, 11-28):
   `promptpotter/infrastructure/store/layout.py::read_sandbox_owner` logs the parse error and reads
   `None`, which every caller takes as "keep"; the trail and the delete skip it, so its spend and its
@@ -404,6 +399,11 @@ written under the gate.
 `jobs/reaper.py`, `store/command_log.py`, `domain/command_kinds.py`,
 `jobs/launcher/admission.py`
 
+- **A pause's reason is filed and never read** (EP 08, 12-02): `pause --reason "…"` files its reason on the
+  command, but `run_phase_control.py::RunControl.take_pause` words the stop `pause by {issued_by.display}`,
+  so the readout's stop and the dashboard print "Paused by command: pause by default". Root: a commanded
+  stop's detail is its command's reason and author. **Re-test:** a run paused with `--reason x` reads x in
+  its stop.
 - **A fork cannot narrow a dead param axis**: `ForkProposal.unlock_schema_field_rename` is the sole config
   a rebase applies. **Decided 2026-11-27:** a narrowed `param_allowed_values` is fork-only: one
   `ForkProposal` member mapped to one `ConfigOverrides` edit. **Rides with:** tune 1. **Re-test:**
@@ -775,28 +775,29 @@ never a copy of history.
 **Unexamined:** `views/render/phase.py`, `render/export.py`,
 `render/primitives.py`, `domain/narration.py`, `served_dashboard.py`, `hierarchy_listing.py`, `hierarchy_subtree.py`
 
-- **A population column reads the overlay as the arm** (wr-delta, 11-29): `views/render/ansi.py::render_population`
-  builds an arm's column as its parent's flat map plus `arm.overlay` plus the child's prompts, so a field the
-  child emptied shows the parent's text and a laid config change shows only the asked keys. Root: the column
-  is `candidate_diff.py::loci_text` of the arm's individual. **Re-test:** `git grep -c "arm.overlay" --
-  promptpotter/application/views/render/ansi.py` is 0.
 - **Head-to-head re-reads every pair's bench per GET** (w10-survey): `evidence/head_to_head.py::_read_apart`
   reads each pair of graded rows once per request (every guard looks its pairs up), still a full
-  `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` and the spend
-  scan per campaign. Root: "the same bench set read alike" is a banked fact of two passes, served from the
-  line's ledger: a record kind. **Rides with:** a lineage-fold chain after w11-records2.
-  **Re-test:** `git grep -c "pair_on_bench" -- promptpotter/application/evidence/head_to_head.py` is 0 (1 now).
+  `bench/line.py::pair_on_bench` per pair per GET, and `_read` re-folds `standing_rounds` for the origin's
+  params and the pick's election. Root: "the same bench set read alike" is a banked fact of two passes,
+  filed when the later origin bench pass banks (a record kind), and the origin's params a fold clause on the
+  index. **Rides with:** the next record-kind wipe. **Re-test:** the GET calls `pair_on_bench` 0 times.
 - **The live reads re-serve history per poll** (a hot-path pass, ✓ unless reported): `snapshot_frame`
-  re-folds per connect, a ray page re-folds per "older", and the server folds and hashes every closed
-  round per poll to decide `served_dashboard.py::ServedDashboard.series_held` (the wire half is closed:
-  a held series re-sends no closed round). `_cycle_cells` and `_campaign_edits` read each walk once
-  (`scoring/closed_rounds.py::LineCells`). Root: a value is its aggregate plus the live round, never a
-  copy of its history. **Re-test:** a poll naming the series it holds reads no closed round.
-- **The lineage subtree sorts every candidate per candidate**: `application/hierarchy_subtree.py::earlier_measured`,
-  O(n² log n) per read; reported beside it, the subtree read builds the whole top family per request,
-  and `_descent` compares O(n²) pairs with `SequenceMatcher` behind an lru of 4096 that thrashes from
-  ~90 candidates (`hierarchy_subtree.py:242-318`). Action: "closer to" and descent are folded once per
-  candidate on the ledger: a record kind. **Rides with:** a lineage-fold chain of its own. **Re-test:** `git grep -n "def earlier_measured" -- promptpotter/application/hierarchy_subtree.py` is empty.
+  re-folds per connect, a ray page re-folds per "older", and `served_dashboard.py::_serve` dumps every
+  closed round and arm per poll to hash `series_version` and asks `line_retired`, which re-reads every
+  cycle's rounds (the wire half is closed: a held series re-sends no closed round). Root: a value is its
+  aggregate plus the live round, never a copy of its history: the series version and the line's
+  aggregates are a dashboard fold stamped at each close. **Re-test:** a poll naming the series it holds
+  reads no closed round.
+- **The lineage subtree re-matches every moved locus per read**: `hierarchy_subtree.py::_descent` compares
+  each candidate's moved loci with every earlier candidate's by `SequenceMatcher` (~0.7 ms a 2.6k-char
+  pair), behind `_text_ratio`'s lru of 4096 that thrashes from ~90 candidates; the subtree read also builds
+  the whole top family per request. x14-reads (12-02) folded descent once per read. Root: a candidate's gene
+  sources are a fact filed once, on the ledger: a record kind. **Rides with:** the next record-kind wipe.
+  **Re-test:** `git grep -c "lru_cache" -- promptpotter/application/hierarchy_subtree.py` is 0.
+- **A line's supersede chain is walked twice** (x14-reads, 12-02): `CampaignStore.line_to` reads
+  `successor_of` per hop beside the tree's `hierarchy_subtree.py::_superseding`. Root: one supersede walk
+  over the listed indexes. **Re-test:** `git grep -c "successor_of(" --
+  promptpotter/infrastructure/store/campaign_store.py` is 0.
 - **The account feed never re-asks an exhibit's reads when the host's store moves**: a follower's
   view stands still. Action: the feed's subject includes the exhibit's. **Re-test:** the host's
   round closes; the follower's dashboard moves without a reload.
@@ -835,17 +836,6 @@ never a copy of history.
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
-- **A cycle's retirement is decided by two rules** (critique 5, 11-30):
-  - `hierarchy_listing.py::cycle_entry` tags a cycle `superseded` off `CycleIndex.superseded_by`, which names only
-    the latest successor and clears when the parent resumes.
-  - `hierarchy_subtree.py::_place_lines` decides it from supersede-direction forks plus the rewound check, and it
-    serves both the tree and `line_retired`.
-  - So a resumed parent can read live in the listing and retired in the tree. Root: one verdict, the line's, read by
-    both. **Rides with:** E4 (`hierarchy_listing.py`, `cycle_reads.py`).
-  - **Re-test:** `git grep -n "superseded_by" -- promptpotter/application/hierarchy_listing.py` reads 0.
-  - x13-doors (12-02) found that deleting `superseded_by` as a rule turns a resumed parent's line into its fork for
-    good. **Decided:** the line's latest launch wins, so a resumed parent is the live leaf again and the fork reads
-    retired. Both readers derive that from the line's launches; `superseded_by` stops being a second rule.
 - **A wait is filed as one line per tick** (EP 08, 12-02): on a slow model, 844 of a readout's 1,760 lines were
   10-second "still waiting" heartbeats (`domain/narration.py`, which def is [U]). A reader who opens the file sees
   the heartbeats, not the round. Root: a wait is a state with a start, said once and aged by its reader, never said

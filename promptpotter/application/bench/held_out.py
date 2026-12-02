@@ -196,13 +196,14 @@ def verify_reading(
 
 def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Scorer) -> VerifyReading:
     # A pass is read before it is banked, so it joins the walks whether or not the ledger holds it.
-    walks = [*line_walks(stores.campaigns.cycle_dir(hop), moment=None), banked.walk()]
+    walks = line_walks(stores.campaigns.cycle_dir(hop), moment=None)
+    walks.setdefault(banked.arm.key, []).append(banked.walk())
 
     def rows(cells: list[WalkedCell]) -> CellSheet:
         return walked_rows(stores, cells, scorer)
 
     def folded(individual_id: str, scope: RoleScope) -> CellSheet:
-        return rows(individual_cells(walks, individual_id, scope)).standing()
+        return rows(individual_cells(walks.get(individual_id, ()), scope)).standing()
 
     fresh = rows(list(banked.walk().cells))
     if not fresh:
