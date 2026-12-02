@@ -12,7 +12,7 @@ from promptpotter.application.session import Session
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
-from promptpotter.domain.stop import RunEnd, StopLoop
+from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
@@ -28,14 +28,19 @@ def round_bounds(session: Session) -> int | None:
     return standing.pause_at_round
 
 
-async def enter_round(cycle: Cycle, round_num: int) -> StopLoop | None:
-    """One round entered, walked and closed: the cut or the ceiling its boundary stops on."""
+async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
+    """One round entered, walked and closed: its cut, ceiling or raise read in its own scope."""
     with scoped(round=round_num):
-        append_record(RoundEnteredRecord(round=round_num))
-        walked = await execute_round(cycle, round_num)
-        await post_round(cycle, walked)
-        # A hold refusal cuts a round while the ceiling still reads clear, so the cut speaks first.
-        return walked.cut or budget_stop(require_spend_book("a round boundary"))
+        try:
+            append_record(RoundEnteredRecord(round=round_num))
+            walked = await execute_round(cycle, round_num)
+            await post_round(cycle, walked)
+            # A hold refusal cuts a round while the ceiling still reads clear: the cut speaks first.
+            tripped = walked.cut or budget_stop(require_spend_book("a round boundary"))
+        except RUN_ENDS as exc:
+            cycle.unwind_unclosed()
+            return run_end(exc)
+        return None if tripped is None else run_end(tripped)
 
 
 async def run_round_loop(cycle: Cycle) -> RunEnd:
@@ -62,10 +67,10 @@ async def run_round_loop(cycle: Cycle) -> RunEnd:
             if pause_at is not None and clean_rounds >= pause_at:
                 return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
 
-            tripped = await enter_round(cycle, round_num)
+            ended = await enter_round(cycle, round_num)
             clean_rounds += 1
-            if tripped is not None:
-                return run_end(tripped)
+            if ended is not None:
+                return ended
             round_num += 1
 
     except RUN_ENDS as exc:

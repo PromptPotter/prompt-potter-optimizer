@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
@@ -13,6 +13,9 @@ from promptpotter.application.jobs.holds import (
     spend_counts,
 )
 from promptpotter.application.jobs.launcher.admission import admitted
+from promptpotter.application.mask.load import load_mask_record
+from promptpotter.application.mask.record import MaskReading
+from promptpotter.application.mask.tree_lens import subset_rate
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.backend import ServedBackpressure
@@ -42,6 +45,7 @@ from promptpotter.domain.dashboard_rows import (
     RunLimits,
     SampleCoverage,
     run_said,
+    short_panel,
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
@@ -504,7 +508,8 @@ class ServedDashboard(DashboardFacts):
         description="The arms of `line` carrying a replayed cell, as N of its M; no value at none."
     )
     series_version: str = Field(
-        description="The closed series' version: `rounds` and their arms of `line`, as served."
+        description="The closed series' version: `rounds`, their arms of `line` and the ids of "
+        "the pinned `samples=` set, never the rates read on it, so a held series reads no subset."
     )
     series_held: bool = Field(
         description="The asker named this `series_version` as the one it holds: `rounds` is empty "
@@ -558,10 +563,7 @@ def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | No
     )
 
 
-type _Addresser = Callable[[int, ArmKey], str]
-
-
-def _addresser(stores: Stores, hop: CycleHop) -> _Addresser:
+def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
     """A round's arm by its address on the cycle of *hop*'s fork chain that ran it: a fork its
     rounds from its cut, its parent's below."""
     chain: list[tuple[int, CycleHop]] = []
@@ -574,6 +576,21 @@ def _addresser(stores: Stores, hop: CycleHop) -> _Addresser:
         ._replace(round=r, candidate_id=arm)
         .address
     )
+
+
+def _subset_readings(
+    stores: Stores, hop: CycleHop, samples: frozenset[int]
+) -> Mapping[str, MaskReading | None]:
+    """Each closed arm's reading on the pinned sample set, by the arm's address."""
+    record = load_mask_record(stores, hop.campaign_id, samples, lens=None)
+    return {
+        stores.campaigns.subject(CycleHop(campaign_id=hop.campaign_id, cycle_id=r.cycle_id))
+        ._replace(round=r.round, candidate_id=c.key)
+        .address: c.reading
+        for cycle in record.cycles
+        for r in cycle.rounds
+        for c in r.candidates
+    }
 
 
 class _Present(NamedTuple):
@@ -797,15 +814,17 @@ def _serve(
     meter: CeilingMeter,
     run_limits: RunLimits,
     standing: _Present | None,
-    owners: _Addresser,
+    stores: Stores,
     retired: frozenset[str],
     held_series: str | None,
+    samples: frozenset[int] | None,
     spend: LedgerSpend,
     spend_by_round: dict[int, SpendRollup],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
-    *held_series* is the closed series' version its asker holds, which is not re-sent; *spend*
-    is the cycle's money lines at that moment, its L4 inner runs' included."""
+    *held_series* is the closed series' version its asker holds, which is not re-sent; *samples*
+    is the pinned sample set, folded only for a closed line sent; *spend* is the cycle's money lines at that moment, its L4
+    inner runs' included."""
     banked: dict[str, Any] = {name: getattr(state, name) for name in DashboardFacts.model_fields}
     in_flight, allowed = state.in_flight, state.lookahead_allowed
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
@@ -828,36 +847,56 @@ def _serve(
     line_round = next((r for r in reversed(rounds) if overlap_line(r.panel_reading)), None)
     axis = _round_axis(state, live=live)
     marks = {(m.kind, m.arm.key): m for m in passes}
+    owners = _addresser(stores, hop)
 
-    def line_arm(round_: int, reading: ArmReading, open_cells: list[int]) -> LineArm:
+    def line_arm(
+        round_: int,
+        reading: ArmReading,
+        open_cells: list[int],
+        subset: Mapping[str, MaskReading | None] | None,
+    ) -> LineArm:
         key = reading.arm.key
+        address = owners(round_, key)
         return LineArm(
-            address=owners(round_, key),
+            address=address,
             reading=reading,
             open_cells=open_cells,
             verify=marks.get((MeasurementRole.VERIFY, key)),
             bench=marks.get((MeasurementRole.BENCH, key)),
+            # A round in flight at the moment read has no file to fold, though it may hold one now.
+            overlap=reading.on_origin_panel
+            if samples is None
+            else subset_rate(reading.arm, (subset or {}).get(address), len(samples)),
+            short_panel=short_panel(reading.samples),
         )
 
-    closed_line = [line_arm(r.round, c.reading, []) for r in rounds for c in r.candidates]
-    in_flight_line = [
-        line_arm(state.current_round.round, c.reading, c.open_cells)
+    def kept(arms: Iterable[LineArm]) -> list[LineArm]:
+        # Only the arms on the line: a tail a supersede cut retired is the tree's to draw.
+        return [a for a in arms if a.address not in retired]
+
+    def closed(subset: Mapping[str, MaskReading | None] | None) -> list[LineArm]:
+        return kept(line_arm(r.round, c.reading, [], subset) for r in rounds for c in r.candidates)
+
+    in_flight_line = kept(
+        line_arm(state.current_round.round, c.reading, c.open_cells, None)
         for c in state.current_round.candidates
         if state.unfiled() is not None
-    ]
-    # Only the arms on the line: a tail a supersede cut retired is the tree's to draw.
-    closed_line, in_flight_line = (
-        [a for a in arms if a.address not in retired] for arms in (closed_line, in_flight_line)
     )
-    line = [*closed_line, *in_flight_line]
-    scored = sum(1 for arm in line if arm.reading.role.is_proposal and arm.reading.own is not None)
-    replayed = sum(1 for arm in line if arm.reading.samples.cached)
+    # A pinned set's rates are a function of the closed state and the set, so the set's ids
+    # version them and the subset is folded only for a closed line sent.
+    closed_line = closed(None)
     version = stable_hash(
         [r.model_dump(mode="json") for r in rounds]
         # A closed arm's pass marks ride it, so a pass's progress re-sends the series.
         + [a.model_dump(mode="json") for a in closed_line]
+        + ([] if samples is None else [sorted(samples)])
     )
     elided = version == held_series
+    if samples is not None and not elided:
+        closed_line = closed(_subset_readings(stores, hop, samples))
+    line = [*closed_line, *in_flight_line]
+    scored = sum(1 for arm in line if arm.reading.role.is_proposal and arm.reading.own is not None)
+    replayed = sum(1 for arm in line if arm.reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": [] if elided else rounds},
         sample_coverage=SampleCoverage.of(rounds),
@@ -940,10 +979,16 @@ def _serve(
 
 
 def served_dashboard(
-    stores: Stores, hop: CycleHop, *, at: int | None = None, series: str | None = None
+    stores: Stores,
+    hop: CycleHop,
+    *,
+    at: int | None = None,
+    series: str | None = None,
+    samples: frozenset[int] | None = None,
 ) -> ServedDashboard | WarmingDashboard:
     """``at`` replays to that ledger offset: live ``run_phase`` and ``producer``, nothing armed;
-    ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`)."""
+    ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`);
+    ``samples`` pins the sample set each arm's `LineArm.overlap` is read on."""
     cycle_path = cycle_dir_for(stores.base_dir, hop)
     run = stores.campaigns.run_state(hop)
     seat = stores.campaigns.campaign_cycle(hop)
@@ -979,9 +1024,10 @@ def served_dashboard(
             meter=meter,
             run_limits=folded,
             standing=None,
-            owners=_addresser(stores, hop),
+            stores=stores,
             retired=line_retired(stores, hop, moment),
             held_series=series,
+            samples=samples or None,
             spend=spend,
             spend_by_round=spend_by_round,
         )
@@ -1013,9 +1059,10 @@ def served_dashboard(
             ),
             at=time.time(),
         ),
-        owners=_addresser(stores, hop),
+        stores=stores,
         retired=line_retired(stores, hop, None),
         held_series=series,
+        samples=samples or None,
         spend=spend,
         spend_by_round=spend_by_round,
     )

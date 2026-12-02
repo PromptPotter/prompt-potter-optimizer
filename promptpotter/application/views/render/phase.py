@@ -79,7 +79,7 @@ def stop_next_lines(stop_reason: StopReason) -> list[str]:
 
 
 def stop_lines(
-    stop_reason: StopReason, *, detail: str = "", cause: PauseCause | None = None
+    stop_reason: StopReason, *, detail: str, cause: PauseCause | None = None
 ) -> list[str]:
     """A stop at every surface that names one: its outcome, ``stop_said``, then ``stop_next_lines``."""
     said = stop_said(stop_reason, cause=cause, detail=detail)
@@ -264,12 +264,13 @@ def render_completion(
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     fields: list[str] = [
-        *stop_lines(result.end.reason),
+        *stop_lines(result.end.reason, detail=result.end.detail),
         f"Bench        {bench_readout(result.bench)}",
         headline,
     ]
+    # The stop's line above already says the error's message (`run_stop.py::run_end`'s detail).
     if (error := result.end.error) is not None:
-        fields.append(f"Error        {error.kind}: {error.message}")
+        fields.append(f"Error        {error.kind}")
         if error.detail:
             fields.append(error.detail)
     fields.append(f"Spend        {result.spend.billed_beside_incurred()}")

@@ -45,7 +45,7 @@ declare module "chart.js" {
   // Type param arity must match chart.js's own declaration to merge; unused here.
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   interface PluginOptionsByType<TType extends ChartType> {
-    barCaps?: { counts: (number | null)[]; standing: number | null };
+    barCaps?: { counts: (string | null)[]; standing: number | null };
     divergenceLine?: { index: number | null };
     inFlightPulse?: { indices: readonly number[] };
     ciWhisker?: { bands: WhiskerBand[]; shaded: boolean };
@@ -68,7 +68,7 @@ const markRoom = (chart: ChartJS): boolean => {
 type Caption = LabelBox & { text: string; font: string; ink: string };
 const barCapsPlugin: Plugin<
   "bar",
-  { counts: (number | null)[]; standing: number | null }
+  { counts: (string | null)[]; standing: number | null }
 > = {
   id: "barCaps",
   afterDatasetsDraw(chart, _args, opts) {
@@ -116,7 +116,7 @@ const barCapsPlugin: Plugin<
       const topY = topOf(i);
       if (!Number.isFinite(topY)) return;
       const bottom = Math.max(topY - 4, chartArea.top + 10);
-      captions.push(caption(String(n), "--text-xs", getCss("--color-text-secondary"), xScale.getPixelForValue(i), bottom, 1));
+      captions.push(caption(n, "--text-xs", getCss("--color-text-secondary"), xScale.getPixelForValue(i), bottom, 1));
     });
     const shown = unclutteredLabels(captions, 1);
     captions.forEach((c, i) => {
@@ -433,8 +433,9 @@ export const FitnessChart = memo(function FitnessChart({
     return idx >= 0 ? idx : null;
   }, [views]);
 
-  const shortCounts = useMemo(
-    () => views.map((v) => (v.reading?.samples.short_of != null ? v.reading.samples.scored : null)),
+  // served: each arm's `short_panel` caption; a run's bar holds none.
+  const shortCaptions = useMemo(
+    () => views.map((v) => (v.reading ? (v.shortPanel?.value ?? null) : null)),
     [views],
   );
 
@@ -564,7 +565,7 @@ export const FitnessChart = memo(function FitnessChart({
     },
     plugins: {
       legend: { display: false },
-      barCaps: { counts: shortCounts, standing: standingIdx },
+      barCaps: { counts: shortCaptions, standing: standingIdx },
       divergenceLine: { index: divergenceBoundary },
       inFlightPulse: { indices: inFlightIndices },
       ciWhisker: { bands, shaded: asLines },
@@ -572,7 +573,7 @@ export const FitnessChart = memo(function FitnessChart({
       xBridge: { onGeometry },
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, shortCounts, onGeometry, bands, partial, selectionBorder]);
+  }), [themeVersion, ctx, asLines, reducedMotion, views, axis, selectedKey, onSelect, divergenceBoundary, inFlightIndices, standingIdx, shortCaptions, onGeometry, bands, partial, selectionBorder]);
 
   return (
     <div className="chart-frame">

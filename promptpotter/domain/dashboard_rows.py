@@ -6,7 +6,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arm_reading import ArmReading, ArmSamples
 from promptpotter.domain.arms import ArmState, Proposed, arm_name
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.failures import ValidationFailure
@@ -15,13 +15,14 @@ from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import (
+    LineRate,
     OverlapReading,
     RoundEnding,
     line_by_individual,
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
-from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopOutcome
+from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
@@ -228,6 +229,30 @@ class LineArm(DashboardCandidate):
         description="This arm's latest verify pass on the cycle's ledger, in flight or ended."
     )
     bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
+    overlap: LineRate | None = Field(
+        description="The bar's overlap: its rate on the read's pinned `samples=` subset where one "
+        "is pinned, else `reading.on_origin_panel`. Null where it did not answer that whole set: "
+        "unknown, never 0."
+    )
+    short_panel: Said | None = Field(
+        description="The bar's count sentence (`short_panel`): `value` its caption, `detail` the "
+        "sentence. Null where the arm holds its whole walk or was never measured."
+    )
+
+
+def short_panel(samples: ArmSamples) -> Said | None:
+    """An arm held short of the walk its round asked of it, as one row."""
+    scored, short_of = samples.scored, samples.short_of
+    if scored is None or short_of is None:
+        return None
+    return Said(
+        key="short_panel",
+        tone="quiet",
+        label="Partial panel",
+        value=f"{scored}/{short_of}",
+        detail=f"It holds {scored} of the {short_of} samples its own walk was asked — a partial "
+        "panel, not a verdict.",
+    )
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
@@ -632,24 +657,19 @@ def run_said(
     health: RoundHealth | None,
     *clocked: Said,
 ) -> Said | None:
-    """The loudest of the run's fault, the stop it ended on, its last round's critical health and
+    """The loudest of the stop the run ended or paused on, its fault, its last round's critical health and
     the *clocked* rows a read with a clock adds, where loud enough: the one line each medium pins
     for this run."""
     rows = list(clocked)
-    if error is not None:
-        rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
-    # An ended run's stop, inked by its outcome: a halt pins its reason and the step past it.
+    # The run's stop, a pause's included, inked by its outcome: its words and the step past it,
+    # ahead of its fault, whose message a failed stop's words carry.
     if (stop := run.stop) is not None and stop.stop_reason is not None:
         info = STOP_REASON_INFO[stop.stop_reason]
-        if info.outcome is not StopOutcome.PAUSED:
-            rows.append(
-                Said(
-                    key="run_stop",
-                    tone=info.outcome.mark[1],
-                    label=stop.said,
-                    detail=info.next_step,
-                )
-            )
+        rows.append(
+            Said(key="run_stop", tone=info.outcome.mark[1], label=stop.said, detail=info.next_step)
+        )
+    if error is not None:
+        rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
     # A run holding for the operator says why on its own card.
     if (
         health is not None

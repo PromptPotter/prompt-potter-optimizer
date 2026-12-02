@@ -144,9 +144,6 @@ and `landing_key.py`; what it found is a row below).
   box left one `.cache/ledger-folds/*.pickle`, so a second dry-run proved 808 files where the first proved 807.
   A ledger read under the landing snapshots its fold. Root: a dry-run's reads write nothing. **Re-test:** a
   dry-run leaves the data root's file list unchanged.
-- **The dashboard says its stop twice** (read 12-02 by `offline_run.py::stop_as_declared`): `DashboardFacts.stop_reason`
-  names an end only, so a paused cycle serves `stop` "paused" beside a `stop_reason` of none. **Re-test:** one
-  field states a cycle's last declared phase, and nothing beside it.
 - **A cell that stops a walk files no `sample_scored` line** (read 12-02, capo/gated and potter/crossed): it is in
   `round_closed.cells` and the archive only, so a reader of the line by kind misses it. **Re-test:** every cell a
   round holds is one line of one kind.
@@ -218,6 +215,17 @@ read standing rounds off the ledger.
   `inner/spawn.py` each sum or flatten `LineSpan.own` over a line — one function of the
   line's spans — **Rides with:** `area 03's chain` — **Re-test:**
   `git grep -c "span.own" -- promptpotter` is 1.
+- **A refused input names no author** (read 12-02): `shared/errors.py::PayloadInvalidError` carries nothing that says
+  whether the operator's input or an optimizer's output was refused, so `INPUT_REFUSED` says it cannot tell. Root: the
+  raise sites name the author. **Re-test:** an optimizer's refused output reads as the optimizer's, an operator's as
+  the operator's.
+- **A ceiling stop cannot name the raise that lets a resume send** (read 12-02, x13-stop 12-02): a share with any
+  room admits one send of any bound (`spend_book.py::_admits`), so a cap 1 token past the record's count and the
+  set-aside a resume holds again (11,550) sends `l1_critique` (holds 24,691, spends 1,200) and refuses
+  `l1_generate` (holds 40,229) before a cell; a dollar cap 1 cent past runs one cell. What a round spends before
+  its first cell is bounded by no one hold, and the filed `StopSpend` carries no set-aside (the bench released
+  it). Root: the stop files what a resumed round's sends hold before a cell. **Re-test:** a resume raised by the
+  amount a stop names runs another cell, on either axis.
 
 ## 04 · Scoring, fitness, statistics
 
@@ -311,6 +319,15 @@ optimizer node.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
   **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
+- **An origin read none-right with errored cells counts as a clean pipeline** (read 12-02):
+  `domain/round_health.py::DegradationHealth.pipeline_clean` is true on `cause == "origin_none_right"` with
+  `hole_count` > 0, so later rounds' `prior_clean_rounds` and `_trailing_degraded` read a failed origin as clean.
+  **Re-test:** clean only where no cell errored, answered nothing or went unsent.
+- **A sheet and a fold each carry half the fitness scale** (read 12-02): `CellSheet` holds `two_valued`, `CellFold`
+  holds `fitness_unit`, so `paired.py::_floor_lift` reads a graded matcher's rate on label truths (`rr`,
+  `fields_match`) as unknown, and `results_health.py::origin_said` cannot see a two-valued score formula. Root: one
+  carrier of the scorer's scale (`domain/scoring.py::Scorer.sheet`, `fitness_fold.py`). **Re-test:** both readings
+  ask one fact.
 
 ## 05 · Spend, wallet, quota
 
@@ -368,7 +385,11 @@ bill.
   inside an L4 inner run is refused on another inner run's hold with settled room left. At Max speed
   over several arms, `turns.py::affordable` admits cells past the read on the spend settled so far: two
   latencies bill the same number of cells and read different rows (read 12-01, cells billing 93% of their
-  hold). **Re-test:** a cell's hold is within a small factor of its bill.
+  hold). A cap lowered while a planned cell has not taken its hold ends the run early through the refused
+  hold (`spend_book.py::refuse_unless_room` on a cell `turns.py` planned under the old cap), not the stop
+  read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
+  so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
+  bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
 
 - **A closed arm files nothing that tells its draw from a catch-up cell** (read 12-01): what a walk was asked is
   in memory (`bench/cycle.py::ArmWalk.asked`), so `layer_state.py::_how_won` tells L2 "locked in at n" with cells
@@ -923,6 +944,11 @@ survivor.
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
 
+- **Two `HoverCard` placement facts fail under the gate's load and pass alone** (x12-world's chain and the desk,
+  12-02): `webapp/components/ui/__tests__/HoverCard.test.tsx` "grows away from the nearer viewport edge" and
+  "follows its trigger when the page moves it", on fake timers and a `getBoundingClientRect` spy on
+  `Element.prototype` that the first never restores. Unread: whether the spy leaks across facts in one worker or
+  the placement reads a frame the fake clock does not drive. **Re-test:** `gate.py --web` green three runs running.
 - **A world run costs a production run's price, and the suite pays it per fact** (a12e02762's CI, tw-v, b7-io;
   merged by critique 6, 11-30). `test_archive.py`'s world facts took 16.4–19.4 s against 3.4–3.5 s hand-seated
   (`line`, `displaced`, `family_tree`, `origin_forks` and `gated` fork apart, so no shape merges). b7-tests-2 cut

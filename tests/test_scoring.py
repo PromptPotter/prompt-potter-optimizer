@@ -235,6 +235,7 @@ from promptpotter.application.scoring.paired import (
     origin_floor,
     read_arms,
     read_pair,
+    under_floor,
 )
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
@@ -358,7 +359,12 @@ from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
-from promptpotter.domain.results_health import is_deprecated
+from promptpotter.domain.results_health import (
+    compute_round_health,
+    health_reading,
+    is_deprecated,
+    origin_said,
+)
 from promptpotter.domain.round import InRunCells, Reelection, Round
 from promptpotter.domain.ruler import RulerScope, RulerStamp
 from promptpotter.domain.run_standing import (
@@ -2455,6 +2461,68 @@ def test_an_origin_reads_its_lift_over_the_constant_answer_on_the_labelled_cells
             "the lift is not the origin paired per cell"
         )
     assert origin_floor(scorer_of().sheet([unlabelled])) is None, "no label, no constant answer"
+
+
+def _origin_read(per_sample: str, said: list[str], truths: list[str], **cells: int) -> Any:
+    """Round 0 read as `round_analysis.py::ended_on` and the start's render read it; *cells* names
+    the origin's ``errored`` and ``unsent`` ones past *said*."""
+    scorer = scorer_of(per_sample)
+    errored = [
+        measurement(len(said) + i, None, error_category="SERVER")
+        for i in range(cells.get("errored", 0))
+    ]
+    sheet = scorer.sheet(
+        [
+            measurement(i, None, predicted=p, ground_truth=t).facts
+            for i, (p, t) in enumerate(zip(said, truths, strict=True))
+        ]
+        + [cell.facts for cell in errored]
+    )
+    health = compute_round_health(
+        results=sheet.cells,
+        prior_healths=[],
+        not_attempted=cells.get("unsent", 0),
+        permanent=True,
+        constant_floor=origin_floor(sheet),
+        under_floor=under_floor(sheet),
+    )
+    return health, origin_said(health, fold_cells(sheet, scorer.fitness_unit))
+
+
+def test_an_origins_right_and_wrong_are_read_only_on_a_rate_or_a_two_valued_fitness() -> None:
+    truths, form = ["TRUE"] * 38 + ["FALSE"] * 2, "**{'ok': 1}**"
+    # A penalty never above 0 on every reply right; a sum above 1 with a wrong cell in it.
+    for formula, said in (
+        ("label_match(predicted, ground_truth) - 1", truths),
+        ("2 * label_match(predicted, ground_truth)", ["FALSE", *truths[1:]]),
+    ):
+        health, start = _origin_read(formula, said, truths)
+        assert health.grade == "healthy" and health.constant_floor is None, (
+            f"{formula} paired its scale against the constant's 0/1: {health.cause}"
+        )
+        assert start is None, f"{formula} read the origin's cells right or wrong: {start}"
+    # The rate the readings assume: every reply wrong halts, every one right has no headroom.
+    for said, cause, key in (
+        (([form] * 40), "origin_none_right", "origin_none_right"),
+        (truths, None, "origin_no_headroom"),
+    ):
+        health, start = _origin_read("label_match(predicted, ground_truth)", said, truths)
+        assert (health.cause, start and start.key) == (cause, key), (
+            f"{said[:1]} read {health.cause}"
+        )
+
+
+def test_an_origin_with_none_right_names_the_cells_it_never_scored() -> None:
+    truths, form = ["TRUE"] * 32 + ["FALSE"] * 2, "**{'ok': 1}**"
+    for cells, named in (({"unsent": 6}, "6 never sent"), ({"errored": 6}, "6 errored")):
+        health, _ = _origin_read(
+            "label_match(predicted, ground_truth)", [form] * 34, truths, **cells
+        )
+        reading = health_reading(0, health)
+        assert reading is not None and health.cause == "origin_none_right", health.cause
+        assert f"34 of 40 cells — {named}" in reading.advice, (
+            f"{cells} went unnamed: {reading.advice}"
+        )
 
 
 def _answered(fitness: list[float], **over: Any) -> list[GradedCell]:

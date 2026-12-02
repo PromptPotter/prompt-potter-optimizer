@@ -1,8 +1,9 @@
 import { render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Chart as ChartJS, type PointElement } from "chart.js";
-import type { ArmReading } from "@/lib/api/types";
+import type { ArmReading, LineArm, Said } from "@/lib/api/types";
 import type { CandidateBar } from "@/lib/types";
+import { candidateBars, indexLineage } from "@/lib/derivations";
 import { SERVED, fixture } from "@/lib/test-fixtures";
 import { FitnessChart } from "../FitnessChart";
 import type { SeriesCtx } from "../series";
@@ -66,6 +67,7 @@ function bar(i: number, overlap: number | null, reading: Partial<ArmReading> = {
     openCells: [],
     overlap:
       overlap === null ? null : { arm: node.facts.reading.arm, rate: overlap, unit: "rate", n: 12 },
+    shortPanel: null,
     verify: null,
     bench: null,
   };
@@ -73,8 +75,7 @@ function bar(i: number, overlap: number | null, reading: Partial<ArmReading> = {
 
 const OVERLAP = [0.44, null, 0.59, null, 0.65, null, null, null, null, null, null, null, null];
 
-// The overlap series' drawn dot radius at each slot.
-function overlapDots(views: CandidateBar[]): number[] {
+function drawn(views: CandidateBar[]): ChartJS {
   const ctx: SeriesCtx = {
     metrics: new Set(["fitness"]),
     showMask: false,
@@ -96,9 +97,48 @@ function overlapDots(views: CandidateBar[]): number[] {
   );
   const chart = ChartJS.getChart(container.querySelector("canvas")!)!;
   expect(chart.data.labels).toHaveLength(views.length);
+  return chart;
+}
+
+// The overlap series' drawn dot radius at each slot.
+function overlapDots(views: CandidateBar[]): number[] {
+  const chart = drawn(views);
   const di = chart.data.datasets.findIndex((d) => d.label === "overlap");
   return chart.getDatasetMeta(di).data.map((p) => (p as PointElement).options.radius);
 }
+
+describe("a bar draws its line row, whatever version the tree was read at", () => {
+  it("shows no value from a tree read one version behind the dashboard", () => {
+    window.innerWidth = 375;
+    const arm = { round: 1, key: "a", label: "C1.1" };
+    const old = fixture("HierarchyCandidate", { address: "camp__aaaaaa/cycle_root/r1/a" });
+    old.facts = {
+      ...old.facts,
+      reading: fixture("ArmReading", { arm, own: fixture("OwnLevel", { fitness: fixture("Estimate", { value: 0.31 }) }) }),
+    };
+    const viewedNode = fixture("HierarchyCycle", {
+      address: "camp__aaaaaa/cycle_root",
+      children: [fixture("HierarchyRound", { address: "camp__aaaaaa/cycle_root/r1", children: [old] })],
+    });
+    const index = indexLineage(fixture("HierarchyCampaign", { address: "camp__aaaaaa", children: [viewedNode] }));
+    const reading = fixture("ArmReading", {
+      arm,
+      own: fixture("OwnLevel", { fitness: fixture("Estimate", { value: 0.7 }) }),
+      samples: { ...SERVED.ArmReading.samples, scored: 9, short_of: 12, cached_share: null },
+    });
+    const short: Said = { key: "short_panel", tone: "quiet", label: "Partial panel", value: "9/12", sub: null, detail: null };
+    const line = [
+      { address: old.address, reading, open_cells: [], verify: null, bench: null, overlap: { arm, rate: 0.55, unit: "rate", n: 12 }, short_panel: short },
+    ] satisfies LineArm[];
+    const views = candidateBars({ index, viewedNode, line, every: true });
+    expect(views.map((v) => v.key)).toEqual([old.address]);
+    const values = drawn(views).data.datasets.flatMap((d) => d.data);
+    expect(values).toContain(0.55);
+    expect(values).toContain(0.7);
+    expect(values).not.toContain(0.31);
+    expect(views[0]).toMatchObject({ shortPanel: short });
+  });
+});
 
 describe("a value between nulls draws its own mark in line mode", () => {
   it("marks the .65 of a 13-bar overlap column at phone width", () => {

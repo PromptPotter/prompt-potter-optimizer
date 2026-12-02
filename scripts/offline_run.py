@@ -144,6 +144,7 @@ from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
     ArmRequest,
+    ChangeRunLimitsPayload,
     CommandPayload,
     ForkCyclePayload,
     HeadToHeadRequest,
@@ -172,6 +173,7 @@ from promptpotter.domain.hierarchy import (
     HierarchyRound,
     entries_under,
 )
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.pass_kinds import PASSES
@@ -193,9 +195,11 @@ from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.llm.registry import send_pacing
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
+from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import (
@@ -222,6 +226,7 @@ from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, round_audits
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, descend_store
+from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE
 from promptpotter.presentation.cli import main as cli_main
 from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.hashing import stable_hash
@@ -272,6 +277,15 @@ PRESS = LookaheadPress(cells=4, abreast="all", auto=True)
 # and resumed: the record hangs on arrival order, so the resume replays the order the run filed.
 ARRIVED = "arrived"
 CELL_USD = 0.002
+# Potter's warm run pressed, its cells billed and landing apart, its cap lowered inside a walk to what
+# the cells out bill and this many cells more, under what they hold: a stop on what a call out may
+# cost lands that many bills short.
+CAPPED = "capped"
+# Potter's campaign on a metered account: its OpenRouter sends report tokens and no cost, as a key
+# no rate prices does, beside cells billed at `CELL_USD`, so its bill is a floor.
+UNPRICED = "unpriced"
+CAPPED_CELLS = 2
+CAPPED_LAG = 40
 # Potter's warm run pressed and paused inside a walk, then resumed: what the press bought ahead and
 # no turn took stays out of the campaign's own memory across the pause.
 PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
@@ -597,6 +611,8 @@ async def run_one(
     origin_replicates: int | None = None,
     pause_in_bench: bool = False,
     cell_usd: float = 0.0,
+    cap_in_walk: int | None = None,
+    unpriced: bool = False,
 ) -> tuple[Path, str]:
     """The archive is the workspace's, never *out*'s: campaigns in one process share it.
     *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
@@ -606,7 +622,9 @@ async def run_one(
     walking at that cell of the first walk past the origin (`skipping`), *skip_resumed* pausing on
     the cell after and resuming; *origin_replicates* re-scores the origin's round-0 rows that many
     times into its noise band; *pause_in_bench* pauses inside the bench pass (`pausing_in_bench`)
-    and resumes; *cell_usd* is what each cell the backend answers is billed."""
+    and resumes; *cell_usd* is what each cell the backend answers is billed; *cap_in_walk* lowers
+    the cap inside a walk of that round on, its cells landing `CAPPED_LAG` apart (`capping`);
+    *unpriced* has its OpenRouter sends report no cost (`UNPRICED`)."""
     out = workspace if out is None else out
     config = campaign_config(
         optimizer,
@@ -628,9 +646,12 @@ async def run_one(
         hardness=hardness,
         cell_usd=cell_usd,
     )
+    harness.router.llm.openrouter_reports = not unpriced
     if heal:
         harness.llm.heals = HEALS
     harness.backend.origin_errors = CHARGED if charged else 0
+    if cap_in_walk is not None:
+        harness.backend.lag = CAPPED_LAG
     if unhealed:
         harness.llm.unhealed = {key: sent for key, (sent, _) in UNHEALED[optimizer].items()}
 
@@ -641,6 +662,11 @@ async def run_one(
         *([pausing_in_walk(stores, pause_in_walk)] if pause_in_walk is not None else []),
         *([skipping(stores, skip_at, then_pause=skip_resumed)] if skip_at is not None else []),
         *([pausing_in_bench(stores, rounds)] if pause_in_bench else []),
+        *(
+            [capping(stores, harness.backend, workspace, cap_in_walk)]
+            if cap_in_walk is not None
+            else []
+        ),
     ]
 
     async def acting() -> None:
@@ -782,6 +808,39 @@ def pressing(stores: Stores) -> Callable[[], Awaitable[None]]:
     return press
 
 
+def capping(
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int
+) -> Callable[[], Awaitable[None]]:
+    """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
+    banked, two or more of its cells out and every cell it launched sent (one launched and not yet
+    held would be refused at its hold): to what the run's book counts, what the cells out bill and
+    `CAPPED_CELLS` cells more, under what the cells out hold."""
+    asked, answered = False, Counter[int | None]()
+
+    async def cap() -> None:
+        nonlocal asked
+        at = current_round()
+        sent = sum(asking == at for *_, asking in backend.sent)
+        out, answered[at] = sent - answered[at], answered[at] + 1
+        if asked or out < 2 or not _walk_banked(stores, at, round_num):
+            return
+        ledger = leg_ledger(workspace)
+        if (
+            sum(r.get("record_type") == "sample_started" and r["round"] == at for r in ledger)
+            > sent
+        ):
+            return
+        asked = True
+        # The act runs in the run's context: the book is the run's own.
+        counted = require_spend_book("a lowered cap").count().counted.usd_amount
+        usd = counted + (out + CAPPED_CELLS) * backend.cell_usd
+        await _pressed(
+            stores, ChangeRunLimitsPayload(**_run_hop(stores).model_dump(), budget=Budget(usd=usd))
+        )
+
+    return cap
+
+
 def outside_the_fence(capture: Path, bank: Iterable[str]) -> list[str]:
     """The captured requests reading a bank row outside the dataset fence: a row is data, never an
     instruction, wherever an optimizer quotes it (a row, a failure, a critique's evidence)."""
@@ -825,11 +884,27 @@ async def banked(
     cycle = Path(stores.campaigns.cycle_dir(session.hop))
     spend = stores.campaigns.read(session.hop, LEDGER_SPEND).spend
     backend = harness.backend
-    # Its one price: what else answers with a cost, or a cell billed twice or never, is a wrong world.
+    # Its two prices, its cells' and its OpenRouter sends': anything else answering with a cost, or
+    # a bill counted twice or never, is a wrong world.
+    # A cycle's spend carries what the cycles it was cut from spent, never a fork cut off it: the
+    # sends its line of parents paid, each on its own cycle's ledger.
+    line: set[Path] = set()
+    at: str | None = cycle.name
+    while at is not None:
+        line.add(cycle.parent / at)
+        at = _cycle_index(cycle.parent / at).parent_cycle_id
+    sends = sum(
+        usd for payer, usd in harness.router.llm.billed if payer and payer.parents[1] in line
+    )
     if not isclose(
-        billed := spend.total_used_usd, priced := backend.cells * backend.cell_usd, abs_tol=1e-9
+        billed := spend.total_used_usd,
+        priced := backend.cells * backend.cell_usd + sends,
+        abs_tol=1e-9,
     ):
-        raise SystemExit(f"offline run billed ${billed}: its backend answered ${priced} of cells")
+        raise SystemExit(
+            f"offline run billed ${billed}: its backend answered ${priced - sends} of cells, "
+            f"its LLM ${sends} of sends"
+        )
     bench, searched_cells = result.bench, backend.cells
     # An arm is minted `at_end` whatever its config says, so only an ordinary campaign waits.
     if bench_trigger == "manual" and not arm:
@@ -2400,11 +2475,6 @@ def stop_as_declared(leg: ServedLeg) -> Iterator[str]:
                 served = (said["stop_reason"], said["cause"], said["detail"], said["at"])
             if served != declared:
                 yield f"{door} {cycle.entry.address} declared {declared}, served {served}"
-        if isinstance(cycle.dashboard, ServedDashboard):
-            # A pause is no end: the dashboard's own field names an end alone.
-            ended = reason if state["run_phase"] == RunPhase.TERMINAL else None
-            if (at := cycle.dashboard.stop_reason) != ended:
-                yield f"{cycle.entry.address} declared {declared}, its dashboard ended on {at}"
 
 
 def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
@@ -3096,7 +3166,7 @@ def resumed_leg(name: str, home: Path, straight: str, leg: str, pause_after: int
         if answers[0][key] != answers[1][key]
     )
     same = same and cells[0] == cells[1] and not refiled and not asked
-    at, inside = paused_at(home / leg)
+    at, inside = stopped_at(home / leg, StopReason.PAUSED)
     # Inside a round past the boundary, whose walk banked.
     landed = inside and at > pause_after
     where = f"inside round {at} past its banked walk" if inside else f"after round {at}"
@@ -3118,7 +3188,7 @@ def arrived_leg(workspace: Path, leg: Future[int], pause_after: int) -> bool:
     if rc := leg.result():
         print(f"potter: arrival order: FAILED (exit {rc}) -- {workspace / 'run.log'}")
         return False
-    at, inside = paused_at(workspace)
+    at, inside = stopped_at(workspace, StopReason.PAUSED)
     sent: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
     took: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
     filed: list[tuple[str, int]] = []
@@ -3148,6 +3218,125 @@ def arrived_leg(workspace: Path, leg: Future[int], pause_after: int) -> bool:
         f"reads filed, the resume {'replayed them in order' if replayed else 'read them OTHERWISE'}"
     )
     return replayed and landed and out_of_order > 0 and cut_early > 0
+
+
+def capped_leg(workspace: Path, leg: Future[int]) -> bool:
+    """`CAPPED`, its cap lowered under its sends out (`capping`), off its records (its cycle's
+    ledger, its account's charge book): the search stops `spend_budget` inside a round once what
+    settled, with the bench pass's set-aside, reaches the cap, short of it by less than its dearest
+    bill, past it by at most what the sends out at its last admission count. A send counts its
+    bill, or the bound it holds where nothing priced it; one its job closed unbilled, nothing. No
+    proof unless a stop on what a call out may cost could have tripped: the cap moved (its job's
+    hold held again) with two or more sends out, holding more than the room on what settled."""
+    if rc := leg.result():
+        print(
+            f"potter: a cap lowered under calls out: FAILED (exit {rc}) -- {workspace / 'run.log'}"
+        )
+        return False
+    ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
+    if (reason := ended["state"].get("stop_reason")) != StopReason.SPEND_BUDGET:
+        print(
+            f"potter: a cap lowered under calls out ended {reason}, NOT {StopReason.SPEND_BUDGET}"
+        )
+        return False
+    cap = ended["spend"]["cap"]["usd"]
+    at, inside = stopped_at(workspace, StopReason.SPEND_BUDGET)
+    jobs: set[str] = set()
+    sends: dict[str, dict[str, Any]] = {}
+    counts: dict[str, float] = {}
+    # What each bill states in dollars: one no price states, nothing.
+    billed: list[float] = []
+    aside: dict[str, float] = {}
+    out: list[str] = []
+    # The sends out once each admission is, in order.
+    admitted: list[list[str]] = []
+    # As the cap moved: the sends out, and what it counted.
+    moved: tuple[list[str], float] = ([], 0.0)
+    # At the set-aside's last release, the search's end: what the cap counted, and the admissions.
+    stop: tuple[float, int] = (0.0, 0)
+    (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
+    for record in _jsonl(book):
+        key = record["hold_id"]
+        match record["record_type"]:
+            case "hold" if record["resource"] is None and key in jobs:
+                moved = (list(out), sum(counts.values()) + sum(aside.values()))
+            case "hold" if record["resource"] is None:
+                jobs.add(key)
+            case "hold" if record["node"] is None:
+                aside[key] = record["bound"]["usd"]
+            case "hold":
+                sends[key] = record
+                out.append(key)
+                admitted.append(list(out))
+            case "bill" if key in sends:
+                price = record["price"]
+                usd = (
+                    price["cost_usd"] if price["cost_usd"] is not None else price["rate_priced_usd"]
+                )
+                counts[key] = sends[key]["bound"]["usd"] if usd is None else usd
+                billed.append(0.0 if usd is None else usd)
+                out.remove(key)
+            case "release" if key in aside:
+                stop = (sum(counts.values()) + aside.pop(key), len(admitted))
+            case "release":
+                out = [h for h in out if sends[h]["parent"] != key]
+    counted, searched = stop
+    dearest = max(billed)
+    last = admitted[searched - 1]
+    owed: defaultdict[tuple[str, str], float] = defaultdict(float)
+    for h in last:
+        owed[sends[h]["key_source"], sends[h]["resource"]] += counts.get(h, 0.0)
+    under, then = moved
+    holding = sum(sends[h]["bound"]["usd"] for h in under)
+    could = len(under) > 1 and holding > cap - then
+    past = counted - cap
+    capped = could and inside and -past < dearest and past <= sum(owed.values()) + 1e-9
+    print(
+        f"potter: a cap lowered to ${cap:.4f} as {len(under)} sends out held ${holding:.4f} over "
+        f"${cap - then:.4f} of room, {reason} {'inside' if inside else 'after'} round {at} as its "
+        f"search counted ${counted:.4f} with the bench's set-aside, {past:+.4f} on the cap (its "
+        f"dearest bill ${dearest:.4f}); the {len(last)} sends out at its last admission, the last a "
+        f"{sends[last[-1]]['resource']} send, counted "
+        f"{', '.join(f'{p}/{k} ${usd:.4f}' for (p, k), usd in owed.items())}"
+        f"{'' if capped else ' -- NOT AS CAPPED'}"
+    )
+    return capped
+
+
+def unpriced_leg(workspace: Path, leg: Future[int]) -> bool:
+    """`UNPRICED`, off its records: its sends billed with no price stand in its stop's count as
+    unreported, each at the bound it was held at (its account's charge book), its stop's bill reads
+    `≥`, a floor, and its readout names the unreported sum. Its served dashboard's floor is the
+    child's to hold (`round_bills_as_filed`), which fails on an unpriced send it bills plain."""
+    if rc := leg.result():
+        print(f"potter: a metered account: FAILED (exit {rc}) -- {workspace / 'run.log'}")
+        return False
+    ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
+    stop = StopSpend.model_validate(ended["spend"])
+    (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
+    bounds: dict[str, float] = {}
+    unpriced: list[float] = []
+    for record in _jsonl(book):
+        key = record["hold_id"]
+        match record["record_type"]:
+            case "hold" if record["node"] is not None:
+                bounds[key] = record["bound"]["usd"]
+            case "bill" if {record["price"]["cost_usd"], record["price"]["rate_priced_usd"]} == {
+                None
+            }:
+                unpriced.append(bounds[key])
+    unreported, bill = stop.cycle.unreported.usd_amount, stop.metered.bill
+    (readout,) = data_root(workspace).glob(f"{PROJECTS_DIR}/*/campaigns/*/cycles/*/readout.log")
+    said = f"{usd_text(unreported)} unreported" in readout.read_text("utf-8")
+    floor = bool(unpriced) and isclose(unreported, sum(unpriced), abs_tol=1e-9)
+    metered = floor and bill.startswith("≥") and said
+    print(
+        f"potter: a metered account, {len(unpriced)} sends billed with no price held "
+        f"${sum(unpriced):.4f}, its stop counting ${unreported:.4f} unreported and billing {bill}, "
+        f"its readout {'naming' if said else 'NOT naming'} it"
+        f"{'' if metered else ' -- NOT A FLOOR'}"
+    )
+    return metered
 
 
 def bought(workspace: Path) -> tuple[int, int]:
@@ -3309,7 +3498,7 @@ def skipped_leg(name: str, home: Path, straight: Future[int], twin: Future[int])
         for leg in legs
     ]
     same = decided(legs[0], after=0) == decided(legs[1], after=0)
-    at, inside = paused_at(legs[1])
+    at, inside = stopped_at(legs[1], StopReason.PAUSED)
     held = list(skips[0].values()) == [SKIP_AT]
     replayed = skips[0] == skips[1] and cells[0] == cells[1] and same
     print(
@@ -3364,9 +3553,9 @@ class PressBill:
         )
 
 
-def paused_at(workspace: Path) -> tuple[int, bool]:
-    """The round its campaign's pause stood in, off its cycle's own ledger, and whether the pause
-    lay inside it: entered and not yet closed when the pause was declared."""
+def stopped_at(workspace: Path, reason: StopReason) -> tuple[int, bool]:
+    """The round its campaign stood in as it first stopped on *reason*, off its cycle's own ledger,
+    and whether the stop lay inside it: entered and not yet closed when the stop was declared."""
     entered = closed = 0
     for record in leg_ledger(workspace):
         match record.get("record_type"):
@@ -3374,9 +3563,9 @@ def paused_at(workspace: Path) -> tuple[int, bool]:
                 entered = record["round"]
             case "round_closed":
                 closed = record["round"]
-            case "run_phase" if record["state"].get("stop_reason") == StopReason.PAUSED:
+            case "run_phase" if record["state"].get("stop_reason") == reason:
                 return entered, closed != entered
-    raise SystemExit(f"offline run: {workspace} declares no pause")
+    raise SystemExit(f"offline run: {workspace} declares no {reason}")
 
 
 def said_leg(
@@ -3622,6 +3811,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 origin_replicates=args.origin_replicates,
                 pause_in_bench=args.pause_in_bench,
                 cell_usd=args.cell_usd,
+                cap_in_walk=args.cap_in_walk,
+                unpriced=args.unpriced,
             )
             print(asyncio.run(one)[0])
     # Outside the trace: the lines a run ran are its own, never its check's.
@@ -3688,6 +3879,8 @@ def main() -> int:
     ap.add_argument("--origin-replicates", type=int, help=argparse.SUPPRESS)
     ap.add_argument("--pause-in-bench", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--cell-usd", type=float, default=0.0, help=argparse.SUPPRESS)
+    ap.add_argument("--cap-in-walk", type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--unpriced", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument(
         "--l4",
         action="store_true",
@@ -3752,7 +3945,7 @@ def main() -> int:
     # Each script answers a call of the first two rounds invalid on every send.
     unhealable = [name for name in due if name in UNHEALED] if legs and args.rounds > 1 else []
     tasks = (
-        8 * len(due) + (len(INTERRUPTED) + 3) * firsts + 8 * potter_legs + len(unhealable)
+        8 * len(due) + (len(INTERRUPTED) + 3) * firsts + 10 * potter_legs + len(unhealable)
         if legs
         else len(due)
     )
@@ -3823,6 +4016,9 @@ def main() -> int:
         f"--pause-in-walk={pause_after + 1}",
         f"--cell-usd={CELL_USD}",
     )
+    # Its cells billed, so its cap binds: lowered where `--pause-in-walk` pauses, which a resume's
+    # reread walk would never read.
+    capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
     paired = (
         None
         if not potter_legs
@@ -3839,6 +4035,8 @@ def main() -> int:
                 spawn("potter", home / "potter" / f"{CROSSED}-l2", l2_host),
             ),
             spawn("potter", home / "potter" / ARRIVED, *arrival),
+            spawn("potter", home / "potter" / CAPPED, *capped),
+            spawn("potter", home / "potter" / UNPRICED, "--unpriced", f"--cell-usd={CELL_USD}"),
         )
     )
     warm = {
@@ -3883,9 +4081,11 @@ def main() -> int:
     failed[first] += not replicated_leg(first, home / first / REPLICATED, replicating)
     said_leg(failed, "potter", home / "potter" / REBASED, rebasing, "a line forking at every L2")
     if paired is not None:
-        crossing, arriving = paired
+        crossing, arriving, capping_leg, metering = paired
         failed["potter"] += not crossed_legs(home / "potter", crossing, pause_after)
         failed["potter"] += not arrived_leg(home / "potter" / ARRIVED, arriving, pause_after)
+        failed["potter"] += not capped_leg(home / "potter" / CAPPED, capping_leg)
+        failed["potter"] += not unpriced_leg(home / "potter" / UNPRICED, metering)
     if healing is not None:
         failed["potter"] += not healed_leg(home / "potter", healing)
     for name, spawned in unhealing.items():

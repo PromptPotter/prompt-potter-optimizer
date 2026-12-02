@@ -3033,17 +3033,6 @@
             "title": "Main Line",
             "type": "array"
           },
-          "overlap": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LineRate"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its rate on the request's shared basis: fitness over the `samples=` subset where it carries a scoreable verdict for ALL of it, else `reading.on_origin_panel`. Null short of the whole basis: a shorter denominator sat another exam."
-          },
           "reading": {
             "$ref": "#/components/schemas/ArmReading",
             "description": "`reading.arm` is the key every per-cycle document of this cycle speaks; `reading.sp_hash` joins to the archive rows. A retired candidate's election is its round's as recorded: its `retired` verdict says it no longer stands."
@@ -3086,7 +3075,6 @@
           "gene_sources",
           "lens_value",
           "lens_rank_move",
-          "overlap",
           "divergence",
           "divergent"
         ],
@@ -10036,8 +10024,30 @@
             "title": "Open Cells",
             "type": "array"
           },
+          "overlap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bar's overlap: its rate on the read's pinned `samples=` subset where one is pinned, else `reading.on_origin_panel`. Null where it did not answer that whole set: unknown, never 0."
+          },
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
+          },
+          "short_panel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The bar's count sentence (`short_panel`): `value` its caption, `detail` the sentence. Null where the arm holds its whole walk or was never measured."
           },
           "verify": {
             "anyOf": [
@@ -10055,7 +10065,9 @@
           "reading",
           "address",
           "verify",
-          "bench"
+          "bench",
+          "overlap",
+          "short_panel"
         ],
         "title": "LineArm",
         "type": "object"
@@ -16613,7 +16625,7 @@
             "type": "boolean"
           },
           "series_version": {
-            "description": "The closed series' version: `rounds` and their arms of `line`, as served.",
+            "description": "The closed series' version: `rounds`, their arms of `line` and the ids of the pinned `samples=` set, never the rates read on it, so a held series reads no subset.",
             "title": "Series Version",
             "type": "string"
           },
@@ -16639,16 +16651,6 @@
               }
             ],
             "description": "Why the cycle reads `paused` or `terminal` — what caused it, the stop it was left on and what said so (`RunState.stop`); null in every other phase."
-          },
-          "stop_reason": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/StopReason"
-              },
-              {
-                "type": "null"
-              }
-            ]
           },
           "successor": {
             "anyOf": [
@@ -20066,6 +20068,23 @@
               ],
               "description": "The `series_version` of the closed series the asker holds: matching, the answer does not re-send it (`series_held`)",
               "title": "Series"
+            }
+          },
+          {
+            "in": "query",
+            "name": "samples",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A comma-separated sample-id set each arm's overlap is read on",
+              "title": "Samples"
             }
           }
         ],

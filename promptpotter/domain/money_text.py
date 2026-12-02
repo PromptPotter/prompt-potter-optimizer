@@ -65,14 +65,26 @@ def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
     return " / ".join(said) or "unbounded"
 
 
-def count_text(count: SpendCount, billed: str) -> str:
-    """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts."""
+def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> str:
+    """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
+    in dollars, or on each axis the face *on* bounds."""
+    usd, tokens = on is None or on.usd is not None, on is not None and on.tokens is not None
     parts = (
         (count.billed, billed),
         (count.unreported, "unreported"),
         (count.set_aside, "set aside for the bench"),
     )
-    return ", ".join(f"{usd_text(part.usd_amount)} {name}" for part, name in parts if part.usd)
+    return ", ".join(
+        " / ".join(
+            [
+                *([usd_text(part.usd_amount)] if usd else []),
+                *([f"{part.tokens:,} tokens"] if tokens else []),
+            ]
+        )
+        + f" {name}"
+        for part, name in parts
+        if (usd and part.usd) or (tokens and part.tokens)
+    )
 
 
 def replay_text(share: float) -> str:

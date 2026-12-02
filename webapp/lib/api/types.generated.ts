@@ -1324,11 +1324,6 @@ export interface CandidateFacts {
    * `lens_value` against its position by the reading's composite. Null
    * without a lens, or where either value is. */
   lens_rank_move: 'up' | 'down' | 'unchanged' | null;
-  /** Its rate on the request's shared basis: fitness over the `samples=` subset
-   * where it carries a scoreable verdict for ALL of it, else
-   * `reading.on_origin_panel`. Null short of the whole basis: a shorter
-   * denominator sat another exam. */
-  overlap: LineRate | null;
   /** Set on a closed round's crowned candidate where the request's lens would have
    * elected someone else. */
   divergence: LineageDivergence | null;
@@ -1613,7 +1608,6 @@ export interface StepFacts {
 export interface ServedDashboard {
   at_offset: number;
   phase: 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
-  stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | null;
   round: number;
   rounds: ServedRound[];
   composite_fitness_formula: string | null;
@@ -1710,7 +1704,9 @@ export interface ServedDashboard {
   line_count: Figure;
   /** The arms of `line` carrying a replayed cell, as N of its M; no value at none. */
   line_replayed: Figure;
-  /** The closed series' version: `rounds` and their arms of `line`, as served. */
+  /** The closed series' version: `rounds`, their arms of `line` and the ids of the
+   * pinned `samples=` set, never the rates read on it, so a held series reads
+   * no subset. */
   series_version: string;
   /** The asker named this `series_version` as the one it holds: `rounds` is empty
    * and `line` holds the round in flight's arms alone, so no frame re-sends a
@@ -2339,6 +2335,13 @@ export interface LineArm {
   verify: VerificationMark | null;
   /** The same, of its held-out bench pass. */
   bench: VerificationMark | null;
+  /** The bar's overlap: its rate on the read's pinned `samples=` subset where one
+   * is pinned, else `reading.on_origin_panel`. Null where it did not answer
+   * that whole set: unknown, never 0. */
+  overlap: LineRate | null;
+  /** The bar's count sentence (`short_panel`): `value` its caption, `detail` the
+   * sentence. Null where the arm holds its whole walk or was never measured. */
+  short_panel: Said | null;
 }
 
 /** The latest verify or bench pass on one arm, as its records left it. */
@@ -5718,7 +5721,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "58c0b358ae141434";
+export const SERVED_CONTRACT = "1c5201300dabc2ba";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5745,6 +5748,8 @@ export interface ReadQueries {
     /** The `series_version` of the closed series the asker holds: matching, the
      * answer does not re-send it (`series_held`) */
     series?: string | null;
+    /** A comma-separated sample-id set each arm's overlap is read on */
+    samples?: string | null;
   };
   "cycle-events": {
     /** The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop,
@@ -6673,8 +6678,8 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }] },
-  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far: raise it above what it already counts, then resume.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the cap already counts", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
-  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Raise the token cap above what is already spent, then resume.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what is already spent", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "above what the stop counted", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "token_budget": { label: "Token budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The token cap counts every launch so far, the bench's set-aside included, and a resume holds the set-aside again: a cap at or under what the stop counted sends nothing, and how far above it a resume's first send needs is not known.", grades_selection: true, next_acts: [{ field: "budget.tokens", value: "above what the stop counted", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "host_allowance": { label: "Host allowance used up", outcome: "halted", category: "budget", has_traceback: false, next_step: "The box's allowance for this account is spent: a resume sends on the account's own key, and a backend's sends still run on the box's key.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "wall_clock": { label: "Wall clock reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "Resuming runs another launch under the same clock; the run limits move it.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "budget.wall_clock_s", value: "", reads: "", kind: "set-limits" }] },
   "origin_gate": { label: "Origin gate (unhealthy origin)", outcome: "halted", category: "operator", has_traceback: false, next_step: "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, and the gate grades it again; an origin still unhealthy when resumed passes on that resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin is a new campaign or an operator-steered fork at round 0: resuming refuses it.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "fork-cycle" }] },
@@ -6685,7 +6690,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "price_list_unreachable": { label: "Price list unreachable", outcome: "halted", category: "external", has_traceback: false, next_step: "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "no_rate": { label: "No rate under the spend cap", outcome: "halted", category: "budget", has_traceback: false, next_step: "Nothing was sent: no rate bounds the call, so the dollar cap cannot be enforced for it. Run it on a provider and model the rate table prices, or drop the dollar cap and bound the run in tokens; then resume.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "crashed": { label: "Crashed", outcome: "failed", category: "failure", has_traceback: true, next_step: "The run raised an error it did not expect, and its traceback is kept; resuming re-runs from the last closed round.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
-  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined its input at run init, so nothing was searched. A spend cap under one round is raised in the run limits or met by narrowing the round's nodes; then resume.", grades_selection: false, next_acts: [{ field: "budget.usd", value: "", reads: "", kind: "set-limits" }, { field: "", value: "", reads: "", kind: "start-run" }] },
+  "input_refused": { label: "Input refused", outcome: "failed", category: "failure", has_traceback: false, next_step: "The run declined the value its words name; the stop does not record whether the operator or an optimizer authored it. Fix what it names, then resume.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "producer_vanished": { label: "Producer vanished", outcome: "failed", category: "failure", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "render_error": { label: "Render error", outcome: "failed", category: "failure", has_traceback: true, next_step: "", grades_selection: true, next_acts: [] },
   "diverged": { label: "Diverged", outcome: "failed", category: "failure", has_traceback: false, next_step: "A recorded decision no longer replays under the loaded optimizer and scorer: fork here to branch under them, or revert the change to continue.", grades_selection: false, next_acts: [{ field: "mode.on_divergence", value: "fork", reads: "", kind: "start-run" }] },

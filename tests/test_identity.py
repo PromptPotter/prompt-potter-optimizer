@@ -356,7 +356,7 @@ from promptpotter.domain.opt_search_point import (
     candidate_delta,
 )
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE
-from promptpotter.domain.phases import PauseCause, StopReason
+from promptpotter.domain.phases import PauseCause, RunPhase, StopReason
 from promptpotter.domain.pipeline_overlay import (
     normalize_model_id,
     permitted_models_from_narrowing,
@@ -3908,7 +3908,7 @@ def test_a_stop_declared_inside_its_run_scope_reaches_dashboard_json(
     with scoped(ledger=CycleEventLog.open(root_dir)):
         stores.campaigns.declare_stop(hop, RunPhaseRecord.stop(StopReason.ROUNDS_BUDGET))
     dashboard = json.loads(CycleLayout(root_dir).dashboard.read_text())
-    assert dashboard["stop_reason"] == StopReason.ROUNDS_BUDGET, (
+    assert dashboard["declared_phase"] == RunPhase.TERMINAL, (
         "a stop declared inside its run scope left dashboard.json without it"
     )
 

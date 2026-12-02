@@ -15,6 +15,7 @@ from promptpotter.domain.money_text import (
     CEILING_METER_LABELS,
     RATE_PRICED_LABEL,
     bill_text,
+    budget_text,
     count_text,
     metered_line,
     rate_priced_text,
@@ -379,6 +380,11 @@ class StopSpend(FrozenModel):
     @property
     def metered(self) -> MeteredSpend:
         return MeteredSpend.of(self.spent, self.meter)
+
+    def counted_words(self) -> str:
+        """A spent share's stop, in the count it files, by part, on every axis the share bounds."""
+        said = count_text(self.cycle, CEILING_METER_LABELS[self.meter], on=self.share)
+        return f"the cycle's {budget_text(self.share)} share counted {said}"
 
     def meter_lines(self) -> list[str]:
         """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every

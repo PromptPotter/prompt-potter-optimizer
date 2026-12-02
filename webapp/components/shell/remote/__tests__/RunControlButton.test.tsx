@@ -21,7 +21,6 @@ const PAUSE_WORDS = "Pause run";
 const PAUSING_NOTE = "Finishing scoring samples — will pause after the current sample.";
 const RUNNING = fixture("ServedDashboard", {
   run_phase: "running",
-  stop_reason: null,
   stop: null,
   pausing_note: PAUSING_NOTE,
   admission: { ...SERVED.ServedDashboard.admission, offers: "pause", label: PAUSE_WORDS },

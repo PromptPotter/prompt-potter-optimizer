@@ -126,9 +126,9 @@ describe("the feed re-asks exactly the reads whose subject moved, and no read as
   const mount = async () => {
     const reads: ReadDescriptor<unknown>[] = [
       hierarchyRead(),
-      dashboardRead(top, null),
-      dashboardRead(inner, null),
-      dashboardRead(otherInner, null),
+      dashboardRead(top, null, null),
+      dashboardRead(inner, null, null),
+      dashboardRead(otherInner, null, null),
       evidenceRead(["campaign:live"], {}, true),
       evidenceRead(["campaign:done"], {}, false),
       cellsRead("ds", top, "campaign", null, {}, null),

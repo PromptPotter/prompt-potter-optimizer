@@ -549,10 +549,19 @@ class CycleDashboardParams(
         description="The `series_version` of the closed series the asker holds: matching, the "
         "answer does not re-send it (`series_held`)",
     )
+    samples: str | None = Field(
+        default=None, description="A comma-separated sample-id set each arm's overlap is read on"
+    )
 
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
-        return served_dashboard(cycle.stores, cycle.hop, at=self.at, series=self.series)
+        return served_dashboard(
+            cycle.stores,
+            cycle.hop,
+            at=self.at,
+            series=self.series,
+            samples=parse_sample_ids(self.samples),
+        )
 
     def answer(self, caller: Caller) -> ServedDashboard | WarmingDashboard:
         return self.served(self.viewed(caller))

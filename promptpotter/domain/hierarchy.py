@@ -14,7 +14,6 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.fork import ForkDirection, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
@@ -490,11 +489,6 @@ class CandidateFacts(FrozenModel):
         description="Which way the lens moved this candidate among its cycle's: its position by "
         "`lens_value` against its position by the reading's composite. Null without a lens, or "
         "where either value is."
-    )
-    overlap: LineRate | None = Field(
-        description="Its rate on the request's shared basis: fitness over the `samples=` subset "
-        "where it carries a scoreable verdict for ALL of it, else `reading.on_origin_panel`. Null "
-        "short of the whole basis: a shorter denominator sat another exam."
     )
     divergence: LineageDivergence | None = Field(
         description="Set on a closed round's crowned candidate where the request's lens would "

@@ -96,8 +96,7 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's."""
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
-    budget = limits.budget
-    meter = ceiling_meter(session.purpose)
+    meter, budget = ceiling_meter(session.purpose), limits.budget
     # The cycle's claim at its share, which its book reads live; none lands before admission's.
     held = session.store.campaigns.holds(session.hop).claim
     cycle, campaign = spend_counts(session.store, session.hop, meter)
@@ -110,6 +109,8 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
         share=Budget() if held is None else held.bound.only(MONEY_AXES),
     )
     cause, detail = end.cause, end.detail
+    if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET) and not detail:
+        detail = spend.counted_words()
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = session.span.control.take_pause()
         if asked is None:

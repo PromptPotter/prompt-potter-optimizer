@@ -618,20 +618,20 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             True,
             (NextAct(kind=CommandKind.START_RUN), NextAct(kind=CommandKind.MINT_CAMPAIGN)),
         ),
-        # The counter is CUMULATIVE across resume: a new ceiling must clear what it already counted.
         StopReason.SPEND_BUDGET: StopReasonInfo(
             "Spend budget reached",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The spend cap counts every launch so far: raise it above what it already counts, then "
-            "resume.",
+            "The spend cap counts every launch so far, the bench's set-aside included, and a "
+            "resume holds the set-aside again: a cap at or under what the stop counted sends "
+            "nothing, and how far above it a resume's first send needs is not known.",
             True,
             (
                 NextAct(
                     kind=CommandKind.SET_LIMITS,
                     field="budget.usd",
-                    value="above what the cap already counts",
+                    value="above what the stop counted",
                 ),
                 NextAct(kind=CommandKind.START_RUN),
             ),
@@ -641,13 +641,15 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "Raise the token cap above what is already spent, then resume.",
+            "The token cap counts every launch so far, the bench's set-aside included, and a "
+            "resume holds the set-aside again: a cap at or under what the stop counted sends "
+            "nothing, and how far above it a resume's first send needs is not known.",
             True,
             (
                 NextAct(
                     kind=CommandKind.SET_LIMITS,
                     field="budget.tokens",
-                    value="above what is already spent",
+                    value="above what the stop counted",
                 ),
                 NextAct(kind=CommandKind.START_RUN),
             ),
@@ -768,19 +770,16 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
-        # Not CRASHED: the run declined the operator's own input (`PayloadInvalidError`).
+        # Not CRASHED: a `PayloadInvalidError`, at init or in any round; its words are the stop's.
         StopReason.INPUT_REFUSED: StopReasonInfo(
             "Input refused",
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "The run declined its input at run init, so nothing was searched. A spend cap under one "
-            "round is raised in the run limits or met by narrowing the round's nodes; then resume.",
+            "The run declined the value its words name; the stop does not record whether the "
+            "operator or an optimizer authored it. Fix what it names, then resume.",
             False,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value=""),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(kind=CommandKind.START_RUN),),
         ),
         # Declared by the REAPER; mid-round because a vanished process died at an arbitrary point.
         StopReason.PRODUCER_VANISHED: StopReasonInfo(

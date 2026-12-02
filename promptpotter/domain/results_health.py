@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from promptpotter.domain.cell_fold import CellFold
@@ -175,22 +175,19 @@ def is_deprecated(facts: MeasuredCell) -> bool:
 
 def _failure_kind(step_statuses: Mapping[str, str], warning: NodeWarning) -> str | None:
     """A node that finished ``success`` produced its evidence: a recovered retry is a cost, never a failure."""
-    if warning.kind not in ("structural", "transient"):
-        return None
-    if step_statuses.get(warning.step) == "success":
-        return None
-    return warning.kind
+    if warning.kind in ("structural", "transient") and step_statuses.get(warning.step) != "success":
+        return warning.kind
+    return None
 
 
-def _sample_failure(
-    step_statuses: Mapping[str, str],
-    warnings: Sequence[NodeWarning],
-) -> tuple[str | None, str | None]:
+def row_failure(facts: MeasuredCell) -> tuple[str | None, str | None]:
     """A warning-bearing structural node outranks one merely stamped ``failed``, which is silent collateral."""
+    diagnostics = facts.pipeline.diagnostics
+    step_statuses = diagnostics.step_statuses
     structural_node: str | None = None
     transient_node: str | None = None
     warned_nodes: set[str] = set()
-    for w in warnings:
+    for w in diagnostics.warnings:
         node = w.step or None
         if node is not None:
             warned_nodes.add(node)
@@ -203,22 +200,12 @@ def _sample_failure(
     if structural_node is not None:
         return "structural", structural_node
     # A node stamped ``failed`` with NO warning is an unexplained hard break → structural.
-    silent_failed = [
-        n for n, st in step_statuses.items() if st == "failed" and n not in warned_nodes
-    ]
-    if silent_failed:
-        return "structural", silent_failed[0]
+    if silent := [n for n, st in step_statuses.items() if st == "failed" and n not in warned_nodes]:
+        return "structural", silent[0]
     if transient_node is not None:
         return "transient", transient_node
-    degraded = [n for n, st in step_statuses.items() if st == "degraded"]
-    if degraded:
-        return "transient", degraded[0]
-    return None, None
-
-
-def row_failure(facts: MeasuredCell) -> tuple[str | None, str | None]:
-    diagnostics = facts.pipeline.diagnostics
-    return _sample_failure(diagnostics.step_statuses, diagnostics.warnings)
+    degraded = (n for n, st in step_statuses.items() if st == "degraded")
+    return next((("transient", n) for n in degraded), (None, None))
 
 
 def is_degraded(facts: MeasuredCell) -> bool:
@@ -251,7 +238,7 @@ class _RoundCounts:
     dominant_node: str | None
     last_error: str | None
     constant_floor: ConstantFloor | None
-    under_floor: bool
+    under_floor: bool | None
     none_right: bool
     node_failure_rates: dict[str, float]
     node_warnings: dict[str, list[str]]
@@ -422,19 +409,8 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 f"fault, not noise.{reported}"
             )
         case "origin_incomplete":
-            asked = sent + health.not_attempted
-            short = ", ".join(
-                f"{count} {what}"
-                for count, what in (
-                    (health.hole_count, "errored"),
-                    (health.no_result_count, "answered no label"),
-                    (health.unscored, "measured but ungraded"),
-                    (health.not_attempted, "never sent"),
-                )
-                if count
-            )
             return (
-                f"the origin scored {health.scored_cells} of {asked} cells — {short}. "
+                f"the origin scored {_short_of(health)}. "
                 "This baseline is what "
                 "every later round's lift is read against, so the shortfall is permanent and "
                 "silent: overlap lines will quote the surviving cells as though nothing were "
@@ -443,9 +419,13 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
         case "origin_none_right":
             floor = health.constant_floor
             assert floor is not None, "graded against the constant answer it reads under"
+            # Its missing cells are named whatever it reads: a rerun of them is owed first.
+            whole = health.scored_cells == health.samples + health.not_attempted
+            short = "" if whole else f" The origin scored {_short_of(health)}."
             return (
                 f"all {health.scored_cells} replies parse and none matches its truth, where "
-                f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}."
+                f"answering «{floor.label}» to every cell scores "
+                f"{level_text(floor.floor, 'score')}.{short}"
             )
         case "degraded":
             pct = round(health.degraded_rate * 100)
@@ -459,6 +439,21 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 f"{where}degraded on {pct}% of samples, all transient — the numbers are soft but "
                 f"usable.{reported}"
             )
+
+
+def _short_of(health: DegradationHealth) -> str:
+    """The cells an origin asked and scored, and every one it did not, by why."""
+    short = ", ".join(
+        f"{count} {what}"
+        for count, what in (
+            (health.hole_count, "errored"),
+            (health.no_result_count, "answered no label"),
+            (health.unscored, "measured but ungraded"),
+            (health.not_attempted, "never sent"),
+        )
+        if count
+    )
+    return f"{health.scored_cells} of {health.samples + health.not_attempted} cells — {short}"
 
 
 def health_reading(round_num: int, health: DegradationHealth) -> HealthReading | None:
@@ -477,11 +472,11 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
 
 def origin_said(health: DegradationHealth, fold: CellFold | None) -> Said | None:
     """How round 0 reads as a start, off its stamped health and its *fold*: the loudest of no reply
-    right, none wrong, and its constant-answer floor."""
+    right, none wrong (a rate's alone: a score of 1 is no right cell), and its constant-answer floor."""
     floor = health.constant_floor
     if health.cause == "origin_none_right" and (reading := health_reading(0, health)) is not None:
         return Said(key=reading.cause, tone="danger", label=reading.title, detail=reading.advice)
-    if fold is not None and fold.fitness is not None and fold.fitness >= 1.0:
+    if fold is not None and fold.fitness_unit == "rate" and (fold.fitness or 0.0) >= 1.0:
         return Said(
             key="origin_no_headroom",
             tone="warn",
@@ -560,6 +555,11 @@ def _trailing_degraded(prior_healths: Sequence[DegradationHealth]) -> int:
     return count
 
 
+def truth_graded(results: Iterable[GradedCell]) -> list[GradedCell]:
+    """The cells an origin is read right or wrong on: scored, against a ground truth."""
+    return [r for r in results if r.scored and r.facts.ground_truth]
+
+
 def compute_round_health(
     *,
     results: Sequence[GradedCell],
@@ -568,7 +568,7 @@ def compute_round_health(
     not_attempted: int,
     permanent: bool,
     constant_floor: ConstantFloor | None,
-    under_floor: bool,
+    under_floor: bool | None,
 ) -> DegradationHealth:
     structural = transient = no_result = holes = 0
     # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
@@ -601,7 +601,7 @@ def compute_round_health(
     # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
     prior_clean = sum(1 for h in prior_healths if h.pipeline_clean)
     consecutive = 1 + _trailing_degraded(prior_healths) if structural + transient + holes > 0 else 0
-    fitness = [f for r in results if r.scored and (f := r.grade.fitness) is not None]
+    fitness = [f for r in truth_graded(results) if (f := r.grade.fitness) is not None]
 
     return _RoundCounts(
         attempted=len(results),

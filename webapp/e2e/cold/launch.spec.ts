@@ -13,7 +13,7 @@ import {
 
 // The operator's run acts, pressed on a phone in the offline world: Start launches the run's own
 // process inside the world the server holds (`scripts/offline_world.py::held`), so the round is
-// watched live, paused, resumed and forked, all at zero spend. Each step leaves its screenshot.
+// watched live, paused, resumed and forked, every bill the world's own. Each step leaves its screenshot.
 
 const DATASET = "email-tagging";
 

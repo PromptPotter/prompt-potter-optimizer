@@ -2173,7 +2173,7 @@ CHECKS: tuple[Check, ...] = (
         "vitest",
         "web",
         _vitest,
-        mb=735,  # 586
+        mb=911,  # 729
         slots=1.3,  # 1.33
         narrow=_web_modules,
     ),

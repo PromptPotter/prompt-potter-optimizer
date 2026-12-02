@@ -79,11 +79,13 @@ interface DashboardPoll {
 // A cycle's dashboard: every caller naming one unit and moment shares one read, re-asked when the
 // feed says its store moved.
 export function useDashboard(path: CyclePath | null): DashboardPoll {
-  const { reportAddressGone } = useWorkspace();
+  const { reportAddressGone, keys, viewed } = useWorkspace();
   const at = useMomentAt(path);
+  // The pinned sample set is the viewed cycle's view key, so only its read is asked on it.
+  const samples = path && viewed && encodeCyclePath(path) === viewed.address ? keys.samples : null;
   const read = useRead<ServedDashboard, ServedDashboard | WarmingDashboard>(
     path
-      ? { ...dashboardRead(path, at), onGone: () => reportAddressGone(encodeCyclePath(path)) }
+      ? { ...dashboardRead(path, at, samples), onGone: () => reportAddressGone(encodeCyclePath(path)) }
       : null,
   );
   const gone = read.status === "failed" && read.failure.kind === "gone";

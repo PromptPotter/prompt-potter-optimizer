@@ -1629,7 +1629,9 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     root, fork_a, fork_b, _ = _line(world, 3, ran_24)
     bill(root, 0.25)
     _, held_a = launch(fork_a, 0.5)
-    assert share(held_a) == pytest.approx(0.25), (
+    # The $0.25 and what the world billed the root's own run.
+    spent = built_stores.campaigns.read(root, LEDGER_SPEND).spend.total_used_usd
+    assert share(held_a) == pytest.approx(0.5 - spent), (
         "fork a was not admitted its ceiling less the spent"
     )
     bill(fork_a, 0.125)
@@ -1638,7 +1640,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
         "$1.00 ceiling, $0.375 spent, fork a holding $0.125 more: fork b may reach $0.50 — no "
         "more, and its own spend counted once"
     )
-    assert share(held_a) == pytest.approx(0.25), (
+    assert share(held_a) == pytest.approx(0.5 - spent), (
         "fork b's launch raised the campaign's ceiling and handed fork a fork b's money"
     )
     beside = _armed(built_stores, fork_b, held_b)
@@ -1701,7 +1703,8 @@ def test_an_admitted_fork_holds_its_share_against_a_sibling_admitted_before_its_
     asyncio.run(admit_and_hold(request, opening))
     held = opening.granted
     _, sibling = launch(fork_a, 1.0)
-    assert share(sibling) == pytest.approx(1.0 - 0.25 - held.share.usd_amount), (
+    spent = built_stores.campaigns.read(root, LEDGER_SPEND).spend.total_used_usd
+    assert share(sibling) == pytest.approx(1.0 - spent - held.share.usd_amount), (
         "a sibling admitted after a fork's admission spends the fork's share: two cycles, two ceilings"
     )
 
@@ -1779,20 +1782,24 @@ def test_a_raised_ceiling_is_reshared_over_every_live_cycle_never_handed_whole_t
 ) -> None:
     shared, launch, share, _ = shared_ceiling
     # A runs at $1, B is admitted at $3 beside it ($2), and the raise to $3 leaves A its $1.
-    eighth = SendBound(input_tokens=0, output_tokens=0, usd=0.125)
+    usd = 0.125
+    eighth = SendBound(input_tokens=0, output_tokens=0, usd=usd)
     *pair, pair_c, unminted = _line(world, 3, ran_24)
     job_a, held_a = launch(pair[0], 1.0)
     book_a = _armed(built_stores, pair[0], held_a)
     job_b6, held_b6 = launch(pair[1], 3.0)
-    assert (share(held_a), share(held_b6)) == (1.0, 2.0), (
+    assert (share(held_a), share(held_b6)) == pytest.approx((1.0, 2.0)), (
         "two live cycles were admitted more than their campaign's ceiling between them"
     )
     _change_run_limits(CommandDispatcher(built_stores, shared), pair[0], Budget(usd=3.0))
-    assert (book_a.allotment.usd, share(held_a), share(held_b6)) == (1.0, 1.0, 2.0), (
-        "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
-    )
-    assert book_a.fits(eighth, paid_by="host") == 8, (
-        "A's live book binds on another share than it holds"
+    assert (book_a.allotment.usd, share(held_a), share(held_b6)) == pytest.approx(
+        (1.0, 1.0, 2.0)
+    ), "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
+    # A's $1 less what its cycle already counts.
+    count = book_a.count()
+    room = 1.0 - count.counted.usd_amount - count.out.usd_amount
+    assert book_a.fits(eighth, paid_by="host") == int(room // usd), (
+        f"A's live book binds on another share than it holds: {count}"
     )
     # One campaign's money axis binds every live cycle or none, whichever arrived first.
     with pytest.raises(QuotaExceededError):

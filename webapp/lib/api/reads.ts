@@ -421,9 +421,17 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
   return { ...res, data: { ...dash, rounds: held.rounds, line: [...held.line, ...dash.line] } };
 }
 
-// `at` is a leaf-cycle ledger offset (`StepFacts.offset`).
-export function dashboardRead(path: CyclePath, at: number | null): ReadDescriptor<ServedDashboard, DashboardBody> {
-  const url = cyclePathUrl("cycle-dashboard", path, {}, at == null ? {} : { at: String(at) });
+// `at` is a leaf-cycle ledger offset (`StepFacts.offset`); `samples` the pinned sample set each
+// arm's served overlap is read on (`LineArm.overlap`).
+export function dashboardRead(
+  path: CyclePath,
+  at: number | null,
+  samples: readonly number[] | null,
+): ReadDescriptor<ServedDashboard, DashboardBody> {
+  const query: Record<string, string> = {};
+  if (at != null) query.at = String(at);
+  if (samples && samples.length > 0) query.samples = samples.join(",");
+  const url = cyclePathUrl("cycle-dashboard", path, {}, query);
   return {
     ...read("cycle-dashboard", url),
     load: (signal, etag, subject) => loadDashboard(url, etag, signal, subject),

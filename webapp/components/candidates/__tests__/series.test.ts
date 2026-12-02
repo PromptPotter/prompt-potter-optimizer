@@ -33,6 +33,7 @@ function bar(
     reading: node.facts.reading,
     openCells: [],
     overlap: null,
+    shortPanel: null,
     verify: null,
     bench: null,
     ...over,

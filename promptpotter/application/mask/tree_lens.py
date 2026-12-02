@@ -27,6 +27,7 @@ from promptpotter.domain.hierarchy import (
     entries_under,
 )
 from promptpotter.domain.origin_panel import LineRate
+from promptpotter.domain.paired_reading import ArmName
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError
@@ -114,12 +115,9 @@ class _Overlay:
         self,
         records: dict[CyclePath, MaskRecord],
         verdict: Verdict,
-        *,
-        subset_size: int | None,
     ):
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
-        self.subset_size = subset_size
         # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
         self.criteria = {path: record.criterion for path, record in records.items()}
         dimmed: set[tuple[CyclePath, int]] = set()
@@ -191,9 +189,6 @@ class _Overlay:
         key = (cycle, arm.round)
         reading = self.readings.get((*key, arm.key))
         lensed = self.criteria.get(cycle) is not None
-        # A rate over part of the subset sat a different exam: short of the whole, none.
-        whole = reading is not None and reading.n_scored == self.subset_size
-        rate = reading.fitness if whole and reading is not None else None
         return c.model_copy(
             update={
                 "children": [self.apply(k) for k in c.children],
@@ -205,15 +200,18 @@ class _Overlay:
                         else None,
                         "divergent": key in self.dimmed,
                         "lens_value": reading.composite_fitness if reading and lensed else None,
-                        "overlap": c.facts.overlap
-                        if self.subset_size is None
-                        else None
-                        if rate is None
-                        else LineRate(arm=arm, rate=rate, unit=FITNESS, n=self.subset_size),
                     }
                 ),
             }
         )
+
+
+def subset_rate(arm: ArmName, reading: MaskReading | None, n: int) -> LineRate | None:
+    """An arm's rate on a pinned subset of *n* samples: one over part of it sat a different
+    exam, so short of the whole it has none."""
+    if reading is None or reading.n_scored != n or reading.fitness is None:
+        return None
+    return LineRate(arm=arm, rate=reading.fitness, unit=FITNESS, n=n)
 
 
 def read_samples(lens: Lens | None, samples: frozenset[int] | None) -> frozenset[int] | None:
@@ -234,11 +232,6 @@ def lensed(
         if lens is not None and lens.kind == "abort"
         else make_scoring_verdict()
     )
-    overlay = _Overlay(
-        _mask_records(stores, root, samples, lens),
-        verdict,
-        subset_size=len(samples) if samples else None,
-    )
-    out = overlay.apply(root)
+    out = _Overlay(_mask_records(stores, root, samples, lens), verdict).apply(root)
     assert isinstance(out, HierarchyCampaign)
     return out

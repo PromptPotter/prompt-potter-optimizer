@@ -95,6 +95,8 @@ const lineOf = (kids: HierarchyCandidate[]): LineArm[] =>
     open_cells: [],
     verify: null,
     bench: null,
+    overlap: null,
+    short_panel: null,
   }));
 // A cycle viewed as served: the tree lists its candidates, its dashboard serves their line.
 const viewed = (kids: HierarchyCandidate[], line: LineArm[] = lineOf(kids)) => {
@@ -147,7 +149,7 @@ describe("a bar is its line row, keyed into the tree by address", () => {
     const bars = candidateBars(
       viewed(
         [tree],
-        [{ address: tree.address, reading: live, open_cells: [3, 4], verify: null, bench: null }],
+        [{ ...lineOf([tree])[0]!, reading: live, open_cells: [3, 4] }],
       ),
     );
     expect(bars[0]?.reading).toBe(live);
@@ -157,13 +159,7 @@ describe("a bar is its line row, keyed into the tree by address", () => {
 
   it("draws nothing for a row the tree does not list, never a placeholder bar", () => {
     const kids = [arm("a", "C1.1")];
-    const gone = {
-      address: `${C}/r1/gone`,
-      reading: fixture("ArmReading"),
-      open_cells: [],
-      verify: null,
-      bench: null,
-    };
+    const gone = { ...lineOf(kids)[0]!, address: `${C}/r1/gone`, reading: fixture("ArmReading") };
     expect(
       candidateBars(viewed(kids, [...lineOf(kids), gone])).map((b) => b.key),
     ).toEqual([kids[0]!.address]);
@@ -210,10 +206,12 @@ describe("cycle bars carry no verdict", () => {
 });
 
 describe("the overlap channel — drawn only on the WHOLE basis", () => {
-  // served: `facts.overlap`, the subset's rate under `samples=`, else the origin-panel rate.
+  // served: `LineArm.overlap`, the subset's rate under `samples=`, else the origin-panel rate.
   const rate = { arm: { round: 1, label: "C1.1", key: "a" }, rate: 0.55, unit: "score", n: 20 } as const;
-  const onBasis = (overlap: typeof rate | null) =>
-    viewed([arm("a", "C1.1", { own: own(0.7, 12) }, { overlap })]);
+  const onBasis = (overlap: typeof rate | null) => {
+    const kids = [arm("a", "C1.1", { own: own(0.7, 12) })];
+    return viewed(kids, [{ ...lineOf(kids)[0]!, overlap }]);
+  };
 
   it("draws the served overlap as it came and leaves the level alone", () => {
     const bars = candidateBars(onBasis(rate));

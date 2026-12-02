@@ -38,6 +38,7 @@ from promptpotter.domain.paired_reading import (
     UnreadState,
     interval_side,
 )
+from promptpotter.domain.results_health import truth_graded
 from promptpotter.domain.round_health import ConstantFloor
 from promptpotter.domain.scoring import (
     ROW_GRADES,
@@ -408,17 +409,15 @@ def _owed(value: float | None, measurand: Measurand) -> float:
 
 
 def _floor_lift(rows: CellSheet) -> tuple[ConstantAnswer, MeasuredLift] | None:
-    """The origin's fitness over the constant answer, on its cells with a ground truth."""
-    paired = [cell for cell in rows if cell.scored and cell.facts.ground_truth]
-    if (truth := enumerable_truth_labels(paired)) is None or len(paired) < 2:
+    """The origin's fitness over the constant answer on its cells with a truth, read only on the
+    constant's own 0/1 (`ConstantAnswer.score`): any other fitness scale leaves it unknown."""
+    paired = truth_graded(rows)
+    truth = enumerable_truth_labels(paired) if "fitness" in rows.two_valued else None
+    if truth is None or len(paired) < 2:
         return None
     constant, fitness = constant_answer(truth), ROW_GRADES["fitness"]
     measurand = Measurand(
-        kind=MeasurandKind.GRADE,
-        key="fitness",
-        scorer_id=rows.scorer_id,
-        binary="fitness" in rows.two_valued,
-        unit="score",
+        kind=MeasurandKind.GRADE, key="fitness", scorer_id=rows.scorer_id, binary=True, unit="score"
     )
     against, own = [constant.score(c) for c in paired], [fitness.read(c) for c in paired]
     return constant, _lift(measurand, against, own, ROUND_LIFT_SPEC)
@@ -431,9 +430,10 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
     return ConstantFloor(label=constant.label, floor=constant.share, lift=lift.estimate)
 
 
-def under_floor(rows: CellSheet) -> bool:
-    """The lift's own verdict: its bracket alone clears zero where the exact test does not."""
-    return (read := _floor_lift(rows)) is not None and read[1].side == "below"
+def under_floor(rows: CellSheet) -> bool | None:
+    """The lift's own verdict: its bracket alone clears zero where the exact test does not;
+    ``None`` where there is no lift to read."""
+    return None if (read := _floor_lift(rows)) is None else read[1].side == "below"
 
 
 def mean_lift(

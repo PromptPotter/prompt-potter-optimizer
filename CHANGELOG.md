@@ -14,7 +14,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Changing a run's limits as it ends answers the new limits**, never an error.
 - **A queued Run or Resume starts when its turn comes**: it was always refused as if another run of the cycle were going.
 - **The candidates chart marks a value that sits between gaps**: with many candidates drawn as lines, a lead whose neighbours have no value showed nothing; it now keeps its dot.
-- **A start that gets no sample right stops and says why**: where every reply parses, none matches and one constant answer would do better, the run pauses before spending on candidates and points at the answer format or the matcher. A start with every sample right is only marked as having no room to improve.
+- **The candidates chart shows each bar's overlap as the server read it**: with a sample set pinned, a bar shows its rate on that set, or nothing where it did not answer all of it; a bar's partial-panel caption reads "measured/asked", and the same sentence shows in the candidate's headline.
+- **A start that gets no sample right stops and says why**: where the score is right-or-wrong, every reply parses, none matches and one constant answer would do better, the run halts before spending on candidates, points at the answer format or the matcher, and names any cells that never ran.
+- **A stop says what stopped it**: an input refused after some rounds no longer reads "nothing was searched", a spend or token stop names what it counted on its own axis, tokens included, a failed run files the round it failed in, a pause shows its cause, and a command's status says the stop in the same words. A start with every sample right is only marked as having no room to improve.
 
 ## [0.9.0] — 2026-11-30
 

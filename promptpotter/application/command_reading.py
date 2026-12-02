@@ -21,6 +21,7 @@ from promptpotter.domain.phases import (
     RunPhase,
     StopCategory,
     StopOutcome,
+    StopReading,
     StopReason,
 )
 from promptpotter.domain.strict_model import FrozenModel
@@ -53,15 +54,16 @@ _HOLDING_ACTS = _HOLDING.next_acts
 
 
 def _ended(
-    what: str, ending: StopReason, *, stepped: bool
+    what: str, ending: StopReason, stop: StopReading
 ) -> tuple[TaskStatus, str, tuple[NextAct, ...]]:
+    """*stop* in the words every door says it (`StopReading.said`), its raiser's own included."""
     info = STOP_REASON_INFO[ending]
-    if stepped:
+    if stop.cause is PauseCause.STEP:
         return "completed", f"{what}: stepped its rounds. {info.next_step}", info.next_acts
     status = _ENDED[info.outcome]
     if info.outcome is StopOutcome.PAUSED and info.category is StopCategory.OPERATOR:
         status = "cancelled"
-    return status, f"{what}: {info.label}. {info.next_step}", info.next_acts
+    return status, f"{what}: {stop.said}. {info.next_step}", info.next_acts
 
 
 class ArmsHold(FrozenModel):
@@ -89,7 +91,7 @@ def _on_cycle(
         return ("input_required", held, _HOLDING_ACTS), hold
     stop = None if state is None else state.stop
     if stop is not None and stop.stop_reason is not None and stop.at >= job.created_at:
-        return _ended(job.what, stop.stop_reason, stepped=stop.cause is PauseCause.STEP), None
+        return _ended(job.what, stop.stop_reason, stop), None
     if (refused := jobs.refusal(job.job_id)) is not None:
         # A launch withdrawn from the queue never ran: a cancel, never a failure.
         status: TaskStatus = "cancelled" if job.stage is RunPhase.QUEUED else "failed"

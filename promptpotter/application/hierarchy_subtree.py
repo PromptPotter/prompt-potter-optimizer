@@ -656,7 +656,6 @@ class _Build:
             gene_sources=c.gene_sources,
             lens_value=None,
             lens_rank_move=None,
-            overlap=reading.on_origin_panel,
             divergence=None,
             divergent=False,
         )

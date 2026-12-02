@@ -29,7 +29,7 @@ from promptpotter.domain.phase_acts import (
     ProposeOpened,
     StepOpened,
 )
-from promptpotter.domain.phases import CampaignPhase, RunPhase, StopReason
+from promptpotter.domain.phases import CampaignPhase, RunPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
@@ -192,10 +192,8 @@ class DashboardFacts(StrictModel):
     # ``-1`` until the first record lands; the SSE snapshot parks its tail one past it.
     at_offset: int = -1
 
-    # Where the loop is: the phase it last entered; a stop is `stop_reason`.
+    # Where the loop is: the phase it last entered; a stop is the served `stop`.
     phase: CampaignPhase = CampaignPhase.INIT
-
-    stop_reason: StopReason | None = None
 
     round: int = 0
 
@@ -291,7 +289,7 @@ class LiveDashboard(DashboardFacts):
 # What each launch's wiring declares (`LiveDashboard.declared`), and clears of what the last left.
 _LAUNCHED = (
     *("round_cells_ceiling", "display_metric", "elects_on", "max_cells_in_flight", "measured_unit"),
-    *("defaults_drift", "backend_revision", "phase", "optimizer_step", "stop_reason", "error"),
+    *("defaults_drift", "backend_revision", "phase", "optimizer_step", "error"),
 )
 
 
@@ -347,6 +345,8 @@ class DashboardFold:
         # By (individual, position): each open cell's query, arm, and whether it went out armed.
         self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
         self._around_bench: tuple[CampaignPhase, str | None] | None = None
+        # The launch declared its end: no phase it enters past that moves the loop.
+        self._ended = False
         # The open bench or verify bracket's rows so far.
         self._pass_rows: list[GradedCell] = []
         self._flight: tuple[int, int, int] = (0, 0, 0)
@@ -432,7 +432,7 @@ class DashboardFold:
             return
         self.state.declared_phase = record.state.run_phase
         if isinstance(record.state, Ended):
-            self.state.stop_reason = record.state.stop_reason
+            self._ended = True
         else:
             # A run declared again is past its failed stop, as `cycle_state.py::CycleFacts` folds it.
             self.state.error = None
@@ -464,7 +464,7 @@ class DashboardFold:
             # Stopped included: `held-out` opens a pass outside any run, and its exit hands the state back.
             self._around_bench = (s.phase, s.optimizer_step)
             self._set_phase(CampaignPhase.BENCH)
-        elif record.step == "enter" and s.stop_reason is None:
+        elif record.step == "enter" and not self._ended:
             # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
             phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
             self._set_phase(phase, step=act.activity if isinstance(act, StepOpened) else None)

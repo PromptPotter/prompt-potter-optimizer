@@ -61,7 +61,7 @@ from promptpotter.infrastructure.llm.registry import (
     openai_compat_spec,
     providers,
 )
-from promptpotter.infrastructure.llm.spend_book import bound_book
+from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
@@ -99,8 +99,10 @@ def shown_text(prompt: str, locus: str) -> str:
     return prompt[shown + len(head) :].split("\n\n", 1)[0]
 
 
-# The world's own usage: priced as it leaves the wire (`_wire`), off its model and these tokens by the
-# rate table the production meter reads, 0.0 where the table lists no (provider, model) pair.
+# The world's own usage: priced as it leaves the wire (`_wire`), off its model and these tokens: on
+# OpenRouter at its own listing's price (`OPENROUTER_RATE`), as OpenRouter reports what it billed;
+# elsewhere by the rate table the production meter reads, and where that lists no (provider, model)
+# pair it reports no cost, as a provider that bills none does, and the call reads unpriced.
 USAGE: dict[str, Any] = {
     "prompt_tokens": 1000,
     "completion_tokens": 200,
@@ -109,6 +111,9 @@ USAGE: dict[str, Any] = {
     "prompt_tokens_details": {"cached_tokens": 0, "cache_write_tokens": 0},
     "completion_tokens_details": {"reasoning_tokens": 0},
 }
+# What each host the world's OpenRouter lists charges a token in and out, held once: its listing's
+# price (`openrouter_endpoints`) and its bill (`_openrouter_bill`), neither read through production.
+OPENROUTER_RATE = (1e-7, 4e-7)
 
 
 def completion(
@@ -172,31 +177,67 @@ def invalid(heal: Heal, valid: str, *, model: str) -> dict[str, Any] | httpx.Res
 
 
 class FakeLLM:
-    """The LLM edge: every provider's `LLM_WIRE`, every body it is sent kept in `sent`.
+    """The LLM edge: every provider's `LLM_WIRE`, every body it is sent kept in `sent`, every cost
+    it reports in `billed`, keyed by the ledger its run scope's book meters.
 
     *says* is the policy: a text, a whole reply, or a response carrying a status — sync or async,
     and it may raise what a wire raises (an `httpx` transport error, an `OSError`). Anything else
-    it raises is the harness's own bug, a `PolicyFault` no handler of a refused call takes."""
+    it raises is the harness's own bug, a `PolicyFault` no handler of a refused call takes.
+    *openrouter_reports*: whether an OpenRouter send reports its cost, as the gateway does; off,
+    it reports its tokens alone, as a metered account nothing prices."""
 
-    def __init__(self, says: Callable[[dict[str, Any]], Said | Awaitable[Said]]) -> None:
+    def __init__(
+        self,
+        says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
+        *,
+        openrouter_reports: bool = True,
+    ) -> None:
         self.says = says
+        self.openrouter_reports = openrouter_reports
         self.sent: list[dict[str, Any]] = []
+        self.billed: list[tuple[Path | None, float]] = []
 
     def reply(
-        self, request: httpx.Request, body: dict[str, Any]
+        self, request: httpx.Request, body: dict[str, Any], hosts: Mapping[str, dict[str, Any]]
     ) -> httpx.Response | Awaitable[httpx.Response]:
+        """*hosts*: the router's OpenRouter listings, the one an OpenRouter send is billed off."""
         self.sent.append(body)
         with _policy_faults():
             said = self.says(body)
             if not inspect.isawaitable(said):
-                return _wire(request, body, said)
+                return self._wire(request, body, said, hosts)
         pending = said
 
         async def landed() -> httpx.Response:
             with _policy_faults():
-                return _wire(request, body, await pending)
+                return self._wire(request, body, await pending, hosts)
 
         return landed()
+
+    def _wire(
+        self,
+        request: httpx.Request,
+        body: dict[str, Any],
+        said: Said,
+        hosts: Mapping[str, dict[str, Any]],
+    ) -> httpx.Response:
+        if isinstance(said, httpx.Response):
+            return said
+        if isinstance(said, str):
+            said = completion(said, model=body["model"])
+        if (
+            said.get("usage") is USAGE
+            and (
+                usd := _priced(request, said["model"], body, hosts, reports=self.openrouter_reports)
+            )
+            is not None
+        ):
+            book = run_scope().book
+            # The ledger the bill lands on: its book's root's, which a nested run spends under.
+            payer = book.root().metered_on if isinstance(book, SpendBook) else None
+            self.billed.append((payer, usd))
+            said = said | {"usage": USAGE | {"cost": usd}}
+        return _json(200, said, request)
 
 
 class PolicyFault(BaseException):
@@ -213,18 +254,16 @@ def _policy_faults() -> Iterator[None]:
         raise PolicyFault(repr(fault)) from fault
 
 
-def _wire(request: httpx.Request, body: dict[str, Any], said: Said) -> httpx.Response:
-    if isinstance(said, httpx.Response):
-        return said
-    if isinstance(said, str):
-        said = completion(said, model=body["model"])
-    if said.get("usage") is USAGE:
-        said = said | {"usage": USAGE | {"cost": _priced(request, said["model"])}}
-    return _json(200, said, request)
-
-
-def _priced(request: httpx.Request, model: str) -> float:
-    """What production's rate table says `USAGE` costs on the provider whose wire *request* is."""
+def _priced(
+    request: httpx.Request,
+    model: str,
+    body: dict[str, Any],
+    hosts: Mapping[str, dict[str, Any]],
+    *,
+    reports: bool,
+) -> float | None:
+    """What `USAGE` costs on *model* on the provider whose wire *request* is: production's rate
+    table, or on OpenRouter, where it *reports* a cost, the world's own bill for *body*."""
     host = urlsplit(str(request.url)).netloc
     provider = next(
         (
@@ -235,8 +274,23 @@ def _priced(request: httpx.Request, model: str) -> float:
         ),
         None,
     )
-    usd = compute_usd(model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
-    return 0.0 if usd is None else usd
+    if provider == "openrouter":
+        listing = hosts.get(model) or openrouter_endpoints(model)
+        return _openrouter_bill(body, listing) if reports else None
+    return compute_usd(model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
+
+
+def _openrouter_bill(body: dict[str, Any], listing: dict[str, Any]) -> float | None:
+    """`USAGE` at `OPENROUTER_RATE` where *listing* names a host *body*'s pin admits, by OpenRouter's
+    matching (a bare slug admits each of its tags, a tagged one only itself); none where none does."""
+    pinned = tuple(body.get("provider", {}).get("order", ()))
+    tags = [endpoint["tag"] for endpoint in listing["data"]["endpoints"]]
+    if not any(not pinned or any(t == p or t.startswith(f"{p}/") for p in pinned) for t in tags):
+        return None
+    per_in, per_out = OPENROUTER_RATE
+    prompt: int = USAGE["prompt_tokens"]
+    completed: int = USAGE["completion_tokens"]
+    return prompt * per_in + completed * per_out
 
 
 def _json(status: int, payload: Any, request: httpx.Request) -> httpx.Response:
@@ -777,6 +831,8 @@ class FakeBackend:
         self.origin_errors = 0
         # Awaited before each cell is answered, inside the run's own task: an operator acting mid-walk.
         self.before_answer: Callable[[], Awaitable[None]] | None = None
+        # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
+        self.lag = 1
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
         # The graph `/pipeline` serves, one pipeline walking every node in order.
@@ -825,7 +881,7 @@ class FakeBackend:
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
                 # in another order than sent, the same order in every process.
-                lag = draw("lag", prompt, payload["query"]) % 4
+                lag = draw("lag", prompt, payload["query"]) % 4 * self.lag
                 if not lag and hook is None:
                     return _json(200, answer, request)
 
@@ -926,7 +982,11 @@ def openrouter_endpoints(model: str) -> dict[str, Any]:
             "endpoints": [
                 {
                     "tag": host,
-                    "pricing": {"prompt": "0.0000001", "completion": "0.0000004", "request": "0"},
+                    "pricing": {
+                        "prompt": f"{OPENROUTER_RATE[0]:.10f}",
+                        "completion": f"{OPENROUTER_RATE[1]:.10f}",
+                        "request": "0",
+                    },
                     "max_completion_tokens": 32000,
                     "context_length": 131072,
                 }
@@ -1003,7 +1063,7 @@ class Router:
         elif u.netloc == FakeHarness.AT:
             answered = self.harness.respond(request, body)
         elif u.path.endswith(LLM_WIRE):
-            answered = self.llm.reply(request, json.loads(body))
+            answered = self.llm.reply(request, json.loads(body), self.hosts)
         elif f"{u.netloc}{u.path}" == "openrouter.ai/api/v1/models":
             answered = _json(200, {"data": self.catalogue}, request)
         elif request.method == "GET" and f"{u.scheme}://{u.netloc}{u.path}" in _key_checks():

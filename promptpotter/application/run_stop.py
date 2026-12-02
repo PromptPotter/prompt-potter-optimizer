@@ -20,6 +20,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.stop import RunEnd, StopLoop
+from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.shared.errors import (
     OptimizerTimeoutError,
@@ -34,7 +35,6 @@ if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
     from promptpotter.domain.run_standing import LivesReading, RunStanding
     from promptpotter.domain.scoring import GradedCell
-    from promptpotter.infrastructure.llm.spend_book import SpendBook
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)
@@ -65,11 +65,9 @@ def _reason(exc: BaseException) -> StopReason:
 
 def run_end(exc: BaseException) -> RunEnd:
     """THE reading of the end *exc* raises: its stop, its own words (a `StopLoop`'s, a refused
-    send's sentence), its error record where it failed, and the cancel still owed."""
+    send's sentence, a failure's message), its error record where it failed, and the cancel
+    still owed. A ceiling stop names no raise: no one hold bounds a round's sends before a cell."""
     info = STOP_REASON_INFO[reason := _reason(exc)]
-    detail = exc.detail if isinstance(exc, StopLoop) else ""
-    if isinstance(exc, SendRefusedError):
-        detail = refusal_words(exc)
     error = None
     if info.outcome is StopOutcome.FAILED:
         error = ErrorRecord.raised(
@@ -79,6 +77,9 @@ def run_end(exc: BaseException) -> RunEnd:
             traceback="".join(traceback.format_exception(exc)) if info.has_traceback else None,
             round=current_round(),
         )
+    detail = exc.detail if isinstance(exc, StopLoop) else error.message if error else ""
+    if isinstance(exc, SendRefusedError):
+        detail = refusal_words(exc)
     cancelled = isinstance(exc, asyncio.CancelledError)
     return RunEnd(
         reason,
@@ -107,11 +108,11 @@ def clock_stop(book: SpendBook) -> StopLoop | None:
 
 
 def budget_stop(book: SpendBook) -> StopLoop | None:
-    """Read with none of its reader's calls out; a SEND is the book's."""
+    """Read with none of its reader's calls out; a SEND is the book's. Its words are its close's."""
     refused = book.exhausted()
     if refused is None or (reason := ERROR_CATEGORY_INFO[refused].refuses) is None:
         return clock_stop(book)
-    return StopLoop(reason, detail=book.counted_words())
+    return StopLoop(reason)
 
 
 def panel_gate_tripped(

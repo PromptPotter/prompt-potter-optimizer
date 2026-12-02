@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import threading
 from pathlib import Path
 from typing import Any, NoReturn
@@ -10,19 +11,35 @@ from typing import Any, NoReturn
 import pytest
 from factories import opened_round, samples, spend_book
 from offline_world import PolicyFault, Router
+from world import Shared, World, shared_run
 
+from promptpotter.application import served_dashboard as dashboard_module
+from promptpotter.application.bench.cycle import Cycle
+from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.jobs.machine_status import machine_status
+from promptpotter.application.jobs.quota import QuotaExceededError
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.mask.load import load_mask_record
+from promptpotter.application.runner import loop
+from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
+from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
+from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason
+from promptpotter.domain.records.error import ErrorRecord
+from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import default_identity
 
 # 1. Every process that prices refreshes the rates before it sends, and no refresh outlives it
@@ -183,3 +200,154 @@ async def test_a_fault_in_the_worlds_policy_raises_past_the_call_it_answers(
     assert isinstance(raised.value.__cause__, KeyError), "the policy's own fault, as it raised"
     filed = ledger.read_text(encoding="utf-8") if ledger.exists() else ""
     assert "KeyError" not in filed, "the harness's fault was filed as the call's answer"
+
+
+# 3. A stop's words are built from the stop's own record, never a sentence written for one case
+
+
+def _served_stop(world: World, hop: CycleHop) -> str:
+    dash = served_dashboard(world.stores, hop)
+    said = dash.said if isinstance(dash, ServedDashboard) else None
+    assert said is not None and said.key == "run_stop", f"no stop pinned: {said}"
+    return f"{said.label} {said.detail}"
+
+
+async def test_an_input_refused_past_closed_rounds_names_no_run_init_and_no_spend_cap(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walked, refused = execute_round, "an arm's params name a node no pipeline declares"
+
+    async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
+        if round_num == 2:
+            raise PayloadInvalidError(refused)
+        return await walked(cycle, round_num)
+
+    monkeypatch.setattr(loop, "execute_round", refusing)
+    ran = await world.campaign(rounds=3)
+    assert ran.result.end.reason is StopReason.INPUT_REFUSED, ran.result.end
+    said = _served_stop(world, ran.hop)
+    assert refused in said, f"the stop dropped the raiser's words: {said}"
+    assert "run init" not in said and "nothing was searched" not in said, said
+    acts = STOP_REASON_INFO[ran.result.end.reason].next_acts
+    assert all(act.field != "budget.usd" for act in acts), "a refused input was sent to the cap"
+
+
+async def _stops_on_its_count(world: World, axis: str, budget: Budget, cell_usd: float) -> None:
+    """A ceiling stop names what it counted on the axis it stopped on, and no raise: the hold a
+    resumed round's first send opens with is filed nowhere. A cap left at that count sends nothing."""
+    ran = await world.campaign(rounds=3, cell_usd=cell_usd, panel_gate="off", budget=budget)
+    assert STOP_REASON_INFO[ran.result.end.reason].category is StopCategory.BUDGET, ran.result.end
+    spend = next(
+        r.spend
+        for r in reversed(world.records(ran.hop))
+        if isinstance(r, RunPhaseRecord) and r.spend is not None
+    )
+    said = _served_stop(world, ran.hop)
+    named = re.search(r"\$([0-9.]+) billed" if axis == "usd" else r"([0-9,]+) tokens billed", said)
+    assert named and "raise" not in said, f"the stop's count on {axis}: {said}"
+    filed = getattr(spend.cycle.billed, axis)
+    assert float(named[1].replace(",", "")) == round(filed, 2), f"served {said}, filed {filed}"
+    before = world.net.backend.cells
+    with pytest.raises(QuotaExceededError):
+        await run_campaign(
+            ran.hop,
+            stores=world.stores,
+            readout_sink=lambda _line: None,
+            budget=Budget(**{axis: getattr(spend.campaign.counted, axis)}),
+            mode=RunMode(),
+        )
+    assert world.net.backend.cells == before, "a resume capped at the stop's count sent a cell"
+
+
+async def test_a_spend_stop_names_its_count_and_a_cap_at_it_sends_nothing(world: World) -> None:
+    # The origin's 24 cells, 52 more and the bench's set-aside, less half a cell.
+    await _stops_on_its_count(world, "usd", Budget(usd=75.5), cell_usd=1.0)
+
+
+async def test_a_token_stop_names_its_count_and_a_cap_at_it_sends_nothing(world: World) -> None:
+    await _stops_on_its_count(world, "tokens", Budget(tokens=60_000), cell_usd=0.0)
+
+
+async def test_a_raise_in_round_two_files_and_says_round_two(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    walked = execute_round
+
+    async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
+        if round_num == 2:
+            raise PayloadInvalidError("an arm's params name a node no pipeline declares")
+        return await walked(cycle, round_num)
+
+    monkeypatch.setattr(loop, "execute_round", refusing)
+    ran = await world.campaign(rounds=3)
+    filed = [r.round for r in world.records(ran.hop) if isinstance(r, ErrorRecord)]
+    assert filed == [2], f"the raise in round 2 filed rounds {filed}"
+    said = _served_stop(world, ran.hop)
+    assert set(re.findall(r"round (\d+)", said)) <= {"2"}, f"the stop words another round: {said}"
+
+
+async def test_a_paused_run_pins_its_stop_in_its_causes_words(world: World) -> None:
+    ran = await world.campaign(rounds=2, step_rounds=1)
+    assert ran.result.end.reason is StopReason.PAUSED, ran.result.end
+    assert PauseCause.STEP.value in _served_stop(world, ran.hop), "the pause was pinned nowhere"
+
+
+# 4. A bar's overlap rides its line row, read on the sample set the dashboard read pins
+
+
+@pytest.fixture(scope="module")
+def panel_line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
+    """Potter's one round on 32 rows, run once for the module (~1.5 s); its facts read in place."""
+
+    async def act(world: World) -> CycleHop:
+        return (await world.campaign(rounds=1, rows=32)).hop
+
+    return shared_run(tmp_path_factory, act)
+
+
+def _line(
+    stores: Stores, hop: CycleHop, samples: frozenset[int] | None, series: str | None = None
+) -> ServedDashboard:
+    dash = served_dashboard(stores, hop, samples=samples, series=series)
+    assert isinstance(dash, ServedDashboard), dash
+    return dash
+
+
+def _halves(dash: ServedDashboard) -> tuple[frozenset[int], frozenset[int]]:
+    assert dash.overlap_line_round is not None, "guard: no arm read on the origin panel"
+    panel = sorted(dash.rounds[dash.overlap_line_round].panel_reading.positions)
+    return frozenset(panel[: len(panel) // 2]), frozenset(panel[len(panel) // 2 :])
+
+
+def test_a_dashboard_serves_an_arm_a_rate_only_on_a_set_it_answered_whole(
+    panel_line: Shared,
+) -> None:
+    hop = panel_line.made
+    with panel_line.reading() as stores:
+        dash = _line(stores, hop, None)
+        assert all(a.overlap == a.reading.on_origin_panel for a in dash.line), "unpinned"
+        unmeasured = _line(stores, hop, frozenset({10_000})).line
+        assert all(a.overlap is None for a in unmeasured), "an unmeasured set served a rate"
+
+
+def test_a_pinned_poll_that_holds_its_series_folds_no_mask(
+    panel_line: Shared, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hop = panel_line.made
+    folds: list[frozenset[int]] = []
+
+    def counted(stores: Stores, campaign_id: str, samples: frozenset[int], **kw: Any) -> Any:
+        folds.append(samples)
+        return load_mask_record(stores, campaign_id, samples, **kw)
+
+    monkeypatch.setattr(dashboard_module, "load_mask_record", counted)
+    with panel_line.reading() as stores:
+        pinned, other = _halves(_line(stores, hop, None))
+        sent = _line(stores, hop, pinned)
+        assert folds == [pinned], "the line sent read its subset once"
+        assert any(a.overlap is not None and a.overlap.n == len(pinned) for a in sent.line)
+        held = _line(stores, hop, pinned, sent.series_version)
+        assert held.series_held and folds == [pinned], "a held series folded the mask"
+        moved = _line(stores, hop, other, sent.series_version)
+        assert moved.series_version != sent.series_version, "another set kept the version"
+        assert not moved.series_held and folds == [pinned, other]
