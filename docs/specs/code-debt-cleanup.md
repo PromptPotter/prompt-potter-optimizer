@@ -313,8 +313,6 @@ optimizer node.
   membered one. Root: one builder, once the domain caller reads its pair through `read_pair`.
   **Rides with:** area 04's chain. **Re-test:** `git grep -n "UnreadPair\.of(" -- promptpotter` is empty.
 - **Held re-tests need world legs** (w11-scoring2, 11-28):
-  - The PoBB false-cut rate (RM592) needs an A/A leg beside capo-pobb, with identical arms and the
-    cut rate read against ε.
   - The origin panel under `vote: overlap` needs a leg asserting training rows ∩ measured rows = ∅.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
@@ -1081,13 +1079,6 @@ budgets.
   budget-cut table's walk is in **A rule the suite reaches only through a round…**). Action: a round costs what its cells cost, found in the
   run's write path, never by the test. **Rides with:** the chain owning `application/runner/`.
   **Re-test:** `pytest --durations=10` lists no peer fact over 2 s.
-- **`held_cycle.delete_refused` asserts inside itself** (s2-guards' landing, which tabled each guard
-  whose tests repeat one setup): `tests/test_security.py::held_cycle` hands its callers a check that
-  raises its own `pytest.fail`, so the taken-cycle table cannot take the delete as one more door row.
-  Root: the fixture owns an assertion instead of a door. Action: it hands the door, and the table
-  asserts. **Rides with:** the next chain touching `tests/test_security.py`.
-- **The capo offline bench turns on one seed**: lift +0.700 or none after a draw-order change. Action: it
-  reads two seeds. **Rides with:** ts-score 3.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
   (w8-tests3); the inner stop still patches `execute_round`. Root: it becomes an offline leg
   (`run_one`'s knobs) or a rule exposed as a pure function (`tests/CLAUDE.md` § Three tiers).
@@ -1140,10 +1131,6 @@ budgets.
   facts a table, the walk left to a leg. **Rides with:** the chain owning `application/runner/` beside
   area 14's chain. **Re-test:** `pytest --durations=10` lists no `offline` fact over 1 s on Linux, and
   `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.
-- **The judge's canon passes an unknown id raw** (wr4-judge, 11-29): `scripts/offline_run.py::Canon.s` returns
-  an unknown short hex unchanged (`self.short.get(m, m)`), so scorer ids such as `auto_cfba5044` reach every
-  potter key raw. No key reads them today. Root: the canon places an id by what the run minted, never by its
-  shape. **Re-test:** an id the run did not mint fails the canon.
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, banks on `campaign`, and walks an L4
   outer. The doors still missing, each with what it waits on:
@@ -1169,6 +1156,8 @@ budgets.
     GEPA round proposing two arms (S20); a world LLM naming `stand_on` (S25).
 
   Each parked fact stays a test until its door exists, then moves to a leg or is deleted by a named mutation.
-  **Rides with:** b9-doors-3 (the first four doors). **Re-test:**
-  `git grep -cE "state=Running\(\)|execute_round\(" -- tests` is empty.
+  x14-world (12-02) built none of these doors: `world.walking()` cannot host an inner leaf (production refuses "An
+  inner run is launched by the outer cell that measures it"), so the L4 door is an outer parked inside run init.
+  The grep below read 3 before and after it. **Re-test:** `git grep -cE "state=Running\(\)|execute_round\(" --
+  tests` is empty.
 

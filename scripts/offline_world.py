@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
 
 # What the world answers, by version: an edit to any edge's answer bumps it, so a trace names its world.
-WORLD = "3"
+WORLD = "4"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
@@ -238,6 +238,23 @@ class FakeLLM:
             self.billed.append((payer, usd))
             said = said | {"usage": USAGE | {"cost": usd}}
         return _json(200, said, request)
+
+
+def throttled_once(
+    says: Callable[[dict[str, Any]], Said | Awaitable[Said]],
+) -> Callable[[dict[str, Any]], Said | Awaitable[Said]]:
+    """*says*, its first send answered a 429 the provider asks no wait for: its sender holds one
+    cooldown and eases on the resend."""
+    held = [
+        httpx.Response(
+            429, headers={"Retry-After": "0"}, json={"error": {"message": "offline: throttled"}}
+        )
+    ]
+
+    def said(body: dict[str, Any]) -> Said | Awaitable[Said]:
+        return held.pop() if held else says(body)
+
+    return said
 
 
 class PolicyFault(BaseException):
@@ -835,6 +852,9 @@ class FakeBackend:
         self.lag = 1
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
+        # Whether every arm answers at the origin's skill, each cell its own draw: an A/A world,
+        # where any arm a race cuts is cut falsely.
+        self.even = False
         # Whether a label is answered out of the reply form its scorer asks (bare, never bolded).
         self.formless = False
         # The graph `/pipeline` serves, one pipeline walking every node in order.
@@ -919,7 +939,7 @@ class FakeBackend:
         prompt = self.prompt(payload)
         marks = MARKER.findall(prompt)
         tag = marks[-1] if marks else None
-        k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
+        k = self.SKILL[None] if self.even else self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
         k += self.hardness * (draw("hard", query) % 3 - 1)
         labels: tuple[str, ...] = LABELS
         if (gt := self.truth.get(query)) is None:

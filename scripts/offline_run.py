@@ -71,6 +71,7 @@ from offline_world import (
     inner_cell,
     install_network,
     rendered,
+    throttled_once,
 )
 from processes import (
     REPO,
@@ -122,6 +123,7 @@ from promptpotter.application.optimizer_manifest import (
 )
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
+from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.read_params import HierarchySubtreeParams
 from promptpotter.application.runner.entry import run_watched
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
@@ -327,6 +329,13 @@ UNHEALED_LEG = "unhealed"
 # The optimizers whose race settles an arm FOR it once the survivors are known (CAPO's `locked_in`):
 # the straight run must settle one, so the catch-up a locked arm owes is walked by the real loop.
 LOCKS_IN = ("capo",)
+# Each of them run straight again on a second `run_seed`: its bench lift and its settled path
+# then read off two draws, never one.
+SEEDED = "seed-1"
+# Each optimizer racing on PoBB, run straight in an A/A world (`FakeBackend.even`): every arm it
+# cuts is cut falsely, and the rate is read against its ε.
+EVEN = "a-a"
+POBB_RACES = ("capo-pobb",)
 # Per optimizer, calls answered invalid on every send (by `requests/` name) and the mark its run
 # records: L1 no candidates, an L2 fire a warning, a text node's child its parse failure.
 UNHEALED: dict[str, dict[str, tuple[tuple[Heal, ...], str]]] = {
@@ -614,6 +623,8 @@ async def run_one(
     cell_usd: float = 0.0,
     cap_in_walk: int | None = None,
     unpriced: bool = False,
+    run_seed: int | None = None,
+    even: bool = False,
 ) -> tuple[Path, str]:
     """The archive is the workspace's, never *out*'s: campaigns in one process share it.
     *pause_after* pauses at that round's boundary; *pause_in_walk* at the first cell that round
@@ -638,6 +649,8 @@ async def run_one(
         config = config.model_copy(update={"task_framing": "off"})
     if origin_replicates is not None:
         config = config.model_copy(update={"origin_replicates": origin_replicates})
+    if run_seed is not None:
+        config = config.model_copy(update={"run_seed": run_seed})
     samples = synthetic_rows(rows)
     harness = Harness.installed(
         out,
@@ -651,6 +664,7 @@ async def run_one(
     if heal:
         harness.llm.heals = HEALS
     harness.backend.origin_errors = CHARGED if charged else 0
+    harness.backend.even = even
     if cap_in_walk is not None:
         harness.backend.lag = CAPPED_LAG
     if unhealed:
@@ -1323,6 +1337,7 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
     opt["nodes"]["adaptive_queue"]["config"].update(sp_budget_round=4, strata="dataset")
     config = CampaignConfig.model_validate(raw)
     harness = Harness.installed(workspace, text_templates(config), samples, crossing=False)
+    harness.router.llm.says = throttled_once(harness.router.llm.says)
     session, result = await run_campaign(
         L4_DATASET,
         stated(config),
@@ -1335,9 +1350,19 @@ async def run_l4(workspace: Path, *, rows: int) -> None:
         stores, session, result, harness, workspace, name=L4, bench_trigger=config.bench_trigger
     )
     askers = {asker for asker, _, _ in harness.llm.turns if asker}
+    heard = Counter(
+        line["record_type"]
+        for ledger in Root.from_env().home.glob("**/.runtime/ledger.jsonl")
+        for line in _jsonl(ledger)
+        if line["record_type"] in ("provider_hold", "provider_eased")
+    )
+    if heard["provider_hold"] != 1 or heard["provider_eased"] != 1:
+        raise SystemExit(
+            f"offline run: {L4}'s one 429 was heard as {dict(heard)}, not one hold eased"
+        )
     print(
         f"{L4} outer {result.end.reason}: {len(askers)} inner campaigns asked, "
-        f"{harness.backend.cells} inner cells measured"
+        f"{harness.backend.cells} inner cells measured, one provider hold eased"
     )
 
 
@@ -1689,12 +1714,21 @@ class Canon:
         v = _EMBEDDED_HEX16.sub(
             lambda m: self.hashes.setdefault(m.group(0), f"<hash {len(self.hashes)}>"), v
         )
-        v = _SHORT_HEX.sub(lambda m: self.short.get(m.group(0), m.group(0)), v)
+        v = _SHORT_HEX.sub(lambda m: self.minted(m.group(0), v), v)
         v = _CAMPAIGN_ID.sub("<campaign>", v)
         v = _FORK_ID.sub(lambda m: self.forks[m.group(0)], v)
         v = _CYCLE_ID.sub("<cycle>", v)
         v = _SESSION_ID.sub("<session>", v)
         return _WIN_PATH.sub("<path>", v)
+
+    def minted(self, short: str, line: str) -> str:
+        """A short id's label, by the run that minted it; a decimal is a count or a tag, never an
+        id, and an id the run did not mint fails the canon."""
+        if (label := self.short.get(short)) is not None:
+            return label
+        if short.isdecimal():
+            return short
+        raise SystemExit(f"offline run: the canon places no minted id at {short!r} in {line!r}")
 
     def __call__(self, o: Any) -> Any:
         if isinstance(o, dict):
@@ -2012,6 +2046,18 @@ def _inner_key(cycle: Path) -> str:
     return inner_cell(stores, CycleHop(campaign_id=cycle.parents[1].name, cycle_id=cycle.name))
 
 
+def _inner_ids(cycle: Path) -> dict[str, str]:
+    """Each inner run beside *cycle* by its cell (`_inner_key`, the asker its calls name), and each
+    id it minted by that cell and its own label: an outer's files quote its inner runs' transcripts."""
+    ids: dict[str, str] = {}
+    for inner in sorted(inner_sandboxes_dir(cycle.parents[4]).glob("*/*/campaigns/*/cycles/*")):
+        cell = _inner_key(inner)
+        ids[cell] = cell
+        for arm, label in _id_map(_jsonl(inner / ".runtime" / "ledger.jsonl")).items():
+            ids[arm] = f"{cell} {label}"
+    return ids
+
+
 def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     """The decisions *cycle* took, each by the trace's own name (`Pick`), canonical."""
     rounds = [
@@ -2180,10 +2226,11 @@ def derived_files(cycle: Path, served: dict[str, Any]) -> dict[str, dict[str, st
     walks in the order they return."""
     forks = _fork_labels(cycle)
     ledgers = {c.name: _jsonl(c / ".runtime" / "ledger.jsonl") for c in cycle.parent.iterdir()}
+    inner = _inner_ids(cycle)
     out: dict[str, dict[str, str]] = {}
     for minted in sorted(cycle.parent.iterdir()):
         ledger = ledgers[minted.name]
-        canon = Canon(_id_map(ledger), forks)
+        canon = Canon(inner | _id_map(ledger), forks)
         parent = sibling_cycle_id(ledger[0].get("parent")) if ledger else None
         own, above = _addresses(ledger), _addresses(ledgers.get(parent or "", []))
         shapes = [minted / "index.json", minted / "dashboard.json", minted / "export.json"]
@@ -3125,9 +3172,10 @@ def derived_moved(now: dict[str, dict[str, str]], then: dict[str, dict[str, str]
     )
 
 
-def read_straight(name: str, workspace: Path) -> int:
-    """Prints the straight run's reading; nonzero where its bench is ungraded, or a race that
-    settles arms `locked_in` (`LOCKS_IN`) settled none."""
+def read_straight(name: str, workspace: Path, *, leg: str = "") -> int:
+    """Prints the straight run's reading, *leg* naming a straight run beside it; nonzero where its
+    bench is ungraded, or a race that settles arms `locked_in` (`LOCKS_IN`) settled none."""
+    said = f"{name} {leg}" if leg else name
     decisions = BehaviourTrace.read(workspace).decisions
     ran = decisions["run"]
     (cycle,) = (data_root(workspace) / PROJECTS_DIR).glob("*/campaigns/*/cycles/*")
@@ -3135,7 +3183,7 @@ def read_straight(name: str, workspace: Path) -> int:
         arm["locked_at"] is not None for r in decisions["rounds"] for arm in r["arms"].values()
     )
     if name in LOCKS_IN:
-        print(f"{name}: its race settled {locked} arms locked_in{'' if locked else ' (owed 1+)'}")
+        print(f"{said}: its race settled {locked} arms locked_in{'' if locked else ' (owed 1+)'}")
     bench = ran["bench"]
     lift = None if bench is None else bench["vs_origin"]["lift"]
     headline = (
@@ -3145,8 +3193,40 @@ def read_straight(name: str, workspace: Path) -> int:
         if bench is None
         else f"none ({bench['vs_origin']['read']})"
     )
-    print(f"{name}: {ran['stop_reason']}, bench lift {headline} -- {cycle}")
+    print(f"{said}: {ran['stop_reason']}, bench lift {headline} -- {cycle}")
     return int(not _graded(bench) or (name in LOCKS_IN and not locked))
+
+
+def seeded_leg(name: str, workspace: Path, leg: Future[int]) -> bool:
+    """*name*'s straight run on a second seed, read as its straight run is."""
+    if rc := leg.result():
+        print(f"{name} {SEEDED}: FAILED (exit {rc}) -- {workspace / 'run.log'}")
+        return False
+    return not read_straight(name, workspace, leg=SEEDED)
+
+
+def even_leg(name: str, workspace: Path, leg: Future[int]) -> bool:
+    """*name*'s race in an A/A world: the arms it cut of those it raced past the origin, every one
+    a false cut, read against the race's ε. ε bounds a posterior at each look, never the rate over
+    a walk's looks, so the reading decides nothing; a leg that raced no arm fails."""
+    if rc := leg.result():
+        print(f"{name} {EVEN}: FAILED (exit {rc}) -- {workspace / 'run.log'}")
+        return False
+    epsilon = (
+        select_optimizer(bench_choice(name), Root.from_env()).knobs_of("pobb", PoBBKnobs).epsilon
+    )
+    raced = [
+        arm
+        for r in BehaviourTrace.read(workspace).decisions["rounds"][1:]
+        for arm in r["arms"].values()
+    ]
+    if not raced:
+        print(f"{name} {EVEN}: FAILED -- no arm raced past the origin")
+        return False
+    cut = sum(arm["eliminated"] is not None for arm in raced)
+    over = " (ABOVE ε)" if cut / len(raced) > epsilon else ""
+    print(f"{name} {EVEN}: an A/A race cut {cut} of {len(raced)} arms, against ε {epsilon}{over}")
+    return True
 
 
 def _the_record(workspace: Path) -> dict[str, Any]:
@@ -3770,6 +3850,12 @@ def beside_warm(
             functools.partial(skipped_leg, name, home, *skipped),
             functools.partial(adopted_leg, name, home, every),
         ]
+    for name in (n for n in names if n in LOCKS_IN):
+        seeded = spawn(name, home / name / SEEDED, "--run-seed=1")
+        checks[name].append(functools.partial(seeded_leg, name, home / name / SEEDED, seeded))
+    for name in (n for n in names if n in POBB_RACES):
+        even = spawn(name, home / name / EVEN, "--even")
+        checks[name].append(functools.partial(even_leg, name, home / name / EVEN, even))
     if "potter" in checks:
         # Potter's warm line adopts past its origin, so its end pass grades a selection to pause in.
         benched = spawn("potter", home / "potter" / BENCHED, *warmly, "--pause-in-bench")
@@ -3904,6 +3990,8 @@ def run_child_leg(args: argparse.Namespace) -> None:
                 cell_usd=args.cell_usd,
                 cap_in_walk=args.cap_in_walk,
                 unpriced=args.unpriced,
+                run_seed=args.run_seed,
+                even=args.even,
             )
             print(asyncio.run(one)[0])
     # Outside the trace: the lines a run ran are its own, never its check's.
@@ -3972,6 +4060,8 @@ def main() -> int:
     ap.add_argument("--cell-usd", type=float, default=0.0, help=argparse.SUPPRESS)
     ap.add_argument("--cap-in-walk", type=int, help=argparse.SUPPRESS)
     ap.add_argument("--unpriced", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--run-seed", type=int, help=argparse.SUPPRESS)
+    ap.add_argument("--even", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument(
         "--l4",
         action="store_true",
@@ -4036,7 +4126,11 @@ def main() -> int:
     # Each script answers a call of the first two rounds invalid on every send.
     unhealable = [name for name in due if name in UNHEALED] if legs and args.rounds > 1 else []
     tasks = (
-        8 * len(due) + (len(INTERRUPTED) + 3) * firsts + 10 * potter_legs + len(unhealable)
+        8 * len(due)
+        + (len(INTERRUPTED) + 3) * firsts
+        + 10 * potter_legs
+        + len(unhealable)
+        + len(set(due) & {*LOCKS_IN, *POBB_RACES})
         if legs
         else len(due)
     )

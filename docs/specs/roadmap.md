@@ -655,7 +655,8 @@ each moving what the loop decides ([`../developer/offline-run.md`](../developer/
   (operator, 2026-11-12) because no derivation backed its bar. Lock in only past an anytime-valid bound,
   a mixture likelihood ratio on θ at α/K per arm, reading the verdict direction as the election does and
   the parent pair on cells the parent's grades did not choose. A settled leader then stops buying, its
-  rows go to the arms still close, and a round reaches the same verdict for less.
+  rows go to the arms still close, and a round reaches the same verdict for less. The cut reads that bound
+  too: ε bounds each look, not the walk, and the offline A/A leg cut 5 of 25 equal arms at ε 0.05 (12-02).
 - **One crown ends the round**, a switch on that bound (operator 2026-11-26): content with one winner a
   round, the race stops at the first arm the bar crowns, and its siblings buy nothing more. Today
   nothing is crowned mid-race: the election reads once every arm has walked its draw or been cut. The

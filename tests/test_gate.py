@@ -104,3 +104,18 @@ def test_a_red_playwright_run_names_each_red_spec(tmp_path: Path) -> None:
         report.write_text(json.dumps({"suites": suites}), encoding="utf-8")
         assert gate._red_specs(report) == red, suites
     assert gate._red_specs(tmp_path / "absent.json") == []
+
+
+# 4. The trace's canon places a short id by the id the run minted, never by its shape.
+def test_the_canon_refuses_an_id_the_run_did_not_mint() -> None:
+    canon = offline_run.Canon({"0a1b2c3d" + "0" * 24: "R1#0"}, {})
+    for line, placed in (
+        ("parent 0a1b2c3d", "parent R1#0"),
+        ("Variant capo_init.164716606.0.1:", "Variant capo_init.164716606.0.1:"),
+        ("parent 0a1b2cff", None),
+    ):
+        if placed is None:
+            with pytest.raises(SystemExit, match="0a1b2cff"):
+                canon.s(line)
+        else:
+            assert canon.s(line) == placed

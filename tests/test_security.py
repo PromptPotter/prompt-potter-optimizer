@@ -2525,7 +2525,6 @@ class _HeldCycle(NamedTuple):
     hop: CycleHop
     cycle_dir: Path
     attached_alike: Callable[[], None]
-    delete_refused: Callable[[JobRegistry], None]
 
 
 def _attached_alike(stores: Stores, hop: CycleHop) -> None:
@@ -2542,7 +2541,7 @@ def _attached_alike(stores: Stores, hop: CycleHop) -> None:
 
 @pytest.fixture
 def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle:
-    """A campaign's run cycle, and the two checks every hold of it must pass."""
+    """A campaign's run cycle, and the check every hold of it must pass."""
     campaigns = built_stores.campaigns
     world.adopt(ran_24)
     hop = ran_24.made
@@ -2551,12 +2550,14 @@ def held_cycle(built_stores: Stores, world: World, ran_24: Shared) -> _HeldCycle
     def attached_alike() -> None:
         _attached_alike(built_stores, hop)
 
-    def delete_refused(jobs: JobRegistry) -> None:
-        # Every destroyer's guard, asked of each of the campaign's cycles under the admission gate.
-        with pytest.raises(CycleBusyError), destroying(built_stores, jobs, hop.campaign_id):
-            pytest.fail("a destroyer passed a taken cycle")
+    return _HeldCycle(hop, cycle_dir, attached_alike)
 
-    return _HeldCycle(hop, cycle_dir, attached_alike, delete_refused)
+
+def _destroyed(stores: Stores, jobs: JobRegistry, campaign_id: str) -> None:
+    """Every destroyer's guard, asked of each of the campaign's cycles under the admission gate:
+    the door alone, so its caller asserts what it refuses."""
+    with destroying(stores, jobs, campaign_id):
+        pass
 
 
 def _pass_started(stores: Stores, on: CycleHop) -> tuple[JobRegistry, Job]:
@@ -2663,7 +2664,7 @@ def test_a_campaign_refusal_past_a_spawns_handoff_ends_the_admitted_job_refused_
 async def test_a_launch_holds_its_cycle_from_the_moment_it_is_accepted_and_a_full_box_queues_it(
     built_stores: Stores, held_cycle: _HeldCycle
 ) -> None:
-    hop, _, attached_alike, _ = held_cycle
+    hop, _, attached_alike = held_cycle
     registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
     launching = functools.partial(
         request_jobs,
@@ -3042,11 +3043,6 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     built_stores = world.stores
     campaigns = built_stores.campaigns
     registry = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 0)
-
-    def delete_refused(jobs: JobRegistry) -> None:
-        with pytest.raises(CycleBusyError), destroying(built_stores, jobs, hop.campaign_id):
-            pytest.fail("a destroyer passed a taken cycle")
-
     async with world.vanished() as hop:
         cycle_dir, ledger = campaigns.cycle_dir(hop), campaigns.ledger(hop)
         os.utime(ledger, (0, 0))
@@ -3056,7 +3052,8 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
         assert built_stores.campaigns.mark_producer_vanished(hop) is False
         with pytest.raises(ConflictError):
             await asyncio.to_thread(hold_cycle, cycle_dir)
-        await asyncio.to_thread(delete_refused, registry)
+        with pytest.raises(CycleBusyError):
+            await asyncio.to_thread(_destroyed, built_stores, registry, hop.campaign_id)
         assert campaigns.read(hop, CYCLE_FACTS, moment=None).ended_at is None
         # A fresh heartbeat with no lock held is still dead, and a pause it accepted before it died
         # stands for no producer: the crash reads vanished, never a clean pause (bl1.B12).
@@ -3083,7 +3080,8 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     await asyncio.to_thread(hold_cycle, cycle_dir)
     finishing = built_stores.campaigns.run_state(hop)
     assert (finishing.run_phase, finishing.producer.attached) == (RunPhase.TERMINAL, True)
-    await asyncio.to_thread(delete_refused, registry)
+    with pytest.raises(CycleBusyError):
+        await asyncio.to_thread(_destroyed, built_stores, registry, hop.campaign_id)
     release_cycle(cycle_dir)
     ended = built_stores.campaigns.run_state(hop)
     assert (ended.run_phase, ended.producer.state) == (RunPhase.TERMINAL, ProducerState.ABSENT)
