@@ -237,7 +237,6 @@ class StandingArm(NamedTuple):
     """One arm of one round as its records left it; ``fold`` is `Narration.fold`."""
 
     state: ArmState
-    cells: dict[str, WalkedCell]
     fold: ScoreSummary | None
     # Of its cells, those its race caught it up on (`Narration.caught`).
     caught: tuple[str, ...]
@@ -384,12 +383,6 @@ def _earliest(held: int | None, rnd: int | None) -> int | None:
     return min(held, rnd)
 
 
-def _take(taken: dict[str, WalkedCell], cell: WalkedCell) -> None:
-    # Popped first: the cell moves to where the walk last read it.
-    taken.pop(cell[0], None)
-    taken[cell[0]] = cell
-
-
 _RoundStep = (
     CycleMintedRecord
     | RoundEnteredRecord
@@ -496,9 +489,7 @@ class CycleState:
         # Every round's arms and the run's holds: each narrated line is read once, here.
         self.narration = Narration()
         self._dashboard = DashboardFold()
-        self._cells: dict[tuple[int, ArmKey], dict[str, WalkedCell]] = {}
-        # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads:
-        # below it, a value shares an arm's cells, so a later cell copies them first.
+        # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
         # Each closed round's arms as its close left them, built once: a later record of one thaws it.
         self._frozen: dict[tuple[int, ArmKey], StandingArm] = {}
@@ -639,8 +630,6 @@ class CycleState:
         rnd = record.round
         if rnd is None:
             return
-        # A round no line of this ledger named yet stands as its chain left it.
-        inherited = rnd not in self._own
         self._own.add(rnd)
         held, offset = self.standing, self.at_offset
         match record:
@@ -652,13 +641,6 @@ class CycleState:
                 held.decisions.setdefault(rnd, []).append(record)
             case RoundClosedRecord():
                 self.narration.close(record, record.arms)
-                # A restatement is its round WHOLE, so the ledger holding it owns every arm it never walked.
-                for arm_key in record.arms:
-                    walked = {c[0]: c for c in record.cells.get(arm_key, ())}
-                    if inherited:
-                        self._cells[rnd, arm_key] = walked
-                    else:
-                        self._cells.setdefault((rnd, arm_key), walked)
                 self._freeze(rnd, record.arms)
                 held.rounds[rnd] = record.landed(offset)
                 held.reads.pop(rnd, None)
@@ -668,24 +650,17 @@ class CycleState:
                 held.proposals[rnd] = StandingProposal(record, offset)
             case ArmRecord():
                 self._frozen.pop((rnd, record.arm), None)
-                self._cells.setdefault((rnd, record.arm), {})
                 held.file_walk(rnd, record.arm, record.state)
             case SampleScoredRecord():
                 # The arm's fold moved, so its frozen standing goes whether or not a cell was walked.
                 if (walking := record.arm) is not None:
                     self._frozen.pop((rnd, walking), None)
                     self._read(held.reads.setdefault(rnd, []), (walking, record.position))
-                if (cell := _walked_cell(record)) is None:
-                    return
-                if walking is not None:
-                    taken = self._cells[rnd, walking]
-                    if self._shared(rnd):
-                        self._cells[rnd, walking] = taken = dict(taken)
-                    _take(taken, cell)
-                else:
-                    _take(
-                        held.passes.setdefault((rnd, record.individual_id, record.role), {}), cell
-                    )
+                # An arm's cells are its narrated rows (`Narration.walked`); a pass keeps each
+                # cell's last line.
+                elif (cell := _walked_cell(record)) is not None:
+                    pass_ = (rnd, record.individual_id, record.role)
+                    held.passes.setdefault(pass_, {})[cell[0]] = cell
             case _:
                 assert_never(record)
 
@@ -712,7 +687,6 @@ class CycleState:
         self._own_entered = _earliest(self._own_entered, rnd)
         if rewound or self._launch_entered is None:
             self._launch_entered = rnd
-        self._cells = _before(self._cells, rnd)
         self._frozen = _before(self._frozen, rnd)
         self.live = rnd
         self._reread = 0
@@ -727,23 +701,17 @@ class CycleState:
             order.append(call)
         self._reread += 1
 
-    def _shared(self, rnd: int) -> bool:
-        return self.live is not None and rnd < self.live
-
-    def _standing_arm(self, rnd: int, key: ArmKey, *, copied: bool) -> StandingArm:
-        cells = self._cells[rnd, key]
+    def _standing_arm(self, rnd: int, key: ArmKey) -> StandingArm:
         return StandingArm(
             self.narration.state(rnd, key),
-            dict(cells) if copied else cells,
             self.narration.fold(rnd, key),
             self.narration.caught(rnd, key),
             *self.narration.walked(rnd, key),
         )
 
     def _freeze(self, rnd: int, keys: Iterable[ArmKey]) -> None:
-        # Its cells copied once: the live round keeps walking its own dict past the close.
         for key in keys:
-            self._frozen[rnd, key] = self._standing_arm(rnd, key, copied=True)
+            self._frozen[rnd, key] = self._standing_arm(rnd, key)
 
     @property
     def limits(self) -> RunLimits | None:
@@ -796,10 +764,7 @@ class CycleState:
             proposals=dict(held.proposals),
             submitted=dict(held.submitted),
             arms={
-                at: frozen[at]
-                if at in frozen
-                else self._standing_arm(*at, copied=not self._shared(at[0]))
-                for at in self.narration
+                at: frozen[at] if at in frozen else self._standing_arm(*at) for at in self.narration
             },
             passes={k: dict(taken) for k, taken in held.passes.items()},
             series=dict(held.series),

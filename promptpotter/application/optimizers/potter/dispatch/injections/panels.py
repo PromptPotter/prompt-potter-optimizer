@@ -557,7 +557,7 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
 
     top_label, constant = constant_answer(truth)
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded scorer.
-    scored = level_band(labelled, "fitness", "score")
+    scored = level_band(labelled, "fitness")
     if scored is None:
         return [Item("")]
 

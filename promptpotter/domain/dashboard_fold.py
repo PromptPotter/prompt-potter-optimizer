@@ -543,7 +543,7 @@ class DashboardFold:
                 self._pass_rows.append(record.result)
                 basis = narration.basis_of(record)
                 sheet = basis.sheet(self._pass_rows)
-                self._mark(held.scored_one(level_band(sheet, "fitness", basis.fitness_unit)))
+                self._mark(held.scored_one(level_band(sheet, "fitness")))
                 return
 
     def _live_arms(self, narration: Narration, live: int) -> list[ArmKey]:

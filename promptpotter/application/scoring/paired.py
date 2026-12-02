@@ -86,8 +86,8 @@ def fresh_cells(sheet: CellSheet) -> int:
 
 
 class RoundPairs(FrozenModel):
-    """What every pair a round reads in decision scope shares: its cycle, instrument and bank, and
-    the measurands, fitness first."""
+    """What every pair a round reads shares: its cycle, instrument and bank, and the measurands,
+    fitness first. A pair is read in its members' scope: decision, else a report read's."""
 
     path: tuple[CycleHop, ...]
     instrument_id: str
@@ -102,13 +102,15 @@ class RoundPairs(FrozenModel):
         name: ArmName | None,
         role: MeasurementRole | None,
         cut: bool,
+        report: int | None = None,
     ) -> MemberRows:
+        """*report* is what a report read paid for it, which its rows' fresh cells are not."""
         return MemberRows(
             address=MemberAddress(path=self.path, individual_id=key, arm=name, pass_role=role),
             sheet=rows,
-            bought=fresh_cells(rows),
+            bought=fresh_cells(rows) if report is None else report,
             cut=cut,
-            scope=RoleScope.DECISION,
+            scope=RoleScope.DECISION if report is None else RoleScope.REPORT,
             instrument_id=self.instrument_id,
             dataset_hash=self.dataset_hash,
             cell_set_id=None,
@@ -122,6 +124,7 @@ class RoundPairs(FrozenModel):
         cell_set: CellSetName,
         cells: Collection[str] | None,
         measurands: Sequence[Measurand],
+        unread: UnreadState | None = None,
     ) -> PairedReading:
         return read_pair(
             a=a,
@@ -131,8 +134,9 @@ class RoundPairs(FrozenModel):
             masked=False,
             dataset_hash=self.dataset_hash,
             measurands=measurands,
-            scope=RoleScope.DECISION,
+            scope=a.scope,
             instrument_id=self.instrument_id,
+            unread=unread,
         )
 
 

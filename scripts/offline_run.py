@@ -2555,9 +2555,32 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield f"{arms} share {len(shared)} filed bench rows, served {n}"
 
 
+def walked_once(leg: ServedLeg) -> Iterator[str]:
+    """A walk reads a cell once: past its round's last entry, no arm's lines file a (walk, draw,
+    cell) again once one carried a verdict; an errored attempt the configuration is not charged is
+    asked again (`turns.py::_Phase.owed_catch_ups`)."""
+    for cycle in leg.cycles:
+        read: set[tuple[int, str, int, str, str]] = set()
+        for line in cycle.own:
+            match line["record_type"]:
+                case "round_entered":
+                    read = {at for at in read if at[0] < line["round"]}
+                case "sample_scored" if line["walk"] is not None:
+                    row = line["result"]
+                    at = (line["round"], line["individual_id"], line["walk"], line["draw"])
+                    if (*at, row["sample_key"]) in read:
+                        yield f"{cycle.entry.address}/r{at[0]}/{at[1]} walk {at[2]} {at[3]} files {row['sample_key'][:8]} again"
+                    if (
+                        row["error"] is None
+                        or ERROR_CATEGORY_INFO[ErrorCategory(row["error_category"])].charged
+                    ):
+                        read.add((*at, row["sample_key"]))
+
+
 INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     counted_as_drawn,
     closed_as_lined,
+    walked_once,
     round_bills_as_filed,
     cells_as_filed,
     stop_as_declared,

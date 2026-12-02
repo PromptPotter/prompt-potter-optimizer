@@ -474,7 +474,7 @@ class Narration:
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.
         if (arm := self.take(record)) is not None:
             label = f"{self._labels[arm]} · scoring"
-            composite = level_band(self._arms[at, arm].rows, "objective", "score")
+            composite = level_band(self._arms[at, arm].rows, "objective")
             level = None if composite is None else _level(composite.value, "score")
             return _Line("quiet", f"{label} {count}" if count else label, level, round=at, arm=arm)
         if self._bench is None:
@@ -485,7 +485,7 @@ class Narration:
         if not _shown_stale(record.result):
             taken.append(record.result)
         basis = self.basis_of(record)
-        fitness = level_band(basis.sheet(taken), "fitness", basis.fitness_unit)
+        fitness = level_band(basis.sheet(taken), "fitness")
         so_far = None if fitness is None else _level(fitness.value, basis.fitness_unit)
         label = f"{candidate} · {tally}" if candidate else tally
         return _Line("quiet", label, f"{who} · {so_far} so far" if so_far else who, arm=arm)

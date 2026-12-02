@@ -32,7 +32,6 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
     COLUMN_GRADE,
-    BenchColumn,
     BenchCurve,
     BenchReading,
     BenchScope,
@@ -69,7 +68,6 @@ from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
     CellSetName,
-    Estimate,
     MemberAddress,
     PairedReading,
     ReadingState,
@@ -354,13 +352,9 @@ def pair_on_bench(
 
 
 def own_level(sheet: CellSheet) -> OwnLevel:
-    def column(name: BenchColumn) -> Estimate | None:
-        unit = sheet.fitness_unit if name == "fitness" else "score"
-        return level_band(sheet, COLUMN_GRADE[name], unit)
-
     return OwnLevel(
-        fitness=column("fitness"),
-        composite=column("composite"),
+        fitness=level_band(sheet, COLUMN_GRADE["fitness"]),
+        composite=level_band(sheet, COLUMN_GRADE["composite"]),
         n=len(sheet.scoreable),
     )
 

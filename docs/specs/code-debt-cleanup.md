@@ -155,18 +155,13 @@ read standing rounds off the ledger.
   root: a resume's opening or a landing deletes a cycle it reads as a stub (`jobs/launcher/opening.py::deletable_stubs`,
   `destroying`) while the press's process still writes it. **Re-test:** the leg run 20× beside a CPU load
   stays green, and a delete under a held cycle refuses.
-- **A walk's cell can be filed twice in one walk** (x13-walk2, 12-02): a re-proposed parent read as the
-  reference is a read no one announced. It continues its panel walk's ordinal and files each of its cells again
-  under the same `(walk, draw="own")`, on 60 lines of capo-pobb's rounds 2–4, paused or not. Root: either that
-  read is its own walk, or it files no line for a cell its walk already holds. **Re-test:** no arm's lines hold
-  one `(walk, draw, cell)` twice in any offline leg.
-- **The overlap read builds the decision pair a second time** (x13-form, 12-02): `runner/measure.py::measure_overlap`
-  spells `RoundPairs`' fields inline beside `Cycle.pairs`. Root: one builder of a round's decision-scope pair.
-  **Re-test:** `measure_overlap` reads `Cycle.pairs`.
-- **Two rules choose an arm's standing cell** (x13-walk2, 12-02): `domain/cycle_state.py::_take` (the last line
-  wins, moved to the end) feeds `StandingArm.cells`, while `domain/scoring.py::CellSheet.filled_from` (by rank,
-  position kept) feeds `StandingArm.rows` and the close. Root: one fold, one rule. **Re-test:** one def chooses
-  the standing cell.
+- **A reference read of a walking arm is no walk of its own** (x13-fold, 12-02):
+  `bench/node_context.py::measure_as_parent` never announces its read, so it inherits its panel walk's ordinal; x13-fold
+  stopped it re-filing that walk's cells, not the borrowed ordinal. Root: the reference read is a walk with its own
+  ordinal. **Re-test:** a re-proposed parent's reference read files lines under an ordinal no panel walk holds.
+- **A pass's standing cell is chosen by line order** (x13-fold, 12-02): `domain/cycle_state.py::StandingRounds.passes`
+  keeps `WalkedCell`s with no grade, so the last line wins, not `CellSheet.filled_from`. Root: passes are narrated as
+  graded rows like an arm's. **Re-test:** a pass cell refiled with a worse grade later stands on the graded fill.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
@@ -235,15 +230,14 @@ formula- and mode-relative and served, never recomputed; one tenant δ ruler; tw
 `comparable_to` / `lift_over`; no retry of a (sample, candidate) pair; the bench set is held out from every
 optimizer node.
 
-- **A level takes a unit its sheet carries** (x13-health, 12-02): `domain/fitness_fold.py::pooled_band` and
-  `level_band` take a `unit` beside a `CellSheet` that now holds `fitness_unit`, so every fitness caller
-  threads the scorer's unit again, and `panels.py::_r_answer_distribution` can pass `"score"` for a rate. Root:
-  the band reads its grade's unit off the sheet. **Re-test:** `git grep -cE "level_band\(.*fitness_unit" --
-  promptpotter` is 0.
-
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
+
+- **A grade's unit is spelled twice** (x13-fold, 12-02): `fitness_fold.py::pooled_band` (`column.unit or
+  sheet.fitness_unit`) and `scoring/paired.py::grade_measurands` (`scorer.fitness_unit if column.unit is None else
+  column.unit`) each resolve a `GradeColumn`'s unit. Root: `GradeColumn` resolves its unit under a fitness unit.
+  **Re-test:** one def reads `GradeColumn.unit`.
 
 - **A walk's outcome repeats its rows** (wr2-pairs, 11-29): every `WalkOutcome` is built as
   `WalkOutcome(walk.results, ...)` (`scoring/turns.py`, `scoring/walk.py`), so `WalkOutcome.results` is the
@@ -584,11 +578,6 @@ selection explicit.
 **Unexamined:** none (w11-connectors read `connectors/harbor.py`, `connectors/dspy_module.py`,
 `infrastructure/llm/openai_compat.py` and `infrastructure/llm/base.py` against the Target).
 
-- **A catalogue model without its publisher cannot be completed into a model id** (EP 08, 12-02): the
-  new-campaign form's model picker showed `???/mercury-2.5`. No `???` literal is in `webapp/components`,
-  `webapp/lib` or `promptpotter/**/*.py`, so the string is composed at render (where is [U]). Root:
-  `model_catalogue.py::CatalogueRow` serves the full gateway id, publisher included, and the picker prints it.
-  Recon first. **Re-test:** every catalogue row served to the picker carries a publisher.
 - **A response schema without a response model is never validated** (x13-doors, 12-02):
   `openai_compat.py::_one_attempt` validates a reply, and so refuses a cut one, only under a `response_model`, so a
   reply cut at its ceiling under a bare `response_schema` still passes. Root: the schema guard lives on the

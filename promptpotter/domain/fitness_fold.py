@@ -277,25 +277,26 @@ def materialize_round_values(
 _MEANED_CHANNELS: tuple[str, ...] = ("latency", "cost", "tokens")
 
 
-def pooled_band(
-    sheets: Iterable[CellSheet], grade: CellGrade, unit: MeasurandUnit
-) -> Estimate | None:
-    """THE level: each sheet's standing scored cells, pooled; one sheet is one individual's."""
+def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | None:
+    """THE level: each sheet's standing scored cells, pooled; one sheet is one individual's. Its
+    unit is its grade's, read under the sheets' scorer."""
     held = tuple(sheets)
     if len({(s.scorer_id, s.two_valued) for s in held}) > 1:
         raise ValueError("a level pools only sheets graded under one scorer")
-    values = [v for s in held for v in s.column(ROW_GRADES[grade]).values()]
+    column = ROW_GRADES[grade]
+    values = [v for s in held for v in s.column(column).values()]
     if not values:
         return None
     level = sum(values) / len(values)
     lo, hi = bounded_mean_interval(values, binary=grade in held[0].two_valued) or (None, None)
+    unit = column.unit or held[0].fitness_unit
     return Estimate(
         value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level"
     )
 
 
-def level_band(sheet: CellSheet, grade: CellGrade, unit: MeasurandUnit) -> Estimate | None:
-    return pooled_band((sheet,), grade, unit)
+def level_band(sheet: CellSheet, grade: CellGrade) -> Estimate | None:
+    return pooled_band((sheet,), grade)
 
 
 def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dict[str, float]:
@@ -311,11 +312,11 @@ def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dic
 
 
 def fold_cells(sheet: CellSheet) -> CellFold:
-    return _folded(sheet, level_band(sheet, "fitness", sheet.fitness_unit))
+    return _folded(sheet, level_band(sheet, "fitness"))
 
 
 def _folded(sheet: CellSheet, fitness: Estimate | None) -> CellFold:
-    composite = level_band(sheet, "objective", "score")
+    composite = level_band(sheet, "objective")
     return CellFold(
         total=len(sheet.scoreable),
         fitness=None if fitness is None else fitness.value,
@@ -332,7 +333,7 @@ def compute_composite_fitness(
     sheet: CellSheet, scorer: Scorer | FoldBasis, pipeline_schema: PipelineSchema
 ) -> ScoreSummary:
     """The MEAN of each cell's worth, folded and never re-scored: the same per-cell value θ is fit on."""
-    band = level_band(sheet, "fitness", sheet.fitness_unit)
+    band = level_band(sheet, "fitness")
     fold = _folded(sheet, band)
     evaluator_values = materialize_round_values(pipeline_schema, sheet.cells)
     # A reading of the round, never a formula input: f(mean) is not mean(f). `fitness` is the fold's.

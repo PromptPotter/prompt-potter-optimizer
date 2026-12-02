@@ -928,8 +928,8 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> list[IndividualWalk
     # Per round: one individual walked in two open rounds is two walks.
     open_rounds: dict[int, dict[ArmKey, list[WalkedCell]]] = {}
     for (round_num, key), fold in standing.arms.items():
-        if round_num not in closed and fold.cells:
-            open_rounds.setdefault(round_num, {})[key] = list(fold.cells.values())
+        if round_num not in closed and (cells := fold.rows.addresses()):
+            open_rounds.setdefault(round_num, {})[key] = cells
     walks += [walk for arms in open_rounds.values() for walk in round_walks(arms, {})]
     walks += [
         IndividualWalk(individual_id, frozenset({role}), list(taken.values()))

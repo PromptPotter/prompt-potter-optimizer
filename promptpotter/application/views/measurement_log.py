@@ -543,7 +543,7 @@ def _level(cells: list[ScopeCell], scorer: Scorer) -> tuple[float | None, int]:
     columns: dict[str, list[GradedCell]] = {}
     for row, cell in cells:
         columns.setdefault(row.candidate, []).append(cell)
-    band = pooled_band(map(scorer.graded, columns.values()), "fitness", scorer.fitness_unit)
+    band = pooled_band(map(scorer.graded, columns.values()), "fitness")
     return (None, 0) if band is None or band.n is None else (band.value, band.n)
 
 

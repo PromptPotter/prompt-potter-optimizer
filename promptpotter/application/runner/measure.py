@@ -30,8 +30,6 @@ from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import (
     MemberRows,
     fresh_cells,
-    grade_measurands,
-    read_pair,
 )
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
 from promptpotter.application.scoring.turns import CatchUps, Turn
@@ -66,7 +64,6 @@ from promptpotter.domain.origin_panel import (
 from promptpotter.domain.paired_reading import (
     ArmKey,
     CellSetName,
-    MemberAddress,
     PairedReading,
     ReadingState,
     UnreadState,
@@ -159,8 +156,8 @@ async def measure_overlap(
     assert election is not None, "the origin panel is read after the round's election"
     ending = election.ending
     not_separated = cycle.config.optimization.not_separated_stall
-    session = cycle.session
-    position_of = session.bank.position_of
+    pairs = cycle.pairs
+    position_of = cycle.session.bank.position_of
     key_of = {int(s.id): s.key for s in scoring_pool}
     # The line INCLUDING this round, which may have made its own result the new best.
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
@@ -183,34 +180,23 @@ async def measure_overlap(
         unread: UnreadState | None = None,
     ) -> PairedReading:
         def member(step: LineStep) -> MemberRows:
-            return MemberRows(
-                address=MemberAddress(
-                    path=(session.hop,),
-                    individual_id=step.opt_sp.id,
-                    arm=step.arm,
-                    # A fold over every pass report scope may see, so no one pass names it.
-                    pass_role=None,
-                ),
-                sheet=_report_rows(step, cells),
-                bought=paid.get(step.opt_sp.id, 0),
+            return pairs.member(
+                ArmKey(step.opt_sp.id),
+                _report_rows(step, cells),
+                name=step.arm,
+                # A fold over every pass report scope may see, so no one pass names it.
+                role=None,
                 # Its walk over the panel, the raced top-up included, stopped short of it.
                 cut=bool(keep - measured(step, cells)),
-                scope=RoleScope.REPORT,
-                instrument_id=session.instrument_id,
-                dataset_hash=session.bank.dataset_hash,
-                cell_set_id=None,
+                report=paid.get(step.opt_sp.id, 0),
             )
 
-        return read_pair(
-            a=member(a),
-            b=member(b),
+        return pairs.read(
+            member(a),
+            member(b),
             cell_set=CellSetName.ORIGIN_PANEL,
             cells=[key_of[sid] for sid in keep],
-            masked=False,
-            dataset_hash=session.bank.dataset_hash,
-            measurands=grade_measurands(session.state.scoring.scorer),
-            scope=RoleScope.REPORT,
-            instrument_id=session.instrument_id,
+            measurands=pairs.measurands,
             unread=unread,
         )
 

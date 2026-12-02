@@ -1292,7 +1292,7 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     # A round that measured every sample and failed them all IS a 0.0; an unmeasured one is not.
     for rate in (compute_error_rate, compute_degraded_rate):
         assert rate(results=[]) is None, f"{rate.__name__} read an empty round as 0.0"
-    assert level_band(sheet([]), "fitness", "rate") is None, "an empty round read as 0.0"
+    assert level_band(sheet([]), "fitness") is None, "an empty round read as 0.0"
     empty = compute_composite_fitness(sheet([]), scorer_of(), _LLM_ONLY)
     assert (empty.composite_fitness, empty.fitness, empty.total) == (None, None, 0), (
         "an EMPTY round has NO score, never a 0.0 that reads as an arm that failed every cell"
@@ -1308,11 +1308,11 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
         return measurement(sid, fitness, **(cell | wire))
 
     deprecated = asked(0, "q", 0.0, error="SCHEMA_VALIDATION_FAILED")
-    level = level_band(sheet([deprecated]), "fitness", "rate")
+    level = level_band(sheet([deprecated]), "fitness")
     assert level and level.value == 0.0, "a deprecated row is a measured miss"
     # A provider's fault is the ABSENCE of a verdict: out of the mean, still on the error channel.
     faulted = [asked(0, "a", 1.0), asked(0, "ERROR", error="boom", error_category="SERVER")]
-    level = level_band(sheet(faulted), "fitness", "rate")
+    level = level_band(sheet(faulted), "fitness")
     assert level and level.value == 1.0, "a provider fault entered the mean"
     assert compute_error_rate(results=faulted) == 0.5, "a provider fault left the error channel"
     # A CHARGED error with no label is still the prompt's answer: an L4 cell cut throughout is a 0.0.
@@ -3614,9 +3614,7 @@ def test_a_level_band_covers_its_level_at_the_ends_of_its_support() -> None:
     def band(grades: list[float], declared: bool) -> tuple[float | None, float | None]:
         # `label_match` declares its fitness two-valued; a bare sheet's scorer declares nothing.
         cells = measurements(grades)
-        level = level_band(
-            scorer_of().graded(cells) if declared else sheet(cells), "fitness", "rate"
-        )
+        level = level_band(scorer_of().graded(cells) if declared else sheet(cells), "fitness")
         assert level is not None
         return level.ci_lo, level.ci_hi
 
@@ -3781,7 +3779,7 @@ def test_a_cell_measured_twice_is_one_standing_row_to_every_reader() -> None:
     fold = fold_cells(cells)
     assert (fold.total, fold.fitness) == (4, 0.75)
     assert fold.composite_fitness == pytest.approx(sum(worth.values()) / 4)
-    level = level_band(cells, "fitness", "rate")
+    level = level_band(cells, "fitness")
     assert level is not None and level.value == fold.fitness
     assert {key: row.grade.fitness for key, row in twice.by_key().items()} == standing
     once = member_rows("once", measurements(list(by_slot.values())), four)
@@ -3799,7 +3797,7 @@ def test_a_cell_measured_twice_is_one_standing_row_to_every_reader() -> None:
     assert ungraded.sheet.column(ROW_GRADES["fitness"]) == {
         four[sid].key: grade for sid, grade in by_slot.items() if sid < 3
     }
-    level = level_band(ungraded.sheet, "fitness", "rate")
+    level = level_band(ungraded.sheet, "fitness")
     assert level is not None and level.value == pytest.approx(2 / 3)
     short = _read_pair(once, ungraded, four)
     assert short.state is ReadingState.READ and short.coverage.scored == 3, (

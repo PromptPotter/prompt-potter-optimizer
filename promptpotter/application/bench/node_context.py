@@ -183,11 +183,15 @@ async def measure_as_parent(
     # The walk so far is what its lines file: the arm's state and the ids its openers asked.
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     held = None if (walking := standing.arms.get((rnd, key))) is None else walking.state
-    # A proposed arm keeps its own state: a read of it adds only its cells' records, on its walk.
-    if isinstance(held, Proposed | None) or held.role == MeasurementRole.PARENT:
+    kept = NO_CELLS
+    # A proposed arm keeps its own state: a read of it adds only its cells' records, on its walk,
+    # and a cell that walk scored already is read off its row, never filed again.
+    if walking is None or isinstance(held, Proposed | None) or held.role == MeasurementRole.PARENT:
         announce, ordinal = True, standing.walk(rnd, key)
     else:
         announce, ordinal = False, held.walk
+        kept = walking.rows.where(lambda cell: cell.scored and cell.key in {s.key for s in cells})
+        cells = [s for s in cells if s.key not in {cell.key for cell in kept}]
     arm = measuring(
         Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual),
         sp,
@@ -200,10 +204,13 @@ async def measure_as_parent(
     skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
     if announce:
         append_record(ArmRecord(round=rnd, arm=key, state=arm))
-    opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
-    walk = (await drive_pass({key: opening}, session, kind=role)).only
+    walk = None
+    if cells:
+        opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
+        walk = (await drive_pass({key: opening}, session, kind=role)).only
     # A partial pass is kept: `read_pair` pairs each arm on the cells both scored.
-    read = ReadArm(key, conclude(arm, walk, round_num=rnd), walk.sheet)
+    rows = kept if walk is None else kept.filled_from(walk.sheet)
+    read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:
         append_record(ArmRecord(round=rnd, arm=key, state=read.state))
     return read
