@@ -3084,6 +3084,19 @@
             "description": "The first citable panel holding the citation; stall_exploration for an empty one.",
             "title": "Field",
             "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The `[#id]` row whose own entry holds the citation, where L1 named one.",
+            "title": "Row"
           }
         },
         "required": [

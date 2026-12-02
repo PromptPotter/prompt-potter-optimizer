@@ -173,12 +173,26 @@
           "VariantEvidenceGrounding": {
             "additionalProperties": false,
             "properties": {
+              "row": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The `[#id]` of the row whose entry holds the quote; null for a line naming no row.",
+                "title": "Row"
+              },
               "citation": {
+                "description": "A verbatim run of words from ONE line of that entry, its id left out; `…` stands where you skip words or where the panel cut the line.",
                 "title": "Citation",
                 "type": "string"
               }
             },
             "required": [
+              "row",
               "citation"
             ],
             "title": "VariantEvidenceGrounding",

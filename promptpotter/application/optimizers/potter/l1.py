@@ -12,7 +12,6 @@ from promptpotter.application.optimizer_contract import (
     Children,
     Lineage,
     NodeContext,
-    Parent,
     Proposals,
     ReviewReading,
     ReviewStat,
@@ -45,7 +44,6 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     build_l1_response_schema,
     effective_l1_field_names,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import resolve_node_layout
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1Edit,
@@ -90,7 +88,6 @@ from promptpotter.domain.optimizer_state import (
 )
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import overlaid
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -118,7 +115,7 @@ async def l1_generate(ctx: NodeContext) -> L1Generation:
     filled = DispatchHub.fill(calls.prompt(), view)
     budget = view.exploration_budget
     citable = citable_fields(
-        resolve_node_layout("l1_generate", calls.levers()),
+        view.layout("l1_generate"),
         exploration_budget=budget,
         rendered=filled.rendered,
     )
@@ -170,10 +167,13 @@ async def l1_generate(ctx: NodeContext) -> L1Generation:
             }
         )
         failures += l1_shots_in_demo_pool(v.shots, demo_ids=key_of.keys(), k_max=knobs.k_max)
+        eg = v.evidence_grounding
         grounding, cited = l1_evidence_grounding(
-            None if v.evidence_grounding is None else v.evidence_grounding.citation,
+            None if eg is None else eg.citation,
+            None if eg is None else eg.row,
             citable=citable,
             rendered=filled.rendered,
+            rows=filled.rows,
         )
         failures += cited
         population.append(
@@ -295,7 +295,6 @@ async def distil_critique(ctx: NodeContext) -> Critique:
 def parse_population(
     proposals: list[Proposal],
     parent: OptSearchPoint,
-    pipeline_params: PipelineParams,
     schema: PipelineSchema,
     *,
     runtime_failures: Sequence[RuntimeFailure],
@@ -305,7 +304,7 @@ def parse_population(
     for cp in proposals:
         pipeline_overlay = cp.overlay
         opt_sp = cp.individual
-        merged_pp = overlaid(pipeline_params, pipeline_overlay, schema)
+        merged_pp = overlaid(parent.pipeline_params, pipeline_overlay, schema)
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
         prompt_edit = candidate_delta(opt_sp, parent).prompt
         failures = l1_prompt_fields_open(prompt_edit, pipeline_schema=schema)
@@ -348,14 +347,12 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
 
 
 async def propose_l1_population(ctx: NodeContext) -> Proposals:
-    parent_point = ctx.read(Parent).point
     lineage, target = ctx.read(Lineage), ctx.read(Target)
     generation = await l1_generate(ctx)
     checked = detect_invariants(generation.proposals, lineage.parent, lineage.rounds)
     parsed = parse_population(
         checked,
         lineage.parent,
-        parent_point.pipeline_params,
         l1_target_schema(target.schema),
         runtime_failures=target.runtime_failures(),
     )

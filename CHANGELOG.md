@@ -8,6 +8,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A refusal names the act it bars and keeps its next steps**: the run dock says "Start run is refused: …", a refusal read a second time still offers its next steps, a free account's off-tier pick reads one sentence per pick with its doors as links, a check-in's Propose is disabled on a draft it would refuse and a failed one says why without parser text, and a setting you can't change says why from the server.
+- **A proposed variant names the row it quotes**, so a quote with its row id in front of it is no longer refused, two joined lines are, a cut quote shows `…`, and a refusal names the words it could not find. GEPA's Pareto set is fixed when the run starts, not by whichever round draws first.
 - **A look-ahead press set for every round reads as standing** and no longer flips to "back to sequential" mid-round; a wait is said once with the time it started, not every ten seconds.
 - **A parent resumed after a superseding fork reads live in the tree**, as it already did in the sidebar; a line's head-to-head row counts the line's rounds, not only its first cycle's; the population table shows each arm's own changed fields.
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".

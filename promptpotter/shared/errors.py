@@ -113,8 +113,65 @@ class PlainAct(BaseModel):
     reads: str = ""
 
 
+#: THE served codes, each by the status every door serves it with: a code is one row here, raised
+#: (`PotterError.http_status`) or served bare (`domain/refusal.py::Refusal`), and a code outside it
+#: refuses at its raise. A row holds no acts, which each refusal computes for itself.
+_SERVED_BY_STATUS = {
+    400: "ambiguous_id bad_request command_door_refused command_id_invalid idempotency_key_missing "
+    "idempotency_key_too_long",
+    401: "credentials_doubled host_bearer_refused sign_in_required token_malformed token_revoked "
+    "token_unknown unauthenticated",
+    403: "accounts_full read_only",
+    404: "api_key_not_held block_pack_not_found bulletin_unknown command_kind_unknown "
+    "command_target_not_found draft_not_found not_found optimizer_unknown provider_not_configured "
+    "provider_unknown snippet_not_found token_not_found",
+    405: "method_not_allowed",
+    409: "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken "
+    "bank_unreadable banked_searchpoint_moved block_pack_collision block_pack_invalid "
+    "block_pack_repeats block_snippet_held campaign_ceiling_held campaign_ceiling_unshared "
+    "campaign_exists campaign_not_active campaign_roster_unreadable command_cancelled "
+    "command_id_reused command_log_unreadable command_rejected command_voided config_drift "
+    "connector_moved cycle_busy cycle_minted_otherwise definition_unread diagnostic_refused "
+    "draft_held export_unreadable file_unreadable graded head_to_head_busy held_elsewhere "
+    "host_undeletable idempotency_key_acting idempotency_key_reused in_flight inner job_unreadable "
+    "ledger_unreadable machine_busy manifest_unreadable no_holdout no_manifest no_selection "
+    "origin_unscored pass_stopped producer_live quota_exceeded resolver_not_owed resume_diverged "
+    "roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
+    "run_starting run_stopping selecting slug_collision task_uncancellable terms_version_stale "
+    "tokens_full version_conflict",
+    413: "too_large",
+    422: "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit "
+    "arm_unpriced budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host "
+    "campaign_config_invalid cell_unpriced concurrency_above_machine concurrency_set_by_host "
+    "coupling_refused dataset_not_found dataset_panel_invalid dataset_unstartable extra_missing "
+    "fold_unexpressible host_allowance_exhausted host_unsigned ingest_failed "
+    "inner_cycle_unaddressed model_below_reasoning_floor model_unpriced no_api_key "
+    "not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline "
+    "origin_incomplete pass_too_large payload_invalid pipeline_config_invalid "
+    "reasoning_effort_refused reclaim_names_no_dataset resume_declared search_split_below_round "
+    "search_split_holds_no_round snippet_unchanged source_incomplete spend_cap_below_round "
+    "token_scope_unheld token_scope_unknown unknown_provider wire_key_unknown",
+    429: "launch_contended rate_limited",
+    500: "context_overflow data_root_exposed internal_error optimizer_prompt_invalid "
+    "request_too_large sealed_keys_unopened stored_config_invalid",
+    503: "admission_gate_stuck backend_unreachable data_root_unlanded identity_not_initialised "
+    "landing resolver_failed send_refused service_unavailable",
+}
+SERVED_STATUS: Mapping[str, int] = {
+    code: status for status, codes in _SERVED_BY_STATUS.items() for code in codes.split()
+}
+
+
+def served_status(code: str) -> int:
+    if (status := SERVED_STATUS.get(code)) is None:
+        raise ValueError(f"{code!r} is served nowhere: declare its status in `SERVED_STATUS`")
+    return status
+
+
 class PotterError(Exception):
-    http_status: int = 500
+    """Its status is its code's row (`SERVED_STATUS`), whichever class raises it."""
+
+    http_status: int
     code: str = "internal_error"
 
     def __init__(
@@ -130,6 +187,7 @@ class PotterError(Exception):
             self.code = code
         self.details: dict[str, Any] = details or {}
         self.next_acts = next_acts
+        self.http_status = served_status(self.code)
 
     @property
     def message(self) -> str:
@@ -142,7 +200,6 @@ class SendRefusedError(PotterError):
     ``tab`` is the Account tab its remedy lives in, as a KEY: each surface words it
     (`domain/account_words.py::refusal_words`), so no navigation wording rides the sentence."""
 
-    http_status = 503
     code = "send_refused"
     tab: AccountTab | None = None
 
@@ -152,17 +209,14 @@ class SendRefusedError(PotterError):
 
 
 class BadRequestError(PotterError):
-    http_status = 400
     code = "bad_request"
 
 
 class UnauthorizedError(PotterError):
-    http_status = 401
     code = "unauthenticated"
 
 
 class NotFoundError(PotterError):
-    http_status = 404
     code = "not_found"
 
 
@@ -182,12 +236,10 @@ class DatasetAccessError(NotFoundError):
 
 
 class ConflictError(PotterError):
-    http_status = 409
     code = "version_conflict"
 
 
 class DiagnosticError(PotterError):
-    http_status = 409
     code = "diagnostic_refused"
 
 
@@ -200,14 +252,12 @@ class TaskUncancellableError(ConflictError):
 class IdempotencyKeyReusedError(PotterError):
     """A key a ledger already holds for another act: a retry names the act it retries."""
 
-    http_status = 409
     code = "idempotency_key_reused"
 
 
 class MachineBusyError(PotterError):
     """The holder may be the caller's OWN run, so the message stays neutral."""
 
-    http_status = 409
     code = "machine_busy"
 
     def __init__(
@@ -228,7 +278,6 @@ class MachineBusyError(PotterError):
 
 
 class CycleBusyError(PotterError):
-    http_status = 409
     code = "cycle_busy"
 
     def __init__(
@@ -258,7 +307,6 @@ class CycleBusyError(PotterError):
 class NoApiKeyError(SendRefusedError):
     """Refused before the wire, so nothing is billed: neither the account nor the box holds a key."""
 
-    http_status = 422
     code = "no_api_key"
 
     def __init__(self, *, provider: str, key: str) -> None:
@@ -288,7 +336,6 @@ class BudgetUnenforceableError(SendRefusedError):
     bounds no cell's dollars (`Connector.cells_priced`). *binds* names that ceiling, and only the
     run's own is one the run can drop."""
 
-    http_status = 422
     code = "budget_unenforceable"
 
     def __init__(self, *, backend: str, binds: Literal["run", "allowance"]) -> None:
@@ -316,7 +363,6 @@ class HostAllowanceExhaustedError(SendRefusedError):
     """The host's coupon refuses a send that draws it: at admission, or at a send in flight, where
     it ends the run ``host_allowance``."""
 
-    http_status = 422
     code = "host_allowance_exhausted"
 
     def __init__(self, facts: str, *, reason: LaunchRefusalReason, provider: str | None) -> None:
@@ -339,7 +385,6 @@ class HostAllowanceExhaustedError(SendRefusedError):
 
 
 class ContentTooLargeError(PotterError):
-    http_status = 413
     code = "too_large"
 
 
@@ -355,7 +400,6 @@ class InputAuthor(enum.StrEnum):
 class PayloadInvalidError(PotterError):
     """A refused value; only its author's type is raised (`REFUSED_BY`), so no raise omits it."""
 
-    http_status = 422
     code = "payload_invalid"
     author: ClassVar[InputAuthor]
 
@@ -487,7 +531,6 @@ def validation_reason(exc: ValidationError, *, shown: int) -> str:
 
 
 class ServiceUnavailableError(PotterError):
-    http_status = 503
     code = "service_unavailable"
 
 
@@ -501,47 +544,41 @@ _LANDED = (
 
 
 class FileKind(enum.Enum):
-    """What a file the store refuses whole IS: its code, status, remedy and the acts past it, said
+    """What a file the store refuses whole IS: its code, remedy and the acts past it, said
     here once."""
 
-    def __init__(
-        self, code: str, http_status: int, remedy: str, acts: tuple[PlainAct, ...] = ()
-    ) -> None:
+    def __init__(self, code: str, remedy: str, acts: tuple[PlainAct, ...] = ()) -> None:
         self.code = code
-        self.http_status = http_status
         self.remedy = remedy
         self.acts = acts
 
-    STORE = ("file_unreadable", 409, "No reader repairs it.")
+    STORE = ("file_unreadable", "No reader repairs it.")
     BANK = (
         "bank_unreadable",
-        409,
         "No reader repairs it: delete it, and a dataset with a source re-fetches it on its next "
         "start.",
     )
-    EXPORT = ("export_unreadable", 409, "An export is disposable: re-run the cycle to export it.")
+    EXPORT = ("export_unreadable", "An export is disposable: re-run the cycle to export it.")
     # The landing drops the run it belongs to whole.
-    MANIFEST = ("manifest_unreadable", 409, *_LANDED)
-    JOB = ("job_unreadable", 409, *_LANDED)
+    MANIFEST = ("manifest_unreadable", *_LANDED)
+    JOB = ("job_unreadable", *_LANDED)
     # A line this build cannot read refuses every reader of its kind.
-    LEDGER = ("ledger_unreadable", 409, *_LANDED)
+    LEDGER = ("ledger_unreadable", *_LANDED)
     # The account's: a line it cannot take refuses every command filed and every one read.
-    COMMAND_LOG = ("command_log_unreadable", 409, *_LANDED)
+    COMMAND_LOG = ("command_log_unreadable", *_LANDED)
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
-    RULER = ("ruler_unreadable", 409, *_LANDED)
+    RULER = ("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = ("stored_config_invalid", 500, "Fix the file.")
+    STORED_CONFIG = ("stored_config_invalid", "Fix the file.")
     # An account's sealed keys (`wallet_store.py::TenantApiKeyStore`): no edit opens a seal.
     SEALED_KEYS = (
         "sealed_keys_unopened",
-        500,
         "Restore the box key (`BOX_KEY_FILE`), or delete the account's api_keys.json and re-add "
         "its keys.",
     )
     # An optimizer prompt's manifest, the install's or the operator's copy shadowing it.
     OPTIMIZER_PROMPT = (
         "optimizer_prompt_invalid",
-        500,
         "Fix its template: it fills only the slots its node declares.",
     )
 
@@ -567,10 +604,6 @@ class FileUnreadableError(PotterError):
     @property
     def code(self) -> str:  # type: ignore[override]  # derived from `kind`, its one holder
         return self.kind.code
-
-    @property
-    def http_status(self) -> int:  # type: ignore[override]
-        return self.kind.http_status
 
 
 class UngeneratedRequestError(PotterError):
@@ -622,7 +655,6 @@ class ContextOverflowError(UngeneratedRequestError):
 class ResumeDivergenceError(PotterError):
     """The run's DIVERGED stop, whose acts name the fork past it."""
 
-    http_status = 409
     code = "resume_diverged"
 
     def __init__(

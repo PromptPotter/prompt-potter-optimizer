@@ -5,7 +5,7 @@
 the root of a patch just shipped (root `CLAUDE.md` `<root-fix>`). An item ships by being deleted. Rows are
 grouped by area, the 14 areas of the cleanup map; each section opens with the area's Target and the modules
 no row yet examines. Each entry: `file::symbol` — the defect — the action — **Rides with:** the chain that
-reaches it ([`roadmap.md`](roadmap.md) § The cleanup chains (wave 4)), or **Held:** why none can yet (a
+reaches it ([`backbone-v2.md`](backbone-v2.md) § How it lands), or **Held:** why none can yet (a
 digest, a decision, a mechanism, a served change, a survivor) — **Re-test:** the command or question that
 says it still stands. Run the re-test before acting. A chain re-tests its rows in its census and deletes each
 row it closes. A root closes the rows it names by title without restating them; each goes when its own re-test
@@ -344,13 +344,6 @@ bill.
   `anthropic`, so `host_key_attr("anthropic")` raises a `KeyError` and `wallet.py::cells_paid_by` would
   raise on an anthropic cell. Root: the wallet's providers include every provider a connector's container
   sends on, and the send is admitted in-module as `harbor.py::_installed_run` does.
-- **A free account's refusal reads as a raw sentence** (w11-walk2, 11-28): on an auth-on offline world,
-  a free account's `not_on_free_tier` refusal
-  (`promptpotter/application/free_tier.py::outside_free_tier_refusal`) opens in lower case and spells
-  both links as raw URLs. Without a box key, the same draft says only "No key for a provider", with its
-  sentence behind a tap. Expected: a refusal written as a person reads it, its doors as links. Seen:
-  a joined string. **Rides with:** `area 05's chain`. **Re-test:** on the walk world, a free account's
-  off-tier pick reads one capitalised sentence per refusal, and both doors render as links.
 - **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
   nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
   `scoring/sample_measurement.py::_unreported_attempts` and `wallet_store.py::ChargeBook.settle`'s
@@ -442,27 +435,10 @@ written under the gate.
   never calls it: `promptpotter.main` takes 2.6 s (`application/health.py` 0.82 s, `mcp` mounted at
   `/mcp` 0.64 s), and the CLI 0.45–0.68 s (`domain/command_kinds.py` 0.40–0.58 s). Door: fewer models
   built at import. **Rides with:** wave 6. **Re-test:** each child's wall is under 1.5 s.
-- **The run dock names no act a refusal bars** (w11-walk2, 11-28): on the walk world, open
-  `justlogic.d234`, a finished run where nothing was pressed. Every view's run dock pins the cycle's
-  served `admission.refusal` for its next act (more rounds), worded by
-  `promptpotter/shared/errors.py::NoApiKeyError`, the error a send raises. At 390×844 the pinned line
-  takes about a sixth of the screen under a 4-row masthead. Expected: the refusal names the act it
-  bars ("More rounds need an openrouter key"), in the dock's collapsed line. Root: a preflight refusal
-  carries its act's own sentence. **Rides with:** `area 06's chain`. **Re-test:** the walk world's
-  finished campaign's dock names the act its refusal bars.
-- **A check-in offers Propose on a draft it would refuse, and a failed propose speaks the parser**
-  (w11-walk2, 11-28): on the cold world, upload a 10-row CSV, then press "Propose it from the rows".
-  - With a key held, the offline world answers 503 `resolver_failed`: "origin resolver turn failed:
-    Optimizer prompt response failed Pydantic validation after 2 attempt(s): 1 errors".
-    `application/commands/origin_resolving.py` wraps the exception's text
-    (`infrastructure/llm/json_parse.py`).
-  - With no key, the button is still offered, and pressing it answers 422 `no_api_key`. Start on the
-    same draft is disabled with that refusal.
-
-  Expected: Propose is disabled with the refusal the draft serves, and a failed turn says one operator
-  sentence. Root: a paid act on a draft reads its refusal off the draft read, as Start does, and
-  `resolver_failed` carries a typed cause, never the exception's text. **Rides with:** `area 06's
-  chain`. **Re-test:** a keyless upload's Propose is disabled, and no served message holds "Pydantic".
+- **Propose reads the launch refusal, not its turn's** (x14-refuse, 12-02): a check-in's Propose is disabled
+  by the draft's served `launch_refusal`, which also holds refusals that bar a launch but not a check-in turn,
+  so a draft a turn could serve can read refused. Root: the draft serves its turn's own refusal beside the
+  launch's. **Re-test:** a draft refused only for launch offers Propose.
 - **A withdrawn launch drops its stub delete's refusal** (wr4-hub, 11-29): `jobs/launcher/opening.py::withdraw`
   ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
@@ -471,10 +447,12 @@ written under the gate.
   catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
   pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
   **Re-test:** a stamp that fails leaves the claim reading its failure.
-- **A kept refusal is served again without its acts** (v2-K1a, 11-30): `domain/command_events.py::KeptRefusal.raised`
-  rebuilds a bare `PotterError` from code, message and details, so a retry or a later door drops the
-  `Refusal`'s `next_acts` and `notes`. Root: the kept `Refusal` is what a door serves, never re-raised through
-  a lossy error. **Rides with:** K1. **Re-test:** a rejected act read twice serves its `next_acts` both times.
+- **A kept refusal keeps a status the table owns** (x14-refuse, 12-02): `domain/command_events.py::KeptRefusal`'s
+  `http_status` and `raised()` repeat `shared/errors.py`'s served-status table, and `raised()` has no caller;
+  `jobs/quota.py`'s class `http_status` (and its docstring's statuses) is shadowed by the same table. Root: the
+  door serves the kept `Refusal` through `RefusalError`, and a status is the table's alone. Unverified beside
+  it: the dispatcher's `replay_of` may retry a command its kept refusal rejected. **Re-test:**
+  `git grep -c "http_status" -- promptpotter/domain/command_events.py promptpotter/application/jobs/quota.py` is 0.
 
 ## 07 · Config, pipeline, datasets
 
@@ -647,48 +625,6 @@ imports an optimizer package.
   calls it the optimizer's fault), so the run ends `crashed`. Root: the refusal is an `OptimizerOutputError` there.
   **Re-test:** a refused steer stops `optimizer_output_refused`.
 
-- **A potter variant's evidence is one undeclared string, so a cited row id refuses it** (operator, EP 08
-  live, 12-02): `citation_not_in_panel` refused 6+ arms across GPQA, word sorting and JustLogic, up to 2
-  of 3 in one round. In every refused arm the cited text had been placed in that same call's prompt. The
-  proposer added words around it:
-  - 4 arms prefixed a row id (`#156 | δ=…`, `#032 MODEL REASONING:…`); one id was even the wrong row;
-  - 1 arm completed a word the citable panel cuts mid-word with no marker (`panels.py`, against
-    `schemas.py`'s "the marker is VISIBLE");
-  - 1 arm spliced two transcript lines.
-
-  The gate is right, because it checks exactly what was rendered: the same line resubmitted without the id
-  passed. Defect: `schemas.py::VariantEvidenceGrounding` is `citation: str`, with no description and no row
-  slot, so the rule lives only in `pipeline.yaml`'s prose, while every panel names rows by `[#id]` and the
-  wire already types row ids in `targets_rows`. Action: the grounding declares the row as a checked id plus
-  a quote, and the quote is searched within that row's item (`panels.py` items carry `quotes=`). Stripping
-  the prefix in the gate is the patch. Same fact elsewhere:
-  - `validators.py` cuts without a marker and tokenizes the whole panel as one stream, so joined lines pass
-    although the prompt forbids them;
-  - `behavior_checks.py`'s `_EVIDENCE_RE` counts `#\d+` as a citation while L1 makes it fatal;
-  - `targets_rows` is never tied to the quoted row;
-  - a refusal names the allowed panels but not the unmatched words.
-
-  Other holders of the grounding: `l1.py`, `l1_wire_schema.py`, `registry.py`'s `citable=`,
-  `domain/opt_search_point.py::EvidenceGrounding`, `scripts/offline_world.py`, `L1Variants.tsx`.
-  **Rides with:** area 09's chain. **Re-test:** grep a fresh run's readouts for `citation_not_in_panel`:
-  0 refusals whose cited text is in the rendered prompt.
-- **GEPA's sampler writes its Pareto set** (wr2-origin, 11-29): `gepa/members.py::Minibatch.draw` writes
-  `ParetoSet` on its first draw (`:181`), so the set is fixed by whichever round draws first rather than by INIT.
-  A draw that writes optimizer state cannot be asked twice, and a round-0 draw would fix round 1's set. Root: the
-  Pareto set is seeded in `run_init`, and `draw` only reads it. **Re-test:** `Minibatch.draw` writes no
-  `optimizer_state` key.
-- **A catalogue lists a lever the wire withholds** (wv-judge, 11-29):
-  `dispatch/injections/catalogues.py::_r_pipeline_param_catalogue` lists `output_schema_field_names` on any node
-  once it is unlocked. `l1_wire_schema.py::_nested_param_property` grafts the lever only on a `NODE_LAYOUTS` node,
-  so on a non-potter target an unlocked fork's L1 is told about a lever it cannot emit. Root:
-  `bundle.py::offers_param` decides the rename without the node, so the catalogue and the wire disagree.
-  **Re-test:** in the rebased leg, the fork's L1 request lists the lever in its catalogue only where its wire
-  schema carries it.
-
-- **potter's L1 reads its parent's params twice** (wr-delta, 11-29): `optimizers/potter/l1.py::propose_l1_population`
-  hands `parse_population` `parent_point.pipeline_params` beside `lineage.parent`. Root: `Parent.point` (a job
-  point) stands in for the parent individual. **Re-test:** `parse_population` takes the parent once.
-
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
   key. **Rides with:** area 09's chain, with area 14's offline legs. **Re-test:** `offline_run.py
@@ -706,13 +642,6 @@ imports an optimizer package.
   names `mechanism` and `claim` before `sample_ids` in the layout and `schemas.py::FailureCluster`'s
   order, and each id appears once in the whole reply. Open: the paid proof. **Re-test:** the banked
   inputs (`.scratch/wave-2/bank/row111/`) re-asked under `l1_critique/1` as it now renders finish `stop`.
-- **A layout edit lays back to itself only on a one-region node** (read 12-02, fuzz of 9000 edits): for
-  `l1_critique`, `l2_context` and `l3_plan`, `resolve_layout_override(node, spec.edit(L))` differs from an `L` laid on
-  a base that is not the floor (order within a region, no breach), because
-  `optimizers/potter/dispatch/layout.py::_laid` keeps a base's unmentioned panels in their region. Only `l1_generate`
-  is steered today, so no run reaches it; a layer steering another node would render a layout it did not accept.
-  Three sites also re-derive `resolve_node_layout(node, Calls.levers(node))` (`dispatch/facade.py`,
-  `injections/layer_state.py`, `l1.py`). **Re-test:** the round trip is the identity on every node's spec.
 
 ## 10 · L4
 
@@ -828,14 +757,22 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
-- **No door can list the refusals it serves** (v2-K1a census, 11-30): codes come from literal `code=` (160
-  sites), a class default (`NotFoundError` → `not_found`), a default argument (`jobs/quota.py` `rate_limited`),
-  constants and f-strings (`origin_resolving.py`, `host_surface.py`), two enums above `shared/`
-  (`domain/bench.py::PassRefusal`, `config/prompt_blocks.py::PackRefusalKind`), `main.py`'s routing codes and
-  `worded_refusal`. `read_only` has two holders (`domain/hierarchy.py`, `PassRefusal.READ_ONLY`). Acts are
-  computed per instance at eight codes (`not_found`, `bad_request`, `diagnostic_refused`, `version_conflict`, …),
-  so a row holds code, status and words, never acts. Open: where the rows are declared. **Rides with:** K1
-  (backbone v2, wave 2). **Re-test:** one table lists every served code, and a test fails on a code outside it.
+- **A served code is a string at ~160 raise sites** (x14-refuse, 12-02): `shared/errors.py`'s table lists every
+  code with its status, but a raise spells its code as a literal, so an unknown code fails at runtime with a
+  `ValueError`, not at type check. Root: a `ServedCode` enum keyed by the table. **Re-test:** no raise in
+  `promptpotter/` passes `code=` a string literal.
+- **A raising class contradicts its code's status** (x14-refuse, 12-02): `application/account.py` and
+  `infrastructure/identity/accounts.py` raise `BadRequestError` for a 401 code, `maintenance/landing.py` a
+  `ConflictError` for a 503, `views/measurement_log.py` an `OperatorInputError` for a 409; the table serves the code's status, so the class
+  says one status and the wire another. Root: the class is picked from the code's row. **Re-test:** a test
+  fails on a raise whose class's status differs from its code's row.
+- **The CLI offers `next: start` beside `refused:`** (EP 08, 12-02): `cycles` and `dashboard` print the next act
+  under a refusal that bars it, and the hint brackets a literal (`application/views/render/phase.py::_spelled`).
+  Root: a refusal's acts are served with it, and the render reads them. **Re-test:** a refused draft's `cycles`
+  names no act its refusal bars.
+- **The page offers ▶ on a campaign that refuses resume** (EP 08, 12-02): the resume button is offered from
+  the campaign's phase, not its served resume refusal. Root: a refusal is a served row the button reads, as
+  Start reads the draft's. **Re-test:** a campaign whose resume is refused shows ▶ disabled with that refusal.
 - **The TS row union borrows the Python deep-read union's name** (wr3-subtree, 11-29): `webapp/lib/api/types.ts`'s
   `HierarchyEntry` is the listing's row union, while `domain/hierarchy.py::HierarchyEntry` is the deep-read union
   (TS `SubtreeEntry`). Separately, `CampaignMenu.tsx` guards a null `delete` that the listing never serves,
@@ -850,11 +787,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   `optimizer_manifest.py`). Root: the framing `initialization/mint.py` reads lives below `bench/`, beside the
   manifest it reads. **Rides with:** area 05's chain. **Re-test:**
   `git grep -c "bench.task_context" -- promptpotter/application/initialization/mint.py` is 0.
-- **A locked act's reason is written in the browser** (w11-web3 census, 11-28):
-  `RunLimitsControl.tsx:190` and `AccountPreferencesTab.tsx:34` both spell "not yours to set", because
-  `lib/hooks/useFiles.ts::useFiles` answers only a boolean from `filable`. Root: the served filable answer
-  carries its refusal as a `Said` row, and `useFiles` returns it. **Rides with:** area 12's chain.
-  **Re-test:** `git grep -c "not yours to set" -- webapp/components` is 0.
 - **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
   `presentation/cli/commands/launch.py::_hold_checkin` lost its progress lines with the stderr summary, so the
   resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle

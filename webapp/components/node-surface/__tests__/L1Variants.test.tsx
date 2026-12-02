@@ -11,13 +11,13 @@ describe("L1Variants", () => {
         reading: fixture("ArmReading", {
           arm: { round: 1, key: "a", label: "C1.1" },
         }),
-        evidence_grounding: { field: "critique", citation: "other" },
+        evidence_grounding: { field: "critique", citation: "other", row: null },
       }),
       fixture("ServedArm", {
         reading: fixture("ArmReading", {
           arm: { round: 1, key: "b", label: "C1.2" },
         }),
-        evidence_grounding: { field: "escalation_panel", citation: quote },
+        evidence_grounding: { field: "escalation_panel", citation: quote, row: null },
       }),
     ];
     render(

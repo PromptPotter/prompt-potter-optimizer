@@ -69,15 +69,11 @@ def _rename_variant_schema(variant: dict[str, Any], field_names: Mapping[str, st
 
 
 def _nested_param_property(node: PipelineNode, param: str) -> dict[str, Any] | None:
-    """Each lever is keyed by a CLOSED set, so the optimizer can edit but never invent."""
+    """Each lever is keyed by a CLOSED set, so the optimizer can edit but never invent; a node
+    holds one only where `bundle.py::offers_param` offers it."""
     if param == "layout":
-        spec = NODE_LAYOUTS.get(node.name)
-        return (
-            None
-            if spec is None
-            else layout_json_schema(spec, description=LAYOUT_SCHEMA_INSTRUCTION)
-        )
-    if param == SCHEMA_RENAME_PARAM and NODE_LAYOUTS.get(node.name) is not None:
+        return layout_json_schema(NODE_LAYOUTS[node.name], description=LAYOUT_SCHEMA_INSTRUCTION)
+    if param == SCHEMA_RENAME_PARAM:
         return {
             "type": "object",
             "description": SCHEMA_RENAME_INSTRUCTION,

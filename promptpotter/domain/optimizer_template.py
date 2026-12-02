@@ -168,6 +168,8 @@ class FilledPrompt:
     prompt_vars: dict[str, str]
     rendered: dict[str, str] = field(default_factory=dict)
     injections: InjectionBreakdown = NO_INJECTIONS
+    # Each `[#id]` row's own placed text, by panel: what a grounding citing that row is read in.
+    rows: dict[int, dict[str, str]] = field(default_factory=dict)
 
     def compose(self, template: OptimizerPromptTemplate) -> OptimizerPromptTemplate:
         """Injected text is data: no slot inside a panel or a slot's value is ever filled."""

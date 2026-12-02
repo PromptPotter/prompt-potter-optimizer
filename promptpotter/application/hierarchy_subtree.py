@@ -29,7 +29,7 @@ from promptpotter.domain.arm_reading import (
     arm_verdict,
 )
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, filable
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fork import ForkDirection
@@ -550,6 +550,7 @@ class _Build:
             | {
                 "deletable_stubs": len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
                 "filable": list(kinds),
+                "filable_refusal": FILABLE_REFUSAL,
                 "candidates": candidates,
             }
         )

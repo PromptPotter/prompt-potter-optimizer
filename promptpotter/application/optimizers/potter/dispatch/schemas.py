@@ -30,6 +30,7 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
 )
 from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.strict_model import NonNegativeWireFloat, WireInt
+from promptpotter.shared.answer_text import truncate
 
 
 def _truncate(max_len: int) -> Callable[[Any], Any]:
@@ -71,12 +72,7 @@ def _truncate_marked(max_len: int) -> Callable[[Any], Any]:
 
     # Never beside a wire `maxLength`: a provider grammar enforcing it cuts first, unmarked.
 
-    def _v(value: Any) -> Any:
-        if isinstance(value, str) and len(value) > max_len:
-            return value[: max_len - 1].rsplit(" ", 1)[0] + "…"
-        return value
-
-    return _v
+    return lambda value: truncate(value, max_len) if isinstance(value, str) else value
 
 
 CLUSTER_MECHANISM_MAX = 60
@@ -87,8 +83,19 @@ CLUSTERS_MAX = 3
 
 
 class VariantEvidenceGrounding(OptimizerResponseModel):
-    # Never truncated: `validators.py::l1_evidence_grounding` finds the panel holding it.
-    citation: str
+    """`validators.py::l1_evidence_grounding` reads the quote in the row's own entry, else in one panel line."""
+
+    row: WireInt | None = Field(
+        default=None,
+        description="The `[#id]` of the row whose entry holds the quote; null for a line naming no row.",
+    )
+    # Never truncated: the check reads it whole.
+    citation: str = Field(
+        description=(
+            "A verbatim run of words from ONE line of that entry, its id left out; `…` stands "
+            "where you skip words or where the panel cut the line."
+        )
+    )
 
 
 # Keyed by the pipeline's nodes, so `l1_wire_schema.py` states each slot per pipeline.

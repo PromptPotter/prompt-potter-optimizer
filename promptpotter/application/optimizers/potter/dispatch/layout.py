@@ -254,12 +254,15 @@ def unplaceable_edit(raw_layout: object, spec: NodeLayoutSpec) -> ValidatorOutco
 
 
 def _laid(raw_layout: Mapping[str, list[str]], base: L1Layout) -> L1Layout:
-    """An unknown PANEL is placed, not dropped, so ``l1_layout_unknown_placeholder`` rolls the edit back."""
+    """A listed panel moves behind its region's unlisted ones, in the edit's order, so an edit
+    listing a region whole lays it as listed. An unknown PANEL is placed, not dropped, so
+    ``l1_layout_unknown_placeholder`` rolls the edit back."""
     moves = {panel: region for region, panels in raw_layout.items() for panel in panels}
-    update: dict[str, list[str]] = {}
-    for region in L1_LAYOUT_REGIONS:
-        kept = [n for n in base.region(region) if moves.get(n, region) == region]
-        update[region] = kept + [n for n, s in moves.items() if s == region and n not in kept]
+    update = {
+        region: [n for n in base.region(region) if n not in moves]
+        + [n for n, s in moves.items() if s == region]
+        for region in L1_LAYOUT_REGIONS
+    }
     return base.model_copy(update=update, deep=True)
 
 

@@ -17,9 +17,9 @@ from pydantic import Field, SecretStr
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
-from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
+from promptpotter.domain.command_kinds import FILABLE_REFUSAL, CommandKind, Door, NextAct, filable
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
-from promptpotter.domain.said import Tone
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
@@ -157,7 +157,6 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
 class AccountCeilingError(PotterError):
     """The box holds `Settings.MAX_ACCOUNTS` accounts, so no new one opens; an existing one is untouched."""
 
-    http_status = 403
     code = "accounts_full"
 
 
@@ -244,6 +243,7 @@ class MeResponse(StrictModel):
         description="The kinds this account may file (`command_kinds.py::filable`): what an act "
         "on the account (its campaigns' lifecycle, its usage, its keys) is drawn by."
     )
+    filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
     access_state: AccessState
     terms_version: str
     terms_accepted_version: str | None
@@ -270,6 +270,7 @@ def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeRes
         available_providers=sorted(set(configured) - {provider}),
         capabilities=sorted(identity.capabilities),
         filable=list(filable(identity)),
+        filable_refusal=FILABLE_REFUSAL,
         access_state=identity.access_state,
         terms_version=TERMS_VERSION,
         terms_accepted_version=accepted,

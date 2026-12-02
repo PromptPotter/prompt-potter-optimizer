@@ -511,6 +511,7 @@ def campaign_entry(
             runs_with=runs_with,
             deletable_stubs=None,
             filable=None,
+            filable_refusal=None,
             candidates=None,
         ),
     )

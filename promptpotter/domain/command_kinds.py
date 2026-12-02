@@ -10,6 +10,7 @@ from typing import Any, Literal, NamedTuple, Self
 
 from pydantic import model_validator
 
+from promptpotter.domain.said import Said
 from promptpotter.shared.errors import ActValue, PlainAct
 from promptpotter.shared.identity import (
     ACCOUNT_KEYS_CAP,
@@ -525,6 +526,15 @@ def filable(identity: IdentityContext) -> tuple[CommandKind, ...]:
     a cancel's rung (`dispatcher.py::_rung`, the capability of the command it stops) and a kind's
     door (`CommandKind.pressed_at`): an offer is a kind its reader holds, never a door it reached."""
     return tuple(k for k in CommandKind if has_capability(identity, k.capability))
+
+
+#: What a control drawn for a kind its reader may not file says, served beside `filable`.
+FILABLE_REFUSAL = Said(
+    key="read_only",
+    tone="quiet",
+    label="not yours to set",
+    detail="You read this; only a reader holding its capability sets it.",
+)
 
 
 def acts_filed(acts: Iterable[NextAct], kinds: Collection[CommandKind]) -> tuple[NextAct, ...]:

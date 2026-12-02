@@ -1,5 +1,5 @@
 import { meRead } from "@/lib/api/reads";
-import type { Filable } from "@/lib/api/types";
+import type { Filable, Said } from "@/lib/api/types";
 import type { CyclePath } from "@/lib/ids";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { useLineageTree } from "@/lib/state/lineage";
@@ -8,13 +8,17 @@ import { useLineageTree } from "@/lib/state/lineage";
 // follower included) or the account itself (`/auth/me`).
 export type ActSubject = CyclePath | "account" | null;
 
+// Whether the reader files a kind, and what a control for one it does not says (served).
+export type Files = ((kind: Filable) => boolean) & { refusal: Said | null };
+
 // The one door to the reader's kinds (`command_kinds.py::filable`), for an act no read offers:
 // read off the read that answered the subject the act files on, never the viewed cycle's.
-export function useFiles(on: ActSubject): (kind: Filable) => boolean {
+export function useFiles(on: ActSubject): Files {
   const account = on === "account";
   const campaignId = on === null || account ? null : (on[0]?.campaignId ?? null);
   const me = shownData(useRead(account ? meRead() : null));
   const tree = shownData(useLineageTree(campaignId ?? "", campaignId !== null));
-  const kinds = account ? me?.filable : tree?.facts.filable;
-  return (kind) => kinds?.includes(kind) ?? false;
+  const read = account ? me : tree?.facts;
+  const files = (kind: Filable) => read?.filable?.includes(kind) ?? false;
+  return Object.assign(files, { refusal: read?.filable_refusal ?? null });
 }

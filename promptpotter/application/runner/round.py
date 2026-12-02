@@ -187,9 +187,11 @@ def run_init(cycle: Cycle, round_num: int) -> None:
     """Once per cycle, before round 0's adapters: a cycle whose origin closed already holds what it wrote."""
     if cycle.rounds[0].optimizer_state is not None:
         return
-    ctx = round_context(cycle, round_num)
-    for initializer in cycle.session.optimizer.plan.initializers:
+    ctx, plan = round_context(cycle, round_num), cycle.session.optimizer.plan
+    for initializer in plan.initializers:
         initializer.initialize(BenchContext(ctx, initializer))
+    search = list(cycle.session.state.scoring.partition.search)
+    plan.sampler.seed(BenchContext(ctx, plan.sampler), search)
 
 
 async def _adapted(ctx: RoundContext, adapter: Adapter) -> None:

@@ -385,6 +385,7 @@ from promptpotter.presentation.cli.commands.writes import cmd_command
 from promptpotter.presentation.cli.main import build_parser, read_verb
 from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
+    SERVED_STATUS,
     BadRequestError,
     ConflictError,
     CycleBusyError,
@@ -1603,7 +1604,9 @@ def test_a_scoped_reader_of_a_command_is_offered_only_the_acts_its_scope_files()
             status="rejected",
             refusal=KeptRefusal(
                 http_status=409,
-                refusal=Refusal(code="c", message="m", details={}, next_acts=(past,)),
+                refusal=Refusal(
+                    code="command_rejected", message="m", details={}, next_acts=(past,)
+                ),
             ),
         )
     )
@@ -4859,7 +4862,9 @@ def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payl
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     act = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=2)
-    served = Refusal(code="c", message="m", details={}, next_acts=(act,)).model_dump(mode="json")
+    served = Refusal(code="command_rejected", message="m", details={}, next_acts=(act,)).model_dump(
+        mode="json"
+    )
     pressed = NextAct.model_validate_json(json.dumps(served["next_acts"][0]))
     monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "off")
     monkeypatch.setattr(
@@ -4876,7 +4881,7 @@ def test_a_served_from_round_act_pressed_through_the_api_is_admitted_by_its_payl
         headers={"Idempotency-Key": uuid.uuid4().hex},
     )
     # Past the payload, the address answers: no such campaign.
-    assert posted.status_code == NotFoundError.http_status, (
+    assert posted.status_code == SERVED_STATUS[NotFoundError.code], (
         f"the served act's own value was refused by the payload it fills: {posted.json()}"
     )
 
@@ -5685,3 +5690,62 @@ async def test_an_account_reads_its_bulletins_at_the_api_and_only_its_session_di
     assert _sent(token_box.browser, CommandKind.DISMISS_BULLETIN, posted).status_code == 202
     (row,) = bearer.get("/api/v1/auth/bulletins").json()["bulletins"]
     assert row["dismissed"], "the session's dismissal was not its account's"
+
+
+# ---------------------------------------------------------------------------
+# 8. A refusal is a served row
+# ---------------------------------------------------------------------------
+
+
+def test_a_code_is_served_with_its_rows_status_whichever_class_raises_it() -> None:
+    for raised, status in (
+        (BadRequestError("m", code="host_bearer_refused"), 401),
+        (ConflictError("m", code="data_root_unlanded"), 503),
+        (OperatorInputError("m", code="campaign_roster_unreadable"), 409),
+    ):
+        assert raised.http_status == status, f"{raised.code} served another status"
+    with pytest.raises(ValueError, match="served nowhere"):
+        PotterError("m", code="no_row_declares_it")
+    with pytest.raises(ValidationError, match="served nowhere"):
+        Refusal(code="no_row_declares_it", message="m", details={})
+
+
+async def test_a_rejected_act_read_twice_serves_its_kept_refusal_whole_both_times(
+    host_tenant: _HostTenant,
+) -> None:
+    stores = host_tenant.caller.stores
+    filed = _command(
+        MintCampaignPayload(dataset_name="d"), "2026-01-01T00:00:00Z", WORKSPACE_SUBJECT
+    )
+    kept = Refusal(
+        code="command_rejected",
+        message="m",
+        details={},
+        next_acts=(NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=2),),
+        notes=("a kept stub",),
+    )
+    stores.commands.append(filed)
+    stores.commands.append(
+        CommandAckRecord(
+            command_id=filed.command_id,
+            status="rejected",
+            refusal=KeptRefusal(http_status=409, refusal=kept),
+        )
+    )
+    for read in ("first", "second"):
+        with pytest.raises(PotterError) as refused:
+            await host_tenant.session.answer(TaskResultOf(filed.command_id))
+        assert Refusal.of(refused.value) == kept, f"the {read} read served it rebuilt"
+
+
+async def test_a_launch_refusal_on_the_run_dock_names_the_act_it_bars(
+    offline: Router, tmp_path: Path
+) -> None:
+    stores = workspace()
+    run = stores.campaigns.run_state(await _mint(stores, offline, tmp_path))
+    keyless = Refusal.of(NoApiKeyError(provider="openrouter", key="OPENROUTER_API_KEY"))
+    admission = RunAdmission.of(run, launch_refusal=keyless, filable=tuple(CommandKind))
+    assert admission.refusal is not None and admission.offers is None, "guard: a launch is offered"
+    assert admission.refusal.message.startswith("Start run is refused: No openrouter key"), (
+        admission.refusal.message
+    )

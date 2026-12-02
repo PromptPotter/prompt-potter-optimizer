@@ -60,7 +60,7 @@ from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_route
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ContentTooLargeError, PotterError, graceful
+from promptpotter.shared.errors import ContentTooLargeError, PotterError, graceful, served_status
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -451,7 +451,7 @@ def _too_large(scope: Scope) -> JSONResponse:
     return _error_response(
         Request(scope),
         Refusal(code=ContentTooLargeError.code, message=_TOO_LARGE, details={}),
-        status=ContentTooLargeError.http_status,
+        status=served_status(ContentTooLargeError.code),
     )
 
 

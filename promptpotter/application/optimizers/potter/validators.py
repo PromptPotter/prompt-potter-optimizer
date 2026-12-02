@@ -24,6 +24,7 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     resolve_layout_override,
 )
 from promptpotter.domain.arms import Proposal
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.candidate_diff import (
     IDEA_MATCH_REJECT,
     candidate_idea,
@@ -48,6 +49,7 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
+from promptpotter.shared.answer_text import truncate
 
 
 def l1_prompt_fields_open(
@@ -59,7 +61,7 @@ def l1_prompt_fields_open(
     return [
         ValidationFailure(
             axis=locus.name,
-            value=value[:300],
+            value=truncate(value, 300),
             allowed=node.open_prompt_fields,
             reason=ValidationReason.FORBIDDEN_AXIS,
         )
@@ -71,28 +73,37 @@ def l1_prompt_fields_open(
 
 
 def l1_evidence_grounding(
-    citation: str | None, *, citable: Sequence[str], rendered: Mapping[str, str]
+    citation: str | None,
+    row: int | None,
+    *,
+    citable: Sequence[str],
+    rendered: Mapping[str, str],
+    rows: Mapping[int, Mapping[str, str]],
 ) -> tuple[EvidenceGrounding | None, list[ValidationFailure]]:
-    """Its panel the first of *citable* holding each ellipsis-free part as a run of its words: a citation
-    re-types a line and may elide. An empty one is ``STALL_EXPLORATION`` where *citable* offers it."""
+    """Its panel the first of *citable* where each elided part is a run of ONE line's words, read in
+    *row*'s own entry where L1 names a row: a citation re-types a line and may elide. An empty one is
+    ``STALL_EXPLORATION`` where *citable* offers it; a refusal names the words no line held."""
     if citation is None:
         return None, []
     citation = citation.strip()
     parts = [words for part in re.split(r"[.]{3}|…", citation) if (words := word_tokens(part))]
     panels = [name for name in citable if name != STALL_EXPLORATION]
-    if parts:
-        held = next(
-            (n for n in panels if all(holds_run(word_tokens(rendered[n]), w) for w in parts)), None
-        )
-    else:
-        held = STALL_EXPLORATION if STALL_EXPLORATION in citable else None
-    if held is not None:
-        return EvidenceGrounding(field=held, citation=citation), []
+    if not parts and STALL_EXPLORATION in citable:
+        return EvidenceGrounding(field=STALL_EXPLORATION, citation=citation, row=row), []
+    texts = rendered if row is None else rows.get(row, {})
+    lines = {n: [word_tokens(line) for line in texts[n].splitlines()] for n in panels if n in texts}
+    unheld = {
+        n: [p for p in parts if not any(holds_run(ln, p) for ln in held)]
+        for n, held in lines.items()
+    }
+    if found := next((n for n, missed in unheld.items() if parts and not missed), None):
+        return EvidenceGrounding(field=found, citation=citation, row=row), []
+    missed = min(unheld.values(), key=len, default=parts)
     return None, [
         ValidationFailure(
             axis="evidence_grounding",
-            value=citation[:300],
-            allowed=panels,
+            value=truncate(" … ".join(" ".join(p) for p in missed) or citation, 300),
+            allowed=panels if row is None else [sample_tag(r) for r in rows],
             reason=ValidationReason.CITATION_NOT_IN_PANEL,
         )
     ]

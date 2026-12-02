@@ -62,7 +62,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const { viewed } = useWorkspace();
   const viewedPath = viewed?.path ?? null;
   // Where its reader may not file `set-limits`, the caps read, unpressable.
-  const files = useFiles(viewedPath)("set-limits");
+  const filer = useFiles(viewedPath);
+  const files = filer("set-limits");
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(caps));
   // Never remounted on a unit switch: unseeded, `apply()` writes the prior cycle's caps on the new.
   const address = viewed?.address ?? null;
@@ -187,7 +188,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
             checked={overshoot}
             label="Hold each call at its node's mean bill"
             locked={disabled || pending}
-            lockedNote={files ? "saving" : "not yours to set"}
+            lockedNote={files ? "saving" : filer.refusal?.label}
             onChange={() =>
               void send(
                 { overshoot: !overshoot },

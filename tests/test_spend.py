@@ -6163,7 +6163,7 @@ def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mi
 
     async def framed(*_: object, **__: object) -> None:
         _pay(telemetry.billing_ledger("framing"), 0.03, input_tokens=500, output_tokens=200)
-        raise OperatorInputError("refused after the framing", code="refused")
+        raise OperatorInputError("refused after the framing", code="campaign_config_invalid")
 
     monkeypatch.setattr(mint, "commit_task_framing", framed)
     with pytest.raises(PayloadInvalidError):
@@ -6427,3 +6427,24 @@ def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unrepor
         {"node": "n", "input_tokens": 9, "output_tokens": 4, "money": price.model_dump(), **parts}
     )
     assert (line.reasoning_tokens, line.cache_write_tokens) == (0, 0)
+
+
+# ---------------------------------------------------------------------------
+# A refusal is a served row
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_a_free_tier_refusal_says_a_sentence_per_pick_and_serves_its_doors_as_acts(
+    free_fence: _FreeFence,
+) -> None:
+    tier = free_fence.boxed.tier
+    picks = ["the task model a/b", "reasoning_effort none on the task model c/d"]
+    refused = free_tier.outside_free_tier_refusal(picks, tier)
+    assert refused is not None
+    assert refused.message.startswith("The task model a/b is not part of the free tier yet. "), (
+        refused.message
+    )
+    assert "\n" not in refused.message and "http" not in refused.message, refused.message
+    doors = [a.reads for a in refused.next_acts]
+    assert doors == [f"{settings.BRAND_DOCS_URL}/issues", tier.ask.linkedin], doors

@@ -10,7 +10,8 @@ import { useShowCandidates } from "@/lib/prefs/tree";
 export function AccountPreferencesTab() {
   const read = useRead(userSettingsRead());
   const cmd = useCommand<"user-settings">("preferences", ACCOUNT);
-  const sets = useFiles("account")("set-user-settings");
+  const files = useFiles("account");
+  const sets = files("set-user-settings");
 
   const toggle = (next: boolean) =>
     void cmd.run("user-settings", () =>
@@ -31,7 +32,7 @@ export function AccountPreferencesTab() {
                 label="Follow the host's exhibit"
                 checked={settings.demo_mode_enabled}
                 locked={busy || !sets}
-                lockedNote={sets ? "saving" : "not yours to set"}
+                lockedNote={sets ? "saving" : files.refusal?.label}
                 onChange={() => toggle(!settings.demo_mode_enabled)}
               />
             )}

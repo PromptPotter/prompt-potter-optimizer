@@ -33,7 +33,6 @@ def unit_count(n: int, unit: MeasuredUnit) -> str:
 
 
 class BackendUnreachableError(PotterError):
-    http_status = 503
     code = "backend_unreachable"
 
     def __init__(self, connector: str, backend_url: str, detail: str = "") -> None:

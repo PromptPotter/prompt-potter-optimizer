@@ -104,7 +104,6 @@ class MissingExtraError(PotterError):
     """An install defect, served 422: the webapp retries every 5xx as transient
     (`webapp/lib/api/client.ts::failureKind`), and no retry installs a package."""
 
-    http_status = 422
     code = "extra_missing"
 
     def __init__(self, extra: Extra, absent: tuple[str, ...]) -> None:

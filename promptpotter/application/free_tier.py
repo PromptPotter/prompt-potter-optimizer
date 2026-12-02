@@ -22,7 +22,7 @@ from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PlainAct
 
 
 def free_tier(root: Root) -> FreeTier:
@@ -191,14 +191,17 @@ def outside_free_tier(
 
 
 def outside_free_tier_refusal(outside: Sequence[str], tier: FreeTier) -> PayloadInvalidError | None:
+    """A sentence per pick outside the tier, then the ask; its two doors are its acts, as links."""
     if outside:
+        said = " ".join(
+            f"{w[:1].upper()}{w[1:]} is not part of the free tier yet." for w in outside
+        )
         return OperatorInputError(
-            "\n".join(
-                f"{what} is not part of the free tier yet. To ask for it, open an issue: "
-                f"{settings.BRAND_DOCS_URL}/issues or message us on LinkedIn: "
-                f"{tier.ask.linkedin}"
-                for what in outside
-            ),
+            f"{said} Ask for it in an issue or a LinkedIn message.",
             code="not_on_free_tier",
+            next_acts=(
+                PlainAct(reads=f"{settings.BRAND_DOCS_URL}/issues"),
+                PlainAct(reads=tier.ask.linkedin),
+            ),
         )
     return None

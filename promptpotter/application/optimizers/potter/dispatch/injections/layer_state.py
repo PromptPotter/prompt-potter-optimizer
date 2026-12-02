@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Sequence
 
-from promptpotter.application.optimizer_contract import Calls
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,
@@ -20,7 +19,6 @@ from promptpotter.application.optimizers.potter.dispatch.layout import (
     L1_LAYOUT_REGIONS,
     NODE_LAYOUTS,
     VOLATILE_REGION,
-    resolve_node_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.domain.arm_reading import ArmSamples
@@ -127,7 +125,7 @@ def _r_l1_overrides(b: PotterView) -> list[Item]:
 )
 def _r_l1_layout(b: PotterView) -> list[Item]:
     """Listed region → panels, the shape an edit takes, so each line is an edit ready to answer."""
-    layout = resolve_node_layout("l1_generate", b.ctx.read(Calls).levers("l1_generate"))
+    layout = b.layout("l1_generate")
     lines = [
         f'  "{region}": {json.dumps([p for p in layout.region(region) if p not in b.silent_l1_panels])}'
         for region in L1_LAYOUT_REGIONS
@@ -287,8 +285,11 @@ _SCHEMA_RENAME_UNLOCK_TEXT = (
 def _r_rebase_capability(b: PotterView) -> list[Item]:
     if not b.rebase_offered:
         return []
+    schema = b.pipeline_schema
     unlockable = not b.schema_field_rename and any(
-        SCHEMA_RENAME_PARAM in n.param_keys for n in b.pipeline_schema.nodes
+        SCHEMA_RENAME_PARAM in n.param_keys
+        and offers_param(schema, n, SCHEMA_RENAME_PARAM, schema_field_rename=True)
+        for n in schema.nodes
     )
     directive = _REBASE_CAPABILITY_TEXT + (_SCHEMA_RENAME_UNLOCK_TEXT if unlockable else "")
     if not b.reelect_offer:

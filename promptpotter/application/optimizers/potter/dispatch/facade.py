@@ -46,6 +46,7 @@ from promptpotter.application.optimizers.potter.knobs import (
 )
 from promptpotter.application.optimizers.potter.records import (
     ExplorationBudget,
+    L1Layout,
     L1Readout,
     L2Memory,
     L3Memory,
@@ -152,7 +153,7 @@ def _rendered(name: str, view: PotterView) -> tuple[list[Item], RoundWarningReco
 
 def _joined(name: str, items: list[Item]) -> str:
     """Routed through selection, never joined here, so fencing and blank-line boundaries have one implementation."""
-    text, _ = select({name: items}, [name], _NO_CEILING)
+    text, _, _ = select({name: items}, [name], _NO_CEILING)
     return text[name]
 
 
@@ -171,7 +172,7 @@ class DispatchHub:
         """The layout and its share are the view's node's, RESOLVED here, so no caller can hand a node another node's panel set."""
         table = injection_table()
         node = view.ctx.node
-        layout = resolve_node_layout(node, view.ctx.read(Calls).levers(node))
+        layout = view.layout(node)
         order = layout.all_placeholders()
         placed = {name: _rendered(name, view) for name in order}
         view.ctx.record(*(cut for _, cut in placed.values() if cut is not None))
@@ -179,7 +180,7 @@ class DispatchHub:
         budget = view.ctx.knobs(PanelShareKnobs).discretionary_chars
         whole = frozenset(n for n in order if (sig := table.get(n)) and not sig.kind.divisible)
         mandatory = NODE_LAYOUTS[node].mandatory
-        rendered, coverage = select(items, order, budget, exempt=whole, mandatory=mandatory)
+        rendered, coverage, rows = select(items, order, budget, exempt=whole, mandatory=mandatory)
         # The other half of `l1_layout_missing_mandatory`: that one guards against L2 EXCISING them.
         if starved := sorted(
             n for n in mandatory if coverage[n].produced and not coverage[n].placed
@@ -199,7 +200,7 @@ class DispatchHub:
             chars={name: len(text) for name, text in shown.items() if text},
             dropped={name: c.dropped for name, c in coverage.items() if c.dropped > 0},
         )
-        return FilledPrompt(panels, injection_vars, rendered, injections)
+        return FilledPrompt(panels, injection_vars, rendered, injections, rows)
 
 
 def _sample_keys(round_result: Round) -> frozenset[str]:
@@ -407,6 +408,10 @@ class PotterView:
     def runtime_failures(self) -> tuple[RuntimeFailure, ...]:
         """Sibling forks' and this cycle's, each distinct config once (`Cycle.runtime_failures`)."""
         return tuple(self.ctx.read(Target).runtime_failures())
+
+    def layout(self, node: str) -> L1Layout:
+        """The layout *node* renders this round: the one reader of its levers' layout."""
+        return resolve_node_layout(node, self.ctx.read(Calls).levers(node))
 
     # -- the target
     @functools.cached_property

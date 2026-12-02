@@ -37,11 +37,11 @@ def _fence_runs(items: list[Item]) -> int:
     )
 
 
-def _text(item: Item, quoted: frozenset[str]) -> str:
-    return item.if_quoted[1] if item.if_quoted and item.if_quoted[0] in quoted else item.text
+def _text(item: Item, quoted: frozenset[int]) -> str:
+    return item.short if item.short is not None and item.row in quoted else item.text
 
 
-def _emit(items: list[Item], *, produced: int, quoted: frozenset[str]) -> str:
+def _emit(items: list[Item], *, produced: int, quoted: frozenset[int]) -> str:
     if not items:
         return ""
     parts: list[str] = []
@@ -72,8 +72,9 @@ def select(
     *,
     exempt: frozenset[str] = frozenset(),
     mandatory: frozenset[str] = frozenset(),
-) -> tuple[dict[str, str], dict[str, PanelPlacement]]:
-    """*budget* bounds the DISCRETIONARY panels alone: *mandatory* ones are admitted whatever they cost, charged SEPARATELY."""
+) -> tuple[dict[str, str], dict[str, PanelPlacement], dict[int, dict[str, str]]]:
+    """*budget* bounds the DISCRETIONARY panels alone: *mandatory* ones are admitted whatever they cost, charged SEPARATELY.
+    The third is each placed row's own text by panel, as shown: what a grounding citing it is read in."""
     pools = {name: list(items) for name in order if (items := rendered.get(name))}
     taken: dict[str, list[Item]] = {name: [] for name in pools}
     cursor = dict.fromkeys(pools, 0)
@@ -124,7 +125,9 @@ def select(
     serve([n for n in order if n not in mandatory], bounded=True)
 
     # Charged at the long form above, so a substitution only ever frees budget.
-    quoted = frozenset(row for items in taken.values() for item in items for row in item.quotes)
+    quoted = frozenset(
+        i.row for items in taken.values() for i in items if i.whole and i.row is not None
+    )
     # EVERY name in the layout gets an entry, silent ones as "": the caller indexes by placeholder.
     out = {
         name: _emit(taken.get(name, []), produced=len(pools.get(name, [])), quoted=quoted)
@@ -138,4 +141,9 @@ def select(
         )
         for name in order
     }
-    return out, coverage
+    rows: dict[int, dict[str, str]] = {}
+    for name, items in taken.items():
+        for item in items:
+            if item.row is not None:
+                rows.setdefault(item.row, {})[name] = _text(item, quoted)
+    return out, coverage, rows

@@ -23,6 +23,7 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.shared.errors import SERVED_STATUS
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
@@ -280,7 +281,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
         PassRefusal.READ_ONLY: "You read this run; asking for its passes is not yours.",
     }
 )
-assert PASS_REFUSAL_INFO.keys() == set(PassRefusal)
+assert PASS_REFUSAL_INFO.keys() == set(PassRefusal) <= SERVED_STATUS.keys()
 
 
 class PassAdmission(FrozenModel):

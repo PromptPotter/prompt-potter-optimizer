@@ -63,6 +63,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import (
     ConflictError,
@@ -491,8 +492,8 @@ class HostSession:
         tool = host_tool(read.kind)
         owned = await off_loop(owned_command, self.caller.stores, task_id)
         match owned.end:
-            case CommandAckRecord(refusal=KeptRefusal() as kept):
-                raise kept.raised()
+            case CommandAckRecord(refusal=KeptRefusal(refusal=refusal)):
+                raise RefusalError(refusal)
             case CommandAckRecord(status="rejected", detail=detail):
                 raise PotterError(f"{read.kind}: {detail}")
             case CommandAckRecord(status="cancelled" | "voided" as ended):

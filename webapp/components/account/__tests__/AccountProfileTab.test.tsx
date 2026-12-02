@@ -16,6 +16,7 @@ function me(filable: Filable[], deletable: boolean): MeResponse {
     available_providers: [],
     capabilities: [],
     filable,
+    filable_refusal: { key: "read_only", tone: "quiet", label: "read only", value: null, sub: null, detail: null },
     access_state: "active",
     terms_version: "1",
     terms_accepted_version: "1",

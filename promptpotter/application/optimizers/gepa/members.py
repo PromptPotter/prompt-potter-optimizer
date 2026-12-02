@@ -48,7 +48,7 @@ from promptpotter.domain.strict_model import StrictModel
 
 
 class ParetoSet(StateSlice, kind="pareto_set"):
-    # Sample keys, in the order every round walks them; empty until round 1 draws the split.
+    # Sample keys, in the order every round walks them; seeded at run init (`Minibatch.seed`).
     keys: list[str] = Field(default_factory=list)
 
 
@@ -138,22 +138,26 @@ class Minibatch(optimizer_contract.Sampler):
             cells=knobs.size + knobs.pareto_size if fits else 0, block_size=knobs.size
         )
 
-    def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
+    def seed(self, ctx: NodeContext, pool: list[Sample]) -> None:
+        """Alg. 1 line 1, once per cycle: the Pareto set is the split's first cells, where the rest
+        holds a minibatch (`drawn` sizes a split that does not to no walk)."""
         knobs = ctx.knobs(MinibatchKnobs)
-        banked = ctx.slice(ParetoSet).keys
+        if len(pool) - knobs.pareto_size >= knobs.size:
+            ctx.put(ParetoSet(keys=[s.key for s in pool[: knobs.pareto_size]]))
+
+    def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
+        knobs, keys = ctx.knobs(MinibatchKnobs), ctx.slice(ParetoSet).keys
         by_key = {s.key: s for s in pool}
-        if missing := [key for key in banked if key not in by_key]:
+        if not keys:
+            raise ValueError(
+                f"minibatch: run init seeded no Pareto set, the search split's {len(pool)} rows "
+                f"holding no minibatch of {knobs.size} beside {knobs.pareto_size}"
+            )
+        if missing := [key for key in keys if key not in by_key]:
             raise ValueError(f"minibatch: {len(missing)} Pareto-set cells left the search split")
-        pareto = [by_key[key] for key in banked] if banked else pool[: knobs.pareto_size]
+        pareto = [by_key[key] for key in keys]
         held = {s.key for s in pareto}
         feedback = [s for s in pool if s.key not in held]
-        if not pareto or len(feedback) < knobs.size:
-            raise ValueError(
-                f"minibatch: the search split's {len(pool)} rows split into a Pareto set of "
-                f"{len(pareto)} and a feedback set of {len(feedback)}, which holds no minibatch "
-                f"of {knobs.size}"
-            )
-        ctx.put(ParetoSet(keys=[s.key for s in pareto]))
         batch = ctx.read(Replay).rng().sample(feedback, knobs.size)
         cells = [*batch, *pareto]
         return optimizer_contract.RoundSamples(

@@ -778,6 +778,10 @@ class Sampler(NodeMember, Protocol):
     def drawn(self, knobs: Any, search: int, pipeline: str) -> DrawSize:
         """The panel a walk of *pipeline* asks for under *knobs*; ``SelectedOptimizer.round_cells_ceiling`` prices each walk off it."""
 
+    def seed(self, _ctx: NodeContext, _pool: list[Sample]) -> None:
+        """At run init, on the search split: the state its draws read and never write."""
+        return None
+
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples: ...
 
 

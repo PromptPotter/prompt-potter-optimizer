@@ -2383,6 +2383,17 @@
             "description": "The kinds this read's reader may file (`command_kinds.py::filable`): what an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by. Null in the listing.",
             "title": "Filable"
           },
+          "filable_refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a control for a kind outside `filable` says; null in the listing."
+          },
           "label": {
             "anyOf": [
               {
@@ -2440,6 +2451,7 @@
           "runs_with",
           "deletable_stubs",
           "filable",
+          "filable_refusal",
           "candidates"
         ],
         "title": "CampaignFacts",
@@ -7111,6 +7123,18 @@
             "description": "The first citable panel holding the citation; stall_exploration for an empty one.",
             "title": "Field",
             "type": "string"
+          },
+          "row": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The `[#id]` row whose own entry holds the citation, where L1 named one.",
+            "title": "Row"
           }
         },
         "required": [
@@ -10811,6 +10835,10 @@
             "title": "Filable",
             "type": "array"
           },
+          "filable_refusal": {
+            "$ref": "#/components/schemas/Said",
+            "description": "What a control for a kind outside `filable` says."
+          },
           "name": {
             "anyOf": [
               {
@@ -10867,6 +10895,7 @@
           "available_providers",
           "capabilities",
           "filable",
+          "filable_refusal",
           "access_state",
           "terms_version",
           "terms_accepted_version",

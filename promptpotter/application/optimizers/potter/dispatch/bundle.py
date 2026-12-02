@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
+from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.origin_panel import RoundEnding
@@ -30,10 +31,11 @@ SCHEMA_DESCRIPTION_MAX_CHARS = 400
 def offers_param(
     schema: PipelineSchema, node: PipelineNode, param: str, *, schema_field_rename: bool
 ) -> bool:
-    """Whether a proposal may set *param*: an empty menu offers nothing, and the rename lever
-    only where it is unlocked; the wire, the catalogue and the critique's axes ask it alike."""
-    if param == SCHEMA_RENAME_PARAM:
-        return schema_field_rename
+    """Whether a proposal may set *param* on *node*: an empty menu offers nothing, a layout lever
+    only on a node with a layout, the rename only where it is unlocked; the wire, the catalogue and
+    the critique's axes ask it alike."""
+    if param in ("layout", SCHEMA_RENAME_PARAM):
+        return node.name in NODE_LAYOUTS and (param == "layout" or schema_field_rename)
     return schema.param_options(node, param) != []
 
 
@@ -235,10 +237,12 @@ class Item:
 
     text: str
     trusted: bool = True
-    # The rows this item quotes whole.
-    quotes: frozenset[str] = frozenset()
-    # `(row, text)`: what this item says instead once a placed item, in any panel, quotes that row.
-    if_quoted: tuple[str, str] | None = None
+    # The `[#id]` row this item is about: a grounding citing that row is searched in it.
+    row: int | None = None
+    # It quotes its row whole.
+    whole: bool = False
+    # What it says instead once a placed item, in any panel, quotes its row whole.
+    short: str | None = None
 
 
 Renderer = Callable[["PotterView"], list[Item]]

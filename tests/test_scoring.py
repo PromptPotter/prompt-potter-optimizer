@@ -34,6 +34,7 @@ from math import comb, sqrt
 from pathlib import Path
 from statistics import fmean, stdev
 from typing import Any, NamedTuple, NoReturn, cast
+from unittest import mock
 
 import httpx
 import pytest
@@ -148,11 +149,13 @@ from promptpotter.application.optimizer_contract import (
     Eliminator,
     Lineage,
     RoundSamples,
+    Sampler,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.optimizers.capo.members import (
     seed_instructions,
 )
+from promptpotter.application.optimizers.gepa.members import ParetoSet
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import _how_won
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
@@ -3350,16 +3353,37 @@ def test_the_campaign_ends_only_where_the_objective_is_spent_and_the_round_resol
         assert outcome(reading, target) is stop, why
 
 
-def test_a_citation_names_the_panel_holding_its_words_whole_and_in_order() -> None:
-    rendered = {"first": "concatenate the strings", "second": "the cat sat"}
-    for citation, panel in [("cat", "second"), ("conc", None), ("the … sat", "second")]:
+def test_a_grounding_reads_its_quote_in_one_line_of_the_cited_rows_own_entry() -> None:
+    # The live refusals: L1 typed `#156 |` into its quote; the row is now its own slot.
+    miss = "  [#156] δ=+0.10 | how many apples | true: 4"
+    trace = "[#156] QUERY:\nhow many apples\nMODEL REASONING:\nI count three"
+    other = "  [#032] δ=-0.20 | which colour | true: red"
+    rendered = {
+        "failing_samples": f"{miss}\n{other}",
+        "sample_transcripts": trace,
+        "x": "concatenate",
+    }
+    rows = {
+        156: {"failing_samples": miss, "sample_transcripts": trace},
+        32: {"failing_samples": other},
+    }
+    for citation, row, panel, unmatched in (
+        ("δ=+0.10 | how many apples", 156, "failing_samples", None),
+        ("I count three", 156, "sample_transcripts", None),
+        ("which colour", 156, None, "which colour"),  # another row's words
+        ("apples MODEL REASONING", 156, None, "apples model reasoning"),  # two lines joined
+        ("how many … I count", 156, "sample_transcripts", None),  # an elision is marked
+        ("how many apples", 999, None, "how many apples"),  # a row the prompt never placed
+        ("which colour", None, "failing_samples", None),
+        ("conc", None, None, "conc"),  # whole words only
+    ):
         grounding, failures = l1_evidence_grounding(
-            citation, citable=list(rendered), rendered=rendered
+            citation, row, citable=list(rendered), rendered=rendered, rows=rows
         )
-        assert (None if grounding is None else grounding.field) == panel, (
-            f"{citation!r} was filed under a panel holding it only inside another word"
+        assert (None if grounding is None else grounding.field) == panel, f"{citation!r} @ {row}"
+        assert [f.value for f in failures] == ([] if unmatched is None else [unmatched]), (
+            f"{citation!r} @ {row}: a refusal names the words no line of the entry held"
         )
-        assert bool(failures) == (panel is None), f"{citation!r} cited nothing yet stood"
 
 
 def test_an_l1_edit_lands_on_its_one_anchor_in_order_and_never_writes_answer_format() -> None:
@@ -5336,6 +5360,27 @@ async def test_gepas_gate_tests_each_arm_against_the_minibatch_scores_of_its_own
     assert (
         list(stops) == [strong_child] and stops[strong_child].check_result["parent_id"] == "p2"
     ), "one arm's parent bar decided another arm's gate"
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+@on_jumping_clock
+async def test_gepas_pareto_set_is_seeded_at_run_init_and_a_draw_only_reads_it(
+    built_stores: Stores, offline: Router
+) -> None:
+    # Fixed by INIT, never by whichever round draws first: a draw asked twice writes nothing.
+    sampler = cast("Sampler", NODE_MEMBERS.table["minibatch"])
+    async with opened_round(
+        built_stores, offline, samples(60, "TRUE"), optimization={"optimizer": "gepa"}
+    ) as opened:
+        ctx = BenchContext(opened, sampler)
+        seeded = list(ctx.slice(ParetoSet).keys)
+        pool = list(opened.cycle.session.state.scoring.partition.search)
+        with mock.patch.object(BenchContext, "put", side_effect=AssertionError("draw wrote")):
+            draws = [sampler.draw(ctx, pool) for _ in range(2)]
+    assert seeded == [s.key for s in pool[: len(seeded)]] != [], "run init seeded no Pareto set"
+    assert all(d.cells[-len(seeded) :] == pool[: len(seeded)] for d in draws), (
+        "a draw walked another Pareto set than the one run init seeded"
+    )
 
 
 async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own(

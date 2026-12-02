@@ -219,6 +219,7 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.optimizers import member_files
 from promptpotter.application.optimizers.capo.members import cross_shots, mutate_shots
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
+from promptpotter.application.optimizers.potter.dispatch.bundle import offers_param
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import (
     clustered_sample_ids,
@@ -229,6 +230,8 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     VOLATILE_REGION,
+    edit_layout,
+    resolve_layout_override,
     resolve_node_layout,
 )
 from promptpotter.application.optimizers.potter.dispatch.schemas import L2ContextOutput
@@ -332,9 +335,7 @@ from promptpotter.domain.cycle_state import DASHBOARD, RESOLVED_RUN
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.dataset_start import DatasetUnstartableError, StartBlock
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, OptimizationOverrides
-from promptpotter.domain.failures import (
-    ValidationReason,
-)
+from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
@@ -370,6 +371,7 @@ from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
     REPLY_FORM_FIELD,
+    SCHEMA_RENAME_PARAM,
     SCHEMA_TOGGLE_PARAM,
     ManifestNodeOverlay,
     NodeConfigParam,
@@ -395,6 +397,7 @@ from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, ScoringLockedRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
@@ -1748,10 +1751,9 @@ def test_a_potter_template_filling_an_undeclared_slot_is_refused_as_its_prompt()
             ),
             fact_root(),
         )
-    assert (typo.value.code, typo.value.http_status) == (
-        FileKind.OPTIMIZER_PROMPT.code,
-        FileKind.OPTIMIZER_PROMPT.http_status,
-    ), "a typo'd slot in a potter template was served as another refusal"
+    assert typo.value.code == FileKind.OPTIMIZER_PROMPT.code, (
+        "a typo'd slot in a potter template was served as another refusal"
+    )
 
 
 def test_a_recipes_identity_reads_the_code_it_imports_and_no_other() -> None:
@@ -4429,6 +4431,39 @@ def test_l1s_wire_offers_the_roster_the_second_prompt_node_declares() -> None:
     )
 
 
+def test_a_layout_laid_back_from_its_carried_edit_is_itself_on_every_node() -> None:
+    # 9,000 random move-edits, each on the last one's layout: the form every overlay, steer and
+    # lever carries (`NodeLayoutSpec.edit`), resolved on the floor, is that layout again.
+    rng = random.Random(14)
+    for node, spec in NODE_LAYOUTS.items():
+        layout, panels = spec.floor, sorted(spec.possible)
+        for _ in range(9000 // len(NODE_LAYOUTS)):
+            moves: dict[str, list[str]] = {}
+            for panel in rng.sample(panels, rng.randint(1, 4)):
+                moves.setdefault(rng.choice(spec.regions), []).append(panel)
+            laid, _ = edit_layout(moves, spec, base=layout)
+            assert laid is not None, f"{node}: a move-edit {moves} was refused"
+            back = resolve_layout_override(node, spec.edit(laid))
+            assert back == (laid, []), f"{node}: {moves} on {layout} laid back as {back}"
+            layout = laid
+
+
+def test_a_nested_lever_is_offered_only_on_a_node_the_wire_can_graft_it_on() -> None:
+    # The catalogue, the critique's axes and the wire all ask `offers_param`; the wire grafts a
+    # layout or a rename only on a `NODE_LAYOUTS` node, so a non-potter target is offered neither.
+    for name in ("solve", "l1_generate"):
+        node = PipelineNode(name=name, kind=NodeKind.LLM, tunes_llm=True)
+        schema = pipeline_schema([node])
+        for param, unlocked in (
+            ("layout", False),
+            (SCHEMA_RENAME_PARAM, False),
+            (SCHEMA_RENAME_PARAM, True),
+        ):
+            offered = offers_param(schema, node, param, schema_field_rename=unlocked)
+            grafts = name in NODE_LAYOUTS and (param == "layout" or unlocked)
+            assert offered == grafts, f"{name}.{param} (unlocked={unlocked}) offered={offered}"
+
+
 def test_a_member_knowing_one_prompt_is_refused_pre_spend_on_a_chain_of_two() -> None:
     two = _two_prompt_nodes()
     gepa = select_optimizer(bench_choice("gepa"), fact_root())
@@ -5327,8 +5362,8 @@ async def test_the_critique_reads_every_row_the_parent_ran_worst_first_and_never
         assert spans == sorted(view.position_of[bank[sid].key] for sid in grades), (
             f"the critique may cluster rows {spans}, not every one the parent itself ran"
         )
-        shown = [k for i in DispatchHub.render_items("sample_transcripts", view) for k in i.quotes]
-        worst = [bank[sid].key for sid in (1, 3, 4, 2, 0)]
+        shown = [i.row for i in DispatchHub.render_items("sample_transcripts", view) if i.whole]
+        worst = [view.position_of[bank[sid].key] for sid in (1, 3, 4, 2, 0)]
         assert shown == worst, f"transcripts run {shown}, not the parent's worst first"
         potter = select_optimizer(bench_choice("potter"), fact_root())
         critique = running_prompt("l1_critique", potter.node_config("l1_critique"), potter.manifest)
@@ -5480,9 +5515,7 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
         children = [
             proposing.child([parent], prompt_loci=loci) for loci in (edit, severed, severed_potter)
         ]
-        proposals = parse_population(
-            children, parent, PipelineParams(), schema, runtime_failures=[]
-        )
+        proposals = parse_population(children, parent, schema, runtime_failures=[])
     assert proposals[0].validation_failures == [], "a valid edit of CAPO's prompt was refused"
     for severing in proposals[1:]:
         assert severing.validation_failures, (
@@ -5511,3 +5544,29 @@ async def test_an_edit_a_mixed_panel_admits_reaches_the_inner_cells_request_and_
         .compile_prompt(task_description="sort the list", instruction="Sort it.")
     )
     assert sent.endswith("Keep the rewrite under 80 words."), "the inner cell ran the parent"
+
+
+# ---------------------------------------------------------------------------
+# A refusal is a served row
+# ---------------------------------------------------------------------------
+
+
+def test_a_check_in_turn_its_model_answered_out_of_form_serves_a_typed_cause_not_the_parser(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, knobbed_upload: _KnobbedUpload
+) -> None:
+    try:
+        CheckinOutput.model_validate({})
+    except ValidationError as unparsed:
+        out_of_form = OptimizerPromptParseError("{}", unparsed)
+
+    async def answered(**_: object) -> tuple[CheckinOutput, int]:
+        raise out_of_form
+
+    monkeypatch.setattr(origin_resolve, "paid_call", lambda **_: contextlib.nullcontext())
+    monkeypatch.setattr(origin_resolve, "run_checkin", answered)
+    rerun = ResolveOriginPayload(draft_id=knobbed_upload.draft_id, rerun=True)
+    with pytest.raises(PotterError) as failed:
+        asyncio.run(CommandDispatcher(built_stores).dispatch(CommandCall(rerun, door=Door.HOST)))
+    served = Refusal.of(failed.value)
+    assert (served.code, served.details["cause"]) == ("resolver_failed", "reply_unparsed")
+    assert "Pydantic" not in served.message, served.message

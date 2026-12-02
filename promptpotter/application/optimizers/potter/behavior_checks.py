@@ -192,12 +192,15 @@ def _check_targets_a_cluster(
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         rows = {r for r in v.get("targets_rows") or [] if isinstance(r, int)}
+        cited = (v.get("evidence_grounding") or {}).get("row")
         if len(rows) < CLUSTER_ROWS_MIN:
             offenders.append((f"C{i + 1}", f"{len(rows)}_rows"))
         elif not rows <= marked:
             offenders.append((f"C{i + 1}", f"unmarked={sorted(rows - marked)[:3]}"))
         elif ctx.clusters and not any(rows <= cluster for cluster in ctx.clusters):
             offenders.append((f"C{i + 1}", "spans_clusters"))
+        elif isinstance(cited, int) and cited not in rows:
+            offenders.append((f"C{i + 1}", f"grounding_row={cited}_untargeted"))
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
         return False, f"{len(offenders)}/{len(variants)} variants target no cluster: {sample}"

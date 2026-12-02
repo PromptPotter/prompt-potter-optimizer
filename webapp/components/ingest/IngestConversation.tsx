@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { StartCheckinOptions } from "@/lib/api";
 import {
+  type Refusal,
   type SetupStep as Step,
   BACKEND_REACHABILITY_INFO,
   LAUNCH_REFUSAL_LABELS,
@@ -126,13 +127,36 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
             Cover what each row means, what counts as a correct answer, and any rules or edge
             cases the model must respect — a few sentences is plenty.
           </p>
-          {!flow.inputText.trim() ? (
-            <Button onClick={flow.submitContext}>Propose it from the rows</Button>
+          {!flow.inputText.trim() && flow.phase.stage === "awaiting-context" ? (
+            <ProposeFromRows refusal={flow.phase.draft.launch_refusal} onPropose={flow.submitContext} />
           ) : null}
         </div>
       ) : null}
     </>
   );
+}
+
+// A paid turn reads its refusal off the draft, as Start does: refused, it is disabled beside why.
+export function ProposeFromRows({ refusal, onPropose }: { refusal: Refusal | null; onPropose: () => void }) {
+  return (
+    <>
+      <Button onClick={onPropose} disabled={refusal !== null}>
+        Propose it from the rows
+      </Button>
+      {refusal ? <Said tone="warn" label={refusal.message} /> : null}
+      {refusal ? <RefusalDoors refusal={refusal} /> : null}
+    </>
+  );
+}
+
+// The pages a refusal's acts read (its doors: an issue tracker, a profile), each a link.
+function RefusalDoors({ refusal }: { refusal: Refusal }) {
+  const doors = refusal.next_acts.filter((a) => /^https?:\/\//.test(a.reads));
+  return doors.map((a) => (
+    <a key={a.reads} href={a.reads} target="_blank" rel="noreferrer">
+      {a.reads}
+    </a>
+  ));
 }
 
 // The check-in's own blocks; the pane mounts them only while a check-in is the subject.
@@ -332,6 +356,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
               ) : (
                 <Said tone="warn" label={LAUNCH_REFUSAL_LABELS[refusalReason]} detail={refusal.message} />
               )}
+              <RefusalDoors refusal={refusal} />
             </li>
           ) : null}
         </ul>

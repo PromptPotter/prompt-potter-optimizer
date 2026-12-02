@@ -156,8 +156,10 @@ class RunAdmission(FrozenModel):
         refuses_launch = cls.launches(run) and (
             launch_refusal is not None or run.runs_on is not None
         )
-        if refuses_launch and refusal is None:
-            refusal = launch_refusal
+        if refuses_launch and refusal is None and launch_refusal and (action := info.action):
+            # A preflight refusal names the act it bars, the dock's collapsed line being its head.
+            said = f"{RUN_ACTION_WORDS[action]} is refused: {launch_refusal.message}"
+            refusal = Refusal(**{**dict(launch_refusal), "message": said})
         if refusal is None:
             # The run asks its verb alone: a reader who may not file it reads the run.
             if info.action and not any(info.action in k.run_actions for k in filable):
@@ -244,6 +246,9 @@ class CampaignFacts(FrozenModel):
         description="The kinds this read's reader may file (`command_kinds.py::filable`): what "
         "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by. "
         "Null in the listing."
+    )
+    filable_refusal: Said | None = Field(
+        description="What a control for a kind outside `filable` says; null in the listing."
     )
     candidates: int | None = Field(
         ge=0,

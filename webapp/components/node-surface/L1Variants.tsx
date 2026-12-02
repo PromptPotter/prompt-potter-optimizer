@@ -14,7 +14,7 @@ interface Edit {
 
 // The LLM's output as the audit twin banked it, not a served model: read defensively.
 interface Variant {
-  evidence_grounding?: { citation?: string } | null;
+  evidence_grounding?: { row?: number | null; citation?: string } | null;
   mechanism?: string | null;
   targets_rows?: number[] | null;
   edits?: Edit[] | null;
@@ -95,6 +95,7 @@ export function L1Variants({ variants, arms }: { variants: Variant[]; arms: Serv
   if (!shown) return null;
 
   const citation = shown.evidence_grounding?.citation;
+  const citedRow = shown.evidence_grounding?.row;
   // The panel is the quote's: every arm of the round quoting it was held by the same one.
   const held = citation
     ? arms.find((a) => a.evidence_grounding?.citation === citation.trim())
@@ -126,6 +127,7 @@ export function L1Variants({ variants, arms }: { variants: Variant[]; arms: Serv
         <div className="l1v-block">
           <span className="l1v-block-head">
             Grounded in{panel && <code className="l1v-panel">{panel}</code>}
+            {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
           </span>
           <blockquote className="l1v-cite">{citation}</blockquote>
         </div>

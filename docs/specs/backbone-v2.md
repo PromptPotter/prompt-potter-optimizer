@@ -58,7 +58,7 @@ Every change then has the same recipe: an event type, a fold clause, a command h
 | **Records** | The content-keyed measurement archive and the logs. |
 | **Control** | The catalogue of commands, reads and refusals, and the served contract. The doors (CLI, the run skill, the embedded run, REST, the webapp, the landing and the worker entry) only put it into words. |
 
-Imports point inward along that order, and the gate states it.
+Imports point inward along that order.
 
 ## An optimizer is yaml
 
@@ -74,11 +74,17 @@ Six waves of chains with disjoint files. Each wave lands on the shape that makes
 | Wave | What lands | The before-and-after anyone can run |
 |---|---|---|
 | 1 | One appender for the folded logs; one writer of the money book; the opened account; the first shared node kind; the first run facts on the fold | "How does an optimizer race candidates?" was three race classes in three files; now it is one race whose one switch is its test |
-| 2 | One table of refusals; the session stops holding run state; one money position and one admission (the 981-line hold module goes); one opener for accounts; each piece declares its own files | "Where is a launch admitted?" becomes one pure function and one test |
-| 3 | The box log; one fold engine for account commands; the browser as a generated door; resume as the first iteration; one send door; the optimizers as yaml | "What is job X doing?" was eight files and locks; now it is one log, in order |
-| 4 | One worker entry and one run entry, the launch carriers gone; forks as two records; bulletins on the box; knobs served from their model | "What does a detached run need?" was six sites in four files; now it is a job id |
-| 5 | One money tree on the book; the environment and settings read once, at the edge | "Raise a ceiling" appends to exactly one log per axis |
-| 6 | Commands decided by their handlers; L4 as the same run; holds as leases; the account and identity logs; the stores bag dissolved; the gate stating the piece order | "A new command" drops from eight steps to five, shown as one real diff |
+| 2 | One table of refusals; the session stops holding run state; one opener for accounts | "Where is a refusal's status set?" was a status per raise site; now it is one table row |
+| 3 | The box log; one fold engine for account commands; resume as the first iteration; one send door; each optimizer declares on its wire what its prompt promises | "What is job X doing?" was eight files and locks; now it is one log, in order |
+| 4 | One worker entry and one run entry, the launch carriers gone; forks as two records | "What does a detached run need?" was six sites in four files; now it is a job id |
+| 5 | The money book files every hold, ceiling and cycle claim, spend is billed once, and admission is one pure function over the book (the hold module goes); the home and the install read once, at the edge | "Where is a launch admitted?" becomes one pure function and one test; an admission appends exactly one book record |
+| 6 | Holds as leases | A delete under a held cycle refuses, read from the box log alone |
+
+Dropped on 2026-12-02 as costing more than they make impossible: commands decided by their handlers, L4 as the
+same run, the account and identity logs, the stores bag dissolved, the gate stating the piece order, each piece
+declaring its own files, the browser as a generated door, bulletins on the box, knobs served from their model, and
+the optimizers-as-yaml move past the shared node kinds and each optimizer's declared wire. The spine above stays the
+shape; those were moves toward it.
 
 Every link keeps every offline leg's decisions and requests unchanged, unless its brief names a move. Every link
 writes its missing fact as a test before it changes code. No link reverses another.

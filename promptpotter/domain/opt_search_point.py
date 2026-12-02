@@ -36,6 +36,10 @@ class EvidenceGrounding(FrozenModel):
         description="The first citable panel holding the citation; stall_exploration for an empty one."
     )
     citation: str = Field(description="The verbatim span L1 quoted.")
+    row: int | None = Field(
+        default=None,
+        description="The `[#id]` row whose own entry holds the citation, where L1 named one.",
+    )
 
 
 ORIGIN_SOURCE = "origin"

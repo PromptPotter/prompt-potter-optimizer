@@ -83,7 +83,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.scoring_spec import CRITERION_BASE
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.spend import TokenAccount
-from promptpotter.shared.answer_text import tail
+from promptpotter.shared.answer_text import tail, truncate
 from promptpotter.shared.composite import render_composite_fitness_block
 
 
@@ -180,8 +180,8 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
                 extras.append(f"gt_in_ranked={s.gt_in_ranked}")
             extra_str = f" | {', '.join(extras)}" if extras else ""
             s_lines.append(
-                f"  MISS [{s.terminal_node}] {s.query[:SAMPLE_QUERY_CAP]} → {s.predicted}"
-                f" (GT: {s.ground_truth[:GROUND_TRUTH_CAP]}, {rank_str}{extra_str})"
+                f"  MISS [{s.terminal_node}] {truncate(s.query, SAMPLE_QUERY_CAP)} → {s.predicted}"
+                f" (GT: {truncate(s.ground_truth, GROUND_TRUTH_CAP)}, {rank_str}{extra_str})"
             )
         parts.append("\n".join(s_lines))
 
@@ -340,7 +340,7 @@ def _r_axis_memory(b: PotterView) -> list[Item]:
 
 def _query_stem(cell: GradedCell, n: int = 70) -> str:
     q = cell.facts.query.replace("\n", " ").strip()
-    return q[:n]
+    return truncate(q, n)
 
 
 def _head_at_line(text: str, cap: int) -> str:
@@ -469,7 +469,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
         else:
             scored, reply = _answer_read(r, TRANSCRIPT_PREDICTED_CAP)
             lines = [] if scored is None else [f"SCORED: {scored}"]
-            lines.append(f"GROUND TRUTH: {r.facts.ground_truth[:GROUND_TRUTH_CAP]}")
+            lines.append(f"GROUND TRUTH: {truncate(r.facts.ground_truth, GROUND_TRUTH_CAP)}")
             if reply is not None:
                 lines.append(f"REPLY ENDS: {reply}")
             parts.append("\n".join(lines))
@@ -479,7 +479,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
             )
         if verdict := _judge_verdict(r):
             parts.append(verdict)
-        sections.append(Item("\n".join(parts), trusted=False, quotes=frozenset({r.key})))
+        sections.append(Item("\n".join(parts), trusted=False, row=b.position_of[r.key], whole=True))
     return sections
 
 
@@ -488,7 +488,7 @@ def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
     if span is None:
         return None, reply
     fell_back = cell.grade.answer_form == "fell_back"
-    scored = (span[:cap] or "(no answer span)") + (
+    scored = (truncate(span, cap) or "(no answer span)") + (
         " (OUT OF FORM: a fallback read)" if fell_back else ""
     )
     return scored, None if reply == " ".join(span.split()) else reply
@@ -499,7 +499,7 @@ def _judge_verdict(cell: GradedCell) -> str:
     if not readings:
         return ""
     name, label, why = readings[0]
-    return f"JUDGE ({name}): {label} — {why[:JUDGE_REASON_CAP]}"
+    return f"JUDGE ({name}): {label} — {truncate(why, JUDGE_REASON_CAP)}"
 
 
 def clustered_sample_ids(b: PotterView) -> list[int]:
@@ -533,7 +533,9 @@ def _predicted_counts(cells: Sequence[GradedCell]) -> Counter[str]:
 
 def _tally(counts: Counter[str], total: int, *, rows: int | None = None) -> str:
     ordered = counts.most_common(rows) if rows is not None else counts.most_common()
-    parts = [f"{lbl[:ANSWER_LABEL_STEM]} {n} ({100 * n / total:.0f}%)" for lbl, n in ordered]
+    parts = [
+        f"{truncate(lbl, ANSWER_LABEL_STEM)} {n} ({100 * n / total:.0f}%)" for lbl, n in ordered
+    ]
     if len(counts) > len(ordered):
         parts.append(f"(+{len(counts) - len(ordered)} other answers)")
     return " | ".join(parts)
@@ -588,7 +590,7 @@ def _verifier_outcome(cell: GradedCell) -> str:
     pd = cell.facts.pipeline
     parts = [f"score {cell.grade.fitness}"]
     if note := pd.outcome_note:
-        parts.append(note[:MISS_NOTE_CAP])
+        parts.append(truncate(note, MISS_NOTE_CAP))
     spent = [f"{len(turns)} turns"] if (turns := pd.turns) else []
     if (account := TokenAccount.from_step_tokens(pd.step_tokens)) is not None:
         spent.append(f"{account.total / 1000:.0f}k tokens")
@@ -659,7 +661,7 @@ def _miss_outcome(r: GradedCell) -> str:
     scored, reply = _answer_read(r, MISS_PREDICTED_CAP)
     return (
         ("" if scored is None else f" | scored: {scored}")
-        + f" | true: {r.facts.ground_truth[:MISS_GT_CAP]}"
+        + f" | true: {truncate(r.facts.ground_truth, MISS_GT_CAP)}"
         + ("" if reply is None else f" | reply ends: {reply}")
     )
 
@@ -672,18 +674,19 @@ def _miss_row(
     *,
     verifier: bool,
 ) -> Item:
+    at = b.position_of[r.key]
     row = (
-        f"  [{sample_tag(b.position_of[r.key])}] "
+        f"  [{sample_tag(at)}] "
         + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
         + f" | {_query_stem(r, MISS_QUERY_CAP)}"
         + (_verifier_outcome(r) if verifier else _miss_outcome(r))
         + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
     )
     if (said := b.transcript(r)) is None:
-        return Item(row, trusted=False)
+        return Item(row, trusted=False, row=at)
     # A row whose transcript is PLACED is not stepped twice; one the budget dropped keeps its step.
     stepped = f"{row} | last step: {tail(said.text, MISS_STEP_CAP)}"
-    return Item(stepped, trusted=False, if_quoted=(r.key, row))
+    return Item(stepped, trusted=False, row=at, short=row)
 
 
 @signal(
@@ -922,7 +925,9 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
 
 
 def _mutation_text(edit: _Edit) -> str:
-    return "; ".join(f"{field}: {value[:MEMORY_VALUE_CAP]}" for field, value in edit.changed)
+    return "; ".join(
+        f"{field}: {truncate(value, MEMORY_VALUE_CAP)}" for field, value in edit.changed
+    )
 
 
 def _edit_row(edit: _Edit, position_of: Mapping[str, int], *, charged: bool) -> str:

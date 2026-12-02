@@ -238,7 +238,7 @@ resolved_prompts:
     thinking_style: ''
     answer_format: |-
       Return JSON: {"variants": [...]}. Each variant, IN THIS ORDER:
-        - "evidence_grounding": {citation}: the shortest verbatim span of ONE panel line — never two lines joined, never your own words; a quote no panel holds is rejected mechanically.
+        - "evidence_grounding": {row, citation}: row is the `[#id]` whose entry you quote (null for a line naming no row); citation the shortest verbatim span of ONE of its lines, the id left out — never two lines joined, never your own words; a quote that entry does not hold is rejected mechanically.
         - "mechanism": the failure mechanism this variant tests and the concrete change that tests it, in one or two sentences, decided before the edits.
         - "targets_rows": the rows this variant's edit must hold for, as `[#id]` ids — at least 2, all from ONE cluster of the CRITIQUE panel where it lists clusters, else rows of one panel that fail the same way. Two variants share a cluster only as two DIFFERENT mechanisms for it.
         - "edits": the changes, at least one, each {at, op, anchor, text} on one field of CURRENT PROMPTS:

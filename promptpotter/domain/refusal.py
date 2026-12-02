@@ -4,14 +4,14 @@ each door only rendering it, and what a store holds beside what it serves."""
 
 from __future__ import annotations
 
-from typing import Any, Self
+from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from promptpotter.domain.account_words import refusal_words
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import PotterError
+from promptpotter.shared.errors import PotterError, served_status
 
 
 class Refusal(FrozenModel):
@@ -34,8 +34,16 @@ class Refusal(FrozenModel):
         "stub its withdrawal kept, the datasets a name could have been).",
     )
 
+    @field_validator("code")
     @classmethod
-    def of(cls, refused: PotterError) -> Self:
+    def _served(cls, code: str) -> str:
+        served_status(code)
+        return code
+
+    @classmethod
+    def of(cls, refused: PotterError) -> Refusal:
+        if isinstance(refused, RefusalError):
+            return refused.refusal
         return cls(
             code=refused.code,
             message=refusal_words(refused),
@@ -47,3 +55,12 @@ class Refusal(FrozenModel):
             ),
             notes=tuple(getattr(refused, "__notes__", ())),
         )
+
+
+class RefusalError(PotterError):
+    """A kept `Refusal` raised as itself (a command's end read again): every door serves it whole,
+    its acts and notes with it, never a refusal rebuilt from its code and sentence."""
+
+    def __init__(self, refusal: Refusal) -> None:
+        super().__init__(refusal.message, code=refusal.code, details=refusal.details)
+        self.refusal = refusal

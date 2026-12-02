@@ -1058,7 +1058,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     backend = FakeBackend(samples, hardness=REBASE_HARDNESS)
     backend.nodes = {"llm_only": RENAMING_NODE}
     install_network(Router(FakeLLM(llm), backend))
-    # The family as the wheel ships it, its node offering the graph's rename lever too.
+    # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
     family = DATASET.split("/")[0]
     tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family)
     held = read_yaml(tier / FAMILY_FILE)
@@ -1123,9 +1123,9 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     sent = [json.loads(p.read_text())["request"] for p in (workspace / "requests").glob("L1Gen*")]
     if not any(L2_STEER.items() <= request.items() for request in sent):
         raise SystemExit(f"offline run: L2's steer {L2_STEER} reached no L1 send")
-    if not any(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent):
+    if any(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent):
         raise SystemExit(
-            f"offline run: a rebase's unlock offered {SCHEMA_RENAME_PARAM} to no L1 send"
+            f"offline run: an L1 send offered {SCHEMA_RENAME_PARAM}, a lever the node's wire withholds"
         )
     print(f"rebased {len(forks)} times, {spent} of {rounds} rounds spent, line ended {final}")
     line = Path(stores.campaigns.cycle_dir(session.hop))
