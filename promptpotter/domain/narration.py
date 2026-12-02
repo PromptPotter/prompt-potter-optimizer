@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
+from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
@@ -58,9 +60,11 @@ NarratedRecord = (
 # Each round's last close, as the line's standing holds them (`StandingRounds.rounds`).
 type Closes = Mapping[int, RoundClosedRecord]
 
-# `status` lasts to the next status or run-phase declaration (`tick` too, a heartbeat no ray gives a
-# slot), `hold` while its sender is held, `round` to the next round, `run` to the next launch.
-Lifetime = Literal["status", "tick", "hold", "round", "run"]
+# `status` lasts to the next status or run-phase declaration, `hold` while its sender is held,
+# `round` to the next round, `run` to the next launch.
+Lifetime = Literal["status", "hold", "round", "run"]
+# What waits: an LLM call by its id, a scoring cell by its round, arm and bank row.
+type _Wait = str | tuple[int | None, ArmKey | None, int]
 
 
 class Narrated(NamedTuple):
@@ -172,6 +176,8 @@ class Narration:
         self._labels: dict[ArmKey, str] = {}
         # Each held sender's hold and the row that said it: the one hold tracker every reader shares.
         self._held: dict[str, tuple[ProviderHoldRecord, str]] = {}
+        # Each open wait's last said reading (its detail, its inner campaign), until its answer lands.
+        self._waits: dict[_Wait, tuple[str | None, CycleHop | None]] = {}
         self._bench: _BenchPass | None = None
         self.basis: FoldBasis | None = None
         self._declared = 0
@@ -204,10 +210,13 @@ class Narration:
             case LLMCallRecord():
                 return self._call(record)
             case LLMCallProgressRecord():
-                return self._progress(record, _node_label(record.node, record.round))
+                return self._progress(
+                    record.call_id, record, _node_label(record.node, record.round)
+                )
             case CellBeatRecord():
                 who = None if record.arm is None else self._labels.get(record.arm)
-                return self._progress(record, f"{who or 'scoring'} · row {record.position}")
+                wait = (record.round, record.arm, record.position)
+                return self._progress(wait, record, f"{who or 'scoring'} · row {record.position}")
             case ArmRecord():
                 return self._arm(record)
             case SampleScoredRecord():
@@ -250,7 +259,7 @@ class Narration:
 
     def lives(self, row: Narrated) -> bool:
         match row.lifetime:
-            case "status" | "tick":
+            case "status":
                 return row.declared == self._declared
             case "hold":
                 return any(said == row.said.key for _, said in self._held.values())
@@ -394,6 +403,7 @@ class Narration:
         return _Line("warn" if refused else "live", label, detail, round=record.round)
 
     def _call(self, record: LLMCallRecord) -> _Line:
+        self._waits.pop(record.call_id, None)
         payload = record.payload
         replayed = bool(payload.get("cached"))
         bits: list[str] = []
@@ -424,14 +434,21 @@ class Narration:
             "warn" if flags else "success", label, _joined([*bits, *flags]), round=record.round
         )
 
-    def _progress(self, record: LLMCallProgressRecord | CellBeatRecord, who: str) -> _Line:
-        """``detail`` is said VERBATIM: a bare tick proves only liveness, and a healthy inner campaign reads as frozen."""
-        inner = record.inner
+    def _progress(
+        self, wait: _Wait, record: LLMCallProgressRecord | CellBeatRecord, who: str
+    ) -> _Line | None:
+        """A wait is a state with a start: said at its first beat, and again only where what it
+        says moves (``detail`` VERBATIM, its inner campaign); its reader ages it off the start."""
+        inner, says = record.inner, (record.detail, record.inner)
+        if self._waits.get(wait) == says:
+            return None
+        self._waits[wait] = says
         inner_at = None if inner is None else f"inner {inner.campaign_id}/{inner.cycle_id}"
-        detail = _joined([duration_words(record.elapsed_s), record.detail, inner_at])
-        label = f"{who} still waiting"
-        lifetime: Lifetime = "status" if record.detail or inner is not None else "tick"
-        return _Line("quiet", label, detail, lifetime, record.round)
+        start = datetime.fromisoformat(record.timestamp) - timedelta(seconds=record.elapsed_s)
+        since = f"since {start.astimezone(UTC):%H:%M:%S}Z"
+        return _Line(
+            "quiet", f"{who} waiting", _joined([since, record.detail, inner_at]), round=record.round
+        )
 
     def _hold(self, key: str, record: ProviderHoldRecord) -> _Line | None:
         sender, held = record.sender, record.reading
@@ -469,6 +486,7 @@ class Narration:
 
     def _sample_scored(self, record: SampleScoredRecord) -> _Line:
         at = record.round
+        self._waits.pop((at, record.arm, record.position), None)
         scored, total = (record.sample_idx or 0) + 1, record.sample_total
         count = f"{scored}/{total}" if total else None
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.

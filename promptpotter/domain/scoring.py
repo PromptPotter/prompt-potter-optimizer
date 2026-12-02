@@ -330,7 +330,8 @@ _CELL = WireRecord.of(
     "MeasuredCellRecord",
     "A :class:`MeasuredCell` on the wire, as :meth:`MeasuredCell.wire` writes it.",
 )
-CELL_KEYS: frozenset[str] = _CELL.keys
+# Each record as its row holds it, by wire key: what a reader of the file is promised.
+CELL_ROW, PIPELINE_ROW = _CELL.typed, _PIPELINE.typed
 
 _SAYS_EVERYTHING = MeasuredCell(
     sample_key="k",

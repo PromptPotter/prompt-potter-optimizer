@@ -11,7 +11,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple, Required
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer, Grading
@@ -20,7 +20,13 @@ from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
+from promptpotter.domain.scoring import (
+    PIPELINE_ROW,
+    UNREAD_PIPELINE_KEYS,
+    MeasuredCell,
+    PipelineData,
+)
+from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
     ABSENT,
     FileMark,
@@ -208,6 +214,16 @@ class CellRewrite(NamedTuple):
 
 def _by_answer(moved: Iterable[MovedFields]) -> list[MovedFields]:
     return list({m.answer: m for m in moved}.values())
+
+
+# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved.
+COLD_ROW = typed_record(
+    "ColdRecord",
+    "One line of a gzipped cold file, as `_encode_cold` writes it.",
+    {"k": Required[str], "pd": Required[PIPELINE_ROW]},
+    module=__name__,
+    open=False,
+)
 
 
 def _encode_cold(moved: list[MovedFields]) -> bytes | None:

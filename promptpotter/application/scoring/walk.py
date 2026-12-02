@@ -27,6 +27,7 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.pass_kinds import PASSES
@@ -59,7 +60,6 @@ from promptpotter.infrastructure.llm.telemetry import (
     current_round,
 )
 from promptpotter.infrastructure.run_scope import run_scope, scope_context
-from promptpotter.infrastructure.store.command_log import LookaheadWindow
 from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
 from promptpotter.infrastructure.store.read_model import LedgerIndex
@@ -281,7 +281,16 @@ async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquir
     )
 
 
-LaunchEvent = tuple["Sample", LookaheadWindow]
+class Armed(NamedTuple):
+    """The window a walk runs at, its press against the backend's ceiling (cells out per candidate,
+    candidates sending at once), and whether that press ends as this round finishes scoring."""
+
+    cells: int
+    abreast: LookaheadAbreast
+    expires: bool
+
+
+LaunchEvent = tuple["Sample", Armed]
 
 
 @dataclass
@@ -384,7 +393,7 @@ class Walk:
         head, out = len(self.results), {*self.running, *self.finished}
         return [*self.order[:head], *(s for s in self.order[head:] if s.id in out)]
 
-    def launch(self, idx: int, armed: LookaheadWindow) -> tuple[Sample, asyncio.Task[Acquired]]:
+    def launch(self, idx: int, armed: Armed) -> tuple[Sample, asyncio.Task[Acquired]]:
         sample = self.order[idx]
         # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
         event: LaunchEvent = (sample, armed)
@@ -421,6 +430,7 @@ class Walk:
                     query_preview=sample.query,
                     sample_lookahead=armed.cells,
                     sample_abreast=armed.abreast,
+                    lookahead_expires=armed.expires,
                 )
             )
 

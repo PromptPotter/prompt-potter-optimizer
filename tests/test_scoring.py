@@ -294,6 +294,7 @@ from promptpotter.domain.command_payloads import (
     CancelPayload,
     HeldOutPayload,
     PauseCyclePayload,
+    SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     SubmitArmsPayload,
     SubmittedArm,
@@ -360,7 +361,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
 )
 from promptpotter.domain.pool import BlockPool
-from promptpotter.domain.records.passes import PassGradedRecord
+from promptpotter.domain.records.passes import PassGradedRecord, SampleStartedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.results_health import (
@@ -4660,28 +4661,6 @@ def _asked(body: dict[str, Any]) -> str:
     return "\n".join(str(m["content"]) for m in body["messages"])
 
 
-_CAPO_NODES = {
-    "blocks": {"config": {"block_size": 4, "max_blocks": 3}},
-    "capo_init": {"config": {"size": 3, "k_max": 0}},
-    "mating": {"config": {"offspring": 2}},
-    "few_shot": {"config": {"k_max": 0}},
-    "survival": {"config": {"size": 3}},
-}
-
-
-def _capo_says() -> Callable[[dict[str, Any]], str]:
-    """CAPO's seed batch, three prompts, then each mutation a fresh one."""
-    minted: list[str] = []
-
-    def says(body: dict[str, Any]) -> str:
-        if "Create overall 15 prompts" in _asked(body):
-            return json.dumps(["Solve the task, A.", "Solve the task, B.", "Solve the task, C."])
-        minted.append(f"Go {len(minted)}.")
-        return f"<prompt>{minted[-1]}</prompt>"
-
-    return says
-
-
 # A world cell priced at 1.0 USD (`FakeBackend.cell_usd`), held at the $0.0193 the world's backend
 # serves; the origin's walk is 24 cells. The bench's set-aside ($11.00 at this price) and the cells
 # themselves are what the share counts. The proposer's calls stay at $0 (their model is unlisted),
@@ -5477,3 +5456,17 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         )
         with pytest.raises(ValidationError):
             standing.model_validate({"reason": "r", "stand_on": "C9.9"})
+
+
+# 9. A record carries the fact its reader words (x14-recs)
+
+
+async def test_a_cell_started_under_an_every_round_press_is_filed_as_standing(world: World) -> None:
+    hop = await world.minted()
+    pressed = SetSampleLookaheadPayload(**hop.model_dump(), cells=2, auto=True)
+    await CommandDispatcher(world.stores).dispatch(CommandCall(pressed, door=Door.TERMINAL))
+    await world.resume(hop)
+    started = [r for r in world.records(hop) if isinstance(r, SampleStartedRecord)]
+    armed = [r for r in started if r.sample_lookahead > 1]
+    assert armed, "vacuous: no cell started under the press"
+    assert not any(r.lookahead_expires for r in armed), "an every-round press was filed as expiring"

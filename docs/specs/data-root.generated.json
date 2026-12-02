@@ -85,7 +85,8 @@
       ],
       "shape": {
         "$defs": {
-          "Diagnostics": {
+          "DiagnosticsRecord": {
+            "description": "A :class:`Diagnostics` on the wire; a key is absent where it would be empty.",
             "properties": {
               "step_statuses": {
                 "additionalProperties": {
@@ -95,15 +96,14 @@
                 "type": "object"
               },
               "warnings": {
-                "default": [],
                 "items": {
-                  "$ref": "#/$defs/NodeWarning"
+                  "$ref": "#/$defs/NodeWarningRecord"
                 },
                 "title": "Warnings",
                 "type": "array"
               }
             },
-            "title": "Diagnostics",
+            "title": "DiagnosticsRecord",
             "type": "object"
           },
           "ErrorCategory": {
@@ -161,35 +161,19 @@
             "title": "Grading",
             "type": "object"
           },
-          "JudgeReading": {
-            "description": "Beside the term's score, never in place of it; a failed grading has a reason and no label.",
+          "JudgeReadingRecord": {
+            "description": "A :class:`JudgeReading` on the wire; a key is absent where the judge said nothing.",
             "properties": {
               "label": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Label"
+                "title": "Label",
+                "type": "string"
               },
               "why": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Why"
+                "title": "Why",
+                "type": "string"
               }
             },
-            "title": "JudgeReading",
+            "title": "JudgeReadingRecord",
             "type": "object"
           },
           "JudgeSpec": {
@@ -257,90 +241,6 @@
             "title": "JudgeStage",
             "type": "object"
           },
-          "MeasuredCell": {
-            "description": "``sample_key`` is what the cell IS: replay matches on it. Its position is the bank's.",
-            "properties": {
-              "answer": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Answer"
-              },
-              "cached": {
-                "default": false,
-                "title": "Cached",
-                "type": "boolean"
-              },
-              "error": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Error"
-              },
-              "error_category": {
-                "anyOf": [
-                  {
-                    "$ref": "#/$defs/ErrorCategory"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null
-              },
-              "ground_truth": {
-                "default": "",
-                "title": "Ground Truth",
-                "type": "string"
-              },
-              "pipeline": {
-                "$ref": "#/$defs/PipelineData"
-              },
-              "predicted": {
-                "default": "",
-                "title": "Predicted",
-                "type": "string"
-              },
-              "query": {
-                "default": "",
-                "title": "Query",
-                "type": "string"
-              },
-              "refused_parameter": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Refused Parameter"
-              },
-              "sample_key": {
-                "title": "Sample Key",
-                "type": "string"
-              }
-            },
-            "required": [
-              "sample_key"
-            ],
-            "title": "MeasuredCell",
-            "type": "object"
-          },
           "MeasurementRole": {
             "description": "Why a scoring pass ran, stamped on every answer it files: provenance an id cannot carry.",
             "enum": [
@@ -355,61 +255,48 @@
             "title": "MeasurementRole",
             "type": "string"
           },
-          "NodeWarning": {
-            "description": "``kind`` is the BACKEND's stamp: an absent or unrecognized one is SKIPPED, never guessed.",
+          "NodeWarningRecord": {
+            "description": "A :class:`NodeWarning` on the wire.",
             "properties": {
               "code": {
-                "default": "",
                 "title": "Code",
                 "type": "string"
               },
               "details": {
-                "anyOf": [
-                  {
-                    "items": {},
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Details"
+                "items": {},
+                "title": "Details",
+                "type": "array"
               },
               "kind": {
-                "default": "",
                 "title": "Kind",
                 "type": "string"
               },
               "message": {
-                "default": "",
                 "title": "Message",
                 "type": "string"
               },
               "stats": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Stats"
+                "additionalProperties": true,
+                "title": "Stats",
+                "type": "object"
               },
               "step": {
-                "default": "",
                 "title": "Step",
                 "type": "string"
               }
             },
-            "title": "NodeWarning",
+            "required": [
+              "step",
+              "code",
+              "message",
+              "kind"
+            ],
+            "title": "NodeWarningRecord",
             "type": "object"
           },
-          "PipelineData": {
-            "description": "``None`` is a key the record did not carry; ``0.0`` is a reading.",
+          "PipelineRecord": {
+            "additionalProperties": true,
+            "description": "The flat ``pipeline_data`` record, as :meth:`PipelineData.wire` writes it.\n\nEach declared key is present only where its field says something; every other key is one of\nthe dataset's own observations.",
             "properties": {
               "cell_report": {
                 "additionalProperties": true,
@@ -417,95 +304,42 @@
                 "type": "object"
               },
               "diagnostics": {
-                "$ref": "#/$defs/Diagnostics"
+                "$ref": "#/$defs/DiagnosticsRecord"
               },
               "error": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Error"
+                "title": "Error",
+                "type": "string"
               },
               "judge_readings": {
                 "additionalProperties": {
-                  "$ref": "#/$defs/JudgeReading"
+                  "$ref": "#/$defs/JudgeReadingRecord"
                 },
                 "title": "Judge Readings",
                 "type": "object"
               },
-              "observations": {
-                "additionalProperties": true,
-                "title": "Observations",
-                "type": "object"
-              },
               "outcome_note": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Outcome Note"
+                "title": "Outcome Note",
+                "type": "string"
               },
               "question": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Question"
+                "title": "Question",
+                "type": "string"
               },
               "reasoning_trace": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning Trace"
+                "title": "Reasoning Trace",
+                "type": "string"
               },
               "result_ranking": {
-                "anyOf": [
-                  {
-                    "items": {},
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Result Ranking"
+                "items": {},
+                "title": "Result Ranking",
+                "type": "array"
               },
               "step_phases": {
-                "anyOf": [
-                  {
-                    "additionalProperties": {
-                      "type": "number"
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Step Phases"
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Step Phases",
+                "type": "object"
               },
               "step_timings": {
                 "additionalProperties": {
@@ -516,224 +350,104 @@
               },
               "step_tokens": {
                 "additionalProperties": {
-                  "$ref": "#/$defs/StepUsage"
+                  "$ref": "#/$defs/StepTokenUsage"
                 },
                 "title": "Step Tokens",
                 "type": "object"
               },
               "target_prompt_chars": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Target Prompt Chars"
+                "title": "Target Prompt Chars",
+                "type": "integer"
               },
               "terminal_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Terminal Node"
+                "title": "Terminal Node",
+                "type": "string"
               },
               "total_time": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Total Time"
+                "title": "Total Time",
+                "type": "number"
               },
               "turns": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/TurnRecord"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Turns"
+                "items": {
+                  "$ref": "#/$defs/TurnRecord"
+                },
+                "title": "Turns",
+                "type": "array"
               },
               "unworked_s": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Unworked S"
+                "title": "Unworked S",
+                "type": "number"
               }
             },
-            "title": "PipelineData",
+            "title": "PipelineRecord",
             "type": "object"
           },
-          "StepUsage": {
+          "StepTokenUsage": {
+            "description": "Per-LLM-node ``step_tokens`` entry — the WIRE spelling of :class:`TokenAccount`, which\ndeserializes one. A ``NotRequired`` key is absent where the provider surfaced nothing.",
             "properties": {
+              "cache_read": {
+                "title": "Cache Read",
+                "type": "integer"
+              },
+              "cache_write": {
+                "title": "Cache Write",
+                "type": "integer"
+              },
               "cost_usd": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cost Usd"
+                "title": "Cost Usd",
+                "type": "number"
               },
               "estimated": {
-                "default": false,
                 "title": "Estimated",
                 "type": "boolean"
               },
               "finish_reason": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Finish Reason"
+                "title": "Finish Reason",
+                "type": "string"
+              },
+              "input": {
+                "title": "Input",
+                "type": "integer"
               },
               "model": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Model"
+                "title": "Model",
+                "type": "string"
+              },
+              "output": {
+                "title": "Output",
+                "type": "integer"
               },
               "provider": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Provider"
+                "title": "Provider",
+                "type": "string"
               },
               "rate_priced_usd": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Rate Priced Usd"
+                "title": "Rate Priced Usd",
+                "type": "number"
+              },
+              "reasoning": {
+                "title": "Reasoning",
+                "type": "integer"
               },
               "served_by": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Served By"
-              },
-              "tokens": {
-                "$ref": "#/$defs/TokenAccount"
+                "title": "Served By",
+                "type": "string"
               },
               "unreported_attempts": {
-                "default": 0,
                 "title": "Unreported Attempts",
                 "type": "integer"
               }
             },
-            "title": "StepUsage",
-            "type": "object"
-          },
-          "TokenAccount": {
-            "additionalProperties": false,
-            "description": "What ONE metered thing consumed: a provider round-trip, a measured row or a searchpoint.\n\n``reasoning`` is a subset of ``output`` and both cache counts of ``input``, never further\ntotals. A null part means no breakdown was reported; ``0`` means one was, and it was zero. A sum\nadds the parts reported and stays null only where neither side reported one.",
-            "properties": {
-              "cache_read": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Read"
-              },
-              "cache_write": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Write"
-              },
-              "input": {
-                "default": 0,
-                "title": "Input",
-                "type": "integer"
-              },
-              "output": {
-                "default": 0,
-                "title": "Output",
-                "type": "integer"
-              },
-              "reasoning": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning"
-              }
-            },
-            "title": "TokenAccount",
+            "required": [
+              "input",
+              "output",
+              "estimated"
+            ],
+            "title": "StepTokenUsage",
             "type": "object"
           },
           "TurnRecord": {
+            "additionalProperties": true,
             "description": "ONE turn of a multi-turn cell, a narrowed projection of an ATIF trajectory ``Step``.\n\nA connector parses it as plain JSON so an upstream field degrades the record instead of raising\nin a paid cell. No ``turns`` key is no turn concept; ``[]`` is none happened.",
             "properties": {
               "index": {
@@ -772,10 +486,15 @@
             "type": "object"
           }
         },
-        "description": "Filed under ``(config_key, cell.sample_key)``; ``dataset_hash`` is the bank that measured it,\n``output_keys`` each node's outputs as the pipeline that answered declared them, ``grading``\nthe scoring it was graded under: a read opens the answer by what was filed, never today's\ndeclaration or a dataset's.",
+        "description": "A :class:`FiledAnswer` on the wire: its cell's keys laid flat beside each stamp.",
         "properties": {
-          "cell": {
-            "$ref": "#/$defs/MeasuredCell"
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "cached": {
+            "title": "Cached",
+            "type": "boolean"
           },
           "compaction": {
             "anyOf": [
@@ -786,7 +505,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Compaction"
           },
           "config_key": {
@@ -801,8 +519,33 @@
             "title": "Dataset Hash",
             "type": "string"
           },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "error_category": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ErrorCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "grading": {
             "$ref": "#/$defs/Grading"
+          },
+          "ground_truth": {
+            "title": "Ground Truth",
+            "type": "string"
           },
           "output_keys": {
             "additionalProperties": {
@@ -813,6 +556,20 @@
             },
             "title": "Output Keys",
             "type": "object"
+          },
+          "pipeline_data": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/PipelineRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "predicted": {
+            "title": "Predicted",
+            "type": "string"
           },
           "provenance": {
             "title": "Provenance",
@@ -827,15 +584,32 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Purged"
+          },
+          "query": {
+            "title": "Query",
+            "type": "string"
+          },
+          "refused_parameter": {
+            "title": "Refused Parameter",
+            "type": "string"
           },
           "role": {
             "$ref": "#/$defs/MeasurementRole"
+          },
+          "sample_key": {
+            "title": "Sample Key",
+            "type": "string"
           }
         },
         "required": [
-          "cell",
+          "sample_key",
+          "query",
+          "ground_truth",
+          "predicted",
+          "error",
+          "pipeline_data",
+          "cached",
           "config_key",
           "dataset_hash",
           "role",
@@ -844,7 +618,7 @@
           "output_keys",
           "grading"
         ],
-        "title": "FiledAnswer",
+        "title": "FiledAnswerRecord",
         "type": "object"
       }
     },
@@ -864,7 +638,26 @@
       ],
       "shape": {
         "$defs": {
-          "Diagnostics": {
+          "ColdRecord": {
+            "description": "One line of a gzipped cold file, as `_encode_cold` writes it.",
+            "properties": {
+              "k": {
+                "title": "K",
+                "type": "string"
+              },
+              "pd": {
+                "$ref": "#/$defs/PipelineRecord"
+              }
+            },
+            "required": [
+              "k",
+              "pd"
+            ],
+            "title": "ColdRecord",
+            "type": "object"
+          },
+          "DiagnosticsRecord": {
+            "description": "A :class:`Diagnostics` on the wire; a key is absent where it would be empty.",
             "properties": {
               "step_statuses": {
                 "additionalProperties": {
@@ -874,117 +667,73 @@
                 "type": "object"
               },
               "warnings": {
-                "default": [],
                 "items": {
-                  "$ref": "#/$defs/NodeWarning"
+                  "$ref": "#/$defs/NodeWarningRecord"
                 },
                 "title": "Warnings",
                 "type": "array"
               }
             },
-            "title": "Diagnostics",
+            "title": "DiagnosticsRecord",
             "type": "object"
           },
-          "JudgeReading": {
-            "description": "Beside the term's score, never in place of it; a failed grading has a reason and no label.",
+          "JudgeReadingRecord": {
+            "description": "A :class:`JudgeReading` on the wire; a key is absent where the judge said nothing.",
             "properties": {
               "label": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Label"
-              },
-              "why": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Why"
-              }
-            },
-            "title": "JudgeReading",
-            "type": "object"
-          },
-          "MovedFields": {
-            "maxItems": 2,
-            "minItems": 2,
-            "prefixItems": [
-              {
-                "title": "Answer",
+                "title": "Label",
                 "type": "string"
               },
-              {
-                "$ref": "#/$defs/PipelineData"
+              "why": {
+                "title": "Why",
+                "type": "string"
               }
-            ],
-            "type": "array"
+            },
+            "title": "JudgeReadingRecord",
+            "type": "object"
           },
-          "NodeWarning": {
-            "description": "``kind`` is the BACKEND's stamp: an absent or unrecognized one is SKIPPED, never guessed.",
+          "NodeWarningRecord": {
+            "description": "A :class:`NodeWarning` on the wire.",
             "properties": {
               "code": {
-                "default": "",
                 "title": "Code",
                 "type": "string"
               },
               "details": {
-                "anyOf": [
-                  {
-                    "items": {},
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Details"
+                "items": {},
+                "title": "Details",
+                "type": "array"
               },
               "kind": {
-                "default": "",
                 "title": "Kind",
                 "type": "string"
               },
               "message": {
-                "default": "",
                 "title": "Message",
                 "type": "string"
               },
               "stats": {
-                "anyOf": [
-                  {
-                    "additionalProperties": true,
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Stats"
+                "additionalProperties": true,
+                "title": "Stats",
+                "type": "object"
               },
               "step": {
-                "default": "",
                 "title": "Step",
                 "type": "string"
               }
             },
-            "title": "NodeWarning",
+            "required": [
+              "step",
+              "code",
+              "message",
+              "kind"
+            ],
+            "title": "NodeWarningRecord",
             "type": "object"
           },
-          "PipelineData": {
-            "description": "``None`` is a key the record did not carry; ``0.0`` is a reading.",
+          "PipelineRecord": {
+            "additionalProperties": true,
+            "description": "The flat ``pipeline_data`` record, as :meth:`PipelineData.wire` writes it.\n\nEach declared key is present only where its field says something; every other key is one of\nthe dataset's own observations.",
             "properties": {
               "cell_report": {
                 "additionalProperties": true,
@@ -992,95 +741,42 @@
                 "type": "object"
               },
               "diagnostics": {
-                "$ref": "#/$defs/Diagnostics"
+                "$ref": "#/$defs/DiagnosticsRecord"
               },
               "error": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Error"
+                "title": "Error",
+                "type": "string"
               },
               "judge_readings": {
                 "additionalProperties": {
-                  "$ref": "#/$defs/JudgeReading"
+                  "$ref": "#/$defs/JudgeReadingRecord"
                 },
                 "title": "Judge Readings",
                 "type": "object"
               },
-              "observations": {
-                "additionalProperties": true,
-                "title": "Observations",
-                "type": "object"
-              },
               "outcome_note": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Outcome Note"
+                "title": "Outcome Note",
+                "type": "string"
               },
               "question": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Question"
+                "title": "Question",
+                "type": "string"
               },
               "reasoning_trace": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning Trace"
+                "title": "Reasoning Trace",
+                "type": "string"
               },
               "result_ranking": {
-                "anyOf": [
-                  {
-                    "items": {},
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Result Ranking"
+                "items": {},
+                "title": "Result Ranking",
+                "type": "array"
               },
               "step_phases": {
-                "anyOf": [
-                  {
-                    "additionalProperties": {
-                      "type": "number"
-                    },
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Step Phases"
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "title": "Step Phases",
+                "type": "object"
               },
               "step_timings": {
                 "additionalProperties": {
@@ -1091,224 +787,104 @@
               },
               "step_tokens": {
                 "additionalProperties": {
-                  "$ref": "#/$defs/StepUsage"
+                  "$ref": "#/$defs/StepTokenUsage"
                 },
                 "title": "Step Tokens",
                 "type": "object"
               },
               "target_prompt_chars": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Target Prompt Chars"
+                "title": "Target Prompt Chars",
+                "type": "integer"
               },
               "terminal_node": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Terminal Node"
+                "title": "Terminal Node",
+                "type": "string"
               },
               "total_time": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Total Time"
+                "title": "Total Time",
+                "type": "number"
               },
               "turns": {
-                "anyOf": [
-                  {
-                    "items": {
-                      "$ref": "#/$defs/TurnRecord"
-                    },
-                    "type": "array"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Turns"
+                "items": {
+                  "$ref": "#/$defs/TurnRecord"
+                },
+                "title": "Turns",
+                "type": "array"
               },
               "unworked_s": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Unworked S"
+                "title": "Unworked S",
+                "type": "number"
               }
             },
-            "title": "PipelineData",
+            "title": "PipelineRecord",
             "type": "object"
           },
-          "StepUsage": {
+          "StepTokenUsage": {
+            "description": "Per-LLM-node ``step_tokens`` entry — the WIRE spelling of :class:`TokenAccount`, which\ndeserializes one. A ``NotRequired`` key is absent where the provider surfaced nothing.",
             "properties": {
+              "cache_read": {
+                "title": "Cache Read",
+                "type": "integer"
+              },
+              "cache_write": {
+                "title": "Cache Write",
+                "type": "integer"
+              },
               "cost_usd": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cost Usd"
+                "title": "Cost Usd",
+                "type": "number"
               },
               "estimated": {
-                "default": false,
                 "title": "Estimated",
                 "type": "boolean"
               },
               "finish_reason": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Finish Reason"
+                "title": "Finish Reason",
+                "type": "string"
+              },
+              "input": {
+                "title": "Input",
+                "type": "integer"
               },
               "model": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Model"
+                "title": "Model",
+                "type": "string"
+              },
+              "output": {
+                "title": "Output",
+                "type": "integer"
               },
               "provider": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Provider"
+                "title": "Provider",
+                "type": "string"
               },
               "rate_priced_usd": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Rate Priced Usd"
+                "title": "Rate Priced Usd",
+                "type": "number"
+              },
+              "reasoning": {
+                "title": "Reasoning",
+                "type": "integer"
               },
               "served_by": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Served By"
-              },
-              "tokens": {
-                "$ref": "#/$defs/TokenAccount"
+                "title": "Served By",
+                "type": "string"
               },
               "unreported_attempts": {
-                "default": 0,
                 "title": "Unreported Attempts",
                 "type": "integer"
               }
             },
-            "title": "StepUsage",
-            "type": "object"
-          },
-          "TokenAccount": {
-            "additionalProperties": false,
-            "description": "What ONE metered thing consumed: a provider round-trip, a measured row or a searchpoint.\n\n``reasoning`` is a subset of ``output`` and both cache counts of ``input``, never further\ntotals. A null part means no breakdown was reported; ``0`` means one was, and it was zero. A sum\nadds the parts reported and stays null only where neither side reported one.",
-            "properties": {
-              "cache_read": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Read"
-              },
-              "cache_write": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Cache Write"
-              },
-              "input": {
-                "default": 0,
-                "title": "Input",
-                "type": "integer"
-              },
-              "output": {
-                "default": 0,
-                "title": "Output",
-                "type": "integer"
-              },
-              "reasoning": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Reasoning"
-              }
-            },
-            "title": "TokenAccount",
+            "required": [
+              "input",
+              "output",
+              "estimated"
+            ],
+            "title": "StepTokenUsage",
             "type": "object"
           },
           "TurnRecord": {
+            "additionalProperties": true,
             "description": "ONE turn of a multi-turn cell, a narrowed projection of an ATIF trajectory ``Step``.\n\nA connector parses it as plain JSON so an upstream field degrades the record instead of raising\nin a paid cell. No ``turns`` key is no turn concept; ``[]`` is none happened.",
             "properties": {
               "index": {
@@ -1348,7 +924,7 @@
           }
         },
         "items": {
-          "$ref": "#/$defs/MovedFields"
+          "$ref": "#/$defs/ColdRecord"
         },
         "type": "array"
       }

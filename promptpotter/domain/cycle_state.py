@@ -441,9 +441,9 @@ class _Ray:
                 return
         else:
             self._last_epoch, self._last_ts = own, record.timestamp
-        if said is None or said.lifetime == "tick":
-            # A bare heartbeat takes no slot of a window; it only ends a silence.
-            if said is not None:
+        if said is None:
+            # A wait's beat that says nothing takes no slot of a window; it only ends a silence.
+            if isinstance(record, LLMCallProgressRecord | CellBeatRecord):
                 self._heard = self._last_epoch
             return
         assert self._last_epoch is not None
@@ -541,7 +541,7 @@ class CycleState:
             else None
         )
         self.told = LineSaid(said, restated)
-        if said is not None and said.lifetime in ("status", "tick"):
+        if said is not None and said.lifetime == "status":
             self._status = said
         elif said is not None:
             self._notices = [*(n for n in self._notices if self.narration.lives(n)), said]

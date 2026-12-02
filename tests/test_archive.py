@@ -175,6 +175,7 @@ from promptpotter.domain.phase_acts import InitClosed
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
+from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.records.lineage import (
     ArmAct,
@@ -184,6 +185,7 @@ from promptpotter.domain.records.lineage import (
     CycleSupersededRecord,
     SpawnedBy,
 )
+from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
@@ -198,6 +200,7 @@ from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_RESULT, CellSheet, MeasuredCell, Scorer
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure import producer_lock
+from promptpotter.infrastructure.data_root import KINDS, row_schema
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store import archive_queries, measurement_archive
@@ -1693,6 +1696,44 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk(world: World, line: Shar
     assert folds.fold(1, walk.arm) is None, (
         "a re-announced arm folded the cells of the pass a rewind retracted"
     )
+
+
+# The data-root spec is what a survivor's migration is written against: it names the row's keys.
+def test_every_key_an_archive_cell_holds_is_named_by_its_data_root_spec(line: Shared) -> None:
+    (spec,) = [row_schema(kind)["shape"] for kind in KINDS if kind.name == "archive cells"]
+    (usage,) = [d for name, d in spec["$defs"].items() if name.startswith("StepTokenUsage")]
+    with line.reading() as stores:
+        cells = stores.archive
+        rows = [
+            json.loads(text)
+            for key in cells.keys(ArchiveFile.CELLS)
+            for text in cells.path(ArchiveFile.CELLS, key).read_text().splitlines()
+            if text.strip()
+        ]
+    steps = [s for r in rows for s in r.get("pipeline_data", {}).get("step_tokens", {}).values()]
+    assert rows and steps, "vacuous: the run filed no cell, or no step's tokens"
+    unnamed = {k for r in rows for k in r} - set(spec["properties"])
+    unnamed |= {k for step in steps for k in step} - set(usage["properties"])
+    assert not unnamed, f"the spec names no {sorted(unnamed)}, which the archive's rows hold"
+
+
+# A ten-minute wait beats 60 times; its line is said at its start and again only as its detail moves.
+def test_a_wait_is_said_once_and_again_only_where_what_it_says_moves() -> None:
+    narration = Narration()
+    for row, details, said in (
+        (1, [None] * 60, 1),
+        (2, ["inner round 1"] * 30 + ["inner round 2"] * 30, 2),
+    ):
+        beats = [
+            CellBeatRecord(round=1, arm=None, position=row, elapsed_s=10.0 * n, detail=detail)
+            for n, detail in enumerate(details, 1)
+        ]
+        lines = [narration.read(n, beat, {}, 1) for n, beat in enumerate(beats)]
+        assert sum(line is not None for line in lines) == said, (
+            f"row {row}: a beat said its wait again"
+        )
+    call = [LLMCallProgressRecord(call_id="c", node="l1", elapsed_s=10.0 * n) for n in range(1, 61)]
+    assert sum(narration.read(n, beat, {}, 1) is not None for n, beat in enumerate(call)) == 1
 
 
 @pytest.mark.usefixtures("optimizing_memory")

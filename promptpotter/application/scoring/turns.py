@@ -21,6 +21,7 @@ from promptpotter.application.scoring.race_protocol import (
 from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.walk import (
     Acquired,
+    Armed,
     Walk,
     WalkOpening,
     WalkOutcome,
@@ -51,7 +52,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     filed,
 )
 from promptpotter.infrastructure.llm.telemetry import bound_round
-from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
+from promptpotter.infrastructure.store.command_log import effective_lookahead
 from promptpotter.shared.errors import (
     OperatorInputError,
     SendRefusedError,
@@ -76,11 +77,14 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
 NEXT_CELL = "the next cell"
 
 
-def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
-    """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms it."""
+def _armed(session: Session, kind: MeasurementRole) -> Armed:
+    """Sample look-ahead is LIVE though it defaults off: any dataset, the moment the operator arms
+    it. A press expires with its round unless it stands every round or its pass runs at Max speed."""
     ceiling = session.backend_client.connector.max_cells_in_flight
-    asked = MAX_SPEED if PASSES[kind].max_speed else session.span.control.sample_lookahead()
-    return effective_lookahead(asked, ceiling)
+    fixed = PASSES[kind].max_speed
+    asked = MAX_SPEED if fixed else session.span.control.sample_lookahead()
+    cells, abreast = effective_lookahead(asked, ceiling)
+    return Armed(cells, abreast, expires=asked.armed and not (fixed or asked.auto))
 
 
 @dataclass(frozen=True)
@@ -127,7 +131,8 @@ def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) 
     opening = WalkOpening(sp, [sample], prior, walk=ordinal, draw="catch_up")
     walk = open_walk(opening, session, kind=role)
     walk.release()
-    _, cell = walk.launch(0, LookaheadWindow(1, 1))
+    # Filed under the window the round runs at, as its arm's own cells are: one cell is no press.
+    _, cell = walk.launch(0, _armed(session, role))
 
     def commit() -> Sequence[GradedCell]:
         walk.collect()
@@ -549,10 +554,10 @@ class _ScoringPhase[K: Hashable]:
         """Calls out on this machine that every other run's phase holds."""
         return self.client.cells_out() - self.out()
 
-    def room(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> int:
+    def room(self, walk: Walk, armed: Armed, ceiling: int) -> int:
         return min(armed.cells - self.held(walk), self.client.room(self) - (self.ceiling - ceiling))
 
-    def abreast(self, armed: LookaheadWindow) -> list[Walk]:
+    def abreast(self, armed: Armed) -> list[Walk]:
         """The live walks that send ahead, counted from the turn's in walk order."""
         n = len(self.walks)
         turning = [
@@ -562,7 +567,7 @@ class _ScoringPhase[K: Hashable]:
         ]
         return turning if armed.abreast == "all" else turning[: armed.abreast]
 
-    def launch(self, walk: Walk, armed: LookaheadWindow) -> None:
+    def launch(self, walk: Walk, armed: Armed) -> None:
         if self.catch_ups is not None:
             room = min(self.room(walk, armed, self.ceiling), self.affordable())
             owing = [walk.settling] if walk.settling is not None else []
@@ -573,7 +578,7 @@ class _ScoringPhase[K: Hashable]:
             # A walk behind the turn leaves it one slot, so its next cell never waits on another's.
             self.fill(ahead, armed, self.ceiling if ahead is walk else self.ceiling - 1)
 
-    def fill(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> None:
+    def fill(self, walk: Walk, armed: Armed, ceiling: int) -> None:
         """Up to the press, on the rows its race's last decision ordered: its decided calls, then
         past them as far as the trigger lets the press."""
         i = next(i for i, w in enumerate(self.walks) if w is walk)
@@ -608,7 +613,7 @@ class _ScoringPhase[K: Hashable]:
         while self.client.room(self) <= 0:
             await self.client.freed.wait()
 
-    async def wait(self, walk: Walk, armed: LookaheadWindow) -> None:
+    async def wait(self, walk: Walk, armed: Armed) -> None:
         book, cell = self.book, self.cell
         calls = self.outstanding()
         full = self.client.room(self) <= 0
@@ -622,7 +627,7 @@ class _ScoringPhase[K: Hashable]:
             )
         watched = set[asyncio.Future[Any]](calls)
         polls: list[asyncio.Future[None]] = []
-        if armed != effective_lookahead(MAX_SPEED, self.ceiling):
+        if (armed.cells, armed.abreast) != effective_lookahead(MAX_SPEED, self.ceiling):
             pressed = partial(_armed, self.session, walk.ctx.kind)
             polls.append(asyncio.ensure_future(self.until(lambda: pressed() != armed)))
         if full and self.others():

@@ -8,6 +8,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A look-ahead press set for every round reads as standing** and no longer flips to "back to sequential" mid-round; a wait is said once with the time it started, not every ten seconds.
 - **A parent resumed after a superseding fork reads live in the tree**, as it already did in the sidebar; a line's head-to-head row counts the line's rounds, not only its first cycle's; the population table shows each arm's own changed fields.
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
 - **A terminal launch writes what it runs on into its readout's header** (connector, dataset and query count, campaign), not only on stderr; `ab --campaign X` replays the line's live cycle, not its root.

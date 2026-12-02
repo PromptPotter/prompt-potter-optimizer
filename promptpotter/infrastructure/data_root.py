@@ -34,7 +34,7 @@ from promptpotter.config.paths import (
     UNSWEPT_DIR,
 )
 from promptpotter.config.prompt_blocks import PACK_FILE
-from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
+from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.campaign import Campaign, Group
@@ -109,8 +109,8 @@ from promptpotter.infrastructure.store.layout import (
     sandbox_owner_path,
 )
 from promptpotter.infrastructure.store.measurement_archive import (
+    COLD_ROW,
     ArchiveFile,
-    MovedFields,
     answer_of,
     decode_cold,
     index_row,
@@ -621,8 +621,9 @@ LIVE_LOCKS = frozenset(
 _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.INDEX: Parsed(index_row, tuple[str, ArchiveEntry]),
     ArchiveFile.CONFIG: TypeAdapter(ArchiveConfig),
-    ArchiveFile.CELLS: Parsed(answer_of, FiledAnswer),
-    ArchiveFile.COLD: Parsed(decode_cold, list[MovedFields]),
+    # A row a wire record writes is declared by its wire keys, never its dataclass's fields.
+    ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
+    ArchiveFile.COLD: Parsed(decode_cold, list[COLD_ROW]),  # type: ignore[valid-type]
     ArchiveFile.CLAIMS: _HELD,
     ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }

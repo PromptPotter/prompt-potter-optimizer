@@ -2,11 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
+from typing import Required, get_type_hints
 
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
-from promptpotter.domain.scoring import CELL_KEYS, MeasuredCell
+from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -123,5 +125,20 @@ class FiledAnswer:
         return address
 
 
-# The cell's keys and each stamp's, by its field's name: `FiledAnswer.wire` writes no other.
-_FILED_KEYS = CELL_KEYS | {f.name for f in fields(FiledAnswer) if f.name != "cell"}
+_STAMPED = get_type_hints(FiledAnswer)
+# The row `FiledAnswer.wire` writes, by wire key: the cell's keys laid flat beside each stamp.
+FILED_ROW = typed_record(
+    "FiledAnswerRecord",
+    "A :class:`FiledAnswer` on the wire: its cell's keys laid flat beside each stamp.",
+    {
+        **get_type_hints(CELL_ROW, include_extras=True),
+        **{
+            f.name: _STAMPED[f.name] if f.default is None else Required[_STAMPED[f.name]]
+            for f in fields(FiledAnswer)
+            if f.name != "cell"
+        },
+    },
+    module=__name__,
+    open=False,
+)
+_FILED_KEYS = frozenset(FILED_ROW.__annotations__)

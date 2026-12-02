@@ -23,12 +23,6 @@ settle before L4 spends.
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
-- **The data-root spec names dataclass fields, not wire keys** (w11-spend2, 11-28):
-  `docs/specs/data-root.generated.json` prints `pipeline` where the file holds `pipeline_data`, and prints
-  `StepUsage.tokens` where the wire lays it flat. A survivor's migration is written against that spec.
-  Root: the generator reads the wire record (`WireRecord.of`). **Rides with:** area 01's chain.
-  **Re-test:** each spec key appears in the file the offline run writes.
-
 - **The layering is fictional at runtime**: the package holds no function-local import and its
   runtime file graph is acyclic, but 9 `TYPE_CHECKING` imports lie on a file-level cycle, so a
   type-only block hides each knot rather than cuts it. The knots left:
@@ -132,9 +126,6 @@ and `landing_key.py`; what it found is a row below).
   box left one `.cache/ledger-folds/*.pickle`, so a second dry-run proved 808 files where the first proved 807.
   A ledger read under the landing snapshots its fold. Root: a dry-run's reads write nothing. **Re-test:** a
   dry-run leaves the data root's file list unchanged.
-- **A cell that stops a walk files no `sample_scored` line** (read 12-02, capo/gated and potter/crossed): it is in
-  `round_closed.cells` and the archive only, so a reader of the line by kind misses it. **Re-test:** every cell a
-  round holds is one line of one kind.
 
 ## 03 · Runner, round, bench
 
@@ -195,12 +186,15 @@ read standing rounds off the ledger.
   `bench/line.py`'s unread branch asserts it away (`a read bench carries its pair`) — the
   unread status is its own type without `READ` — **Rides with:** `area 03's chain` —
   **Re-test:** `git grep -n "a read bench carries its pair" -- promptpotter` is empty.
-- **A block race files an `ArmRecord` per arm per turn** (rk-dec, 11-13):
-  `promptpotter/application/runner/measure.py::_walk_population` — its `on_turn` appends an
-  `ArmRecord` per arm per cell taken (block_size=1), so a block's ledger grows with cells — the
-  root: an arm's state is filed at the decision that moves it, not at every turn — **Rides with:**
-  `area 03's chain` — **Re-test:** `git grep -n "ArmRecord(" -- promptpotter/application/runner/measure.py`
-  shows `on_turn` filing one; a block_size=1 race's ledger holds one per arm per cell.
+- **`ScoreboardRow.rank` is read by no one** (x14-recs, 12-02): every caller of `Round.ranked` reads
+  `.reading`. Root: `ranked()` returns the readings and `ScoreboardRow` goes (its holder `scripts/offline_run.py`
+  too). **Re-test:** `git grep -c ScoreboardRow -- promptpotter scripts` is 0.
+- **A walk's window type is spelled twice** (x14-recs, 12-02): `scoring/walk.py::Armed` beside
+  `store/command_log.py::LookaheadWindow`. Root: `LookaheadWindow` carries `expires`, set where the command log
+  folds the press. **Re-test:** `git grep -c "class Armed" -- promptpotter` is 0.
+- **A held scoring phase polls the command log per tick** (x14-recs, 12-02): `scoring/turns.py::_ScoringPhase.wait`
+  re-reads `_armed` every `HELD_POLL_S`. Root: a press signals the phase that waits on it. **Re-test:** a held wait
+  reads the command log once per press.
 
 - **A dataset-level measurement log grades under its definition's unlocked criterion** (w11-runner
   census, 11-28; wr-scorer, 11-29): `promptpotter/application/views/measurement_log.py::_leaderboard_page`
@@ -822,13 +816,6 @@ never a copy of history.
   **Held:** unreproduced at `2c7dff34e` (w7-small: `/campaigns/gone/pipeline` answers 404 with and
   without `at=`, over every hop shape); if the 400 recurs, capture the exact `at` the stale tab sent.
   **Re-test:** each campaign read of a deleted campaign answers 404.
-- **Readout words every look-ahead press as expiring** (readings-4/flight-ux, 11-18): `promptpotter/application/views/readout.py::_handle_sample_started`
-  — an every-round depth is narrated "(armed — expires when this round finishes scoring)" because
-  `SampleStartedRecord` carries `sample_lookahead`/`sample_abreast` but no `auto` — the record
-  should carry whether the press expires, so the narration reads a fact — **Rides with:** `area 11's
-  chain` — **Re-test:** `git grep -n "expires when this round" -- promptpotter`; still one hit means
-  it stands. EP 08 (12-02): the look-ahead flipped between "back to sequential" and "armed" 5 times at one
-  instant, and the operator asked on air that a speed set not reset after the round.
 - **The node surface re-words what `domain/` serves** (w11-web3 census, 11-28): `MeasurementRun.tsx`
   hand-writes "rejected" and its teaching sentences for an `invalid` arm, beside the served
   `domain/arms.py::ARM_END_INFO`; `SchemaTreeEditor.tsx::objectOf` forces `required` on every field and
@@ -836,10 +823,6 @@ never a copy of history.
   closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
   the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
   `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
-- **A wait is filed as one line per tick** (EP 08, 12-02): on a slow model, 844 of a readout's 1,760 lines were
-  10-second "still waiting" heartbeats (`domain/narration.py`, which def is [U]). A reader who opens the file sees
-  the heartbeats, not the round. Root: a wait is a state with a start, said once and aged by its reader, never said
-  again per tick. **Re-test:** a 10-minute wait on one cell leaves at most 2 lines in `readout.log`.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 

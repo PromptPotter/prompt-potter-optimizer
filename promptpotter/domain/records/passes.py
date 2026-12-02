@@ -49,9 +49,11 @@ class SampleStartedRecord(_Cell):
     position: int
     # Capped at the writer: the whole query is a dataset fact, in every measurement row.
     query_preview: Annotated[str, AfterValidator(lambda q: q[:120])] = ""
-    # The look-ahead the walk ran under: cells out per candidate, candidates sending at once.
+    # The look-ahead the walk ran under: cells out per candidate, candidates sending at once, and
+    # whether its press ends as the round finishes scoring.
     sample_lookahead: int = 1
     sample_abreast: int | Literal["all"] = 1
+    lookahead_expires: bool
 
 
 class SampleScoredRecord(_Cell):

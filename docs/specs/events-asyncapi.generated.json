@@ -8108,6 +8108,10 @@
             "title": "Individual Id",
             "type": "string"
           },
+          "lookahead_expires": {
+            "title": "Lookahead Expires",
+            "type": "boolean"
+          },
           "position": {
             "title": "Position",
             "type": "integer"
@@ -8175,7 +8179,8 @@
           "walk",
           "draw",
           "sample_total",
-          "position"
+          "position",
+          "lookahead_expires"
         ],
         "title": "SampleStartedRecord",
         "type": "object"

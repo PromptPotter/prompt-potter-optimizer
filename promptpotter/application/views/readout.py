@@ -189,8 +189,8 @@ class ReadoutProjection(Projection):
         self.sample_counter = 0
         # Folded off the launch's INIT, and the wiring's display metric.
         self._formula: CellFormula | None = None
-        # The look-ahead last read: cells per candidate, candidates at once.
-        self._sample_lookahead: tuple[int, int | Literal["all"]] | None = None
+        # The look-ahead last read: cells per candidate, candidates at once, whether it expires.
+        self._sample_lookahead: tuple[int, int | Literal["all"], bool] | None = None
         self._round_started_at: float | None = None
         self._standing_printed_for: str = ""
         self._block_racing: dict[int, int] = {}
@@ -452,11 +452,12 @@ class ReadoutProjection(Projection):
             self._write(f"  {ink}{GLYPH[said.tone]} {said.label}{tail}{RESET}")
 
     def _handle_sample_started(self, record: SampleStartedRecord) -> None:
-        window, qt = (record.sample_lookahead, record.sample_abreast), record.sample_total
-        if window == self._sample_lookahead:
+        window = (record.sample_lookahead, record.sample_abreast)
+        held, qt = (*window, record.lookahead_expires), record.sample_total
+        if held == self._sample_lookahead:
             return
         opening = self._sample_lookahead is None
-        self._sample_lookahead = window
+        self._sample_lookahead = held
         armed = window != (1, 1)
         if armed and PASSES[record.role].max_speed:
             tail = f" (a {record.role.value} pass runs at Max speed; no press reaches it)"
@@ -469,8 +470,10 @@ class ReadoutProjection(Projection):
             )
         elif opening:
             tail = f" — of {qt} samples (armed)" if qt else " (armed)"
-        elif armed:
+        elif armed and record.lookahead_expires:
             tail = " (armed — expires when this round finishes scoring)"
+        elif armed:
+            tail = " (armed — stands every round)"
         else:
             tail = " (back to sequential)"
         self._write(f"  {DIM}⇉ sample look-ahead {lookahead_axes(*window)}{tail}{RESET}")
