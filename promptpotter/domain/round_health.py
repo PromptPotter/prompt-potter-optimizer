@@ -132,6 +132,20 @@ class OriginReading(FrozenModel):
     none_right: bool
     # False where every cell it scored is right; `None` where it scored none.
     headroom: bool | None
+    # The misses it read against a truth, and those whose reply its matcher read out of form
+    # (`Grade.answer_form`: a fallback, or no span at all).
+    misses: int
+    misses_out_of_form: int
+
+    @property
+    def out_of_form(self) -> bool:
+        """Most of its misses are replies out of form: a format failure, never a skill one."""
+        return 2 * self.misses_out_of_form > self.misses
+
+    @property
+    def halts(self) -> bool:
+        """What a strict origin gate halts on, apart from its pipeline's health."""
+        return self.none_right or self.out_of_form
 
 
 class DegradationHealth(FrozenModel):

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pipeline_schema import (
     SCHEMA_RENAME_PARAM,
     NodeSearchNarrowing,
@@ -158,12 +158,19 @@ def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
     return rows[-ELECTION_ROUNDS_SHOWN:]
 
 
-def reelection_roster(rounds: Sequence[Round], *, parent: str) -> dict[str, RoundArm]:
-    """By label, every arm the ELECTIONS panel lists, the one the line stands on now left out."""
+class StandOn(NamedTuple):
+    """An arm `fork_proposal.stand_on` may name, and its reading over the arm the line stands on."""
+
+    at: RoundArm
+    reading: PairedReading
+
+
+def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
+    """By label, every arm the ELECTIONS panel lists, the one the line stands on now included."""
     roster: dict[ArmKey, tuple[str, RoundArm]] = {}
     for row in election_table_rows(rounds):
         for key in ((row.stood_on,) if row.stood_on is not None else ()) + row.unelected:
-            if key != parent and key not in roster:
+            if key not in roster:
                 label = arm_name(key, row.round.arms[key], row.round.round).label
                 roster[key] = (label, RoundArm(round=row.round.round, arm=key))
     return dict(roster.values())

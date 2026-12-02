@@ -78,6 +78,8 @@ class Reelection(FrozenModel):
 
     by: Principal
     reason: str
+    # The ending its selector filed, which the restatement displaces.
+    displaced: RoundEnding
 
 
 class Election(FrozenModel):
@@ -94,7 +96,8 @@ class Election(FrozenModel):
         description="`adopted`: round 0 adopted the origin `leading`; `crowned`: the round "
         "crowned `leading`; `moved`: "
         "the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on "
-        "`parent`, re-read on this round's cells."
+        "`parent`, re-read on this round's cells; `reelected`: a layer moved the line onto "
+        "`leading` after the close (`reelection`)."
     )
     parent: RoundArm | None = Field(
         description="The candidate the line stood on entering the round, re-read on its cells: the "
@@ -110,11 +113,10 @@ class Election(FrozenModel):
     deciding_pair: ReadPair | None = Field(
         default=None,
         description="`leading` (`b`) over `parent` (`a`) on the cells its selector paired them "
-        "on: the reading the round was decided on. Null where the selector banks none.",
+        "on: the reading the round was decided on; on a re-election, `leading` over the arm the "
+        "line stood on, on the cells both hold. Null where the selector banks none.",
     )
-    # The selector's own reason; ``None`` on the origin round, which chose between nobody.
-    verdict_reason: str | None = None
-    # ``None`` where the selector's pick stands; ``verdict_reason`` stays the selector's.
+    # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
 
     @model_validator(mode="after")
@@ -124,12 +126,20 @@ class Election(FrozenModel):
             raise ValueError(f"a round {self.ending.value} on its leader, and it names none")
         if held and self.parent is None:
             raise ValueError("a held round ends on its parent, and it names none")
+        if (self.ending is RoundEnding.REELECTED) != (self.reelection is not None):
+            raise ValueError("a re-election is its round's ending, and only it states one")
         return self
 
     @property
     def selected(self) -> ArmKey | None:
-        """THE pick: round 0 selects the origin it adopted."""
-        return self.leading if self.ending in (RoundEnding.ADOPTED, RoundEnding.CROWNED) else None
+        """THE pick: round 0 selects the origin it adopted, a re-election the arm it named."""
+        picks = (RoundEnding.ADOPTED, RoundEnding.CROWNED, RoundEnding.REELECTED)
+        return self.leading if self.ending in picks else None
+
+    @property
+    def selector_ending(self) -> RoundEnding:
+        """How the round's selector ended it, whatever a layer restated after."""
+        return self.ending if self.reelection is None else self.reelection.displaced
 
     @property
     def ended_on(self) -> ArmKey:
@@ -223,8 +233,9 @@ class Round(FrozenModel):
 
     @property
     def improved(self) -> bool:
-        """A promotion: the round's selector crowned an arm; an adopted origin promotes nothing."""
-        return self.election is not None and self.election.ending is RoundEnding.CROWNED
+        """A promotion: the round's selector crowned an arm; an adopted origin and a layer's
+        re-election promote nothing."""
+        return self.election is not None and self.election.selector_ending is RoundEnding.CROWNED
 
     @property
     def proposed(self) -> dict[ArmKey, ArmState]:

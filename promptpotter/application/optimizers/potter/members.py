@@ -117,7 +117,7 @@ from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
-from promptpotter.domain.fork import ForkDecline, RebaseRequest
+from promptpotter.domain.fork import Declined, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
 from promptpotter.domain.phase_acts import (
@@ -541,7 +541,7 @@ class L3Plan(LayoutNode):
 
 async def _run_transition[L: (L2Context, L3Plan)](
     layer: L, ctx: NodeContext, fire: Fire
-) -> tuple[TransitionResult, RebaseRequest | ForkDecline | None] | None:
+) -> tuple[TransitionResult, RebaseRequest | Declined | None] | None:
     """The layer under its own context (`NodeContext.fire`), with the fork its proposal asks, or
     why none may; ``None`` when the output never parsed."""
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
@@ -582,10 +582,10 @@ async def _run_transition[L: (L2Context, L3Plan)](
         else None
     )
     closed = layer.exit_act(ctx, result)
-    if isinstance(fork, ForkDecline):
+    if isinstance(fork, Declined):
         assert proposal is not None
         # The step's own record names the proposal and why no node took it; the readout prints it.
-        declined = TextFact(value=f"{proposal.reason} — {fork.value}")
+        declined = TextFact(value=f"{proposal.reason} — {fork.text}")
         closed = StepClosed(facts={**closed.facts, "fork declined": declined}, audit=closed.audit)
     ctx.read(Progress).phase(layer.phase.phase, "exit", closed)
     return result, fork

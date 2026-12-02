@@ -14,20 +14,23 @@ from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import MeasuredCell, find_rank
 from promptpotter.shared.answer_text import (
+    NO_SPAN,
+    AnswerSpan,
     extract_boxed_number,
     extract_gsm8k_number,
     extract_last_bold,
     extract_last_boxed,
     extract_plan_block,
     extract_solution,
+    span_number,
     text_list_items,
     text_list_rank,
 )
 
 
 def _gsm8k_match(predicted: str, ground_truth: str) -> float:
-    gt = extract_gsm8k_number(ground_truth)
-    pred = extract_gsm8k_number(predicted)
+    gt = span_number(extract_gsm8k_number(ground_truth))
+    pred = span_number(extract_gsm8k_number(predicted))
     if gt is None or pred is None:
         return 0.0
     return 1.0 if gt == pred else 0.0
@@ -43,7 +46,7 @@ def _aime_match(predicted: str, ground_truth: str) -> float:
     except (ValueError, AttributeError):
         return 0.0
 
-    pred_num = extract_boxed_number(predicted)
+    pred_num = span_number(extract_boxed_number(predicted))
     if pred_num is None:
         return 0.0
     try:
@@ -76,14 +79,14 @@ def _line_rank(facts: MeasuredCell) -> tuple[int | None, int]:
 
 def _label_match(predicted: str, ground_truth: str) -> float:
     """The tolerances are google-deepmind/bbeh ``evaluate.py``'s (``preprocess_sample`` + ``fuzzy_match``)."""
-    p = extract_last_bold(predicted).strip().strip("_").strip().lower()
+    p = extract_last_bold(predicted).text.strip().strip("_").strip().lower()
     p = p.replace(", ", ",").replace("**", "").split("\n")[0].removesuffix(".")
     if p.startswith("$") and p.endswith("$"):
         p = p[1:-1]
     for wrapper in ("boxed{", "text{", "texttt{"):
         if wrapper in p and p.endswith("}"):
             p = p[:-1].split(wrapper)[1]
-    g = extract_last_bold(ground_truth).strip().lower().replace(", ", ",")
+    g = extract_last_bold(ground_truth).text.strip().lower().replace(", ", ",")
     if p == g:
         return 1.0
     if len(p) == 3 and p[0] == "(" and p[-1] == ")":
@@ -120,7 +123,7 @@ def _squad_normalize(text: str) -> str:
 
 def _em_match(predicted: str, ground_truth: str) -> float:
     """SQuAD's ``normalize_answer`` on both sides, read off the span ``label_match`` reads; a reply with no span misses."""
-    span = extract_last_bold(predicted)
+    span = extract_last_bold(predicted).text
     if not span:
         return 0.0
     return 1.0 if _squad_normalize(span) == _squad_normalize(ground_truth) else 0.0
@@ -162,8 +165,7 @@ def _math_normalize(answer: str) -> str:
 
 
 def _math_match(predicted: str, ground_truth: str) -> float:
-    boxed = extract_last_boxed(predicted)
-    p = _math_normalize(boxed if boxed is not None else extract_last_bold(predicted))
+    p = _math_normalize(_math_answer(predicted).text)
     return 1.0 if p == _math_normalize(ground_truth) else 0.0
 
 
@@ -221,7 +223,7 @@ def _meeting_plan_match(predicted: str, ground_truth: str) -> float:
         for name, where, span, minutes in constraints
     }
     start = _clock(at)
-    steps = [step.strip() for step in extract_solution(predicted).split(".") if step.strip()]
+    steps = [step.strip() for step in extract_solution(predicted).text.split(".") if step.strip()]
     met = _meetings_met(steps, friends, place, start, gold["dist_matrix"])
     best = _meetings_met(gold["golden_plan"], friends, place, start, gold["dist_matrix"])
     return 1.0 if met == best else 0.0
@@ -241,7 +243,7 @@ def _blocksworld_plan_match(predicted: str, ground_truth: str) -> float:
     def clear(block: str | None) -> bool:
         return block in below and block not in below.values()
 
-    for line in extract_plan_block(predicted).lower().splitlines():
+    for line in extract_plan_block(predicted).text.lower().splitlines():
         if not (step := line.strip()):
             continue
         m = _BLOCKSWORLD_STEP_RE.fullmatch(step)
@@ -323,30 +325,34 @@ def _fields_match(predicted: str, ground_truth: str) -> float:
     return sum(hits.values()) / len(hits)
 
 
-def _number_answer(read: Callable[[str], float | None]) -> Callable[[str], str]:
-    def answer(text: str) -> str:
-        n = read(text)
-        if n is None:
-            return ""
-        return str(int(n)) if n.is_integer() else str(n)
+def _number_answer(read: Callable[[str], AnswerSpan]) -> Callable[[str], AnswerSpan]:
+    def answer(text: str) -> AnswerSpan:
+        span = read(text)
+        if (n := span_number(span)) is None:
+            return span
+        return span._replace(text=str(int(n)) if n.is_integer() else str(n))
 
     return answer
 
 
-def _list_answer(text: str) -> str:
-    return " | ".join(text_list_items(text))
+def _list_answer(text: str) -> AnswerSpan:
+    items = text_list_items(text)
+    return AnswerSpan(" | ".join(items), "in_form") if items else NO_SPAN
 
 
-def _math_answer(text: str) -> str:
-    boxed = extract_last_boxed(text)
-    return boxed if boxed is not None else extract_last_bold(text)
+def _math_answer(text: str) -> AnswerSpan:
+    """The last box; a reply that boxes nothing falls back to its last bold span, else last line."""
+    if (boxed := extract_last_boxed(text)) is not None:
+        return AnswerSpan(boxed, "in_form")
+    bold = extract_last_bold(text)
+    return bold if bold.form == "none" else bold._replace(form="fell_back")
 
 
 class Matcher(NamedTuple):
     score: Callable[..., float]
-    # The span `score` reads off a reply, as one string, `""` where it finds none; `None` where it
+    # The span `score` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it
     # reads no answer text.
-    answer: Callable[[str], str] | None
+    answer: Callable[[str], AnswerSpan] | None
     # What scoring reads; `""` where it compares the raw text.
     reads: str
     # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);

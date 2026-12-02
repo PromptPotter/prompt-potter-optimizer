@@ -446,17 +446,11 @@ class MapElites(optimizer_contract.RankingSelector):
         for e in archive:
             at = ArmKey(e.individual_id)
             standing[at] = max(e.score, standing.get(at, e.score))
-        verdict = (
-            f"placed {placed} of {len(offered)} arms, {kept} into an empty or outscored cell; the "
-            f"archive holds {len(archive)} of {len(calibration.centroids)} cells"
-            + (f", best {max(standing.values()):.3f}" if standing else "")
-        )
         ctx.put(DescriptorCalibration(calibration=calibration))
         ctx.put(EliteArchive(elites=archive))
         return Ranking(
             standing=standing,
             arms=placed_scores,
-            verdict_reason=verdict,
             ranked=[held[cid] for cid in standing],
         )
 

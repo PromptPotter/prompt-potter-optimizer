@@ -10,7 +10,6 @@ from promptpotter.application.views.render.primitives import (
     GREEN,
     RESET,
     YELLOW,
-    _fmt_delta,
     _node_block,
     _node_line,
     _node_top,
@@ -228,19 +227,18 @@ def render_round_verdict(
 
     selected = next((s.vs_reference for s in arms if s.election.selected), None)
     ending = None if v.election is None else v.election.ending
-    if v.improved:
-        # An arm that stopped short gets no reference rate: over a prefix it is a lift nobody measured.
-        lift = selected.on_whole_set if selected else None
-        detail.append(
-            f"vs reference {level_text(lift.rate_a, lift.measurand.unit)}, {_fmt_delta(lift)}"
-            if lift is not None
-            else "no matched reference — stopped before covering its reference's cells"
-        )
+    pair = None if v.election is None else v.election.deciding_pair
+    if v.election is not None and (stated := v.election.reelection) is not None:
         ended_on = "" if (head := v.head) is None else head.label
         out.append(
-            f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {headline}"
-            f" ({', '.join(detail)}){comp_tag}"
+            f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: "
+            f"{stated.reason}{comp_tag}"
         )
+    elif v.improved:
+        # The reading the round was decided on, never the pick's own draw beside it.
+        ended_on = "" if (head := v.head) is None else head.label
+        decided = f"{headline} on its own draw" if pair is None else pair.decided_text
+        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {decided}{comp_tag}")
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
         ended_on = "" if (head := v.head) is None else head.label
@@ -251,8 +249,8 @@ def render_round_verdict(
     else:
         detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]
         out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
-    if (election := v.election) is not None and election.verdict_reason:
-        out.append(f"  {DIM}why: {election.verdict_reason}{RESET}")
+    if pair is not None and (not v.improved or ending is RoundEnding.REELECTED):
+        out.append(f"  {DIM}decided on: {pair.decided_text}{RESET}")
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
     if level is not None and (caveat := level.caveat) is not None:
         out.append(

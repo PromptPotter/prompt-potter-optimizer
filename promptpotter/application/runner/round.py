@@ -253,7 +253,6 @@ def _round_result(
             vs_reference=measured.vs_reference,
             elects_on=elects_on,
             deciding_pair=selection.deciding_pair,
-            verdict_reason=selection.verdict_reason,
         ),
         priors=cycle.rounds,
         panel=ReadingState.PENDING,

@@ -329,22 +329,14 @@ class Pareto(optimizer_contract.RankingSelector):
             return Ranking(
                 standing={},
                 arms={},
-                verdict_reason="no candidate carries a verdict on every Pareto-set cell; none "
-                "is admitted",
                 ranked=kept,
             )
         aggregates = {cid: mean_on(scores) for cid, scores in candidates.items()}
         parent_id = draw_parent(candidates, pareto_set, replay.rng())
-        verdict = (
-            f"{len(admitted)} of {len(measured.arms)} arms passed the minibatch, joining "
-            f"{len(candidates)} candidates; best aggregate {max(aggregates.values()):.3f} on "
-            f"{len(pareto_set)} Pareto-set cells; next parent {parent_id[:8]}"
-        )
         ctx.put(ParetoScores(scores=candidates, parent_id=parent_id))
         return Ranking(
             standing={ArmKey(cid): aggregate for cid, aggregate in aggregates.items()},
             arms={ArmKey(cid): aggregates[cid] for cid in admitted},
-            verdict_reason=verdict,
             ranked=kept,
         )
 

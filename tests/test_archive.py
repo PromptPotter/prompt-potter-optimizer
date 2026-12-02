@@ -129,7 +129,7 @@ from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
-from promptpotter.domain.arms import ArmPosition, Measured
+from promptpotter.domain.arms import ArmPosition, Measured, arm_name
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import (
@@ -187,7 +187,7 @@ from promptpotter.domain.records.passes import SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.results_health import compute_round_health
+from promptpotter.domain.results_health import compute_round_health, origin_said
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.ruler import DeltaRuler
@@ -1621,6 +1621,14 @@ def test_a_line_rebased_onto_a_fork_names_the_fork_in_its_stop(world: World, lin
     assert forked.hop.cycle_id in stop.state.detail and "resume_divergence" in stop.state.detail, (
         f"the parent's stop names no fork it continues on: {stop.state.detail!r}"
     )
+    minted = adopted.stores.campaigns.last(forked.hop, CycleMintedRecord)
+    assert minted is not None and minted.fork is not None
+    at = minted.fork.from_candidate
+    close = adopted.stores.campaigns.standing_rounds(hop, moment=None).rounds[at.round]
+    label = arm_name(at.arm, close.arms[at.arm], at.round).label
+    assert f"standing on {label}," in stop.state.detail, (
+        f"the parent's stop names no arm its fork stands on: {stop.state.detail!r}"
+    )
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -2889,6 +2897,30 @@ def test_a_later_round_counts_an_origin_clean_only_where_its_pipeline_ran_clean(
             constant_floor=None,
         )
         assert later.prior_clean_rounds == clean, f"{said.count('')} errored cells read clean"
+
+
+def test_an_origin_whose_misses_are_mostly_out_of_form_says_so() -> None:
+    truths = ["TRUE"] * 20 + ["FALSE"] * 20
+    for misses, halts in (
+        (["TRUE"] * 20, True),
+        (["**TRUE**"] * 20, False),
+        (["TRUE"] * 10 + ["**TRUE**"] * 10, False),
+    ):
+        health, start = _origin_health(["**TRUE**"] * 20 + misses, truths)
+        assert start is not None and start.halts is halts, f"{misses[0]!r}: halts {not halts}"
+        said = origin_said(start, health)
+        detail = "" if said is None or said.key != "origin_out_of_form" else said.detail or ""
+        assert bool(detail) is halts, f"{misses[0]!r}: said {said}"
+        assert not halts or "20 of 20 misses" in detail, detail
+
+
+async def test_a_strict_gate_halts_an_origin_whose_misses_are_out_of_form(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setitem(FakeBackend.SKILL, None, 5)
+    ran = await world.campaign(origin_gate="strict", rounds=0, rows=24, formless=True)
+    end = ran.result.end
+    assert end.reason is StopReason.ORIGIN_GATE and "out of form" in (end.detail or ""), end
 
 
 async def test_a_strict_gate_halts_an_origin_with_none_right(

@@ -17,6 +17,7 @@ from promptpotter.application.optimizer_manifest import (
     RoundPlan,
     steered_selection,
 )
+from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
 from promptpotter.domain.campaign import Compare
@@ -163,6 +164,17 @@ class Cycle:
     @property
     def config(self) -> CampaignConfig:
         return self.session.bound_resolution.cycle.config
+
+    @property
+    def pairs(self) -> RoundPairs:
+        """What every pair this cycle reads in decision scope shares."""
+        session = self.session
+        return RoundPairs(
+            path=(session.hop,),
+            instrument_id=session.instrument_id,
+            dataset_hash=session.bank.dataset_hash,
+            measurands=tuple(grade_measurands(session.state.scoring.scorer)),
+        )
 
     @property
     def origin(self) -> OptSearchPoint:

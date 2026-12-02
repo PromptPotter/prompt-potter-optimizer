@@ -29,7 +29,6 @@ from promptpotter.application.scoring.arm_states import (
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import (
     MemberRows,
-    RoundPairs,
     fresh_cells,
     grade_measurands,
     read_pair,
@@ -413,13 +412,7 @@ async def measure_population(
     # Never in a `finally`: an unwound round did not score.
     cycle.session.span.control.spend_sample_lookahead()
     # The shared anchor's single-draw noise is correlated across arms, so it favours none.
-    session = cycle.session
-    pairs = RoundPairs(
-        path=(session.hop,),
-        instrument_id=session.instrument_id,
-        dataset_hash=session.bank.dataset_hash,
-        measurands=tuple(grade_measurands(session.state.scoring.scorer)),
-    )
+    pairs = cycle.pairs
     # A re-read individual is named by this round's slot, never the one it was first walked in.
     names = {
         key: arm_name(key, arm, rr.round) for rr in cycle.rounds for key, arm in rr.arms.items()

@@ -262,12 +262,13 @@ class World:
         origin_gate: str | None = None,
         panel_gate: str | None = None,
         down: bool = False,
+        formless: bool = False,
         budget: Budget | None = None,
         cell_usd: float = 0.0,
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does; *origin_gate* gates
-        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches. *cell_usd* is the cost each cell reports, which *budget*
+        its origin, *panel_gate* its rounds' panels, and *down* has the backend refuse every cell, as the `--gated` leg launches; *formless* has it answer out of the reply form. *cell_usd* is the cost each cell reports, which *budget*
         cuts a round by."""
         config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
         gates = {
@@ -279,7 +280,7 @@ class World:
             gated = config.optimization.model_copy(update=gates)
             config = config.model_copy(update={"optimization": gated})
         self._lay(Script(config, rows, hardness, cell_usd))
-        self.net.backend.down = down
+        self.net.backend.down, self.net.backend.formless = down, formless
         session, result = await run_campaign(
             DATASET,
             stated(config),

@@ -265,6 +265,7 @@ module = [
     "promptpotter.application.bench.node_context",
     "example_optimizer.*",
     "test_identity",
+    "test_scoring",
 ]
 disable_error_code = ["type-abstract"]
 

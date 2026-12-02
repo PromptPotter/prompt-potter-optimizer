@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Any, Self
 
 from promptpotter.application.optimizer_contract import Lineage, NodeContext
+from promptpotter.application.optimizers.potter.dispatch.bundle import StandOn
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     ForkProposal,
     StandingForkProposal,
@@ -23,10 +24,17 @@ from promptpotter.application.optimizers.potter.records import (
     LayerCounters,
     Recombination,
 )
-from promptpotter.domain.fork import ConfigOverrides, ForkDecline, ForkTrigger, RebaseRequest
+from promptpotter.domain.arms import ArmState, Cut
+from promptpotter.domain.fork import (
+    ConfigOverrides,
+    Declined,
+    ForkDecline,
+    ForkTrigger,
+    RebaseRequest,
+)
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.origin_panel import StallEffect
-from promptpotter.domain.paired_reading import RoundArm
+from promptpotter.domain.paired_reading import PairedReading, ReadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.decision import DecisionInputs
@@ -276,9 +284,21 @@ class Fire:
     ask: LadderAsk | None
 
 
+def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
+    """A re-election stands on an arm its walk never cut that reads, on the cells it shares with
+    the arm the line stands on, no lower than it."""
+    if isinstance(arm, Cut):
+        return Declined(ForkDecline.CUT)
+    if not isinstance(reading, ReadPair):
+        return Declined(ForkDecline.UNPAIRED, reading.state.value)
+    if reading.headline.estimate.value < 0:
+        return Declined(ForkDecline.BELOW, reading.decided_text)
+    return None
+
+
 def rebase_request(
-    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, RoundArm]
-) -> RebaseRequest | ForkDecline:
+    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, StandOn]
+) -> RebaseRequest | Declined:
     lineage = ctx.read(Lineage)
     # The round it fired off, closed before the opening it fires in.
     round_num = lineage.rounds[-1].round
@@ -291,16 +311,23 @@ def rebase_request(
     # The parse closed `stand_on` on the offer (`schemas.py::fork_proposal_model`).
     stand_on = proposal.stand_on if isinstance(proposal, StandingForkProposal) else ""
     if stand_on:
-        at = offer[stand_on]
+        at, reading = offer[stand_on]
         branch: int | ForkDecline = at.round
         held = next(rr for rr in lineage.rounds if rr.round == at.round)
         assert held.election is not None, "ELECTIONS lists only rounds that elected"
-        if held.election.selected != at.arm:
-            hangs_from = lineage.reelected(at, Reelection(by=issued_by, reason=reason))
+        # Standing on the arm its round ended on forks off it; any other arm is a re-election.
+        if held.election.ended_on != at.arm:
+            if (declined := stand_decline(held.arms[at.arm], reading)) is not None:
+                return declined
+            assert isinstance(reading, ReadPair), "a declined reading never re-elects"
+            stated = Reelection(
+                by=issued_by, reason=reason, displaced=held.election.selector_ending
+            )
+            hangs_from = lineage.reelected(at, stated, reading)
     else:
         branch = lineage.branch_round(changing=unlock)
     if isinstance(branch, ForkDecline):
-        return branch
+        return Declined(branch)
 
     return RebaseRequest(
         fork_from_round=branch + 1,

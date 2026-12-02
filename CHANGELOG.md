@@ -9,6 +9,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **Each sample says how its answer was read**: in the form the prompt asked for, by a fallback, or not at all. A start that misses because its replies ignore the form says so and points at the form, and an empty reply cut at its length reads as cut, not wrong.
+- **A round's headline is the reading it was decided on**, the same pair everywhere it shows.
+- **A re-election is its own round ending**, never a crown, and a fork never stands on a candidate measured on fewer samples or reading lower than the one it would replace.
 - **A campaign's page follows its forks**: a campaign named alone (its page, `dashboard`, `set-limits`, `resume --campaign`) answers its live line, so a fork no longer strands the page on a retired cycle or refuses "has 4 cycles; name one".
 - **A reply cut off at its token limit is asked again**, never repaired into an answer.
 - **A resume refuses only where the model's settings the run used moved**, and names that setting; a change elsewhere on the model's card, such as its context length, no longer refuses with two equal hashes.

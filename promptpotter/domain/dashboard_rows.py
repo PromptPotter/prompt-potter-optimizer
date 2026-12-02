@@ -473,14 +473,18 @@ class ServedRound(FrozenModel):
     leading: ArmName | None = Field(
         description="The ONE arm this round is read off, as its selector named it and never "
         "re-ranked: the crown, the leader the line moved to, on a held round the challenger "
-        "`verdict_reason` names as its best, at round 0 the origin. `panel_precision` is "
+        "`decided_on` reads, at round 0 the origin. `panel_precision` is "
         "measured on it. Null where the selector could read no arm."
     )
     ending: RoundEnding | None = Field(
         description="How the round ended on `leading` (`Election.ending`); `adopted` at round 0; "
         "null where the round holds no election."
     )
-    verdict_reason: str | None = None
+    decided_on: str | None = Field(
+        default=None,
+        description="The reading the round was decided on, worded "
+        "(`ReadPair.decided_text`); null where its selector decides on no pair.",
+    )
     # The round's own arms: a reference it re-read is no row of it.
     candidates: list[DashboardCandidate] = Field(default_factory=list)
     # Measurement order, off the longest candidate sequence: PoBB truncates losers.
@@ -614,7 +618,9 @@ def served_rounds(
                 if leading is None
                 else arm_name(leading, close.arms[leading], close.round),
                 ending=ending,
-                verdict_reason=None if election is None else election.verdict_reason,
+                decided_on=None
+                if election is None or election.deciding_pair is None
+                else election.deciding_pair.decided_text,
                 candidates=[
                     DashboardCandidate(
                         reading=reading

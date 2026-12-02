@@ -61,7 +61,6 @@ from promptpotter.application.views.render.review import (
     schema_repairs,
 )
 from promptpotter.application.views.render.sample import fmt_query_result
-from promptpotter.domain.arm_reading import ScoreboardRankKey, scoreboard_rank_key
 from promptpotter.domain.arms import (
     Concluded,
     Cut,
@@ -79,7 +78,7 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.dashboard_rows import served_rounds
-from promptpotter.domain.paired_reading import level_text, lift_text
+from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import (
     CellFormula,
@@ -175,9 +174,6 @@ class ReadoutProjection(Projection):
         self._formula: CellFormula | None = None
         # The look-ahead last read: cells per candidate, candidates at once.
         self._sample_lookahead: tuple[int, int | Literal["all"]] | None = None
-        self._round_best_key: ScoreboardRankKey | None = None
-        self._round_best_fitness: float | None = None
-        self._round_best_label: str | None = None
         self._round_started_at: float | None = None
         self._standing_printed_for: str = ""
         self._block_racing: dict[int, int] = {}
@@ -273,9 +269,6 @@ class ReadoutProjection(Projection):
                 parent = self._closed_round(act.parent_round)
                 rendered = render_round_start(act, record.round, parent, self._schema)
                 self._opened = act
-                self._round_best_key = None
-                self._round_best_fitness = None
-                self._round_best_label = None
                 self._round_started_at = time.monotonic()
             case ProposeClosed():
                 assert record.round is not None, "a population is its round's"
@@ -420,7 +413,7 @@ class ReadoutProjection(Projection):
 
     def _elected(self, election: Election | None) -> None:
         """One line and no numbers: the board, reason and overlap series follow in the round's block."""
-        if election is None or not election.verdict_reason:
+        if election is None or election.ending is RoundEnding.ADOPTED:
             return
         key = election.selected
         self._write(
@@ -579,22 +572,6 @@ class ReadoutProjection(Projection):
             self._write(f"  {_box_bottom_info(summary.detail_lines[-1], width=w)}")
         else:
             self._write(f"  {_box_bottom(width=w)}")
-
-        if fold is not None and fold.fitness is not None:
-            self._write(self._fmt_round_leader(label, fold.fitness, fold))
-
-    def _fmt_round_leader(self, label: str, fitness: float, fold: ScoreSummary) -> str:
-        key, unit = scoreboard_rank_key(fold.composite_fitness, fitness), fold.fitness_unit
-        new_round_max = self._round_best_key is None or key > self._round_best_key
-        if new_round_max:
-            self._round_best_key = key
-            self._round_best_fitness = fitness
-            self._round_best_label = label
-            return f"  {GREEN}★ leader: {label} {level_text(fitness, unit)}{RESET}"
-        gap = fitness - (self._round_best_fitness or fitness)
-        prior = self._round_best_label or "leader"
-        lead = f"{level_text(fitness, unit)}  ({lift_text(gap, unit)} from {prior})"
-        return f"  {DIM}→ {label} {lead}{RESET}"
 
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
         self.sample_counter = 0

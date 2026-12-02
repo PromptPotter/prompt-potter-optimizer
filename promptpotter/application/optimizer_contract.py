@@ -240,8 +240,13 @@ class Lineage(CycleRead, Protocol):
     def rounds(self) -> Sequence[Round]:
         """Sealed: a round's optimizer state opens only through ``recall`` / ``slice``, which check what the node declares."""
 
-    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundClosedRecord:
-        """Round *at* restated as electing its arm *by* a layer; the selector's verdict stays its own."""
+    def stood_on_reading(self, at: RoundArm) -> PairedReading:
+        """*at*'s arm (`b`) over the arm the line stands on (`a`), on the cells both hold."""
+
+    def reelected(
+        self, at: RoundArm, reelection: Reelection, reading: ReadPair
+    ) -> RoundClosedRecord:
+        """Round *at* restated as ending ``reelected`` on its arm, on the *reading* it stood on."""
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
         """The closed round a fork of this line stands on (UCB over the campaign's lineage), else why none may."""
@@ -759,7 +764,6 @@ class Selection:
     ending: Decided | Literal[RoundEnding.ADOPTED]
     # The arms that entered the election, which a selector narrowing `MeasuredRound.electable` counts.
     electable: int
-    verdict_reason: str | None
     # What the selector keeps, best first: the next population, cut by a survival node where the
     # walk names one (`Survivor`), else whole.
     ranked: Sequence[OptSearchPoint]
@@ -873,7 +877,6 @@ class Ranking:
     standing: Mapping[ArmKey, float]
     # This round's arms it read, in walk order, on that score: a held round leads with the best.
     arms: Mapping[ArmKey, float]
-    verdict_reason: str
     # What it keeps, best first (`Selection.ranked`).
     ranked: Sequence[OptSearchPoint]
 
@@ -904,7 +907,6 @@ class RankingSelector(Selector, Protocol):
             leading=crown or max(challengers, key=challengers.__getitem__, default=None),
             ending=RoundEnding.HELD if crown is None else RoundEnding.CROWNED,
             electable=len(measured.electable),
-            verdict_reason=ranking.verdict_reason,
             ranked=ranking.ranked,
         )
 

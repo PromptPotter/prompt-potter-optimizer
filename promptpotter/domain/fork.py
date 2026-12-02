@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import enum
-from typing import Self
+from typing import NamedTuple, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -42,6 +42,20 @@ class ForkDecline(enum.Enum):
         "every pick holding a θ is the origin or the one the line stands on, and the fork "
         "changes nothing, so it would replay what it left"
     )
+    CUT = "the arm it names to stand on was cut before its draw's end"
+    UNPAIRED = "the arm it names to stand on shares no read cells with the arm the line stands on"
+    BELOW = "the arm it names to stand on reads below the arm the line stands on"
+
+
+class Declined(NamedTuple):
+    """A fork no node took: why, and the reading a re-election was declined on."""
+
+    why: ForkDecline
+    reading: str | None = None
+
+    @property
+    def text(self) -> str:
+        return self.why.value if self.reading is None else f"{self.why.value}: {self.reading}"
 
 
 # Derived from the trigger, never stored. Exhaustiveness is checked at import below.

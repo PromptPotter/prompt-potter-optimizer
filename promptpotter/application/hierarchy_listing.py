@@ -168,14 +168,14 @@ def _bench_row(state: ReadingState, bench: BenchScore | None) -> Figure:
     selected = None if bench is None else bench.selected
     level = None if selected is None else selected.level
     notes = [READING_STATE_INFO[state].sentence]
-    # How far a pass got rides the sentence, where it stopped short of its rows.
-    if (
-        bench is not None
-        and (scored := bench.status.scored) is not None
-        and (expected := bench.status.expected) is not None
-        and scored < expected
-    ):
-        notes.append(f"{scored} of {expected} rows")
+    # The rows its level stands on ride the sentence, always, and whether its pass stopped short.
+    if bench is not None and (scored := bench.status.scored) is not None:
+        expected = bench.status.expected
+        notes.append(
+            f"{scored} rows"
+            if expected is None
+            else f"{scored} of {expected} rows" + (", stopped short" if scored < expected else "")
+        )
     return _figure(
         "bench",
         "Bench",

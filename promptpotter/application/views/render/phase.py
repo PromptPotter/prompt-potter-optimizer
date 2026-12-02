@@ -28,7 +28,7 @@ from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
-from promptpotter.domain.paired_reading import Estimate, ReadingState, level_text
+from promptpotter.domain.paired_reading import CoverageState, Estimate, level_text
 from promptpotter.domain.phases import (
     STOP_REASON_INFO,
     PauseCause,
@@ -131,19 +131,20 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
 
 def round_verdict_basis(round_result: Round) -> list[str]:
     lines: list[str] = []
-    # The verdict line's point estimate reads the same on a round that resolved nothing; the interval separates them.
+    # The pair the round was decided on: its interval separates a resolved round from one that
+    # resolved nothing, which read the same point.
     election = round_result.election
-    selected = None if election is None else election.selected
-    reading = None if selected is None else round_result.vs_reference(selected)
-    if reading is not None and reading.state is ReadingState.READ:
-        lift = reading.headline
+    if election is not None and (pair := election.deciding_pair) is not None:
+        stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
         verdict = (
             "clears 0"
-            if lift.separated
-            else f"{YELLOW}spans 0 — not separated from its reference{RESET}"
+            if pair.headline.separated
+            else f"{YELLOW}spans 0 — not separated from the parent{RESET}"
         )
         lines.append(
-            f"lift vs reference: {lift.estimate.text} on {fmt_coverage(reading.coverage)}  |  {verdict}"
+            f"decided on {fmt_coverage(pair.coverage)}"
+            + (", stopped before covering its parent's cells" if stop else "")
+            + f"  |  {verdict}"
         )
 
     # The ONLY line two rounds can be differenced on: every other number is read on the subset this round bought.

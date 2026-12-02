@@ -459,18 +459,11 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         inputs = PopulationKept(survivors=measured.electable, earlier=earlier)
         ranked = ctx.read(Replay).decide(inputs, inputs.rank(measured.rows))
         carried = lineage.population
-        verdict = (
-            f"ranked {len(ranked)} surviving arms by mean score on every cell each was read "
-            f"on; best {measured.labels[ranked[0]]}"
-            if ranked
-            else f"no arm survived the race; the population of {len(carried)} stands"
-        )
         # The incumbent races as an arm, so it stands on the score every arm does.
         means = inputs.means(measured.rows)
         return Ranking(
             standing=means,
             arms=means,
-            verdict_reason=verdict,
             ranked=[measured.arms[key].individual for key in ranked] if ranked else carried,
         )
 

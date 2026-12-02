@@ -82,8 +82,7 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         return contract.Proposals([])
 
     def select(self, _ctx: NodeContext, measured: contract.MeasuredRound) -> contract.Selection:
-        adopted = RoundEnding.ADOPTED
-        return contract.Selection(measured.parent.key, adopted, 0, verdict_reason=None, ranked=())
+        return contract.Selection(measured.parent.key, RoundEnding.ADOPTED, 0, ranked=())
 
 
 def checkin_plan(cycle: Cycle) -> RoundPlan:
@@ -121,13 +120,14 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
     Every launch asks it: at round 0's crown, or replayed at the loop's start (`run_round_loop`)."""
     cycle, health = ctx.cycle, result.health
     session, config = cycle.session, cycle.config
-    # Its two readings, each by name: an unclean pipeline, and an origin no reply of which is right.
+    # Its two readings, each by name: an unclean pipeline, and an origin whose replies are none
+    # right or mostly out of form.
     words: list[str] = []
     if (reading := health_reading(ctx.round_num, health)) is not None:
         words.append(f"{reading.title}: {reading.advice}")
-    if (start := result.start) is not None and start.none_right:
+    if (start := result.start) is not None and start.halts:
         said = origin_said(start, health)
-        assert said is not None, "an origin read none right says so"
+        assert said is not None, "an origin that halts says why"
         words.append(f"{said.label}: {said.detail}")
     if (
         config.optimization.origin_gate == "strict"

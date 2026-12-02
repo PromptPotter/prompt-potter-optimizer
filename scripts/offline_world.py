@@ -75,7 +75,7 @@ if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
 
 # What the world answers, by version: an edit to any edge's answer bumps it, so a trace names its world.
-WORLD = "2"
+WORLD = "3"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
@@ -835,8 +835,14 @@ class FakeBackend:
         self.lag = 1
         # A test's own answers: whether the cell of (prompt, query) is right, in place of the skill.
         self.answers: Callable[[str, str], bool] | None = None
+        # Whether a label is answered out of the reply form its scorer asks (bare, never bolded).
+        self.formless = False
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
+
+    def _said(self, label: str) -> str:
+        """A label in the form `label_match` asks: bolded, unless `formless` or the pipeline's ERROR."""
+        return label if self.formless or label == "ERROR" else f"**{label}**"
 
     def declared(self, *_: Any) -> dict[str, Any]:
         """The graph `/pipeline` serves: an in-process connector's `pipeline_declaration`."""
@@ -936,7 +942,7 @@ class FakeBackend:
             "status": "success",
             "message": "ok",
             "data": {
-                "final_ranking": [{"candidate": label, "relevance_score": 1.0}],
+                "final_ranking": [{"candidate": self._said(label), "relevance_score": 1.0}],
                 "reasoning_trace": f"offline trace for k={k}",
                 "diagnostics": {"step_statuses": {terminal: "success"}, "warnings": []},
                 "step_timings": {terminal: 1.0},

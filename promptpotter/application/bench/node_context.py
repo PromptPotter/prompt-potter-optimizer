@@ -43,11 +43,12 @@ from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.matchers import admits
+from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.sample_measurement import interpolate_pipeline_params
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
-from promptpotter.domain.arms import ArmRole, Proposal, Proposed
+from promptpotter.domain.arms import ArmRole, Proposal, Proposed, arm_name, walked_short
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
@@ -66,7 +67,14 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
+from promptpotter.domain.paired_reading import (
+    ArmKey,
+    CellSetName,
+    PairedReading,
+    ReadingState,
+    ReadPair,
+    RoundArm,
+)
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
@@ -253,17 +261,41 @@ class BenchLineage(_BenchRead, Lineage):
     def rounds(self) -> Sequence[Round]:
         return self._cycle.sealed_rounds
 
-    def reelected(self, at: RoundArm, reelection: Reelection) -> RoundClosedRecord:
+    def stood_on_reading(self, at: RoundArm) -> PairedReading:
+        cycle = self._cycle
+        pairs, rounds = cycle.pairs, cycle.rounds
+
+        def member(key: ArmKey) -> MemberRows:
+            rr = next(rr for rr in reversed(rounds) if key in rr.arms)
+            arm = rr.arms[key]
+            return pairs.member(
+                key,
+                own_rows(rounds, key),
+                name=arm_name(key, arm, rr.round),
+                role=None,
+                cut=walked_short(arm),
+            )
+
+        return pairs.read(
+            member(ArmKey(cycle.parent.id)),
+            member(at.arm),
+            cell_set=CellSetName.MEASURED_BY_BOTH,
+            cells=None,
+            measurands=pairs.measurands[:1],
+        )
+
+    def reelected(
+        self, at: RoundArm, reelection: Reelection, reading: ReadPair
+    ) -> RoundClosedRecord:
         cycle = self._cycle
         session = cycle.session
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
         assert held.election is not None, "a re-election restates a round that elected"
         election = held.election.model_copy(
-            # The deciding pair read the selector's leader, which a re-election displaces.
             update={
                 "leading": at.arm,
-                "ending": RoundEnding.CROWNED,
-                "deciding_pair": None,
+                "ending": RoundEnding.REELECTED,
+                "deciding_pair": reading,
                 "reelection": reelection,
             }
         )

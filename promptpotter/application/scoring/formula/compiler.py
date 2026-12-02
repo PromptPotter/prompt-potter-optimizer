@@ -281,7 +281,7 @@ PIPELINE_BOUND_NAMES: frozenset[str] = PIPELINE_KEYS - CELL_INTRINSIC_NAMES
 _INTRINSIC_PROBE = MeasuredCell.from_wire(
     {"sample_key": "_", "pipeline_data": {"step_tokens": {"_": {}}}}
 )
-_RANKED_PROBE = Grade(None, None, None, None, None, 0)
+_RANKED_PROBE = Grade(None, None, None, None, None, None, 0)
 
 assert (
     set(cell_namespace(_INTRINSIC_PROBE, _RANKED_PROBE)) - set(_INTRINSIC_PROBE.pipeline.terms())

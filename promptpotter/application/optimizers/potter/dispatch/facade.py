@@ -21,6 +21,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
     PoolParent,
     RecombinationOffer,
+    StandOn,
     l1_target_schema,
     reelection_roster,
 )
@@ -64,7 +65,6 @@ from promptpotter.domain.optimizer_template import (
     InjectionBreakdown,
     OptimizerPromptTemplate,
 )
-from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import EARNED_SOURCE, Access, BlockPool, DemoPool, PoolEntry
@@ -542,12 +542,16 @@ class PotterView:
             and self.exploration_budget != ExplorationBudget.TIGHT
         )
 
-    @property
-    def reelect_offer(self) -> dict[str, RoundArm]:
+    @functools.cached_property
+    def reelect_offer(self) -> dict[str, StandOn]:
         """What `fork_proposal.stand_on` may name, by label; empty withdraws the panel and the field."""
         if not (self.rebase_offered and self.ctx.knobs(EscalationKnobs).reelect_capability):
             return {}
-        return reelection_roster(self.measured_rounds, parent=self.parent.id)
+        lineage = self.ctx.read(Lineage)
+        return {
+            label: StandOn(at, lineage.stood_on_reading(at))
+            for label, at in reelection_roster(self.measured_rounds).items()
+        }
 
     @property
     def terminate_offer(self) -> str | None:

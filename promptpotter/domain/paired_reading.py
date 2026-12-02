@@ -648,6 +648,19 @@ class ReadPair(_Paired):
             (lift for lift in (self.headline, *self.beside) if lift.measurand.key == key), None
         )
 
+    @property
+    def decided_text(self) -> str:
+        """THE wording of a round decided on this pair: `b`'s level over `a`'s on the set, the lift
+        with its interval, its wins and losses, and its n of the set."""
+        lift, cover = self.headline, self.coverage
+        unit = lift.measurand.unit
+        return (
+            f"{level_text(lift.rate_b, unit)} against {level_text(lift.rate_a, unit)} "
+            f"{CELL_SET_NAME_WORDS[self.cell_set.name]}, lift {lift.estimate.text} "
+            f"({lift.flips.gained} won, {lift.flips.lost} lost, n={cover.scored} of "
+            f"{self.cell_set.size}{'' if cover.state is CoverageState.COMPLETE else ', ' + cover.state.value})"
+        )
+
     def reference_level(self, key: str) -> float | None:
         lift = self.lift(key) if self.on_whole_set is not None else None
         return None if lift is None else lift.rate_a

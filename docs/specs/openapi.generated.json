@@ -6634,7 +6634,7 @@
                 "type": "null"
               }
             ],
-            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on. Null where the selector banks none."
+            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on; on a re-election, `leading` over the arm the line stood on, on the cells both hold. Null where the selector banks none."
           },
           "electable": {
             "title": "Electable",
@@ -6645,7 +6645,7 @@
           },
           "ending": {
             "$ref": "#/components/schemas/RoundEnding",
-            "description": "`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on this round's cells."
+            "description": "`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on this round's cells; `reelected`: a layer moved the line onto `leading` after the close (`reelection`)."
           },
           "leading": {
             "anyOf": [
@@ -6679,17 +6679,6 @@
                 "type": "null"
               }
             ]
-          },
-          "verdict_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verdict Reason"
           },
           "vs_reference": {
             "additionalProperties": {
@@ -14887,6 +14876,9 @@
           "by": {
             "$ref": "#/components/schemas/Principal"
           },
+          "displaced": {
+            "$ref": "#/components/schemas/RoundEnding"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -14894,7 +14886,8 @@
         },
         "required": [
           "by",
-          "reason"
+          "reason",
+          "displaced"
         ],
         "title": "Reelection",
         "type": "object"
@@ -15261,12 +15254,13 @@
         "type": "object"
       },
       "RoundEnding": {
-        "description": "How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its\nuncrowned leader the line moved to, or held on its parent.",
+        "description": "How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its\nuncrowned leader the line moved to, held on its parent, or on the arm a layer re-elected.",
         "enum": [
           "adopted",
           "crowned",
           "moved",
-          "held"
+          "held",
+          "reelected"
         ],
         "title": "RoundEnding",
         "type": "string"
@@ -16743,6 +16737,18 @@
             "title": "Candidates",
             "type": "array"
           },
+          "decided_on": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reading the round was decided on, worded (`ReadPair.decided_text`); null where its selector decides on no pair.",
+            "title": "Decided On"
+          },
           "ending": {
             "anyOf": [
               {
@@ -16777,7 +16783,7 @@
                 "type": "null"
               }
             ],
-            "description": "The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the leader the line moved to, on a held round the challenger `verdict_reason` names as its best, at round 0 the origin. `panel_precision` is measured on it. Null where the selector could read no arm."
+            "description": "The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the leader the line moved to, on a held round the challenger `decided_on` reads, at round 0 the origin. `panel_precision` is measured on it. Null where the selector could read no arm."
           },
           "measured": {
             "description": "The samples `selection` holds, each once, in id order.",
@@ -16848,17 +16854,6 @@
             },
             "title": "Selection Movement",
             "type": "array"
-          },
-          "verdict_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Verdict Reason"
           }
         },
         "required": [

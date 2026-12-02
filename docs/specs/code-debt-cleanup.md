@@ -160,6 +160,9 @@ read standing rounds off the ledger.
   under the same `(walk, draw="own")`, on 60 lines of capo-pobb's rounds 2–4, paused or not. Root: either that
   read is its own walk, or it files no line for a cell its walk already holds. **Re-test:** no arm's lines hold
   one `(walk, draw, cell)` twice in any offline leg.
+- **The overlap read builds the decision pair a second time** (x13-form, 12-02): `runner/measure.py::measure_overlap`
+  spells `RoundPairs`' fields inline beside `Cycle.pairs`. Root: one builder of a round's decision-scope pair.
+  **Re-test:** `measure_overlap` reads `Cycle.pairs`.
 - **Two rules choose an arm's standing cell** (x13-walk2, 12-02): `domain/cycle_state.py::_take` (the last line
   wins, moved to the end) feeds `StandingArm.cells`, while `domain/scoring.py::CellSheet.filled_from` (by rank,
   position kept) feeds `StandingArm.rows` and the close. Root: one fold, one rule. **Re-test:** one def chooses
@@ -1007,6 +1010,15 @@ budgets.
   "follows its trigger when the page moves it", on fake timers and a `getBoundingClientRect` spy on
   `Element.prototype` that the first never restores. Unread: whether the spy leaks across facts in one worker or
   the placement reads a frame the fake clock does not drive. **Re-test:** `gate.py --web` green three runs running.
+- **The offline world's label hits all came through the fallback** (x13-form, 12-02): at its base, all 9,756
+  `label_match` hits on the offline legs came from `extract_last_bold`'s last-line fallback, because the world
+  answered bare labels (it now answers the form, `WORLD` 3). That is evidence about the world, not models: it
+  decides nothing about keeping the fallback. **Next:** count `answer_form=fell_back` on a paid run's hits before
+  deciding. **Re-test:** a run's readout counts its hits by `answer_form`.
+- **A security fact reads another worker's draft under parallel load** (x13-form, 12-02):
+  `tests/test_security.py::test_a_host_over_stdio_acts_in_the_terminals_account_as_the_in_process_door_does`
+  saw a draft whose `pipeline` differs, in a parallel run only; alone and on rerun it passes. Suspected root:
+  draft state shared between workers. **Re-test:** the file green under `-n 16` five runs running.
 - **The e2e fake issuer's failure leaves no cause on record** (x13-health, 12-02): playwright's
   `e2e/cold/onboarding-signed-in.spec.ts` failed once with "serve.mjs exited 2" (`webapp/e2e/fake_issuer.ts`),
   none of the child's output in the gate log, and passed on rerun. Root: the issuer's child output is relayed

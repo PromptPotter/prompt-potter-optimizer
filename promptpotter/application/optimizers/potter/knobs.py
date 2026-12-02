@@ -272,8 +272,10 @@ class EscalationKnobs(StrictModel):
             "L2/L3 re-election, a ``fork_proposal`` naming ``stand_on``. When True and "
             "``rebase_capability`` holds, the ``rebase_capability`` injection adds the "
             "ELECTIONS table (each round's pick, locked in or on the full panel, its later "
-            "reads as the parent, the arms it beat) and L2 + L3 may stand the fork on any arm "
-            "listed there; its round is restated electing that arm on the fork's ledger. When "
+            "reads as the parent, the arms it beat) and the STAND ON panel (each arm read against "
+            "the arm the line stands on); L2 + L3 may stand the fork on any arm listed there, "
+            "its round restated ``reelected`` onto that arm on the fork's ledger, unless the arm "
+            "was cut or reads lower (``escalation.py::stand_decline``). When "
             "False, the table renders nowhere and the field is off the wire."
         ),
     )

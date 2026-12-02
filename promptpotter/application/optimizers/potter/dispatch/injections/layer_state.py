@@ -29,7 +29,13 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_plural
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import ArmKey, level_text
+from promptpotter.domain.paired_reading import (
+    ArmKey,
+    PairedReading,
+    ReadingState,
+    ReadPair,
+    level_text,
+)
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -290,14 +296,33 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
     # The one carrier of the labels `fork_proposal.stand_on` names, so it renders only beside the field.
     rounds = b.measured_rounds
     lines = [_election_line(row, rounds) for row in election_table_rows(rounds)]
-    return [Item(directive + _STAND_ON_TEXT), Item("\n".join([_ELECTIONS_HEADER, *lines]))]
+    stand = [f"  {label}: {_stand_on_read(s.reading)}" for label, s in b.reelect_offer.items()]
+    return [
+        Item(directive + _STAND_ON_TEXT),
+        Item("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand])),
+    ]
 
 
 _STAND_ON_TEXT = (
-    " It may set stand_on = an arm label from ELECTIONS: the fork then continues from that arm, "
+    " It may set stand_on = an arm label from STAND ON: the fork then continues from that arm, "
     "its round re-elected to it, instead of where the engine would stand it — only where that "
-    "arm's cells contradict the pick that stands."
+    "arm's cells contradict the pick that stands. An arm cut before its draw's end, or reading "
+    "below the arm the line stands on, is declined."
 )
+
+_STAND_ON_HEADER = (
+    "STAND ON — each label stand_on may name, read against the arm the line stands on now, on "
+    "the cells both hold:"
+)
+
+
+def _stand_on_read(reading: PairedReading) -> str:
+    if isinstance(reading, ReadPair):
+        return reading.decided_text
+    if reading.state is ReadingState.SAME_INDIVIDUAL:
+        return "the arm the line stands on"
+    return f"unpaired ({reading.state.value})"
+
 
 _ELECTIONS_HEADER = (
     "ELECTIONS — each round's pick and how it won (locked in on part of its panel, or on the full "

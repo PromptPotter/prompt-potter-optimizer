@@ -11,6 +11,7 @@ from typing import (
     Literal,
     NamedTuple,
     TypedDict,
+    cast,
     get_args,
 )
 
@@ -35,6 +36,7 @@ from promptpotter.domain.wire_record import (
     text,
     whole,
 )
+from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
 from promptpotter.shared.errors import (
     BadRequestError,
     ErrorCategory,
@@ -400,6 +402,12 @@ class ScoringTermMissingError(ScoringFormulaError):
 FieldHits = tuple[tuple[str, bool], ...]
 
 
+def _answer_form(value: object) -> AnswerForm:
+    if value not in get_args(AnswerForm):
+        raise TypeError(f"Grade.answer_form is {value!r}, not one of {get_args(AnswerForm)}")
+    return cast("AnswerForm", value)
+
+
 def _read_field_hits(value: object) -> FieldHits:
     if not isinstance(value, Mapping) or not all(
         isinstance(name, str) and isinstance(hit, bool) for name, hit in value.items()
@@ -416,6 +424,8 @@ class Grade(NamedTuple):
     unscored: str | None
     # What the matcher compared to the truth; `None` where the formula reads no answer text.
     span: str | None
+    # How the matcher found `span` (`AnswerSpan.form`); `None` beside a `None` span.
+    answer_form: AnswerForm | None
     # Where the truth sits in the ranking the formula reads, and its width; a `None` rank beside a width is a miss.
     ground_truth_rank: int | None
     n_candidates: int | None
@@ -424,7 +434,7 @@ class Grade(NamedTuple):
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> Grade:
-        fitness, objective, unscored, span, rank, width, hits = (
+        fitness, objective, unscored, span, form, rank, width, hits = (
             row.get(key) for key in cls._fields
         )
         return cls(
@@ -432,6 +442,7 @@ class Grade(NamedTuple):
             None if objective is None else real(objective, "Grade.objective"),
             None if unscored is None else text(unscored, "Grade.unscored"),
             None if span is None else text(span, "Grade.span"),
+            None if form is None else _answer_form(form),
             None if rank is None else whole(rank, "Grade.ground_truth_rank"),
             None if width is None else whole(width, "Grade.n_candidates"),
             None if hits is None else _read_field_hits(hits),
@@ -443,6 +454,7 @@ class Grade(NamedTuple):
         out: dict[str, object] = {"fitness": self.fitness, "objective": self.objective}
         if self.span is not None:
             out["span"] = self.span
+            out["answer_form"] = self.answer_form
         if self.n_candidates is not None:
             out["ground_truth_rank"] = self.ground_truth_rank
             out["n_candidates"] = self.n_candidates
@@ -451,7 +463,7 @@ class Grade(NamedTuple):
         return out
 
 
-_ERRORED = Grade(0.0, 0.0, None, None, None, None)
+_ERRORED = Grade(0.0, 0.0, None, None, None, None, None)
 
 GRADE_KEYS: frozenset[str] = frozenset(Grade._fields)
 
@@ -652,8 +664,8 @@ class Scorer:
     terms: frozenset[str]
     # The one matcher ``per_sample`` calls, which decides what a prediction's answer is.
     matcher: str | None
-    # That matcher's span: what its score reads off a reply.
-    span: Callable[[str], str] | None
+    # That matcher's span: what its score reads off a reply, and how it found it.
+    span: Callable[[str], AnswerSpan] | None
     # Where the truth sits in the ranking the formula reads, and its width; `None` on a cell in none.
     ranking: Callable[[MeasuredCell], tuple[int | None, int] | None] | None
     # That matcher's per-field verdicts over ``(predicted, ground_truth)``; `None` where it has none.
@@ -668,20 +680,21 @@ class Scorer:
             return GradedCell.of(facts, _ERRORED)
         ranked = None if self.ranking is None else self.ranking(facts)
         rank, width = (None, None) if ranked is None else ranked
-        read = Grade(None, None, None, None, rank, width)
+        read = Grade(None, None, None, None, None, rank, width)
         try:
             read = read._replace(fitness=self.fitness(facts, read))
             # In this order: the composite reads the correctness it is composed OF.
             objective = read.fitness if self.objective is None else self.objective(facts, read)
         except ScoringTermMissingError as exc:
-            return GradedCell.of(facts, Grade(None, None, str(exc), None, None, None))
+            return GradedCell.of(facts, Grade(None, None, str(exc), None, None, None, None))
         span = None if self.span is None else self.span(facts.predicted)
         hits = None if self.fields is None else self.fields(facts.predicted, facts.ground_truth)
         return GradedCell.of(
             facts,
             read._replace(
                 objective=objective,
-                span=span,
+                span=None if span is None else span.text,
+                answer_form=None if span is None else span.form,
                 field_hits=None if hits is None else tuple(hits.items()),
             ),
         )

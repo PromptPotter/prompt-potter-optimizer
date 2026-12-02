@@ -15,7 +15,7 @@ from promptpotter.application.pipeline_resolve import (
     drawn_partition,
     permitted_narrowing,
 )
-from promptpotter.domain.arms import ArmState, Proposed
+from promptpotter.domain.arms import ArmState, Proposed, arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.command_kinds import MINT_FRESH
@@ -145,11 +145,19 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
 
 
 def rebased_detail(stores: Stores, cut: ForkCut) -> str:
-    """The parent's REBASED stop's detail: the fork its line continues on, as its mint holds it."""
+    """The parent's REBASED stop's detail: the fork its line continues on and the arm it stands
+    on, as its mint holds them."""
     minted = stores.campaigns.last(cut.child, CycleMintedRecord)
     assert minted is not None and minted.fork is not None, "a cut mints its fork"
     by, reason = minted.fork.issued_by.display, minted.fork.reason
-    return f"forked at round {minted.cut_round} onto {cut.child.cycle_id} by {by}: {reason}"
+    at = minted.fork.from_candidate
+    # The parent's own: a fork cut at run init holds no round yet.
+    close = stores.campaigns.standing_rounds(cut.parent, moment=None).rounds[at.round]
+    stood = arm_name(at.arm, close.arms[at.arm], at.round).label
+    return (
+        f"forked at round {minted.cut_round} onto {cut.child.cycle_id}, standing on {stood}, "
+        f"by {by}: {reason}"
+    )
 
 
 def cut_fork(

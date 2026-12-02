@@ -1741,14 +1741,15 @@ export interface ServedRound {
   round: number;
   /** The ONE arm this round is read off, as its selector named it and never re-
    * ranked: the crown, the leader the line moved to, on a held round the
-   * challenger `verdict_reason` names as its best, at round 0 the origin.
-   * `panel_precision` is measured on it. Null where the selector could read
-   * no arm. */
+   * challenger `decided_on` reads, at round 0 the origin. `panel_precision`
+   * is measured on it. Null where the selector could read no arm. */
   leading: ArmName | null;
   /** How the round ended on `leading` (`Election.ending`); `adopted` at round 0;
    * null where the round holds no election. */
-  ending: 'adopted' | 'crowned' | 'moved' | 'held' | null;
-  verdict_reason: string | null;
+  ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected' | null;
+  /** The reading the round was decided on, worded (`ReadPair.decided_text`); null
+   * where its selector decides on no pair. */
+  decided_on: string | null;
   candidates: DashboardCandidate[];
   selection: number[];
   health: RoundHealth;
@@ -2438,8 +2439,9 @@ export interface Election {
   /** `adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned
    * `leading`; `moved`: the line moved to `leading` uncrowned (potter's
    * `next_parent`); `held`: it stands on `parent`, re-read on this round's
-   * cells. */
-  ending: 'adopted' | 'crowned' | 'moved' | 'held';
+   * cells; `reelected`: a layer moved the line onto `leading` after the close
+   * (`reelection`). */
+  ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
   /** The candidate the line stood on entering the round, re-read on its cells: the
    * arm every arm was read against, which a held round ends on; round 0's is
    * the origin it read. */
@@ -2448,9 +2450,10 @@ export interface Election {
   vs_reference: Record<string, ReadPair | UnreadPair>;
   elects_on: 'fitness' | 'composite';
   /** `leading` (`b`) over `parent` (`a`) on the cells its selector paired them on:
-   * the reading the round was decided on. Null where the selector banks none. */
+   * the reading the round was decided on; on a re-election, `leading` over
+   * the arm the line stood on, on the cells both hold. Null where the
+   * selector banks none. */
   deciding_pair: ReadPair | null;
-  verdict_reason: string | null;
   reelection: Reelection | null;
 }
 
@@ -2466,6 +2469,7 @@ export interface RoundArm {
 export interface Reelection {
   by: Principal;
   reason: string;
+  displaced: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
 }
 
 /** Who issued an act: the id an audit joins on, and the name a surface shows for
@@ -5725,7 +5729,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "aa7e75a1c06ee2ff";
+export const SERVED_CONTRACT = "34973fe1344f7c80";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

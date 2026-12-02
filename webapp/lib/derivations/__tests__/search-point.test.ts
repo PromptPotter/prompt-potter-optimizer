@@ -167,7 +167,7 @@ const crowned = (
     round,
     leading: leadingIdx >= 0 ? arm(leadingIdx) : null,
     ending: round === 0 ? null : winnerIdx >= 0 ? "crowned" : "held",
-    verdict_reason: null,
+    decided_on: null,
     candidates: Array.from({ length: n }, (_, i) =>
       fixture("DashboardCandidate", {
         reading: reading(arm(i), {
@@ -246,7 +246,7 @@ describe("resolveObserveSubject — every state resolves its row by arm key", ()
   const rounds = [
     crowned(0, 0, 1),
     crowned(1, 1, 3),
-    crowned(2, -1, 3, { verdict_reason: "no arm cleared the parent" }, 1),
+    crowned(2, -1, 3, { decided_on: "40% against 45% on the origin panel" }, 1),
   ];
   // The cycle entry's standing: `CycleEntryFacts.standing`.
   const stood = standing(1, 1);

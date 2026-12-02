@@ -122,7 +122,6 @@ class Keep(optimizer_contract.RankingSelector):
         return optimizer_contract.Ranking(
             standing=fitness if bar is None else {measured.parent.key: bar, **fitness},
             arms=fitness,
-            verdict_reason=f"ranked {len(ranked)} arms on composite fitness",
             ranked=list(ctx.read(Lineage).population),
         )
 

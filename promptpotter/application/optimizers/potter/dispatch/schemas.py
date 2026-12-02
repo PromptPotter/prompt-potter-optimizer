@@ -327,7 +327,7 @@ class StandingForkProposal(ForkProposal):
 
 
 STAND_ON_DESCRIPTION = (
-    "An arm label from the ELECTIONS panel: the fork continues from that arm, its round "
+    "An arm label from the STAND ON panel: the fork continues from that arm, its round "
     "re-elected to it. Name one only where its cells there contradict the pick that stands. "
     "Empty lets the engine pick where the fork stands."
 )

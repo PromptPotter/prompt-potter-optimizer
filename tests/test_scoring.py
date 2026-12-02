@@ -11,6 +11,7 @@ import asyncio
 import dataclasses
 import json
 import random
+import re
 import signal
 from collections import Counter
 from collections.abc import (
@@ -145,6 +146,7 @@ from promptpotter.application.mask.record import SpineCycle
 from promptpotter.application.optimizer_contract import (
     NODE_MEMBERS,
     Eliminator,
+    Lineage,
     RoundSamples,
 )
 from promptpotter.application.optimizer_manifest import select_optimizer
@@ -175,6 +177,7 @@ from promptpotter.application.optimizers.potter.escalation import (
     l2_fired,
     l3_fired,
     rebase_request,
+    stand_decline,
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.l1 import applied_edits
@@ -240,7 +243,9 @@ from promptpotter.application.scoring.sample_measurement import measure_sample
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.walk import WalkOutcome
 from promptpotter.application.session import Session
+from promptpotter.application.views.render.ansi import render_round_verdict
 from promptpotter.application.views.render.candidate import individual_summary
+from promptpotter.application.views.render.phase import round_verdict_basis
 from promptpotter.application.views.render.primitives import _scoreboard
 from promptpotter.config.paths import optimizers_root
 from promptpotter.config.settings import settings
@@ -306,7 +311,7 @@ from promptpotter.domain.fitness_fold import (
     fold_cells,
     level_band,
 )
-from promptpotter.domain.fork import ForkDecline, RebaseRequest
+from promptpotter.domain.fork import Declined, ForkDecline, RebaseRequest
 from promptpotter.domain.judges import JudgeSpec, JudgeStage, JudgeVerdict
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -336,6 +341,7 @@ from promptpotter.domain.paired_reading import (
     MemberAddress,
     PairedReading,
     ReadingState,
+    ReadPair,
     RoundArm,
     UnreadPair,
 )
@@ -358,6 +364,7 @@ from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.results_health import (
+    classify_result,
     compute_round_health,
     health_reading,
     is_deprecated,
@@ -371,6 +378,7 @@ from promptpotter.domain.run_standing import (
     RunStanding,
     declared_selection,
     line_reference,
+    round_clocks,
     rounds_without_advance,
     stalls_left,
 )
@@ -413,7 +421,6 @@ from promptpotter.infrastructure.store.layout import round_basename
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
-from promptpotter.shared.answer_text import extract_gsm8k_number
 from promptpotter.shared.errors import (
     ConflictError,
     ErrorCategory,
@@ -547,9 +554,9 @@ def test_the_aime_and_gsm8k_matchers_read_the_number_they_name() -> None:
             (aime, (r"First: \boxed{10}. Rechecking: \boxed{42}", "42"), 1.0),
             (aime, (r"\boxed{undefined} The answer is 42", "42"), 1.0),
             (aime, ("no numbers", "42"), 0.0),
-            (extract_gsm8k_number, ("#### 1,234",), 1234.0),
-            (extract_gsm8k_number, ("I calculated 99 but #### 42",), 42.0),
-            (extract_gsm8k_number, ("no numbers",), None),
+            (gsm8k, ("#### 1,234", "#### 1234"), 1.0),
+            (gsm8k, ("I calculated 99 but #### 42", "#### 42"), 1.0),
+            (gsm8k, ("no numbers", "#### 42"), 0.0),
             (gsm8k, ("42.0", "#### 42"), 1.0),
             (gsm8k, ("#### 99", "#### 42"), 0.0),
         )
@@ -575,6 +582,27 @@ def test_the_label_matcher_reads_the_last_bold_or_the_last_line() -> None:
             (label, ("The story is about a merger.\n\nBusiness\n\nWorld", "Business"), 0.0),
         )
     )
+
+
+def test_a_grade_files_whether_its_matcher_read_the_reply_in_form() -> None:
+    words = "bandwidth hidebound wreak"
+    for formula, said, truth, span, form in (
+        ("label_match", "x\n\nbandwidth\nhidebound\nwreak", words, "wreak", "fell_back"),
+        ("label_match", f"so **{words}**", words, words, "in_form"),
+        ("label_match", "", "a", "", "none"),
+        ("math_match", "so **3**", "3", "3", "fell_back"),
+        ("math_match", "\\boxed{3}", "3", "3", "in_form"),
+        ("gsm8k_match", "it is 42", "#### 42", "42", "fell_back"),
+        ("blocksworld_plan_match", "no plan", '{"below": {}, "goal": []}', "", "none"),
+    ):
+        grade = (
+            scorer_of(f"{formula}(predicted, ground_truth)")
+            .grade(measurement(0, None, predicted=said, ground_truth=truth).facts)
+            .grade
+        )
+        assert (grade.span, grade.answer_form) == (span, form), f"{formula} read {said!r}"
+    rr = scorer_of("rr(ground_truth_rank)").grade(measurement(0, None, predicted="a").facts)
+    assert rr.grade.answer_form is None, "a formula reading no answer text filed a form"
 
 
 def test_the_exact_matcher_normalizes_as_squad_does_but_a_number_keeps_its_point_and_sign() -> None:
@@ -1586,6 +1614,73 @@ def test_a_crowned_picks_lucky_cells_stay_out_of_every_race_it_judges() -> None:
     assert crowning_cells([panel_won], c0, key_of) == {"31"}, (
         "an overlap crown's draw-only wins left the next draw"
     )
+
+
+def test_a_round_crowned_on_the_origin_panel_heads_its_verdict_with_that_reading() -> None:
+    # A live run's round: crowned 75% against 65% on the panel's 20 cells, 25% on its own draw.
+    c0 = arm_key("c0")
+
+    def member(key: ArmKey, rows: CellSheet) -> MemberRows:
+        return _PAIRS.member(key, rows, name=None, role=None, cut=False)
+
+    pick = sheet(measurements([1.0] * 15 + [0.0] * 5, range(20)))
+    parent = sheet(measurements([1.0] * 13 + [0.0] * 7, range(20)))
+    pair = _PAIRS.read(
+        member(PARENT, parent),
+        member(c0, pick),
+        cell_set=CellSetName.ORIGIN_PANEL,
+        cells=[str(i) for i in range(20)],
+        measurands=_PAIRS.measurands,
+    )
+    assert isinstance(pair, ReadPair)
+    won = round_result(1, voted={"electable": 1, "deciding_pair": pair})
+    won = won.model_copy(update={"folds": {**won.folds, c0: score_summary(fitness=0.25)}})
+    said = re.sub(
+        r"\x1b\[[0-9;]*m",
+        "",
+        render_round_verdict(won, round_verdict_basis(won), None, cell_formula=None),
+    )
+    (selected,) = [line for line in said.splitlines() if "SELECTED" in line]
+    assert pair.decided_text in selected and "25" not in selected, selected
+    assert said.count("lift") == 1 and "stopped before" not in said, said
+
+
+def test_a_re_election_onto_an_arm_under_the_arm_stood_on_is_declined_with_its_reading() -> None:
+    # A live run: L3 stood a fork on an arm 5 points under the pick on the 20 cells both held.
+    c1 = arm_key("c1")
+
+    def read(wins: int, on: range) -> PairedReading:
+        return _PAIRS.read(
+            _PAIRS.member(
+                PARENT,
+                sheet(measurements([1.0] * 14 + [0.0] * 6, range(20))),
+                name=None,
+                role=None,
+                cut=False,
+            ),
+            _PAIRS.member(
+                c1,
+                sheet(measurements([1.0] * wins + [0.0] * (20 - wins), on)),
+                name=None,
+                role=None,
+                cut=False,
+            ),
+            cell_set=CellSetName.MEASURED_BY_BOTH,
+            cells=None,
+            measurands=_PAIRS.measurands[:1],
+        )
+
+    under, level, apart = read(13, range(20)), read(14, range(20)), read(14, range(20, 40))
+    assert isinstance(under, ReadPair) and isinstance(level, ReadPair), "guard: both read"
+    walked = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1))
+    cut = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1), cut="eliminated")
+    for arm, reading, declined in (
+        (walked, under, Declined(ForkDecline.BELOW, under.decided_text)),
+        (walked, level, None),
+        (walked, apart, Declined(ForkDecline.UNPAIRED, apart.state.value)),
+    ):
+        assert stand_decline(arm, reading) == declined, (arm, reading.state, declined)
+    assert stand_decline(cut, level) == Declined(ForkDecline.CUT), "a cut arm stood a re-election"
 
 
 def test_an_overlap_vote_elects_on_the_origin_panel_an_arm_its_draw_held_back() -> None:
@@ -2705,6 +2800,24 @@ def test_an_empty_or_filtered_answer_is_a_graded_miss_and_cuts_only_by_the_rate(
         mostly_empty = [measurement(i, 0.0, **empty) for i in range(2)] + [measurement(2, 1.0)]
         cut = degradation.check(mostly_empty)
         assert cut is not None and cut.check_result["fatal"] is not True, f"{code}: no rate cut"
+
+
+def test_an_empty_answer_cut_at_the_ceiling_reads_truncated_without_an_advisory() -> None:
+    for finish, said, codes in (
+        ("length", "", {"llm_only:output_truncated"}),
+        ("length", "**TRUE**", set()),
+        ("stop", "", set()),
+    ):
+        cell = measurement(
+            0,
+            0.0,
+            predicted=said,
+            pipeline_data={
+                "terminal_node": "llm_only",
+                "step_tokens": {"llm_only": {"finish_reason": finish, "reasoning": 0}},
+            },
+        )
+        assert set(classify_result(cell.facts).infra_codes) == codes, f"{finish} {said!r}"
 
 
 @on_jumping_clock
@@ -5302,7 +5415,11 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         session = cycle.session
         line[1] = await close_round(cycle, line[1], 1, session)
         stall = round_result(
-            2, improved=False, candidates_scored=1, optimizer_state=optimizer_state(), cells={}
+            2,
+            improved=False,
+            candidates_scored=1,
+            optimizer_state=optimizer_state(),
+            cells={c0: sheet(())},
         )
         set_cycle(cycle, line=[*line, stall])
         with scoped(round=2):
@@ -5314,31 +5431,46 @@ async def test_a_layer_forking_on_an_arm_its_round_left_unelected_re_elects_it(
         stalled = PotterView(forking, Ladder())
         offer = stalled.reelect_offer
         # c0 sits on both rounds' panels: one entry, its first listing.
-        assert offer == {
+        assert {label: s.at for label, s in offer.items()} == {
             "C1.1": RoundArm(round=1, arm=c0),
             "C1.2": RoundArm(round=1, arm=c1),
             "C1.3": RoundArm(round=1, arm=c2),
         }, "a stalled layer may stand a fork on another arm than the picks and those they outranked"
-        assert "ELECTIONS" in DispatchHub.render("rebase_capability", stalled), (
+        assert "STAND ON" in DispatchHub.render("rebase_capability", stalled), (
             "an arm two rounds list kept the layer's prompt from composing"
         )
         standing = fork_proposal_model(tuple(offer))
         refork = rebase_request(forking, "l2_context", standing(reason="r", stand_on="C1.2"), offer)
-        assert isinstance(refork, RebaseRequest) and refork.fork_from_round == 2, (
-            "a fork standing on a round-1 arm cuts at round 2"
+        assert isinstance(refork, Declined) and refork.why is ForkDecline.UNPAIRED, (
+            "a re-election onto an arm no cell pairs with the arm stood on went unread"
         )
-        hangs_from = refork.hangs_from
-        assert hangs_from is not None and hangs_from.election is not None
-        assert (hangs_from.election.selected, hangs_from.optimizer_state.population) == (
-            c1,
-            [line[1].arms[c1].individual],
-        ), "the restated round elects another arm than the one the layer stood the fork on"
-        assert line[1].election is not None and line[1].election.selected == c0, "guard"
+        # Its round's selector held on its parent: a re-election there promotes nothing.
+        held = next(k for k, a in stall.arms.items() if a.position is not None)
+        by = Reelection(
+            by=Principal("l2_context/round_2", "l2_context"),
+            reason="r",
+            displaced=RoundEnding.HELD,
+        )
+        rows = sheet(measurements([1.0] * 3 + [0.0], range(4)))
+        reading = _PAIRS.read(
+            _PAIRS.member(PARENT, rows, name=None, role=None, cut=False),
+            _PAIRS.member(held, rows, name=None, role=None, cut=False),
+            cell_set=CellSetName.MEASURED_BY_BOTH,
+            cells=None,
+            measurands=_PAIRS.measurands[:1],
+        )
+        assert isinstance(reading, ReadPair)
+        hangs_from = forking.read(Lineage).reelected(RoundArm(round=2, arm=held), by, reading)
+        assert hangs_from.election is not None
+        assert (hangs_from.election.selected, hangs_from.election.deciding_pair) == (
+            held,
+            reading,
+        ), "the restated round elects another arm, or not on the reading it stood on"
+        assert hangs_from.election.reelection == by, "a re-election is told from its selector's"
         assert (
-            hangs_from.election.reelection
-            == Reelection(by=Principal("l2_context/round_2", "l2_context"), reason="r")
-            and hangs_from.election.verdict_reason == line[1].election.verdict_reason
-        ), "a re-election is not told apart from the selector's own verdict"
+            round_clocks([line[0], hangs_from]).rounds_to_improved
+            == round_clocks([line[0], stall]).rounds_to_improved
+        ), "a re-election moved rounds_to_improved off where its selector put it"
         stood_on_pick = rebase_request(
             forking, "l2_context", standing(reason="r", stand_on="C1.1"), offer
         )

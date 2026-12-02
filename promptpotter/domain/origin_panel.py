@@ -32,17 +32,19 @@ class StallEffect(StrEnum):
 
 class RoundEnding(StrEnum):
     """How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its
-    uncrowned leader the line moved to, or held on its parent."""
+    uncrowned leader the line moved to, held on its parent, or on the arm a layer re-elected."""
 
     ADOPTED = "adopted"
     CROWNED = "crowned"
     MOVED = "moved"
     HELD = "held"
+    # A layer's act after the close (`Election.reelection`), never a promotion.
+    REELECTED = "reelected"
 
     @property
     def moves_line(self) -> bool:
         """Off the round before it: an adopted origin starts the line, a held round stands on it."""
-        return self in (RoundEnding.CROWNED, RoundEnding.MOVED)
+        return self in (RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.REELECTED)
 
 
 #: The endings a selector decides: round 0's adoption is the bench's, never an election's.

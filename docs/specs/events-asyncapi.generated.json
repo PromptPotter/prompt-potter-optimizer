@@ -2779,7 +2779,7 @@
               }
             ],
             "default": null,
-            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on. Null where the selector banks none."
+            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on; on a re-election, `leading` over the arm the line stood on, on the cells both hold. Null where the selector banks none."
           },
           "electable": {
             "title": "Electable",
@@ -2790,7 +2790,7 @@
           },
           "ending": {
             "$ref": "#/components/schemas/RoundEnding",
-            "description": "`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on this round's cells."
+            "description": "`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on this round's cells; `reelected`: a layer moved the line onto `leading` after the close (`reelection`)."
           },
           "leading": {
             "anyOf": [
@@ -2825,18 +2825,6 @@
               }
             ],
             "default": null
-          },
-          "verdict_reason": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Verdict Reason"
           },
           "vs_reference": {
             "additionalProperties": {
@@ -5416,6 +5404,14 @@
             ],
             "title": "Headroom"
           },
+          "misses": {
+            "title": "Misses",
+            "type": "integer"
+          },
+          "misses_out_of_form": {
+            "title": "Misses Out Of Form",
+            "type": "integer"
+          },
           "none_right": {
             "title": "None Right",
             "type": "boolean"
@@ -5424,7 +5420,9 @@
         "required": [
           "constant_floor",
           "none_right",
-          "headroom"
+          "headroom",
+          "misses",
+          "misses_out_of_form"
         ],
         "title": "OriginReading",
         "type": "object"
@@ -7033,6 +7031,9 @@
           "by": {
             "$ref": "#/components/schemas/Principal"
           },
+          "displaced": {
+            "$ref": "#/components/schemas/RoundEnding"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -7040,7 +7041,8 @@
         },
         "required": [
           "by",
-          "reason"
+          "reason",
+          "displaced"
         ],
         "title": "Reelection",
         "type": "object"
@@ -7410,12 +7412,13 @@
         "type": "object"
       },
       "RoundEnding": {
-        "description": "How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its\nuncrowned leader the line moved to, or held on its parent.",
+        "description": "How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its\nuncrowned leader the line moved to, held on its parent, or on the arm a layer re-elected.",
         "enum": [
           "adopted",
           "crowned",
           "moved",
-          "held"
+          "held",
+          "reelected"
         ],
         "title": "RoundEnding",
         "type": "string"

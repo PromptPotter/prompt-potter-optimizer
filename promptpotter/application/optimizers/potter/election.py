@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from typing import NamedTuple, assert_never, cast
+from typing import NamedTuple, cast
 
 from promptpotter.application.optimizer_contract import (
     Bounds,
@@ -41,7 +41,12 @@ def crowning_cells(
     crowned: set[str] = set()
     for rr in rounds:
         election = rr.election
-        if election is None or election.selected != parent or election.deciding_pair is None:
+        if (
+            election is None
+            or election.ending is not RoundEnding.CROWNED
+            or election.leading != parent
+            or election.deciding_pair is None
+        ):
             continue
         pair = election.deciding_pair
         own = rr.raced(ArmKey(parent)).by_key()
@@ -77,50 +82,6 @@ def crowned(
     """The arm *bar* ranks first among those it clears, read over every readable arm at once."""
     clears = bar.clears(subjects)
     return ranked_first(bar, {k: s for k, s in subjects.items() if clears[k]}, cells)
-
-
-def _point(subject: BarSubject) -> str:
-    """The value the bar ranks *subject* on: its paired lift over the parent."""
-    return (
-        f"paired lift {subject.paired.estimate.value:+.3f} "
-        f"({subject.wins} won, {subject.losses} lost)"
-    )
-
-
-def _verdict_reason(
-    *,
-    bar: CrowningBar,
-    decided: RoundDecision,
-    subjects: Mapping[ArmKey, BarSubject],
-    cells: Mapping[ArmKey, int],
-    electable: Sequence[ArmKey],
-    labels: Mapping[ArmKey, str],
-    coverage_floor: int,
-    n_scored: int,
-) -> str:
-    census = f"{len(electable)} of {n_scored} electable, coverage floor {coverage_floor}"
-    leading, ending = decided
-    if leading is None:
-        return f"no arm could be read against the parent; {census}"
-    said = _point(subjects[leading])
-    match ending:
-        case RoundEnding.CROWNED:
-            others = {k: s for k, s in subjects.items() if k != leading}
-            runner = ranked_first(bar, others, cells)
-            return f"{labels[leading]} won on {said}" + (
-                f"; runner-up {labels[runner]} at {_point(subjects[runner])}"
-                if runner is not None
-                else ""
-            )
-        case RoundEnding.MOVED:
-            return (
-                f"no arm cleared the parent; the line moves on to {labels[leading]}, uncrowned, "
-                f"on {said}; {census}"
-            )
-        case RoundEnding.HELD:
-            return f"no arm cleared the parent: best {labels[leading]} {said}; {census}"
-        case _:
-            assert_never(ending)
 
 
 def seated(
@@ -264,16 +225,6 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
             if leading is not None and decided.ending.moves_line
             else ctx.read(Lineage).parent
         ],
-        verdict_reason=_verdict_reason(
-            bar=bar,
-            decided=decided,
-            subjects=subjects,
-            cells={key: covered(s) for key, s in subjects.items()},
-            electable=electable,
-            labels=measured.labels,
-            coverage_floor=measured.coverage_floor,
-            n_scored=len(measured.arms),
-        ),
         # A crown is decided on a read pair: a leader its pairing never read was decided on none.
         deciding_pair=pair
         if leading is not None and isinstance(pair := pairings[leading], ReadPair)

@@ -487,7 +487,11 @@ def _answer_read(cell: GradedCell, cap: int) -> tuple[str | None, str | None]:
     span, reply = cell.grade.span, tail(cell.facts.predicted, cap)
     if span is None:
         return None, reply
-    return span[:cap] or "(no answer span)", None if reply == " ".join(span.split()) else reply
+    fell_back = cell.grade.answer_form == "fell_back"
+    scored = (span[:cap] or "(no answer span)") + (
+        " (OUT OF FORM: a fallback read)" if fell_back else ""
+    )
+    return scored, None if reply == " ".join(span.split()) else reply
 
 
 def _judge_verdict(cell: GradedCell) -> str:
@@ -732,6 +736,14 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
         f"per {b.measured_unit}; {'; '.join(order)}):"
     )
     out = [Item(header)]
+    if formless := sum(1 for r in rows if r.grade.answer_form in ("fell_back", "none")):
+        out.append(
+            Item(
+                f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
+                "where the reply form puts it, so it read a fallback or nothing. A format failure, "
+                "not a reasoning one."
+            )
+        )
     if ceiling := sum(1 for r in rows if ran_to_output_ceiling(r.facts)):
         out.append(
             Item(
