@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from promptpotter.application.bench.line import own_level
 from promptpotter.application.bench.task_context import campaign_framing
 from promptpotter.application.datasets.authored import DatasetDefinition
@@ -51,9 +53,10 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
     ):
         return
     # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
-    res = resolved(stores, at)
     drawn = drawn_partition(stores.campaigns, hop)
     bank = drawn_bank(stores, drawn)
+    # Holding its bank, its schema lays the reply form a winner rendered with.
+    res = replace(resolved(stores, at), bank=bank)
     scorer = res.scorer
     rounds = closed_rounds(stores, hop, scorer, moment=None)
     winner = declared_selection(rounds)

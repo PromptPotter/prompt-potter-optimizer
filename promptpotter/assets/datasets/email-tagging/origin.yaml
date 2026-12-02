@@ -7,6 +7,3 @@ llm_only:
     Pick exactly one category from this list: financial, actionable, informational, other. Choose the one
     that best fits the email.
   thinking_style: Decide quickly. Read the subject and body and map the email to the closest category.
-  answer_format: >-
-    Respond with exactly one category label from the list and nothing else — lowercase, no punctuation,
-    no explanation.

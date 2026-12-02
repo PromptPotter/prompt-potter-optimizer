@@ -6167,6 +6167,17 @@
             ],
             "default": null
           },
+          "reply_form": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReplyForm"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "role": {
             "anyOf": [
               {
@@ -7021,6 +7032,34 @@
           "parameter"
         ],
         "title": "Refused",
+        "type": "object"
+      },
+      "ReplyForm": {
+        "additionalProperties": false,
+        "description": "The form a node's reply must take for its scorer to read it (`matchers.py::reply_form`):\nlaid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual.",
+        "properties": {
+          "labels": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Labels",
+            "type": "array"
+          },
+          "spans": {
+            "title": "Spans",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "spans"
+        ],
+        "title": "ReplyForm",
         "type": "object"
       },
       "ResolvedRunRecord": {

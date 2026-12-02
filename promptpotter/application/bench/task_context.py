@@ -109,7 +109,7 @@ class CheckinOutput(OptimizerResponseModel):
     persona: str = ""
     task_intent: str
     answer_format: str = Field(
-        description="The output contract only: the exact shape the scorer extracts, as described to you in context. The valid labels are appended deterministically — never list them here.",
+        description="The output contract only: the exact shape of the reply. Offered only where scoring declares no form of its own.",
     )
     problem_description: str = ""
     instruction: str = ""

@@ -121,7 +121,6 @@ def new_draft(
     n_samples: int,
     sample_preview: list[dict[str, str]],
     headers: list[str],
-    column_label_sets: dict[str, tuple[str, ...]] | None = None,
     first_blank_row: dict[str, int] | None = None,
 ) -> DraftFile:
     now = utcnow_iso()
@@ -138,7 +137,6 @@ def new_draft(
         headers=tuple(headers),
         column_query=column_query,
         column_ground_truth=column_ground_truth,
-        column_label_sets=dict(column_label_sets or {}),
         first_blank_row=dict(first_blank_row or {}),
         field_provenance=provenance,
         origin_prompts={},

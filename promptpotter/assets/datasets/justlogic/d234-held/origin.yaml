@@ -6,4 +6,3 @@ llm_only:
   problem_description: ''
   instruction: ''
   thinking_style: ''
-  answer_format: Reason in at most five short steps, one line each, then give the label.

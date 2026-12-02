@@ -10,5 +10,3 @@ llm_only:
   thinking_style: Deliberate, compact chain-of-thought. Prefer short, checkable steps over free-form narration.
     Do not use bold formatting inside your reasoning under any circumstances — bold is reserved for the
     final answer only.
-  answer_format: 'End your response with the final answer on its own last line, wrapped in double asterisks
-    and nothing else, e.g. **Arthur''s Magazine** or **yes**. Do not write anything after that line.'

@@ -152,6 +152,7 @@ from promptpotter.application.datasets.origin_resolve import (
     build_origin_consultation,
     raised_commands,
 )
+from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.tabular_ingest import IngestError, read_tabular
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
@@ -252,6 +253,7 @@ from promptpotter.application.pipeline_resolve import (
     draft_source,
     experiment_outside_run,
     laid_config,
+    laid_reply_form,
     permitted_narrowing,
     pipeline_read,
     resolved,
@@ -272,8 +274,8 @@ from promptpotter.application.runner.entry import (
     run_optimization,
 )
 from promptpotter.application.runner.round import round_context
-from promptpotter.application.scoring.formula.compiler import campaign_terms
-from promptpotter.application.scoring.formula.matchers import admits
+from promptpotter.application.scoring.formula.compiler import auto_scorer_id, campaign_terms
+from promptpotter.application.scoring.formula.matchers import admits, matcher_of, reply_form
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.application.views.measurement_log import cells_scope, measurement_log
@@ -367,6 +369,7 @@ from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
+    REPLY_FORM_FIELD,
     SCHEMA_TOGGLE_PARAM,
     ManifestNodeOverlay,
     NodeConfigParam,
@@ -394,7 +397,7 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, ScoringLockedRecord
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
-from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
@@ -552,7 +555,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
     ), "declaration order must not re-cut the measurement key"
     # The point sends `sent` under every judge: its cells file apart, its arm id stays.
     point = PointContext(schema=schema, framing=TaskDecomposition(), demo=[]).job(
-        configured(OptSearchPoint().with_params(sent), schema)
+        configured(OptSearchPoint(pipeline_params=sent), schema)
     )
     a, b = (
         archive_entry(
@@ -1085,8 +1088,8 @@ def test_an_unpinned_node_is_filed_as_and_sent_to_the_host_it_is_pinned_to(
             default_routes=routes,
         )
         point = configured(
-            prompted("llm_only", instruction="x").with_params(
-                PipelineParams().with_nodes({"llm_only": cfg})
+            prompted("llm_only", instruction="x").model_copy(
+                update={"pipeline_params": PipelineParams().with_nodes({"llm_only": cfg})}
             ),
             routed,
         )
@@ -4922,7 +4925,8 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
             ) as opened:
                 return opened.session.pipeline_read.declared_schema()
 
-    assert asyncio.run(opened_schema()) == draft_pipeline(built_stores, draft, served).declared, (
+    checked = draft_pipeline(built_stores, draft, served).read.declared_schema()
+    assert asyncio.run(opened_schema()) == checked, (
         "the run inits on another pipeline than the one its Start was checked against"
     )
 
@@ -5022,6 +5026,119 @@ def test_an_uploads_start_lands_nothing_before_its_first_plan(built_stores: Stor
     assert not built_stores.tenant_datasets.dataset_dir(draft.slug).exists(), (
         "a Start landed its definition before its plan passed"
     )
+
+
+def _labelled_upload(stores: Stores, **origin: str) -> DraftFile:
+    """An upload whose truth is one of two labels, its check-in confirmed."""
+    rows = "".join(f"query {i},{('TRUE', 'FALSE')[i % 2]}\n" for i in range(40)).encode()
+    landed = asyncio.run(
+        ingest.ingest_draft(stores=stores, blob=b"q,a\n" + rows, filename="tf.csv")
+    )
+    draft = owned_draft(stores, landed.draft_id).patch(
+        column_query="q",
+        column_ground_truth="a",
+        raw_task_description="Tag each row.",
+        origin_prompts={"llm_only": origin} if origin else {},
+    )
+    stores.drafts.write_draft(draft)
+    return draft
+
+
+def _sent_origin(stores: Stores, draft: DraftFile) -> tuple[OptSearchPoint, JobSearchPoint]:
+    """*draft*'s Start's origin, and what its first walk sends."""
+    served = asyncio.run(source_served(stores, draft_source(stores, draft)))
+
+    async def first_plan() -> tuple[OptSearchPoint, JobSearchPoint]:
+        with stores.drafts.hold(draft.draft_id) as claim:
+            async with init_mint.open_source(stores, None, None, claim=claim, served=served) as op:
+                session, config = laid_session(op.session, op.layers)
+                plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+                points = PointContext(plan.schema, plan.framing, plan.partition.demo)
+                return plan.origin, points.job(plan.origin)
+
+    return asyncio.run(first_plan())
+
+
+def test_a_closed_label_origin_holds_no_reply_form_and_sends_its_scorers(
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores
+) -> None:
+    # A check-in once authored a bolded JSON object over a TRUE/FALSE truth: `label_match` read
+    # the whole object, so every reply scored 0 (`origin_none_right`).
+    draft = _labelled_upload(built_stores)
+    asked = CheckinOutput(task_intent="Tag the row.", answer_format='Reply **{"label": "TRUE"}**.')
+
+    async def answered(**_: object) -> tuple[CheckinOutput, int]:
+        return asked, 0
+
+    monkeypatch.setattr(origin_resolve, "run_checkin", answered)
+    monkeypatch.setattr(origin_resolve, "paid_call", lambda **_: contextlib.nullcontext())
+    served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
+    pipeline = draft_pipeline(built_stores, draft, served)
+    turn = asyncio.run(
+        origin_resolve.resolve_origin_turn(stores=built_stores, draft=draft, pipeline=pipeline)
+    )
+    built_stores.drafts.write_draft(turn)
+    origin, sent = _sent_origin(built_stores, turn)
+    assert REPLY_FORM_FIELD not in origin.prompt("llm_only").fields, "the individual holds a form"
+    form = reply_form("label_match", ("FALSE", "TRUE"))
+    assert form is not None, "guard: label_match declares a form"
+    tail = list(sent.prompt_fields["llm_only"].values())[-1]
+    wanted = f"{form.text}\nChoose exactly one of these labels: FALSE | TRUE"
+    assert tail == wanted, f"the origin sends {tail!r}, not the form its matcher reads"
+
+
+def test_one_individual_under_two_scorers_files_under_two_keys_and_two_graders() -> None:
+    # The form is spliced at render: one individual, never one cell under two forms.
+    chain = pipeline_schema(
+        [PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)]
+    )
+    point = configured(prompted("llm_only", instruction="Tag the row."), chain)
+    keys, graders = set(), set()
+    for per_sample, labels in (
+        ("label_match(predicted, ground_truth)", ("FALSE", "TRUE")),
+        ("em_match(predicted, ground_truth)", None),
+    ):
+        laid = laid_reply_form(chain, reply_form(matcher_of(per_sample), labels))
+        job = PointContext(schema=laid, framing=TaskDecomposition(), demo=[]).job(point)
+        entry = archive_entry(job, dataset_hash="d", pipeline_schema=laid, cell_identity={})
+        keys.add(entry.config_key)
+        graders.add(auto_scorer_id(per_sample, None, judge_instrument=None))
+    assert len(keys) == 2, "two scorers' forms filed one individual's cells under one key"
+    assert len(graders) == 2, "two scorers grade under one id"
+
+
+def test_a_reply_form_authored_where_the_scorer_declares_one_is_refused_by_one_def(
+    built_stores: Stores,
+) -> None:
+    authored = {REPLY_FORM_FIELD: "Say **yes**."}
+    dataset_dir = built_stores.tenant_datasets.dataset_dir("formed")
+    dataset_dir.mkdir(parents=True)
+    (dataset_dir / DEFINITION_FILE).write_text("pipeline:\n  connector: termnorm\n", "utf-8")
+    (dataset_dir / "origin.yaml").write_text(f"llm_only:\n  {REPLY_FORM_FIELD}: x\n", "utf-8")
+    formed = read_dataset_definition(resolve_dataset(built_stores, "formed"))
+    assert formed is not None, "guard: the dataset reads"
+    chain = laid_reply_form(
+        pipeline_schema(
+            [
+                PipelineNode(
+                    name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True
+                )
+            ]
+        ),
+        reply_form("label_match", None),
+    )
+    points = PointContext(schema=chain, framing=TaskDecomposition(), demo=[])
+    doors: dict[str, Callable[[], object]] = {
+        "origin.yaml": lambda: declared_origin_prompts(formed, chain.prompt_nodes()),
+        "a check-in's Start": lambda: _sent_origin(
+            built_stores, _labelled_upload(built_stores, **authored)
+        ),
+        "an individual's render": lambda: points.job(prompted("llm_only", **authored)),
+    }
+    for door, act in doors.items():
+        with pytest.raises(PayloadInvalidError) as refused:
+            act()
+        assert refused.traceback[-1].name == "taking", f"{door} refused it by its own code"
 
 
 def test_a_critique_cluster_says_what_it_holds_before_its_id_list_opens() -> None:

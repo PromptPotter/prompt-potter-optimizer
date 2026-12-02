@@ -10,7 +10,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from promptpotter.domain.paired_reading import MeasurandUnit
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import MeasuredCell, find_rank
 from promptpotter.shared.answer_text import (
@@ -347,8 +347,11 @@ class Matcher(NamedTuple):
     # The span `score` reads off a reply, as one string, `""` where it finds none; `None` where it
     # reads no answer text.
     answer: Callable[[str], str] | None
-    # Told to the prompt, never gated; `""` where it compares the raw text.
-    note: str
+    # What scoring reads; `""` where it compares the raw text.
+    reads: str
+    # The sentence a text-mode target prompt carries so scoring reads its reply (`reply_form`);
+    # `""` where scoring declares no form.
+    form: str
     # What a prompt block may presume of a reply this matcher reads.
     admits: frozenset[Presumption]
     # Where the truth sits in a ranking `score` reads of its own, and its width; `None` where it
@@ -359,16 +362,21 @@ class Matcher(NamedTuple):
     # Each graded field's verdict, by name; `None` where `score` grades one answer.
     fields: Callable[[str, str], dict[str, bool]] | None = None
 
+    @property
+    def note(self) -> str:
+        """What scoring reads and the form it asks, told to an optimizer."""
+        return f"{self.reads} {self.form}".strip()
+
 
 _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
 
 MATCHERS: dict[str, Matcher] = {
-    "rr": Matcher(_rr, None, "", frozenset(), _ranking_rank, False),
+    "rr": Matcher(_rr, None, "", "", frozenset(), _ranking_rank, False),
     "gsm8k_match": Matcher(
         _gsm8k_match,
         _number_answer(extract_gsm8k_number),
-        "Scoring reads the answer from the '#### N' field (else the last number in "
-        "the text). End with the final number on its own line as '#### 42'.",
+        "Scoring reads the answer from the '#### N' field (else the last number in the text).",
+        "End with the final number on its own line as '#### 42'.",
         _LAST_LINE,
         None,
         True,
@@ -376,9 +384,8 @@ MATCHERS: dict[str, Matcher] = {
     "aime_match": Matcher(
         _aime_match,
         _number_answer(extract_boxed_number),
-        "Scoring reads the final integer from the last \\boxed{N} (else the last "
-        "number in the text). Put the answer in \\boxed{} on the last line — e.g. "
-        "\\boxed{42}.",
+        "Scoring reads the final integer from the last \\boxed{N} (else the last number).",
+        "Put the answer in \\boxed{} on the last line — e.g. \\boxed{42}.",
         _LAST_LINE,
         None,
         True,
@@ -386,11 +393,9 @@ MATCHERS: dict[str, Matcher] = {
     "label_match": Matcher(
         _label_match,
         extract_last_bold,
-        "Scoring matches the answer after taking the LAST bolded span (the "
-        "last **…** run) of the output, lowercased. Commit the final answer on its "
-        "own last line wrapped in double asterisks — e.g. **TRUE**. With "
-        "chain-of-thought, an unbolded answer leaves the label buried in the "
-        "reasoning and scores as a miss; the bold lets scoring isolate it.",
+        "Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
+        "unbolded answer stays buried in the reasoning and scores as a miss.",
+        "Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
         _LAST_LINE,
         None,
         True,
@@ -398,12 +403,11 @@ MATCHERS: dict[str, Matcher] = {
     "em_match": Matcher(
         _em_match,
         extract_last_bold,
-        "Scoring takes the LAST bolded span (the last **…** run) of the output and "
-        "compares it to the gold answer after SQuAD normalization — lowercased, "
-        "punctuation and the articles a/an/the removed, whitespace collapsed. Commit the "
-        "final answer on its own last line wrapped in double asterisks, as the exact span "
-        "the source states — e.g. **Arthur's Magazine** — a sentence around it, an extra "
-        "word or a dropped one scores as a miss.",
+        "Scoring compares the LAST bolded span to the gold answer after SQuAD normalization "
+        "(lowercased, punctuation and a/an/the removed, whitespace collapsed); a sentence around "
+        "it, an extra word or a dropped one scores as a miss.",
+        "Commit the final answer on its own last line wrapped in double asterisks, as the exact "
+        "span the source states — e.g. **Arthur's Magazine**.",
         _LAST_LINE,
         None,
         True,
@@ -411,12 +415,10 @@ MATCHERS: dict[str, Matcher] = {
     "math_match": Matcher(
         _math_match,
         _math_answer,
-        "Scoring reads the answer from the LAST \\boxed{…} in the output (else the last "
-        "bolded span) and compares it to the gold answer after normalising LaTeX spacing, "
-        "\\left/\\right, \\dfrac, \\text{} wrappers, degree and dollar signs. Put the final "
-        "answer alone in \\boxed{} on the last line, in the simplest exact form the problem "
-        "asks for — e.g. \\boxed{\\frac{3}{4}} or \\boxed{44} — no units, no words and no "
-        "equals sign inside the box.",
+        "Scoring compares the LAST \\boxed{…} (else the last bolded span) to the gold answer after "
+        "normalising LaTeX spacing, \\left/\\right, \\dfrac, \\text{}, degree and dollar signs.",
+        "Put the final answer alone in \\boxed{} on the last line, in the simplest exact form the "
+        "problem asks for — no units, no words and no equals sign inside the box.",
         _LAST_LINE,
         None,
         True,
@@ -428,6 +430,7 @@ MATCHERS: dict[str, Matcher] = {
         "value, ignoring case, extra whitespace and how a true/false or a number is spelled; a "
         "field whose gold lists several values accepts any of them, and an empty string is a real "
         "answer meaning not stated. The score is the share of graded fields right.",
+        "",
         frozenset(),
         None,
         False,
@@ -436,11 +439,10 @@ MATCHERS: dict[str, Matcher] = {
     "list_rr": Matcher(
         _list_rr,
         _list_answer,
-        "Scoring reads an ORDERED LIST, one item per line, and looks for the held-out "
-        "item in it — earlier scores higher. Emit only the list: one item per line, "
-        "nothing before or after it, no commentary on the same line. Bullets and '1.' "
-        "numbering are stripped, so they neither help nor hurt; prose wrapped around "
-        "the list makes its own line an item and pushes the real ones down.",
+        "Scoring looks for the held-out item in an ORDERED LIST, earlier scoring higher; bullets "
+        "and '1.' are stripped, and prose around the list makes its own line an item.",
+        "Emit only the list: one item per line, nothing before or after it, no commentary on the "
+        "same line.",
         frozenset(),
         _line_rank,
         False,
@@ -448,14 +450,13 @@ MATCHERS: dict[str, Matcher] = {
     "meeting_plan_match": Matcher(
         _meeting_plan_match,
         extract_solution,
-        "Scoring reads the itinerary after the LAST 'SOLUTION:' in the output, splits it into "
-        "sentences at periods and replays it with the official NaturalPlan checker, which accepts "
-        "only 'You start at X at 9:00AM.', 'You travel to Y in N minutes and arrive at 9:20AM.', "
-        "'You wait until 10:30AM.' and 'You meet NAME for M minutes from 10:30AM to 12:30PM.' — "
-        "travel takes the matrix's minutes, a meeting counts only at the friend's location inside "
-        "their window for at least their minimum, each friend once, and the replay stops at the "
-        "first sentence that breaks a rule. The answer scores when the friends validly met equal "
-        "the gold plan's count, so end with 'SOLUTION:' and the itinerary alone.",
+        "Scoring replays the itinerary after the LAST 'SOLUTION:' sentence by sentence with the "
+        "official NaturalPlan checker (travel takes the matrix's minutes, a meeting counts only "
+        "in the friend's window for their minimum, each friend once, stopping at the first broken "
+        "rule); it scores when the friends validly met equal the gold plan's count.",
+        "End with 'SOLUTION:' and the itinerary alone, each sentence one of 'You start at X at "
+        "9:00AM.', 'You travel to Y in N minutes and arrive at 9:20AM.', 'You wait until 10:30AM.' "
+        "or 'You meet NAME for M minutes from 10:30AM to 12:30PM.'",
         frozenset(),
         None,
         True,
@@ -463,13 +464,11 @@ MATCHERS: dict[str, Matcher] = {
     "blocksworld_plan_match": Matcher(
         _blocksworld_plan_match,
         extract_plan_block,
-        "Scoring reads the lines between the LAST '[PLAN]' line and '[PLAN END]', one action per "
-        "line in PlanBench's wording — 'pick up the red block', 'unstack the red block from on top "
-        "of the blue block', 'put down the red block', 'stack the red block on top of the blue "
-        "block' — and simulates them from the initial conditions. A line in any other form, or an "
-        "action whose preconditions do not hold, scores the plan as a miss; the plan scores a hit "
-        "only when every goal fact holds at the end. Finish with '[PLAN]', the actions, then "
-        "'[PLAN END]', with nothing else between the markers.",
+        "Scoring simulates the plan from the initial conditions: a line in another form or an "
+        "action whose preconditions fail is a miss, a hit only when every goal fact holds.",
+        "Finish with '[PLAN]', one action per line ('pick up the red block', 'unstack the red block "
+        "from on top of the blue block', 'put down the red block', 'stack the red block on top of "
+        "the blue block'), then '[PLAN END]', with nothing else between the markers.",
         frozenset(),
         None,
         True,
@@ -517,6 +516,16 @@ def matcher_of(per_sample: str | None) -> str | None:
         and node.func.id in MATCHERS
     }
     return called.pop() if len(called) == 1 else None
+
+
+def reply_form(matcher: str | None, labels: tuple[str, ...] | None) -> ReplyForm | None:
+    """THE form a reply takes for *matcher* (`matcher_of`) to read it, its bank's closed *labels*
+    (`tabular_ingest.py::closed_label_set`) enumerated under it; ``None`` where scoring declares
+    none (no matcher, several, or one stating no form), so the field stays authored."""
+    read = MATCHERS.get(matcher or "")
+    if read is None or not read.form:
+        return None
+    return ReplyForm(text=read.form, spans=read.answer is not None, labels=labels or ())
 
 
 def admits(schema: PipelineSchema, matcher: str | None) -> frozenset[Presumption]:

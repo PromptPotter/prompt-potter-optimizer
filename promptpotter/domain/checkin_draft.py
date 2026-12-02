@@ -36,10 +36,6 @@ class DatasetBasis(FrozenModel):
 type DraftBasis = Annotated[UploadBasis | DatasetBasis, Field(discriminator="kind")]
 
 
-def closed_answer_format(labels: tuple[str, ...]) -> str:
-    return "Choose exactly one of these labels: " + " | ".join(labels)
-
-
 class SetupStep(StrEnum):
     """The check-in's steps, in the order a check-in shows them: each a fold that sets one part of
     the campaign, keyed as `setup_schema` keys the steps it serves."""
@@ -112,7 +108,6 @@ class DraftFile(FrozenModel):
     headers: tuple[str, ...]
     column_query: str | None
     column_ground_truth: str | None
-    column_label_sets: dict[str, tuple[str, ...]]
     # Per header, the first row (1-based, file order) whose cell is blank: that column cuts no bank.
     first_blank_row: dict[str, int]
     field_provenance: dict[str, Provenance]
@@ -154,11 +149,6 @@ class DraftFile(FrozenModel):
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
         return self.raw_task_description
 
-    def answer_space(self) -> tuple[str, ...] | None:
-        if self.column_ground_truth is None:
-            return None
-        return self.column_label_sets.get(self.column_ground_truth)
-
     def authored_prompts(self) -> bool:
         # Wiped strings count as blank: emptied fields read unauthored, as an empty map does.
         return any(
@@ -166,8 +156,8 @@ class DraftFile(FrozenModel):
         )
 
     def committed_prompts(self, chain: PipelineSchema) -> dict[str, dict[str, str]]:
-        """Over the *chain* `pipeline_resolve.draft_pipeline` runs. The raw task and the label
-        enumeration seed a field only on a chain of ONE prompt node."""
+        """Over the *chain* `pipeline_resolve.draft_pipeline` runs. The raw task seeds a field only
+        on a chain of ONE prompt node; the reply form is the chain's (`PipelineNode.reply_form`)."""
         prompt_nodes = chain.prompt_nodes()
         alone = len(prompt_nodes) == 1
         return {
@@ -180,13 +170,6 @@ class DraftFile(FrozenModel):
         fields = dict(authored)
         if "instruction" in seeded and not any(text.strip() for text in authored.values()):
             fields = {"instruction": self.confirmed_task()}
-        # Appended even when answer_format is blank: the optimizer prompts promise the labels.
-        labels = self.answer_space()
-        if labels and "answer_format" in seeded:
-            enumeration = closed_answer_format(labels)
-            fmt = fields.get("answer_format", "").strip()
-            if enumeration not in fmt:
-                fields["answer_format"] = f"{fmt}\n{enumeration}" if fmt else enumeration
         return fields
 
     def patch(self, **changes: object) -> DraftFile:

@@ -250,6 +250,5 @@ def field_values(draft: DraftFile) -> dict[str, Any]:
         "column.query": lambda d: d.column_query,
         "column.ground_truth": lambda d: d.column_ground_truth,
         "task_description": lambda d: d.raw_task_description,
-        "answer_space": lambda d: list(d.answer_space() or ()),
     }
     return {key: getter(draft) for key, getter in getters.items()}

@@ -23,9 +23,9 @@ running TermNorm backend.
 
 ## Scoring
 
-`label_match(predicted, ground_truth)`. The answer-format contract is the live string
-`matchers.py::MATCHERS`' `note`, already fed to the prompt by the origin resolver — read it there,
-not from a paraphrase.
+`label_match(predicted, ground_truth)`. The reply form is the scorer's (`matchers.py::reply_form`),
+laid on the resolved chain and rendered into every prompt, never authored here — read it there, not
+from a paraphrase.
 
 ## Follow-ups (not in this pilot)
 

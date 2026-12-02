@@ -18,6 +18,7 @@ from promptpotter.domain.pipeline_params import (
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.value_tree import Delivery, ValueLeaf, visibility_of
+from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash
 from promptpotter.shared.worded import Worded
 
@@ -505,6 +506,29 @@ class WebSpendBound(FrozenModel):
 NodeSpendBound = Annotated[LLMSpendBound | WebSpendBound, Field(discriminator="kind")]
 
 
+REPLY_FORM_FIELD = "answer_format"
+"""The prompt field a node's `reply_form` supplies, which no individual sets there."""
+
+
+def answers_in_json(call: NodeCall, declared: NodeOutputSchema | None) -> bool:
+    """Whether a point sending *call* to a node declaring *declared* answers in a JSON object."""
+    laid = call.laid_keys()
+    laid_schema = isinstance(schema := laid.get(OUTPUT_SCHEMA_KEY), dict) and bool(schema)
+    return laid.get(SCHEMA_TOGGLE_PARAM) != ANSWER_AS_TEXT and (laid_schema or declared is not None)
+
+
+class ReplyForm(FrozenModel):
+    """The form a node's reply must take for its scorer to read it (`matchers.py::reply_form`):
+    laid on the resolved chain, spliced into `REPLY_FORM_FIELD` at render, stored on no individual."""
+
+    # The matcher's sentence, to a reply in text.
+    text: str
+    # The matcher reads one answer span, which a reply's one JSON slot can carry.
+    spans: bool
+    # The bank's closed label set, enumerated under the form; empty where it is open.
+    labels: tuple[str, ...] = ()
+
+
 class PipelineNode(FrozenModel):
     name: str
     # `None` is "the producer declared no type" — a real state, never read as a default kind.
@@ -525,6 +549,8 @@ class PipelineNode(FrozenModel):
     observation_mappings: list[ObservationMapping] = Field(default_factory=list)
     output_schema: NodeOutputSchema | None = None
     prompt_info: NodePromptInfo | None = None
+    # Where its scorer declares one, laid at the resolve (`pipeline_resolve.py::laid_reply_form`).
+    reply_form: ReplyForm | None = None
     current_config: NodeCall = Field(default_factory=NodeCall)
     # A gateway's: the pipelines (dataset slugs) its measurement runs, as its declaration names them.
     nested_datasets: list[str] = Field(default_factory=list)
@@ -554,9 +580,40 @@ class PipelineNode(FrozenModel):
         return () if self.prompt_info is None else self.prompt_info.fields
 
     @property
+    def authored_prompt_fields(self) -> tuple[str, ...]:
+        """The ones an individual may set: every declared field its reply form does not supply."""
+        return tuple(f for f in self.prompt_fields if f != REPLY_FORM_FIELD or not self.reply_form)
+
+    @property
     def open_prompt_fields(self) -> list[str]:
-        """The ones a search may write: every declared field the operator did not hold."""
-        return [f for f in self.prompt_fields if f not in self.prompt_fields_held]
+        """The ones a search may write: every authored field the operator did not hold."""
+        return [f for f in self.authored_prompt_fields if f not in self.prompt_fields_held]
+
+    def taking(self, fields: Mapping[str, str], *, by: str) -> Mapping[str, str]:
+        """*fields* as *by* sets them here, refusing one it takes from no one: a field it does not
+        declare (it would render nowhere), or the one its reply form supplies."""
+        if strays := sorted(set(fields) - set(self.authored_prompt_fields)):
+            raise PayloadInvalidError(
+                f"{by} sets {strays} on node {self.name!r}, which takes the prompt fields "
+                f"{list(self.authored_prompt_fields)}: {REPLY_FORM_FIELD!r} is its scorer's "
+                "where the scorer declares a form",
+                code="pipeline_config_invalid",
+            )
+        return fields
+
+    def reply_at(self, call: NodeCall) -> str:
+        """Its reply form to a point sending *call* here; ``""`` where it asks nothing (no form, or a
+        JSON reply on several slots or to a matcher reading no span)."""
+        if (form := self.reply_form) is None:
+            return ""
+        if not answers_in_json(call, self.output_schema):
+            ask = form.text
+        elif form.spans and len(slots := list(call.laid_keys().get(ANSWER_FIELDS_KEY) or [])) == 1:
+            ask = f"Put the final answer alone in the '{slots[0]}' field."
+        else:
+            return ""
+        labels = " | ".join(form.labels)
+        return f"{ask}\nChoose exactly one of these labels: {labels}" if labels else ask
 
     @property
     def provider(self) -> str:

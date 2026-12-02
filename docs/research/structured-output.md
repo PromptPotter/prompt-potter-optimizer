@@ -53,7 +53,7 @@ output" view renders and a check-in authors field by field.
 **Whether the node uses a schema AT ALL is ours.** `response_format` is synthesized onto every LLM node at
 parse time (`SCHEMA_TOGGLE_PARAM`), because PromptPotter puts the schema on the wire: `json` sends
 `output_schema` + `answer_fields`; `text` sends neither, and the answer is found by the matcher's own contract
-(its `formula/matchers.py::MATCHERS` entry's `note`). Three pins ride the value space: a node declaring no
+(its `formula/matchers.py::MATCHERS` entry's `form`). Three pins ride the value space: a node declaring no
 schema, a node graded on several slots (pinned to `json`), a model that does not accept the key
 (`PipelineSchema._refused`). Why a connector must not declare it too —
 [`../developer/node-standard.md`](../developer/node-standard.md) § The shape, and what PromptPotter reads of it.
@@ -81,6 +81,14 @@ back — one slot as its value, several as the JSON object of exactly them. The 
 (`application/scoring/formula/matchers.py`) pulls the LABEL out of what is left and decides HIT/MISS; no
 matcher sees the raw envelope, and one digging a field out of a whole response is fixing the wrong seam.
 Display-side extraction is a third thing (`application/views/render/sample.py`).
+
+**The form a prompt asks for is the scorer's, never authored.** `formula/matchers.py::reply_form` reads it off
+the matcher (plus the bank's closed label set, one clause), and `pipeline_resolve.py::laid_reply_form` lays it
+on the resolved chain's scored node, never on an individual. Each point renders it per its own mode
+(`pipeline_schema.py::PipelineNode.reply_at`): in `text` the matcher's `form` sentence, in `json` on one slot
+that slot alone, so a mode flip carries its own. Where it answers none (no matcher, a matcher declaring no
+form) the field stays authored. Every door that would write it is refused by one def
+(`pipeline_schema.py::PipelineNode.taking`).
 
 ## Several graded fields — one item per call
 

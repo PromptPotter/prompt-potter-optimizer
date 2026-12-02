@@ -24,7 +24,6 @@ from promptpotter.application.datasets.origin_readiness import (
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution
-from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.domain.checkin_draft import (
     DraftFile,
     OriginLastResolution,
@@ -72,7 +71,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
     """Deterministic (no timestamp, no id), so an unchanged turn replays free; adding either re-bills every turn."""
     readiness = origin_readiness(draft, pipeline)
     response_model = checkin_output(
-        f for node in pipeline.chain.prompt_nodes() for f in node.prompt_fields
+        f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields
     )
     slots = response_model.offered
     values = field_values(draft)
@@ -88,14 +87,11 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
         # The step is the screen's: the prompt names the gap, never the fold that closes it.
         "open_gaps": [gap.model_dump(exclude={"step"}) for gap in readiness.gaps],
     }
-    answer_space = draft.answer_space()
-    if answer_space is not None:
+    if pipeline.labels is not None:
         state["answer_space"] = {
             "target_column": draft.column_ground_truth,
-            "labels": list(answer_space),
+            "labels": list(pipeline.labels),
         }
-    if (matcher := MATCHERS.get(pipeline.criterion.matcher or "")) and matcher.note:
-        state["answer_extraction_requirement"] = matcher.note
     user_content = (
         "DRAFT-CAMPAIGN ORIGIN to resolve. Propose values for the OPEN gaps "
         "below, each with cited evidence; write a plain-language "
@@ -116,14 +112,6 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
             else "task_context. "
         )
     )
-    if "answer_format" in slots:
-        consultation_instruction += (
-            "Author 'answer_format' so the model emits an EXTRACTABLE answer: when an "
-            "'answer_extraction_requirement' appears in the context, the format MUST "
-            "satisfy it verbatim. A closed 'answer_space' (when present) is enumerated "
-            "into the prompt deterministically, so frame the task around the labels "
-            "rather than re-listing them."
-        )
     return OriginConsultation(user_content, consultation_instruction.rstrip(), response_model)
 
 
@@ -252,7 +240,7 @@ def _apply_findings(
         if (
             fields := {
                 name: text
-                for name in node.prompt_fields
+                for name in node.authored_prompt_fields
                 if name in PROMPT_FIELDS and (text := getattr(output, name)).strip()
             }
         )

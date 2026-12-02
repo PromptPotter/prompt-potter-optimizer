@@ -39,16 +39,12 @@ def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[s
 def declared_origin_prompts(
     dataset: DatasetDefinition, nodes: Sequence[PipelineNode]
 ) -> dict[str, NodePrompt]:
-    """Refuses a field its node does not declare: it would render nowhere."""
+    """Each a node takes (`PipelineNode.taking`)."""
     authored = origin_prompts(dataset, [node.name for node in nodes])
     for node in nodes:
-        fields = authored.get(node.name, NodePrompt()).fields
-        if undeclared := sorted(set(fields) - set(node.prompt_fields)):
-            raise PayloadInvalidError(
-                f"{dataset.directory}/origin.yaml: node {node.name!r} declares the prompt fields "
-                f"{list(node.prompt_fields)}, and its starting prompt sets {undeclared}.",
-                code="pipeline_config_invalid",
-            )
+        node.taking(
+            authored.get(node.name, NodePrompt()).fields, by=f"{dataset.directory}/origin.yaml"
+        )
     return authored
 
 

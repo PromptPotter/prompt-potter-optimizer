@@ -56,10 +56,9 @@ class CampaignSurvey:
                 yield standing
 
 
-# The long fields (instruction, problem_description) are task-specific, not transferable.
-_REUSABLE_FIELDS: frozenset[str] = frozenset(
-    {"persona", "task_intent", "thinking_style", "answer_format"}
-)
+# The long fields (instruction, problem_description) are task-specific, not transferable; the
+# reply form is its scorer's (`matchers.py::reply_form`), never a block.
+_REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
 assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
 
 # An open answer space is the ABSENCE of a shape: keyed by its dataset, it transfers nowhere else.

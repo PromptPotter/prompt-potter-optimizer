@@ -263,7 +263,7 @@ def resolve_origin_opt_search_point(
         origin = OptSearchPoint().as_origin(
             changes_description="Origin (no starting prompt — param-only optimization)"
         )
-    return configured(origin.with_params(pipeline_params), schema)
+    return configured(origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
 
 
 def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, TaskDecomposition]:

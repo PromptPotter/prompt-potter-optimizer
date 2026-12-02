@@ -30,6 +30,7 @@ from promptpotter.application.datasets.prompts import (
     declared_origin_prompts,
 )
 from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.datasets.tabular_ingest import closed_label_set
 from promptpotter.application.free_tier import (
     free_fence,
     free_tier_layers,
@@ -42,7 +43,7 @@ from promptpotter.application.scoring.formula.compiler import (
     compile_scorer,
     split_scoring_block,
 )
-from promptpotter.application.scoring.formula.matchers import admits, matcher_of
+from promptpotter.application.scoring.formula.matchers import admits, matcher_of, reply_form
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
@@ -79,14 +80,15 @@ from promptpotter.domain.pipeline_parsing import (
     refuse_unplaced_variables,
 )
 from promptpotter.domain.pipeline_schema import (
-    ANSWER_AS_TEXT,
     OUTPUT_SCHEMA_KEY,
-    SCHEMA_TOGGLE_PARAM,
+    REPLY_FORM_FIELD,
     KnobLayer,
     NodeOutputSchema,
     NodeSearchNarrowing,
     ParamLayer,
     PipelineSchema,
+    ReplyForm,
+    answers_in_json,
     running_only,
 )
 from promptpotter.domain.prompt_block import Presumption
@@ -385,13 +387,15 @@ def resolved_output_schemas(
     """Off *params* as folded (`ParamLayers`); ``None`` is a point that answers as text."""
     out: dict[str, NodeOutputSchema | None] = {}
     for node, declared in schema.node_output_schemas().items():
-        if params.node(node).laid_keys().get(SCHEMA_TOGGLE_PARAM) == ANSWER_AS_TEXT:
-            out[node] = None
-            continue
         js = params.node(node).laid_keys().get(OUTPUT_SCHEMA_KEY)
-        out[node] = (
-            parse_resolved_schema({"json_schema": js}) if isinstance(js, dict) and js else declared
-        )
+        if not answers_in_json(params.node(node), declared):
+            out[node] = None
+        else:
+            out[node] = (
+                parse_resolved_schema({"json_schema": js})
+                if isinstance(js, dict) and js
+                else declared
+            )
     return out
 
 
@@ -400,7 +404,26 @@ def configured(point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
     folded, _ = ParamLayers(schema=schema, evolved=stripped).fold()
-    return point.with_params(pin_default_routes(folded, schema))
+    return point.model_copy(update={"pipeline_params": pin_default_routes(folded, schema)})
+
+
+def scoring_matcher(cfg: CampaignConfig) -> str | None:
+    """The one matcher *cfg*'s per-sample formula calls (`matchers.py::matcher_of`)."""
+    return matcher_of(split_scoring_block(cfg.scoring, judge_instrument=None).per_sample)
+
+
+def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineSchema:
+    """*schema* with *form* laid on the node scoring reads, the chain's last, where it bears a
+    prompt declaring `REPLY_FORM_FIELD`: that node renders the form, and takes it from no one."""
+    last = schema.running_nodes[-1:]
+    if form is None or not last or REPLY_FORM_FIELD not in last[0].prompt_fields:
+        return schema
+    on = last[0].name
+    laid = [
+        n.model_copy(update={"reply_form": form}) if n.name == on else n
+        for n in schema.declared_nodes
+    ]
+    return schema.model_copy(update={"declared_nodes": laid})
 
 
 def laid_config(
@@ -523,7 +546,10 @@ class Resolution:
 
     @functools.cached_property
     def declared(self) -> PipelineSchema:
-        return self.read.declared_schema()
+        """The read's pipeline, its scorer's reply form laid (`laid_reply_form`) with the closed
+        labels of the bank it grades, where held."""
+        form = reply_form(scoring_matcher(self.cycle.config), self.labels)
+        return laid_reply_form(self.read.declared_schema(), form)
 
     @functools.cached_property
     def schema(self) -> PipelineSchema:
@@ -534,6 +560,12 @@ class Resolution:
             narrowing=self.cycle.config.optimizer_narrowing,
             reads_menu=self.reads_menu,
         )
+
+    @functools.cached_property
+    def labels(self) -> tuple[str, ...] | None:
+        """Its bank's closed label set (`closed_label_set`); ``None`` where open or unheld."""
+        truths = [] if self.bank is None else [s.ground_truth or "" for s in self.bank.samples]
+        return closed_label_set(truths, n_rows=len(truths))
 
     @functools.cached_property
     def _folded(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
@@ -703,8 +735,7 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
 
 def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Presumption]:
     """What a campaign's chain and scorer let a block presume: its pools draw and its treatment hashes this one set."""
-    per_sample = split_scoring_block(cfg.scoring, judge_instrument=None).per_sample
-    return admits(schema, matcher_of(per_sample))
+    return admits(schema, scoring_matcher(cfg))
 
 
 def permitted_narrowing(stores: Stores, at: CampaignCycle) -> dict[str, NodeSearchNarrowing]:

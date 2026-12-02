@@ -22,7 +22,9 @@ class StrictModel(BaseModel):
             unknown := update.keys() - type(self).model_fields.keys()
         ):
             raise ValueError(f"{type(self).__name__} has no field {sorted(unknown)}")
-        held = copy.deepcopy(dict(self)) if deep else dict(self)
+        # Fields alone: a model's `__iter__` also yields a `cached_property` it already computed.
+        fields = {n: getattr(self, n) for n in type(self).model_fields} | (self.model_extra or {})
+        held = copy.deepcopy(fields) if deep else fields
         copied = self.model_validate({**held, **update}, by_name=True)
         object.__setattr__(copied, "__pydantic_fields_set__", self.model_fields_set | update.keys())
         if self.__pydantic_private__ is not None:

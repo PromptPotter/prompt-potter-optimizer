@@ -4,13 +4,13 @@ import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import Field, field_validator
 
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
@@ -161,28 +161,26 @@ class OptSearchPoint(FrozenModel):
     @cached_property
     def id(self) -> str:
         """The individual IS its content, never stored: one configuration reached twice is one id.
-        Cached, so a copy changing content is built anew (`with_params`), never `model_copy`-updated."""
+        Cached, and a copy carries fields alone (`StrictModel.model_copy`), so a copy re-hashes."""
         return stable_hash([self.prompts_dump(), self.pipeline_params.dump()])
 
     def prompts_dump(self) -> dict[str, Any]:
         return {node: prompt.model_dump(mode="json") for node, prompt in self.prompts.items()}
 
-    def with_params(self, params: PipelineParams) -> Self:
-        """Built anew on *params*, since `id` is cached."""
-        return type(self)(prompts=self.prompts, pipeline_params=params, lineage=self.lineage)
-
     def prompt(self, node: str) -> NodePrompt:
         return self.prompts.get(node) or NodePrompt()
 
     def fields_of(self, node: PipelineNode) -> dict[str, str]:
-        """Its own text on *node*, refusing a field the node does not declare (it would render nowhere)."""
-        fields = self.prompt(node.name).fields
-        if undeclared := sorted(set(fields) - set(node.prompt_fields)):
-            raise ValueError(
-                f"node {node.name!r} declares the prompt fields {list(node.prompt_fields)}; this "
-                f"individual sets {undeclared} there, which would render nowhere"
-            )
-        return fields
+        """Its own text on *node*, refusing a field the node takes from no individual: one it does
+        not declare (it would render nowhere) or the one its reply form supplies."""
+        return dict(node.taking(self.prompt(node.name).fields, by=f"individual {self.id[:12]}"))
+
+    def reply_asked(self, node: PipelineNode) -> str:
+        """The form its render on *node* asks of a reply: the node's laid one, where its scorer
+        declares a form (`PipelineNode.reply_at`), else its own `REPLY_FORM_FIELD`."""
+        if node.reply_form is not None:
+            return node.reply_at(self.pipeline_params.node(node.name))
+        return self.fields_of(node).get(REPLY_FORM_FIELD, "")
 
     def render(self, node: PipelineNode) -> str:
         """Its own fields on *node* — never the campaign's framing nor its shots, which ``scored_prompts`` adds."""
@@ -198,10 +196,13 @@ class OptSearchPoint(FrozenModel):
     def _target_fields(
         self, node: PipelineNode, framing: TaskDecomposition, *, demo: Sequence[Sample]
     ) -> list[tuple[str, str]]:
-        """What is SCORED on *node*, in its declared order; an EMPTY ``problem_description`` still renders the framing."""
+        """What is SCORED on *node*, in its declared order; an EMPTY ``problem_description`` still
+        renders the framing, and the node's reply form is spliced where it supplies one."""
         fields = self.fields_of(node)
 
         def value_of(name: str) -> str:
+            if name == REPLY_FORM_FIELD:
+                return self.reply_asked(node)
             v = fields.get(name, "")
             if name != "problem_description":
                 return v

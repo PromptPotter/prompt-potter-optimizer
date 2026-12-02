@@ -65,9 +65,9 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         ),
         "origin_none_right": HealthCauseInfo(
             "no reply matches the truth",
-            "Look first at the form the prompt asks for and at the matcher: read one reply beside "
-            "its truth. Fix the answer_format or the matcher on a new campaign, or resume where the "
-            "replies are read as they should be and are wrong.",
+            "Read one reply beside its truth: the prompt asks for the form its matcher reads, so a "
+            "reply in that form that never matches points at the matcher or the truth column. Fix "
+            "either on a new campaign, or resume where the replies are read right and are wrong.",
         ),
         "structural": HealthCauseInfo(
             "failing structurally",
@@ -75,8 +75,9 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         ),
         "unscoreable": HealthCauseInfo(
             "no extractable answer",
-            "Fix the prompt's answer_format so the model commits one parseable label (or the "
-            "extraction contract), then re-score — don't optimize against it.",
+            "Read one reply: the model ignores the form the prompt asks for, its matcher's (or the "
+            "answer_format authored where the matcher declares none). Fix that on a new campaign, "
+            "then re-score — don't optimize against it.",
         ),
         "holed": HealthCauseInfo(
             "cells returned nothing",

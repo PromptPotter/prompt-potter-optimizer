@@ -15,4 +15,3 @@ llm_only:
   thinking_style: >-
     Deliberate, compact chain-of-thought. Prefer short, checkable inference steps over free-form narration.
     Recheck each step against the stated premises before moving on.
-  answer_format: Reason in at most five short steps, one line each, then give the label.

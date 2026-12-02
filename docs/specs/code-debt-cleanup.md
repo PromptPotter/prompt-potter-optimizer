@@ -570,13 +570,6 @@ sole route for a backend tunable.
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
 
-- **Check-in can author an answer form that can never equal the truth** (two live runs, 12-01): the truth was one
-  true/false label, and the authored `answer_format` asked for a JSON object of four keys in bold and, two lines
-  on, for exactly one of `false | true`. `label_match` reads the last bolded span whole, so every cell scored 0 on
-  valid replies. Root: `domain/checkin_draft.py` writes the closed label line into an authored format and
-  nothing was found that checks the two ask for one thing. **Re-test:** a draft whose format bolds a JSON object against a
-  closed label set is refused, or its format rewritten, before Start.
-
 ## 08 · Connectors, backends, LLM clients
 
 **Target:** Connectors are the only place backend identity is named; a built-in is one module binding

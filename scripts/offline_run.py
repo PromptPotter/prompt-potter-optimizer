@@ -291,8 +291,9 @@ CAPPED_LAG = 40
 PRESSED_RESUMED = f"{PRESSED}-{RESUMED}"
 # Each optimizer's warm run with an operator's skip at this cell of its first walk past the origin,
 # and its twin paused on the cell after: the resume replays the skip at the depth it was pressed.
+# It sits inside every optimizer's first walk: gepa's eliminator stops its first child on its third cell.
 SKIPPED = "skipped"
-SKIP_AT = 3
+SKIP_AT = 2
 # Each optimizer's warm run graded under `every_adoption`: a pass per selection its line adopted.
 EVERY = "every-adoption"
 # The first optimizer's one-round campaign whose origin is re-scored into a noise band at round 0.
@@ -2915,22 +2916,28 @@ def decided(workspace: Path, *, after: int) -> dict[str, Any]:
     stay, so a resume that re-walked a banked round reads MOVED."""
     doc = BehaviourTrace.read(workspace).decisions
     kept = {k: v for k, v in doc["ledger"].items() if k not in RESUME_APPENDS}
-
-    def less(node: Any, split: tuple[str, ...]) -> Any:
-        return {k: v for k, v in node.items() if k not in split} if isinstance(node, dict) else node
-
-    def unsplit(node: Any, key: str = "") -> Any:
-        if isinstance(node, list):
-            return [unsplit(v) for v in node]
-        if not isinstance(node, dict):
-            return node
-        if key in CELL_ROWS:
-            return {arm: [less(row, ROW_SPLIT) for row in rows] for arm, rows in node.items()}
-        return {k: unsplit(v, k) for k, v in node.items()}
-
     rounds = [r for r in doc["rounds"] if r["round"] > after]
     out: dict[str, Any] = unsplit({**doc, "ledger": kept, "rounds": rounds})
     return out
+
+
+def unsplit(node: Any, key: str = "") -> Any:
+    """*node* less which of a round's cells a launch paid and which it replayed (`ROW_SPLIT`)."""
+    if isinstance(node, list):
+        return [unsplit(v) for v in node]
+    if not isinstance(node, dict):
+        return node
+    if key in CELL_ROWS:
+        return {
+            arm: [
+                {k: v for k, v in row.items() if k not in ROW_SPLIT}
+                if isinstance(row, dict)
+                else row
+                for row in rows
+            ]
+            for arm, rows in node.items()
+        }
+    return {k: unsplit(v, k) for k, v in node.items()}
 
 
 def recombined(workspace: Path, host: str) -> int:
@@ -3120,9 +3127,11 @@ def read_straight(name: str, workspace: Path) -> int:
 
 
 def _the_record(workspace: Path) -> dict[str, Any]:
-    """A trace's decisions less the harness's counts: the cells a press sent past a close are the
-    bill, and the record is everything else."""
-    return {k: v for k, v in BehaviourTrace.read(workspace).decisions.items() if k != "harness"}
+    """A trace's decisions less the bill: the harness's counts, and which walk paid a cell and which
+    replayed it (a cell the press bought ahead and no turn took replays on the arm's next walk)."""
+    decisions = BehaviourTrace.read(workspace).decisions
+    record: dict[str, Any] = unsplit({k: v for k, v in decisions.items() if k != "harness"})
+    return record
 
 
 def read_warm(
@@ -3600,8 +3609,8 @@ class PressBill:
                 continue
             walk = (record["round"], record.get("role"), record["individual_id"])
             (started if kind == "sample_started" else scored)[walk].add(record["position"])
-            # The origin's walks and a bench pass race nothing, so they send at the backend's ceiling.
-            raced = record["round"] > 0 and record.get("role") != "bench"
+            # The origin's walks and a pass sent at full speed (a bench or verify pass) race nothing.
+            raced = record["round"] > 0 and not PASSES[record["role"]].max_speed
             if kind == "sample_started" and raced:
                 depth = max(depth, record["sample_lookahead"])
         wasted = [len(sent - scored[walk]) for walk, sent in started.items()]
@@ -4091,7 +4100,8 @@ def main() -> int:
                     "--charged",
                     f"--pause-after={pause_after}",
                 ),
-                spawn("potter", home / "potter" / f"{CROSSED}-l2", l2_host),
+                # On a warm ruler, whose block race catches an early arm up past its own walk.
+                spawn("potter", home / "potter" / f"{CROSSED}-l2", l2_host, *warmly),
             ),
             spawn("potter", home / "potter" / ARRIVED, *arrival),
             spawn("potter", home / "potter" / CAPPED, *capped),

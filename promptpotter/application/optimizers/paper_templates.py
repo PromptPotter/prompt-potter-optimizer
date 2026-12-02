@@ -20,14 +20,15 @@ _PROMPT = re.compile(r"<prompt>(.*?)(?:</prompt>|\Z)", re.DOTALL)
 
 
 def task_description(ctx: NodeContext, node: PipelineNode) -> str:
-    """Ends on *node*'s origin answer format: the extraction contract a paper's task descriptions state (CAPO App. D.1)."""
+    """Ends on the reply form *node*'s origin asks: the extraction contract a paper's task
+    descriptions state (CAPO App. D.1)."""
     parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
-    if answer_format := ctx.read(Lineage).origin.prompt(node.name).fields.get("answer_format"):
-        parts.append(answer_format)
+    if form := ctx.read(Lineage).origin.reply_asked(node):
+        parts.append(form)
     if not parts:
         raise ValueError(
             f"{ctx.node} fills its template with the task description, and this "
-            "campaign declares no framing (task_context) and its origin no answer_format"
+            "campaign declares no framing (task_context) and its origin no reply form"
         )
     return "\n".join(parts)
 

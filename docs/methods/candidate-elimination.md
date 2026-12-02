@@ -188,7 +188,7 @@ The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): 
 
 - **The prompt** is the individual's whole text: an operator reads its fields as rendered (`OptSearchPoint.render`) and its reply replaces them, riding `instruction` with every other field emptied (`rewritten`).
 - **The shots** render the demo row's ground truth (paper: a reasoning chain, label as fallback, §4).
-- **The task description** is the campaign's framing and the origin's `answer_format` (paper: hand-written, App. D.1).
+- **The task description** is the campaign's framing and the reply form the origin renders (`OptSearchPoint.reply_asked`: the scorer's where it declares one; paper: hand-written, App. D.1).
 - **The initial instructions** come from `capo_init`, the `initial_population` pipeline walked before round 1's `default` (`before_default`), on the campaign's optimizer model (paper: once, Claude Sonnet 3.7, App. D.2); `size` drawn, each with 0..`k_max` random shots (Alg. 1), raced beside round 1's offspring.
 - **One model for optimizer and target** (§5) is an overlay; `max_tokens` is the model's floor (paper 2048, App. C.1); temperature 1.0 is vLLM's default (the paper states none).
 - **The length** counts characters of the scored prompt, framing included (paper: tokens, §4).

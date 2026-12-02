@@ -19,7 +19,6 @@ from promptpotter.application.datasets.startability import (
 )
 from promptpotter.application.datasets.tabular_ingest import (
     IngestError,
-    closed_label_set,
     file_extension,
     read_tabular,
 )
@@ -49,17 +48,6 @@ async def _open_checkin(stores: Stores) -> None:
     """Every check-in ingress starts here: the gate is asked before anything is kept or fetched."""
     require_capability(stores.identity, CAMPAIGN_CREATE_CAP, subject="check-in mint")
     await refresh_model_capabilities()
-
-
-def _column_label_sets(
-    headers: list[str], rows: list[dict[str, str]]
-) -> dict[str, tuple[str, ...]]:
-    n = len(rows)
-    return {
-        header: labels
-        for header in headers
-        if (labels := closed_label_set((row.get(header, "") for row in rows), n_rows=n))
-    }
 
 
 def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[str, int]:
@@ -97,7 +85,6 @@ async def ingest_draft(
         n_samples=len(table.rows),
         sample_preview=preview,
         headers=list(table.headers),
-        column_label_sets=_column_label_sets(list(table.headers), list(table.rows)),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
     return await kept_draft_wire(
@@ -151,7 +138,6 @@ async def draft_from_dataset(
         n_samples=len(rows),
         sample_preview=preview[:PREVIEW_ROWS],
         headers=["query", "ground_truth"],
-        column_label_sets=_column_label_sets(["query", "ground_truth"], rows),
     )
     served = await source_served(stores, draft_source(stores, draft))
     running = draft_pipeline(stores, draft, served).chain.running
