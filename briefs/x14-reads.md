@@ -89,7 +89,9 @@ Push `arc/x14-reads` and the report as `out/x14-reads-report`. The report gives:
   serves walks keyed by individual; the per-individual re-scan deletes (`walk\.individual_id == individual_id` 1 → 0).
   (3) "closer to" and descent fold once per candidate; `earlier_measured` and `_descent`'s 4096-entry lru delete.
   (4) "the same bench set read alike" is a banked fact of two passes; `pair_on_bench` leaves `head_to_head.py` (1 → 0)
-  and `_read` stops re-folding `standing_rounds` per GET. (5) a poll naming the series it holds reads no closed round
+  and `_read` stops re-folding `standing_rounds` per GET; in the same `_read`, a line's head-to-head prints the line's
+  round count, not its root cycle's (`rounds=reading.cycle_rounds_scored`, l.645 at `fc71d0d18`). Spend figures in
+  `_read` are not this chain's: leave them as they are. (5) a poll naming the series it holds reads no closed round
   (`ServedDashboard.series_held`). (6) an unreadable manifest is a typed listing row; `render_population`'s column is
   `candidate_diff.py::loci_text` (`arm\.overlay` in `ansi.py` 1 → 0).
 - **Red at base**: a campaign with a corrupt manifest is listed unreadable; a poll naming its held series reads no
