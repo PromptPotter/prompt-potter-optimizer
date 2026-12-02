@@ -11,7 +11,7 @@ from promptpotter.application.bench.difficulty import DifficultyView
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.intelligence.indexes.axis import AxisIndex
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.optimizer_contract import ReadArm, RoundSamples, Steer
+from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     RoundPlan,
@@ -19,7 +19,6 @@ from promptpotter.application.optimizer_manifest import (
 )
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
@@ -40,7 +39,6 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
     from promptpotter.application.session import Session
@@ -144,6 +142,7 @@ class Cycle:
             round=0,
             arms={key: arm},
             folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
+            caught={},
             rows=RoundRows(cells={key: rows}),
             priors=(),
             panel=ReadingState.SAME_INDIVIDUAL,
@@ -428,8 +427,6 @@ class RoundContext:
     plan: RoundPlan
     # The round's one context holds its draw, set where its sampler drew; none before it or off a round.
     drew: RoundSamples | None = None
-    # Each arm the round walked, its panel walk and every read of it as a reference, whoever asked.
-    walks: dict[ArmKey, ArmWalk] = field(default_factory=dict, init=False)
     _steered: tuple[Steer, ManifestSelection] | None = field(default=None, init=False)
 
     @property
@@ -448,31 +445,3 @@ class RoundContext:
         if self.drew is None:
             raise LookupError(f"round {self.round_num}'s context holds no draw")
         return self.drew
-
-    def asked(self, key: ArmKey, cells: Iterable[Sample]) -> frozenset[str]:
-        """What a walk of *key* on *cells* is asked: those, and every cell its walk was asked before."""
-        held = self.walks.get(key)
-        return frozenset(s.key for s in cells) | (frozenset() if held is None else held.asked)
-
-    def walked(self, read: ReadArm, asked: frozenset[str]) -> None:
-        held = self.walks.get(read.key)
-        self.walks[read.key] = ArmWalk(read, asked) if held is None else held.continued(read, asked)
-
-    def cut_on(self, key: ArmKey, state: Cut) -> None:
-        """Its race stopped it past its draw: the walk keeps its rows, the arm reads cut."""
-        held = self.walks[key]
-        self.walks[key] = ArmWalk(ReadArm(key, state, held.arm.rows), held.asked)
-
-
-@dataclass(frozen=True)
-class ArmWalk:
-    """One arm's walk of its round, which every later read of it continues: ``arm`` holds its rows,
-    each read adding the cells they lack, and a proposed arm's state; ``asked`` every cell asked of it."""
-
-    arm: ReadArm
-    asked: frozenset[str]
-
-    def continued(self, read: ReadArm, asked: frozenset[str]) -> ArmWalk:
-        rows = self.arm.rows.filled_from(read.rows)
-        state = read.state if self.arm.state.role == MeasurementRole.PARENT else self.arm.state
-        return ArmWalk(ReadArm(read.key, state, rows), asked)

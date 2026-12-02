@@ -51,6 +51,7 @@ from factories import (
 from fastapi import Request
 from offline_run import DATASET
 from offline_world import FakeBackend, Router
+from pydantic import ValidationError
 from world import Shared, World, shared_run
 
 from promptpotter.application.bench.difficulty import ruler_rows
@@ -231,7 +232,12 @@ from promptpotter.infrastructure.store.measurement_archive import (
     ReplayFeed,
     standing,
 )
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection
+from promptpotter.infrastructure.store.read_model import (
+    LedgerIndex,
+    Moment,
+    Projection,
+    ledger_line,
+)
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
@@ -911,11 +917,26 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     return shared_run(tmp_path_factory, act)
 
 
+def test_a_close_that_states_no_caught_cells_does_not_load(line: Shared) -> None:
+    # A v0.9.0 close counts a catch-up cell as its arm's own: read as none caught, L2 is told so.
+    hop = line.made[0]
+    with line.reading() as stores:
+        ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))).path
+        rows = [json.loads(raw) for raw in ledger.read_bytes().splitlines() if raw.strip()]
+    closes = [row for row in rows if row["record_type"] == "round_closed"]
+    assert closes, "the line closed no round"
+    for close in closes:
+        del close["caught"]
+        with pytest.raises(ValidationError, match="caught"):
+            ledger_line(json.dumps(close).encode())
+
+
 def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
     return Round(
         sheets=RoundRows(cells=cells),
         **{
             "folds": {},
+            "caught": {},
             "election": None,
             "origin_panel": OriginPanel.unread(ReadingState.NOT_HELD, RoundEnding.HELD),
             "health": degradation_health(),

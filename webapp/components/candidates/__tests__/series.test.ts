@@ -33,7 +33,6 @@ function bar(
     reading: node.facts.reading,
     openCells: [],
     overlap: null,
-    shortPanel: null,
     verify: null,
     bench: null,
     ...over,
@@ -64,17 +63,14 @@ describe("a missing value draws blank, never as a measurement", () => {
 
   it("marks a panel partial by its served walk, never by counting its cells", () => {
     const counted = { ...SERVED.ArmReading.samples, scored: 2, expected: 8 };
-    const walk = (
-      state: "measuring" | "measured" | "cut",
-      walked_short: boolean,
-      short_of: number | null,
-    ) => partialPanel(bar({ state, walked_short, samples: { ...counted, short_of } }));
+    const walk = (state: "measuring" | "measured" | "cut", walked_short: boolean) =>
+      partialPanel(bar({ state, walked_short, samples: counted }));
     expect([
-      walk("measuring", false, 8),
-      walk("measured", true, 8),
+      walk("measuring", false),
+      walk("measured", true),
       // Stopped past its draw's end: short of nothing it was asked, and stopped all the same.
-      walk("cut", true, null),
-      walk("measured", false, null),
+      walk("cut", true),
+      walk("measured", false),
     ]).toEqual([true, true, true, false]);
   });
 

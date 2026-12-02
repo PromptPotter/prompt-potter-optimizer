@@ -6,7 +6,6 @@ Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
@@ -27,6 +26,7 @@ from promptpotter.application.scoring.arm_states import (
     cut_past_draw,
     measuring,
 )
+from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import (
     MemberRows,
     RoundPairs,
@@ -377,11 +377,9 @@ async def measure_population(
     parent = lock_criterion(
         ctx, await measure_as_parent(ctx, cycle.parent, cycle.parent_point, cells, role=role)
     )
-    if parent.key not in arms and (caught_up := caught.get(parent.key)):
+    if parent.key not in arms and caught.get(parent.key):
         # The cells its race caught the parent up on are its round reading's rows, as an arm's are.
-        taken = ReadArm(parent.key, parent.state, replace(parent.rows, cells=tuple(caught_up)))
-        ctx.walked(taken, ctx.asked(parent.key, ()))
-        parent = ctx.walks[parent.key].arm
+        parent = _walked_arms(ctx)[parent.key]
     key_of = {s.id: s.key for s in pool}
     origin_panel = {slot: key_of[slot] for slot in round_origin_panel(ctx, pool)}
     on_panel, topped_cuts = await read_origin_panel(
@@ -407,7 +405,6 @@ async def measure_population(
         topped = arms[key]
         assert isinstance(topped, Measured), "only an arm walked to its draw's end is topped up"
         arms[key] = stopped = cut_past_draw(topped, elimination)
-        ctx.cut_on(key, stopped)
         append_record(ArmRecord(round=ctx.round_num, arm=key, state=stopped))
     raced = {
         key: sheet.merged(on_panel.get(key, NO_CELLS))
@@ -463,8 +460,9 @@ async def measure_population(
             continue
         electable.append(key)
 
-    filed = {key: ctx.walks[key].arm for key in arms} | {
-        key: walk.arm for key, walk in ctx.walks.items() if key not in arms
+    walked = _walked_arms(ctx)
+    filed = {key: walked[key] for key in arms} | {
+        key: read for key, read in walked.items() if key not in arms
     }
     return MeasuredRound(
         arms=arms,
@@ -505,12 +503,14 @@ async def _walk_population(
     round_num = ctx.round_num
     panel = ctx.panel
     proposed = population.arms(round_num)
-    rows: dict[ArmKey, CellSheet] = {}
     concluded: dict[ArmKey, Concluded] = {}
 
     labels = {key: arm.label for key, arm in proposed.items()}
     order = [int(s.id) for s in panel.order]
     sps = {key: cycle.points.job(arm.individual) for key, arm in proposed.items()}
+    session = cycle.session
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    walks = {key: standing.walk(round_num, key) for key in proposed}
     catch_ups: CatchUps | None = None
     if eliminator is not None and race is not None:
         if (parent := ArmKey(cycle.parent.id)) not in proposed:
@@ -520,24 +520,24 @@ async def _walk_population(
             append_record(ArmRecord(round=round_num, arm=parent, state=state))
         catch_ups = CatchUps(
             race,
-            {parent: (cycle.parent_point, MeasurementRole.PARENT)}
-            | {key: (sp, MeasurementRole.PANEL) for key, sp in sps.items()},
+            {parent: (cycle.parent_point, MeasurementRole.PARENT, standing.walk(round_num, parent))}
+            | {key: (sp, MeasurementRole.PANEL, walks[key]) for key, sp in sps.items()},
         )
-    asked = {key: ctx.asked(key, panel.order) for key in proposed}
     states = {
         key: measuring(
             arm,
             sps[key],
             filed_entry(sps[key], cycle.session),
-            expected=len(asked[key]),
+            walk=walks[key],
+            expected=len({*standing.asked(round_num, key), *order}),
             sample_order=order,
         )
         for key, arm in proposed.items()
     }
-    session = cycle.session
-    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     openings = {
-        key: _arm_opening(arm, sps[key], panel, standing.skipped.get((round_num, key)))
+        key: _arm_opening(
+            arm, sps[key], panel, walks[key], standing.skip_at(round_num, key, walks[key])
+        )
         for key, arm in proposed.items()
     }
 
@@ -560,12 +560,7 @@ async def _walk_population(
         append_record(ArmRecord(round=round_num, arm=key, state=states[key]))
 
     def on_decided(key: ArmKey, walk: Walk | None) -> None:
-        if walk is not None:
-            asked[key] = ctx.asked(key, walk.order[: walk.budget])
-        arm, results = _conclude_arm(ctx, states[key], walk, key, race, labels)
-        rows[key] = results
-        concluded[key] = arm
-        ctx.walked(ReadArm(key, arm, results), asked[key])
+        concluded[key] = arm = _conclude_arm(ctx, states[key], walk, key, race, labels)
         append_record(ArmRecord(round=round_num, arm=key, state=arm))
 
     cut, caught = (
@@ -580,24 +575,39 @@ async def _walk_population(
             on_decided=on_decided,
         )
     ).end
-    # A prior's caught-up cells are its round reading's rows, so the race and the election read one
-    # sheet; the parent's are handed on to its read, which continues its arm.
-    for key, cells in caught.items():
-        if key in concluded:
-            taken = replace(rows[key], cells=tuple(cells))
-            rows[key] = rows[key].filled_from(taken)
-            ctx.walked(ReadArm(key, concluded[key], taken), asked[key])
+    # An arm's round reading is what its lines file, the cells its race caught it up on included,
+    # so the race and the election read one sheet.
+    walked = _walked_arms(ctx)
     ranked = [key for key in proposed if key in concluded]
-    return {key: concluded[key] for key in ranked}, {key: rows[key] for key in ranked}, cut, caught
+    return (
+        {key: concluded[key] for key in ranked},
+        {key: walked[key].rows for key in ranked},
+        cut,
+        caught,
+    )
+
+
+def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
+    """Each arm the round walked, every read of it and each cell its race caught it up on, as its
+    lines file them, read off the archive (a line holds a cell's address, never every fact an
+    evaluator reads) by the scorer that reads the round, the one a lock just set."""
+    session = ctx.cycle.session
+    scorer, stores = session.state.scoring.scorer, session.store
+    standing = stores.campaigns.standing_rounds(session.hop, moment=None)
+    return {
+        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), scorer))
+        for (rnd, key), arm in standing.arms.items()
+        if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
+    }
 
 
 def _arm_opening(
-    arm: Proposed, sp: JobSearchPoint, panel: RoundSamples, skip_at: int | None
+    arm: Proposed, sp: JobSearchPoint, panel: RoundSamples, walk: int, skip_at: int | None
 ) -> WalkOpening | None:
     if arm.invalid:
         return None
     # Handed to the driver rather than bound here, so no re-entrant asker inherits it.
-    return WalkOpening(sp, panel.walked, arm.individual.id, skip_at, len(panel.order))
+    return WalkOpening(sp, panel.walked, arm.individual.id, skip_at, len(panel.order), walk)
 
 
 def _conclude_arm(
@@ -607,16 +617,16 @@ def _conclude_arm(
     key: ArmKey,
     race: RoundRace | None,
     labels: Mapping[ArmKey, str],
-) -> tuple[Concluded, CellSheet]:
+) -> Concluded:
     if walk is None:
-        return cut_invalid(arm), NO_CELLS
+        return cut_invalid(arm)
 
-    results, signal = walk.sheet, walk.signal
+    signal = walk.signal
     elimination = race.judge(signal, key, labels) if race is not None else None
     # Every cell taken, or locked in, so a later arm races the leader, caught up where it stopped;
     # never a walk the gateway gave up on, whose rows are synthetic.
     gave_up = signal is not None and signal.check_name == SCORING_ERROR_ABORT
     locked = signal is not None and signal.outcome == "locked_in"
     if race is not None and (walk.stopped is None or locked) and not gave_up:
-        race.admit(key, results.cells)
-    return conclude(arm, walk, round_num=ctx.round_num, elimination=elimination), results
+        race.admit(key, walk.sheet.cells)
+    return conclude(arm, walk, round_num=ctx.round_num, elimination=elimination)

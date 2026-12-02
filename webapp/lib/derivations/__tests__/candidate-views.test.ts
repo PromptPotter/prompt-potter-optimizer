@@ -96,7 +96,6 @@ const lineOf = (kids: HierarchyCandidate[]): LineArm[] =>
     verify: null,
     bench: null,
     overlap: null,
-    short_panel: null,
   }));
 // A cycle viewed as served: the tree lists its candidates, its dashboard serves their line.
 const viewed = (kids: HierarchyCandidate[], line: LineArm[] = lineOf(kids)) => {

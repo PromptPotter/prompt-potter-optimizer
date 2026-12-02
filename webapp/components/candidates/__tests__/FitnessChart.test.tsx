@@ -67,7 +67,6 @@ function bar(i: number, overlap: number | null, reading: Partial<ArmReading> = {
     openCells: [],
     overlap:
       overlap === null ? null : { arm: node.facts.reading.arm, rate: overlap, unit: "rate", n: 12 },
-    shortPanel: null,
     verify: null,
     bench: null,
   };
@@ -121,14 +120,14 @@ describe("a bar draws its line row, whatever version the tree was read at", () =
       children: [fixture("HierarchyRound", { address: "camp__aaaaaa/cycle_root/r1", children: [old] })],
     });
     const index = indexLineage(fixture("HierarchyCampaign", { address: "camp__aaaaaa", children: [viewedNode] }));
+    const short: Said = { key: "arm_count", tone: "quiet", label: "Partial panel", value: "9/12", sub: null, detail: null };
     const reading = fixture("ArmReading", {
       arm,
       own: fixture("OwnLevel", { fitness: fixture("Estimate", { value: 0.7 }) }),
-      samples: { ...SERVED.ArmReading.samples, scored: 9, short_of: 12, cached_share: null },
+      samples: { ...SERVED.ArmReading.samples, scored: 9, own: 9, caught: 0, count: short, cached_share: null },
     });
-    const short: Said = { key: "short_panel", tone: "quiet", label: "Partial panel", value: "9/12", sub: null, detail: null };
     const line = [
-      { address: old.address, reading, open_cells: [], verify: null, bench: null, overlap: { arm, rate: 0.55, unit: "rate", n: 12 }, short_panel: short },
+      { address: old.address, reading, open_cells: [], verify: null, bench: null, overlap: { arm, rate: 0.55, unit: "rate", n: 12 } },
     ] satisfies LineArm[];
     const views = candidateBars({ index, viewedNode, line, every: true });
     expect(views.map((v) => v.key)).toEqual([old.address]);
@@ -136,7 +135,7 @@ describe("a bar draws its line row, whatever version the tree was read at", () =
     expect(values).toContain(0.55);
     expect(values).toContain(0.7);
     expect(values).not.toContain(0.31);
-    expect(views[0]).toMatchObject({ shortPanel: short });
+    expect(views[0]?.reading?.samples.count).toEqual(short);
   });
 });
 

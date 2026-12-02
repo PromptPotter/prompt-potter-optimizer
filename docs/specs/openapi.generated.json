@@ -1198,7 +1198,7 @@
       },
       "ArmSamples": {
         "additionalProperties": false,
-        "description": "The cells one arm holds, beside the walk its round asked of it.",
+        "description": "The cells one arm holds, beside the walk its round asked of it: its own walk's, and those\nits race caught it up on, as its lines drew them. The one owner of its count sentence.",
         "properties": {
           "cached": {
             "anyOf": [
@@ -1224,6 +1224,29 @@
             "description": "`cached` over `scored`. Null where either is, and on a walk holding no cell.",
             "title": "Cached Share"
           },
+          "caught": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `scored`, the cells its race caught it up on past its own walk, as their lines drew them. Null on an arm never measured: unknown, never 0.",
+            "title": "Caught"
+          },
+          "count": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its count sentence: `value` the caption, `detail` the sentence. Null where its own walk took all it was asked and nothing was caught up, and on an arm never measured. Never whether a stop ended the walk (`walked_short`)."
+          },
           "expected": {
             "anyOf": [
               {
@@ -1236,6 +1259,18 @@
             "description": "The walk's length; null until its first cell announces it.",
             "title": "Expected"
           },
+          "own": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of `scored`, the cells its own walks drew. Null on an arm never measured.",
+            "title": "Own"
+          },
           "scored": {
             "anyOf": [
               {
@@ -1247,18 +1282,6 @@
             ],
             "description": "Cells the arm holds, those its race caught it up on past its own walk included. Null on an arm with no score report — never measured, which is not a walk of zero cells.",
             "title": "Scored"
-          },
-          "short_of": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`expected`, where `scored` is under it; null where it holds as many or more, and on an arm never measured. Never whether a stop ended the walk (`walked_short`).",
-            "title": "Short Of"
           }
         },
         "required": [
@@ -1266,7 +1289,9 @@
           "expected",
           "cached",
           "cached_share",
-          "short_of"
+          "own",
+          "caught",
+          "count"
         ],
         "title": "ArmSamples",
         "type": "object"
@@ -10038,17 +10063,6 @@
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
           },
-          "short_panel": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Said"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The bar's count sentence (`short_panel`): `value` its caption, `detail` the sentence. Null where the arm holds its whole walk or was never measured."
-          },
           "verify": {
             "anyOf": [
               {
@@ -10066,8 +10080,7 @@
           "address",
           "verify",
           "bench",
-          "overlap",
-          "short_panel"
+          "overlap"
         ],
         "title": "LineArm",
         "type": "object"

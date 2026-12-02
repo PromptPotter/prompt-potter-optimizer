@@ -1908,6 +1908,10 @@
             },
             "title": "Validation Failures",
             "type": "array"
+          },
+          "walk": {
+            "title": "Walk",
+            "type": "integer"
           }
         },
         "required": [
@@ -1918,6 +1922,7 @@
           "config_key",
           "resolved_params",
           "expected_samples",
+          "walk",
           "reason"
         ],
         "title": "Cut",
@@ -4386,6 +4391,10 @@
             },
             "title": "Validation Failures",
             "type": "array"
+          },
+          "walk": {
+            "title": "Walk",
+            "type": "integer"
           }
         },
         "required": [
@@ -4396,6 +4405,7 @@
           "config_key",
           "resolved_params",
           "expected_samples",
+          "walk",
           "locked_in"
         ],
         "title": "Measured",
@@ -4571,6 +4581,10 @@
             },
             "title": "Validation Failures",
             "type": "array"
+          },
+          "walk": {
+            "title": "Walk",
+            "type": "integer"
           }
         },
         "required": [
@@ -4580,7 +4594,8 @@
           "sp_hash",
           "config_key",
           "resolved_params",
-          "expected_samples"
+          "expected_samples",
+          "walk"
         ],
         "title": "Measuring",
         "type": "object"
@@ -5551,31 +5566,6 @@
             "$ref": "#/components/schemas/UnreadPair"
           }
         ]
-      },
-      "PanelPrecision": {
-        "additionalProperties": false,
-        "description": "How sharply each cell was measured, against how far apart the cells landed.",
-        "properties": {
-          "estimation_sd": {
-            "title": "Estimation Sd",
-            "type": "number"
-          },
-          "n_cells": {
-            "title": "N Cells",
-            "type": "integer"
-          },
-          "observed_sd": {
-            "title": "Observed Sd",
-            "type": "number"
-          }
-        },
-        "required": [
-          "estimation_sd",
-          "observed_sd",
-          "n_cells"
-        ],
-        "title": "PanelPrecision",
-        "type": "object"
       },
       "PanelTrigger": {
         "description": "Why an arm off the line is read on the origin panel: a monitoring call, except under the\nelection's ``vote: overlap``, where it is the verdict: only an arm it seats there is electable.",
@@ -7197,6 +7187,16 @@
             "title": "Arms",
             "type": "object"
           },
+          "caught": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "title": "Caught",
+            "type": "object"
+          },
           "cells": {
             "additionalProperties": {
               "items": {
@@ -7291,16 +7291,6 @@
             "title": "Panel Cells",
             "type": "object"
           },
-          "panel_precision": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PanelPrecision"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "positions": {
             "additionalProperties": {
               "type": "integer"
@@ -7326,6 +7316,7 @@
         "required": [
           "round",
           "folds",
+          "caught",
           "election",
           "origin_panel",
           "health",
@@ -7333,8 +7324,7 @@
           "cells",
           "panel_cells",
           "positions",
-          "outlay",
-          "panel_precision"
+          "outlay"
         ],
         "title": "RoundClosedRecord",
         "type": "object"
@@ -7920,6 +7910,21 @@
         "additionalProperties": false,
         "description": "A re-banked row has no ``sample_idx``.",
         "properties": {
+          "draw": {
+            "anyOf": [
+              {
+                "enum": [
+                  "own",
+                  "catch_up"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draw"
+          },
           "individual_id": {
             "title": "Individual Id",
             "type": "string"
@@ -7973,12 +7978,25 @@
           "timestamp": {
             "title": "Timestamp",
             "type": "string"
+          },
+          "walk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walk"
           }
         },
         "required": [
           "round",
           "individual_id",
           "role",
+          "walk",
+          "draw",
           "position",
           "result"
         ],
@@ -7988,6 +8006,21 @@
       "SampleStartedRecord": {
         "additionalProperties": false,
         "properties": {
+          "draw": {
+            "anyOf": [
+              {
+                "enum": [
+                  "own",
+                  "catch_up"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Draw"
+          },
           "individual_id": {
             "title": "Individual Id",
             "type": "string"
@@ -8039,12 +8072,25 @@
           "timestamp": {
             "title": "Timestamp",
             "type": "string"
+          },
+          "walk": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Walk"
           }
         },
         "required": [
           "round",
           "individual_id",
           "role",
+          "walk",
+          "draw",
           "sample_total",
           "position"
         ],
@@ -8242,6 +8288,10 @@
         "additionalProperties": false,
         "description": "The operator stopped it.",
         "properties": {
+          "depth": {
+            "title": "Depth",
+            "type": "integer"
+          },
           "kind": {
             "const": "skipped",
             "default": "skipped",
@@ -8249,6 +8299,9 @@
             "type": "string"
           }
         },
+        "required": [
+          "depth"
+        ],
         "title": "Skipped",
         "type": "object"
       },

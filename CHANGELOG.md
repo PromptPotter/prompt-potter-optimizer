@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 
 - **A candidate reads short only of the samples it was asked**: one that finished its own 34 beside a fuller rival no longer reads "34 of 38", and a full one reads "50", never "50/50".
+- **A candidate decided early is read at the samples it was decided on**: one locked in at 20 samples and caught up to 38 afterwards reads "locked in at 20", in the readout and in what the optimizer is told, and a resumed round replays the samples each candidate was asked, in their order.
 - **A run stops when its budget is spent, not when its open calls might spend it**: it counts what is billed and waits for the calls out before it ends, so it no longer halts up to one sample's worst case short of its budget.
 - **A run that died frees its share of the allowance at once**: its cycle offers Run again instead of reading the allowance as held until the next cleanup.
 - **Changing a run's limits as it ends answers the new limits**, never an error.

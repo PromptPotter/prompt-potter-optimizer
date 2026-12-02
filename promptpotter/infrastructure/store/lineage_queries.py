@@ -179,6 +179,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
             arm_name(key, held.state, rnd),
             held.state,
             fold=held.fold,
+            caught=len(held.caught),
             election=_NO_ELECTION
             if election is None
             else ArmElection.of(

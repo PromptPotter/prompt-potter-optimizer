@@ -45,7 +45,6 @@ from promptpotter.domain.dashboard_rows import (
     RunLimits,
     SampleCoverage,
     run_said,
-    short_panel,
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
@@ -867,7 +866,6 @@ def _serve(
             overlap=reading.on_origin_panel
             if samples is None
             else subset_rate(reading.arm, (subset or {}).get(address), len(samples)),
-            short_panel=short_panel(reading.samples),
         )
 
     def kept(arms: Iterable[LineArm]) -> list[LineArm]:

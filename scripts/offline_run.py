@@ -2217,10 +2217,12 @@ def _rounds_are_the_folds(cycle: Path) -> None:
 
 class FiledArm(NamedTuple):
     """An arm of one round as its ledger's lines leave it: the cells its own walk was asked, and by
-    sample key each cell it holds: the answer it took, and whether that was a replay."""
+    sample key each cell it holds: the answer it took, and whether that was a replay; of them,
+    those whose first line its race's catch-up drew."""
 
     asked: int | None
     cells: dict[str, tuple[str, bool]]
+    caught: set[str]
 
 
 def filed_arms(
@@ -2238,24 +2240,25 @@ def filed_arms(
                     displaced[at] = stand.pop(at)
             case "arm" if line["state"]["role"] != MeasurementRole.PARENT:
                 at, asked = (line["round"], line["arm"]), line["state"].get("expected_samples")
-                stand[at] = stand.get(at, FiledArm(asked, {}))._replace(asked=asked)
+                stand[at] = stand.get(at, FiledArm(asked, {}, set()))._replace(asked=asked)
             case "sample_scored" if (line["round"], line["individual_id"]) in stand and PASSES[
                 line["role"]
             ].arm:
-                row = line["result"]
-                cells = stand[line["round"], line["individual_id"]].cells
-                cells[row["sample_key"]] = (row["answer"], row["cached"])
+                row, held = line["result"], stand[line["round"], line["individual_id"]]
+                if line["draw"] == "catch_up" and row["sample_key"] not in held.cells:
+                    held.caught.add(row["sample_key"])
+                held.cells[row["sample_key"]] = (row["answer"], row["cached"])
             case "round_closed":
-                # The cell that stopped a walk is filed by its round's close alone.
+                # A restated round is filed by its close alone: its ledger walked none of its arms.
                 for key, state in line["arms"].items():
-                    if state["role"] == MeasurementRole.PARENT:
+                    if state["role"] == MeasurementRole.PARENT or (line["round"], key) in stand:
                         continue
-                    held = stand.get((line["round"], key), FiledArm(None, {}))
                     closed = {
                         k: (answer, cached) for k, answer, cached in line["cells"].get(key, ())
                     }
+                    caught = set(line["caught"].get(key, ()))
                     stand[line["round"], key] = FiledArm(
-                        state.get("expected_samples"), {**closed, **held.cells}
+                        state.get("expected_samples"), closed, caught
                     )
     return stand, displaced
 
@@ -2396,16 +2399,47 @@ def _chain(
         spans.insert(0, (ledger, mint["forked_at_offset"]))
 
 
-def short_of_its_own_walk(leg: ServedLeg) -> Iterator[str]:
-    """An arm is served short exactly where it holds fewer cells than its OWN walk was asked."""
+def counted_as_drawn(leg: ServedLeg) -> Iterator[str]:
+    """An arm is served its own walk's cells and those its race caught it up on as its lines drew
+    them, and a count sentence exactly where it holds fewer of its own than it was asked or any
+    caught up."""
     for cycle in leg.cycles:
         for where, filed, reading in cycle.arms():
-            if filed is None or reading is None:
+            if filed is None or reading is None or reading.samples.scored is None:
                 continue
-            held, asked = len(filed.cells), filed.asked
-            short_of = asked if asked is not None and 0 < held < asked else None
-            if reading.samples.short_of != short_of:
-                yield f"{where} holds {held} of its own {asked}, served short of {reading.samples.short_of}"
+            caught, asked = len(filed.caught), filed.asked
+            own = len(filed.cells) - caught
+            said = (asked is not None and own < asked) or caught > 0
+            served = (
+                reading.samples.own,
+                reading.samples.caught,
+                reading.samples.count is not None,
+            )
+            if served != (own, caught, said):
+                yield f"{where} draws (own, caught, said) {(own, caught, said)}, served {served}"
+
+
+def closed_as_lined(leg: ServedLeg) -> Iterator[str]:
+    """Every cell a close holds of an arm its ledger walked is a `sample_scored` line of that arm,
+    round and walk, the cell its walk stopped on included."""
+    for cycle in leg.cycles:
+        lined: defaultdict[tuple[int, str], set[tuple[str, str]]] = defaultdict(set)
+        for line in cycle.own:
+            match line["record_type"]:
+                case "round_entered":
+                    for at in [at for at in lined if at[0] >= line["round"]]:
+                        del lined[at]
+                case "sample_scored" if line["walk"] is not None:
+                    row = line["result"]
+                    lined[line["round"], line["individual_id"]].add(
+                        (row["sample_key"], row["answer"])
+                    )
+                case "round_closed":
+                    for key, cells in line["cells"].items():
+                        if (at := (line["round"], key)) not in lined:
+                            continue
+                        if unlined := {(k, a) for k, a, _ in cells} - lined[at]:
+                            yield f"{cycle.entry.address}/r{at[0]}/{key} closes {len(unlined)} unlined cells"
 
 
 def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
@@ -2521,7 +2555,8 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
 
 
 INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
-    short_of_its_own_walk,
+    counted_as_drawn,
+    closed_as_lined,
     round_bills_as_filed,
     cells_as_filed,
     stop_as_declared,
@@ -3165,7 +3200,15 @@ def resumed_leg(name: str, home: Path, straight: str, leg: str, pause_after: int
         for key in {*answers[0], *answers[1]}
         if answers[0][key] != answers[1][key]
     )
-    same = same and cells[0] == cells[1] and not refiled and not asked
+    # Past the resume's re-entry each cell's walk and draw is filed as often as its twin files it,
+    # so each arm counts its own walk's cells and its catch-ups as its twin does.
+    lines = [walked_lines(home / at) for at in (straight, leg)]
+    redrawn = sorted(
+        f"r{at[0]} {at[1][:8]}"
+        for at in {*lines[0], *lines[1]}
+        if lines[0].get(at) != lines[1].get(at)
+    )
+    same = same and cells[0] == cells[1] and not refiled and not asked and not redrawn
     at, inside = stopped_at(home / leg, StopReason.PAUSED)
     # Inside a round past the boundary, whose walk banked.
     landed = inside and at > pause_after
@@ -3175,7 +3218,8 @@ def resumed_leg(name: str, home: Path, straight: str, leg: str, pause_after: int
         f"resumed, decisions, requests, backend cells, bills, priced keys and filed answers "
         f"{'UNMOVED' if same else 'MOVED'} ({cells[0]} -> {cells[1]}"
         f"{f', requests MOVED {asked}' if asked else ''}"
-        f"{f', {len(refiled)} cells filed otherwise {refiled[:3]}' if refiled else ''})"
+        f"{f', {len(refiled)} cells filed otherwise {refiled[:3]}' if refiled else ''}"
+        f"{f', {len(redrawn)} arms filed walk lines otherwise {redrawn[:3]}' if redrawn else ''})"
     )
     return int(not _graded(again["run"]["bench"]) or not same) + int(not landed)
 
@@ -3350,6 +3394,21 @@ def filed_answers(workspace: Path) -> Counter[tuple[str, str]]:
     """How many answers a leg's archive files per (configuration, sample)."""
     cells = data_root(workspace).glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
     return Counter((row["config_key"], row["sample_key"]) for path in cells for row in _jsonl(path))
+
+
+def walked_lines(workspace: Path) -> dict[tuple[int, str], Counter[tuple[int, str, str]]]:
+    """Each arm's walk lines as they stand, by round and arm: how often each (walk, draw, cell) is
+    filed past its round's last entry."""
+    stand: dict[tuple[int, str], Counter[tuple[int, str, str]]] = {}
+    for line in leg_ledger(workspace):
+        match line["record_type"]:
+            case "round_entered":
+                for at in [at for at in stand if at[0] >= line["round"]]:
+                    del stand[at]
+            case "sample_scored" if line["walk"] is not None:
+                held = stand.setdefault((line["round"], line["individual_id"]), Counter())
+                held[line["walk"], line["draw"], line["result"]["sample_key"]] += 1
+    return stand
 
 
 def leg_ledger_path(workspace: Path) -> Path:

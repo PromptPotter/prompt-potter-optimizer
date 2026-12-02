@@ -121,6 +121,7 @@ def build_candidate_rows(
             arm_name(key, arm, round_num),
             arm,
             fold=narration.fold(round_num, key),
+            caught=len(narration.caught(round_num, key)),
             election=ArmElection.of(
                 key,
                 held=election is not None,
@@ -622,7 +623,9 @@ class DashboardFold:
             update={
                 "round": live,
                 "composite_fitness_formula": formula,
-                "rounds": served_rounds(list(rounds.values()), last, self._bench_readings),
+                "rounds": served_rounds(
+                    list(rounds.values()), last, self._bench_readings, narration.outer
+                ),
                 "run_standing": line_standing(rounds),
                 "at_offset": at_offset,
                 "current_round": current,

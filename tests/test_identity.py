@@ -3800,7 +3800,8 @@ def test_a_launchs_observers_hold_its_ledgers_projections_only_while_the_run_liv
     # A store-door append during the run lands through the run's own `index.json` writer, at once.
     stores.campaigns.append(root, ArmActRecord(act=ArmAct.SKIP))
     manifest = CycleLayout(launch.root_dir).manifest
-    assert LedgerIndex.of(ledger_path).pinned and ArmAct.SKIP in manifest.read_text(), (
+    stamped = json.loads(manifest.read_text())["intervened_at"]
+    assert LedgerIndex.of(ledger_path).pinned and stamped is not None, (
         "a store-door append let go of the run's projections, or left its index.json stale"
     )
     # A pause filed between the stop's declaration and the drain dies at the release (B16): only a

@@ -170,6 +170,8 @@ class Round(FrozenModel):
     arms: dict[ArmKey, ArmState] = Field(default_factory=dict)
     # Each arm's fold of the cells the round files for it; none for an arm refused before a cell.
     folds: dict[ArmKey, ScoreSummary]
+    # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
+    caught: dict[ArmKey, list[str]]
     election: Election | None
     # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
     origin_panel: OriginPanel
@@ -256,6 +258,7 @@ class Round(FrozenModel):
                 arm_name(key, arm, self.round),
                 arm,
                 fold=self.folds.get(key),
+                caught=len(self.caught.get(key, ())),
                 election=ArmElection.of(
                     key, held=e is not None, selected=selected, leading=leading, electable=electable
                 ),

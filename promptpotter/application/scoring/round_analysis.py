@@ -30,6 +30,7 @@ def ended_on(
     round: int,
     arms: dict[ArmKey, ArmState],
     folds: dict[ArmKey, ScoreSummary],
+    caught: dict[ArmKey, list[str]],
     rows: RoundRows,
     priors: Sequence[Round],
     panel: UnreadState,
@@ -45,6 +46,7 @@ def ended_on(
         round=round,
         arms=arms,
         folds=folds,
+        caught=caught,
         sheets=rows,
         election=election,
         health=compute_round_health(

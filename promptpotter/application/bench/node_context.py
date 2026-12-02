@@ -124,25 +124,25 @@ def line_series(
 
 def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, submitted: bool) -> None:
     """Banked beside what they were composed from, so a resume asks whether that round still says the same."""
-    rounds = round_.cycle.rounds
+    cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
+    key_of = {int(s.id): s.key for s in session.state.scoring.partition.search}
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     append_record(
         RoundProposedRecord(
-            round=round_.round_num,
-            consumed=round_document_digest(rounds[-1]) if rounds else "",
+            round=rnd,
+            consumed=round_document_digest(cycle.rounds[-1]) if cycle.rounds else "",
             proposals=list(proposals),
-            walked=round_.cycle.round_state(round_.round_num),
+            walked=cycle.round_state(rnd),
             reads=[
                 WalkRead(
-                    individual_id=walk.arm.state.individual.id,
-                    cells=[
-                        *(held := [cell.key for cell in walk.arm.rows]),
-                        *sorted(walk.asked.difference(held)),
-                    ],
-                    role=walk.arm.state.role,
+                    individual_id=arm.state.individual.id,
+                    cells=[key_of[sid] for sid in arm.asked],
+                    role=arm.state.role,
                 )
-                for walk in round_.walks.values()
+                for (at, _), arm in standing.arms.items()
+                if at == rnd
             ],
-            opened_on=round_.cycle.difficulty.stamp.reach,
+            opened_on=cycle.difficulty.stamp.reach,
             submitted=submitted,
         )
     )
@@ -169,28 +169,35 @@ async def measure_as_parent(
     role: ArmRole,
 ) -> ReadArm:
     """A reference read is an arm of the round whoever asked; a re-read continues that arm's walk."""
-    cycle = round_.cycle
+    cycle, rnd = round_.cycle, round_.round_num
     session = cycle.session
     key = ArmKey(individual.id)
-    asked = round_.asked(key, cells)
-    walking = round_.walks.get(key)
-    # A proposed arm keeps its own state: a read of it adds only its cells' records.
-    announce = walking is None or walking.arm.state.role == MeasurementRole.PARENT
+    # The walk so far is what its lines file: the arm's state and the ids its openers asked.
+    standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+    held = None if (walking := standing.arms.get((rnd, key))) is None else walking.state
+    # A proposed arm keeps its own state: a read of it adds only its cells' records, on its walk.
+    if isinstance(held, Proposed | None) or held.role == MeasurementRole.PARENT:
+        announce, ordinal = True, standing.walk(rnd, key)
+    else:
+        announce, ordinal = False, held.walk
     arm = measuring(
         Proposed(role=role, position=walked_position(cycle.rounds, key), individual=individual),
         sp,
         filed_entry(sp, session),
-        expected=len(asked),
+        walk=ordinal,
+        expected=len({*standing.asked(rnd, key), *(int(s.id) for s in cells)}),
         sample_order=[s.id for s in cells],
     )
+    # Only an announced walk files its end, so only its skip stands to be replayed.
+    skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
     if announce:
-        append_record(ArmRecord(round=round_.round_num, arm=key, state=arm))
-    walk = (await drive_pass({key: WalkOpening(sp, cells, individual.id)}, session, kind=role)).only
+        append_record(ArmRecord(round=rnd, arm=key, state=arm))
+    opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
+    walk = (await drive_pass({key: opening}, session, kind=role)).only
     # A partial pass is kept: `read_pair` pairs each arm on the cells both scored.
-    read = ReadArm(key, conclude(arm, walk, round_num=round_.round_num), walk.sheet)
+    read = ReadArm(key, conclude(arm, walk, round_num=rnd), walk.sheet)
     if announce:
-        append_record(ArmRecord(round=round_.round_num, arm=key, state=read.state))
-    round_.walked(read, asked)
+        append_record(ArmRecord(round=rnd, arm=key, state=read.state))
     return read
 
 
@@ -265,6 +272,7 @@ class BenchLineage(_BenchRead, Lineage):
             round=held.round,
             arms=held.arms,
             folds=held.folds,
+            caught=held.caught,
             rows=held.held_rows,
             priors=cycle.rounds,
             panel=ReadingState.NOT_ASKED,
@@ -283,7 +291,6 @@ class BenchLineage(_BenchRead, Lineage):
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
         return RoundClosedRecord.of(
             rr,
-            cycle.rounds[0],
             position_of=session.bank.position_of,
             outlay=standing.rounds[at.round].outlay,
         )

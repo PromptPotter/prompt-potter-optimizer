@@ -236,6 +236,13 @@ def _round_result(
     cycle = ctx.cycle
     reference = line_reference(cycle.rounds, origin=ArmKey(cycle.origin.id))
     assert reference.arm == measured.parent.key, "a round re-reads the candidate its line stands on"
+    # Off the fold: the cells each arm's lines drew as a catch-up.
+    standing = cycle.session.store.campaigns.standing_rounds(cycle.session.hop, moment=None).arms
+    caught = {
+        key: list(held.caught)
+        for key in measured.filed
+        if (held := standing.get((ctx.round_num, key))) is not None and held.caught
+    }
     return ended_on(
         Election(
             leading=selection.leading,
@@ -254,6 +261,7 @@ def _round_result(
         round=ctx.round_num,
         arms={key: read.state for key, read in measured.filed.items()},
         folds=measured.folds,
+        caught=caught,
         rows=RoundRows(
             cells={key: read.rows for key, read in measured.filed.items()},
             panel=measured.on_panel,
@@ -533,7 +541,6 @@ async def close_round(
     flush_pending_decisions(cycle)
     close = RoundClosedRecord.of(
         closing,
-        cycle.rounds[0],
         position_of=cycle.session.bank.position_of,
         outlay=line_outlay(session, cycle.session.optimizer.phases),
     )

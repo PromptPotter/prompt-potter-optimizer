@@ -74,6 +74,7 @@ def measuring(
     sp: JobSearchPoint,
     entry: ArchiveEntry,
     *,
+    walk: int,
     expected: int,
     sample_order: Sequence[int] = (),
     n_priors: int = 0,
@@ -94,6 +95,7 @@ def measuring(
         n_priors=n_priors,
         block=None if block is None else dict(block),
         expected_samples=expected,
+        walk=walk,
     )
 
 
@@ -129,7 +131,8 @@ def conclude(
     stopped = None if walk is None else walk.stopped
     stop = signal.outcome if signal is not None else None
     if stop is None and stopped is WalkEnd.SKIP:
-        return Cut(**fields, reason=Skipped())
+        assert walk is not None, "a skip ends a walk"
+        return Cut(**fields, reason=Skipped(depth=len(walk.results)))
     if stop is None:
         return Measured(**fields, locked_in=None)
     if stop == "locked_in":

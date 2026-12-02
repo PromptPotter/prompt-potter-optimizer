@@ -31,14 +31,10 @@ class IndexRound(FrozenModel):
     health: RoundHealth
 
 
-class Intervention(FrozenModel):
-    kind: str
-    at: str
-
-
 class CycleIndex(FrozenModel):
-    """Folded off the ledger; ``index.json`` is this written out for a human, and no code reads it.
-    Its stop, end and failure are the cycle's own records' (`cycle_state.py::CYCLE_FACTS`)."""
+    """Folded off the ledger (`cycle_state.py::CYCLE_INDEX`), which the tree, the mask and the
+    evidence read; ``index.json`` is this written out. Its stop, end and failure are the cycle's
+    own records' (`cycle_state.py::CYCLE_FACTS`)."""
 
     cycle_id: str
     created_at: str
@@ -50,7 +46,6 @@ class CycleIndex(FrozenModel):
     fork: ForkSpec | None = None
     spawned_by: SpawnedBy | None = None
     scorer_cell_formula: str | None = None
-    interventions: list[Intervention] = Field(default_factory=list)
     # The round of the line's first human act, a parent's below the fork's cut included: a cell the
     # line measures at or past it grades C (`measurement_provenance.py::grade_answer`).
     intervened_at: int | None = None

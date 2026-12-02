@@ -49,9 +49,10 @@ class IndividualSummary:
 
 
 def individual_summary(
-    report: Concluded, fold: ScoreSummary | None, *, unit: MeasuredUnit
+    report: Concluded, fold: ScoreSummary | None, caught: int, *, unit: MeasuredUnit
 ) -> IndividualSummary:
-    """Takes no parent: an arm concludes before the election pairs it against one."""
+    """Takes no parent: an arm concludes before the election pairs it against one; *caught* is
+    the cells its race caught it up on."""
     mutations = fmt_pipeline_overlay(report.overlay)
     mutations_chunk = f"{CYAN}{mutations}{RESET}  " if mutations else ""
 
@@ -81,8 +82,8 @@ def individual_summary(
 
     cut = report.reason if isinstance(report, Cut) else None
     if cut is not None:
-        short_of = ArmSamples.of(report, fold).short_of
-        panel = "" if short_of is None else f" {fold.walked}/{short_of}"
+        count = ArmSamples.of(report, fold, caught).count
+        panel = "" if count is None else f" {count.value}"
         n_str = f"{unit_count(fold.walked, unit)} {YELLOW}⚠ {cut.kind}{panel}{RESET}"
     else:
         n_str = unit_count(fold.total, unit)

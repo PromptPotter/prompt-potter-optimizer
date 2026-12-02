@@ -166,6 +166,8 @@ class _Walked(_Arm):
     # Origin floor ⊕ this individual's delta, schema-resolved: what a steered fork seeds from.
     resolved_params: dict[str, Any]
     expected_samples: int
+    # Its walk's ordinal among the arm's walks of its round, as its opener filed it.
+    walk: int
 
 
 class Measuring(_Walked):
@@ -242,6 +244,8 @@ class Skipped(FrozenModel):
     """The operator stopped it."""
 
     kind: Literal["skipped"] = "skipped"
+    # The cells its walk had taken: the depth a replay of that walk stops at.
+    depth: int
 
 
 CutReason = Annotated[Eliminated | Broken | Refused | Skipped, Field(discriminator="kind")]

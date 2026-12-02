@@ -241,7 +241,7 @@ def candidate_figures(reading: ArmReading) -> list[Figure]:
             "—" if own is None or own.fitness is None else own.fitness.point,
             None
             if samples.scored is None
-            else f"{samples.scored}{'' if samples.short_of is None else f' of {samples.short_of}'} scored",
+            else f"{samples.scored if samples.count is None else samples.count.value} scored",
         )
     ]
     if terms := fitness_terms_text(reading.fitness_terms):

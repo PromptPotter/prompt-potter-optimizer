@@ -1,15 +1,13 @@
 import type { ArmReading } from "@/lib/api/types";
 import { fmtUnit } from "@/lib/format";
-import { useViewedDashboard } from "@/lib/state/poll";
 import { HoverCard } from "@/components/ui";
 
 // The shown searchpoint's own fitness; the bench and the run's spend are the masthead's alone.
 export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
-  const { dash } = useViewedDashboard();
   const fitness = reading?.own?.fitness?.value;
   if (reading == null || fitness == null) return null;
-  // served: its line row's count sentence, joined on `arm.key`; an arm off the line has none.
-  const short = dash?.line.find((a) => a.reading.arm.key === reading.arm.key)?.short_panel ?? null;
+  // served: its count sentence, null on a whole walk of its own.
+  const short = reading.samples.count;
   return (
     <div className="subject-headline">
       <HoverCard

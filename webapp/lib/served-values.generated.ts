@@ -79,7 +79,9 @@ export const SERVED: ServedValues = {
     "expected": 14,
     "cached": 0,
     "cached_share": 0.0,
-    "short_of": null
+    "own": 14,
+    "caught": 0,
+    "count": null
    },
    "tokens": {
     "input": 9856,
@@ -281,7 +283,9 @@ export const SERVED: ServedValues = {
        "expected": 20,
        "cached": 0,
        "cached_share": 0.0,
-       "short_of": null
+       "own": 20,
+       "caught": 0,
+       "count": null
       },
       "tokens": {
        "input": 13780,
@@ -731,7 +735,9 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "short_of": null
+     "own": 14,
+     "caught": 0,
+     "count": null
     },
     "tokens": {
      "input": 9856,
@@ -1617,7 +1623,9 @@ export const SERVED: ServedValues = {
       "expected": 14,
       "cached": 0,
       "cached_share": 0.0,
-      "short_of": null
+      "own": 14,
+      "caught": 0,
+      "count": null
      },
      "tokens": {
       "input": 9856,
@@ -2421,7 +2429,9 @@ export const SERVED: ServedValues = {
         "expected": 14,
         "cached": 0,
         "cached_share": 0.0,
-        "short_of": null
+        "own": 14,
+        "caught": 0,
+        "count": null
        },
        "tokens": {
         "input": 9856,
@@ -2619,7 +2629,9 @@ export const SERVED: ServedValues = {
      "expected": 20,
      "cached": 0,
      "cached_share": 0.0,
-     "short_of": null
+     "own": 20,
+     "caught": 0,
+     "count": null
     },
     "tokens": {
      "input": 13780,
@@ -3232,7 +3244,9 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "short_of": null
+       "own": 14,
+       "caught": 0,
+       "count": null
       },
       "tokens": {
        "input": 9856,
@@ -3353,7 +3367,9 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "short_of": null
+     "own": 14,
+     "caught": 0,
+     "count": null
     },
     "tokens": {
      "input": 9856,
@@ -3679,7 +3695,9 @@ export const SERVED: ServedValues = {
      "expected": 14,
      "cached": 0,
      "cached_share": 0.0,
-     "short_of": null
+     "own": 14,
+     "caught": 0,
+     "count": null
     },
     "tokens": {
      "input": 9856,
@@ -3815,7 +3833,9 @@ export const SERVED: ServedValues = {
          "expected": 14,
          "cached": 0,
          "cached_share": 0.0,
-         "short_of": null
+         "own": 14,
+         "caught": 0,
+         "count": null
         },
         "tokens": {
          "input": 9856,
@@ -4029,7 +4049,9 @@ export const SERVED: ServedValues = {
         "expected": 20,
         "cached": 0,
         "cached_share": 0.0,
-        "short_of": null
+        "own": 20,
+        "caught": 0,
+        "count": null
        },
        "tokens": {
         "input": 13780,
@@ -4736,7 +4758,9 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "short_of": null
+       "own": 14,
+       "caught": 0,
+       "count": null
       },
       "tokens": {
        "input": 9856,
@@ -4836,8 +4860,7 @@ export const SERVED: ServedValues = {
       "rate": 0.285714,
       "unit": "rate",
       "n": 14
-     },
-     "short_panel": null
+     }
     }
    ],
    "line_count": {
@@ -4928,7 +4951,9 @@ export const SERVED: ServedValues = {
        "expected": 14,
        "cached": 0,
        "cached_share": 0.0,
-       "short_of": null
+       "own": 14,
+       "caught": 0,
+       "count": null
       },
       "tokens": {
        "input": 9856,

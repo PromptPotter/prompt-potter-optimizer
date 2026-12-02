@@ -23,12 +23,6 @@ settle before L4 spends.
 `export.py`, `candidate_diff.py` and `shared/errors.py`; what it found is a row below). Of the 51 models a
 `RoundStatement` nests, 2 name a reader on themselves and 43 are read in several modules.
 
-- **`panel_precision` is stored on the close** (wr2-standing, 11-29): `RoundClosedRecord.panel_precision`
-  pairs the leading arm's rows with the origin's, and those rows' facts are archived (`cell_report`), so
-  no fold of closes rebuilds it; its one reader is `dashboard_rows.py`. It also closes a type knot
-  (`l4/proxies.py` → `stop.py`, wr2-end's +1). Root: the served round reads its rows back and computes it,
-  or `Round` holds it. **Re-test:** `git grep -c "panel_precision" -- promptpotter/domain/records/rounds.py`
-  is 0, and `type_cycles` is 18.
 - **The data-root spec names dataclass fields, not wire keys** (w11-spend2, 11-28):
   `docs/specs/data-root.generated.json` prints `pipeline` where the file holds `pipeline_data`, and prints
   `StepUsage.tokens` where the wire lays it flat. A survivor's migration is written against that spec.
@@ -46,7 +40,6 @@ settle before L4 spends.
     seven `CampaignStore` members, and `campaign_store.py` imports `account_trail.py::bank_before_removal`
     back. Its cut is `workspace_lines` moving to its one caller, `application/account.py`;
   - the node document, two: `pipeline_params` and `search_point` type `pipeline_schema`;
-  - the close's `panel_precision`: `stop.py` types `domain/fork.py::RebaseRequest`;
   - `datasets/origin_readiness.py` types `pipeline_resolve.py::Resolution`, and no move names it;
   - potter's dispatch, two: `bundle.py` types `facade.py`, and `compose.py` types `bundle.py`.
 
@@ -162,6 +155,15 @@ read standing rounds off the ledger.
   root: a resume's opening or a landing deletes a cycle it reads as a stub (`jobs/launcher/opening.py::deletable_stubs`,
   `destroying`) while the press's process still writes it. **Re-test:** the leg run 20× beside a CPU load
   stays green, and a delete under a held cycle refuses.
+- **A walk's cell can be filed twice in one walk** (x13-walk2, 12-02): a re-proposed parent read as the
+  reference is a read no one announced. It continues its panel walk's ordinal and files each of its cells again
+  under the same `(walk, draw="own")`, on 60 lines of capo-pobb's rounds 2–4, paused or not. Root: either that
+  read is its own walk, or it files no line for a cell its walk already holds. **Re-test:** no arm's lines hold
+  one `(walk, draw, cell)` twice in any offline leg.
+- **Two rules choose an arm's standing cell** (x13-walk2, 12-02): `domain/cycle_state.py::_take` (the last line
+  wins, moved to the end) feeds `StandingArm.cells`, while `domain/scoring.py::CellSheet.filled_from` (by rank,
+  position kept) feeds `StandingArm.rows` and the close. Root: one fold, one rule. **Re-test:** one def chooses
+  the standing cell.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
@@ -390,11 +392,6 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
-
-- **A closed arm files nothing that tells its draw from a catch-up cell** (read 12-01): what a walk was asked is
-  in memory (`bench/cycle.py::ArmWalk.asked`), so `layer_state.py::_how_won` tells L2 "locked in at n" with cells
-  caught up after the lock-in counted in n, and `views/readout.py` reads the block an arm was decided in off the
-  whole sheet. **Re-test:** an arm locked in at 20 and caught up to 38 reads "locked in at 20".
 
 ## 06 · Jobs, launch, commands
 

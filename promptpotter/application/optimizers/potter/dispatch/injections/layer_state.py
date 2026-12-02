@@ -316,9 +316,9 @@ def _read(rr: Round, key: ArmKey) -> str:
 def _how_won(rr: Round, key: ArmKey) -> str:
     arm = rr.arms[key]
     if isinstance(arm, Measured) and arm.locked_in is not None:
-        walk = ArmSamples.of(arm, rr.folds[key])
-        panel = "" if walk.short_of is None else f" of {walk.short_of}"
-        return f"locked in at {walk.scored}{panel} cells, {_read(rr, key)}"
+        walk = ArmSamples.of(arm, rr.folds[key], len(rr.caught.get(key, ())))
+        panel = "" if walk.own == walk.expected else f" of {walk.expected}"
+        return f"locked in at {walk.own}{panel} cells, {_read(rr, key)}"
     return f"on the full panel, {_read(rr, key)}"
 
 

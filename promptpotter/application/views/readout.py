@@ -355,7 +355,7 @@ class ReadoutProjection(Projection):
         if not self._seated or not standing.rounds:
             return
         last_scale = standing.series[max(standing.rounds)]
-        for line in render_holds(served_rounds(self._closes(), last_scale, {})):
+        for line in render_holds(served_rounds(self._closes(), last_scale, {}, {})):
             self._write(line)
         _, audits, review = self._reviewed()
         for line in render_cycle_review(review, audits, config.optimization.optimizer):
@@ -485,7 +485,12 @@ class ReadoutProjection(Projection):
                 self.on_sample_order(state.sample_order, state.n_priors)
                 self.on_arm_measuring(state)
             case Cut() | Measured():
-                self.on_arm_concluded(state, self._cycle.narration.fold(record.round, record.arm))
+                narration = self._cycle.narration
+                self.on_arm_concluded(
+                    state,
+                    narration.fold(record.round, record.arm),
+                    len(narration.caught(record.round, record.arm)),
+                )
 
     def _handle_race_standing(self, record: RaceStandingRecord) -> None:
         current, breakdown = record.current, record.paired_breakdown
@@ -553,16 +558,17 @@ class ReadoutProjection(Projection):
             fmt_individual_header(label, total, arm.changes_description, arm.overlay or None)
         )
 
-    def on_arm_concluded(self, scores: Concluded, fold: ScoreSummary | None) -> None:
+    def on_arm_concluded(self, scores: Concluded, fold: ScoreSummary | None, caught: int) -> None:
+        """*caught*: of its cells, those its race caught it up on; it was decided in its own walk."""
         w = 66
         assert scores.position is not None
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
         if self._block_racing and fold is not None and (cut or arm_elimination(scores)):
-            block = -(-fold.walked // self._block_size)
+            block = -(-(fold.walked - caught) // self._block_size)
             self._block_decided.setdefault(block, []).append((label, cut))
         # No reading yet: the election that pairs it against its reference has not run.
-        summary = individual_summary(scores, fold, unit=self.measured_unit)
+        summary = individual_summary(scores, fold, caught, unit=self.measured_unit)
 
         self._write(f"  {_box_top(f'{label}/{total}', summary.tag, width=w)}")
         if summary.body_line:
@@ -651,7 +657,7 @@ class ReadoutProjection(Projection):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)
-        served = next(r for r in served_rounds(closes, series, {}) if r.round == rn)
+        served = next(r for r in served_rounds(closes, series, {}, {}) if r.round == rn)
         for line in render_round_block(served):
             self._write(line)
         rounds, audits, review = self._reviewed()

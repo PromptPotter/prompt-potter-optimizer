@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
-from promptpotter.domain.arms import ArmState, Cut, Measured, Proposed, arm_name
+from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.fitness_fold import FoldBasis, level_band
+from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, CampaignPhase, StopOutcome, stop_said
@@ -86,10 +87,21 @@ class _Line(NamedTuple):
 
 class _Announced(NamedTuple):
     state: ArmState
-    # Its walks' rows by the walk fill and their basis; the close's fold, else theirs once read.
-    rows: CellSheet
+    # Its own walks' rows by the walk fill, those its race's catch-ups drew, and their basis; the
+    # close's fold, else theirs once read.
+    own: CellSheet
+    catch_ups: CellSheet
     basis: FoldBasis | None
     fold: ScoreSummary | None
+    # Its cells whose first line its race's catch-up drew; the close's statement once it closes.
+    caught: tuple[str, ...]
+    # The sample ids its walks' openers asked, in the order asked: none a catch-up drew.
+    asked: tuple[int, ...]
+
+    @property
+    def rows(self) -> CellSheet:
+        """Its own walks' cells where they read them, then each cell only a catch-up drew."""
+        return self.own.filled_from(self.catch_ups)
 
 
 class _BenchPass(NamedTuple):
@@ -153,6 +165,9 @@ class Narration:
     def __init__(self) -> None:
         self.gate: ArmsGate | None = None
         self._arms: dict[tuple[int, ArmKey], _Announced] = {}
+        # Each closed arm's cells an inner run wrote, past the close that drops its rows: what a
+        # served round's `panel_precision` reads, a re-elected close's leader included.
+        self.outer: dict[tuple[int, ArmKey], tuple[GradedCell, ...]] = {}
         # Each arm's label by its key, off its records: a sample names its individual alone.
         self._labels: dict[ArmKey, str] = {}
         # Each held sender's hold and the row that said it: the one hold tracker every reader shares.
@@ -253,8 +268,10 @@ class Narration:
 
     def announce(self, record: ArmRecord) -> None:
         held = self._arms.get((record.round, record.arm))
-        held = held or _Announced(record.state, NO_CELLS, None, None)
-        self._arms[record.round, record.arm] = held._replace(state=record.state)
+        held = held or _Announced(record.state, NO_CELLS, NO_CELLS, None, None, (), ())
+        if isinstance(state := record.state, Measuring):
+            held = held._replace(asked=tuple(dict.fromkeys([*held.asked, *state.sample_order])))
+        self._arms[record.round, record.arm] = held._replace(state=state)
         self._labels[record.arm] = record.state.label
 
     def take(self, record: SampleScoredRecord) -> ArmKey | None:
@@ -268,8 +285,15 @@ class Narration:
             )
         if not _shown_stale(record.result):
             basis = self.basis_of(record)
-            rows = held.rows.filled_from(basis.sheet([record.result]))
-            self._arms[record.round, arm] = _Announced(held.state, rows, basis, None)
+            caught, key, line = held.caught, record.result.key, basis.sheet([record.result])
+            if record.draw == "own":
+                held = held._replace(own=held.own.filled_from(line))
+            else:
+                # A cell's first line states its draw.
+                if all(c.key != key for c in (*held.own.cells, *held.catch_ups.cells)):
+                    caught = (*caught, key)
+                held = held._replace(catch_ups=held.catch_ups.filled_from(line))
+            self._arms[record.round, arm] = held._replace(basis=basis, fold=None, caught=caught)
         return arm
 
     def basis_of(self, record: SampleScoredRecord) -> FoldBasis:
@@ -279,9 +303,15 @@ class Narration:
     def close(self, record: RoundClosedRecord, keys: Iterable[ArmKey]) -> None:
         """The statement is each arm's last record: its fold covers the reference reads too."""
         for key in keys:
+            if (walked := self._arms.get((record.round, key))) is not None and (
+                rows := walked.rows
+            ):
+                self.outer[record.round, key] = outer_cells(rows.cells)
             # No basis: the statement's fold stands, an arm it folds none for included.
-            fold = record.folds.get(key)
-            self._arms[record.round, key] = _Announced(record.arms[key], NO_CELLS, None, fold)
+            fold, caught = record.folds.get(key), tuple(record.caught.get(key, ()))
+            self._arms[record.round, key] = _Announced(
+                record.arms[key], NO_CELLS, NO_CELLS, None, fold, caught, ()
+            )
 
     def enter(self, round_num: int, live: int | None) -> None:
         """Every launch re-enters ``origin`` at round 0 to replay it; an entry reopens its round and
@@ -297,9 +327,17 @@ class Narration:
         held = self._arms[round_num, key]
         if isinstance(held.state, Proposed):
             return None
-        if held.fold is None and held.basis is not None and held.rows:
-            held = self._arms[round_num, key] = held._replace(fold=held.basis.fold(held.rows.cells))
+        if held.fold is None and held.basis is not None and (rows := held.rows):
+            held = self._arms[round_num, key] = held._replace(fold=held.basis.fold(rows.cells))
         return held.fold
+
+    def caught(self, round_num: int, key: ArmKey) -> tuple[str, ...]:
+        return self._arms[round_num, key].caught
+
+    def walked(self, round_num: int, key: ArmKey) -> tuple[CellSheet, tuple[int, ...]]:
+        """The live arm's rows by the walk fill, and the ids its walks were asked; none once closed."""
+        held = self._arms[round_num, key]
+        return held.rows, held.asked
 
     def label(self, key: ArmKey) -> str | None:
         return self._labels.get(key)

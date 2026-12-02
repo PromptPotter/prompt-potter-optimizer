@@ -118,7 +118,7 @@ class CycleMintedRecord(CycleRecord):
     cut_round: int | None = None
     fork: ForkSpec | None = None
     start: CycleStart | None = None
-    # decisions.md § 0005: its start steers outside the permitted narrowing, read as a `BABYSAT` act.
+    # decisions.md § 0005: its start steers outside the permitted narrowing, an act the line holds.
     babysat: bool = False
     timestamp: str = Field(default_factory=utcnow_iso)
 
@@ -161,10 +161,6 @@ class CycleSupersededRecord(CycleRecord):
     record_type: Literal["cycle_superseded"] = "cycle_superseded"
     successor_cycle_id: str
     timestamp: str = Field(default_factory=utcnow_iso)
-
-
-# The act a babysat mint (`CycleMintedRecord.babysat`) reads as.
-BABYSAT = "disallowed_model_override"
 
 
 class ArmAct(enum.StrEnum):

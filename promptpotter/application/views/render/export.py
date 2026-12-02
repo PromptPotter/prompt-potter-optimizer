@@ -173,11 +173,10 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     out = ["  ".join(head)]
 
     walk = " · ".join(w for w in (r.state, r.end) if w is not None)
-    scored, short_of = r.samples.scored, r.samples.short_of
+    scored, count = r.samples.scored, r.samples.count
     cells = ""
     if scored is not None:
-        held = None if short_of is None else f"{scored} of {unit_count(short_of, unit)}"
-        cells = f" {held or unit_count(scored, unit)}"
+        cells = f" {unit_count(scored, unit) if count is None else count.value}"
     own = r.own
     fitness = (
         "fitness —"

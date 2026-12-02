@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 from typing import ClassVar
 
 from promptpotter.application import optimizer_contract as contract
-from promptpotter.application.bench.cycle import ArmWalk, Cycle, RoundContext
+from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
 from promptpotter.application.bench.task_context import campaign_framing
@@ -183,9 +183,7 @@ def lock_criterion(ctx: RoundContext, read: ReadArm) -> ReadArm:
     # The scorer's id keys the difficulty ruler, so round 0 is read on the locked one's.
     cycle.reopen_difficulty()
     sheet = session.state.scoring.scorer.sheet(cell.facts for cell in read.rows)
-    read = ReadArm(read.key, read.state, sheet)
-    ctx.walks[read.key] = ArmWalk(read, ctx.walks[read.key].asked)
-    return read
+    return ReadArm(read.key, read.state, sheet)
 
 
 def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | None:
@@ -298,6 +296,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
         proposed,
         sp,
         filed_entry(sp, session),
+        walk=0,
         expected=len(scoring_set),
         sample_order=[s.id for s in scoring_set],
     )

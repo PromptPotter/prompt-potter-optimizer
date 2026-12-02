@@ -104,10 +104,10 @@ class Turn:
 class CatchUps:
     """A race's priors, each caught up on a cell a later arm takes that it lacks: every comparison
     its stop rule makes is on identical cells, one measurement per (prior, cell), each on the
-    prior's own pass (*passes*, by every key the race may admit)."""
+    prior's own pass and walk (*passes*, by every key the race may admit)."""
 
     race: RoundRace
-    passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole]]
+    passes: Mapping[ArmKey, tuple[JobSearchPoint, MeasurementRole, int]]
 
 
 class PhaseEnd(NamedTuple):
@@ -123,8 +123,9 @@ type _CatchUp = tuple[asyncio.Future[Any], Callable[[], Sequence[GradedCell]], C
 
 def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) -> _CatchUp:
     # The PRIOR's own pass, never the triggering arm's. No stop rule: it recurses into the eliminator.
-    sp, role = catch.passes[prior]
-    walk = open_walk(WalkOpening(sp, [sample], prior), session, kind=role)
+    sp, role, ordinal = catch.passes[prior]
+    opening = WalkOpening(sp, [sample], prior, walk=ordinal, draw="catch_up")
+    walk = open_walk(opening, session, kind=role)
     walk.release()
     _, cell = walk.launch(0, LookaheadWindow(1, 1))
 

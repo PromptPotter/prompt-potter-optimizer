@@ -11,7 +11,6 @@ import asyncio
 import dataclasses
 import json
 import random
-import re
 import signal
 from collections import Counter
 from collections.abc import (
@@ -1320,7 +1319,7 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     )
 
 
-def test_a_walk_reads_short_only_of_the_cells_it_was_itself_asked() -> None:
+def test_an_arm_counts_its_own_walk_apart_from_the_cells_its_race_caught_it_up_on() -> None:
     # A race catches an admitted arm up on rows another arm took, so a sheet outgrows its own walk.
     def arm(idx: int, **ended: Any) -> Cut | Measured:
         at = ArmPosition(round=1, idx=idx, total=11)
@@ -1329,44 +1328,46 @@ def test_a_walk_reads_short_only_of_the_cells_it_was_itself_asked() -> None:
     drawn = arm(4)
     assert isinstance(drawn, Measured)
     topped = cut_past_draw(drawn, Elimination(reason="pobb", context={}))
-    # the arm, the cells its sheet holds -> the count it is short of, whether a stop ended its walk
-    rows: list[tuple[Cut | Measured, int | None, int | None, bool]] = [
-        (arm(0), 34, None, False),  # its draw's end, beside a sheet of 38
-        (arm(1), 38, None, False),  # its draw's end, caught up
-        (arm(2), 20, 34, False),  # a kept budget cut
-        (arm(3, cut="eliminated"), 6, 34, True),
-        (topped, 36, None, True),  # eliminated on the top-up, past its draw's end
-        (arm(5, cut="broken"), 6, 34, True),
-        (arm(6, cut="refused"), 1, 34, True),
-        (arm(7, cut="skipped"), 6, 34, True),
-        (arm(8, locked_in=True), 20, 34, True),
-        (arm(9, locked_in=True), 38, None, True),  # locked in, then caught up
-        (arm(10, invalid_reason=ValidationReason.NO_OP_VARIANT), None, None, False),
-        (arm_state("parent", total=34), 38, None, False),
+    # the arm, its sheet, of it caught up -> its own count, its caption, whether a stop ended it
+    rows: list[tuple[Cut | Measured, int | None, int, int | None, str | None, bool]] = [
+        (arm(0), 34, 0, 34, None, False),  # its draw's end
+        (arm(1), 38, 4, 34, "34 +4 caught", False),  # its draw's end, caught up
+        (arm(2), 20, 0, 20, "20/34", False),  # a kept budget cut
+        (arm(3, cut="eliminated"), 6, 0, 6, "6/34", True),
+        (topped, 36, 2, 34, "34 +2 caught", True),  # eliminated on the top-up, past its draw
+        (arm(5, cut="broken"), 6, 0, 6, "6/34", True),
+        (arm(6, cut="refused"), 1, 0, 1, "1/34", True),
+        (arm(7, cut="skipped"), 6, 0, 6, "6/34", True),
+        (arm(8, locked_in=True), 20, 0, 20, "20/34", True),
+        (arm(9, locked_in=True), 38, 18, 20, "20/34 +18 caught", True),  # then caught up
+        (arm(10, invalid_reason=ValidationReason.NO_OP_VARIANT), None, 0, None, None, False),
+        (arm_state("parent", total=34), 38, 4, 34, "34 +4 caught", False),
     ]
+    keyed = {ArmKey(state.individual.id): (held, caught) for state, held, caught, *_ in rows}
     folds = {
-        ArmKey(state.individual.id): score_summary(total=held, walked=held)
-        for state, held, *_ in rows
+        key: score_summary(total=held, walked=held)
+        for key, (held, _) in keyed.items()
         if held is not None
     }
-    rr = round_result(1, arms=[state for state, *_ in rows], folds=folds, cells={})
+    caught = {key: [f"k{i}" for i in range(n)] for key, (_, n) in keyed.items() if n}
+    rr = round_result(1, arms=[s for s, *_ in rows], folds=folds, cells={}, caught=caught)
 
     def panels(reading: ArmReading, state: Cut | Measured) -> list[str]:
-        """The panel each surface that counts its cells names beside them."""
+        """The caption each surface that counts its cells names beside them."""
         said = [candidate_figures(reading)[0].sub or "", _scoreboard([reading])]
         if isinstance(state, Cut):
-            fold = folds.get(reading.arm.key)
-            said.append(individual_summary(state, fold, unit="sample").body_line)
-        if reading.end == "locked_in":
-            said.append(_how_won(rr, reading.arm.key))
-        return [" ".join(re.findall(r"(?:of |/)(\d+)", text)) for text in said]
+            fold, n = folds.get(reading.arm.key), keyed[reading.arm.key][1]
+            said.append(individual_summary(state, fold, n, unit="sample").body_line)
+        return said
 
-    readings = list(zip(rr.arm_readings(), [state for state, *_ in rows], strict=True))
-    read = [(r.arm.label, r.samples.short_of, r.walked_short, panels(r, s)) for r, s in readings]
-    assert read == [
-        (label, short, stopped, ["" if short is None else str(short)] * len(said))
-        for (label, *_, said), (*_, short, stopped) in zip(read, rows, strict=True)
-    ], "an arm was read short of cells its own walk was never asked, or a stop was read off a count"
+    for r, (state, _, _, own, caption, stopped) in zip(rr.arm_readings(), rows, strict=True):
+        assert (r.samples.own, r.walked_short) == (own, stopped), f"{r.arm.label} own count"
+        count = None if r.samples.count is None else r.samples.count.value
+        assert count == caption, f"{r.arm.label} captioned {count}, not {caption}"
+        if caption is not None:
+            assert all(caption in said for said in panels(r, state)), f"{r.arm.label} reworded"
+        if r.end == "locked_in":
+            assert _how_won(rr, r.arm.key).startswith(f"locked in at {own} "), r.arm.label
 
 
 def test_a_judge_never_grades_or_bills_a_cell_whose_answer_is_the_no_result_sentinel(

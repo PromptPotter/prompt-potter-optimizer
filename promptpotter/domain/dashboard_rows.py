@@ -6,11 +6,11 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.domain.arm_reading import ArmReading, ArmSamples
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, Proposed, arm_name
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.failures import ValidationFailure
-from promptpotter.domain.l4.proxies import PanelPrecision
+from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
@@ -34,7 +34,7 @@ from promptpotter.domain.round_health import (
 )
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import Grade, MeasuredCell, SampleStatus, is_hit
+from promptpotter.domain.scoring import Grade, GradedCell, MeasuredCell, SampleStatus, is_hit
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
@@ -233,25 +233,6 @@ class LineArm(DashboardCandidate):
         description="The bar's overlap: its rate on the read's pinned `samples=` subset where one "
         "is pinned, else `reading.on_origin_panel`. Null where it did not answer that whole set: "
         "unknown, never 0."
-    )
-    short_panel: Said | None = Field(
-        description="The bar's count sentence (`short_panel`): `value` its caption, `detail` the "
-        "sentence. Null where the arm holds its whole walk or was never measured."
-    )
-
-
-def short_panel(samples: ArmSamples) -> Said | None:
-    """An arm held short of the walk its round asked of it, as one row."""
-    scored, short_of = samples.scored, samples.short_of
-    if scored is None or short_of is None:
-        return None
-    return Said(
-        key="short_panel",
-        tone="quiet",
-        label="Partial panel",
-        value=f"{scored}/{short_of}",
-        detail=f"It holds {scored} of the {short_of} samples its own walk was asked — a partial "
-        "panel, not a verdict.",
     )
 
 
@@ -590,10 +571,14 @@ def served_rounds(
     closes: Sequence[RoundClosedRecord],
     series: LevelSeries | None,
     bench: Mapping[int, BenchReading],
+    outer: Mapping[tuple[int, ArmKey], Sequence[GradedCell]],
 ) -> list[ServedRound]:
-    """*closes* as a dashboard serves them, each candidate read on the line's origin panel and the
-    *bench* reading of its round where its point is the one benched."""
+    """*closes* as a dashboard serves them, each candidate read on the line's origin panel, the
+    *bench* reading of its round where its point is the one benched, and its leader's precision
+    on the *outer* cells it and the origin hold (`narration.py::Narration.outer`)."""
     ordered = sorted(closes, key=lambda r: r.round)
+    head = ordered[0].election if ordered and ordered[0].round == 0 else None
+    origin = () if head is None else outer.get((0, head.ended_on), ())
     line = line_by_individual(
         next(
             (
@@ -616,6 +601,11 @@ def served_rounds(
         election, benched = close.election, bench.get(close.round)
         ending = None if election is None else election.ending
         leading = None if election is None else election.leading
+        precision = (
+            None
+            if leading is None or ending is RoundEnding.ADOPTED
+            else panel_precision(outer.get((close.round, leading), ()), origin)
+        )
         readings = [r.on_line(line) for r in close.arm_readings() if r.role.is_proposal]
         served.append(
             ServedRound(
@@ -636,11 +626,9 @@ def served_rounds(
                 selection=selection,
                 health=RoundHealth.of(close),
                 panel_reading=close.origin_panel.reading,
-                panel_precision=close.panel_precision,
+                panel_precision=precision,
                 optimizer_facts=close.optimizer_facts,
-                panel_precision_verdict=None
-                if close.panel_precision is None
-                else precision_verdict(close.panel_precision),
+                panel_precision_verdict=None if precision is None else precision_verdict(precision),
                 selection_movement=movement,
                 measured=sorted(set(selection)),
                 hold_up=None

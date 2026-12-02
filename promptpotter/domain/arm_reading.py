@@ -30,6 +30,7 @@ from promptpotter.domain.paired_reading import (
     level_text,
     lift_versus,
 )
+from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyReading
@@ -116,7 +117,8 @@ Crown = Literal["elected", "uncontested"]
 
 
 class ArmSamples(FrozenModel):
-    """The cells one arm holds, beside the walk its round asked of it."""
+    """The cells one arm holds, beside the walk its round asked of it: its own walk's, and those
+    its race caught it up on, as its lines drew them. The one owner of its count sentence."""
 
     scored: int | None = Field(
         description="Cells the arm holds, those its race caught it up on past its own walk "
@@ -133,23 +135,51 @@ class ArmSamples(FrozenModel):
     cached_share: float | None = Field(
         description="`cached` over `scored`. Null where either is, and on a walk holding no cell."
     )
-    short_of: int | None = Field(
-        description="`expected`, where `scored` is under it; null where it holds as many or more, "
-        "and on an arm never measured. Never whether a stop ended the walk (`walked_short`)."
+    own: int | None = Field(
+        description="Of `scored`, the cells its own walks drew. Null on an arm never measured."
+    )
+    caught: int | None = Field(
+        description="Of `scored`, the cells its race caught it up on past its own walk, as their "
+        "lines drew them. Null on an arm never measured: unknown, never 0."
+    )
+    count: Said | None = Field(
+        description="Its count sentence: `value` the caption, `detail` the sentence. Null where "
+        "its own walk took all it was asked and nothing was caught up, and on an arm never "
+        "measured. Never whether a stop ended the walk (`walked_short`)."
     )
 
     @classmethod
-    def of(cls, arm: ArmState, fold: ScoreSummary | None) -> ArmSamples:
+    def of(cls, arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
+        """*caught* is the cells its lines drew as a catch-up (`StandingArm.caught`)."""
         expected = None if isinstance(arm, Proposed) else arm.expected_samples
         scored, cached = (None, None) if fold is None else (fold.walked, fold.cached)
-        short = scored is not None and expected is not None and scored < expected
+        own = None if scored is None else scored - caught
         return cls(
             scored=scored,
             expected=expected,
             cached=cached,
             cached_share=cached / scored if scored and cached is not None else None,
-            short_of=expected if short else None,
+            own=own,
+            caught=None if scored is None else caught,
+            count=None if own is None else _count(own, caught, expected),
         )
+
+
+def _count(own: int, caught: int, expected: int | None) -> Said | None:
+    short = expected is not None and own < expected
+    if not short and not caught:
+        return None
+    took = f"{own}/{expected}" if short else f"{own}"
+    asked = f" of the {expected} samples asked" if short else ""
+    more = f"; its race caught it up on {caught} more" if caught else ""
+    return Said(
+        key="arm_count",
+        tone="quiet",
+        label="Partial panel" if short else "Caught up",
+        value=f"{took} +{caught} caught" if caught else took,
+        detail=f"Its own walk took {own}{asked}{more}"
+        + (" — a partial panel, not a verdict." if short else "."),
+    )
 
 
 class ArmElection(FrozenModel):
@@ -340,11 +370,12 @@ class ArmReading(FrozenModel):
         arm: ArmState,
         *,
         fold: ScoreSummary | None,
+        caught: int,
         election: ArmElection,
         vs_reference: PairedReading | None,
     ) -> ArmReading:
-        """*fold* is its round's, or `narration.py::Narration.fold` in flight; *vs_reference* the
-        election's pairing of it, ``None`` until held."""
+        """*fold* is its round's, or `narration.py::Narration.fold` in flight, *caught* the cells
+        its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         tokens = None if fold is None else fold.tokens
         return cls(
@@ -360,7 +391,7 @@ class ArmReading(FrozenModel):
             else None,
             own=None if fold is None else _own_level(fold),
             fitness_terms={} if fold is None else fold.term_means,
-            samples=ArmSamples.of(arm, fold),
+            samples=ArmSamples.of(arm, fold, caught),
             tokens=tokens,
             prefix=None if tokens is None else tokens.prefix(replayed=False),
             vs_reference=vs_reference,

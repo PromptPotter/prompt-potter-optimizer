@@ -1411,7 +1411,9 @@ export interface ArmReading {
   vs_reference_name: string | null;
 }
 
-/** The cells one arm holds, beside the walk its round asked of it. */
+/** The cells one arm holds, beside the walk its round asked of it: its own
+ * walk's, and those its race caught it up on, as its lines drew them. The one
+ * owner of its count sentence. */
 export interface ArmSamples {
   /** Cells the arm holds, those its race caught it up on past its own walk
    * included. Null on an arm with no score report — never measured, which is
@@ -1424,10 +1426,15 @@ export interface ArmSamples {
   cached: number | null;
   /** `cached` over `scored`. Null where either is, and on a walk holding no cell. */
   cached_share: number | null;
-  /** `expected`, where `scored` is under it; null where it holds as many or more,
-   * and on an arm never measured. Never whether a stop ended the walk
-   * (`walked_short`). */
-  short_of: number | null;
+  /** Of `scored`, the cells its own walks drew. Null on an arm never measured. */
+  own: number | null;
+  /** Of `scored`, the cells its race caught it up on past its own walk, as their
+   * lines drew them. Null on an arm never measured: unknown, never 0. */
+  caught: number | null;
+  /** Its count sentence: `value` the caption, `detail` the sentence. Null where its
+   * own walk took all it was asked and nothing was caught up, and on an arm
+   * never measured. Never whether a stop ended the walk (`walked_short`). */
+  count: Said | null;
 }
 
 /** What ONE metered thing consumed: a provider round-trip, a measured row or a
@@ -2339,9 +2346,6 @@ export interface LineArm {
    * is pinned, else `reading.on_origin_panel`. Null where it did not answer
    * that whole set: unknown, never 0. */
   overlap: LineRate | null;
-  /** The bar's count sentence (`short_panel`): `value` its caption, `detail` the
-   * sentence. Null where the arm holds its whole walk or was never measured. */
-  short_panel: Said | null;
 }
 
 /** The latest verify or bench pass on one arm, as its records left it. */
@@ -5721,7 +5725,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "1c5201300dabc2ba";
+export const SERVED_CONTRACT = "dc7d887d95a7cd35";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

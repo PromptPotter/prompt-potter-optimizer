@@ -433,9 +433,9 @@ export const FitnessChart = memo(function FitnessChart({
     return idx >= 0 ? idx : null;
   }, [views]);
 
-  // served: each arm's `short_panel` caption; a run's bar holds none.
+  // served: each arm's `samples.count` caption; a run's bar holds none.
   const shortCaptions = useMemo(
-    () => views.map((v) => (v.reading ? (v.shortPanel?.value ?? null) : null)),
+    () => views.map((v) => (v.reading ? (v.reading.samples.count?.value ?? null) : null)),
     [views],
   );
 

@@ -179,7 +179,7 @@ from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import TermNormSession
-from promptpotter.domain.arms import CutKind
+from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignCycle, Optimize, RunDeclaration, ceiling_meter
@@ -207,7 +207,12 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, WorkspaceDir
-from promptpotter.domain.cycle_state import LEDGER_SPEND, SPEND_BY_ROUND, STANDING_ROUNDS
+from promptpotter.domain.cycle_state import (
+    LEDGER_SPEND,
+    SPEND_BY_ROUND,
+    STANDING_ROUNDS,
+    StandingRounds,
+)
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.fitness_fold import cell_channels_of
@@ -246,6 +251,7 @@ from promptpotter.domain.records.money import (
     StandingBudgetRecord,
     TokenUsageRecord,
 )
+from promptpotter.domain.records.passes import Draw
 from promptpotter.domain.records.rounds import ArmRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.workspace import TombstoneRecord
@@ -953,35 +959,86 @@ def test_a_search_ceiling_meters_its_search_and_prices_a_reread_once_per_campaig
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_the_last_skip_on_record_per_candidate_outlives_a_stop_and_a_rewind_drops_it(
+def test_a_skip_stands_on_the_walk_its_opener_filed_past_a_replayed_earlier_walk(
     tmp_path: Path,
 ) -> None:
     skips = CycleEventLog(CycleLayout(tmp_path / "skips").ledger)
-    superseding: tuple[tuple[str, int, CutKind | None], ...] = (
-        ("a", 3, "skipped"),
-        ("b", 2, "skipped"),
-        ("b", 8, None),
-        ("c", 4, "skipped"),
+
+    def walk(cid: str, ordinal: int, n: int, cut: CutKind | None) -> None:
+        cells = [(i, (f"k{i}", "a", False)) for i in range(n)]
+        arm_walk(skips, cells, rnd=2, individual=cid, role=MeasurementRole.PANEL, walk=ordinal)
+        state = arm_state(cid, cut=cut, total=n, walk=ordinal)
+        skips.append(ArmRecord(round=2, arm=ArmKey(cid), state=state))
+
+    def standing() -> StandingRounds:
+        return read_line(CycleLayout.of_ledger(skips.path).cycle_dir, STANDING_ROUNDS)
+
+    # gepa's parent: measured on its first walk, skipped 3 cells into its second.
+    walks: tuple[tuple[str, int, int, CutKind | None], ...] = (
+        *(("a", 0, 3, "skipped"), ("b", 0, 2, "skipped"), ("b", 1, 8, None)),
+        *(("p", 0, 5, None), ("p", 1, 3, "skipped")),
     )
     with scoped(round=2):
-        for cid, n, cut in superseding:
-            arm_walk(
-                skips,
-                [(i, (f"k{i}", "a", False)) for i in range(n)],
-                rnd=2,
-                individual=cid,
-                role=MeasurementRole.PANEL,
-            )
-            skips.append(ArmRecord(round=2, arm=ArmKey(cid), state=arm_state(cid, cut=cut)))
-
-    def standing_skips() -> dict[tuple[int, ArmKey], int]:
-        return read_line(CycleLayout.of_ledger(skips.path).cycle_dir, STANDING_ROUNDS).skipped
-
-    assert standing_skips() == {(2, "a"): 3, (2, "c"): 4}, "a superseded skip replayed"
+        for cid, ordinal, n, cut in walks:
+            walk(cid, ordinal, n, cut)
+    filed = {(2, "a", 0): 3, (2, "b", 0): 2, (2, "p", 1): 3}
+    assert standing().skipped == filed, "a later walk's end took an earlier walk's skip"
     skips.append(RoundEnteredRecord(round=2))
-    assert standing_skips() == {(2, "a"): 3, (2, "c"): 4}, "a resume re-entering lost a skip"
+    assert standing().skipped == filed, "a resume re-entering lost a skip"
+    assert [standing().walk(2, ArmKey(c)) for c in "abp"] == [0, 0, 0], "a resume walks anew"
+    with scoped(round=2):
+        walk("p", 0, 5, None)
+    assert standing().skip_at(2, ArmKey("p"), standing().walk(2, ArmKey("p"))) == 3, (
+        "a replayed earlier walk erased the skip its arm's next walk stops at"
+    )
     skips.append(RoundEnteredRecord(round=2, rewound=True))
-    assert standing_skips() == {}, "a regenerated round inherited a displaced skip"
+    assert standing().skipped == {}, "a regenerated round inherited a displaced skip"
+
+
+@pytest.mark.usefixtures("run_bound")
+def test_an_arms_walk_read_past_a_resume_is_what_its_lines_file(tmp_path: Path) -> None:
+    lines = CycleEventLog(CycleLayout(tmp_path / "walked").ledger)
+
+    def walk(ordinal: int, ids: list[int], draw: Draw) -> None:
+        cells = [(i, (f"k{i}", f"a{i}", False)) for i in ids]
+        arm_walk(
+            lines,
+            cells,
+            rnd=2,
+            individual="p",
+            role=MeasurementRole.PARENT,
+            walk=ordinal,
+            draw=draw,
+        )
+        if draw == "catch_up":
+            return
+        ended = arm_state("p", total=len(ids), walk=ordinal)
+        opened = {k: v for k, v in ended.model_dump().items() if k in Measuring.model_fields}
+        opened |= {"state": "measuring", "sample_order": ids}
+        lines.append(ArmRecord(round=2, arm=ArmKey("p"), state=Measuring.model_validate(opened)))
+        lines.append(ArmRecord(round=2, arm=ArmKey("p"), state=ended))
+
+    def walked() -> tuple[tuple[int, ...], list[str], tuple[str, ...]]:
+        cycle = CycleLayout.of_ledger(lines.path).cycle_dir
+        arm = read_line(cycle, STANDING_ROUNDS).arms[2, ArmKey("p")]
+        return arm.asked, [cell.key for cell in arm.rows], arm.caught
+
+    # The parent's first read, its race's catch-up on k7, then its election read re-reading k1.
+    walks: tuple[tuple[int, list[int], Draw], ...] = (
+        (0, [3, 1, 2], "own"),
+        (0, [7], "catch_up"),
+        (1, [4, 1], "own"),
+    )
+    with scoped(round=2):
+        for ordinal, ids, draw in walks:
+            walk(ordinal, ids, draw)
+    filed = ((3, 1, 2, 4), ["k3", "k1", "k2", "k4", "k7"], ("k7",))
+    assert walked() == filed, "the arm's walk is not what its lines file"
+    lines.append(RoundEnteredRecord(round=2))
+    with scoped(round=2):
+        for ordinal, ids, draw in walks:
+            walk(ordinal, ids, draw)
+    assert walked() == filed, "a resumed walk reads otherwise than its lines file"
 
 
 def _inner_seat(

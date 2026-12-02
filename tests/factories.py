@@ -135,7 +135,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, TokenUsageRecord
-from promptpotter.domain.records.passes import SampleScoredRecord
+from promptpotter.domain.records.passes import Draw, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round, RoundRows
@@ -343,6 +343,7 @@ def arm_state(
         "config_key": name if filed is None else filed.config_key,
         "resolved_params": {},
         "expected_samples": total,
+        "walk": 0,
     } | overrides
     settled = Elimination(reason="pobb", context=elimination or {})
     if invalid_reason:
@@ -353,7 +354,7 @@ def arm_state(
         case "eliminated":
             return Cut(reason=Eliminated(elimination=settled), **fields)
         case "skipped":
-            return Cut(reason=Skipped(), **fields)
+            return Cut(reason=Skipped(depth=total), **fields)
         case "broken":
             failure = RuntimeFailure(
                 source="degradation_check",
@@ -792,9 +793,11 @@ def arm_walk(
     rnd: int = 0,
     individual: str = "c0",
     role: ArmRole = MeasurementRole.ORIGIN,
+    walk: int = 0,
+    draw: Draw = "own",
 ) -> list[SampleScoredRecord]:
-    """*individual* announced as an arm of round *rnd*, then each filed cell scored at its slot,
-    under the default scorer's basis."""
+    """*individual* announced as an arm of round *rnd*, then each filed cell scored at its slot on
+    its *walk*, drawn as *draw*, under the default scorer's basis."""
     announced = Proposed(
         role=role, position=ArmPosition(round=rnd, idx=0, total=1), individual=prompted()
     )
@@ -805,6 +808,8 @@ def arm_walk(
             round=rnd,
             individual_id=individual,
             role=role,
+            walk=walk,
+            draw=draw,
             position=slot,
             result=GradedCell.from_wire({"sample_key": key, "answer": answer}),
         )
@@ -1094,6 +1099,7 @@ def round_result(
             samples=samples, degraded_rate=degraded_rate, no_result=no_result
         ),
         "optimizer_state": optimizer_state(parse_failure=parse_failure),
+        "caught": {},
     }
     return Round(**(base | overrides))
 

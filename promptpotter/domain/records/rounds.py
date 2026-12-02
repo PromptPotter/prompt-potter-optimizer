@@ -8,9 +8,7 @@ from typing import Any, Literal, Self
 from pydantic import ConfigDict, Field
 
 from promptpotter.domain.arms import ArmRole, ArmState, Proposal
-from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
@@ -50,21 +48,14 @@ class RoundClosedRecord(Round, CycleRecord):
     positions: dict[str, int]
     outlay: LineOutlay
     # Leading arm against the ORIGIN's rows: a pairing across two rounds of the closing line.
-    panel_precision: PanelPrecision | None
     timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
-    def of(
-        cls, rr: Round, origin: Round, *, position_of: Mapping[str, int], outlay: LineOutlay
-    ) -> Self:
+    def of(cls, rr: Round, *, position_of: Mapping[str, int], outlay: LineOutlay) -> Self:
         """*rr*'s close, stamped with the line's *outlay* as it closes; a restatement keeps its
         round's own, never the launch restating it."""
         rows = rr.held_rows
         cells, panel = rows.addresses(), rows.panel_addresses()
-        election = rr.election
-        leading = (
-            None if election is None or election.ending is RoundEnding.ADOPTED else election.leading
-        )
         walked = {key for walk in (*cells.values(), *panel.values()) for key, _, _ in walk}
         return cls(
             **{name: getattr(rr, name) for name in _STATED},
@@ -73,9 +64,6 @@ class RoundClosedRecord(Round, CycleRecord):
             panel_cells=panel,
             positions={key: position_of[key] for key in walked},
             outlay=outlay,
-            panel_precision=None
-            if leading is None
-            else panel_precision(rr.rows(leading).cells, origin.results.cells),
         )
 
     def landed(self, at_offset: int) -> RoundClosedRecord:

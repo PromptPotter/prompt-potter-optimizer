@@ -333,6 +333,11 @@ def cell_values(
     return {cell: sum(v) / len(v) for cell, v in acc.items()}
 
 
+def outer_cells(rows: Iterable[GradedCell]) -> tuple[GradedCell, ...]:
+    """The cells `panel_precision` reads: those an inner run's recursion wrote."""
+    return tuple(r for r in rows if outer_proxies_of(r.facts.pipeline) is not None)
+
+
 def panel_precision(
     variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]
 ) -> PanelPrecision | None:

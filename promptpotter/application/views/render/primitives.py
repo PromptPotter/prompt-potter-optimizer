@@ -264,8 +264,8 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
             winner_mark = f"  {GREEN}{BOLD}*{RESET}"
         else:
             winner_mark = ""
-        held, short_of = s.samples.scored or 0, s.samples.short_of
-        cells = f"{held}" if short_of is None else f"{held}/{short_of}"
+        count = s.samples.count
+        cells = f"{s.samples.scored or 0}" if count is None else f"{count.value}"
         fitness_str = "—" if fitness is None else fitness.point
         row = (
             f"{i:<4d}{label:<8s}{cells:>7s}   {fitness_str:>8s}   {ci_str:>16s}   "

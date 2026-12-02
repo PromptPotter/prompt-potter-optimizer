@@ -76,9 +76,9 @@ def test_a_leg_serving_otherwise_than_filed_fails(
 
     own = ArmSamples.of
 
-    def of_another(arm: ArmState, fold: ScoreSummary | None) -> ArmSamples:
-        return own(arm, fold).model_copy(update={"short_of": 99})
+    def of_another(arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
+        return own(arm, fold, caught).model_copy(update={"own": 99})
 
     monkeypatch.setattr(ArmSamples, "of", of_another)
-    with pytest.raises(SystemExit, match=offline_run.short_of_its_own_walk.__name__):
+    with pytest.raises(SystemExit, match=offline_run.counted_as_drawn.__name__):
         offline_run.run_child_leg(leg)

@@ -16,14 +16,26 @@ from promptpotter.domain.verification import NoiseBand, VerificationPass, Verify
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.measurement_context import MeasurementRole
 
+# Which walk drew an arm's cell: its own, or its race's catch-up on a cell a later arm took.
+Draw = Literal["own", "catch_up"]
+
 
 class _Cell(CycleRecord):
-    """One cell of a pass: an ARM of the round where its `role`'s row says so."""
+    """One cell of a pass: an ARM of the round where its `role`'s row says so, of the walk its
+    opener filed (``walk``, its ordinal among the arm's walks of the round), drawn as ``draw``."""
 
     round: int
     individual_id: str
     role: MeasurementRole
+    walk: int | None
+    draw: Draw | None
     timestamp: str = Field(default_factory=utcnow_iso)
+
+    @model_validator(mode="after")
+    def _a_walk_is_an_arms(self) -> Self:
+        if (self.walk is None or self.draw is None) == PASSES[self.role].arm:
+            raise ValueError("an arm's cell names its walk and draw; a pass no arm walks, neither")
+        return self
 
     @property
     def arm(self) -> ArmKey | None:

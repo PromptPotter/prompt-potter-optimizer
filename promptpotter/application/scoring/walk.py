@@ -36,6 +36,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.passes import (
+    Draw,
     SampleScoredRecord,
     SampleStartedRecord,
 )
@@ -98,6 +99,9 @@ class WalkState:
     feed: ReplayFeed | None
     # ``None``: the walk writes no sample record — it is no pass a live surface draws.
     recorded: MeasuredPass | None
+    # The arm's walk its lines name and how it drew them; ``None`` on a pass no arm walks.
+    walk: int | None
+    draw: Draw | None
     # Where its cells are filed (`filed_entry`).
     entry: ArchiveEntry
     # The cycle's fold, taken once a pass and fed as the run appends: a skip mid-pass moves it.
@@ -170,6 +174,8 @@ class WalkState:
             round=bound_round(),
             individual_id=recorded.individual_id,
             role=recorded.role,
+            walk=self.walk,
+            draw=self.draw,
             sample_idx=idx,
             sample_total=total,
             position=sample.id,
@@ -408,6 +414,8 @@ class Walk:
                     round=bound_round(),
                     individual_id=recorded.individual_id,
                     role=recorded.role,
+                    walk=self.ctx.walk,
+                    draw=self.ctx.draw,
                     sample_total=self.budget,
                     position=sample.id,
                     query_preview=sample.query,
@@ -445,18 +453,17 @@ class Walk:
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
             raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
         self.results.append(taken)
+        # Filed as it is taken, the cell a stop ends the walk on included: a close holds no unlined cell.
+        ctx.sample_scored(taken, acq.sample, idx, n)
         if stop is not None:
             raise StopLoop(stop, unmeasured=n - idx, detail=taken.facts.error or "")
 
         # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
-        if taken.facts.errored:
-            if reason := self._abort_reason(taken):
-                # The untouched tail is counted, never written as rows, which would keep the denominator full.
-                return WalkOutcome(self.results, ended_on=reason)
-        else:
+        if not taken.facts.errored:
             self.consecutive_errors = 0
-
-        ctx.sample_scored(taken, acq.sample, idx, n)
+        elif reason := self._abort_reason(taken):
+            # The untouched tail is counted, never written as rows, which would keep the denominator full.
+            return WalkOutcome(self.results, ended_on=reason)
         return None
 
     def _abort_reason(self, result: GradedCell) -> WalkEnd | None:
@@ -581,19 +588,23 @@ def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
 
 
 class WalkOpening(NamedTuple):
-    """One walk of a pass: *rows* of *search_point*, *budget* of them taken (all, unset)."""
+    """One walk of a pass: *rows* of *search_point*, *budget* of them taken (all, unset). An arm's
+    names its *walk*, the ordinal its opener read off the fold (`StandingRounds.walk`), and how it
+    draws; a catch-up files under its prior's walk, never a new one."""
 
     search_point: JobSearchPoint
     rows: list[Sample]
     measured: str | None
     skip_at: int | None = None
     budget: int | None = None
+    walk: int | None = None
+    draw: Draw = "own"
 
 
 def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
     """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
     Its rows are taken in the order its race chooses."""
-    search_point, dataset, measured, skip_at, budget = opening
+    search_point, dataset, measured, skip_at, budget, walk, draw = opening
     store = session.store
     entry = filed_entry(search_point, session)
     row = PASSES[kind]
@@ -607,6 +618,8 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
         kind=kind,
         feed=feed,
         recorded=measuring,
+        walk=walk,
+        draw=None if walk is None else draw,
         entry=entry,
         line=LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState),
     )

@@ -11,11 +11,11 @@ from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import ArmState, Cut, Measured, Skipped
+from promptpotter.domain.arms import ArmState, Cut, Measured, Proposed, Skipped
 from promptpotter.domain.bench import BenchReading, BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.cycle_index import CycleIndex, IndexRound, Intervention
+from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
     CAMPAIGN_WALKS,
@@ -53,7 +53,6 @@ from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.lineage import (
-    BABYSAT,
     ArmAct,
     ArmActRecord,
     CycleFinalRecord,
@@ -105,7 +104,7 @@ from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import LoopWarning, NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
-from promptpotter.domain.scoring import WalkedCell
+from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter, spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.verification import (
@@ -152,7 +151,6 @@ class CycleFacts(NamedTuple):
     final: CycleFinalRecord | None = None
     superseded_by: str | None = None
     error: ErrorRecord | None = None
-    interventions: tuple[Intervention, ...] = ()
     spawned_by: SpawnedBy | None = None
     updated_at: str = ""
 
@@ -196,12 +194,7 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
     """*held* with *record* laid on: the cycle's own facts, which `CycleState` folds."""
     match record:
         case CycleMintedRecord():
-            # The babysat stamp is the mint's own: an intervention, never a second append.
-            stamped = (Intervention(kind=BABYSAT, at=record.timestamp),)
-            held = held._replace(
-                minted=record,
-                interventions=(*held.interventions, *(stamped if record.babysat else ())),
-            )
+            held = held._replace(minted=record)
         case RunPhaseRecord(state=Ended() as ended):
             held = held._replace(ended=ended, ended_at=record.timestamp, resumed_ending=None)
         case RunPhaseRecord():
@@ -228,8 +221,6 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
         case ArmActRecord():
             if not record.act.babysits:
                 return held
-            act = Intervention(kind=record.act.value, at=record.timestamp)
-            held = held._replace(interventions=(*held.interventions, act))
         case SpawnedRecord():
             held = held._replace(spawned_by=record.spawned_by)
         case PhaseRecord():
@@ -248,6 +239,12 @@ class StandingArm(NamedTuple):
     state: ArmState
     cells: dict[str, WalkedCell]
     fold: ScoreSummary | None
+    # Of its cells, those its race caught it up on (`Narration.caught`).
+    caught: tuple[str, ...]
+    # The live round's walk as its lines file it (`Narration.walked`): its rows, and the sample
+    # ids its openers asked, in order; none once its round closes.
+    rows: CellSheet
+    asked: tuple[int, ...]
 
 
 class StandingProposal(NamedTuple):
@@ -280,8 +277,11 @@ class StandingRounds(NamedTuple):
     series: dict[int, LevelSeries]
     # Keyed on the record's round STAMP, never ledger position: a round can close more than once.
     decisions: dict[int, list[DecisionRecord]]
-    # The cells an operator's skip left each arm at: it stands as its proposal does, past a re-entry.
-    skipped: dict[tuple[int, ArmKey], int]
+    # The cells an operator's skip left a walk at, by ``(round, arm, walk)``: it stands as its
+    # proposal does, past a re-entry.
+    skipped: dict[tuple[int, ArmKey, int], int]
+    # The ordinal each arm's next walk in its round opens on: one past the last its opener filed.
+    walks: dict[tuple[int, ArmKey], int]
     # The open round's rows in the order its walks read them, which an ``arrival`` resume replays
     # (`turns.py::_ScoringPhase.filed_reads`):
     # it stands past a re-entry, a leg that re-reads it extending it.
@@ -291,7 +291,7 @@ class StandingRounds(NamedTuple):
 
     @classmethod
     def none(cls) -> StandingRounds:
-        return cls({}, {}, {}, {}, {}, {}, {}, {}, {})
+        return cls({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
 
     def displaced(self, entered: int | None, rewound: int | None) -> StandingRounds:
         return self._replace(
@@ -303,8 +303,32 @@ class StandingRounds(NamedTuple):
             series=_before(self.series, entered),
             decisions=_before(self.decisions, entered),
             skipped=_before(self.skipped, rewound),
+            walks=_before(self.walks, entered),
             reads=_before(self.reads, rewound),
         )
+
+    def walk(self, rnd: int, key: ArmKey) -> int:
+        """The ordinal *key*'s next walk in *rnd* opens on."""
+        return self.walks.get((rnd, key), 0)
+
+    def asked(self, rnd: int, key: ArmKey) -> tuple[int, ...]:
+        """The sample ids *key*'s walks of *rnd* were asked so far, as their openers filed them."""
+        return () if (arm := self.arms.get((rnd, key))) is None else arm.asked
+
+    def file_walk(self, rnd: int, key: ArmKey, state: ArmState) -> None:
+        """The walk *state* names is filed: the arm's next opens past it, and a skip stands on it alone."""
+        if isinstance(state, Proposed):
+            return
+        self.walks[rnd, key] = state.walk + 1
+        match state:
+            case Cut(reason=Skipped(depth=depth)):
+                self.skipped[rnd, key, state.walk] = depth
+            case Cut() | Measured():
+                self.skipped.pop((rnd, key, state.walk), None)
+
+    def skip_at(self, rnd: int, key: ArmKey, walk: int) -> int | None:
+        """The depth an operator's skip left *key*'s *walk* of *rnd* at, if one did."""
+        return self.skipped.get((rnd, key, walk))
 
     def within(self, own: set[int], entered: int | None) -> StandingRounds:
         """The rounds in *own* alone: what one ledger of the chain ran or restated."""
@@ -645,12 +669,7 @@ class CycleState:
             case ArmRecord():
                 self._frozen.pop((rnd, record.arm), None)
                 self._cells.setdefault((rnd, record.arm), {})
-                match record.state:
-                    case Cut(reason=Skipped()):
-                        fold = self.narration.fold(rnd, record.arm)
-                        held.skipped[rnd, record.arm] = 0 if fold is None else fold.walked
-                    case Cut() | Measured():
-                        held.skipped.pop((rnd, record.arm), None)
+                held.file_walk(rnd, record.arm, record.state)
             case SampleScoredRecord():
                 # The arm's fold moved, so its frozen standing goes whether or not a cell was walked.
                 if (walking := record.arm) is not None:
@@ -717,6 +736,8 @@ class CycleState:
             self.narration.state(rnd, key),
             dict(cells) if copied else cells,
             self.narration.fold(rnd, key),
+            self.narration.caught(rnd, key),
+            *self.narration.walked(rnd, key),
         )
 
     def _freeze(self, rnd: int, keys: Iterable[ArmKey]) -> None:
@@ -784,6 +805,7 @@ class CycleState:
             series=dict(held.series),
             decisions={n: list(made) for n, made in held.decisions.items()},
             skipped=dict(held.skipped),
+            walks=dict(held.walks),
             reads={n: list(order) for n, order in held.reads.items()},
         )
 
@@ -1151,7 +1173,6 @@ def _index_of(_held: CycleIndex | None, own: CycleView, span: NamedSpan) -> Cycl
         fork=facts.fork,
         spawned_by=facts.spawned_by,
         scorer_cell_formula=formula,
-        interventions=list(facts.interventions),
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         rounds=[
