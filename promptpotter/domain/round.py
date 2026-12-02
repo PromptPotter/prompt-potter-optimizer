@@ -25,7 +25,7 @@ from promptpotter.domain.origin_panel import (
 )
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, individual_cells
-from promptpotter.domain.round_health import DegradationHealth
+from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import (
     NO_CELLS,
     CellSheet,
@@ -177,6 +177,8 @@ class Round(FrozenModel):
     origin_panel: OriginPanel
     # Graded against the rounds before it, so it is stamped, never re-derived from this one.
     health: DegradationHealth
+    # How the origin reads as a start, on its permanent read alone (`results_health.py::compute_round_health`).
+    start: OriginReading | None
     # Built once, at the round's close (`Cycle.close_state`); `None` from its election until then.
     optimizer_state: OptimizerState | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)

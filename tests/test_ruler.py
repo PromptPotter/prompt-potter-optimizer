@@ -828,7 +828,7 @@ def test_an_l4_round_means_its_measured_cells_and_reads_its_floored_share_beside
     # The L4 formula is no matcher's call, so every printer's source reads a score; a matcher's a rate.
     l4_sources = (
         round_fold.fitness_unit,
-        own_level(graded, l4.fitness_unit).fitness.unit,  # type: ignore[union-attr]
+        own_level(graded).fitness.unit,  # type: ignore[union-attr]
         grade_measurands(l4)[0].unit,
     )
     assert l4_sources == ("score",) * 3, "a non-rate formula's fitness printed as a percent"

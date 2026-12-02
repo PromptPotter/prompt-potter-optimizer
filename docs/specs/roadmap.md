@@ -847,3 +847,11 @@ skill routing before the library grows.
   the press; `per_round`; `rolling` (launch or arrival order); the defaults flipped. `vote` is built.
   **Closes when** today's values reproduce today's race and the default runs a campaign that is read
   on held-out rows.
+
+  **Owed after it: the ablation.** A walk is sent `elimination_n_min` calls before the cut can read it
+  (`row_policy.py::_settles`), and the cut fires no earlier, so a clear loser that loses its share in
+  3–5 queries ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § Two
+  regimes) is paid to 6. The floor, which also gates ruler warmth, is the cost lever, not the order
+  the calls go out in. The switches above and that floor are ablated on cost and wall clock per
+  decided round, read on held-out rows, so each setting is a measured choice and none is assumed by
+  another. The paper runs the shipped defaults.

@@ -120,7 +120,6 @@ from promptpotter.application.scoring.paired import (
     RoundPairs,
     grade_measurands,
     origin_floor,
-    under_floor,
 )
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.scoring.turns import Turn
@@ -189,7 +188,7 @@ from promptpotter.domain.records.run_phase import Ended, PhaseRecord, RunPhaseRe
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import compute_round_health
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.round_health import DegradationHealth
+from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.ruler import DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
@@ -940,6 +939,7 @@ def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
             "election": None,
             "origin_panel": OriginPanel.unread(ReadingState.NOT_HELD, RoundEnding.HELD),
             "health": degradation_health(),
+            "start": None,
             "optimizer_state": optimizer_state(),
         }
         | kw,
@@ -2815,7 +2815,9 @@ def test_a_resume_takes_the_origin_the_gate_halted_past_it_and_every_later_launc
         assert _passes(run, hop) == ["resume"], "the override was lost, or banked twice"
 
 
-def _origin_health(said: list[str], truths: list[str], permanent: bool = True) -> DegradationHealth:
+def _origin_health(
+    said: list[str], truths: list[str], permanent: bool = True
+) -> tuple[DegradationHealth, OriginReading | None]:
     """A cell that said nothing errored."""
     read = scorer_of().sheet(
         measurement(
@@ -2824,53 +2826,53 @@ def _origin_health(said: list[str], truths: list[str], permanent: bool = True) -
         for i, (p, t) in enumerate(zip(said, truths, strict=True))
     )
     return compute_round_health(
-        results=read.cells,
+        sheet=read,
         prior_healths=[],
         not_attempted=0,
         permanent=permanent,
         constant_floor=origin_floor(read) if permanent else None,
-        under_floor=permanent and under_floor(read),
     )
 
 
-def test_an_origin_no_reply_of_which_matches_is_unhealthy_and_a_hard_one_is_not() -> None:
+def test_an_origin_no_reply_of_which_matches_reads_none_right_and_a_hard_one_does_not() -> None:
     truths, form = ["TRUE"] * 38 + ["FALSE"] * 2, "**{'ok': 1}**"
-    for said, against, grade, cause in (
-        ([form] * 40, truths, "critical", "origin_none_right"),
+    for said, against, grade, cause, none_right in (
+        ([form] * 40, truths, "healthy", None, True),
         # A cell that errored is no reply: the ones that came back still all miss.
-        (["", *[form] * 39], truths, "critical", "origin_none_right"),
-        ([form] * 40, ["TRUE", "FALSE"] * 20, "critical", "origin_none_right"),
-        (["TRUE", *[form] * 39], truths, "healthy", None),
-        (truths, truths, "healthy", None),
-        (["FALSE"] * 40, truths, "healthy", None),
+        (["", *[form] * 39], truths, "degraded", "origin_incomplete", True),
+        ([form] * 40, ["TRUE", "FALSE"] * 20, "healthy", None, True),
+        (["TRUE", *[form] * 39], truths, "healthy", None, False),
+        (truths, truths, "healthy", None, False),
+        (["FALSE"] * 40, truths, "healthy", None, False),
         # Replies no label parsed from, all of them or one.
-        ([NO_RESULT] * 40, truths, "critical", "unscoreable"),
-        ([NO_RESULT, *[form] * 39], truths, "degraded", "origin_incomplete"),
+        ([NO_RESULT] * 40, truths, "critical", "unscoreable", False),
+        ([NO_RESULT, *[form] * 39], truths, "degraded", "origin_incomplete", False),
         # Four wrong cells the constant answer gets right cannot separate the two, though the
         # bracket on their difference clears zero; six can. A label per cell has no constant answer.
-        ([form] * 5, ["TRUE"] * 4 + ["FALSE"], "healthy", None),
-        ([form] * 7, ["TRUE"] * 6 + ["FALSE"], "critical", "origin_none_right"),
-        ([form] * 40, [f"t{i}" for i in range(40)], "healthy", None),
+        ([form] * 5, ["TRUE"] * 4 + ["FALSE"], "healthy", None, False),
+        ([form] * 7, ["TRUE"] * 6 + ["FALSE"], "healthy", None, True),
+        ([form] * 40, [f"t{i}" for i in range(40)], "healthy", None, False),
     ):
-        health = _origin_health(said, against)
-        assert (health.grade, health.cause) == (grade, cause), (
-            f"{said[:2]} x{len(said)} against {against[:2]} grades {health.grade}, {health.cause}"
+        health, start = _origin_health(said, against)
+        read = (health.grade, health.cause, start is not None and start.none_right)
+        assert read == (grade, cause, none_right), f"{said[:2]} x{len(said)} against {against[:2]}"
+    later, start = _origin_health([form] * 40, truths, permanent=False)
+    assert (later.grade, start) == ("healthy", None), "a later round is read as the origin"
+
+
+def test_a_later_round_counts_an_origin_clean_only_where_its_pipeline_ran_clean() -> None:
+    truths, form = ["TRUE"] * 38 + ["FALSE"] * 2, "**{'ok': 1}**"
+    for said, clean in (([form] * 40, 1), (["", "", *[form] * 38], 0)):
+        origin, start = _origin_health(said, truths)
+        assert start is not None and start.none_right, "the replies it scored all miss"
+        later, _ = compute_round_health(
+            sheet=sheet(measurements([0.0] * 40)),
+            prior_healths=[origin],
+            not_attempted=0,
+            permanent=False,
+            constant_floor=None,
         )
-    later = _origin_health([form] * 40, truths, permanent=False)
-    assert later.grade == "healthy", "a later round's arm is graded as the origin it is not"
-
-
-def test_a_round_after_an_origin_with_none_right_reads_its_pipeline_as_clean() -> None:
-    origin = _origin_health(["**{'ok': 1}**"] * 40, ["TRUE"] * 38 + ["FALSE"] * 2)
-    later = compute_round_health(
-        results=measurements([0.0] * 40),
-        prior_healths=[origin],
-        not_attempted=0,
-        permanent=False,
-        constant_floor=None,
-        under_floor=False,
-    )
-    assert later.prior_clean_rounds == 1, "a pipeline that answered every cell was never clean"
+        assert later.prior_clean_rounds == clean, f"{said.count('')} errored cells read clean"
 
 
 async def test_a_strict_gate_halts_an_origin_with_none_right(

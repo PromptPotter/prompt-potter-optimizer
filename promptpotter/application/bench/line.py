@@ -70,7 +70,6 @@ from promptpotter.domain.paired_reading import (
     ArmName,
     CellSetName,
     Estimate,
-    MeasurandUnit,
     MemberAddress,
     PairedReading,
     ReadingState,
@@ -168,7 +167,7 @@ def _read_pass(
         return unread(ReadingState.PAST_TOLERANCE)
     # Rows on several datasets read no level: `BenchScore.scopes` reads each apart.
     own = (
-        own_level(sheet, scorer.fitness_unit)
+        own_level(sheet)
         if len(bench_pass.by_dataset()) < 2
         else OwnLevel(fitness=None, composite=None, n=scored)
     )
@@ -354,9 +353,9 @@ def pair_on_bench(
     )
 
 
-def own_level(sheet: CellSheet, fitness_unit: MeasurandUnit) -> OwnLevel:
+def own_level(sheet: CellSheet) -> OwnLevel:
     def column(name: BenchColumn) -> Estimate | None:
-        unit = fitness_unit if name == "fitness" else "score"
+        unit = sheet.fitness_unit if name == "fitness" else "score"
         return level_band(sheet, COLUMN_GRADE[name], unit)
 
     return OwnLevel(
@@ -426,7 +425,7 @@ def _read_scopes(graded: _Graded, scorer: Scorer, filed: str) -> list[BenchScope
     def level(read: _PassReading | None, keys: list[str]) -> OwnLevel | None:
         if read is None or read.reading is None:
             return None
-        return own_level(_on_rows(read.sheet, keys), scorer.fitness_unit)
+        return own_level(_on_rows(read.sheet, keys))
 
     def narrowed(member: MemberRows | None, keys: list[str]) -> MemberRows | None:
         if member is None:

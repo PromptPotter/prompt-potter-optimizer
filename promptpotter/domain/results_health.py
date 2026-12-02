@@ -4,9 +4,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from promptpotter.domain.cell_fold import CellFold
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.round import Round
 from promptpotter.domain.round_health import (
     HEALTH_CAUSE_INFO,
     ConstantFloor,
@@ -14,10 +12,12 @@ from promptpotter.domain.round_health import (
     HealthCause,
     HealthGrade,
     HealthReading,
+    OriginReading,
 )
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import (
     NO_RESULT,
+    CellSheet,
     GradedCell,
     MeasuredCell,
     NodeWarning,
@@ -237,9 +237,6 @@ class _RoundCounts:
     consecutive_degraded_rounds: int
     dominant_node: str | None
     last_error: str | None
-    constant_floor: ConstantFloor | None
-    under_floor: bool | None
-    none_right: bool
     node_failure_rates: dict[str, float]
     node_warnings: dict[str, list[str]]
     permanent: bool
@@ -301,7 +298,6 @@ class _RoundCounts:
             structural_count=self.structural,
             hole_count=self.holes,
             no_result_count=self.no_result,
-            constant_floor=self.constant_floor,
             degraded_rate=self.degraded_rate,
             consecutive_degraded_rounds=self.consecutive_degraded_rounds,
             prior_clean_rounds=self.prior_clean_rounds,
@@ -325,8 +321,6 @@ def _grade(counts: _RoundCounts) -> tuple[HealthGrade, HealthCause | None]:
         return "critical", "structural_untested"
     if counts.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
-    if counts.under_floor and counts.none_right and not counts.no_result:
-        return "critical", "origin_none_right"
     if counts.permanent and (counts.holes or counts.no_result or counts.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent.
         return "degraded", "origin_incomplete"
@@ -416,17 +410,6 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 "silent: overlap lines will quote the surviving cells as though nothing were "
                 "missing."
             )
-        case "origin_none_right":
-            floor = health.constant_floor
-            assert floor is not None, "graded against the constant answer it reads under"
-            # Its missing cells are named whatever it reads: a rerun of them is owed first.
-            whole = health.scored_cells == health.samples + health.not_attempted
-            short = "" if whole else f" The origin scored {_short_of(health)}."
-            return (
-                f"all {health.scored_cells} replies parse and none matches its truth, where "
-                f"answering «{floor.label}» to every cell scores "
-                f"{level_text(floor.floor, 'score')}.{short}"
-            )
         case "degraded":
             pct = round(health.degraded_rate * 100)
             return (
@@ -470,24 +453,33 @@ def health_reading(round_num: int, health: DegradationHealth) -> HealthReading |
     )
 
 
-def origin_said(health: DegradationHealth, fold: CellFold | None) -> Said | None:
-    """How round 0 reads as a start, off its stamped health and its *fold*: the loudest of no reply
-    right, none wrong (a rate's alone: a score of 1 is no right cell), and its constant-answer floor."""
-    floor = health.constant_floor
-    if health.cause == "origin_none_right" and (reading := health_reading(0, health)) is not None:
-        return Said(key=reading.cause, tone="danger", label=reading.title, detail=reading.advice)
-    if fold is not None and fold.fitness_unit == "rate" and (fold.fitness or 0.0) >= 1.0:
+def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None:
+    """How round 0 reads as a start, off its stamped reading: the loudest of no reply right, none
+    wrong, and its constant-answer floor; *health* counts the cells it scored."""
+    floor = origin.constant_floor
+    if origin.none_right:
+        assert floor is not None, "read none right against the constant answer it reads under"
+        return Said(
+            key="none_right",
+            tone="danger",
+            label="Origin: no reply matches the truth",
+            detail=f"All {health.scored_cells} replies parse and none matches its truth, where "
+            f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}. "
+            "Read one reply beside its truth: one in its matcher's form that never matches points "
+            "at the matcher or the truth column. Fix either on a new campaign.",
+        )
+    if origin.headroom is False:
         return Said(
             key="origin_no_headroom",
             tone="warn",
             label="Origin has no headroom",
-            detail=f"All {fold.total} cells the origin scored are right, so no candidate can raise "
-            "fitness on them. Measure harder cells.",
+            detail=f"All {health.scored_cells} cells the origin scored are right, so no candidate "
+            "can raise fitness on them. Measure harder cells.",
         )
     if floor is None:
         return None
     lift = floor.lift
-    collapse = floor.rewards_collapse
+    collapse = lift.value < 0.0
     verdict = (
         "a candidate is paid for collapsing to that one label."
         if collapse
@@ -503,14 +495,6 @@ def origin_said(health: DegradationHealth, fold: CellFold | None) -> Said | None
         f"{level_text(floor.floor, 'score')}; on the same cells the origin reads "
         f"{lift.point} against it, so {verdict}",
     )
-
-
-def assemble_prior_healths(
-    rounds: Sequence[Round],
-    round_num: int,
-) -> list[DegradationHealth]:
-    """The rounds before *round_num*, oldest→newest: ``_trailing_degraded`` walks it reversed."""
-    return [r.health for r in rounds if r.round < round_num]
 
 
 def _node_failure_rates(results: Sequence[GradedCell]) -> dict[str, float]:
@@ -549,7 +533,7 @@ def _trailing_degraded(prior_healths: Sequence[DegradationHealth]) -> int:
     for h in reversed(prior_healths):
         if h.grade == "unmeasured":
             continue
-        if h.pipeline_clean:
+        if h.grade == "healthy":
             break
         count += 1
     return count
@@ -562,14 +546,17 @@ def truth_graded(results: Iterable[GradedCell]) -> list[GradedCell]:
 
 def compute_round_health(
     *,
-    results: Sequence[GradedCell],
+    sheet: CellSheet,
+    # Oldest to newest: ``_trailing_degraded`` walks it reversed.
     prior_healths: Sequence[DegradationHealth],
-    # Cells the walk never sent: they have no row in ``results``.
+    # Cells the walk never sent: they have no row in *sheet*.
     not_attempted: int,
     permanent: bool,
     constant_floor: ConstantFloor | None,
-    under_floor: bool | None,
-) -> DegradationHealth:
+) -> tuple[DegradationHealth, OriginReading | None]:
+    """A round's two readings, stamped here alone: its pipeline's health and, on the *permanent*
+    origin read of a fitness that reads cells right or wrong, how the origin reads as a start."""
+    results = sheet.cells
     structural = transient = no_result = holes = 0
     # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
     unscored = sum(1 for r in results if r.grade.unscored is not None)
@@ -599,11 +586,9 @@ def compute_round_health(
     )
 
     # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
-    prior_clean = sum(1 for h in prior_healths if h.pipeline_clean)
+    prior_clean = sum(1 for h in prior_healths if h.grade == "healthy")
     consecutive = 1 + _trailing_degraded(prior_healths) if structural + transient + holes > 0 else 0
-    fitness = [f for r in truth_graded(results) if (f := r.grade.fitness) is not None]
-
-    return _RoundCounts(
+    health = _RoundCounts(
         attempted=len(results),
         structural=structural,
         transient=transient,
@@ -615,10 +600,17 @@ def compute_round_health(
         consecutive_degraded_rounds=consecutive,
         dominant_node=dominant,
         last_error=last_error,
-        constant_floor=constant_floor,
-        under_floor=under_floor,
-        none_right=bool(fitness) and max(fitness) <= 0.0,
         node_failure_rates=_node_failure_rates(results),
         node_warnings=_collect_node_warnings(results),
         permanent=permanent,
     ).health()
+    if not (permanent and sheet.reads_right):
+        return health, None
+    scored = [f for r in sheet.scoreable if (f := r.grade.fitness) is not None]
+    truth = [f for r in truth_graded(sheet) if (f := r.grade.fitness) is not None]
+    wrong = bool(truth) and max(truth) <= 0.0 and not health.no_result_count
+    return health, OriginReading(
+        constant_floor=constant_floor,
+        none_right=wrong and constant_floor is not None and constant_floor.below,
+        headroom=sum(scored) / len(scored) < 1.0 if scored else None,
+    )

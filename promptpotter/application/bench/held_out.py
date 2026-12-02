@@ -168,7 +168,7 @@ def verify_reading(
 ) -> VerifyReading:
     """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds."""
     unit = scorer.fitness_unit
-    fresh_level, recorded_level = own_level(fresh, unit), own_level(recorded, unit)
+    fresh_level, recorded_level = own_level(fresh), own_level(recorded)
     difference = _difference(fresh, recorded, "fitness", unit)
     strategy = banked.strategy
     return VerifyReading(
@@ -467,8 +467,7 @@ async def measure_noise_floor(
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
     recorded = own_level(
-        walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing(),
-        scorer.fitness_unit,
+        walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing()
     )
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
     sp_hash = session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params)

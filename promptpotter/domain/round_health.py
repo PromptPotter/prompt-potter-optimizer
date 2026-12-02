@@ -29,8 +29,6 @@ HealthCause = Literal[
     "origin_unmeasured",
     # The origin measured SOME cells: `origin_unmeasured` is none, `holed` is any round's rate.
     "origin_incomplete",
-    # Every reply parsed, none right, well under the constant answer: the form or the matcher, not the pipeline.
-    "origin_none_right",
     "structural",
     "unscoreable",
     "holed",
@@ -62,12 +60,6 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
             "cells missing",
             "Re-score the origin before spending a round on top of it — errored cells are never "
             "served from cache.",
-        ),
-        "origin_none_right": HealthCauseInfo(
-            "no reply matches the truth",
-            "Read one reply beside its truth: the prompt asks for the form its matcher reads, so a "
-            "reply in that form that never matches points at the matcher or the truth column. Fix "
-            "either on a new campaign, or resume where the replies are read right and are wrong.",
         ),
         "structural": HealthCauseInfo(
             "failing structurally",
@@ -126,14 +118,24 @@ class ConstantFloor(FrozenModel):
     lift: Estimate = Field(
         description="The origin's mean per-cell fitness minus the floor's score on that cell."
     )
+    below: bool = Field(
+        description="The lift's own verdict (`MeasuredLift.side`) reads the origin under the floor."
+    )
 
-    @property
-    def rewards_collapse(self) -> bool:
-        return self.lift.value < 0.0
+
+class OriginReading(FrozenModel):
+    """How round 0 reads as a start, apart from whether its pipeline ran clean; read on a fitness
+    that reads a cell right or wrong alone (`scoring.py::CellSheet.reads_right`)."""
+
+    constant_floor: ConstantFloor | None
+    # Every reply parsed, none right, and under the constant answer: the form or the matcher.
+    none_right: bool
+    # False where every cell it scored is right; `None` where it scored none.
+    headroom: bool | None
 
 
 class DegradationHealth(FrozenModel):
-    """A round's degradation verdict from the backend's warning stamps; it never stops the run.
+    """A round's pipeline verdict from the backend's warning stamps; it never stops the run.
 
     Facts only: its words are read off them, never stamped (`results_health.py::health_reading`)."""
 
@@ -150,8 +152,6 @@ class DegradationHealth(FrozenModel):
     not_attempted: int
     # Sent and measured, no verdict (the formula named a term the row lacks): in ``samples``, no rate.
     unscored: int
-    # The origin round's alone; ``None`` on every other and where collapse is no question.
-    constant_floor: ConstantFloor | None = None
     degraded_rate: float
     consecutive_degraded_rounds: int
     prior_clean_rounds: int
@@ -159,11 +159,6 @@ class DegradationHealth(FrozenModel):
     node_failure_rates: dict[str, float] = Field(default_factory=dict)
     node_warnings: dict[str, list[str]] = Field(default_factory=dict)
     last_error: str | None = None
-
-    @property
-    def pipeline_clean(self) -> bool:
-        """An origin none of whose replies matched still ran its pipeline clean."""
-        return self.grade == "healthy" or self.cause == "origin_none_right"
 
     @property
     def scored_cells(self) -> int:

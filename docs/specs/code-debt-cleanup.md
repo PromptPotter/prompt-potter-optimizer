@@ -236,6 +236,12 @@ formula- and mode-relative and served, never recomputed; one tenant δ ruler; tw
 `comparable_to` / `lift_over`; no retry of a (sample, candidate) pair; the bench set is held out from every
 optimizer node.
 
+- **A level takes a unit its sheet carries** (x13-health, 12-02): `domain/fitness_fold.py::pooled_band` and
+  `level_band` take a `unit` beside a `CellSheet` that now holds `fitness_unit`, so every fitness caller
+  threads the scorer's unit again, and `panels.py::_r_answer_distribution` can pass `"score"` for a rate. Root:
+  the band reads its grade's unit off the sheet. **Re-test:** `git grep -cE "level_band\(.*fitness_unit" --
+  promptpotter` is 0.
+
 **Unexamined:** `scoring/sample_measurement.py`, `scoring/search_point_scorer.py`,
 `scoring/formula/compiler.py`, `intelligence/indexes/axis.py`, `optimizers/row_policy.py`,
 `domain/fitness_fold.py`, `scoring/walk.py`, `scoring/turns.py`, `domain/scoring.py`, `views/measurement_log.py`
@@ -321,15 +327,6 @@ optimizer node.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
   **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
-- **An origin read none-right with errored cells counts as a clean pipeline** (read 12-02):
-  `domain/round_health.py::DegradationHealth.pipeline_clean` is true on `cause == "origin_none_right"` with
-  `hole_count` > 0, so later rounds' `prior_clean_rounds` and `_trailing_degraded` read a failed origin as clean.
-  **Re-test:** clean only where no cell errored, answered nothing or went unsent.
-- **A sheet and a fold each carry half the fitness scale** (read 12-02): `CellSheet` holds `two_valued`, `CellFold`
-  holds `fitness_unit`, so `paired.py::_floor_lift` reads a graded matcher's rate on label truths (`rr`,
-  `fields_match`) as unknown, and `results_health.py::origin_said` cannot see a two-valued score formula. Root: one
-  carrier of the scorer's scale (`domain/scoring.py::Scorer.sheet`, `fitness_fold.py`). **Re-test:** both readings
-  ask one fact.
 
 ## 05 · Spend, wallet, quota
 
@@ -632,6 +629,31 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
+- **A potter variant's evidence is one undeclared string, so a cited row id refuses it** (operator, EP 08
+  live, 12-02): `citation_not_in_panel` refused 6+ arms across GPQA, word sorting and JustLogic, up to 2
+  of 3 in one round. In every refused arm the cited text had been placed in that same call's prompt. The
+  proposer added words around it:
+  - 4 arms prefixed a row id (`#156 | δ=…`, `#032 MODEL REASONING:…`); one id was even the wrong row;
+  - 1 arm completed a word the citable panel cuts mid-word with no marker (`panels.py`, against
+    `schemas.py`'s "the marker is VISIBLE");
+  - 1 arm spliced two transcript lines.
+
+  The gate is right, because it checks exactly what was rendered: the same line resubmitted without the id
+  passed. Defect: `schemas.py::VariantEvidenceGrounding` is `citation: str`, with no description and no row
+  slot, so the rule lives only in `pipeline.yaml`'s prose, while every panel names rows by `[#id]` and the
+  wire already types row ids in `targets_rows`. Action: the grounding declares the row as a checked id plus
+  a quote, and the quote is searched within that row's item (`panels.py` items carry `quotes=`). Stripping
+  the prefix in the gate is the patch. Same fact elsewhere:
+  - `validators.py` cuts without a marker and tokenizes the whole panel as one stream, so joined lines pass
+    although the prompt forbids them;
+  - `behavior_checks.py`'s `_EVIDENCE_RE` counts `#\d+` as a citation while L1 makes it fatal;
+  - `targets_rows` is never tied to the quoted row;
+  - a refusal names the allowed panels but not the unmatched words.
+
+  Other holders of the grounding: `l1.py`, `l1_wire_schema.py`, `registry.py`'s `citable=`,
+  `domain/opt_search_point.py::EvidenceGrounding`, `scripts/offline_world.py`, `L1Variants.tsx`.
+  **Rides with:** area 09's chain. **Re-test:** grep a fresh run's readouts for `citation_not_in_panel`:
+  0 refusals whose cited text is in the rendered prompt.
 - **GEPA's sampler writes its Pareto set** (wr2-origin, 11-29): `gepa/members.py::Minibatch.draw` writes
   `ParetoSet` on its first draw (`:181`), so the set is fixed by whichever round draws first rather than by INIT.
   A draw that writes optimizer state cannot be asked twice, and a round-0 draw would fix round 1's set. Root: the
@@ -794,6 +816,28 @@ never a copy of history.
 one `Verb` row; every write goes through `CommandDispatcher.dispatch`; everything on stdout is also on disk;
 the served contract is generated and the browser derives nothing; mobile first.
 
+- **A viewed campaign is pinned to a concrete cycle, so a fork strands the page** (operator, EP 08 live,
+  12-02): `gpqa-diamond-oss20b__636a93` forked three times by L2/L3, and its page kept the retired
+  `fork_118f1a79`: the chart and round list stopped at round 5 while the run was at round 10. The run controls
+  also died (`run_declined`), and the sidebar row lost its highlight. The server stitches the line correctly:
+  the live cycle's dashboard serves rounds 0..9, two forks deep. Defect:
+  `webapp/lib/state/workspace.tsx::WorkspaceProvider` stores the cycle id, not "this campaign's line".
+  `ForestRows.tsx` writes `live_cycle` as a path when a row is clicked. The view memory restored on a
+  campaign switch checks only that the address exists, and a retired cycle passes. Re-targeting rides only
+  on the account-wide latest-launch pointer. Other holders of the pin: `address.ts`, `view-memory.tsx`,
+  `compare-selection.ts`, and `OptimizerCard.tsx`, which reads `successor` as a label only. Action: the
+  viewed subject is the campaign line (`address.ts::CampaignAddress` already has the grammar), and its leaf
+  is derived from the served `live_cycle` on every render; a concrete cycle is pinned only when a person
+  picks an old one. Same fact elsewhere:
+  - `read_model.py::_supersede_line` walks the chain `campaign_store.py` already owns: delete the second
+    walk.
+  - CLI `dashboard --campaign X` refuses `ambiguous_id` on a forked campaign (`cycle_addressing.py`), though
+    its `--help` says "default: the active one".
+
+  **Rides with:** area 12's chain. **Re-test:** open a campaign, fork it twice (an offline run), and the
+  page follows to the live cycle without a reload; `dashboard --campaign` on a forked campaign answers the
+  live cycle.
+
 - **No door can list the refusals it serves** (v2-K1a census, 11-30): codes come from literal `code=` (160
   sites), a class default (`NotFoundError` → `not_found`), a default argument (`jobs/quota.py` `rate_limited`),
   constants and f-strings (`origin_resolving.py`, `host_surface.py`), two enums above `shared/`
@@ -939,6 +983,11 @@ budgets.
   "follows its trigger when the page moves it", on fake timers and a `getBoundingClientRect` spy on
   `Element.prototype` that the first never restores. Unread: whether the spy leaks across facts in one worker or
   the placement reads a frame the fake clock does not drive. **Re-test:** `gate.py --web` green three runs running.
+- **The e2e fake issuer's failure leaves no cause on record** (x13-health, 12-02): playwright's
+  `e2e/cold/onboarding-signed-in.spec.ts` failed once with "serve.mjs exited 2" (`webapp/e2e/fake_issuer.ts`),
+  none of the child's output in the gate log, and passed on rerun. Root: the issuer's child output is relayed
+  nowhere, so a flake there is unexplained. **Re-test:** a forced exit of the child prints its stderr in the
+  gate log.
 - **A world run costs a production run's price, and the suite pays it per fact** (a12e02762's CI, tw-v, b7-io;
   merged by critique 6, 11-30). `test_archive.py`'s world facts took 16.4–19.4 s against 3.4–3.5 s hand-seated
   (`line`, `displaced`, `family_tree`, `origin_forks` and `gated` fork apart, so no shape merges). b7-tests-2 cut

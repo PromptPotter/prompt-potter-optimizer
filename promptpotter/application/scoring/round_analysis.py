@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from promptpotter.application.scoring.paired import origin_floor, under_floor
+from promptpotter.application.scoring.paired import origin_floor
 from promptpotter.application.scoring.row_diagnostics import extract_sample_diagnostics
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.cell_fold import ScoreSummary
@@ -12,7 +12,6 @@ from promptpotter.domain.paired_reading import ArmKey, UnreadState
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import (
     UNKNOWN_STEP,
-    assemble_prior_healths,
     compute_round_health,
 )
 from promptpotter.domain.round import Election, Round, RoundRows
@@ -42,6 +41,15 @@ def ended_on(
     head = arms[election.ended_on]
     assert isinstance(head, Concluded), "a round ends on an arm it concluded"
     sheet = rows.cells[election.ended_on]
+    health, start = compute_round_health(
+        sheet=sheet,
+        prior_healths=[r.health for r in priors if r.round < round],
+        not_attempted=max(0, head.expected_samples - len(sheet))
+        if election.selected is not None
+        else 0,
+        permanent=permanent,
+        constant_floor=origin_floor(sheet) if permanent else None,
+    )
     return Round(
         round=round,
         arms=arms,
@@ -49,16 +57,8 @@ def ended_on(
         caught=caught,
         sheets=rows,
         election=election,
-        health=compute_round_health(
-            results=sheet.cells,
-            prior_healths=assemble_prior_healths(priors, round),
-            not_attempted=max(0, head.expected_samples - len(sheet))
-            if election.selected is not None
-            else 0,
-            permanent=permanent,
-            constant_floor=origin_floor(sheet) if permanent else None,
-            under_floor=permanent and under_floor(sheet),
-        ),
+        health=health,
+        start=start,
         origin_panel=OriginPanel(
             reading=OverlapReading.unpaired(panel, election.ending),
             raced=tuple(rows.panel),

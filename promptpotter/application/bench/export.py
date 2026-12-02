@@ -72,7 +72,7 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
         stop_reason=facts.stop_reason,
         finished_at=facts.ended_at,
         formula=index.scorer_cell_formula,
-        own=own_level(winner.results, scorer.fitness_unit),
+        own=own_level(winner.results),
         level=series.levels[winner.round],
         schema=res.schema,
         framing=campaign_framing(stores, res.cycle.config, dataset),

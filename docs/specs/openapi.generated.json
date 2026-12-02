@@ -8608,7 +8608,6 @@
             "enum": [
               "origin_unmeasured",
               "origin_incomplete",
-              "origin_none_right",
               "structural",
               "unscoreable",
               "holed",
@@ -15322,7 +15321,7 @@
                 "type": "null"
               }
             ],
-            "description": "How round 0 reads as a start: no reply right, no reply wrong, else read paired against its constant-answer floor, `warn` where the floor is above it. Null on every later round, and between the two ends where answers are no repeated label."
+            "description": "How round 0 reads as a start: no reply right, no reply wrong, else read paired against its constant-answer floor, `warn` where the floor is above it. Null on every later round, on a fitness no cell reads right on, and where answers are no repeated label."
           },
           "reading": {
             "anyOf": [

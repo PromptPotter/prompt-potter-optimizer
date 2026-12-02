@@ -310,16 +310,16 @@ def _channel_means(scoreable: Sequence[GradedCell], names: Sequence[str]) -> dic
     return {name: sum(vs) / len(vs) for name, vs in sums.items() if vs}
 
 
-def fold_cells(sheet: CellSheet, fitness_unit: MeasurandUnit) -> CellFold:
-    return _folded(sheet, level_band(sheet, "fitness", fitness_unit), fitness_unit)
+def fold_cells(sheet: CellSheet) -> CellFold:
+    return _folded(sheet, level_band(sheet, "fitness", sheet.fitness_unit))
 
 
-def _folded(sheet: CellSheet, fitness: Estimate | None, fitness_unit: MeasurandUnit) -> CellFold:
+def _folded(sheet: CellSheet, fitness: Estimate | None) -> CellFold:
     composite = level_band(sheet, "objective", "score")
     return CellFold(
         total=len(sheet.scoreable),
         fitness=None if fitness is None else fitness.value,
-        fitness_unit=fitness_unit,
+        fitness_unit=sheet.fitness_unit,
         composite_fitness=None if composite is None else composite.value,
         deprecated=sum(1 for cell in sheet if is_deprecated(cell.facts)),
         degraded=sum(1 for cell in sheet if is_degraded(cell.facts)),
@@ -332,8 +332,8 @@ def compute_composite_fitness(
     sheet: CellSheet, scorer: Scorer | FoldBasis, pipeline_schema: PipelineSchema
 ) -> ScoreSummary:
     """The MEAN of each cell's worth, folded and never re-scored: the same per-cell value θ is fit on."""
-    band = level_band(sheet, "fitness", scorer.fitness_unit)
-    fold = _folded(sheet, band, scorer.fitness_unit)
+    band = level_band(sheet, "fitness", sheet.fitness_unit)
+    fold = _folded(sheet, band)
     evaluator_values = materialize_round_values(pipeline_schema, sheet.cells)
     # A reading of the round, never a formula input: f(mean) is not mean(f). `fitness` is the fold's.
     terms = scorer.terms - {"fitness"}
@@ -395,7 +395,7 @@ class FoldBasis(FrozenModel):
         )
 
     def sheet(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return CellSheet(self.scorer_id, self.two_valued, tuple(cells))
+        return CellSheet(self.scorer_id, self.two_valued, self.fitness_unit, tuple(cells))
 
     def fold(self, cells: Iterable[GradedCell]) -> ScoreSummary:
         return compute_composite_fitness(self.sheet(cells), self, self.chain)

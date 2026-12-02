@@ -277,8 +277,9 @@ def measurements(
 
 def sheet(cells: Iterable[GradedCell], scorer_id: str = "test") -> CellSheet:
     """Each cell under the grade it already carries, by a scorer known by its id alone, which
-    declares what every scorer does (`hit`); a fact holding its scorer reads `scorer.graded`."""
-    return CellSheet(scorer_id, frozenset({"hit"}), tuple(cells))
+    declares what every scorer does (`hit`) on a score; a fact holding its scorer reads
+    `scorer.graded`."""
+    return CellSheet(scorer_id, frozenset({"hit"}), "score", tuple(cells))
 
 
 def score_summary(
@@ -1098,6 +1099,7 @@ def round_result(
         "health": degradation_health(
             samples=samples, degraded_rate=degraded_rate, no_result=no_result
         ),
+        "start": None,
         "optimizer_state": optimizer_state(parse_failure=parse_failure),
         "caught": {},
     }

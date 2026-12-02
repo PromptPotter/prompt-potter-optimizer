@@ -453,7 +453,7 @@ class RoundHealth(FrozenModel):
     origin: Said | None = Field(
         description="How round 0 reads as a start: no reply right, no reply wrong, else read paired "
         "against its constant-answer floor, `warn` where the floor is above it. Null on every later "
-        "round, and between the two ends where answers are no repeated label."
+        "round, on a fitness no cell reads right on, and where answers are no repeated label."
     )
 
     @classmethod
@@ -461,7 +461,7 @@ class RoundHealth(FrozenModel):
         return cls(
             grade=close.health.grade,
             reading=health_reading(close.round, close.health),
-            origin=origin_said(close.health, close.fold) if close.round == 0 else None,
+            origin=None if close.start is None else origin_said(close.start, close.health),
         )
 
 
@@ -659,18 +659,16 @@ def run_said(
     if error is not None:
         rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
     # A run holding for the operator says why on its own card.
-    if (
-        health is not None
-        and health.grade == "critical"
-        and health.reading is not None
-        and not RUN_PHASE_INFO[run.run_phase].awaits_operator
-    ):
-        rows.append(
-            Said(
-                key="round_critical",
-                tone=HEALTH_GRADE_INFO["critical"].tone,
-                label=health.reading.title,
-                detail=health.reading.advice,
+    if health is not None and not RUN_PHASE_INFO[run.run_phase].awaits_operator:
+        if health.grade == "critical" and health.reading is not None:
+            rows.append(
+                Said(
+                    key="round_critical",
+                    tone=HEALTH_GRADE_INFO["critical"].tone,
+                    label=health.reading.title,
+                    detail=health.reading.advice,
+                )
             )
-        )
+        if health.origin is not None and health.origin.tone == "danger":
+            rows.append(health.origin)
     return pinned(rows)

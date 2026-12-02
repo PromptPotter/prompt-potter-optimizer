@@ -539,8 +539,10 @@ class CellSheet:
     """A cell's STANDING row is its last scored row, else its last; statistics read the scored."""
 
     scorer_id: str
-    # Its scorer's declaration (`Scorer.two_valued`): every reader past the scorer reads it here.
+    # Its scorer's scale (`Scorer.two_valued`, `Scorer.fitness_unit`): every reader past the scorer
+    # reads it here.
     two_valued: frozenset[RowGrade]
+    fitness_unit: MeasurandUnit
     cells: tuple[GradedCell, ...] = ()
 
     def __len__(self) -> int:
@@ -554,6 +556,12 @@ class CellSheet:
 
     def wire(self) -> list[dict[str, object]]:
         return [cell.wire() for cell in self.cells]
+
+    @property
+    def reads_right(self) -> bool:
+        """Its fitness reads a cell right at 1 and wrong at 0: a matcher's rate, or a fitness its
+        scorer declares two-valued. No other scale reads a cell right or wrong."""
+        return self.fitness_unit == "rate" or "fitness" in self.two_valued
 
     def standing(self) -> CellSheet:
         """Folded AFTER the grade, so the replicate rule can read it."""
@@ -626,7 +634,7 @@ class CellSheet:
         )
 
 
-NO_CELLS = CellSheet("", frozenset())
+NO_CELLS = CellSheet("", frozenset(), "score")
 
 
 @dataclass(frozen=True)
@@ -683,7 +691,7 @@ class Scorer:
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """Cells this scorer already graded, under its declaration."""
-        return CellSheet(self.id, self.two_valued, tuple(cells))
+        return CellSheet(self.id, self.two_valued, self.fitness_unit, tuple(cells))
 
     @property
     def cell_formula(self) -> str:

@@ -234,7 +234,6 @@ from promptpotter.application.scoring.paired import (
     origin_floor,
     read_arms,
     read_pair,
-    under_floor,
 )
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
@@ -2479,15 +2478,14 @@ def _origin_read(per_sample: str, said: list[str], truths: list[str], **cells: i
         ]
         + [cell.facts for cell in errored]
     )
-    health = compute_round_health(
-        results=sheet.cells,
+    health, start = compute_round_health(
+        sheet=sheet,
         prior_healths=[],
         not_attempted=cells.get("unsent", 0),
         permanent=True,
         constant_floor=origin_floor(sheet),
-        under_floor=under_floor(sheet),
     )
-    return health, origin_said(health, fold_cells(sheet, scorer.fitness_unit))
+    return health, start, None if start is None else origin_said(start, health)
 
 
 def test_an_origins_right_and_wrong_are_read_only_on_a_rate_or_a_two_valued_fitness() -> None:
@@ -2497,30 +2495,37 @@ def test_an_origins_right_and_wrong_are_read_only_on_a_rate_or_a_two_valued_fitn
         ("label_match(predicted, ground_truth) - 1", truths),
         ("2 * label_match(predicted, ground_truth)", ["FALSE", *truths[1:]]),
     ):
-        health, start = _origin_read(formula, said, truths)
-        assert health.grade == "healthy" and health.constant_floor is None, (
-            f"{formula} paired its scale against the constant's 0/1: {health.cause}"
+        health, start, _ = _origin_read(formula, said, truths)
+        assert health.grade == "healthy" and start is None, (
+            f"{formula} read the origin's cells right or wrong: {start}"
         )
-        assert start is None, f"{formula} read the origin's cells right or wrong: {start}"
     # The rate the readings assume: every reply wrong halts, every one right has no headroom.
-    for said, cause, key in (
-        (([form] * 40), "origin_none_right", "origin_none_right"),
-        (truths, None, "origin_no_headroom"),
-    ):
-        health, start = _origin_read("label_match(predicted, ground_truth)", said, truths)
-        assert (health.cause, start and start.key) == (cause, key), (
-            f"{said[:1]} read {health.cause}"
-        )
+    for said, key in ((([form] * 40), "none_right"), (truths, "origin_no_headroom")):
+        health, _, says = _origin_read("label_match(predicted, ground_truth)", said, truths)
+        assert (health.cause, says and says.key) == (None, key), f"{said[:1]} read {health.cause}"
+
+
+def test_a_graded_rate_and_a_two_valued_score_each_read_the_origin() -> None:
+    # A graded matcher's share of fields, on truths that repeat: the constant answer is a floor.
+    truths = ['{"ok": ["TRUE"]}'] * 9 + ['{"ok": ["FALSE"]}'] * 3
+    said = ['{"ok": "FALSE"}'] * 12
+    _, start, _ = _origin_read("fields_match(predicted, ground_truth)", said, truths)
+    assert start is not None and start.constant_floor is not None, "a graded rate read no floor"
+    assert start.constant_floor.lift.value == pytest.approx(-0.5), "the floor read off its scale"
+    # A score its formula declares 0/1: every reply right leaves no headroom.
+    labels = ["TRUE"] * 9 + ["FALSE"] * 3
+    _, _, says = _origin_read("label_match(predicted, ground_truth) * 1", labels, labels)
+    assert says is not None and says.key == "origin_no_headroom", f"a 0/1 score read {says}"
 
 
 def test_an_origin_with_none_right_names_the_cells_it_never_scored() -> None:
     truths, form = ["TRUE"] * 32 + ["FALSE"] * 2, "**{'ok': 1}**"
     for cells, named in (({"unsent": 6}, "6 never sent"), ({"errored": 6}, "6 errored")):
-        health, _ = _origin_read(
+        health, start, _ = _origin_read(
             "label_match(predicted, ground_truth)", [form] * 34, truths, **cells
         )
         reading = health_reading(0, health)
-        assert reading is not None and health.cause == "origin_none_right", health.cause
+        assert reading is not None and start is not None and start.none_right, health.cause
         assert f"34 of 40 cells — {named}" in reading.advice, (
             f"{cells} went unnamed: {reading.advice}"
         )
@@ -3660,7 +3665,7 @@ def test_a_cell_measured_twice_is_one_standing_row_to_every_reader() -> None:
     assert cells.column(ROW_GRADES["fitness"]) == standing, "a second reading is a second row"
     assert cells.column(ROW_GRADES["objective"]) == worth
     assert responses_of(cells) == worth, "the ruler read another row than the column"
-    fold = fold_cells(cells, "rate")
+    fold = fold_cells(cells)
     assert (fold.total, fold.fitness) == (4, 0.75)
     assert fold.composite_fitness == pytest.approx(sum(worth.values()) / 4)
     level = level_band(cells, "fitness", "rate")

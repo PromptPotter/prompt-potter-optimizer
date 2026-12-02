@@ -154,9 +154,7 @@ def close_cycle(
             result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
             fitness_unit=scorer.fitness_unit,
             result_round=0 if picked is None else picked.round,
-            origin=None
-            if cycle is None
-            else own_level(cycle.rounds[0].results, scorer.fitness_unit),
+            origin=None if cycle is None else own_level(cycle.rounds[0].results),
             round_budget=round_budget,
             result_prompt_fields=picked_sp.prompt_fields if picked_sp else {},
             result_pipeline_params=picked_sp.pipeline_params if picked_sp else None,

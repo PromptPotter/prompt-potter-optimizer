@@ -67,7 +67,7 @@ never replayed each other's cells: count them before trusting a cross-campaign n
 - **Read the SHAPE**: each cell's per-round matched-parent `improved`; a round 1 that lifts too rarely is
   an `l1_generate` problem.
 - Validate a cheap proxy at the ARM level, never per cell. Widen candidates semantically to raise arm SD.
-- A cell whose constant-answer floor exceeds its origin is disqualified (`rewards_collapse`). An unchanged
+- A cell whose constant-answer floor exceeds its origin is disqualified (`floor_rewards_collapse`). An unchanged
   prompt can take a step (the proxy reads the promoted parent): open the arm's `individual.lineage` in the cell's `rounds/round_NNNN.json` before crediting an arm.
 - Compare arms on cells BOTH met; a win is a few rows. Price every panel in wall clock *and* dollars.
 

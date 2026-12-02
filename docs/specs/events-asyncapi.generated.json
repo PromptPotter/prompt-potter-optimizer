@@ -1611,6 +1611,11 @@
         "additionalProperties": false,
         "description": "The origin read PAIRED against answering one label to every cell, on the cells both scored.",
         "properties": {
+          "below": {
+            "description": "The lift's own verdict (`MeasuredLift.side`) reads the origin under the floor.",
+            "title": "Below",
+            "type": "boolean"
+          },
           "floor": {
             "description": "What the constant answer scores: the share of truths it is.",
             "title": "Floor",
@@ -1629,7 +1634,8 @@
         "required": [
           "label",
           "floor",
-          "lift"
+          "lift",
+          "below"
         ],
         "title": "ConstantFloor",
         "type": "object"
@@ -2623,7 +2629,7 @@
       },
       "DegradationHealth": {
         "additionalProperties": false,
-        "description": "A round's degradation verdict from the backend's warning stamps; it never stops the run.\n\nFacts only: its words are read off them, never stamped (`results_health.py::health_reading`).",
+        "description": "A round's pipeline verdict from the backend's warning stamps; it never stops the run.\n\nFacts only: its words are read off them, never stamped (`results_health.py::health_reading`).",
         "properties": {
           "cause": {
             "anyOf": [
@@ -2631,7 +2637,6 @@
                 "enum": [
                   "origin_unmeasured",
                   "origin_incomplete",
-                  "origin_none_right",
                   "structural",
                   "unscoreable",
                   "holed",
@@ -2653,17 +2658,6 @@
           "consecutive_degraded_rounds": {
             "title": "Consecutive Degraded Rounds",
             "type": "integer"
-          },
-          "constant_floor": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ConstantFloor"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
           },
           "degraded_rate": {
             "title": "Degraded Rate",
@@ -5397,6 +5391,44 @@
         "title": "OriginPanel",
         "type": "object"
       },
+      "OriginReading": {
+        "additionalProperties": false,
+        "description": "How round 0 reads as a start, apart from whether its pipeline ran clean; read on a fitness\nthat reads a cell right or wrong alone (`scoring.py::CellSheet.reads_right`).",
+        "properties": {
+          "constant_floor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConstantFloor"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "headroom": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headroom"
+          },
+          "none_right": {
+            "title": "None Right",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "constant_floor",
+          "none_right",
+          "headroom"
+        ],
+        "title": "OriginReading",
+        "type": "object"
+      },
       "OriginSource": {
         "enum": [
           "fork_start",
@@ -7347,6 +7379,16 @@
             "title": "Round",
             "type": "integer"
           },
+          "start": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OriginReading"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "timestamp": {
             "title": "Timestamp",
             "type": "string"
@@ -7359,6 +7401,7 @@
           "election",
           "origin_panel",
           "health",
+          "start",
           "optimizer_state",
           "cells",
           "panel_cells",
