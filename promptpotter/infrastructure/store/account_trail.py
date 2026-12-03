@@ -19,8 +19,9 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.account_spend import billed_spend, workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
 from promptpotter.infrastructure.store.layout import (
+    SandboxOwner,
     inner_sandboxes_dir,
-    read_sandbox_owner,
+    sandbox_owner_rows,
 )
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.user_store import UserStore
@@ -128,10 +129,8 @@ def workspace_lines(stores: Stores) -> Iterator[TrailLine]:
     for campaign_id in campaigns.list_campaign_ids():
         for hop in campaigns.campaign_cycle_hops(campaign_id):
             yield from (_stop_line((), stop) for stop in _cycle_stops(hop, campaigns.ledger(hop)))
-    inner = inner_sandboxes_dir(campaigns.workspace.parent)
-    for sandbox in sorted(inner.iterdir()) if inner.is_dir() else ():
-        owner = read_sandbox_owner(sandbox) if sandbox.is_dir() else None
-        if owner is not None and owner.tenant_id == campaigns.workspace.name:
+    for sandbox, owner in sandbox_owner_rows(inner_sandboxes_dir(campaigns.workspace.parent)):
+        if isinstance(owner, SandboxOwner) and owner.tenant_id == campaigns.workspace.name:
             inner_store = campaigns.in_sandbox(sandbox, owner)
             for hop in inner_store.cycle_hops():
                 stops = _cycle_stops(hop, inner_store.ledger(hop))

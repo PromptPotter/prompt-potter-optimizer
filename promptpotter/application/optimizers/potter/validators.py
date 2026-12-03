@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
 from itertools import pairwise
 from typing import Any
 
 from promptpotter.application.optimizer_contract import llm_nodes
+from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L1_HELD_PROMPT_FIELDS,
     SCHEMA_DESCRIPTION_MAX_CHARS,
@@ -201,6 +203,32 @@ def l1_prose_within_ceiling(
                         reason=ValidationReason.OVER_CEILING,
                     )
                 )
+    return failures
+
+
+# Tags alone: a path or an env-var name is an honest skill body's, never an injection's mark.
+_MARKUP = re.compile(
+    rf"</?\s*(?:system|assistant|user)\b[^>]*>|{re.escape(FENCE_CLOSE)}|{re.escape(FENCE_OPEN_PREFIX)}",
+    re.IGNORECASE,
+)
+
+
+def l1_text_free_of_markup(
+    prompt_edit: Mapping[Locus, str], parent: Mapping[Locus, Any]
+) -> list[ValidationFailure]:
+    """The tags an edit ADDS to its field: one the parent's field already held is the dataset's own."""
+    failures: list[ValidationFailure] = []
+    for locus, text in prompt_edit.items():
+        held = Counter(m.lower() for m in _MARKUP.findall(str(parent.get(locus, ""))))
+        if added := Counter(m.lower() for m in _MARKUP.findall(text)) - held:
+            failures.append(
+                ValidationFailure(
+                    axis=locus.name,
+                    value=truncate(", ".join(sorted(added)), 300),
+                    allowed=[],
+                    reason=ValidationReason.INJECTED_MARKUP,
+                )
+            )
     return failures
 
 

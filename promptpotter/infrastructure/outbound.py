@@ -11,11 +11,11 @@ from typing import Any, Literal, NamedTuple
 
 import httpx
 
-from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import N8N_WEBHOOK_HEADER, settings
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.store.io import append_jsonl
 from promptpotter.infrastructure.store.read_model import read_rows
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.tls import tls_context
 
@@ -62,7 +62,7 @@ def filed_notice(line: bytes) -> FiledNotice:
     return FiledNotice(**json.loads(line))
 
 
-def notify_operator(text: str, *, ring: bool, about: str = "") -> NoticeOutcome:
+def notify_operator(text: str, *, ring: bool, root: Root, about: str = "") -> NoticeOutcome:
     """Posted best-effort, never a raise, so a notice cannot fail the request behind it; ``skipped``
     where no admin bot is configured, ``refused`` where Telegram did not take it; filed either way.
 
@@ -79,12 +79,12 @@ def notify_operator(text: str, *, ring: bool, about: str = "") -> NoticeOutcome:
         )
         outcome = "sent" if sent else "refused"
     notice = FiledNotice(utcnow_iso(), text, ring, outcome, about)
-    append_jsonl(home_from_env() / NOTICES_FILE, notice._asdict())
+    append_jsonl(root.home / NOTICES_FILE, notice._asdict())
     return outcome
 
 
-def filed_notices() -> list[FiledNotice]:
-    return read_rows(home_from_env() / NOTICES_FILE, filed_notice)
+def filed_notices(root: Root) -> list[FiledNotice]:
+    return read_rows(root.home / NOTICES_FILE, filed_notice)
 
 
 def forward_new_account_to_crm(

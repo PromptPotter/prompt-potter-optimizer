@@ -97,7 +97,7 @@ from promptpotter.infrastructure.store.layout import (
     dataset_id_prefix,
     dataset_of_campaign_id,
     group_path,
-    read_sandbox_owner,
+    sandbox_owner_rows,
 )
 from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
@@ -148,6 +148,7 @@ class CampaignStore:
         jobs_dir: Path,
         commands: CommandLog,
         inside: CyclePath = (),
+        reaches: str | None = None,
     ):
         self._base_dir = base_dir
         # The machine's: a cycle's holder is one of its jobs.
@@ -156,6 +157,12 @@ class CampaignStore:
         self._commands = commands
         # The L4 sandbox chain this store sits in, outermost first: ``()`` is the account's own.
         self.inside = inside
+        # The one campaign a follower's account reads (`account.py::Account.reaches`); a
+        # sandbox's inner ids are content-addressed, so it narrows the account's own level alone.
+        self._reaches = None if inside else reaches
+
+    def _reached(self, campaign_id: str) -> bool:
+        return self._reaches is None or campaign_id == self._reaches
 
     @property
     def workspace(self) -> WorkspaceDir:
@@ -305,6 +312,8 @@ class CampaignStore:
     def load_campaign(self, campaign_id: str) -> Campaign | None:
         """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest
         says."""
+        if not self._reached(campaign_id):
+            return None
         campaign = self._read_declared(self._manifest_path(campaign_id), Campaign)
         if campaign is None or not workspace_bank(self._base_dir).deleted(campaign_id):
             return campaign
@@ -322,7 +331,8 @@ class CampaignStore:
 
     def cycle_hops(self) -> list[CycleHop]:
         root = self._campaigns_root()
-        ids = sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
+        dirs = root.iterdir() if root.is_dir() else ()
+        ids = sorted(p.name for p in dirs if p.is_dir() and self._reached(p.name))
         return [hop for campaign_id in ids for hop in self.campaign_cycle_hops(campaign_id)]
 
     def iter_campaign_dirs(self) -> list[Path]:
@@ -330,7 +340,11 @@ class CampaignStore:
         root = self._campaigns_root()
         if not root.exists():
             return []
-        return sorted(p for p in root.iterdir() if CampaignLayout(p).manifest.is_file())
+        return sorted(
+            p
+            for p in root.iterdir()
+            if self._reached(p.name) and CampaignLayout(p).manifest.is_file()
+        )
 
     def campaign_cycle_dirs(self, campaign_id: str) -> list[Path]:
         return campaign_cycle_dirs(self.campaign_root_dir(campaign_id))
@@ -525,10 +539,9 @@ class CampaignStore:
         self._release_pointer(campaign_id)
         self._campaign_metered_bank(campaign_id)
         # Before the tree goes, keyed by owner: a retry of a delete torn anywhere finds them all.
-        if inner_sandbox_root is not None and inner_sandbox_root.is_dir():
-            for sandbox in sorted(inner_sandbox_root.iterdir()):
-                owner = read_sandbox_owner(sandbox)
-                if owner is not None and (owner.tenant_id, owner.campaign_id) == (
+        if inner_sandbox_root is not None:
+            for sandbox, owner in sandbox_owner_rows(inner_sandbox_root):
+                if isinstance(owner, SandboxOwner) and (owner.tenant_id, owner.campaign_id) == (
                     self._base_dir.name,
                     campaign_id,
                 ):

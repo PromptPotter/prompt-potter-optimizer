@@ -90,16 +90,25 @@ class Stores:
     def account_drafts_dir(self) -> Path:
         return drafts_root_dir_for(self.account_dir)
 
+    @property
+    def holds_account(self) -> bool:
+        """Whether this store holds its account, never only the one campaign it reaches."""
+        return self.account.reaches is None
+
     def stamps(self, campaign_ids: Iterable[str] | None = None) -> tuple[object, ...]:
         """What this store's writers stamped: its campaigns and ledgers (*campaign_ids*' alone where
         named), and the account's ruler, datasets and charges and the archive home it reads
-        (`io.py::stamp`); never a walk."""
+        (`io.py::stamp`); never a walk. A store reaching one campaign stamps it and the archive
+        home alone."""
+        if (reaches := self.account.reaches) is not None and not self.account.inside:
+            campaign_ids = (reaches,)
         campaigns = (
             [campaigns_root_dir_for(self.base_dir)]
             if campaign_ids is None
             else [campaign_root_dir_for(self.base_dir, c) for c in sorted(set(campaign_ids))]
         )
-        roots = dict.fromkeys((*campaigns, self.base_dir, self.account_dir, self.archive_home.root))
+        own = (self.base_dir, self.account_dir) if self.holds_account else ()
+        roots = dict.fromkeys((*campaigns, *own, self.archive_home.root))
         return tuple(stamp_of(root) for root in roots)
 
     @property
@@ -125,6 +134,7 @@ def build_stores(
     install_datasets_root: Path | None = None,
     research_datasets_root: Path | None | Literal["checkout"] = "checkout",
     inside: CyclePath = (),
+    reaches: str | None = None,
 ) -> Stores:
     """At *root*'s projects, or a sandbox's *projects_root* under it; a workspace io places no
     write in is refused (`io.py::refuse_off_workspace`). A fresh build asks the checkout's research
@@ -137,7 +147,7 @@ def build_stores(
     commands = CommandLog(owner_dir, root.jobs_dir)
     return Stores(
         base_dir=tenant_dir,
-        account=open_account(identity, root, inside),
+        account=open_account(identity, root, inside, reaches),
         root=root,
         projects_root=projects_root,
         install_datasets_root=install_datasets_root or paths.install_datasets_root(),
@@ -152,7 +162,7 @@ def build_stores(
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
         ruler=RulerStore(owner_dir),
-        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, inside),
+        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, inside, reaches),
         drafts=DraftStore(tenant_dir),
         archive=MeasurementArchive.at(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
@@ -181,6 +191,7 @@ def sandbox_store(stores: Stores, outer: CycleHop) -> Stores:
         install_datasets_root=stores.install_datasets_root,
         research_datasets_root=stores.research_datasets_root,
         inside=(*stores.campaigns.inside, outer),
+        reaches=stores.account.reaches,
     )
 
 

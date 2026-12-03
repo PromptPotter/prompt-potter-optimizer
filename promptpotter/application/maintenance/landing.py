@@ -645,7 +645,7 @@ def land_at_entry(*, every_treatment: bool) -> Root:
         if _landed(root):
             return root
         landing = apply_landing(root, plan_landing(root, reset=False))
-    tell_landed(landing.tally)
+    tell_landed(root, landing.tally)
     return root
 
 

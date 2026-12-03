@@ -33,7 +33,7 @@ from promptpotter.application.optimizers.descriptors import (
     cell_objectives,
     mean_on,
 )
-from promptpotter.application.optimizers.fence import fence_untrusted
+from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown, task_description
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import Proposal
@@ -126,7 +126,7 @@ def _failures(rows: Sequence[GradedCell], knobs: LeviRefineKnobs, rng: random.Ra
         f"Got: {facts.predicted}"
         for i, facts in enumerate(picked, start=1)
     )
-    return f"## Failures\n{fence_untrusted(traces)}\n\n"
+    return f"## Failures\n{fence_untrusted(UntrustedText(traces))}\n\n"
 
 
 def _inspirations(ctx: NodeContext, inspirations: Sequence[tuple[OptSearchPoint, float]]) -> str:

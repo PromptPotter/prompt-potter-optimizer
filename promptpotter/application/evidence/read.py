@@ -50,8 +50,10 @@ from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
     cell_channels,
+    cell_scales,
     merge_cells,
     resolve_metric,
+    scale_refusal,
 )
 from promptpotter.application.evidence.subjects import (
     CellMean,
@@ -749,7 +751,7 @@ def _winner_chain_point(
     metric: MetricSpec,
 ) -> WinnerChainPoint:
     values, _ = _score_cells(compiled, channels)
-    estimate = merge_cells(values, metric)
+    estimate = merge_cells(values, metric, cell_scales(point.sheet))
     return WinnerChainPoint(
         candidate_id=point.candidate_id,
         round=point.round,
@@ -863,7 +865,8 @@ def _reading_row(
     state = head.point.arm.state
     assert state is not None, "a point is an arm its records named"
     report = head.point.concluded
-    estimate = merge_cells(values, metric)
+    scales = {c: m for c, m in cell_scales(head.point.sheet).items() if c in values}
+    estimate = merge_cells(values, metric, scales)
     return SubjectReading(
         key=spec.key,
         kind=spec.kind,
@@ -910,6 +913,8 @@ def _reading_row(
         cell_means=_cell_means(channels),
         values=values,
         bench_values=bench_values,
+        scales=scales,
+        scale_refusal=scale_refusal(metric, scales.values()),
         estimate=estimate,
         n_cells=0 if estimate is None or estimate.n is None else estimate.n,
         unscorable_cells=unscorable,

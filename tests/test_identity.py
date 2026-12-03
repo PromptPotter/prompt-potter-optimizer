@@ -223,7 +223,10 @@ from promptpotter.application.optimizers.capo.members import (
     mutate_shots,
 )
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
-from promptpotter.application.optimizers.potter.dispatch.bundle import offers_param
+from promptpotter.application.optimizers.potter.dispatch.bundle import (
+    l1_target_schema,
+    offers_param,
+)
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import (
     clustered_sample_ids,
@@ -5628,3 +5631,34 @@ async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
     assert child.individual.prompt(shots.node).shots and not child.validation_failures, (
         f"a crossed child was refused {[f.reason for f in child.validation_failures]}"
     )
+
+
+# ---------------------------------------------------------------------------
+# An L4 outer offers a field only where its inner cells ran the node
+# ---------------------------------------------------------------------------
+
+
+@on_jumping_clock
+async def test_an_l4_outer_offers_no_field_of_a_node_its_inner_cells_never_ran(
+    world: World, l4_outer: Shared
+) -> None:
+    async with _l4_round(world.adopt(l4_outer)) as outer:
+        target = BenchContext(outer, NODE_MEMBERS.get("l1_generate")).read(Target)
+        schema, ran = target.schema, target.nodes_ran
+    assert ran is not None and "l1_generate" in ran, (
+        f"the inner cells filed no node they ran: {ran}"
+    )
+    plan = "l3_plan"
+    offered = l1_target_schema(schema, None)
+    held = l1_target_schema(schema, frozenset({"l1_generate"}))
+    fields = [{n.name: n.open_prompt_fields for n in s.prompt_nodes()} for s in (offered, held)]
+    assert fields[0][plan] and plan in offered.node_param_keys(), (
+        "vacuous — the outer's menu never offered the node"
+    )
+    assert offered.node_param_keys() == schema.node_param_keys(), (
+        "an unobserved node roster narrowed the menu"
+    )
+    assert not fields[1][plan] and plan not in held.node_param_keys(), (
+        "the menu offers a node no inner cell ran"
+    )
+    assert fields[1]["l1_generate"], "the node that ran was held"

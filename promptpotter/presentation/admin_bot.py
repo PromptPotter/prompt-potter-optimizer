@@ -72,8 +72,8 @@ def parse_command(text: str, passphrase: str | None) -> tuple[str, str] | None:
 def handle_command(root: Root, command: str, argument: str) -> str:
     """The bot's own reads, else a CLI verb it relays, else what it answers."""
     reads: dict[str, Callable[[], str]] = {
-        "blocked": _blocked,
-        "grants": _grants,
+        "blocked": lambda: _blocked(root),
+        "grants": lambda: _grants(root),
         "spend": lambda: install_spend(read_install_spend(root.projects_root)),
     }
     if (read := reads.get(command)) is not None:
@@ -83,8 +83,8 @@ def handle_command(root: Root, command: str, argument: str) -> str:
     return "Commands: " + " ".join(f"/{name}" for name in sorted({*reads, *_RELAYED}))
 
 
-def _blocked() -> str:
-    emails = blocked_emails()
+def _blocked(root: Root) -> str:
+    emails = blocked_emails(root)
     return "Blocked:\n" + ("\n".join(emails) if emails else "(nobody)")
 
 
@@ -116,8 +116,8 @@ def _clipped(reply: str) -> str:
     return reply
 
 
-def _grants() -> str:
-    held = grants()
+def _grants(root: Root) -> str:
+    held = grants(root)
     if not held:
         return "Delegations: (none)"
     lines = [
@@ -136,17 +136,17 @@ class _Duties:
         self._roster: tuple[tuple[float, Callable[[], None]], ...] = (
             (_HEALTH_EVERY_S, self._health_and_trail),
             (_POWER_EVERY_S, self._watch_power),
-            (_DIGEST_EVERY_S, notices.tell_visits_digest),
+            (_DIGEST_EVERY_S, lambda: notices.tell_visits_digest(root)),
         )
         self._due = [0.0] * len(self._roster)
 
     def _health_and_trail(self) -> None:
         # Checked first, so the briefing carries what this check just found.
-        notices.check_and_tell(self._root.projects_root)
-        notices.forward_trail_to_briefing(self._root.projects_root)
+        notices.check_and_tell(self._root)
+        notices.forward_trail_to_briefing(self._root)
 
     def _watch_power(self) -> None:
-        self._power = notices.tell_power(self._power)
+        self._power = notices.tell_power(self._root, self._power)
 
     def run_due(self) -> float:
         """Every duty that is due runs; the answer is the seconds until the next one."""
@@ -189,7 +189,7 @@ def _process_update(
         logger.exception("admin command /%s failed", command)
         reply = f"Error: {exc}"
     # A command's answer rings: the operator is waiting on it.
-    notify_operator(reply, ring=True)
+    notify_operator(reply, ring=True, root=root)
 
 
 def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> None:
@@ -218,13 +218,13 @@ def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> Non
                     # refusal is its channel's standing, told now and once.
                     logger.error("getUpdates stops: %s", refused)
                     polling = False
-                    notices.tell_poll(root.projects_root, token, refused)
+                    notices.tell_poll(root, token, refused)
                     continue
                 resp.raise_for_status()
                 updates = resp.json().get("result", [])
                 if not answered:
                     answered = True
-                    notices.tell_poll(root.projects_root, token, None)
+                    notices.tell_poll(root, token, None)
             except httpx.HTTPError as blip:
                 # The long-poll blocks only on SUCCESS: without the sleep an erroring one spins.
                 logger.warning(

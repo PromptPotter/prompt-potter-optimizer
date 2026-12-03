@@ -3,7 +3,11 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Literal
 
-from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells
+from promptpotter.application.evidence.metric_catalogue import (
+    MetricSpec,
+    merge_cells,
+    scale_refusal,
+)
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.domain.paired_reading import Estimate, MeasurandUnit
 from promptpotter.domain.strict_model import StrictModel
@@ -126,23 +130,20 @@ def levels_by_subject(
     }
 
 
-def _poolable(rows: list[SubjectReading], spec: MetricSpec) -> bool:
-    return spec.unit in _POOLABLE_UNITS or len({r.dataset_hash for r in rows}) == 1
-
-
-def _pool_note(spec: MetricSpec, poolable: bool) -> str:
-    if poolable:
-        return ""
-    return (
-        f"{spec.axis_label} is measured per dataset, and this selection spans more than one — "
-        "the levels and their membership are read as usual, but pooling them would average "
-        "answers to different questions. Fix the dataset factor, or read a metric in seconds, "
-        "dollars or tokens, which mean the same thing on any bank."
-    )
+def _pool_note(rows: list[SubjectReading], spec: MetricSpec) -> str:
+    """``""`` where the selection pools: one bank (or a unit any bank shares) AND one θ scale."""
+    if spec.unit not in _POOLABLE_UNITS and len({r.dataset_hash for r in rows}) > 1:
+        return (
+            f"{spec.axis_label} is measured per dataset, and this selection spans more than one — "
+            "the levels and their membership are read as usual, but pooling them would average "
+            "answers to different questions. Fix the dataset factor, or read a metric in seconds, "
+            "dollars or tokens, which mean the same thing on any bank."
+        )
+    return scale_refusal(spec, (scale for r in rows for scale in r.scales.values()))
 
 
 def _pool(
-    members: list[str], by_key: Mapping[str, SubjectReading], poolable: bool, spec: MetricSpec
+    members: list[str], by_key: Mapping[str, SubjectReading], note: str, spec: MetricSpec
 ) -> Estimate | None:
     """Pools cells, never subject means; keyed `subject|cell` so one cell id on two datasets stays two readings."""
     return merge_cells(
@@ -151,9 +152,10 @@ def _pool(
             for s in members
             for cell, v in (by_key[s].values if s in by_key else {}).items()
         }
-        if poolable
+        if not note
         else {},
         spec,
+        {},
     )
 
 
@@ -162,8 +164,7 @@ def factors(
     levels: Mapping[str, dict[str, str]],
     spec: MetricSpec,
 ) -> list[FactorReading]:
-    poolable = _poolable(rows, spec)
-    note = _pool_note(spec, poolable)
+    note = _pool_note(rows, spec)
     by_key = {r.key: r for r in rows}
     keys = sorted({k for lv in levels.values() for k in lv})
 
@@ -182,7 +183,7 @@ def factors(
         readings: list[FactorLevel] = []
         for level in sorted(grouped):
             members = sorted(grouped[level])
-            estimate = _pool(members, by_key, poolable, spec)
+            estimate = _pool(members, by_key, note, spec)
             readings.append(
                 FactorLevel(
                     level=level,
@@ -232,7 +233,7 @@ def grid_reading(
                 "way, so it is a constant with one column and cannot be an axis. Varying here: "
                 f"{', '.join(keys) or 'nothing'}."
             )
-    poolable = _poolable(rows, spec)
+    note = _pool_note(rows, spec)
     by_key = {r.key: r for r in rows}
     grouped: dict[tuple[str, str], list[str]] = {}
     for subject, subject_levels in levels.items():
@@ -241,7 +242,7 @@ def grid_reading(
     cells: list[FactorCell] = []
     for coord in sorted(grouped):
         members = sorted(grouped[coord])
-        estimate = _pool(members, by_key, poolable, spec)
+        estimate = _pool(members, by_key, note, spec)
 
         cells.append(
             FactorCell(
@@ -257,5 +258,5 @@ def grid_reading(
         col_key=col_key,
         cells=cells,
         marginalised=[k for k in keys if k not in axes],
-        note=_pool_note(spec, poolable),
+        note=note,
     )

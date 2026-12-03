@@ -9552,6 +9552,7 @@
           "not_in_block_pool",
           "citation_not_in_panel",
           "over_ceiling",
+          "injected_markup",
           "edit_anchor_not_one_span",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",

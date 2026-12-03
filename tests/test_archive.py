@@ -69,6 +69,12 @@ from promptpotter.application.evidence.comparison import (
     replicates,
 )
 from promptpotter.application.evidence.grid import levels_by_subject
+from promptpotter.application.evidence.metric_catalogue import (
+    MetricSpec,
+    merge_cells,
+    resolve_metric,
+    scale_refusal,
+)
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.hierarchy_listing import candidate_lines, list_hierarchy
@@ -93,6 +99,7 @@ from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher import opening as launch_opening
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import ForkCut
+from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.archive_maintenance import (
     archive_datasets,
@@ -101,6 +108,7 @@ from promptpotter.application.maintenance.archive_maintenance import (
     reindex_measurement_archive,
     restore_measurement_archive,
 )
+from promptpotter.application.maintenance.storage_report import workspace_storage
 from promptpotter.application.mask.divergence import VerdictOutcome, find_divergences
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskRound
@@ -208,7 +216,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import compute_round_health, origin_said
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
-from promptpotter.domain.ruler import DeltaRuler
+from promptpotter.domain.ruler import CalibrationModel, DeltaRuler
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_RESULT, CellSheet, MeasuredCell, Scorer
@@ -244,7 +252,12 @@ from promptpotter.infrastructure.store.io import (
     write_json,
     write_text,
 )
-from promptpotter.infrastructure.store.layout import CycleLayout, campaigns_root_dir_for
+from promptpotter.infrastructure.store.layout import (
+    CycleLayout,
+    campaigns_root_dir_for,
+    inner_sandboxes_dir,
+    sandbox_owner_path,
+)
 from promptpotter.infrastructure.store.measurement_archive import (
     ArchiveFile,
     MeasurementArchive,
@@ -3237,3 +3250,48 @@ def test_a_cycles_last_moment_is_its_newest_record(world: World, displaced: Shar
     assert (cycle.span.last_at, listed.span.last_at) == (newest.timestamp, newest.timestamp), (
         "a cycle's last moment is not its newest record's"
     )
+
+
+# 9. An unreadable sandbox owner is a typed row the host's storage report lists
+
+
+def test_a_sandbox_whose_owner_does_not_parse_is_kept_and_listed_to_the_host_alone() -> None:
+    # It names no account, so no tenant's report can observe it: the host's lists it, every other's
+    # field is unknown (null), and the reclaim, which cannot prove it orphaned, keeps it.
+    host = workspace(default_identity(tenant_id="host"))
+    sandbox = inner_sandboxes_dir(host.shared_root) / "unreadable"
+    sandbox.mkdir(parents=True)
+    sandbox_owner_path(sandbox).write_text("{not an owner", encoding="utf-8")
+    (sandbox / "held.bin").write_bytes(b"x" * 1000)
+    size = sum(p.stat().st_size for p in sandbox.rglob("*") if p.is_file())
+    for reclaimed in (False, True):
+        if reclaimed:
+            assert reclaim_orphan_sandboxes(host.projects_root) == []
+        listed = workspace_storage(host).unreadable_sandboxes or []
+        assert [(s.key, s.bytes, bool(s.why)) for s in listed] == [("unreadable", size, True)], (
+            "the host's report missed the unreadable sandbox, or its reason"
+        )
+    other = workspace(dataclasses.replace(default_identity(tenant_id="ada"), host=False))
+    assert workspace_storage(other).unreadable_sandboxes is None, "an account observed it"
+
+
+# 10. A θ merge pools cells on one scale, and refuses, served, over two
+
+
+def test_a_theta_merge_over_two_cells_scales_refuses_and_says_so() -> None:
+    channels = frozenset({"final_lift", "rounds"})
+    lift, _ = resolve_metric("final_lift", channels)
+    custom, _ = resolve_metric("expr:final_lift * 2", channels)
+    rounds, _ = resolve_metric("rounds", channels)
+    values = {"a": 0.2, "b": 0.4}
+    walked: tuple[tuple[MetricSpec, dict[str, CalibrationModel | None], bool, str], ...] = (
+        (lift, {"a": "1PL", "b": "2PL"}, False, "1PL and 2PL θ were pooled"),
+        (lift, {"a": "1PL", "b": "1PL"}, True, "one scale's θ was refused"),
+        (lift, {"a": "1PL", "b": None}, False, "a cold ruler's θ pooled with a fitted one"),
+        (custom, {"a": "1PL", "b": "2PL"}, False, "a custom expression pooled θ over scales"),
+        (rounds, {"a": "1PL", "b": "2PL"}, True, "a count no scale reads was refused"),
+    )
+    for metric, scales, pools, why in walked:
+        estimate = merge_cells(values, metric, scales)
+        refusal = scale_refusal(metric, scales.values())
+        assert (estimate is not None, refusal == "") == (pools, pools), why

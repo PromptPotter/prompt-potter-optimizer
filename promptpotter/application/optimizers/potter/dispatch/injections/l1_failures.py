@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import defaultdict
 from typing import Any
 
+from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     RUNTIME_FAILURE_RECENCY_WINDOW,
     VALIDATION_RENDER_CAP,
@@ -112,7 +113,7 @@ def _runtime_block(b: PotterView) -> str:
 )
 def _r_l1_failures(b: PotterView) -> list[Item]:
     # One item per block: the composition fences the run, so no selection splits the pair across a tag.
-    return [Item(blk, trusted=False) for blk in (_validation_block(b), _runtime_block(b)) if blk]
+    return [Item(UntrustedText(blk)) for blk in (_validation_block(b), _runtime_block(b)) if blk]
 
 
 def _guard_evidence(evidence: dict[str, Any]) -> str:
@@ -158,7 +159,7 @@ def _r_guard_breaches(b: PotterView) -> list[Item]:
         )
         if blk
     ]
-    return [Item("\n".join(blocks))]
+    return [Item(TrustedText("\n".join(blocks)))]
 
 
 def _format_runtime_failure_lines(rf: RuntimeFailure, keys: set[str]) -> list[str]:

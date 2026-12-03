@@ -301,4 +301,5 @@ def sending_key(provider: str) -> ProviderKey:
 
 
 def keyed_client(provider: str) -> OpenAICompatibleClient:
-    return get_llm_client(provider, sending_key(provider))
+    key = sending_key(provider)
+    return get_llm_client(provider, key, account_stores(f"a send on {provider}").root.pacings)

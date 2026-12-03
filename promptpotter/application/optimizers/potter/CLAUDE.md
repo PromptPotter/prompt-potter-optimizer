@@ -16,7 +16,7 @@
 ## L1 — what `l1_generate` may propose
 
 - **Mutate only with cause** (stall, critique / axis-memory evidence, the frozen `task_context`); a panel speaking against a mutation vetoes it.
-- **L1 never writes `answer_format`**: every node reads the target through `dispatch/bundle.py::l1_target_schema`, rejected at parse (`forbidden_axis`). <!-- probe: git grep -cE "[^(]target\.schema|Target\)\.schema" -- promptpotter/application/optimizers/potter/*.py == 0 -->
+- **L1 never writes `answer_format`**: every node reads the target through `dispatch/bundle.py::l1_target_schema`, rejected at parse (`forbidden_axis`); there a node the run's cells observed never running (`Target.nodes_ran`, an L4 cell's `InnerCellFacts.nodes_called`) is held whole, and an unobserved roster (`None`) keeps the menu. <!-- probe: git grep -cE "[^(]target\.schema|Target\)\.schema" -- promptpotter/application/optimizers/potter/*.py == 0 -->
 - **Never reorder `L1Variant` alone**: `evidence_grounding`, `mechanism`, `targets_rows`, then `edits` and the overrides; `mechanism` becomes the child's `changes_description`.
 - **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
 - **A cluster spans the detectable move, two rows at least**; a variant's edit holds for every row it `targets_rows`, no per-row patch.

@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import functools
 import hashlib
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.spend import KeySource, draws_coupon
+from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.base import ProviderKey, SendPacing
 from promptpotter.infrastructure.llm.model_catalogue import catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
 from promptpotter.infrastructure.llm.send_pacing import build_rate_limiter
+from promptpotter.infrastructure.store.root import SendPacings
 
 _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
     "groq": ProviderSpec(
@@ -76,25 +76,19 @@ def default_routes() -> dict[str, dict[str, list[str]]]:
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
 
-def _rate_caps(provider: str, paid_by: KeySource) -> tuple[int | None, int | None]:
-    """`RATE_LIMITS` are the box's provider accounts' caps: an account's own key learns its own."""
-    caps = (settings.RATE_LIMITS.get(provider) or []) if draws_coupon(paid_by) else []
-    return (caps[0] if len(caps) > 0 else None, caps[1] if len(caps) > 1 else None)
+def _send_pacing(pacings: SendPacings, provider: str, key: ProviderKey) -> SendPacing:
+    """The caps are the box's provider accounts': an account's own key learns its own."""
+    account = hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest()
+    caps = (pacings.rate_limits.get(provider) or []) if draws_coupon(key.paid_by) else []
+    rpm, tpm = (caps[0] if len(caps) > 0 else None, caps[1] if len(caps) > 1 else None)
+    return pacings.of(
+        (provider, account, key.paid_by), lambda: SendPacing(build_rate_limiter(rpm, tpm))
+    )
 
 
-# Bounded: under open signup each account's own key is one more account paced.
-_ACCOUNTS_PACED = 256
-
-
-@functools.lru_cache(maxsize=_ACCOUNTS_PACED)
-def send_pacing(provider: str, _account: str, paid_by: KeySource) -> SendPacing:
-    """``_account`` is the key's DIGEST, which only keys what is held: no secret outlives a send."""
-    rpm, tpm = _rate_caps(provider, paid_by)
-    return SendPacing(build_rate_limiter(rpm, tpm))
-
-
-def get_llm_client(provider: str, key: ProviderKey) -> OpenAICompatibleClient:
-    """A client for one resolution, sharing its ACCOUNT's pacing across clients and cycles.
+def get_llm_client(provider: str, key: ProviderKey, pacings: SendPacings) -> OpenAICompatibleClient:
+    """A client for one resolution, sharing its ACCOUNT's pacing across clients and cycles, in the
+    book its process's `Root` holds.
 
     The key is the caller's resolution (`wallet.py::paying_key`), never
     read here: which wallet a send draws is an account's question, not a provider's."""
@@ -102,6 +96,6 @@ def get_llm_client(provider: str, key: ProviderKey) -> OpenAICompatibleClient:
     if spec is None:
         valid = ", ".join(sorted(_OPENAI_COMPAT_SPECS))
         raise ValueError(f"Unknown LLM provider: {provider!r}. Valid: {valid}.")
-    account = hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest()
-    pacing = send_pacing(provider, account, key.paid_by)
-    return OpenAICompatibleClient(key, pacing, provider=provider, spec=spec)
+    return OpenAICompatibleClient(
+        key, _send_pacing(pacings, provider, key), provider=provider, spec=spec
+    )

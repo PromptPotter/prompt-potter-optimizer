@@ -11,7 +11,7 @@ from pydantic import Field
 from pydantic_core import to_json
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.exhibit import read_stores
+from promptpotter.application.exhibit import exhibit_stores, read_stores
 from promptpotter.application.hierarchy_listing import account_version, store_version
 from promptpotter.application.hierarchy_subtree import subtree_cycle
 from promptpotter.application.jobs.machine_status import machine_version
@@ -259,6 +259,8 @@ async def stamped_frames(frames: AsyncIterator[StrictModel], contract: str) -> A
 FEED_SUBJECT_HEADER = "X-Feed-Subject"
 FEED_VERSIONS_HEADER = "X-Feed-Versions"
 _STORE = "store:"
+# The host's exhibit a follower reads: every hop path holds `::`, so no store's subject is it.
+_EXHIBIT = f"{_STORE}exhibit"
 
 
 # This process's name, which a version and every validator it answers carry: a restart counts afresh.
@@ -295,7 +297,7 @@ class _Owned:
     more leaves. A reader's first read counts past every move, so a grant moves its versions. Its
     subjects are stat'ed and counted under its own lock, so one write moves a subject once for each
     reader; each store's sandboxes are kept at the version they were found at, so an unmoved store
-    is never walked."""
+    is never walked. A follower's count holds the exhibit it reads beside its own stores."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
@@ -351,6 +353,8 @@ def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[st
         owned = _OWNED.setdefault(owner, _Owned())
         with owned.lock:
             found = owned.stores_found(stores, named) if stored else {}
+            if _EXHIBIT.startswith(named) and (exhibit := exhibit_stores(stores)) is not None:
+                found[_EXHIBIT] = store_version(exhibit)
             if "account".startswith(named):
                 found["account"] = account_version(stores)
             versions |= owned.counted(reader, named, found)

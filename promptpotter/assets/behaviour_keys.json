@@ -3,9 +3,10 @@
  "fingerprints": {
   "capo": "e8da04181db75aa8",
   "capo-pobb": "f4b77b59df3c356e",
-  "gepa": "bdfabfabcb0dc0fb",
-  "levi": "0840c347296c3fc2",
-  "potter": "c2fd1277a82bf4de"
+  "gepa": "6785f1711d3c6bc3",
+  "levi": "11c1cb33344aef53",
+  "potter": "a8db6382eb5abe22"
  },
- "estimator": "7aa7bfe402ffdfa0"
+ "estimator": "96b0864c9619bceb",
+ "estimator_corpus": "estimator_corpus.json"
 }

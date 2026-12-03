@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from promptpotter.application.optimizers.fence import (
     FENCE_CLOSE,
     FENCE_OVERHEAD,
+    UntrustedText,
     fence_untrusted,
 )
 
@@ -33,7 +34,10 @@ class PanelPlacement:
 
 def _fence_runs(items: list[Item]) -> int:
     return sum(
-        1 for i, it in enumerate(items) if not it.trusted and (i == 0 or items[i - 1].trusted)
+        1
+        for i, it in enumerate(items)
+        if isinstance(it.text, UntrustedText)
+        and (i == 0 or not isinstance(items[i - 1].text, UntrustedText))
     )
 
 
@@ -49,11 +53,11 @@ def _emit(items: list[Item], *, produced: int, quoted: frozenset[int]) -> str:
 
     def flush() -> None:
         if run:
-            parts.append(fence_untrusted(SECTION_SEP.join(run)))
+            parts.append(fence_untrusted(UntrustedText(SECTION_SEP.join(run))))
             run.clear()
 
     for item in items:
-        if item.trusted:
+        if not isinstance(item.text, UntrustedText):
             flush()
             parts.append(_text(item, quoted))
         else:

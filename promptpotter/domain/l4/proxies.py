@@ -71,6 +71,9 @@ INNER_CELL_TERMS: tuple[CellTerm, ...] = (
     _term("round_budget", "high", "Rounds the inner campaign was allowed."),
 )
 
+# The terms read on their cell's own θ scale (`InnerCellFacts.calibration_model`): two scales never pool.
+THETA_TERMS: frozenset[str] = frozenset({"origin", "final_lift", "peak_lift"})
+
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
 # `cost` and `tokens` answer the core channels of those names: no node usage prices an inner run.
 _FACT_OF_KEY: dict[str, str] = {
@@ -192,7 +195,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     origin = None if held is None else held[0]
     levels = [] if held is None else held[1]
     padded = parent_level_series(result)
-    curve = result.final.curve
+    series, curve = result.level_series, result.final.curve
     bench_origin = None if curve is None else curve.origin
     bench_last = curve.levels[-1] if curve is not None and curve.levels else None
     return InnerCellFacts(
@@ -209,6 +212,16 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         ),
         sent_usd=result.spend.sent_usd,
         tokens=result.spend.total_tokens_used,
+        # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
+        calibration_model=next(
+            (
+                read.calibration_model
+                for read in (series.levels.values() if series is not None else ())
+                if read is not None and read.calibration_model is not None
+            ),
+            None,
+        ),
+        nodes_called=sorted(result.spend.by_node),
     )
 
 

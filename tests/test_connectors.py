@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 import pytest
 from factories import (
+    PROMPT_INFO,
     backend_client,
     jumping_clock,
     ledger_records,
@@ -20,6 +21,7 @@ from factories import (
 )
 from offline_world import Router
 
+from promptpotter.application.bench.children import SKILL_BODY_MAX_LINES, skill_body_failures
 from promptpotter.application.datasets.authored import read_dataset_definition
 from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.scoring.cell_envelope import CellEnvelope
@@ -28,8 +30,12 @@ from promptpotter.connectors import dbllmbench, dspy_module, harbor, n8n
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
+from promptpotter.domain.failures import ValidationReason
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.domain.records.money import TokenUsageRecord
+from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
@@ -325,4 +331,35 @@ def test_a_panel_member_laying_another_model_or_optimizer_keeps_no_family_call(
         assert definition is not None and definition.panel is not None, "guard"
         assert definition.panel["inner_campaign"]["optimization"] == member, (
             f"a member laying another {name} kept the family's call under its panel"
+        )
+
+
+# 3. A skill body over the spec's 500-line file is refused at admission.
+
+
+def test_a_skill_body_at_the_limit_writes_a_500_line_file_and_one_line_more_is_refused(
+    tmp_path: Path,
+) -> None:
+    node = PipelineNode(name="agent", tunes_llm=False, prompt_info=PROMPT_INFO)
+    schema = pipeline_schema(nodes=[node])
+
+    def child(lines: int) -> OptSearchPoint:
+        body = "\n".join(f"step {i}" for i in range(lines))
+        return OptSearchPoint(prompts={"agent": NodePrompt(fields={"instruction": body})})
+
+    at_limit = child(SKILL_BODY_MAX_LINES)
+    root = harbor._write_skill(tmp_path, at_limit.render(node))
+    skill = root / harbor._SKILL_NAME / harbor.SKILL_FILENAME
+    assert len(skill.read_text(encoding="utf-8").splitlines()) == 500, (
+        "the body limit and the frontmatter _write_skill writes do not sum to the spec's file"
+    )
+    cases: tuple[tuple[int, Delivery, bool], ...] = (
+        (SKILL_BODY_MAX_LINES, "artifact_body", False),
+        (SKILL_BODY_MAX_LINES + 1, "artifact_body", True),
+        (900, "request", False),
+    )
+    for lines, delivery, refused in cases:
+        reasons = [f.reason for f in skill_body_failures(child(lines), schema, delivery)]
+        assert reasons == ([ValidationReason.OVER_CEILING] if refused else []), (
+            f"a {lines}-line body delivered as {delivery}: {reasons}"
         )

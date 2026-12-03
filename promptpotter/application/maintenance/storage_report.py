@@ -15,7 +15,12 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import LEAF_INFO, Leaf, campaign_row
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
-from promptpotter.infrastructure.store.layout import ArchiveHomeOwner
+from promptpotter.infrastructure.store.layout import (
+    ArchiveHomeOwner,
+    UnreadableSandboxOwner,
+    inner_sandboxes_dir,
+    sandbox_owner_rows,
+)
 from promptpotter.infrastructure.store.stores import Stores
 
 _SAMPLE_ROWS = list[dict[str, Any]]
@@ -96,6 +101,14 @@ class WorkspaceStorageEntry(StrictModel):
     on_disk: LeafBytes
 
 
+class UnreadableSandbox(StrictModel):
+    """An inner sandbox whose owner file does not parse: kept, and no account's."""
+
+    key: str = Field(description="The sandbox's directory name")
+    bytes: int
+    why: str = Field(description="Why its owner file does not parse")
+
+
 class WorkspaceStorageResponse(StrictModel):
     total_bytes: int = Field(
         description="What this account holds on disk — campaigns + other, + the archive home "
@@ -119,6 +132,10 @@ class WorkspaceStorageResponse(StrictModel):
     )
     campaigns: list[WorkspaceStorageEntry] = Field(
         description="Fattest-first per-campaign totals (active + archived)"
+    )
+    unreadable_sandboxes: list[UnreadableSandbox] | None = Field(
+        description="Inner sandboxes whose owner file does not parse, counted in no account's "
+        "total: the host's report lists them; null on any other account's, which cannot see them"
     )
 
 
@@ -147,4 +164,13 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
         archive_home_bytes=home_bytes,
         other_bytes=other,
         campaigns=entries,
+        unreadable_sandboxes=(
+            [
+                UnreadableSandbox(key=sandbox.name, bytes=_dir_size(sandbox), why=row.why)
+                for sandbox, row in sandbox_owner_rows(inner_sandboxes_dir(stores.shared_root))
+                if isinstance(row, UnreadableSandboxOwner)
+            ]
+            if stores.identity.host
+            else None
+        ),
     )

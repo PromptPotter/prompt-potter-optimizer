@@ -82,7 +82,6 @@ from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.registry import send_pacing
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import (
@@ -595,18 +594,15 @@ def shared_run[T](
 
 @contextmanager
 def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
-    """Its provider caps no rate; the account it sends on is the one its caller bound."""
+    """The account it sends on is the one its caller bound, its pacing its own `Root`'s."""
     for key in PROVIDER_KEYS:
         monkeypatch.setattr(settings, key, SecretStr(NOT_A_KEY))
-    monkeypatch.setattr(settings, "RATE_LIMITS", {})
     world = Router.idle()
     restore = install_network(world)
-    send_pacing.cache_clear()
     try:
         yield world
     finally:
         restore()
-        send_pacing.cache_clear()
     # A refused request reads as a provider error, which a journey can assert past unseen.
     assert not world.unrouted, f"a journey sent what the world does not answer: {world.unrouted}"
 

@@ -64,6 +64,7 @@ from promptpotter.application.optimizers.potter.validators import (
     l1_prompt_fields_open,
     l1_prose_within_ceiling,
     l1_shots_in_demo_pool,
+    l1_text_free_of_markup,
 )
 from promptpotter.application.optimizers.variation.members import (
     Cross,
@@ -307,7 +308,10 @@ def parse_population(
         merged_pp = overlaid(parent.pipeline_params, pipeline_overlay, schema)
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
         prompt_edit = candidate_delta(opt_sp, parent).prompt
-        failures = l1_prompt_fields_open(prompt_edit, pipeline_schema=schema)
+        failures = [
+            *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
+            *l1_text_free_of_markup(prompt_edit, parent.loci()),
+        ]
         if pipeline_overlay:
             # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
@@ -353,7 +357,7 @@ async def propose_l1_population(ctx: NodeContext) -> Proposals:
     parsed = parse_population(
         checked,
         lineage.parent,
-        l1_target_schema(target.schema),
+        l1_target_schema(target.schema, target.nodes_ran),
         runtime_failures=target.runtime_failures(),
     )
     generation = replace(generation, proposals=parsed)

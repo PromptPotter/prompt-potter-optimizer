@@ -111,6 +111,7 @@ from promptpotter.application.maintenance.landing import (
 )
 from promptpotter.application.optimizer_contract import (
     BEHAVIOUR_KEYS_FILE,
+    ESTIMATOR_CORPUS_MAX_BYTES,
     MANIFESTS,
     NODE_MEMBERS,
     BehaviourKeys,
@@ -199,7 +200,6 @@ from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.infrastructure import producer_lock
-from promptpotter.infrastructure.llm.registry import send_pacing
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import current_round
@@ -250,6 +250,8 @@ GREEN = "green.key"
 TRACE = "trace.json"
 # What a leg's cycles served (`served_reads`), written beside its trace by the tree that ran it.
 SERVED = "served.json"
+# Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
+ESTIMATOR_CORPUS = "estimator_corpus.json"
 # Each leg files the lines it ran into its own workspace, as `ran-lines-<pid>.json`.
 RAN_LINES = "ran-lines"
 CONTROLLED = ("controlled", "controlled-bare")
@@ -2693,20 +2695,32 @@ def behaviour_keys(home: Path, names: Sequence[str]) -> bool:
         trace = BehaviourTrace.read(home / name)
         material = [trace.decisions, trace.requests, unrun(name, home)]
         fingerprints[name] = keyed(name, home / name, material, trace.requests)
-    fingerprint = held.estimator
+    fingerprint, corpus_file = held.estimator, BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
+    corpus = corpus_file.read_text(encoding="utf-8")
     if "potter" in names and (nested := home / "potter" / L4 / TRACE).is_file():
         inner = BehaviourTrace.read(nested.parent)
         fingerprint = keyed("estimator", nested.parent, inner.inner_half(), inner.inner_requests)
+        # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
+        corpus = json.dumps(inner.inner_half(), sort_keys=True, separators=(",", ":"))
+    if len(corpus.encode()) >= ESTIMATOR_CORPUS_MAX_BYTES:
+        print(f"refused estimator: its corpus holds {len(corpus.encode()):,} bytes, past its bound")
+        return True
     if cut:
         for key, tokens in sorted(cut.items()):
             print(f"refused {key}: it hashes {tokens}, cut from a held key, so it is no fixpoint")
         return True
     kept = BehaviourKeys(
-        world=WORLD, fingerprints=dict(sorted(fingerprints.items())), estimator=fingerprint
+        world=WORLD,
+        fingerprints=dict(sorted(fingerprints.items())),
+        estimator=fingerprint,
+        estimator_corpus=ESTIMATOR_CORPUS,
     )
     text = json.dumps(kept.model_dump(mode="json"), indent=1) + "\n"
-    wrote = replace_changed(BEHAVIOUR_KEYS_FILE, text)
-    print(f"{'wrote' if wrote else 'unchanged'} {BEHAVIOUR_KEYS_FILE.relative_to(REPO).as_posix()}")
+    wrote = False
+    for path, content in ((corpus_file, corpus), (BEHAVIOUR_KEYS_FILE, text)):
+        moved = replace_changed(path, content)
+        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}")
+        wrote |= moved
     return wrote
 
 
@@ -3908,10 +3922,9 @@ def serve_legs(ap: argparse.ArgumentParser) -> None:
         leg = json.loads(asked)
         os.chdir(leg["cwd"])
         # Re-pointed as `tests/world.py` re-points a world's home; what a fresh process reads off
-        # its env read again, and the pacing its sends held cleared.
+        # its env read again (its `Root`, its pacing with it, is each leg's own).
         os.environ.update(leg["env"])
         Settings.__init__(settings)
-        send_pacing.cache_clear()
         with open(leg["log"], "w", encoding="utf-8") as log:
             os.dup2(log.fileno(), 1)
             os.dup2(log.fileno(), 2)

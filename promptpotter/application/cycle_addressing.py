@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.exhibit import exhibit_stores
@@ -78,6 +79,12 @@ class ActiveSessionResponse(StrictModel):
     hop: CycleHop | None = Field(description="The cycle of the run to follow; null where none is.")
     said: Said | None = Field(description="Null on the caller's own run.")
 
+    @model_validator(mode="after")
+    def _names_a_cycle_or_why_none(self) -> Self:
+        if self.hop is None and self.said is None:
+            raise ValueError("a followed cycle names its cycle or says why there is none")
+        return self
+
 
 _EXHIBIT = Said(
     key="exhibit",
@@ -92,20 +99,23 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
     launch's first, else the latest launch, else the head of the host's exhibit, else nothing and
     why. A verb naming no cycle acts on `latest_launch`, never on this."""
     if (own := _own_followed(stores)) is not None:
-        return ActiveSessionResponse(hop=own, said=None)
-    if (shown := _exhibit_head(stores)) is not None:
-        return ActiveSessionResponse(hop=shown, said=_EXHIBIT)
+        hop, said = own, None
+    elif (shown := _exhibit_head(stores)) is not None:
+        hop, said = shown, _EXHIBIT
+    else:
+        hop, said = None, _nothing_followed()
+    return ActiveSessionResponse(hop=hop, said=said)
+
+
+def _nothing_followed() -> Said:
     exhibit = (
         ', else the host\'s exhibit while "Try & learn" is on' if settings.EXHIBIT_CAMPAIGN else ""
     )
-    return ActiveSessionResponse(
-        hop=None,
-        said=Said(
-            key="nothing_followed",
-            tone="quiet",
-            label="No run to follow yet",
-            detail=f"This screen follows your running campaign, else your latest launch{exhibit}.",
-        ),
+    return Said(
+        key="nothing_followed",
+        tone="quiet",
+        label="No run to follow yet",
+        detail=f"This screen follows your running campaign, else your latest launch{exhibit}.",
     )
 
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -23,8 +23,6 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import IdentityContext
-
-logger = logging.getLogger(__name__)
 
 
 def dataset_id_prefix(name: str) -> str:
@@ -171,16 +169,40 @@ class SandboxOwner(FrozenModel):
         return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
 
 
-def read_sandbox_owner(sandbox_dir: Path) -> SandboxOwner | None:
-    """``None`` = nothing names the owner of this hash-named dir: a caller KEEPS such a sandbox."""
+@dataclass(frozen=True)
+class UnreadableSandboxOwner:
+    """An owner file that does not parse: it names no account, so every caller KEEPS the sandbox
+    and only the host's storage report lists it (`storage_report.py::workspace_storage`)."""
+
+    sandbox: Path
+    why: str
+
+
+# ``None`` = no owner file: nothing names the owner of this hash-named dir, and a caller KEEPS it.
+type SandboxOwnerRow = SandboxOwner | UnreadableSandboxOwner | None
+
+
+def sandbox_owner_row(sandbox_dir: Path) -> SandboxOwnerRow:
     raw = read_bytes_optional(sandbox_owner_path(sandbox_dir))
     if raw is None:
         return None
     try:
         return SandboxOwner.model_validate_json(raw)
     except ValueError as exc:
-        logger.warning("inner sandbox %s names an unusable owner: %s", sandbox_dir, exc)
-        return None
+        return UnreadableSandboxOwner(sandbox_dir, str(exc))
+
+
+def sandbox_owner_rows(sandboxes_dir: Path) -> Iterator[tuple[Path, SandboxOwnerRow]]:
+    """THE walk of the inner sandboxes under *sandboxes_dir*: each directory, sorted, and its row."""
+    for sandbox in sorted(sandboxes_dir.iterdir()) if sandboxes_dir.is_dir() else ():
+        if sandbox.is_dir():
+            yield sandbox, sandbox_owner_row(sandbox)
+
+
+def read_sandbox_owner(sandbox_dir: Path) -> SandboxOwner | None:
+    """The reaper's: ``None`` where no readable owner is named, a sandbox it KEEPS."""
+    row = sandbox_owner_row(sandbox_dir)
+    return row if isinstance(row, SandboxOwner) else None
 
 
 def round_basename(round_num: int) -> str:

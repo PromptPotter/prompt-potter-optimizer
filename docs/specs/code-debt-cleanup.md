@@ -100,12 +100,15 @@ and `landing_key.py`; what it found is a row below).
   `logger.warning` then `continue`: the account holds a campaign no surface reports — the
   survey has a typed unreadable row — **Rides with:** `area 02's chain` — **Re-test:** a
   campaign with a corrupt manifest appears in the listing as unreadable.
-- **A sandbox whose owner file does not parse is kept and reported nowhere** (w11-store2, 11-28):
-  `promptpotter/infrastructure/store/layout.py::read_sandbox_owner` logs the parse error and reads
-  `None`, which every caller takes as "keep"; the trail and the delete skip it, so its spend and its
-  disk stand under no surface. Root: an unreadable owner is a typed row the storage report lists —
-  **Rides with:** `area 02's chain` — **Re-test:** a sandbox with a corrupt owner file appears in
-  `storage_report.py`'s report.
+- **The reaper walks the sandboxes itself** (x16-acct, 12-03): `jobs/reaper.py::reclaim_orphan_sandboxes`
+  is a fifth `iterdir` over `inner_sandboxes_dir` beside `store/layout.py::sandbox_owner_rows`, and keeps an
+  unreadable owner unreported. Root: it reads the rows and faults the unreadable one. **Re-test:**
+  `git grep -c read_sandbox_owner -- promptpotter` reads 0.
+- **A sandbox with no owner file is unlisted; the storage total omits readable ones** (x16-acct, 12-03):
+  `store/layout.py::sandbox_owner_row` reads `None` for a sandbox with no `owner.json` and no report lists it;
+  `storage_report.py::workspace_storage`'s `total_bytes` leaves out the inner sandboxes an account owns.
+  Root: every sandbox is a row counted under its owner, an ownerless one listed to the host. **Re-test:** a
+  minted inner sandbox's bytes are in its owner's `total_bytes`; one with no `owner.json` is in the host's report.
 - **An append into a deleted account re-makes its tree** (s2-notices, 11-28): `store/io.py::_created`
   makes missing parents up to a campaign, cycle or draft anchor, and an account workspace is no anchor,
   so a straggler write after `delete_account` re-opens a tree with no user in it. The self-delete's ack
@@ -295,13 +298,6 @@ optimizer node.
   close now hands `cycle_hard_samples` its config. The one `cycle_config` call left in
   `views/measurement_log.py` is the page's own resolve. Root: the view is handed what its caller
   resolved. **Rides with:** area 04's chain. **Re-test:** the hard-sample view resolves nothing.
-- **An L4 panel averages θ over its cells' own rulers** (w11-scoring2, 11-28):
-  `evidence/metric_catalogue.py::merge_cells` and the `promptpotter` connector's θ terms
-  (`domain/l4/proxies.py::INNER_CELL_TERMS`: `origin`, `final_lift`, `peak_lift`) pool θ across inner
-  cycles, though each cycle graduates 1PL or 2PL on its own ruler (`rasch.py::graduate_ruler_model`).
-  Root: `InnerCellFacts` carries its series' `calibration_model`, and a θ-unit merge or formula read
-  over cells of two models refuses. **Rides with:** area 10's chain. **Re-test:** a panel of one 1PL
-  and one 2PL inner cell serves no merged `final_lift`.
 - **An unread pair has two builders: one memberless, one membered** (w11-scoring2, 11-28; narrowed by
   bb-pass, wr2-pairs, b8-doors): `_Paired.spec` defaults to `ROUND_LIFT_SPEC`, so no builder stamps it;
   `domain/paired_reading.py::UnreadPair.of` builds the memberless pair (`bench/line.py::read_bench`,
@@ -344,7 +340,12 @@ bill.
   is empty. w11-connectors3 found the door blocked upstream: `llm/registry.py::providers()` holds no
   `anthropic`, so `host_key_attr("anthropic")` raises a `KeyError` and `wallet.py::cells_paid_by` would
   raise on an anthropic cell. Root: the wallet's providers include every provider a connector's container
-  sends on, and the send is admitted in-module as `harbor.py::_installed_run` does.
+  sends on, and the send is admitted in-module as `harbor.py::_installed_run` does. x16-envdoor landed the
+  providers half (`anthropic` is in `providers()`); its container-key link is held: alone it hands the
+  container the account's key while `cells_paid_by` files the cell host-paid, so it lands only with
+  `holds_own_sends=True` and a per-cell `paid_by` as harbor's. A symptom of the providers half:
+  `connectors/dspy_module.py:109` and `harbor.py:459` now admit `anthropic`, whose `get_llm_client` raises
+  "Unknown LLM provider" later; they ask `openai_compat_spec`.
 - **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
   nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
   `scoring/sample_measurement.py::_unreported_attempts` and `wallet_store.py::ChargeBook.settle`'s
@@ -514,19 +515,20 @@ sole route for a backend tunable.
   Root: the install's public host is one fact that the guard and the CORS list both derive from, never
   a CORS key standing in for the host. **Rides with:** the next box step, the operator's: `.com`, or why
   `.dev` stays. **Re-test:** an authenticated MCP `initialize` at the public host answers 200.
-- **Settings is a process global, re-read by hand** (recon 8, 11-30): `llm/registry.py::send_pacing` is an
-  `lru_cache` whose limiter is built from `settings.RATE_LIMITS`, so `offline_run.py:3169` and `world.py:446,451`
-  clear it by hand. `offline_run.py:3168` re-reads `BOX_KEY_FILE` from a leg's env. Root: settings is a value its
-  door builds and hands down, as N6's `Root` is. **Re-test:** `git grep -n "send_pacing.cache_clear" -- scripts
-  tests` reads 0.
+- **A process's `Root` is built by hand past its door** (x16-envdoor, 12-03): `store/root.py::Root.pacings`
+  defaults to an uncapped book, so `store/stores.py::tenant_stores`, `health.py::_box` and
+  `browser_sign_in.py:110` build `Root(path)` with no install caps and a book of their own (the landing gave
+  `jobs/launcher/held.py::stores_of` the caps). Root: `pacings` has no default; a door's `Root` rides down.
+  **Re-test:** `git grep -n "Root(" -- promptpotter | grep -v "Root()"` reads 0 outside `root.py` and the doors.
 - **A relocated dataset tier still reads the wheel's `defaults.yaml`** (recon 8, 11-30): `Stores.install_datasets_root`
   is relocatable (`world.py:176` asserts it differs), but `datasets/authored.py:97,300` and
   `store/dataset_access.py:190` read `defaults.yaml` at `paths.install_datasets_root()`. Root: the defaults are
   read off the tier the `Stores` names. **Re-test:** `git grep -n "install_datasets_root()" --
   promptpotter/application/datasets/authored.py promptpotter/infrastructure/store/dataset_access.py` reads 0.
-- **The install's per-home files are read off the environment, under the send path** (b9-selection, 11-30): nine
-  readers call `home_from_env()`: `identity/grants.py:70`, `llm/capabilities.py:81`, `llm/model_catalogue.py:64`,
-  `llm/pricing.py:134,375,398`, `outbound.py:82,87` and `store/visit_records.py:71`. None of their callers holds a
+- **The install's per-home files are read off the environment, under the send path** (b9-selection, 11-30;
+  x16-envdoor closed `grants.py`, `outbound.py` and `visit_records.py`, whose callers take the door's `Root`): five
+  readers call `home_from_env()`: `llm/capabilities.py`, `llm/model_catalogue.py` and
+  `llm/pricing.py` (3), all read under a send by `pricing.py`. The history below is b9's. None of their callers held a
   `Root`: the LLM send path (`llm/base.py::hold_ceiling` → `rate_ceiling`, `llm/telemetry.py::rate_priced_usd`,
   `llm/registry.py::default_routes` → `catalogue()`, `connectors/protocol.py`'s `priced_as`, `harbor.py`'s
   `context_window`), and the account and notice reads (`account.py`, `health.py::probes`, `app_visits.py`,
@@ -633,6 +635,19 @@ imports an optimizer package.
   `application/optimizer_manifest.py::steered_selection` raises `ValueError` for a steer it refuses (its docstring
   calls it the optimizer's fault), so the run ends `crashed`. Root: the refusal is an `OptimizerOutputError` there.
   **Re-test:** a refused steer stops `optimizer_output_refused`.
+- **Dataset-derived text still ships as `TrustedText`** (x17-small, 12-03): `layer_state.py::_r_task_context`,
+  `_r_rendered_prompt`, `catalogues.py::_r_pipeline_param_catalogue`, `_r_block_pool` / `_pool_items` and
+  `panels.py::_r_answer_distribution` (`top_label`, a reply's answer) render text a dataset or a reply wrote, unfenced.
+  Root: each dataset- or reply-derived string is `UntrustedText`. **Re-test:** each site reviewed and typed by source.
+- **A critique that echoes a role or fence tag is not refused** (x17-small, 12-03): `l1.py::distil_critique` returns
+  a `Critique` with no validation, so the tag refusal covers generate edits only. Root: the critique passes the same
+  `validators.py` rule. **Re-test:** a critique reply holding `<system>` is refused `injected_markup`.
+- **A skill's channel is read off the session, not the child** (x17-small, 12-03):
+  `bench/node_context.py::BenchTarget.prompt_delivery` reads the session's params while harbor delivers per the
+  child's, so `_r_skill_tiers` tells L1 one channel where a child steering `skill_delivery` ships another, and
+  `children.py::SKILL_BODY_MAX_LINES` ties to `harbor.py::_write_skill`'s frontmatter by a test, not a shared
+  constant. Root: delivery is an individual's param; harbor exports its frontmatter length. **Re-test:** a child
+  steering `skill_delivery` reads its own channel.
 
 - **CAPO's settled race path runs in no offline leg** (w9-pass; w11-optim2, 11-28):
   `race.py::PairedTTest.cut`'s `settled` signal is reached by no leg, so a change to it moves no
@@ -673,15 +688,12 @@ AUC.
   and the same stop now pays the held-out seat's outer bench passes (the origin's, one per adoption),
   so `webapp/e2e/spend/l4.spec.ts` may halt on its ceiling. Action: size it from one measured depth-2
   run. **Rides with:** the next paid walk.
-- **The outer's edit menu offers fields of inner nodes that never fire**: inner `l3_plan` made 0
-  calls and `l2_context` 1 across six inner runs (L4 audit C, 2026-11-15), yet both stay editable.
-  Action: a field is offered only where its node ran on the measured samples, for every campaign.
-  A node ran where it holds a `step_timings` key
-  (`scoring/evaluators.py`), which core stamps with the terminal alone for an in-process run
-  (`infrastructure/backend.py`); an inner node's calls sit on its run's ledger only
-  (`inner/transcript.py`). **Decided 2026-11-27:** a node ran where its run's ledger holds a call
-  of it: the ledger is the trace. **Re-test:** a C0 on `promptpotter-self/run` offers no
-  `l3_plan` field until one inner run calls it.
+- **A non-L4 campaign keeps its whole edit menu** (x16-l4menu, 12-03): an L4 outer offers a field only
+  where an inner cell's ledger banked a call of its node (`InnerCellFacts.nodes_called` →
+  `BenchTarget.nodes_ran`), but no other cell files the fact: core stamps `step_timings` for the terminal
+  alone (`scoring/sample_measurement.py`), so `nodes_ran` is `None` (unobserved) and the whole menu stays.
+  Root: core stamps each in-process node it ran. **Re-test:** a two-node in-process C0 whose second node
+  never fires offers none of its fields.
 - **No L4 fixture buys an outer cell ahead, so an L4 outer ending is unread** (tw-j link 1):
   `turns.py::run_walks`'s endings skip `land()` when `phase.cancels`, the connector's `cancel_stops_billing`,
   which only the inner connector sets (`inner/spawn.py::CONNECTOR`). So an inner cell that
@@ -689,11 +701,6 @@ AUC.
   `UntakenBoughtRecord`. tw-j's e2e L4 fixture discarded 0 outer cells at press depth 4 and at 6
   seats: the path is unreached, not refuted. **Rides with:** wave 6 (L4). **Re-test:** an L4 leg
   pressed past one outer cell discards one, and its ledger names it untaken.
-- **The estimator has no golden corpus**: its key (`optimizer_contract.py::BehaviourKeys.cell_estimator`) reads the
-  L4 leg's trace on the offline world, not its outputs on fixed inputs. A corpus would read each inner cell's `CycleResult` (~255 KB each) and the
-  tenant ruler's response rows: over 1 MB, and its only source is account data on the box, which the
-  operator may wipe. **Decided 2026-11-27:** the corpus is the offline world's L4 leg outputs, committed under 1 MB. **Re-test:** the
-  estimator's entry in the behaviour-key file names its key's inputs.
 
 ## 11 · Served reads, views, evidence
 
@@ -752,7 +759,9 @@ never a copy of history.
   row is the root of the two above it. `exhibit.py::read_stores` hands the follower the host's
   `Stores`, so the feed, the session's shape and the follow check are each spelled per reader. The
   narrowed `Stores` lives in `infrastructure/store/stores.py`, and the three rows ride it (areas 13
-  and 02).
+  and 02). x16-acct (12-03): a follower's `Account` now reaches one campaign and the exhibit's listing, load
+  and `store:exhibit` feed version stand on it; open are the descent (`Account.descend` carrying `reaches`)
+  and `exhibit_stores` rebuilt on every `feed_versions` read (each reads the host user and the settings).
 - **A wiped campaign answers two failure kinds**: after the landing, a still-open tab asked
   `/campaigns/<wiped>/pipeline` (400) beside its `/hierarchy` and `/dashboard` (404). I7's GONE
   stops on a 404 alone, so that read keeps asking. Door: an absent campaign is a 404 at every read.

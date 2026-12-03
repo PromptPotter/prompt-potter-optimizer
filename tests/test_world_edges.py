@@ -11,7 +11,7 @@ from typing import Any, NoReturn
 import pytest
 from factories import opened_round, prompted, samples, spend_book
 from offline_world import PolicyFault, Router
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from world import Shared, World, shared_run
 
 from promptpotter.application import served_dashboard as dashboard_module
@@ -27,6 +27,7 @@ from promptpotter.application.runner import loop
 from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import NodeOutputEdit
@@ -52,11 +53,16 @@ from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import Budget, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
+from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
+from promptpotter.infrastructure.llm.registry import get_llm_client
+from promptpotter.infrastructure.outbound import filed_notices, notify_operator
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import default_identity
 
@@ -494,3 +500,33 @@ async def test_a_campaigns_rows_serve_each_axis_and_its_nodes_lock(world: World)
         reach = served.reach[node]
         assert reach.lockable == len(lockable), node
         assert reach.params_locked == (bool(lockable) and not any(r.movable_by for r in lockable))
+
+
+# 7. A process's env is read at its door, into the `Root` it hands down (x16-envdoor)
+
+
+def test_a_roots_pacing_binds_its_own_sends_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # one key, two clients on one Root: one limiter, the door's cap; another Root paces apart
+    monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "a"))
+    monkeypatch.setattr(settings, "RATE_LIMITS", {"openai": [5, None]})
+    door, other = Root.from_env(), Root.at(tmp_path / "b")
+    key = ProviderKey(SecretStr("k"), "host")
+    one, two = (get_llm_client("openai", key, door.pacings)._rate_limiter for _ in range(2))
+    apart = get_llm_client("openai", key, other.pacings)._rate_limiter
+    assert one is two and one is not None and one.rpm == 5
+    assert apart is not one and apart is not None and apart.rpm is None
+
+
+def test_a_roots_readers_read_its_home_whatever_the_env_says(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # the env names another home than the Root's: its notice log and its visits stay under it
+    root = Root.at(tmp_path / "a")
+    monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "b"))
+    notify_operator("told", ring=False, root=root)
+    visit_record_store(root).keep("requests", VisitRecord(at="2030-01-01T00:00:00Z", row={}))
+    assert [n.text for n in filed_notices(root)] == ["told"]
+    assert len(visit_record_store(root).kept("requests")) == 1
+    assert not (tmp_path / "b").exists(), "a reader wrote under the env's home, not its Root's"

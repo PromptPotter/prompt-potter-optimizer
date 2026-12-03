@@ -1265,11 +1265,10 @@ runpy.run_module(sys.argv[1], run_name="__main__", alter_sys=True)
 
 def held(world: Router) -> None:
     """This process inside *world*, for good, as the `offline` fixture lays the suite's: every key
-    one its provider accepts, no rate capped, every send answered by *world*, and every run it
+    one its provider accepts, every send answered by *world*, and every run it
     spawns (`jobs/spawning.py::command`) a child inside a world of its own."""
     for key in PROVIDER_KEYS:
         setattr(settings, key, SecretStr(NOT_A_KEY))
-    settings.RATE_LIMITS = {}
     install_network(world)
 
     spawning.command = lambda module: child(_LAUNCHED, module)

@@ -1993,7 +1993,7 @@ export interface ValidationFailure {
   /** The accept-set the validator checked against. Empty list when the failure is
    * mode-based (parse error, forbidden axis) rather than membership-based. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -2712,6 +2712,12 @@ export interface SubjectReading {
    * which only a round's selection has — keyed like `values` and never pooled
    * with them: two scopes never pair. */
   bench_values: Record<string, number>;
+  /** Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell
+   * read on no θ scale is absent. */
+  scales: Record<string, '1PL' | '2PL' | null>;
+  /** Why `estimate` pooled none of `values` (`metric_catalogue.py::scale_refusal`):
+   * a θ-unit metric over cells on more than one scale; `""` where it pooled. */
+  scale_refusal: string;
   estimate: Estimate | null;
   n_cells: number;
   unscorable_cells: string[];
@@ -4689,6 +4695,10 @@ export interface WorkspaceStorageResponse {
   other_bytes: number;
   /** Fattest-first per-campaign totals (active + archived) */
   campaigns: WorkspaceStorageEntry[];
+  /** Inner sandboxes whose owner file does not parse, counted in no account's
+   * total: the host's report lists them; null on any other account's, which
+   * cannot see them */
+  unreadable_sandboxes: UnreadableSandbox[] | null;
 }
 
 export interface WorkspaceStorageEntry {
@@ -4696,6 +4706,15 @@ export interface WorkspaceStorageEntry {
   dataset_name: string;
   lifecycle_status: 'active' | 'archived' | 'deleted';
   on_disk: LeafBytes;
+}
+
+/** An inner sandbox whose owner file does not parse: kept, and no account's. */
+export interface UnreadableSandbox {
+  /** The sandbox's directory name */
+  key: string;
+  bytes: number;
+  /** Why its owner file does not parse */
+  why: string;
 }
 
 /** The labels a scoped pass may name: each the account's, with an answer in its
@@ -5827,7 +5846,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "4b789426470bdc84";
+export const SERVED_CONTRACT = "0f0b0d6841f1ef90";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

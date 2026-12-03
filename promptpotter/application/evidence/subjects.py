@@ -6,7 +6,7 @@ from promptpotter.domain.arms import ArmStateKind
 from promptpotter.domain.cycle_paths import SUBJECT_ARITY, CycleHop, SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.records.lineage import OPERATOR_ORIGIN_SOURCES
-from promptpotter.domain.ruler import AbilityReading
+from promptpotter.domain.ruler import AbilityReading, CalibrationModel
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.identity import Principal
@@ -185,6 +185,14 @@ class SubjectReading(StrictModel):
         description="The subject's values on the cells it was graded on HELD OUT — its bench "
         "pass, which only a round's selection has — keyed like `values` and never pooled with "
         "them: two scopes never pair.",
+    )
+    scales: dict[str, CalibrationModel | None] = Field(
+        description="Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell "
+        "read on no θ scale is absent."
+    )
+    scale_refusal: str = Field(
+        description="Why `estimate` pooled none of `values` (`metric_catalogue.py::scale_refusal`): "
+        'a θ-unit metric over cells on more than one scale; `""` where it pooled.'
     )
     estimate: Estimate | None
     n_cells: int

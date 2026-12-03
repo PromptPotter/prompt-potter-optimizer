@@ -28,7 +28,6 @@ from promptpotter.infrastructure.identity import grants as grant_files
 from promptpotter.infrastructure.identity.grants import (
     IdentityPaths,
     PrincipalGrant,
-    default_identity_paths,
     grant_principal,
     list_grants,
     revoke_principal,
@@ -350,7 +349,7 @@ def tenant_trail(stores: Stores) -> Trail:
     """The terminal's own trail. Whoever holds the terminal runs the box, so the box's own notices
     (blank ``about``) are on it too."""
     own = acting_principal(stores.identity).id
-    lines = [*workspace_lines(stores), *_notice_lines(filed_notices(), {own, ""})]
+    lines = [*workspace_lines(stores), *_notice_lines(filed_notices(stores.root), {own, ""})]
     return Trail(frozenset({own}), in_time_order(lines), [])
 
 
@@ -378,7 +377,7 @@ def _who(account: AccountDir) -> str:
     )
 
 
-def trail_by_email(projects_root: Path, email: str) -> Trail:
+def trail_by_email(root: Root, email: str) -> Trail:
     """The operator-admin read (decisions.md § 0004) of what one PERSON did, across every workspace on the box.
 
     Everything in a workspace they own, whoever did it, and their own lines in anyone else's: a
@@ -386,7 +385,7 @@ def trail_by_email(projects_root: Path, email: str) -> Trail:
     than one provider, since the id is per issuer.
     """
     wanted = email.strip().lower()
-    accounts = read_accounts(projects_root)
+    accounts = read_accounts(root.projects_root)
     own = frozenset(
         account.user.user_id
         for account in accounts
@@ -395,7 +394,7 @@ def trail_by_email(projects_root: Path, email: str) -> Trail:
     )
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     lines: list[TrailLine] = []
-    for account, found in _scanned(projects_root, accounts if own else (), unreadable):
+    for account, found in _scanned(root.projects_root, accounts if own else (), unreadable):
         if not isinstance(account.user, Torn) and account.user.user_id in own:
             lines += found
         else:
@@ -404,7 +403,7 @@ def trail_by_email(projects_root: Path, email: str) -> Trail:
                 for line in found
                 if line.actor in own
             ]
-    lines += _notice_lines(filed_notices(), own)
+    lines += _notice_lines(filed_notices(root), own)
     return Trail(own, in_time_order(lines), unreadable)
 
 
@@ -424,16 +423,17 @@ class AccountTrail(NamedTuple):
     datasets: dict[str, str]
 
 
-def trails_since(projects_root: Path, since: float) -> tuple[list[AccountTrail], list[str]]:
+def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str]]:
     """The operator-admin read (decisions.md § 0004) of what EVERY account did from ``since`` (epoch) on.
 
     One trail per workspace that has a line, whoever acted in it, then the workspaces that could
     not be read.
     """
+    projects_root = root.projects_root
     accounts = read_accounts(projects_root)
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     trails: list[AccountTrail] = []
-    notices = filed_notices()
+    notices = filed_notices(root)
     for account, found in _scanned(projects_root, accounts, unreadable):
         if isinstance(account.user, Torn):
             continue
@@ -478,37 +478,39 @@ def require_host(stores: Stores, door: Door) -> None:
         )
 
 
-def blocked_emails() -> list[str]:
-    return grant_files.list_blocked(default_identity_paths().blocklist)
+def blocked_emails(root: Root) -> list[str]:
+    return grant_files.list_blocked(IdentityPaths(root.projects_root).blocklist)
 
 
-def block_email(email: str, *, actor: str) -> list[str]:
-    paths = default_identity_paths()
+def block_email(root: Root, email: str, *, actor: str) -> list[str]:
+    paths = IdentityPaths(root.projects_root)
     return grant_files.block_email(
         paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit
     )
 
 
-def unblock_email(email: str, *, actor: str) -> list[str]:
-    paths = default_identity_paths()
+def unblock_email(root: Root, email: str, *, actor: str) -> list[str]:
+    paths = IdentityPaths(root.projects_root)
     return grant_files.unblock_email(
         paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit
     )
 
 
-def grants() -> dict[str, PrincipalGrant]:
-    return list_grants(default_identity_paths().grants)
+def grants(root: Root) -> dict[str, PrincipalGrant]:
+    return list_grants(IdentityPaths(root.projects_root).grants)
 
 
-def revoke_grant(sub_user_id: str, *, actor: str) -> bool:
-    paths = default_identity_paths()
+def revoke_grant(root: Root, sub_user_id: str, *, actor: str) -> bool:
+    paths = IdentityPaths(root.projects_root)
     return revoke_principal(
         paths.grants, sub_principal_user_id=sub_user_id, actor=actor, audit_path=paths.grants_audit
     )
 
 
-def grant(sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str) -> None:
-    paths = default_identity_paths()
+def grant(
+    root: Root, sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str
+) -> None:
+    paths = IdentityPaths(root.projects_root)
     grant_principal(
         paths.grants,
         sub_principal_user_id=sub_user_id,

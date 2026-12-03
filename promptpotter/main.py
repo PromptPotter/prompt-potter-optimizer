@@ -41,7 +41,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import MAX_UPLOAD_BYTES, RequestBody, StrictModel
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_identity_bundle
-from promptpotter.infrastructure.identity.grants import default_identity_paths
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.presentation.api.deps import (
@@ -69,9 +69,9 @@ logger = logging.getLogger(__name__)
 def _open_server(version: str) -> tuple[Root, IdentityBundle, JobRegistry]:
     """The server's sync preamble, run off the loop once: every step here may wait on a lock."""
     root = land_at_entry(every_treatment=True)
-    bundle = build_identity_bundle(default_identity_paths())
+    bundle = build_identity_bundle(IdentityPaths(root.projects_root))
     # Before any user can find out: what is broken is told now, not at its first use.
-    checked = notices.check_and_tell(root.projects_root)
+    checked = notices.check_and_tell(root)
     print(
         render_server_banner(
             brand_name=settings.BRAND_SERVICE_NAME,
@@ -107,7 +107,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     sweep_task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await sweep_task
-    await asyncio.to_thread(notices.tell_shutdown, registry)
+    await asyncio.to_thread(notices.tell_shutdown, root, registry)
     logger.info("Shutting down %s", settings.BRAND_SERVICE_NAME)
 
 

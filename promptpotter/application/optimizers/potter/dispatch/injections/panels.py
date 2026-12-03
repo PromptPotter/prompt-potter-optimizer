@@ -13,6 +13,7 @@ from promptpotter.application.intelligence.rasch import (
     expected_information,
     expected_score_gain,
 )
+from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     ANSWER_TALLY_ROWS,
@@ -104,8 +105,10 @@ def _r_escalation_panel(b: PotterView) -> list[Item]:
     }[ExplorationBudget(budget)]
     return [
         Item(
-            f"ESCALATION: exploration_budget={budget} "
-            f"(L1 stall: {b.l1_stall_depth} rounds) — {guidance}"
+            TrustedText(
+                f"ESCALATION: exploration_budget={budget} "
+                f"(L1 stall: {b.l1_stall_depth} rounds) — {guidance}"
+            )
         )
     ]
 
@@ -135,7 +138,7 @@ def _r_evidence_health(b: PotterView) -> list[Item]:
             "prompt problem L1 can fix. Do not propose a param change to chase it: name the dead "
             "node in priority_fix and flag that this round's measurement is unreliable."
         )
-    return [Item(body)]
+    return [Item(TrustedText(body))]
 
 
 @signal(
@@ -152,7 +155,7 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
         for tag, layer in (("L2", b.ladder.l2), ("L3", b.ladder.l3))
         if layer.fires > 0
     ]:
-        sections.append(Item("STATUS: " + " · ".join(fires)))
+        sections.append(Item(TrustedText("STATUS: " + " · ".join(fires))))
 
     d = b.diagnostics
     if d is None:
@@ -194,7 +197,7 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
         parts.append("\n".join(nm_lines))
 
     if parts:
-        sections.extend(Item(p, trusted=False) for p in parts)
+        sections.extend(Item(UntrustedText(p)) for p in parts)
 
     if d.n_valid:
         rb = d.rank_buckets
@@ -211,21 +214,23 @@ def _r_diagnostics(b: PotterView) -> list[Item]:
                 rank_line += "\n  " + " | ".join(
                     f"top-{k}: {v:.0%}" for k, v in sorted(d.top_k_accuracy.items())
                 )
-            sections.append(Item(rank_line))
+            sections.append(Item(TrustedText(rank_line)))
 
     # Never a `terminal_node` tally: it counts the node each sample REACHED, a healthy round included.
     if d.error_rate is None or d.warning_rate is None:
-        sections.append(Item("PIPELINE HEALTH: no cell ran"))
+        sections.append(Item(TrustedText("PIPELINE HEALTH: no cell ran")))
     elif d.error_rate > 0 or d.warning_rate > 0:
         sections.append(
             Item(
-                "PIPELINE HEALTH:\n"
-                f"  error_rate: {d.error_rate:.0%} | warning_rate: {d.warning_rate:.0%}"
+                TrustedText(
+                    "PIPELINE HEALTH:\n"
+                    f"  error_rate: {d.error_rate:.0%} | warning_rate: {d.warning_rate:.0%}"
+                )
             )
         )
 
     if (yielded := b.l1_yield) is not None and yielded != 1.0:
-        sections.append(Item(f"POPULATION: yield={yielded:.2f}"))
+        sections.append(Item(TrustedText(f"POPULATION: yield={yielded:.2f}")))
 
     return [*sections, *_evolution(b)]
 
@@ -259,7 +264,7 @@ def _evolution(b: PotterView) -> list[Item]:
         ([], None),
     )
     if overlap is None:
-        return [Item("\n".join(lines))]
+        return [Item(TrustedText("\n".join(lines)))]
     n = len(overlap.positions)
     lines.append(
         f"  origin panel, {n} fixed rows: "
@@ -277,7 +282,7 @@ def _evolution(b: PotterView) -> list[Item]:
             "  read, never adopted: "
             + ", ".join(f"{m.arm.label} {level_text(m.rate, m.unit)}" for m in triggered)
         )
-    return [Item("\n".join(lines))]
+    return [Item(TrustedText("\n".join(lines)))]
 
 
 def _vs_previous_pick(reading: PairedReading | None) -> str | None:
@@ -335,7 +340,7 @@ def _r_axis_memory(b: PotterView) -> list[Item]:
             continue
         label = key.replace("_", " ")
         lines.append(f"  {label}: {val}")
-    return [Item("\n".join(lines) if len(lines) > 1 else "")]
+    return [Item(TrustedText("\n".join(lines) if len(lines) > 1 else ""))]
 
 
 def _query_stem(cell: GradedCell, n: int = 70) -> str:
@@ -453,7 +458,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
         "row, so read it as a live failure mode rather than this round's score. Quote the broken "
         "reasoning step, not just the label):"
     )
-    sections = [Item(header)]
+    sections = [Item(TrustedText(header))]
     for r in plan.shown:
         parts = [f"[{sample_tag(b.position_of[r.key])}] QUERY:\n{_query_excerpt(r)}"]
         if (loss := plan.losses.get(r.key)) is not None:
@@ -479,7 +484,7 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
             )
         if verdict := _judge_verdict(r):
             parts.append(verdict)
-        sections.append(Item("\n".join(parts), trusted=False, row=b.position_of[r.key], whole=True))
+        sections.append(Item(UntrustedText("\n".join(parts)), row=b.position_of[r.key], whole=True))
     return sections
 
 
@@ -561,7 +566,7 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded scorer.
     scored = level_band(labelled, "fitness")
     if scored is None:
-        return [Item("")]
+        return [Item(TrustedText(""))]
 
     tally = (
         f"  you answer : "
@@ -570,11 +575,17 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
         + f"  the truth  : {_tally(truth, n)}"
     )
     return [
-        Item(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.measured_unit)}):"),
-        Item(tally, trusted=False),
         Item(
-            f'  Answering "{top_label}" to EVERY {b.measured_unit} would score {constant:.2f}. '
-            f"You score {scored.value:.2f}."
+            TrustedText(
+                f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.measured_unit)}):"
+            )
+        ),
+        Item(UntrustedText(tally)),
+        Item(
+            TrustedText(
+                f'  Answering "{top_label}" to EVERY {b.measured_unit} would score {constant:.2f}. '
+                f"You score {scored.value:.2f}."
+            )
         ),
     ]
 
@@ -683,10 +694,10 @@ def _miss_row(
         + (" | RAN TO THE OUTPUT CEILING" if ran_to_output_ceiling(r.facts) else "")
     )
     if (said := b.transcript(r)) is None:
-        return Item(row, trusted=False, row=at)
+        return Item(UntrustedText(row), row=at)
     # A row whose transcript is PLACED is not stepped twice; one the budget dropped keeps its step.
     stepped = f"{row} | last step: {tail(said.text, MISS_STEP_CAP)}"
-    return Item(stepped, trusted=False, row=at, short=row)
+    return Item(UntrustedText(stepped), row=at, short=UntrustedText(row))
 
 
 @signal(
@@ -704,11 +715,13 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
             return []
         return [
             Item(
-                f"NOT MEASURED — {len(errored)}/{len(b.parent_rows)} "
-                f"{unit_plural(b.measured_unit)} errored before "
-                "producing an answer. The measurement never happened: there is no miss here to win "
-                "back and no prompt edit that reaches it. Do not propose a mutation to chase this "
-                "round — treat its score as ABSENT, not as a failure."
+                TrustedText(
+                    f"NOT MEASURED — {len(errored)}/{len(b.parent_rows)} "
+                    f"{unit_plural(b.measured_unit)} errored before "
+                    "producing an answer. The measurement never happened: there is no miss here to win "
+                    "back and no prompt edit that reaches it. Do not propose a mutation to chase this "
+                    "round — treat its score as ABSENT, not as a failure."
+                )
             )
         ]
     ordered = _ordered_misses(b)
@@ -738,29 +751,35 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
         f"FAILING SAMPLES ({len(rows)} the parent still misses{held} — its own latest outcome "
         f"per {b.measured_unit}; {'; '.join(order)}):"
     )
-    out = [Item(header)]
+    out = [Item(TrustedText(header))]
     if formless := sum(1 for r in rows if r.grade.answer_form in ("fell_back", "none")):
         out.append(
             Item(
-                f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
-                "where the reply form puts it, so it read a fallback or nothing. A format failure, "
-                "not a reasoning one."
+                TrustedText(
+                    f"{formless} of the {len(rows)} are replies OUT OF FORM: scoring found no answer "
+                    "where the reply form puts it, so it read a fallback or nothing. A format failure, "
+                    "not a reasoning one."
+                )
             )
         )
     if ceiling := sum(1 for r in rows if ran_to_output_ceiling(r.facts)):
         out.append(
             Item(
-                f"{ceiling} of the {len(rows)} RAN TO THE OUTPUT CEILING: each reply hit its token "
-                "limit before it finished, so what was scored is wherever it stopped."
+                TrustedText(
+                    f"{ceiling} of the {len(rows)} RAN TO THE OUTPUT CEILING: each reply hit its token "
+                    "limit before it finished, so what was scored is wherever it stopped."
+                )
             )
         )
     out.extend(rows_out)
     if errored:
         out.append(
             Item(
-                f"({unit_count(len(errored), b.measured_unit)} further errored before answering "
-                "— not misses, and "
-                "not reachable by a prompt edit; the measurement never happened there.)"
+                TrustedText(
+                    f"({unit_count(len(errored), b.measured_unit)} further errored before answering "
+                    "— not misses, and "
+                    "not reachable by a prompt edit; the measurement never happened there.)"
+                )
             )
         )
     return out
@@ -904,14 +923,16 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
     items = (
         [
             Item(
-                "ALREADY TRIED (this cycle, newest round first — every measured edit: one that "
-                "separated from its parent with its score and the parent's cells it gained and "
-                "lost, one inside the noise, eliminated or unread as that alone; one that "
-                "lost here does not improve by "
-                "being proposed again; ↺ marks an idea already tried in an earlier round, in "
-                "whatever field it was written into):"
+                TrustedText(
+                    "ALREADY TRIED (this cycle, newest round first — every measured edit: one that "
+                    "separated from its parent with its score and the parent's cells it gained and "
+                    "lost, one inside the noise, eliminated or unread as that alone; one that "
+                    "lost here does not improve by "
+                    "being proposed again; ↺ marks an idea already tried in an earlier round, in "
+                    "whatever field it was written into):"
+                )
             ),
-            *(Item(ln, trusted=False) for ln in lines),
+            *(Item(UntrustedText(ln)) for ln in lines),
         ]
         if lines
         else []
@@ -920,7 +941,9 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         cells = " · ".join(
             f"{sample_tag(b.position_of[key])} in {c.lost} of {c.tried}" for key, c in lost
         )
-        items.append(Item(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits"))
+        items.append(
+            Item(TrustedText(f"CELLS THE PARENT'S RUN HIT THAT EDITS KEEP MISSING: {cells} edits"))
+        )
     return items
 
 
@@ -969,7 +992,9 @@ def _r_measurand(b: PotterView) -> list[Item]:
         # The cell formula IS the grade, so a fitness block would restate the θ line's input.
         return [
             Item(
-                f"ELECTION — a round is won {b.crowning_rule}{theta}. Round fitness {fitness:.3f}."
+                TrustedText(
+                    f"ELECTION — a round is won {b.crowning_rule}{theta}. Round fitness {fitness:.3f}."
+                )
             )
         ]
     body = render_composite_fitness_block(fitness, b.evaluators, b.composite_formula)
@@ -981,7 +1006,7 @@ def _r_measurand(b: PotterView) -> list[Item]:
         "REPORTED FITNESS — the headline number and the degradation scale:",
         *(f"  {ln}" for ln in body),
     ]
-    return [Item("\n".join(lines))]
+    return [Item(TrustedText("\n".join(lines)))]
 
 
 def detectable_rows(b: PotterView) -> int | None:
@@ -1007,10 +1032,12 @@ def _r_detectable_move(b: PotterView) -> list[Item]:
     n = len(b.latest_sample_keys)
     return [
         Item(
-            f"DETECTABLE MOVE — an edit must win ≈{rows} more of this round's {n} "
-            f"{unit_plural(b.measured_unit)} than the parent to separate from it "
-            f"(P > {b.admission:.0%}, 80% power); "
-            "smaller is noise, so prefer one large-effect edit to several small ones."
+            TrustedText(
+                f"DETECTABLE MOVE — an edit must win ≈{rows} more of this round's {n} "
+                f"{unit_plural(b.measured_unit)} than the parent to separate from it "
+                f"(P > {b.admission:.0%}, 80% power); "
+                "smaller is noise, so prefer one large-effect edit to several small ones."
+            )
         )
     ]
 
@@ -1049,8 +1076,10 @@ def _r_confounds(b: PotterView) -> list[Item]:
         return []
     return [
         Item(
-            "LIVE CAVEATS — states where the numbers above are not what they look like:\n"
-            + "\n".join(f"  {r}" for r in rows)
+            TrustedText(
+                "LIVE CAVEATS — states where the numbers above are not what they look like:\n"
+                + "\n".join(f"  {r}" for r in rows)
+            )
         )
     ]
 
@@ -1061,4 +1090,4 @@ def _r_budget_state(b: PotterView) -> list[Item]:
     if b.spend_budget_usd:
         used = "?" if b.spend_used_usd is None else usd_text(b.spend_used_usd)
         parts.append(f"spend {used} of {usd_text(b.spend_budget_usd)}")
-    return [Item(" · ".join(parts))]
+    return [Item(TrustedText(" · ".join(parts)))]

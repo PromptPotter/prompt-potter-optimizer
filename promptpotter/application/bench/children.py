@@ -8,6 +8,7 @@ from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, Variatio
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelineParams
 from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
+from promptpotter.domain.value_tree import Delivery, visibility_of
 
 _JSON_TYPE_TO_PY: dict[str, tuple[type, ...]] = {
     "string": (str,),
@@ -231,6 +232,30 @@ def length_failures(
             allowed=[str(budget)],
             reason=ValidationReason.OVER_CEILING,
         )
+    ]
+
+
+# The spec's `SKILL.md` limit, 500 lines, less the 5 `connectors/harbor.py::_write_skill` writes
+# above the body (`---`, `name`, `description`, `---`, a blank line).
+SKILL_BODY_MAX_LINES = 500 - 5
+
+
+def skill_body_failures(
+    child: OptSearchPoint, schema: PipelineSchema, delivery: Delivery
+) -> list[ValidationFailure]:
+    """The WHOLE body, never the delta: the limit is the file's, crossed by a line grown from 499.
+    Only where the prompt is a skill the agent opens (``on_demand``)."""
+    if visibility_of(delivery) != "on_demand":
+        return []
+    return [
+        ValidationFailure(
+            axis=f"{node.name}.prompt",
+            value=f"{lines} lines",
+            allowed=[str(SKILL_BODY_MAX_LINES)],
+            reason=ValidationReason.OVER_CEILING,
+        )
+        for node in schema.prompt_nodes()
+        if (lines := len(child.render(node).strip().splitlines())) > SKILL_BODY_MAX_LINES
     ]
 
 

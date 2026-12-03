@@ -102,7 +102,8 @@ def _cap_runaway(
         kept.append(item)
         used += step
     if not kept:
-        kept = [Item(items[0].text[:cap] + "…", items[0].trusted)]
+        head = items[0].text
+        kept = [Item(type(head)(head[:cap] + "…"))]
     return kept, RoundWarningRecord(
         kind="injection_budget_overrun",
         message=(
@@ -422,7 +423,7 @@ class PotterView:
     def pipeline_schema(self) -> PipelineSchema:
         """`l1_target_schema`'s: what any potter node may say L1 can write."""
         target = self.ctx.read(Target)
-        return l1_target_schema(target.schema)
+        return l1_target_schema(target.schema, target.nodes_ran)
 
     @property
     def prompt_nodes(self) -> list[PipelineNode]:

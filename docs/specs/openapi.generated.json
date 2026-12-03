@@ -18049,6 +18049,30 @@
             "title": "Round",
             "type": "integer"
           },
+          "scale_refusal": {
+            "description": "Why `estimate` pooled none of `values` (`metric_catalogue.py::scale_refusal`): a θ-unit metric over cells on more than one scale; `\"\"` where it pooled.",
+            "title": "Scale Refusal",
+            "type": "string"
+          },
+          "scales": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "1PL",
+                    "2PL"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "description": "Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell read on no θ scale is absent.",
+            "title": "Scales",
+            "type": "object"
+          },
           "scenario": {
             "anyOf": [
               {
@@ -18138,6 +18162,8 @@
           "spend_to_round",
           "cell_means",
           "values",
+          "scales",
+          "scale_refusal",
           "estimate",
           "n_cells",
           "unscorable_cells"
@@ -18663,6 +18689,33 @@
         "title": "UnreadPair",
         "type": "object"
       },
+      "UnreadableSandbox": {
+        "additionalProperties": false,
+        "description": "An inner sandbox whose owner file does not parse: kept, and no account's.",
+        "properties": {
+          "bytes": {
+            "title": "Bytes",
+            "type": "integer"
+          },
+          "key": {
+            "description": "The sandbox's directory name",
+            "title": "Key",
+            "type": "string"
+          },
+          "why": {
+            "description": "Why its owner file does not parse",
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "bytes",
+          "why"
+        ],
+        "title": "UnreadableSandbox",
+        "type": "object"
+      },
       "UnstartedCampaign": {
         "additionalProperties": false,
         "description": "An open check-in, listed as a campaign: no Start has minted it, so it has no cycle, cycle,\nline or run. Its `address` is the draft id Start mints from and its `delete` discards.",
@@ -18816,6 +18869,7 @@
           "not_in_block_pool",
           "citation_not_in_panel",
           "over_ceiling",
+          "injected_markup",
           "edit_anchor_not_one_span",
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
@@ -19450,6 +19504,21 @@
             "description": "What this account holds on disk — campaigns + other, + the archive home when the account owns it",
             "title": "Total Bytes",
             "type": "integer"
+          },
+          "unreadable_sandboxes": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UnreadableSandbox"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Inner sandboxes whose owner file does not parse, counted in no account's total: the host's report lists them; null on any other account's, which cannot see them",
+            "title": "Unreadable Sandboxes"
           }
         },
         "required": [
@@ -19458,7 +19527,8 @@
           "archive_home_owner",
           "archive_home_bytes",
           "other_bytes",
-          "campaigns"
+          "campaigns",
+          "unreadable_sandboxes"
         ],
         "title": "WorkspaceStorageResponse",
         "type": "object"

@@ -4,7 +4,7 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from promptpotter.domain.ruler import THETA_CAVEAT_INFO, ThetaCaveat
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, CalibrationModel, ThetaCaveat
 from promptpotter.domain.strict_model import FrozenModel
 
 
@@ -66,4 +66,11 @@ class InnerCellFacts(FrozenModel):
     )
     tokens: int | None = Field(
         description="Tokens used, cumulative across attempts; reporting only, as `sent_usd`"
+    )
+    calibration_model: CalibrationModel | None = Field(
+        description="The model its level series' scale was fitted under; null where the series is "
+        "absent or its ruler is cold"
+    )
+    nodes_called: list[str] = Field(
+        description="Sorted, each node its run's ledger banked a call of: the nodes that ran"
     )

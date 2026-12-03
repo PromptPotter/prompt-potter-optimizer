@@ -77,7 +77,8 @@ function read<K extends keyof ReadAnswers, T extends ReadAnswers[K] | null = Rea
 
 // The feed's subjects (`StampedFeedFrame.subject`), matched by prefix: what the account filed (`account`:
 // its commands, drafts and workspace state), a store's campaigns, cycles and ledgers (`store:` and the
-// hops above it; bare, every store), the machine's slots. A read naming none reads once; one standing on
+// hops above it; bare, every store, and `store:exhibit`, the host's exhibit a follower reads), the
+// machine's slots. A read naming none reads once; one standing on
 // both names both. `ACCOUNT` is also an account-level command's scope.
 export const ACCOUNT = "account";
 const STORES = "store:";

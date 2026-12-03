@@ -29,8 +29,10 @@ recalled. What the code already enforces is named by its symbol only.
    [spec](https://agentskills.io/specification), read): frontmatter is a closed set — `name` (≤64
    chars, lowercase, digits, hyphens, equal to the directory), `description` (≤1024), optional
    `license`, `compatibility` (≤500), `metadata`, `allowed-tools`; body under ~5000 tokens, file
-   under 500 lines. The frontmatter is written with a fixed `description`; the body limit and
-   security floor are a prompt directive, not a validator.
+   under 500 lines. The frontmatter is written with a fixed `description`; a body making a file over
+   500 lines is refused at admission (`children.py::skill_body_failures`), for every optimizer. The
+   ~5000 tokens are not enforced: no tokenizer for the target model is observed, and a guessed one
+   would be a bound read as a measurement.
 
 ## SKILL — the skilled-agent target
 
@@ -50,7 +52,9 @@ recalled. What the code already enforces is named by its symbol only.
 - **A security floor**: [SkillSpector](https://github.com/nvidia/skillspector) (71 patterns, risk > 50
   = do not install), [Cisco skill-scanner](https://github.com/cisco-ai-defense/skill-scanner); attacks
   include hidden instructions, invisible Unicode Tag characters and agent-settings injection
-  (CVE-2025-59536). Unicode Tag characters are not screened today.
+  (CVE-2025-59536). Unicode Tag characters are not screened today. An L1 edit adding a chat-role
+  or fence tag is refused (`validators.py::l1_text_free_of_markup`); the tags are the whole rule:
+  an honest skill body names paths and `$HOME`-style variables, so neither is ever refused.
 - **Executable skills transfer; prose skills are unproven** ([SkillWeaver](https://arxiv.org/abs/2504.07079):
   +54% WebArena strong → weak as callable APIs). Our target is prose — the open question.
 

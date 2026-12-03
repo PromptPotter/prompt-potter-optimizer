@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from collections.abc import Iterable, Mapping
 
 from pydantic import Field, computed_field
@@ -9,7 +10,9 @@ from promptpotter.application.scoring.formula.compiler import (
     compile_expression,
 )
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
+from promptpotter.domain.l4.proxies import THETA_TERMS, inner_facts_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
+from promptpotter.domain.ruler import CalibrationModel
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.errors import BadRequestError
@@ -77,10 +80,41 @@ def available_channels(
     return frozenset.intersection(*per_campaign) if per_campaign else frozenset()
 
 
-def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None:
-    """No bracket below two cells; ``None`` on none."""
+def cell_scales(rows: Iterable[GradedCell]) -> dict[str, CalibrationModel | None]:
+    """Keyed as `cell_channels`: each L4 cell's own θ scale; a row carrying no inner facts reads on
+    none and is absent."""
+    return {
+        row.facts.query: facts.calibration_model
+        for row in rows
+        if (facts := inner_facts_of(row.facts.pipeline)) is not None
+    }
+
+
+@functools.cache
+def _reads_theta(expression: str) -> bool:
+    """A custom `expr:` is typed `score`, so its names are what tell."""
+    return bool(compile_expression(expression, source="metric").names & THETA_TERMS)
+
+
+def scale_refusal(metric: MetricSpec, scales: Iterable[CalibrationModel | None]) -> str:
+    """``""`` where the cells may pool; else why not: a θ-unit metric over more than one scale (a
+    cold ruler, `None`, is a scale of its own)."""
+    spanned = set(scales)
+    if len(spanned) < 2 or not (metric.unit == "theta" or _reads_theta(metric.expression)):
+        return ""
+    named = ", ".join(sorted(model or "cold ruler" for model in spanned))
+    return (
+        f"{metric.axis_label} is read on each cell's own θ scale, and these cells span "
+        f"{named}: a mean over them averages numbers on different rulers, so none is served."
+    )
+
+
+def merge_cells(
+    values: dict[str, float], metric: MetricSpec, scales: Mapping[str, CalibrationModel | None]
+) -> Estimate | None:
+    """No bracket below two cells; ``None`` on none, or where `scale_refusal` refuses them."""
     ordered = [values[c] for c in sorted(values)]
-    if not ordered:
+    if not ordered or scale_refusal(metric, (scales[c] for c in values if c in scales)):
         return None
     # Unbounded: a merged metric may be a lift.
     value, lo, hi, _, se = paired_mean_t(ordered, [0.0] * len(ordered))
@@ -203,6 +237,9 @@ _ENTRIES: tuple[MetricSpec, ...] = (
         higher_is_better=False,
         description="Where the true answer landed in the pipeline's ranking. Lower is better.",
     ),
+)
+assert {m.expression for m in _ENTRIES if m.unit == "theta"} == THETA_TERMS, (
+    "one spelling of a θ-unit term"
 )
 
 

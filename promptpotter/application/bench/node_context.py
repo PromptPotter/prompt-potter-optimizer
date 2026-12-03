@@ -13,6 +13,7 @@ from promptpotter.application.bench.children import (
     length_failures,
     overlay_failures,
     placeholder_failures,
+    skill_body_failures,
 )
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
 from promptpotter.application.intelligence.earned_blocks import (
@@ -54,6 +55,7 @@ from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
+from promptpotter.domain.l4.proxies import inner_facts_of
 from promptpotter.domain.opt_search_point import (
     OPERATOR_SOURCE,
     EvidenceGrounding,
@@ -490,6 +492,16 @@ class BenchTarget(_BenchRead, Target):
         )
         return earned_blocks_for(session.store, self._cycle.survey, signature)
 
+    @property
+    def nodes_ran(self) -> frozenset[str] | None:
+        facts = [
+            facts
+            for rnd in self._cycle.rounds
+            for cell in rnd.results
+            if (facts := inner_facts_of(cell.facts.pipeline)) is not None
+        ]
+        return frozenset(n for f in facts for n in f.nodes_called) if facts else None
+
 
 class BenchCalls(_BenchRead, Calls):
     """Its own node's model, called under the run's ledger and reuse cache."""
@@ -589,7 +601,10 @@ class BenchChildren(_BenchRead, Children):
             evidence_grounding=evidence_grounding,
         )
         individual = configured(derived, schema)
-        admitted = admission_failures(individual, config, schema, carried=carried)
+        admitted = [
+            *admission_failures(individual, config, schema, carried=carried),
+            *skill_body_failures(individual, schema, self._delivery(individual)),
+        ]
         bounded = length_failures(individual, parents[0], self._round.optimizer.length_budget)
         return Proposal(
             individual=individual,
@@ -636,13 +651,18 @@ class BenchChildren(_BenchRead, Children):
             *overlay_failures(config, schema, running=individual.pipeline_params),
         ]
         if individual.prompts != proposal.individual.prompts:
+            # The verdicts its prompts were read for are replaced, never stacked.
+            body = skill_body_failures(
+                proposal.individual, schema, self._delivery(proposal.individual)
+            )
             failures = [
                 *(
                     f
                     for f in failures
-                    if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER
+                    if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body
                 ),
                 *placeholder_failures(individual, schema),
+                *skill_body_failures(individual, schema, self._delivery(individual)),
             ]
             if (budget := self._round.optimizer.length_budget) is not None:
                 # The verdict its mint booked is replaced, never stacked.
@@ -654,6 +674,12 @@ class BenchChildren(_BenchRead, Children):
         merged = {n: {**held.get(n, {}), **config.get(n, {})} for n in (*held, *config)}
         return proposal.model_copy(
             update={"individual": individual, "overlay": merged, "validation_failures": failures}
+        )
+
+    def _delivery(self, individual: OptSearchPoint) -> Delivery:
+        """Read off the child's own params: they choose whether its body ships as a `SKILL.md`."""
+        return self._cycle.session.backend_client.connector.prompt_delivery(
+            individual.pipeline_params
         )
 
     def _demo_keys(

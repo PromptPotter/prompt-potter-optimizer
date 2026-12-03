@@ -106,7 +106,7 @@ async def cmd_close_admission(args: argparse.Namespace) -> CommandResult:
 
 
 async def cmd_health(args: argparse.Namespace) -> CommandResult:
-    checked = await asyncio.to_thread(notices.check_and_tell, args.root.projects_root)
+    checked = await asyncio.to_thread(notices.check_and_tell, args.root)
     return CommandResult(
         data={one.probe.name: one.reading._asdict() for one in checked},
         # The state leads each line: `deploy-linux/update.sh` reads it.
@@ -118,7 +118,7 @@ async def cmd_health(args: argparse.Namespace) -> CommandResult:
 async def cmd_trail(args: argparse.Namespace) -> CommandResult:
     email = args.email.strip()
     trail = (
-        trail_by_email(args.root.projects_root, email)
+        trail_by_email(args.root, email)
         if email
         else tenant_trail(local_stores(args.root, tenant=args.tenant))
     )

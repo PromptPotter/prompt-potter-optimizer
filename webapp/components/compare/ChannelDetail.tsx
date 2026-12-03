@@ -136,6 +136,7 @@ export function ChannelDetail({ item, ownNote, points, spec, run }: ChannelProps
       {rulerNote && headline && (
         <Said tone="warn" label={reading.comparable_note} />
       )}
+      {reading.scale_refusal && <Said tone="warn" label={reading.scale_refusal} />}
 
       <div className="cmp-channel-line">
         <Term

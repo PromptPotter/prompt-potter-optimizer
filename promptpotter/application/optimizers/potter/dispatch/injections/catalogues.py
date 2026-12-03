@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
     AXES_ENUM_PREVIEW,
@@ -110,7 +111,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
             lines.extend(_schema_toggle_block(b.matcher))
-    return [Item("\n".join(lines))]
+    return [Item(TrustedText("\n".join(lines)))]
 
 
 # `off` renders nothing, so the slot is bit-for-bit a no-pool ablation run.
@@ -135,7 +136,7 @@ def _r_block_pool(b: PotterView) -> list[Item]:
     for field, blocks in window.items():
         lines.append(f"  {field}:")
         lines.extend(f"    - {f'{blk.id}: ' if closed else ''}{blk.text}" for blk in blocks)
-    return [Item("\n".join(lines))]
+    return [Item(TrustedText("\n".join(lines)))]
 
 
 @signal(
@@ -166,12 +167,13 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
         f"Parent's shots — {shown}. Below: those, then {len(window)} of the {len(others)} others."
     )
     return [
-        Item(header),
+        Item(TrustedText(header)),
         *(
             Item(
-                f"{sample_tag(s.id)} {' '.join(s.query.split())[:DEMO_QUERY_STEM]} -> "
-                f"{str(s.ground_truth)[:ANSWER_LABEL_STEM]}",
-                trusted=False,
+                UntrustedText(
+                    f"{sample_tag(s.id)} {' '.join(s.query.split())[:DEMO_QUERY_STEM]} -> "
+                    f"{str(s.ground_truth)[:ANSWER_LABEL_STEM]}"
+                ),
             )
             for s in (*current, *window)
         ),
@@ -187,7 +189,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
         "main's, so a child invents nothing. Pick a donor measured strong where the main is "
         "weak, and say in `changes_description` what it brings."
     )
-    items = [Item(header)]
+    items = [Item(TrustedText(header))]
     for entry in b.recombination_pool:
         loci = entry.individual.loci()
         main = " main" if entry.main else ""
@@ -203,7 +205,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
             )
             for locus in b.recombination_loci
         )
-        items.append(Item("\n".join(lines)))
+        items.append(Item(TrustedText("\n".join(lines))))
     return items
 
 
@@ -239,9 +241,11 @@ def _r_l1_signal_catalogue(b: PotterView) -> list[Item]:
     mandatory = sorted(NODE_LAYOUTS["l1_generate"].mandatory - b.silent_l1_panels)
     return [
         Item(
-            "L1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal "
-            "enum; pick from there and invent nothing.\n"
-            "  The one rule it cannot state: after your edit is applied, each of these must still sit "
-            f"under SOME slot, or the whole edit rolls back —\n    {', '.join(mandatory)}"
+            TrustedText(
+                "L1 LAYOUT — the response schema's `l1_layout` carries the legal slots and the signal "
+                "enum; pick from there and invent nothing.\n"
+                "  The one rule it cannot state: after your edit is applied, each of these must still sit "
+                f"under SOME slot, or the whole edit rolls back —\n    {', '.join(mandatory)}"
+            )
         )
     ]

@@ -7,6 +7,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
+from promptpotter.application.optimizers.fence import TrustedText, UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS
 from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -178,10 +179,18 @@ def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
     return dict(roster.values())
 
 
-def l1_target_schema(schema: PipelineSchema) -> PipelineSchema:
-    """The target as every potter node reads it: `L1_HELD_PROMPT_FIELDS` held on each prompt node."""
+def l1_target_schema(schema: PipelineSchema, nodes_ran: frozenset[str] | None) -> PipelineSchema:
+    """The target as every potter node reads it: `L1_HELD_PROMPT_FIELDS` held on each prompt node,
+    and a node *nodes_ran* (`Target.nodes_ran`) observed never running held whole."""
     held = NodeSearchNarrowing(prompt_fields_held=list(L1_HELD_PROMPT_FIELDS))
-    return schema.narrow({node.name: held for node in schema.prompt_nodes()})
+    return schema.narrow(
+        {
+            node.name: held
+            if nodes_ran is None or node.name in nodes_ran
+            else NodeSearchNarrowing(param_keys=[], prompt_fields_held=list(node.prompt_fields))
+            for node in schema.prompt_nodes()
+        }
+    )
 
 
 class InjectionKind(enum.StrEnum):
@@ -233,16 +242,15 @@ class RecombinationOffer(NamedTuple):
 
 @dataclass(frozen=True)
 class Item:
-    """``trusted=False`` marks dataset-derived text; the fence around it is the composition's to emit."""
+    """An ``UntrustedText`` is dataset-derived; the fence around it is the composition's to emit."""
 
-    text: str
-    trusted: bool = True
+    text: TrustedText | UntrustedText
     # The `[#id]` row this item is about: a grounding citing that row is searched in it.
     row: int | None = None
     # It quotes its row whole.
     whole: bool = False
     # What it says instead once a placed item, in any panel, quotes its row whole.
-    short: str | None = None
+    short: TrustedText | UntrustedText | None = None
 
 
 Renderer = Callable[["PotterView"], list[Item]]

@@ -306,7 +306,10 @@ the origin gate on the verdict; `survey_proposal`; L4 admission; the `at_init` a
 
 A probe round spends its budget on ONE narrow question: the target picked from measurement (a peaked
 axis, a recurring failure cluster), `n_variants` widened for that round, samples chosen by relevance to
-the hypothesis. `L2ContextOutput` carries no `action` field for it yet.
+the hypothesis. `L2ContextOutput` carries no `action` field for it yet. It chooses which rows a round
+measures, so it is built with the loop's row choice (one hook choosing rows at each block close), which
+answers three things with the offline replay: an L2 reply field or a verdict the loop imposes; whether the
+widening ends with the round (a landed L2 steer persists today); and which rows are relevant.
 
 ## Turns — the unsupervised limit
 
@@ -404,8 +407,9 @@ skill walking the user's assistant through it. *Closes:* such a person finishes 
 
 ## Connectors
 
-- **Prompt-injection Phase 2:** `TrustedText`/`UntrustedText` renderer types, injection-echo validators,
-  a repeat-detection circuit breaker.
+- **Prompt-injection Phase 2:** the renderer types and the added-tag refusal stand (raw paths and env names
+  are never an echo rule: honest skill bodies name them). Owed: a repeat-detection circuit breaker, once a
+  run has measured an `injected_markup` refusal to trip on.
 - **The connector as a unit:** the operator picks a connector, not a backend URL. Owed: `Connector`
   (`connectors/protocol.py`) served by `GET /connectors` as a generated type, the webapp drawing every
   connector from it alone; the chat hero is connector ⊃ pipeline ⊃ node; a mode is a node-config key with
@@ -447,8 +451,9 @@ a declared step as a NODE, so `campaign_config.exclude_nodes` selects steps.
 ## Evolving agent harnesses
 
 The artifact becomes a skilled agent's harness through `connectors/harbor.py`, each skill measured
-separately. Owed: an L1 rule rejecting an over-long skill body; the no-skill arm beside the search;
-skill routing before the library grows.
+separately; a body over the spec's 500-line file is refused at admission, for every optimizer. Owed: the
+no-skill arm, a compare-purpose head-to-head arm (measuring a skill against none is a comparison); skill
+routing before the library grows.
 
 ## Small open items
 

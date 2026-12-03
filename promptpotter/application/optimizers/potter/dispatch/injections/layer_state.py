@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Collection, Sequence
 
+from promptpotter.application.optimizers.fence import TrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     CRITIQUE_MAX_CHARS,
     L3_NOTE_MAX_CHARS,
@@ -51,7 +52,7 @@ _PLAN_HEADER = "PLAN:\n"
 )
 def _r_plan(b: PotterView) -> list[Item]:
     plan = b.l3.plan
-    return [Item(f"{_PLAN_HEADER}{plan}" if plan else "")]
+    return [Item(TrustedText(f"{_PLAN_HEADER}{plan}" if plan else ""))]
 
 
 _NOTE_HEADER = "L3 NOTE TO L2:\n"
@@ -65,7 +66,7 @@ _NOTE_HEADER = "L3 NOTE TO L2:\n"
 )
 def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
     note = b.l3.note
-    return [Item(f"{_NOTE_HEADER}{note}" if note else "")]
+    return [Item(TrustedText(f"{_NOTE_HEADER}{note}" if note else ""))]
 
 
 _TARGET_PROMPT_HEADER = (
@@ -103,7 +104,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
             f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}"
             for locus, text, held in fields
         )
-    return [Item("\n\n".join(sections))]
+    return [Item(TrustedText("\n\n".join(sections)))]
 
 
 @signal(
@@ -114,7 +115,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
 )
 def _r_l1_overrides(b: PotterView) -> list[Item]:
     overrides = l1_overrides(b.steer)
-    return [Item(f"CURRENT L1 CONFIG: {json.dumps(overrides)}" if overrides else "")]
+    return [Item(TrustedText(f"CURRENT L1 CONFIG: {json.dumps(overrides)}" if overrides else ""))]
 
 
 @signal(
@@ -138,8 +139,10 @@ def _r_l1_layout(b: PotterView) -> list[Item]:
         )
     return [
         Item(
-            "CURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads "
-            "there today:\n" + "\n".join(lines)
+            TrustedText(
+                "CURRENT L1 LAYOUT — each slot of l1_generate's OWN prompt, and the panels it reads "
+                "there today:\n" + "\n".join(lines)
+            )
         )
     ]
 
@@ -161,7 +164,7 @@ def _r_task_context(b: PotterView) -> list[Item]:
     if not pairs and not body:
         return []
     lines = ["TASK CONTEXT:", *(f"  {k}: {v}" for k, v in pairs)]
-    return [Item("\n".join(lines) + (f"\n\n{body}" if body else ""))]
+    return [Item(TrustedText("\n".join(lines) + (f"\n\n{body}" if body else "")))]
 
 
 # What bounds the critique panel: a cluster's size is its count, and a target needs only two of its rows.
@@ -192,7 +195,7 @@ def critique_axes(b: PotterView) -> tuple[str, ...]:
     citable=False,
 )
 def _r_critique_axes(b: PotterView) -> list[Item]:
-    return [Item(", ".join(critique_axes(b)))]
+    return [Item(TrustedText(", ".join(critique_axes(b))))]
 
 
 def format_l1_critique_for_prompt(
@@ -237,7 +240,7 @@ def format_l1_critique_for_prompt(
     citable=True,
 )
 def _r_critique(b: PotterView) -> list[Item]:
-    return [Item(format_l1_critique_for_prompt(b.critique, critique_axes(b)))]
+    return [Item(TrustedText(format_l1_critique_for_prompt(b.critique, critique_axes(b))))]
 
 
 _SKILL_TIERS_TEXT = (
@@ -259,7 +262,7 @@ _SKILL_TIERS_TEXT = (
 def _r_skill_tiers(b: PotterView) -> list[Item]:
     if visibility_of(b.prompt_delivery) != "on_demand":
         return []
-    return [Item(_SKILL_TIERS_TEXT)]
+    return [Item(TrustedText(_SKILL_TIERS_TEXT))]
 
 
 _REBASE_CAPABILITY_TEXT = (
@@ -293,14 +296,14 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
     )
     directive = _REBASE_CAPABILITY_TEXT + (_SCHEMA_RENAME_UNLOCK_TEXT if unlockable else "")
     if not b.reelect_offer:
-        return [Item(directive)]
+        return [Item(TrustedText(directive))]
     # The one carrier of the labels `fork_proposal.stand_on` names, so it renders only beside the field.
     rounds = b.measured_rounds
     lines = [_election_line(row, rounds) for row in election_table_rows(rounds)]
     stand = [f"  {label}: {_stand_on_read(s.reading)}" for label, s in b.reelect_offer.items()]
     return [
-        Item(directive + _STAND_ON_TEXT),
-        Item("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand])),
+        Item(TrustedText(directive + _STAND_ON_TEXT)),
+        Item(TrustedText("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand]))),
     ]
 
 
@@ -397,5 +400,9 @@ def _r_terminate_capability(b: PotterView) -> list[Item]:
     if (starved := b.terminate_offer) is None:
         return []
     return [
-        Item(_TERMINATE_CAPABILITY_TEXT.format(node=starved, unit=unit_plural(b.measured_unit)))
+        Item(
+            TrustedText(
+                _TERMINATE_CAPABILITY_TEXT.format(node=starved, unit=unit_plural(b.measured_unit))
+            )
+        )
     ]

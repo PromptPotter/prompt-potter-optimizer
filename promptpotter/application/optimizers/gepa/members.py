@@ -29,7 +29,7 @@ from promptpotter.application.optimizer_contract import (
     Target,
 )
 from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on
-from promptpotter.application.optimizers.fence import fence_untrusted
+from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown
 from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
 from promptpotter.application.scoring.row_diagnostics import cell_feedback
@@ -90,7 +90,9 @@ def reflection_prompt(ctx: NodeContext, *, instruction: str, rows: Iterable[Grad
     return (
         ctx.read(Calls)
         .prompt()
-        .compile_prompt(current_instruction=instruction, examples=fence_untrusted(examples))
+        .compile_prompt(
+            current_instruction=instruction, examples=fence_untrusted(UntrustedText(examples))
+        )
     )
 
 

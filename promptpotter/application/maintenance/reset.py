@@ -20,6 +20,7 @@ from promptpotter.infrastructure.store.io import (
     unlink_robust,
 )
 from promptpotter.infrastructure.store.layout import (
+    SandboxOwner,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     draft_claim_path,
@@ -28,7 +29,7 @@ from promptpotter.infrastructure.store.layout import (
     drafts_root_dir_for,
     in_inner_sandbox,
     inner_sandboxes_dir,
-    read_sandbox_owner,
+    sandbox_owner_rows,
     tenant_workspace,
 )
 from promptpotter.shared.errors import ConflictError
@@ -56,13 +57,10 @@ class ResetPlan:
 
 def _owned_sandboxes(projects_root: Path, tenant_id: str) -> list[Path]:
     """A sandbox naming no owner is no tenant's: only a reset of every tenant takes it."""
-    inner = inner_sandboxes_dir(projects_root)
     return [
         sandbox
-        for sandbox in (sorted(inner.iterdir()) if inner.is_dir() else ())
-        if sandbox.is_dir()
-        and (owner := read_sandbox_owner(sandbox)) is not None
-        and owner.tenant_id == tenant_id
+        for sandbox, owner in sandbox_owner_rows(inner_sandboxes_dir(projects_root))
+        if isinstance(owner, SandboxOwner) and owner.tenant_id == tenant_id
     ]
 
 

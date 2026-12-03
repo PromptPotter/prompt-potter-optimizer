@@ -16,9 +16,10 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, NamedTuple
 
+from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.visit_records import (
     VisitRecord,
-    default_visit_record_store,
+    visit_record_store,
 )
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 
@@ -58,6 +59,7 @@ _AGENT_NAME = re.compile(r"[A-Za-z][\w.-]*(?:bot|crawler|spider|indexer|Preview)
 
 
 def keep_visit(
+    root: Root,
     *,
     ip: str,
     country: str,
@@ -79,7 +81,7 @@ def keep_visit(
         "ua": ua[:_FIELD_CHARS],
         "referrer": referrer[:_FIELD_CHARS],
     }
-    default_visit_record_store().keep(OUTSIDE_REQUESTS, VisitRecord(at=utcnow_iso(), row=row))
+    visit_record_store(root).keep(OUTSIDE_REQUESTS, VisitRecord(at=utcnow_iso(), row=row))
 
 
 def _hunted(row: dict[str, Any]) -> list[str]:
@@ -253,21 +255,21 @@ def visits_digest(
     return VisitsDigest(day=day, text="\n".join(lines), ring=bool(answered))
 
 
-def due_digest() -> VisitsDigest | None:
+def due_digest(root: Root) -> VisitsDigest | None:
     """The day's digest once its hour has passed on this box's clock, if it was not told yet."""
     at = time.time()
     local = datetime.fromtimestamp(at).astimezone()
     day = local.date().isoformat()
-    store = default_visit_record_store()
+    store = visit_record_store(root)
     if local.hour < _DIGEST_HOUR or any(r.row["day"] == day for r in store.kept(_DIGESTS)):
         return None
     return visits_digest(store.kept(OUTSIDE_REQUESTS), day=day, now=at, began=store.began())
 
 
-def mark_told(digest: VisitsDigest) -> None:
+def mark_told(root: Root, digest: VisitsDigest) -> None:
     """Kept only once heard, so a refused send is retried; whatever is past retention, in either
     table, goes with it."""
-    store = default_visit_record_store()
+    store = visit_record_store(root)
     row = {"day": digest.day, "text": digest.text, "rang": digest.ring}
     store.keep(_DIGESTS, VisitRecord(at=utcnow_iso(), row=row))
     before = time.time() - _KEEP_DAYS * 24 * 3600

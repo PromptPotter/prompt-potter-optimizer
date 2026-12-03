@@ -144,6 +144,7 @@ function ChannelNotes({
         />
       )}
       {rulerNote && <Said tone="warn" label={reading.comparable_note} />}
+      {reading.scale_refusal && <Said tone="warn" label={reading.scale_refusal} />}
       {reading.human_intervened && (
         <Said
           tone="warn"

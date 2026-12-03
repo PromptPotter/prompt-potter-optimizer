@@ -36,7 +36,7 @@ from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.records.workspace import HealthReader, HealthRecord, HealthState
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.identity.accounts import build_identity_bundle
-from promptpotter.infrastructure.identity.grants import default_identity_paths
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import CodeExchangeError
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.openai_compat import ProviderSpec
@@ -231,11 +231,11 @@ def _webapp_probe() -> Probe:
     return Probe(WEBAPP_BUNDLE, check, REBUILD)
 
 
-def probes() -> list[Probe]:
+def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend
     included, every configured sign-in provider, every LLM key, the operator's channel where one is configured, and a
     checkout's built page."""
-    paths = default_identity_paths()
+    paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
         provider: partial(client.exchange_code, code=_NOBODYS_CODE, nonce=_NOBODYS_CODE)
@@ -354,8 +354,9 @@ async def _read(probe: Probe, last: HealthRecord | None) -> Reading:
     return await probe.check()
 
 
-async def check(projects_root: Path) -> list[Checked]:
-    roster = probes()
+async def check(root: Root) -> list[Checked]:
+    projects_root = root.projects_root
+    roster = probes(root)
     last = standing(projects_root)
     readings = await asyncio.gather(*(_read(probe, last.get(probe.name)) for probe in roster))
     return [
@@ -390,14 +391,14 @@ def row(checked: Checked) -> str:
     return f"{said}; fix: {checked.probe.fix}" if checked.reading.state == "broken" else said
 
 
-def briefing(projects_root: Path) -> dict[str, dict[str, str | None]]:
+def briefing(root: Root) -> dict[str, dict[str, str | None]]:
     """Every probe's standing state, since when, and its fix."""
-    last = standing(projects_root)
+    last = standing(root.projects_root)
     return {
         probe.name: {
             "state": last[probe.name].state if probe.name in last else "held",
             "since": last[probe.name].timestamp if probe.name in last else None,
             "fix": probe.fix,
         }
-        for probe in probes()
+        for probe in probes(root)
     }

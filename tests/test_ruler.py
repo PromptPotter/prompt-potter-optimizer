@@ -18,6 +18,7 @@ import yaml
 from factories import (
     arm_key,
     arm_state,
+    billed_call,
     cycle_result,
     election,
     jumping_clock,
@@ -86,6 +87,7 @@ from promptpotter.domain.ruler import (
     theta_caveat,
 )
 from promptpotter.domain.scoring import GradedCell
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.errors import CellUnscoreableError
@@ -939,3 +941,30 @@ def test_an_abort_floors_only_where_the_optimizer_prompt_owns_it() -> None:
     assert aborted(prompt) == OuterSampleProxies(
         floored=1, held_out_lift=None, held_out_lift_se=None
     ), "an abort the optimizer prompt owns was scored as a measured lift"
+
+
+# 4. What an inner cell files about the nodes it ran
+
+
+def test_an_inner_cell_names_each_node_its_ledger_banked_a_call_of() -> None:
+    walked: tuple[tuple[tuple[str, ...], list[str]], ...] = (
+        (("l1_generate",), ["l1_generate"]),
+        (("l2_context", "l1_generate", "l1_generate"), ["l1_generate", "l2_context"]),
+        ((), []),
+    )
+    for nodes, called in walked:
+        spend = SpendRollup()
+        for node in nodes:
+            spend.bank(billed_call(node=node, input_tokens=10, output_tokens=5))
+        facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=spend))
+        assert facts.nodes_called == called, f"banked {nodes}, filed {facts.nodes_called}"
+
+
+def test_an_inner_cell_files_the_scale_its_series_was_read_on_and_none_where_it_has_none() -> None:
+    walked = (
+        (cyc([0.4, 0.5])[0], "1PL", "a fitted series filed no scale"),
+        (cyc([0.4, 0.5], cold=True)[0], None, "a cold ruler filed a model"),
+        (replace(cyc([0.4])[0], level_series=None), None, "an absent series filed a model"),
+    )
+    for result, model, why in walked:
+        assert inner_cell_facts(result).calibration_model == model, why

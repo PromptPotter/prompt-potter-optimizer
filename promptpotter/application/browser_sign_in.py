@@ -122,10 +122,10 @@ def sign_in_oidc(
     return SignInRefused(refusal, tuple(rings))
 
 
-def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle) -> None:
+def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle, root: Root) -> None:
     """After the response, never on it: the operator's rings, then an opened account's arrival."""
     for line in signed.rings:
-        notify_operator(line, ring=True)
+        notify_operator(line, ring=True, root=root)
     if not isinstance(signed, SignedIn) or not signed.arrival.opened:
         return
     email, user_id = signed.arrival.user.email, signed.arrival.user.user_id
@@ -139,6 +139,7 @@ def ring(signed: SignedIn | SignInRefused, bundle: IdentityBundle) -> None:
         + (f"\nRevoke it with:  /block-email {email}" if email else ""),
         # A stranger's arrival is the one decision this channel offers: /block-email it now, or not.
         ring=True,
+        root=root,
         about=user_id,
     )
     # Fires regardless of access: a blocked account is still a contact worth keeping.

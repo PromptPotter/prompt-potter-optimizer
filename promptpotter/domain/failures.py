@@ -43,6 +43,8 @@ class ValidationReason(enum.StrEnum):
     NOT_IN_BLOCK_POOL = "not_in_block_pool"
     CITATION_NOT_IN_PANEL = "citation_not_in_panel"
     OVER_CEILING = "over_ceiling"
+    # A role tag or a fence tag an edit adds: the reply carries markup its prompt quoted.
+    INJECTED_MARKUP = "injected_markup"
     # An edit's anchor names no one span of its field's text: absent, or held twice.
     EDIT_ANCHOR_NOT_ONE_SPAN = "edit_anchor_not_one_span"
     # The generator's own reply.

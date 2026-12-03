@@ -63,6 +63,7 @@ class OutsideVisitsMiddleware:
                 with graceful("could not keep an outside visit"):
                     await asyncio.to_thread(
                         keep_visit,
+                        scope["app"].state.root,
                         ip=client[0],
                         country=headers.get("cf-ipcountry", ""),
                         method=scope.get("method", ""),
