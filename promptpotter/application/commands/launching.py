@@ -16,7 +16,6 @@ from promptpotter.application.commands.dispatcher import (
     Dispatched,
     DispatchedToCycle,
     DispatchedToDraft,
-    RejectedError,
     Replaying,
 )
 from promptpotter.application.datasets.authored import ConfigLayers
@@ -49,7 +48,6 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     ForkCyclePayload,
     ForkStart,
-    HeadToHeadRequest,
     LaunchPayload,
     LookaheadPress,
     MintCampaignPayload,
@@ -72,7 +70,7 @@ from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, TaskUncancellableError
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.identity import Asker, acting_principal, require_capability
 
 
@@ -215,10 +213,7 @@ async def _hand_over(
             for launch in held:
                 pressing.push_async_exit(launch.closing)
             for launch in held:
-                hop = launch.hop
-                pressed = SetSampleLookaheadPayload.model_validate(
-                    {"campaign_id": hop.campaign_id, "cycle_id": hop.cycle_id, **press.model_dump()}
-                )
+                pressed = SetSampleLookaheadPayload.model_validate({**dict(launch.hop), **press.model_dump()})
                 await dispatcher.dispatch(CommandCall(pressed, door=door))
             pressing.pop_all()
         return held
@@ -244,9 +239,8 @@ async def relaunched(replaying: Replaying[Any]) -> Launched:
         principal_id=acting_principal(replaying.stores.identity).id,
     )
     launches = recorded if live is None else [LaunchedJob.of(job) for job in live]
-    arms: HeadToHeadRequest | None = None
-    if isinstance(payload := replaying.payload, MintHeadToHeadPayload | StartCheckinPayload):
-        arms = payload.head_to_head
+    payload = replaying.payload
+    arms = payload.head_to_head if isinstance(payload, MintHeadToHeadPayload | StartCheckinPayload) else None
     asked = 1 if arms is None else len(arms.arms)
     # Arms never queue, so every arm names its cycle.
     if len(launches) != asked or (arms is not None and any(at.hop is None for at in launches)):
@@ -268,16 +262,14 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
             acts.append(CommandCall(CancelQueuedRunPayload(job_id=job.job_id), key, door=door))
             continue
         if isinstance(job.holder, InnerRun):
-            raise TaskUncancellableError(f"{job.what}: {INNER_PAUSE_REFUSAL}")
+            raise ConflictError(f"{job.what}: {INNER_PAUSE_REFUSAL}", code="task_uncancellable")
         if job.hop is None:
-            raise TaskUncancellableError(f"{job.what} names no cycle to pause yet; cancel again")
+            raise ConflictError(f"{job.what} names no cycle to pause yet; cancel again", code="task_uncancellable")
         if job.workspace != str(stores.campaigns.workspace):
-            raise TaskUncancellableError(f"{job.what} runs in a workspace this caller does not hold")
+            raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
-            raise TaskUncancellableError(f"{job.what}: {refusal}")
-        pause = PauseCyclePayload(
-            campaign_id=job.hop.campaign_id, cycle_id=job.hop.cycle_id, reason="command cancelled"
-        )
+            raise ConflictError(f"{job.what}: {refusal}", code="task_uncancellable")
+        pause = PauseCyclePayload(**dict(job.hop), reason="command cancelled")
         acts.append(CommandCall(pause, key, door=door))
     return acts
 
@@ -294,19 +286,13 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> Applier[L
     async def _apply_start() -> Launched:
         run_state = stores.campaigns.run_state(hop, own_job=None if claimed is None else claimed.job_id)
         if run_state.start_refusal:
-            raise RejectedError(run_state.start_refusal)
+            raise ConflictError(run_state.start_refusal, code="command_rejected")
         # Refused before a slot is taken: a rewind past the last close is the operator's to fix.
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(hop, after)
-        at = dispatched.at
-        request = LaunchRequest(
-            campaign_dataset(stores, at.campaign),
-            payload.budget,
-            at,
-            step_rounds=payload.step_rounds,
-            mode=payload.mode,
-        )
-        admitted = await _admitted(dispatched, request)
+        dataset = campaign_dataset(stores, dispatched.at.campaign)
+        ask = LaunchRequest(dataset, payload.budget, dispatched.at, step_rounds=payload.step_rounds, mode=payload.mode)
+        admitted = await _admitted(dispatched, ask)
         return await _hand_over(dispatcher, dispatched.door, payload.lookahead, admitted)
 
     return Applier(_apply_start, effect_fn=_launched_effect)
@@ -360,9 +346,7 @@ async def _leave_parent(dispatcher: CommandDispatcher, cut: ForkCut, door: Door)
     cancel = dispatcher.job_registry.cancel_queued
     if job is not None and await asyncio.to_thread(cancel, job.job_id) is not None:
         return
-    pause = PauseCyclePayload(
-        campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, reason=f"superseded by fork {cut.child.cycle_id}"
-    )
+    pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {cut.child.cycle_id}")
     with contextlib.suppress(ConflictError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
 

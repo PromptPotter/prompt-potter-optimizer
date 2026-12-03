@@ -1,4 +1,4 @@
-"""Imports no sibling that reads a round; no ``@computed_field``: a reading is banked and hashed, so it holds facts and a surface words them."""
+"""Imports no sibling that reads a round; no ``@computed_field``: a banked, hashed reading holds facts alone."""
 
 from __future__ import annotations
 
@@ -97,8 +97,7 @@ class ReadingState(StrEnum):
 
 
 class ReadingStateInfo(NamedTuple):
-    """``label`` and ``sentence`` are SERVED on every scope a pair is read in, the bench's included: no surface words a
-    state of its own. ``fault``: something owed the reading broke, so a surface sounds it rather than waiting on it."""
+    """SERVED on every scope a pair is read in; ``fault``: something owed the reading broke, so a surface sounds it."""
 
     label: str
     sentence: str
@@ -200,8 +199,7 @@ ArmKey = NewType("ArmKey", str)
 
 
 class RoundArm(FrozenModel):
-    """One arm of one round, by its record's own address: an id alone names no candidate, since a
-    later round can propose the same individual again."""
+    """One arm of one round, by its record's address: a later round can propose the same individual again."""
 
     round: int
     arm: ArmKey
@@ -210,14 +208,9 @@ class RoundArm(FrozenModel):
 class ArmName(FrozenModel):
     """One arm of the run: its key, and where it was walked (a re-read: its latest walk)."""
 
-    key: ArmKey = Field(
-        description="THE join: the individual's content id, or the slot hash of a proposal "
-        "rejected before it cost a cell."
-    )
+    key: ArmKey = Field(description="THE join: the content id, or the slot hash of a proposal rejected before a cell.")
     round: int = Field(description="The round the arm was walked in; 0 is the origin.")
-    label: str = Field(
-        description="`C0` or `C{round}.{n}`, off the slot it was walked in: a display name, never a join."
-    )
+    label: str = Field(description="`C0` or `C{round}.{n}`, off its slot: a display name, never a join.")
 
 
 class MemberAddress(FrozenModel):
@@ -323,8 +316,7 @@ class Measurand(FrozenModel):
 
 
 class UnitFormat(NamedTuple):
-    """How one unit reads: a level is ``prefix``, the value times ``scale`` at ``digits``, then ``suffix``; a lift is signed.
-    ``None`` digits read the money rule (`money_places`)."""
+    """A level reads ``prefix``, value times ``scale`` at ``digits`` (``None``: `money_places`), ``suffix``."""
 
     scale: float
     digits: int | None
@@ -403,15 +395,10 @@ _Z95 = NormalDist().inv_cdf(0.975)
 
 
 class Estimate(FrozenModel):
-    """THE estimate off cells — a level or a lift, in its unit, with its two-sided 95% interval.
-    It holds facts alone, so a stored or hashed estimate never reads a word; a surface words it
-    where it prints it (`text`, or `band`, the interval alone), never a bound of its own."""
+    """THE estimate off cells, a level or a lift in its unit with its 95% band: facts alone, worded by `text`."""
 
     value: float
-    ci_lo: float | None = Field(
-        description="The 95% interval on `value`; both bounds are null where the estimate has "
-        "no spread (under two cells)."
-    )
+    ci_lo: float | None = Field(description="The 95% interval on `value`; both bounds null with no spread.")
     ci_hi: float | None
     n: int | None = Field(description="The cells it was read on; null where none was counted.")
     se: float | None = Field(description="Its standard error; null where none was taken.")
@@ -460,8 +447,7 @@ class Estimate(FrozenModel):
 
 
 class EstimatorSpec(FrozenModel):
-    """How a lift's two-sided interval and test were taken, against no change; the estimate is the
-    mean paired difference. The test is the measurand's: exact sign where it is declared binary."""
+    """How a lift's two-sided interval and test were taken against no change: exact sign on a binary measurand."""
 
     alpha: float
 
@@ -495,14 +481,8 @@ class MeasuredLift(FrozenModel):
     rate_b: float
     estimate: Estimate
     side: LiftSide
-    p_value: float = Field(
-        description="The Student-t p, never below `p_floor`: where the two are equal the floor "
-        "binds, and the cells that differ are what limits the claim."
-    )
-    p_floor: float = Field(
-        description="The smallest p an exact sign test can reach on the cells that differ "
-        "from the null. Above the spec's `alpha`, `side` is `spans` whatever the interval says."
-    )
+    p_value: float = Field(description="The Student-t p, never below `p_floor`.")
+    p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
     family: TestFamily | None
 

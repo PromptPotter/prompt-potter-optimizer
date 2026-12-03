@@ -18,20 +18,13 @@ class Refusal(FrozenModel):
     """A refusal as served: the rest of the answer it rides in serves on beside it."""
 
     code: str = Field(description="The code a client branches on: the refusal's kind.")
-    message: str = Field(
-        description="The sentence an operator reads, naming its remedy and the Account tab it "
-        "lives in, where it names one; never a verb or a flag, which its acts carry."
-    )
+    message: str = Field(description="The sentence an operator reads, naming its remedy; never a verb or flag.")
     details: dict[str, Any] = Field(description="The refusal's facts, by name.")
     next_acts: tuple[NextAct, ...] = Field(
-        default=(),
-        description="The acts past it, as a stop's: each door spells one its own way (the "
-        "terminal's verb and flag, the browser's control, the MCP tool its kind names).",
+        default=(), description="The acts past it, as a stop's; each door spells its own."
     )
     notes: tuple[str, ...] = Field(
-        default=(),
-        description="What the refusal's path left past its sentence, each line as said (a fork "
-        "stub its withdrawal kept, the datasets a name could have been).",
+        default=(), description="What the refusal's path left past its sentence, each line as said."
     )
 
     @field_validator("code")

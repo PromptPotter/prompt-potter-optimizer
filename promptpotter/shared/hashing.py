@@ -42,12 +42,10 @@ def normalized_tree(tree: ast.AST) -> str:
             if isinstance(stmts, list):
                 kept = []
                 for s in stmts:
-                    if _is_prose(s):
-                        continue
-                    if (pairs := _import_bindings(s)) is None:
-                        kept.append(s)
-                    else:
+                    if (pairs := _import_bindings(s)) is not None:
                         bindings.update(pairs)
+                    elif not _is_prose(s):
+                        kept.append(s)
                 stmts[:] = kept
         body = getattr(node, "body", None)
         if isinstance(body, list) and not body:

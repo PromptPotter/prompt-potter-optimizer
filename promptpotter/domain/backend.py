@@ -22,9 +22,7 @@ class ServedBackpressure(FrozenModel):
     at_once: int | None = Field(description="Sends that may be out at once; None: uncapped.")
     detail: str = Field(description="The provider's own words, from the throttle that opened it.")
     held_for_s: float | None = Field(description="Seconds the provider has been throttling.")
-    resumes_in_s: float | None = Field(
-        description="Seconds until the cooldown ends; 0 once it has, where one send probes."
-    )
+    resumes_in_s: float | None = Field(description="Seconds until the cooldown ends; 0 once it has.")
 
     @classmethod
     def at(cls, held: BackpressureReading, now: float) -> "ServedBackpressure":

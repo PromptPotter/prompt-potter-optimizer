@@ -33,8 +33,7 @@ class DraftOpenedEffect(FrozenModel):
 
 
 class LaunchedJob(FrozenModel):
-    """What a launch answers of one job it launched: the job, the cycle it holds or will (``None``
-    where a queued mint names none yet) and the words every surface names it by."""
+    """One job a launch launched: the job, the cycle it holds or will, and its words."""
 
     job_id: str
     hop: CycleHop | None
@@ -56,17 +55,14 @@ class LaunchedEffect(FrozenModel):
 
 
 class LaunchAnswer(FrozenModel):
-    """What every door answers of a launch, a retry under its key included: the command it filed,
-    which its task and its `cancel` name, and each job it launched, in launch order (a
-    head-to-head's in its arms' order)."""
+    """What every door answers of a launch: the command it filed and each job, in launch order."""
 
     command_id: str
     launches: list[LaunchedJob]
 
 
 class VerifySaturated(FrozenModel):
-    """A verify that bought nothing: every sample of the candidate's search split was already
-    measured for its config: its answer, kept on its end as a graded one is."""
+    """A verify that bought nothing: every search-split sample was already measured."""
 
     kind: Literal["verify_saturated"] = "verify_saturated"
     dataset_name: str

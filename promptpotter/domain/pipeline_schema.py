@@ -215,10 +215,7 @@ class ContractRow(FrozenModel):
     path: str = Field(description="Dotted from the root, the key a row is told apart by.")
     name: str
     depth: int
-    type: str = Field(
-        description="A `$defs` name, a JSON type, `T[]` for an array, `A | B` for a union; empty "
-        "where only `fields` names the field."
-    )
+    type: str = Field(description="A `$defs` name, a JSON type, `T[]` or `A | B`; empty where only `fields` names it.")
     required: bool
     description: str = Field(description="The declaration site's, else its `$defs` target's: the site says the role.")
     limit: str = Field(description="Its caps; the declaration site's bind where it sets any.")
@@ -444,10 +441,7 @@ assert set(NODE_KIND_INFO) == set(get_args(ViewKind))
 
 
 class PipelineViewNode(FrozenModel):
-    """One node's place in the flow, as a tier and a rank rather than as pixels.
-
-    Tier 0 is the chain a sample runs, tier n>0 the n-th nested alternative pipeline; rank is the tier-0 position it acts on.
-    """
+    """One node's place in the flow, as a tier and a rank rather than as pixels."""
 
     id: str
     description: str = ""
@@ -466,8 +460,7 @@ class PipelineViewEdge(FrozenModel):
 
 
 class PipelineView(FrozenModel):
-    """The graph projection derived from a manifest's nodes and pipelines; no manifest declares one.
-    Its nodes stand in flow order (by tier, then rank), which the browser lays out as served."""
+    """The graph projection derived from a manifest's nodes and pipelines, in flow order."""
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -714,17 +707,7 @@ class AxisValue(FrozenModel):
 
 
 class NodeConfigParam(FrozenModel):
-    """One param a node carries, in the COMPLETE per-node list a reader sums `movable_by` over.
-
-    `kind` names the surface that owns it: `model`/`enum` a select, `number`/`bool`/`string` a typed
-    input, `prompt` the prompt editor's, `description` one output-schema field's prose, `nested`
-    structured text that is still renderable.
-    `movable_by` names the agents that may move it now; the empty list is the only true lock, and
-    changing it costs a fork.
-    `never_axis` says it could never be an axis (`cost_lever`: a billing key; `schema_owned`: the
-    structured-output contract); `held` says this campaign closed an axis the dataset offered,
-    reversibly. `model` is in neither: an ordinary axis.
-    """
+    """One param a node carries, in the complete per-node list a reader sums `movable_by` over."""
 
     key: str
     value: Any = None
@@ -851,9 +834,7 @@ class NodeReach(FrozenModel):
     agents: list[MovableAgent] = Field(default_factory=list)
     held: bool = False
     state: Literal["open", "partial", "locked", "nothing"]
-    lockable: int = Field(
-        description="The node's lockable params but its output descriptions: what its one params lock holds or opens"
-    )
+    lockable: int = Field(description="The node's lockable params but its output descriptions")
     params_locked: bool = Field(description="Every one of `lockable` is held at origin; false where there is none")
     descriptions: int = Field(description="Its output schema's described fields")
     descriptions_open: int = Field(description="Those of `descriptions` the search may tune")
@@ -914,12 +895,7 @@ class NestedPipelineRef(StrictModel):
 
 
 class ModelCapability(FrozenModel):
-    """What one model accepts and what it costs on one provider, resolved server-side.
-
-    `reasoning_efforts` `None` is UNKNOWN, never "unsupported": keep the node's declared ladder.
-    `reasoning_note` is populated in every arm. Card fields are optional and a third party's claim,
-    except the two prices, which are the rate table's for `provider`.
-    """
+    """What one model accepts and costs on one provider; null reasoning efforts are unknown."""
 
     model: str
     provider: str

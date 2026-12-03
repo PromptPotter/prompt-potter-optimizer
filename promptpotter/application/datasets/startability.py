@@ -56,7 +56,6 @@ def offered_dataset(stores: Stores, name: str) -> RunnableDefinition:
 
 
 def campaign_dataset(stores: Stores, campaign: Campaign) -> RunnableDefinition:
-    """Where an existing campaign's dataset resolves, read, once where its request is built."""
     return runnable_definition(resolve_dataset(stores, campaign.dataset_name))
 
 
@@ -175,15 +174,12 @@ def _extra(dataset: RunnableDefinition) -> Extra | None:
 
 
 def offer_extras() -> set[Extra]:
-    """What the deployment must install so every dataset it offers can run."""
     return {extra for dataset in _offer().values() if (extra := _extra(dataset))}
 
 
 def offer_connectors() -> set[str] | None:
     """The connectors the offer reaches; ``None`` where it is unset and every install dataset runs."""
-    if settings.dataset_offer is None:
-        return None
-    return {d.owner.name for d in _offer().values()}
+    return None if settings.dataset_offer is None else {d.owner.name for d in _offer().values()}
 
 
 def offer_faults() -> list[str]:

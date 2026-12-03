@@ -105,21 +105,7 @@ class EffectProvenance(StrictModel):
 
 
 class RankedEdit(StrictModel):
-    """One SEARCHPOINT measured against its own campaign's origin — a prompt edit, a node-config
-    edit, an optimizer-prompt edit on the recursion; the arithmetic does not care which.
-
-    **The identity is ``sp_hash``**, the archive join already stamped on every candidate row, so a
-    prose-only edit ranks like any other. Keying the sparse ``pipeline_overlay`` instead cannot see
-    one at all: that overlay is empty for a prompt-only candidate, which is the whole of what L1
-    proposes on a campaign optimizing prompts.
-
-    **Rows POOL WITHIN ONE CAMPAIGN and never across two.** A
-    searchpoint is read through a delta against its parent, and two campaigns share no parent to
-    take one against — so a cross-campaign pool is a number lined up on nothing, and that is a
-    claim withdrawn rather than a capability lost. Do not re-add it as an improvement. Within one
-    campaign the pool is real: individuals sharing a searchpoint share its cells, which are filed
-    by content, so they are one member of the pair.
-    """
+    """One searchpoint (keyed ``sp_hash``) against its own campaign's origin; never pooled across campaigns."""
 
     sp_hash: str
     campaign_id: str
@@ -128,22 +114,12 @@ class RankedEdit(StrictModel):
     label: str
     provenance: list[EffectProvenance]
     reading: PairedReading = Field(
-        description="The searchpoint over its campaign's origin under the selected metric, on the "
-        "cells both scored. Its headline's `family` is Holm across the edits ranked here. An "
-        "edit whose reading is not `read` is listed after them, unranked."
+        description="Over its campaign's origin under the metric; `family` is Holm across edits; unread ones last."
     )
 
 
 class EditSpread(StrictModel):
-    """How far apart the ranked edits actually are — the SD of their lifts over the origin.
-
-    **Not a signal-to-noise ratio, and deliberately not one.** The noise half would be repeated
-    readings of ONE (edit, cell), and the instrument cannot produce them: measurements are
-    content-addressed, so a second ask replays the first answer and its spread is zero by
-    construction, which reads as a perfect instrument. A replicate ARM is the honest noise reading
-    (see :class:`ArmReplicate`); measuring one candidate HARDER is ``verify``'s job. ``None`` when
-    fewer than two edits have been measured.
-    """
+    """The SD of the ranked edits' lifts, never an SNR (cached cells cannot replicate); ``None`` under two."""
 
     edit_effect_sd: float | None = None
     n_edits: int = 0
@@ -177,10 +153,7 @@ class Evidence(StrictModel):
     scorer_id: str
     subjects: list[SubjectReading]
     subjects_read: int = Field(description="How many of `subjects` the selected metric reads on at least one cell.")
-    branch_subjects: int = Field(
-        description="How many of `subjects` a winner chain stands behind: every one that is not "
-        "a campaign, which is its own origin."
-    )
+    branch_subjects: int = Field(description="How many of `subjects` a winner chain stands behind: every non-campaign.")
     chain_points: int | None = Field(
         description="Points across every subject's `winner_chain`; null where no chain was asked for."
     )

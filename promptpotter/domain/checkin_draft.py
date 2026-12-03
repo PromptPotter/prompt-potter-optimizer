@@ -78,12 +78,10 @@ class OriginResolution(StrictModel):
     """The last resolver turn, kept on its draft; the mint gate is recomputed on every read."""
 
     last_resolution: OriginLastResolution | None = Field(
-        default=None, description="Null until a resolver turn ran, and again after a later edit."
+        default=None, description="Null until a resolver turn, and after an edit."
     )
     raised: list[RaisedCommand] = Field(default_factory=list, description="Proposals the last turn left unclicked.")
-    degraded_cause: str | None = Field(
-        default=None, description="Why the last turn came back thin or empty; null where it did not."
-    )
+    degraded_cause: str | None = Field(default=None, description="Why the last turn came back thin or empty, or null.")
 
 
 class DraftFile(FrozenModel):

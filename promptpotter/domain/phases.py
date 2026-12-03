@@ -220,18 +220,12 @@ if _missing_producer_info:
 
 
 class ProducerReading(FrozenModel):
-    """One cycle's producer as served: its state and its two server-measured clocks. Its words are
-    `PRODUCER_STATE_INFO[state]`, pinned where its tone is loud enough (`producer_row`)."""
+    """One cycle's producer as served: its state and its two server-measured clocks."""
 
     state: ProducerState
-    attached: bool = Field(
-        description="A process holds this cycle — running it, or launching it (`claimed`) — so "
-        "the cycle is neither deleted, compacted, resumed nor billed by a second party."
-    )
+    attached: bool = Field(description="A process holds this cycle, running or launching it.")
     appending: bool = Field(description="That process is walking the loop, so the transient indicators are live.")
-    silent_for_s: float | None = Field(
-        description="Seconds since the last ledger record that was not a heartbeat; null unless appending."
-    )
+    silent_for_s: float | None = Field(description="Seconds since the last non-heartbeat record, or null.")
     # Off the wire: its one reader is the served `held_call`, which words it.
     open_for_s: float | None = Field(None, exclude=True)
 

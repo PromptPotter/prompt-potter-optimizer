@@ -2466,7 +2466,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its own account: ``reasoning`` beside ``output`` tells reasoning that spent the budget from a runaway answer. Null where the provider reported none."
+                "description": "Its own token account; null where the provider reported none."
               }
             },
             "required": [
@@ -3447,7 +3447,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its own account: ``reasoning`` beside ``output`` tells reasoning that spent the budget from a runaway answer. Null where the provider reported none."
+                "description": "Its own token account; null where the provider reported none."
               }
             },
             "required": [

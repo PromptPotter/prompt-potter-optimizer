@@ -116,17 +116,14 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
     dataset = cells.dataset(pinned.cell)
-    campaign_id = inner_campaign_id(dataset, pinned.cell, arm)
-    return _InnerCell(ctx, pinned.cell, dataset, arm, campaign_id)
+    return _InnerCell(ctx, pinned.cell, dataset, arm, inner_campaign_id(dataset, pinned.cell, arm))
 
 
 def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
     """Inside a cell, never at `session.py::inner_spawn_of`, which fires for EVERY cycle."""
-    owned_by = ctx.inside[-1]
-    owner = SandboxOwner(
-        tenant_id=str(ctx.stores.tenant_id), campaign_id=owned_by.campaign_id, cycle_id=owned_by.cycle_id
-    )
-    sandbox = sandbox_store(ctx.stores, ctx.inside[-1])
+    hop = ctx.inside[-1]
+    owner = SandboxOwner(tenant_id=str(ctx.stores.tenant_id), campaign_id=hop.campaign_id, cycle_id=hop.cycle_id)
+    sandbox = sandbox_store(ctx.stores, hop)
     write_text(sandbox_owner_path(sandbox.projects_root), owner.model_dump_json())
     return sandbox
 
@@ -142,7 +139,6 @@ def _seated(
 
 def cell_envelope_s(_workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams) -> None:
     """No clock of its own: its inner run's rounds, spend, cells and calls bound it."""
-    return None
 
 
 def cell_hop(workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams) -> CycleHop | None:

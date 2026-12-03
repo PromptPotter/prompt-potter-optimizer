@@ -71,14 +71,8 @@ class PoolOffer(FrozenModel):
     """One path an initializer's `active` knob may name, with what it keeps."""
 
     path: str = Field(description="The value to write into `active`")
-    kind: OfferKind = Field(
-        description="`all` is `*`, `part` a block's field, `source` the run of that field from one "
-        "source, `entry` one entry by id"
-    )
-    label: str = Field(
-        description="What the path reads as: a part's field key, labelled as a fill's part is; a "
-        "source in plain words; an entry's text cut short"
-    )
+    kind: OfferKind = Field(description="`all` is `*`, `part` a block's field, `source` one source's run, `entry` one")
+    label: str = Field(description="What the path reads as: a field key, a source in words, or an entry's text cut")
     entries: int = Field(description="How many entries the path keeps")
 
 

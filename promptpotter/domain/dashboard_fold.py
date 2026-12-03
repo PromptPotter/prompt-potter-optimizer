@@ -140,15 +140,8 @@ class CurrentRound(StrictModel):
     """The round in flight, rebuilt whole on every persist."""
 
     round: int = 0
-    measurement_node: str = Field(
-        description="The optimizer node every scoring pass of the run runs as — origin, round, "
-        "bench and verify alike — as its wiring declares it."
-    )
-    inner: CycleHop | None = Field(
-        default=None,
-        description="The inner cycle an open cell runs, where a cell is a whole campaign (L4), "
-        "in this cycle's sandbox; null where no open cell has named one.",
-    )
+    measurement_node: str = Field(description="The optimizer node every scoring pass of the run runs as.")
+    inner: CycleHop | None = Field(default=None, description="The inner cycle an open L4 cell runs, or null.")
     candidates: list[LiveCandidate] = Field(default_factory=list)
     nodes: dict[str, NodeBlock] = Field(default_factory=dict)
 

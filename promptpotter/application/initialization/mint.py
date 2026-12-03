@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import functools
 from collections import Counter
-from collections.abc import AsyncIterator, Collection, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, contextmanager
 from copy import copy
 from dataclasses import dataclass, replace
@@ -100,13 +100,6 @@ if TYPE_CHECKING:
     from promptpotter.application.jobs.launcher.opening import Opening
 
 
-def origin_content_hash(
-    origin: OptSearchPoint, points: PointContext, dataset: list[Sample], *, answer_terms: Collection[str]
-) -> str:
-    """What the origin SENDS over its rows: a cell's identity is checked beside it (`CampaignSurvey.drawn`)."""
-    return points.job(origin).content_hash(dataset, answer_terms=answer_terms)[:12]
-
-
 def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
     """Declarations differing only in spend or display are one run, and pool their origin scores."""
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
@@ -157,11 +150,11 @@ class CyclePlan:
 
     @functools.cached_property
     def origin_hash(self) -> str:
-        """The origin's content — merged params, framing, the search rows: what two declarations on one origin share."""
+        """What the origin SENDS over its search rows, which two declarations on one origin share; a cell's identity
+        is checked beside it (`CampaignSurvey.drawn`)."""
         points = PointContext(schema=self.schema, framing=self.framing, demo=self.partition.demo)
-        return origin_content_hash(
-            self.origin, points, list(self.partition.search), answer_terms=self.session.answer_terms
-        )
+        job = points.job(self.origin)
+        return job.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
 
     @property
     def declaration(self) -> RunDeclaration:
@@ -214,11 +207,8 @@ def resolve_cycle_plan(
 ) -> CyclePlan:
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
-    start = (
-        CycleStart(origin_prompts=origin_override, origin_source=OriginSource.CAMPAIGN_ORIGIN)
-        if origin_override
-        else None
-    )
+    source = OriginSource.CAMPAIGN_ORIGIN
+    start = CycleStart(origin_prompts=origin_override, origin_source=source) if origin_override else None
     cycle = CycleConfig.laid(effective_config(spec), [LaidSpan(start=start, scoring_lock=None)])
     return _planned(session, spec, purpose, dataset, cycle)
 
@@ -228,8 +218,7 @@ def _planned(
 ) -> CyclePlan:
     configured = bind_resolution(session, cycle)
     res = configured.bound_resolution
-    schema = res.declared
-    pipeline_params = configured.pipeline_params
+    schema, pipeline_params = res.declared, configured.pipeline_params
     partition = refuse_unrunnable(res, dataset, stores=session.store)
     return CyclePlan(
         spec=spec,
@@ -422,8 +411,7 @@ async def arm_plans(
             raise ConflictError(
                 "an arm stops on its budget, never on a fitness: drop the halt fitness", code="arm_halt_refused"
             )
-        seat = request.seat(arm)
-        plans.append(resolve_cycle_plan(armed, config, seat, dataset, origin_override=origin_override))
+        plans.append(resolve_cycle_plan(armed, config, request.seat(arm), dataset, origin_override=origin_override))
     _held_to_record(
         plans,
         session.store.campaigns.load_group(request.head_to_head_id),

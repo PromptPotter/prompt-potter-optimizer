@@ -213,10 +213,6 @@ def measured_cell_price(stores: Stores, dataset_hash: str, wire_params: Pipeline
 
 async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
     """``None`` where the backend's own sends are each admitted; a node with no served bound leaves it UNBOUNDED."""
-    return await _calls_bound(session, params.nodes)
-
-
-async def _calls_bound(session: Launch, calls: Mapping[str, NodeCall]) -> SendBound | None:
     client = session.backend_client
     if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
         return None
@@ -225,7 +221,7 @@ async def _calls_bound(session: Launch, calls: Mapping[str, NodeCall]) -> SendBo
     bounded = True
     unpriced: tuple[str, ...] = ()
     served = False
-    for node, cfg, spend in _node_spends(session, calls):
+    for node, cfg, spend in _node_spends(session, params.nodes):
         if spend is None:
             bounded = bounded and not node.is_llm
             continue
@@ -365,12 +361,12 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     pipeline_schema = session.bound_resolution.chain
     try:
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
-        calls = wire_params.nodes
-        pairs = {name: session.backend_client.connector.priced_as(cfg) for name, cfg in calls.items()}
-        data, spent, envelope = await _send_cell(sample, session, wire_params, calls, pairs)
+        connector = session.backend_client.connector
+        pairs = {name: connector.priced_as(cfg) for name, cfg in wire_params.nodes.items()}
+        data, spent, envelope = await _send_cell(sample, session, wire_params, pairs)
 
         ranked = terminal_ranking(data, pipeline_schema)
-        predicted = _predicted(data, ranked, session.backend_client.connector.answer_key)
+        predicted = _predicted(data, ranked, connector.answer_key)
         if predicted == "ERROR":
             return _error_result(
                 sample,
@@ -379,7 +375,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
             )
 
         pd = _observations(data, ranked, pipeline_schema, spent)
-        pd["cell_report"] = _cell_report(data, session.backend_client.connector)
+        pd["cell_report"] = _cell_report(data, connector)
         # The envelope's final reading, taken AFTER its scope closed.
         pd["unworked_s"] = envelope.unworked
         pd.update(_candidate_and_sample_facts(sample, pipeline_schema, pipeline_params))
@@ -426,19 +422,14 @@ def cell_budget_s(own_s: float | None, sample: Sample) -> float | None:
 
 
 async def _send_cell(
-    sample: Sample,
-    session: Session,
-    wire_params: PipelineParams,
-    calls: Mapping[str, NodeCall],
-    pairs: Mapping[str, PricedPair],
+    sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
 ) -> tuple[dict[str, Any], PipelineData, CellEnvelope]:
-    query = sample.query
     client = session.backend_client
-    bound = await _calls_bound(session, calls)
+    bound = await cell_bound(session, wire_params)
     envelope = CellEnvelope(
         cell_budget_s(client.connector.cell_envelope_s(client.workload, sample, wire_params), sample),
         attempts=client.connector.cell_attempts,
-        label=f"{sample.id}:{query[:40]}",
+        label=f"{sample.id}:{sample.query[:40]}",
     )
     cell_hop = client.connector.cell_hop
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.

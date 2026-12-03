@@ -137,14 +137,11 @@ assert set(BenchSet.model_fields) <= {d.value for d in GuardDifference}
 
 
 class PairGuard(FrozenModel):
-    """The comparability guard: whether the bench headlines it is taken over — a pair's, a row's
-    against the table's standard, the whole table's — are one quantity. It LABELS a comparison
-    and refuses none: a pair that differs is still read, and says on what."""
+    """Whether the bench headlines it is taken over are one quantity; it LABELS a comparison and refuses none."""
 
     sentence: str = Field(description="`state` in words, with what differs behind it.")
     head_to_head_id: str | None = Field(
-        description="The declared head-to-head the headlines were read against; `None` where no "
-        "campaign read is an arm of one."
+        description="The declared head-to-head read against; `None` where no campaign is an arm of one."
     )
     controlled: bool = Field(description="Every campaign it is taken over is an arm of that head-to-head.")
     differs_on: list[GuardDifference]
@@ -244,18 +241,13 @@ class HeadToHeadRow(StrictModel):
     subject: str
     campaign_id: str
     optimizer: str
-    swapped_in: list[str] = Field(
-        description="The members this arm's optimizer walks and some other arm's does not: what "
-        "it was swapped in for. Empty where every arm walks the members it does."
-    )
+    swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
     member: GuardMember
     guard: PairGuard
     treatment_digest: str
     spend_metered: MeteredSpend | None
     status: RunStatus
-    elects_on: DisplayMetric | None = Field(
-        description="The column the selection's electing round chose it on; null before a round selects."
-    )
+    elects_on: DisplayMetric | None = Field(description="The column its electing round chose on; null before one.")
     bench: BenchScore
     spend: SpendRollup | None
     calls: int | None
@@ -271,34 +263,23 @@ class ContrastArm(StrictModel):
 
     optimizer: str
     treatment_digest: str
-    replicates: list[str] = Field(
-        description="The campaigns running this treatment whose selection the bench graded, "
-        "oldest first: what each row's arm mean is taken over."
-    )
+    replicates: list[str] = Field(description="Bench-graded campaigns of this treatment, oldest first: the arm mean's.")
 
 
 class ArmContrast(StrictModel):
-    """Arm `b` over arm `a` on the bench rows every replicate of both scored, in the headline
-    column: per row, b's replicate mean less a's, and the row is the cluster."""
+    """Arm `b` over arm `a` per shared bench row (replicate means differenced), the row the cluster."""
 
     a: ContrastArm
     b: ContrastArm
     guard: PairGuard
-    differences: dict[str, float] = Field(
-        description="The paired per-row differences, by `Sample.key`: every figure below is read off them."
-    )
+    differences: dict[str, float] = Field(description="Per-row differences by `Sample.key`; every figure reads them.")
     lift: MeasuredLift | None = Field(
-        description="Their mean, its Student-t interval and test over rows: an SE clustered by row, so one row's "
-        "replicates never count as rows. `family.p_adjusted` is Holm's across the matrix. Null under two rows."
+        description="Their mean and t-test, SE clustered by row; `family.p_adjusted` is Holm's. Null under two rows."
     )
-    q_value: float | None = Field(
-        description="Benjamini-Hochberg's q over `lift.family`: the false-discovery reading, "
-        "served beside Holm's and never gating. Null where the contrast is in no family."
-    )
+    q_value: float | None = Field(description="Benjamini-Hochberg's q over `lift.family`, never gating; null if none.")
     se_clustered: float | None
     se_naive: float | None = Field(
-        description="The same mean's SE were every replicate pairing on every row independent: "
-        "what clustering corrects. It equals `se_clustered` at one replicate a side."
+        description="The SE were every replicate pairing independent: what clustering fixes."
     )
     design_effect: float | None = Field(
         description="(`se_clustered` / `se_naive`)²: how far a replicate-blind reading overstates the evidence."
@@ -313,9 +294,7 @@ class HeadToHead(StrictModel):
     guard: PairGuard
     headline: BenchColumn
     verdict: bool | None = Field(description="Null where it gives none: `verdict_line` says why")
-    contrasts: list[ArmContrast] = Field(
-        description="The arm-by-arm matrix: every two treatments whose selections the bench graded, oldest arm as `a`."
-    )
+    contrasts: list[ArmContrast] = Field(description="Every two bench-graded treatments, oldest arm as `a`.")
     ratio_reference: str | None
     verdict_line: str
     notes: list[str]

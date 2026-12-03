@@ -909,8 +909,4 @@ class CommandAcceptedBody(StrictModel):
     """What a command whose applied form answers nothing returns: the record it appended."""
 
     command_id: str = Field(description="Stable id of the appended `CommandRecord`.")
-    subject: str = Field(
-        description="The address the dispatcher resolved and filed it on: empty for the "
-        "workspace, `draft:<id>` for a draft, else its campaign or cycle as a subject spells it "
-        "(`campaign:<id>`, `cycle:<id>/<cycle>`, `;in=` its sandbox chain)."
-    )
+    subject: str = Field(description="The address the dispatcher filed it on; empty for the workspace.")

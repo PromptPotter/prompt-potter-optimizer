@@ -1139,12 +1139,13 @@ class _AgentModel:
         return None
 
 
-async def _installed_run(trial: Trial, episode: _Episode) -> TrialResult:
+async def _installed_run(trial: Trial, episode: _Episode) -> tuple[TrialResult, TokenAccount | None]:
     # On the wallet's key handed into the container's environment, settled on Harbor's token read.
     model, provider = episode.call.model, episode.call.provider
     if provider is None:
         # No model of ours (`_sent_spend_bound`): no key of ours reaches it, so nothing it sends is.
-        return await trial.run()
+        result = await trial.run()
+        return result, _trial_tokens(result)
     key = sending_key(provider)
     # Private, as `_install_model`: so `config.json` never holds it, and Harbor scrubs its logs.
     trial.agent._extra_env[host_key_attr(provider)] = key.secret.get_secret_value()
@@ -1188,10 +1189,11 @@ async def _attempt(episode: _Episode) -> _Ran:
         if isinstance(trial.agent_environment, DockerEnvironment):
             with machine_step():
                 await _reuse_task_image(trial.agent_environment, episode.tools, proxied=episode.cached)
-        result = await (_installed_run(trial, episode) if installed else trial.run())
-        elapsed = time.monotonic() - start
         if installed:
-            return _Ran(result, elapsed, _trial_tokens(result), None, _credit_refusal(result))
+            result, usage = await _installed_run(trial, episode)
+            return _Ran(result, time.monotonic() - start, usage, None, _credit_refusal(result))
+        result = await trial.run()
+        elapsed = time.monotonic() - start
         if model is None:
             return _Ran(result, elapsed, None, None, None)
         return _Ran(result, elapsed, model.spent, model.cost_usd, model.failure(result))

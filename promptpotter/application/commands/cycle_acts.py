@@ -8,13 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from promptpotter.application.command_reading import launched_jobs, owned_command
-from promptpotter.application.commands.dispatcher import (
-    Applier,
-    Dispatched,
-    DispatchedToCycle,
-    RejectedError,
-    Replaying,
-)
+from promptpotter.application.commands.dispatcher import Applier, Dispatched, DispatchedToCycle, Replaying
 from promptpotter.application.commands.launching import launch_cancels
 from promptpotter.application.jobs import quota
 from promptpotter.application.jobs.launcher.admission import campaign_sends, change_budget
@@ -38,7 +32,7 @@ from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.spend import MONEY_AXES
 from promptpotter.infrastructure.store.io import read_yaml
-from promptpotter.shared.errors import CycleBusyError, NotFoundError, OperatorInputError, TaskUncancellableError
+from promptpotter.shared.errors import ConflictError, CycleBusyError, NotFoundError, OperatorInputError
 from promptpotter.shared.identity import acting_principal
 
 # A paid pass reads its cancel as its pause, by its own command id (`RunControl.acting`): it stops
@@ -61,11 +55,11 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> Applier[object]:
             for act in await asyncio.to_thread(launch_cancels, jobs, stores, dispatched.door):
                 await dispatcher.dispatch(act)
         elif owned.status == "filed" and kind not in _PASS_KINDS:
-            raise TaskUncancellableError(f"{kind} acts to its end; ask again once it ends")
+            raise ConflictError(f"{kind} acts to its end; ask again once it ends", code="task_uncancellable")
         elif owned.status == "accepted":
-            raise TaskUncancellableError(f"{kind} stands for its loop, which takes it")
+            raise ConflictError(f"{kind} stands for its loop, which takes it", code="task_uncancellable")
 
-    return Applier.silent(_ask)
+    return Applier(_ask)
 
 
 async def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> Applier[ArmedCaps]:
@@ -109,7 +103,7 @@ async def set_concurrent_cycles(dispatched: Dispatched[SetConcurrentCyclesPayloa
     async def _apply() -> None:
         quota.set_concurrent_cycles(stores=stores, limit=limit)
 
-    return Applier.silent(_apply)
+    return Applier(_apply)
 
 
 async def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> Applier[object]:
@@ -164,7 +158,7 @@ async def set_sample_lookahead(dispatched: DispatchedToCycle[SetSampleLookaheadP
         async def _disarm() -> None:
             return None
 
-        return Applier.silent(_disarm)
+        return Applier(_disarm)
     # `auto` is a mode and stands across launches; one press is spent by its round, so it needs a run.
     return Applier.for_loop(
         dispatched,
@@ -180,7 +174,7 @@ async def delete_cycle(dispatched: DispatchedToCycle[DeleteCyclePayload]) -> App
         with destroying(stores, dispatcher.job_registry, hop.campaign_id, cycle_id=hop.cycle_id):
             deleted, reason = stores.campaigns.cleanup_stub_fork_if_empty(hop)
         if not deleted:
-            raise RejectedError(reason)
+            raise ConflictError(reason, code="command_rejected")
 
     return Applier.blocking(_apply)
 

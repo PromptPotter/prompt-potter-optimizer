@@ -62,8 +62,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             raise OperatorInputError(f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names.")
         if patch.connector != draft.basis.connector:
             # A chain is its connector's pipeline: a switch runs the new one's upload chain.
-            update = {"connector": patch.connector, "chain": None}
-            changes["basis"] = draft.basis.model_copy(update=update)
+            changes["basis"] = draft.basis.model_copy(update={"connector": patch.connector, "chain": None})
     held = await source_served(stores, draft_source(stores, draft))
     served = (
         await source_served(stores, draft_source(stores, draft.patch(basis=changes["basis"])))
@@ -112,7 +111,6 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             # Proven here, so a criterion no cell could be graded by is refused, never stored.
             laid.proven_scorer(campaign_owners(served.connector, laid.chain.observation_keys))
         changes["config"] = _narrowing_follows_schema(config, was, laid)
-
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
         provenance["task_description"] = Provenance.CONFIRMED

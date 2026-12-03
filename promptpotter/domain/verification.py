@@ -21,8 +21,7 @@ if set(VERIFY_STRATEGY_LABELS) != set(get_args(VerifyStrategy)):
 
 
 class HeldOutPass(FrozenModel):
-    """One individual's held-out pass, as the facts it banked — never a grade of them; its kind
-    is one whose `Pass` row brackets it on the ledger."""
+    """One individual's held-out pass, as the facts it banked, never a grade of them."""
 
     arm: ArmName
     sp_hash: str
@@ -43,8 +42,7 @@ class HeldOutPass(FrozenModel):
         return IndividualWalk(self.arm.key, frozenset({self.kind}), self.cells)
 
     def answers(self, sp_hash: str, sample_keys: list[str], scorer_id: str) -> bool:
-        """Banked whole for this point, on these rows, under this grader: re-sending it buys nothing.
-        A refused pass sent nothing, so it answers nothing."""
+        """Banked whole for this point, rows and grader, so re-sending buys nothing; a refused pass answers nothing."""
         whole = self.stop is None and bool(self.cells)
         return whole and (self.sp_hash, self.sample_keys, self.scorer_id) == (sp_hash, sample_keys, scorer_id)
 
@@ -77,8 +75,7 @@ type VerificationPass = Annotated[VerifyPass | BenchPass | NoiseFloorPass, Field
 
 
 class NoiseBand(FrozenModel):
-    """A noise-floor pass's reading: its fresh composites beside the recorded level, both over
-    exactly the pass's rows (bl3.B2)."""
+    """A noise-floor pass's fresh composites beside the recorded level, both over exactly its rows (bl3.B2)."""
 
     # One composite per rescore, in order.
     raw: list[float]
@@ -119,42 +116,20 @@ class VerifyReading(FrozenModel):
     """A verify pass under a named scorer: the candidate on fresh cells, beside its decided ones."""
 
     label: str
-    scorer_id: str = Field(
-        description="The grader every number here was read under. A stored copy is a cache of "
-        "that reading: a reader under another grader reads the pass again, never this."
-    )
-    strategy: VerifyStrategy = Field(
-        description="How the fresh cells were picked: `random` from the unmeasured search split, "
-        "or `hard` — its highest-δ cells first, which read BELOW the level by construction."
-    )
+    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
+    strategy: VerifyStrategy = Field(description="`random` from the unmeasured split, or `hard`: highest-δ first.")
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
-    recorded: OwnLevel = Field(
-        description="The level on every cell a round's decision read this candidate on — its own walk and each "
-        "re-score as a parent — re-read under this scorer: the number the fresh cells are a check on."
-    )
-    fitness_difference: Estimate | None = Field(
-        description="`fresh` minus `recorded`, hit rate, with the band `held` reads. Unpaired — "
-        "the two are different cells."
-    )
-    composite_difference: Estimate | None = Field(
-        description="`fresh` minus `recorded` on the composite, with its band under the same rule."
-    )
-    vs_origin: PairedReading = Field(
-        description="This candidate over the campaign origin, on every cell the cycle measured both on outside the "
-        "bench — the fresh ones and the overlap pass's included. `same_individual` on the origin itself."
-    )
-    held: bool | None = Field(
-        description="Whether the fresh cells leave the recorded hit rate standing: the 95% band of fresh minus "
-        "recorded reaches 0 (Newcombe's under a two-valued fitness; a graded one reads Welch's where both sides "
-        "spread, else Newcombe's construction over each side's band, a constant side's SE floored at 1/(4n)). `None`: "
-        "`hard` picks sit below the level whatever the candidate is worth, and a side too short for that band (no cell "
-        "two-valued, under two graded) has none; read `vs_origin` there."
-    )
+    recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")
+    fitness_difference: Estimate | None = Field(description="`fresh` minus `recorded`, hit rate; unpaired cells.")
+    composite_difference: Estimate | None = Field(description="`fresh` minus `recorded` on the composite.")
+    vs_origin: PairedReading = Field(description="Over the campaign origin, on every non-bench cell both measured.")
+    # Newcombe's band under a two-valued fitness; a graded one reads Welch's where both sides spread, else Newcombe's
+    # over each side's band, a constant side's SE floored at 1/(4n). `None` on `hard` picks or a side too short.
+    held: bool | None = Field(description="Whether the 95% band of fresh minus recorded reaches 0.")
 
     @property
     def said(self) -> Said:
-        """THE verify reading's text on every surface: recorded → fresh, whether it held, and the
-        lift over C0 it is a check on."""
+        """THE verify reading's text on every surface: recorded → fresh, whether it held, and its lift over C0."""
         pair = self.vs_origin
         over = (
             f"lift over C0 on {pair.coverage.scored} shared cells: "

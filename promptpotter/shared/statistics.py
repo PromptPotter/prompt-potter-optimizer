@@ -156,9 +156,8 @@ def _side_band(values: Sequence[float], *, binary: bool, alpha: float) -> tuple[
 
 
 def bounded_mean_interval(values: Sequence[float], *, binary: bool, alpha: float = 0.05) -> tuple[float, float] | None:
-    """The means a test at *alpha* accepts: Clopper-Pearson where the measurand is DECLARED binary,
-    else a t whose variance is the most the support allows at that mean, ``(μ-a)(b-μ)``, so a
-    constant arm keeps a band its own spread would close. ``None`` where it brackets nothing."""
+    """Means a test at *alpha* accepts: Clopper-Pearson if DECLARED binary, else a t on the support's maximal variance
+    ``(μ-a)(b-μ)``, so a constant arm keeps a band its own spread would close. ``None`` where it brackets nothing."""
     n, mean = len(values), sum(values) / max(len(values), 1)
     if n < (1 if binary else 2):
         return None
@@ -234,9 +233,8 @@ def sign_test_p(wins: int, losses: int) -> float:
 
 
 def discordance_e_value(wins: int, losses: int) -> float:
-    """An anytime-valid e-process on the paired discordance: the likelihood ratio of a win rate
-    mixed uniformly over ``[1/2, 1]`` against ``1/2``, a supermartingale under every rate at most
-    ``1/2``, so it may be read wherever the race stops."""
+    """Anytime-valid e-process on the paired discordance: the LR of a win rate mixed uniformly over ``[1/2, 1]``
+    against ``1/2``, a supermartingale under every rate <= ``1/2``, so it may be read wherever the race stops."""
     n = wins + losses
     if n == 0:
         return 1.0
@@ -245,8 +243,8 @@ def discordance_e_value(wins: int, losses: int) -> float:
 
 
 def anytime_level_lower(total: float, n: int, alpha: float) -> float | None:
-    """A one-sided lower bound on the mean of *n* values in ``[0, 1]`` summing to *total*, valid at every look: the
-    least level a mixture e-process (uniform over the rates above it) keeps under ``1/alpha``. ``None`` on no value."""
+    """One-sided lower bound on the mean of *n* values in ``[0, 1]`` summing to *total*, valid at every look: the
+    least level a mixture e-process (uniform over rates above it) keeps under ``1/alpha``. ``None`` on no value."""
     if n < 1:
         return None
     rest = n - total
@@ -266,7 +264,7 @@ def anytime_level_lower(total: float, n: int, alpha: float) -> float | None:
 
 
 def holm_adjusted(p_values: list[float]) -> list[float]:
-    """In INPUT order. What a claim gates on: it holds under any dependence, and pairs that SHARE arms are dependent."""
+    """In INPUT order. What a claim gates on: valid under any dependence, and pairs that SHARE arms are dependent."""
     m = len(p_values)
     if m == 0:
         return []
@@ -325,10 +323,6 @@ def _gamma_q(a: float, x: float) -> float:
     return front * h
 
 
-def chi2_sf(x: float, df: int) -> float:
-    return _gamma_q(df / 2.0, x / 2.0)
-
-
 class FriedmanReading(NamedTuple):
     statistic: float
     df: int
@@ -357,7 +351,7 @@ def friedman(blocks: Sequence[Sequence[float]]) -> FriedmanReading | None:
     return FriedmanReading(
         statistic=statistic,
         df=k - 1,
-        p_value=chi2_sf(statistic, k - 1),
+        p_value=_gamma_q((k - 1) / 2.0, statistic / 2.0),  # the chi-square survival function
         kendall_w=statistic / (n * (k - 1)),
         mean_ranks=[s / n for s in rank_sum],
     )

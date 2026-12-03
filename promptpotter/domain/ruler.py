@@ -25,8 +25,7 @@ type RulerRow = tuple[str, str, float]
 
 
 class RulerScope(FrozenModel):
-    """What one δ scale spans: one scorer's cells on ONE dataset. Arms link a scale only through
-    cells they share, and two datasets share none, so a δ is never compared across datasets."""
+    """What one δ scale spans: one scorer's cells on one dataset, never compared across datasets."""
 
     scorer: str
     dataset: str
@@ -43,8 +42,7 @@ class RulerFold(FrozenModel):
 
 
 class RulerOwn(FrozenModel):
-    """A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone, which
-    is what a fresh run of itself would read."""
+    """A compare arm's or an L4 cell's reach past its pin: its own campaign's lines alone."""
 
     campaign: str
     since: int = Field(ge=0)
@@ -61,8 +59,7 @@ class RulerReach(FrozenModel):
 
 
 class RulerStamp(FrozenModel):
-    """The δ scale a reading was taken on: the tenant ruler at ``version`` (narrowed by ``own``)
-    less the rows of ``excluded``, the parent line it held. A cold stamp's ``id`` is flat."""
+    """The δ scale a reading was taken on: the tenant ruler at ``version`` less ``excluded``."""
 
     id: str
     version: int = Field(ge=0)
@@ -73,7 +70,7 @@ class RulerStamp(FrozenModel):
 
     @property
     def cold(self) -> bool:
-        return is_flat_ruler_id(self.id)
+        return self.id.startswith(_FLAT_PREFIX)
 
     @property
     def reach(self) -> RulerReach:
@@ -83,7 +80,8 @@ class RulerStamp(FrozenModel):
 # ``E[σ(N(m, v))] ≈ σ(m / √(1 + π·v/8))``.
 PROBIT_SCALE = math.pi / 8.0
 
-# A cold id carries the OBJECTIVE: flat δ depends on no fit, so nothing else separates two readings.
+# A cold id carries the OBJECTIVE: flat δ depends on no fit, so nothing else separates two readings; a
+# fitted anchor is a hex digest, so the prefix cannot collide with one.
 _FLAT_PREFIX = "flat"
 
 # ``None`` beside these is a third state (cold ruler, θ is logit-fitness); never collapse it to "1PL".
@@ -98,8 +96,7 @@ BAND_COLLAPSE_LOGITS = 1.0
 
 
 class ThetaCaveat(StrEnum):
-    """A state in which θ is NOT ability; every number still renders, so WHICH fired is the fact.
-    Each is read off the cells a θ was read on: one level's, one arm's, a whole series'."""
+    """A state in which θ is NOT ability, read off the cells a θ was read on."""
 
     # All-miss or all-hit: θ is wherever the prior stops it, so a lift from it reads the prior.
     PRIOR_DOMINATED = "prior_dominated"
@@ -203,11 +200,6 @@ def theta_caveat(ruler: DeltaRuler | None, cells: Collection[str], *, prior_domi
 
 def flat_ruler_id(objective_id: str) -> str:
     return f"{_FLAT_PREFIX}:{objective_id}"
-
-
-def is_flat_ruler_id(value: str) -> bool:
-    """A fitted anchor is a hex digest, so the prefix cannot collide with one."""
-    return value.startswith(_FLAT_PREFIX)
 
 
 def ruler_entry(value: RulerEntry) -> tuple[float, float]:
