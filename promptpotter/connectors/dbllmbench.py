@@ -425,7 +425,7 @@ async def _in_process_run(
             except (OSError, ValueError, KeyError, IndexError, TypeError):
                 return code, log, []
 
-        code, log, records = await container_send(
+        (code, log, records), usage = await container_send(
             _CELL_SEND, paying, model, provider, run, lambda ran: _spent(_at(ran[2], levels[-1]))
         )
     finally:
@@ -433,7 +433,7 @@ async def _in_process_run(
             rmtree_robust(work)
 
     top = _at(records, levels[-1])
-    spent = {} if (usage := _spent(top)) is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
+    spent = {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
     if code != 0:
         raise _failure(query, log, spent)
     if stall := next((s for r in top if (s := _stalled(r)) is not None), None):

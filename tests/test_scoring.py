@@ -82,7 +82,7 @@ from promptpotter.application.bench.line import LineSpan, line_round_budget, pai
 from promptpotter.application.bench.node_context import BenchContext, own_rows
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands import measuring
-from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, RejectedError
+from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import defaults_config, runnable_definition
 from promptpotter.application.evidence.head_to_head import GuardDifference, GuardMember, GuardState, pair_guard
@@ -3041,7 +3041,7 @@ async def test_a_loop_command_is_acted_on_by_the_loop_it_reached_or_refused_neve
 
     async with world.walking(RunPhase.GATE) as held:
         # No walk is there to spend it: accepted, the next launch would drop it.
-        with pytest.raises(RejectedError):
+        with pytest.raises(ConflictError, check=lambda e: e.code == "command_rejected"):
             await press(held, SkipSearchpointPayload, "skip-1")
     assert not _human_intervened(commanded, held), "a refused press marked it babysat"
     async with world.walking() as hop:

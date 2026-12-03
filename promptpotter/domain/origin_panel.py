@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from enum import StrEnum
 from typing import Literal, NamedTuple, assert_never
 
@@ -32,8 +32,7 @@ class StallEffect(StrEnum):
 
 
 class RoundEnding(StrEnum):
-    """How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its
-    uncrowned leader the line moved to, held on its parent, or on the arm a layer re-elected."""
+    """How a round's election ended: adopted origin, crowned, moved uncrowned, held, or re-elected by a layer."""
 
     ADOPTED = "adopted"
     CROWNED = "crowned"
@@ -153,8 +152,7 @@ def round_advance(ending: RoundEnding, lead: PairedReading) -> RoundAdvance:
 
 
 class PanelTrigger(StrEnum):
-    """Why an arm off the line is read on the origin panel: a monitoring call, except under the
-    election's ``vote: overlap``, where it is the verdict: only an arm it seats there is electable."""
+    """Why an arm off the line is read on the origin panel; under ``vote: overlap`` it seats the electable."""
 
     N_MIN = "n_min"
 
@@ -184,27 +182,13 @@ class OverlapReading(FrozenModel):
     # Elections pool these cells and pick on them; the unbiased headline is the bench.
     # :func:`origin_panel`, by sample slot, ascending; empty where no pass was sent.
     positions: tuple[int, ...]
-    lead: PairedReading = Field(
-        description="The standing pick (`b`) over C0 (`a`) on the origin panel, in report scope. "
-        "`bought` on each member is what this round paid to put it back on the whole panel."
-    )
-    earlier: tuple[PairedReading, ...] = Field(
-        description="Each earlier pick on the line over C0 on the same panel, oldest first."
-    )
-    triggered: tuple[TriggeredReading, ...] = Field(
-        description="Every arm off the line a `PanelTrigger` fired for this cycle, by first walk. "
-        "It moves no `advance`."
-    )
-    vs_previous_pick: PairedReading | None = Field(
-        description="The standing pick (`b`) over the pick before it on the line (`a`), on the same panel: the cells "
-        "it gained and lost against the last pick it displaced. Null where that pick is C0, which `lead` reads, or "
-        "where the line went unread. It moves no `advance`."
-    )
+    lead: PairedReading = Field(description="The standing pick (`b`) over C0 (`a`) on the origin panel.")
+    earlier: tuple[PairedReading, ...] = Field(description="Each earlier pick over C0 on the panel, oldest first.")
+    triggered: tuple[TriggeredReading, ...] = Field(description="Arms off the line a trigger fired for; no `advance`.")
+    # Null where that pick is C0, which `lead` reads, or where the line went unread.
+    vs_previous_pick: PairedReading | None = Field(description="The pick (`b`) over the one before it (`a`).")
     advance: RoundAdvance
-    stall: StallEffect = Field(
-        description="What `advance` does to the stall clock L1 patience, `rounds_without_advance` "
-        "and the life bank read, stamped at the close under `not_separated_stall`."
-    )
+    stall: StallEffect = Field(description="What `advance` does to the stall clock, under `not_separated_stall`.")
 
     @classmethod
     def of(
@@ -244,9 +228,7 @@ class OverlapReading(FrozenModel):
 
 
 class OriginPanel(FrozenModel):
-    """The round's ONE origin-panel record: the line's reading there, and whose panel rows the
-    election pooled; the rest of a round's panel rows `reading` bought after it
-    (`runner/measure.py::measure_overlap`), which the race never held."""
+    """The round's ONE origin-panel record: the line's reading there, and whose panel rows the election pooled."""
 
     reading: OverlapReading
     # By measured individual: `Round.raced` reads their panel rows beside the draw.
@@ -283,20 +265,21 @@ def overlap_line(overlap: OverlapReading) -> list[LineRate]:
     if anchor is None or anchor.a.address.arm is None:
         return []
     head = anchor.headline
-    line = [LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)]
-    for pick in (*overlap.earlier, overlap.lead):
-        if pick.state is ReadingState.READ and (arm := pick.b.address.arm) is not None:
-            lift = pick.headline
-            line.append(LineRate(arm=arm, rate=lift.rate_b, unit=lift.measurand.unit, n=pick.b.n))
-    return line
+    origin = LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)
+    return [origin, *_read_b_rates((*overlap.earlier, overlap.lead))]
+
+
+def _read_b_rates(readings: Iterable[PairedReading]) -> list[LineRate]:
+    """Member `b`'s rate in each read pairing that names its arm."""
+    return [
+        LineRate(arm=arm, rate=read.headline.rate_b, unit=read.headline.measurand.unit, n=read.b.n)
+        for read in readings
+        if read.state is ReadingState.READ and (arm := read.b.address.arm) is not None
+    ]
 
 
 def triggered_rates(overlap: OverlapReading) -> list[LineRate]:
-    return [
-        LineRate(arm=arm, rate=read.headline.rate_b, unit=read.headline.measurand.unit, n=read.b.n)
-        for t in overlap.triggered
-        if (read := t.reading).state is ReadingState.READ and (arm := read.b.address.arm) is not None
-    ]
+    return _read_b_rates(t.reading for t in overlap.triggered)
 
 
 def line_by_individual(overlap: OverlapReading | None) -> dict[str, LineRate]:
@@ -316,9 +299,8 @@ def origin_panel(
     benchmark_of: Mapping[int, str | None],
     size: int,
 ) -> list[int]:
-    """*origin_cells* are the origin's own ROUND's in walk order, never every cell it was later read
-    on: its first cells are the ones the next round's draw walks first, so the panel costs no top-up
-    there, and a resumed round rebuilds it off the same banked rows."""
+    """*origin_cells* are the origin's own ROUND's in walk order, so the next draw walks them first and the panel
+    costs no top-up there; a resumed round rebuilds it off the same banked rows."""
     by_benchmark: dict[str | None, list[int]] = {}
     pool = set(poolable)
     for sid in (sid for sid in dict.fromkeys(origin_cells) if sid in pool):

@@ -194,9 +194,8 @@ class LaunchRequest:
                 config = fork_config(stores, parent, operator_start(stores, payload, start)).config
             case MintAsk(claim=DraftClaim() as claim):
                 draft = owned_draft(stores, claim.draft_id)
-                return source_config(stores, draft_source(stores, draft)).optimization.budget, draft_sends(
-                    stores, draft
-                )
+                budget = source_config(stores, draft_source(stores, draft)).optimization.budget
+                return budget, draft_sends(stores, draft)
             case MintAsk(layers=ConfigLayers() as layers):
                 # Bound to no node: what the mint admits and sends reads no pipeline.
                 config = laid_config(stores, layers, connector=self.connector, schema=None)[0]
@@ -206,9 +205,8 @@ class LaunchRequest:
 
     def ask(self, stores: Stores) -> LaunchAsk:
         declared, sends = self.declares(stores)
-        armed, requested = self.armed_budget(stores), self.budget
-        at, campaign, step_rounds = self.at, self.campaign, self.step_rounds
-        return LaunchAsk(at, campaign, declared, sends, armed, requested, step_rounds, self.spawner)
+        armed = self.armed_budget(stores)
+        return LaunchAsk(self.at, self.campaign, declared, sends, armed, self.budget, self.step_rounds, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
         """Under its admission's gate: a fork cut, its share landed on the child before any sibling reads it."""
@@ -233,8 +231,7 @@ class LaunchRequest:
         opened = await stack.enter_async_context(source)
         session, override = opened.session, opened.origin_override
         if cycle.arms is not None:
-            samples = session.bank.samples
-            plans = await arm_plans(session, opened.layers, cycle.arms, samples, origin_override=override)
+            plans = await arm_plans(session, opened.layers, cycle.arms, session.bank.samples, origin_override=override)
         else:
             laid, config = laid_session(session, opened.layers)
             plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, origin_override=override)]

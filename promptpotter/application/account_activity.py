@@ -44,10 +44,7 @@ _N_BUCKETS = 30
 class ActivityBucket(StrictModel):
     """One time bucket of the Activity pane's three stacked bar charts."""
 
-    series_spend: dict[str, float] = Field(
-        description="Billed USD per `series_labels` entry. A call no provider billed adds nothing here and still "
-        "counts in the other two; one no rate prices either marks the response's `bill` a floor."
-    )
+    series_spend: dict[str, float] = Field(description="Billed USD per `series_labels` entry; an unbilled call adds 0.")
     series_tokens: dict[str, int]
     series_requests: dict[str, int]
 
@@ -57,20 +54,11 @@ class ActivityResponse(StrictModel):
 
     window: ActivityWindow
     buckets: list[ActivityBucket]
-    series_labels: list[str] = Field(
-        description="Every series in the window, in first-seen order — one colour per label, "
-        "stable across the buckets. A call outside the optimizer's own carries its kind."
-    )
-    bill: str = Field(
-        description="What providers reported they billed in the window, `≥` where a call carries neither a bill nor a "
-        "rate's price, then what our rate table prices the calls no provider billed: never spent, and in no series."
-    )
+    series_labels: list[str] = Field(description="Every series in the window, in first-seen order.")
+    bill: str = Field(description="What providers billed in the window, then our rate's price of the unbilled calls.")
     total_tokens: int
     total_requests: int
-    peak_spend_usd: float | None = Field(
-        description="The tallest bucket's billed USD — the scale the spend bars are drawn "
-        "against. Null where no bucket was billed anything, so there is no bar to scale."
-    )
+    peak_spend_usd: float | None = Field(description="The tallest bucket's billed USD; null where none was billed.")
     peak_tokens: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's tokens.")
     peak_requests: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's requests.")
 

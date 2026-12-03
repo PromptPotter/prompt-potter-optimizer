@@ -45,7 +45,7 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.clock import iso_z, utcnow_iso
-from promptpotter.shared.errors import ConflictError, FileUnreadableError, PotterError, ServiceUnavailableError
+from promptpotter.shared.errors import ConflictError, FileUnreadableError, PotterError
 
 # What runs a promoted launch's ask in its own process: a process boundary, never an import.
 _QUEUED_LAUNCH_MODULE = "promptpotter.application.queued_launch"
@@ -103,7 +103,7 @@ class JobRegistry:
         """A launch ASKED: with a slot (``STARTING``) or a place in the queue."""
         with self.admission_gate():
             if (landing := self._gate.landing()) is not None:
-                raise ServiceUnavailableError(
+                raise PotterError(
                     f"This box is landing code {landing[:12]} and admits nothing else until it "
                     "restarts on it. Nothing was started; launch again shortly.",
                     code="landing",
@@ -305,9 +305,7 @@ class JobRegistry:
         is unknown or another's launch. Read as filed: whether one is still in flight is `in_flight`'s."""
         jobs = [self.get(job_id) or read_job(holders.ended_path(self.jobs_dir, job_id)) for job_id in job_ids]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
-        if not job_ids or len(known) != len(jobs):
-            return None
-        return known
+        return None if not job_ids or len(known) != len(jobs) else known
 
     def get(self, job_id: str) -> Job | None:
         return read_job(self._path(job_id))
@@ -315,8 +313,7 @@ class JobRegistry:
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Released jobs included, until `reap_orphans` ends one launched before today."""
         out = [j for j in self._loaded(self.jobs_dir.glob("*.json")) if user_id in (None, j.user_id)]
-        out.sort(key=lambda j: j.created_at, reverse=True)
-        return out
+        return sorted(out, key=lambda j: j.created_at, reverse=True)
 
     def _loaded(self, paths: Iterable[Path]) -> Iterator[Job]:
         """Each job of *paths* that loads: one that does not is left out of every listing, never
@@ -327,7 +324,6 @@ class JobRegistry:
                     yield job
 
     def unloadable(self) -> list[str]:
-        """Each job file no listing counts, with why it does not load."""
         named: list[str] = []
         for path in sorted(self.jobs_dir.glob("*.json")):
             try:
@@ -337,7 +333,6 @@ class JobRegistry:
         return named
 
     def unswept(self) -> list[str]:
-        """Each periodic step whose last pass, in any process, left something, with what."""
         named: list[str] = []
         for path in sorted(self.jobs_dir.joinpath(UNSWEPT_DIR).glob("*.json")):
             try:
@@ -360,7 +355,6 @@ class JobRegistry:
         return self._live(lambda j: j.holds_slot, user_id=user_id)
 
     def list_holding_spend(self, *, user_id: str | None = None) -> list[Job]:
-        """Every slot holder, and every embedded and inner run beside them."""
         return self._live(lambda j: j.holds_spend, user_id=user_id)
 
     def list_queued(self, *, user_id: str | None = None) -> list[Job]:
@@ -393,7 +387,6 @@ class JobRegistry:
         return [j for j in self.list_all(user_id=user_id) if _counted_on(j, today)]
 
     def draft_starts(self, *, user_id: str) -> dict[str, LaunchStage]:
-        """Each check-in a live Start holds, at its stage."""
         starts: dict[str, LaunchStage] = {}
         for job in self._live(lambda j: not j.released, user_id=user_id):
             if not isinstance(job.holder, CampaignLaunch) or job.holder.draft_id is None:

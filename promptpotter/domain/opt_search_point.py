@@ -64,23 +64,13 @@ def node_source(manifest: str, node: str) -> str:
 class Variation(FrozenModel):
     """One variation node's act: which node ran, whether it asked a model, and the loci it wrote."""
 
-    node: str = Field(
-        description="`{manifest}:{node}` of the variation node that ran; `operator` where a person wrote it."
-    )
-    mode: VariationMode = Field(
-        description="`deterministic`: a function of its inputs and the run's seed. `llm`: a "
-        "model's reply. `operator`: a person's own edit, submitted at the arm gate."
-    )
+    node: str = Field(description="`{manifest}:{node}` of the variation node that ran; `operator` for a person.")
+    mode: VariationMode = Field(description="`deterministic`, `llm` (a model's reply) or `operator` (a person's edit).")
     loci: list[str] = Field(
-        default_factory=list,
-        description="The loci it left different from what it was handed, as `node.key`: the "
-        "first one's against the first parent, a later one's against the variation before it.",
+        default_factory=list, description="The loci it changed from what it was handed, as `node.key`."
     )
     donated: list[str] = Field(
-        default_factory=list,
-        description="Of `loci`, those it wrote with the donor's value by its recombination "
-        "`take`, as `node.key`: what the donor gave, recorded as the act, never read off a value "
-        "that happens to equal the donor's.",
+        default_factory=list, description="Of `loci`, those it wrote with the donor's value, recorded as the act."
     )
 
     def stepped(self, loci: list[str], donated: Iterable[Locus]) -> Variation:
@@ -166,10 +156,8 @@ class OptSearchPoint(FrozenModel):
     def id(self) -> str:
         """The individual IS its content, never stored: one configuration reached twice is one id.
         Cached, and a copy carries fields alone (`StrictModel.model_copy`), so a copy re-hashes."""
-        return stable_hash([self.prompts_dump(), self.pipeline_params.dump()])
-
-    def prompts_dump(self) -> dict[str, Any]:
-        return {node: prompt.model_dump(mode="json") for node, prompt in self.prompts.items()}
+        prompts = {node: prompt.model_dump(mode="json") for node, prompt in self.prompts.items()}
+        return stable_hash([prompts, self.pipeline_params.dump()])
 
     def prompt(self, node: str) -> NodePrompt:
         return self.prompts.get(node) or NodePrompt()

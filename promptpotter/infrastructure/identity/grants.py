@@ -177,12 +177,6 @@ class Blocklist(FrozenModel):
     emails: list[str]
 
 
-@dataclass(frozen=True)
-class BlocklistDecision:
-    blocked: bool
-    reason: str
-
-
 def _norm_email(email: str) -> str:
     return email.strip().lower()
 
@@ -193,24 +187,16 @@ def _blocked(path: Path) -> list[str] | None:
     return None if held is None else sorted({_norm_email(e) for e in held.emails if e.strip()})
 
 
-def check_blocklist(path: Path, email: str | None) -> BlocklistDecision:
+def check_blocklist(path: Path, email: str | None) -> bool:
     """Invalid, an empty file included, blocks EVERYONE: absent and invalid are opposite security
     answers, and invalid is never the wider."""
     try:
         blocked = _blocked(path)
     except FileUnreadableError:
         logger.warning("blocklist.json does not validate; treating as block-all")
-        return BlocklistDecision(blocked=True, reason="blocklist_invalid")
-    if blocked is None:
-        return BlocklistDecision(blocked=False, reason="blocklist_absent")
-    if not blocked:
-        return BlocklistDecision(blocked=False, reason="blocklist_empty")
-    if not email:
-        # No email claim: admitted, since entitlement is the default and the host coupon still bounds it.
-        return BlocklistDecision(blocked=False, reason="email_missing_from_claims")
-    if _norm_email(email) in blocked:
-        return BlocklistDecision(blocked=True, reason="email_blocked")
-    return BlocklistDecision(blocked=False, reason="email_not_blocked")
+        return True
+    # No email claim: admitted, since entitlement is the default and the host coupon still bounds it.
+    return bool(blocked and email and _norm_email(email) in blocked)
 
 
 def _write_emails(path: Path, emails: list[str]) -> None:

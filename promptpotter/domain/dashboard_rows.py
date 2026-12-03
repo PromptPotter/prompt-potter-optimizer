@@ -81,55 +81,31 @@ def sample_status(facts: MeasuredCell, grade: Grade) -> SampleStatus:
 class DashboardSample(StrictModel):
     """One scored sample as `dashboard.json` serves it, display-trimmed and one shape in any state."""
 
-    position: int = Field(
-        description="The sample's slot in the bank the cycle drew, which diverges from the row's "
-        "position in the walk once the hard-sample sorter drives the order."
-    )
+    position: int = Field(description="The sample's slot in the bank the cycle drew, not its place in the walk.")
     sample_key: str = Field(description="What the sample IS (`Sample.key`).")
     status: SampleStatus = Field(description="The grading verdict.")
     fitness: float | None = Field(
-        default=None,
-        description="The graded per-cell score `status` is the verdict OF — the same number "
-        "`CellRow.fitness` carries, so a live cell shades a partial grade `status` rounds to "
-        "HIT or MISS. Null on an errored row, which was never graded.",
+        default=None, description="The graded per-cell score `status` is the verdict of; null on an errored row."
     )
     terminal_node: str | None = Field(
-        default=None,
-        description="The deepest pipeline node the row reached; the tape badges it. Null where the row names none.",
+        default=None, description="The deepest pipeline node the row reached; null where it names none."
     )
     cached: bool = Field(
         default=False, description="Measurement reused from a prior identical searchpoint, not a fresh call."
     )
     cost_s: float | None = Field(
-        default=None,
-        description="Seconds producing this row COST, summed off `step_timings` — what the cell "
-        "took when it was measured, which survives the cache stamp where a replay's own clock "
-        "reads 0.0. Null where the row recorded no per-node timing.",
+        default=None, description="Seconds producing this row cost, summed off `step_timings`; null without them."
     )
-    predicted: str = Field(
-        default="",
-        description="Prediction, trimmed for display. EMPTY on a verifier-graded row (see "
-        "ground_truth) — the pair is both halves of a comparison nobody made there.",
-    )
+    predicted: str = Field(default="", description="Prediction, trimmed for display; empty on a verifier-graded row.")
     ground_truth: str = Field(
-        default="",
-        description="Ground truth, trimmed for display. EMPTY declares a VERIFIER-GRADED row: the backend answered "
-        "with a number its own verifier decided (a Harbor task's tests/test.sh, L4's outer proxies), so there is no "
-        "truth for `predicted` to match and `status` carries the whole verdict. A client tells that from a broken "
-        "extraction by the pair: both empty is verifier-graded, `NO_RESULT` beside a real truth is extraction.",
+        default="", description="Ground truth, trimmed for display; empty declares a verifier-graded row."
     )
-    ground_truth_text: str = Field(
-        description="`ground_truth` as a surface shows it: itself, or the one sentence for a "
-        "verifier-graded row (`domain/scoring.py::ground_truth_text`)."
-    )
+    ground_truth_text: str = Field(description="`ground_truth` as a surface shows it (`scoring::ground_truth_text`).")
     query: str = Field(default="", description="Query, trimmed for display.")
     input_tokens: int | None = Field(default=None)
     output_tokens: int | None = Field(default=None)
     cache_read_tokens: int | None = Field(
-        default=None,
-        description="How many of `input_tokens` the PROVIDER served off its own prefix cache — a "
-        "SUBSET, never an addition, and distinct from `cached`, which says OUR archive answered. "
-        "Null where no breakdown was reported; 0 where one was and there was no hit.",
+        default=None, description="Input tokens the provider served off its prefix cache; null where unreported."
     )
 
 
@@ -140,13 +116,10 @@ class DashboardCandidate(FrozenModel):
 
 
 class ServedArm(DashboardCandidate):
-    """One arm as every round read serves it, in flight (`current_round.candidates`) or filed
-    (`RoundView.candidates`): its reading, its searchpoint and why it was refused."""
+    """One arm as every round read serves it: its reading, its searchpoint and why it was refused."""
 
     prompts: dict[str, NodePrompt] | None = Field(
-        default=None,
-        description="`OptSearchPoint.prompts`; with the resolved params, what a steered fork "
-        "seeds from. Null until the candidate is announced.",
+        default=None, description="`OptSearchPoint.prompts`; null until the candidate is announced."
     )
     resolved_params: dict[str, Any] | None = None
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
@@ -170,8 +143,7 @@ class LiveCandidate(ServedArm):
     samples: list[DashboardSample] = Field(default_factory=list)
     open_cells: list[int] = Field(
         default_factory=list,
-        description="The positions of this arm's cells out now, oldest first: arms walking "
-        "abreast each carry their own; empty between its walks.",
+        description="The positions of this arm's cells out now, oldest first; empty between its walks.",
     )
 
 
@@ -179,17 +151,10 @@ class LineArm(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
 
     address: str = Field(description="The candidate's address on the cycle that ran it.")
-    in_flight: bool = Field(
-        description="Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a closed round."
-    )
-    verify: VerificationMark | None = Field(
-        description="This arm's latest verify pass on the cycle's ledger, in flight or ended."
-    )
+    in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
+    verify: VerificationMark | None = Field(description="This arm's latest verify pass, in flight or ended.")
     bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
-    overlap: LineRate | None = Field(
-        description="The bar's overlap: its rate on the read's pinned `samples=` subset where one is pinned, else "
-        "`reading.on_origin_panel`. Null where it did not answer that whole set: unknown, never 0."
-    )
+    overlap: LineRate | None = Field(description="Overlap on the pinned subset, else the origin panel, or null.")
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
@@ -243,41 +208,26 @@ class OptimizerLimit(FrozenModel):
 
 
 class RunLimits(StrictModel):
-    """A cycle's limits: its launch's wiring and every standing patch, folded in order of arrival
-    (`CycleState.limits`)."""
+    """A cycle's limits: its launch's wiring and every standing patch, folded in arrival order."""
 
     # Its money axes are the CAMPAIGN's ceiling, which every live cycle shares.
     budget: Budget = Budget()
     overshoot: bool = Field(
-        default=False,
-        description="Whether a call holds its node's mean billed cost in the run rather than its "
-        "worst case, a bill past it drawn on the run's hold (`set-limits --overshoot`).",
+        default=False, description="Whether a call holds its node's mean billed cost rather than its worst case."
     )
     optimizer: list[OptimizerLimit] = Field(default_factory=list)
 
 
 class CapReading(FrozenModel):
-    """One cap as it binds, read against its OWN book (`CAP_AXIS_INFO[axis].book`), every figure
-    in the axis's wire unit."""
+    """One cap as it binds, read against its own book, every figure in the axis's wire unit."""
 
     axis: CapAxis
-    asked: float | None = Field(
-        description="What the operator asked; it differs from `armed` only where `clamped_by` "
-        "says why. Null asked no cap."
-    )
+    asked: float | None = Field(description="What the operator asked; null asked no cap.")
     armed: float | None = Field(description="The cap that binds; null is no cap.")
-    used: float | None = Field(
-        description="What the axis's book has used; null where it reads nothing now (no launch "
-        "in flight for the clock, a replay)."
-    )
+    used: float | None = Field(description="What the axis's book has used; null where it reads nothing now.")
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
-    count: SpendCount | None = Field(
-        description="A money axis's book by part, the count its stop reads (`used` is its "
-        "`counted`); null on rounds, the clock, and a replay."
-    )
-    fill: float | None = Field(
-        description="`used` over `armed`, where both stand (a cap of 0 is full): the one meter a surface draws."
-    )
+    count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
+    fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
     clamped_by: CapClamp | None
 
     @classmethod
@@ -324,8 +274,7 @@ class CapReading(FrozenModel):
 
 
 class ArmedCaps(FrozenModel):
-    """Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order: the dashboard's, and what
-    `set-limits` answers at every door once it applied."""
+    """Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order."""
 
     caps: list[CapReading]
     said: str = Field(description="The rows in words, one per line: the terminal's rendering.")
@@ -354,13 +303,8 @@ class VerificationMark(FrozenModel):
     state: VerificationState
     rows: int = Field(description="Rows the pass sends.")
     scored: int = Field(description="Rows of it scored so far.")
-    level: Estimate | None = Field(
-        description="Fitness over the rows scored: the running value, unbanded, while `running`; the pass's reading "
-        "once `done`. Null before the first row, and on a `failed` pass, which reads nothing."
-    )
-    failed_as: ReadingState | None = Field(
-        description="How a `failed` pass reads, so why it ended without a reading; null otherwise."
-    )
+    level: Estimate | None = Field(description="Fitness over the rows scored; null before a row and on a failed pass.")
+    failed_as: ReadingState | None = Field(description="How a `failed` pass reads; null otherwise.")
 
     def scored_one(self, level: Estimate | None) -> VerificationMark:
         return self.model_copy(update={"scored": self.scored + 1, "level": level})
@@ -384,14 +328,8 @@ class RoundHealth(FrozenModel):
     """A round's degradation grade as a surface reads it, worded now off the facts its close stamped."""
 
     grade: HealthGrade
-    reading: HealthReading | None = Field(
-        description="Why the grade is not healthy, in words; null on `healthy` and on `unmeasured`."
-    )
-    origin: Said | None = Field(
-        description="How round 0 reads as a start: no reply right, no reply wrong, else read paired "
-        "against its constant-answer floor, `warn` where the floor is above it. Null on every later "
-        "round, on a fitness no cell reads right on, and where answers are no repeated label."
-    )
+    reading: HealthReading | None = Field(description="Why the grade is not healthy; null if `healthy`/`unmeasured`.")
+    origin: Said | None = Field(description="Round 0 read against its constant-answer floor; null where none.")
 
     @classmethod
     def of(cls, close: RoundClosedRecord) -> RoundHealth:
@@ -403,23 +341,13 @@ class RoundHealth(FrozenModel):
 
 
 class ServedRound(FrozenModel):
-    """A closed round as a dashboard serves it, read off its close: its arms, its election and its
-    health, each number an arm's own, and every reading derived across the line beside them."""
+    """A closed round as a dashboard serves it: its arms, its election and its health."""
 
     round: int
-    leading: ArmName | None = Field(
-        description="The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the "
-        "leader the line moved to, on a held round the challenger `decided_on` reads, at round 0 the origin. "
-        "`panel_precision` is measured on it. Null where the selector could read no arm."
-    )
-    ending: RoundEnding | None = Field(
-        description="How the round ended on `leading` (`Election.ending`); `adopted` at round 0; "
-        "null where the round holds no election."
-    )
+    leading: ArmName | None = Field(description="The one arm this round is read off, as its selector named it.")
+    ending: RoundEnding | None = Field(description="How the round ended on `leading`; null where it holds no election.")
     decided_on: str | None = Field(
-        default=None,
-        description="The reading the round was decided on, worded (`decided_text`): its pair, or the rule a ranking "
-        "selector ranked by; null where its selector banks no reading.",
+        default=None, description="The reading the round was decided on, worded; null where none is banked."
     )
     # The round's own arms: a reference it re-read is no row of it.
     candidates: list[DashboardCandidate] = Field(default_factory=list)
@@ -431,19 +359,10 @@ class ServedRound(FrozenModel):
     # ``None`` on a non-L4 round. The VERDICT rides `candidates[].reading.vs_reference`.
     panel_precision: PanelPrecision | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
-    panel_precision_verdict: PrecisionVerdict | None = Field(
-        description="Which lever `panel_precision` calls for, null where it is."
-    )
-    selection_movement: list[SampleMovement] = Field(
-        description="How each sample of `selection` moved against the round before it that "
-        "measured any, position for position with `selection` (`sample_movements`)."
-    )
+    panel_precision_verdict: PrecisionVerdict | None = Field(description="The lever `panel_precision` calls for.")
+    selection_movement: list[SampleMovement] = Field(description="How each `selection` sample moved since measured.")
     measured: list[int] = Field(description="The samples `selection` holds, each once, in id order.")
-    hold_up: Estimate | None = Field(
-        description="This round's promotion over the parent it beat, each read on every row it met "
-        "in the cycle on the `LevelSeries`' one scale, its later rows as parent included: the lift "
-        "that held beside the one it was crowned on. Null on a round that promoted nothing."
-    )
+    hold_up: Estimate | None = Field(description="This round's promotion read on every row it met; null if none.")
 
     def verified(self, verify: Mapping[ArmKey, VerifyReading]) -> ServedRound:
         """Each candidate with its arm's verify reading, which only the serving seam holds."""
@@ -480,9 +399,7 @@ class SampleCoverage(FrozenModel):
 
     measuring_rounds: int = Field(description="The closed rounds that measured any sample")
     samples: list[SampleRounds]
-    first_measured: list[int] = Field(
-        description="The same samples in the order the rounds first measured them: a trajectory's columns."
-    )
+    first_measured: list[int] = Field(description="The same samples in the order the rounds first measured them.")
 
     @classmethod
     def of(cls, rounds: Sequence[ServedRound]) -> SampleCoverage:

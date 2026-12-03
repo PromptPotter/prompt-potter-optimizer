@@ -86,20 +86,18 @@ async def open_diagnostic(
     stores: Stores, at: CampaignCycle, *, acting: str | None = None
 ) -> AsyncIterator[OpenedDiagnostic]:
     """The one opener of every verb that scores a cycle's points outside its loop; *acting*'s `cancel` stops it."""
-    hop = at.hop
     cycle = cycle_config(stores, at)
-    config = cycle.config
     async with bind_cycle_session(stores, at, campaign_dataset(stores, at.campaign)) as bound:
         session = bind_resolution(bound, cycle)
         # Its cycle's pause stops the pass; the loop's skip and look-ahead are the loop's to spend.
         session.span.control = RunControl(
             commands=stores.commands,
-            enclosing=(stores.campaigns.subject(hop),),
+            enclosing=(stores.campaigns.subject(at.hop),),
             acting=() if acting is None else (acting,),
         )
         # Its scope spawns as `run_optimization`'s: a pp-self point's connector dispatches no inner run without it.
         with arm_diagnostic_scoring(session):
-            yield OpenedDiagnostic(session, campaign_framing(stores, config, session.dataset))
+            yield OpenedDiagnostic(session, campaign_framing(stores, cycle.config, session.dataset))
 
 
 async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Session) -> DrivenPass[ArmKey]:

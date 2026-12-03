@@ -184,8 +184,7 @@ class _Overlay:
 
 
 def subset_rate(arm: ArmName, reading: MaskReading | None, n: int) -> LineRate | None:
-    """An arm's rate on a pinned subset of *n* samples: one over part of it sat a different
-    exam, so short of the whole it has none."""
+    """An arm's rate on a pinned *n*-sample subset: one read over part of it sat a different exam, so has none."""
     if reading is None or reading.n_scored != n or reading.fitness is None:
         return None
     return LineRate(arm=arm, rate=reading.fitness, unit=FITNESS, n=n)

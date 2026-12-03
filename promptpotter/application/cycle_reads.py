@@ -89,19 +89,12 @@ def round_audit(cycle: ViewedCycle, round_num: int) -> RoundAudit | None:
 
 
 class RoundView(StrictModel):
-    """One round as a surface reads it, filed or not yet (`unfiled`): its arms and its verdict.
-    Its rows are the measurement log's (`GET /datasets/{name}/cells`); what the engine banks
-    beside them — folds, diagnostics, optimizer state — stays on the ledger."""
+    """One round as a surface reads it, filed or not yet (`unfiled`): its arms and its verdict."""
 
     round: int
     election: Election | None
-    candidates: list[ServedArm] = Field(
-        description="The round's own arms, never the parent it re-read: a filed round's in rank "
-        "order, an unfiled one's as announced."
-    )
-    headline: ArmReading | None = Field(
-        description="The arm the round ENDED on (`election.ended_on`), read: the headline's numbers are its own."
-    )
+    candidates: list[ServedArm] = Field(description="The round's own arms: filed in rank order, else as announced.")
+    headline: ArmReading | None = Field(description="The arm the round ENDED on (`election.ended_on`), read.")
     unfiled: bool = Field(description="No file holds it yet: its arms stream in, with no election or headline.")
 
 
@@ -192,8 +185,7 @@ async def _signed_ticks(caller: Caller, every_s: float) -> AsyncIterator[None]:
 
 
 class CycleFrame(ProjectionEnvelope):
-    """A cycle tail's frame: the leading snapshot's `payload` is the served dashboard; a record
-    frame's is null, its step the step window's at its `sequence`."""
+    """A cycle tail's frame: the leading snapshot's `payload` is the served dashboard; a record frame's is null."""
 
     payload: ServedDashboard | WarmingDashboard | None
 

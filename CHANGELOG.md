@@ -21,6 +21,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The `--max-*`, `--lookahead`, `--abreast` and `--every-round` help reads the budget's and the look-ahead's own field descriptions.**
 - **A round's readout no longer prints a "✓ selected" line**: the round's block below names the selection.
 - **The spend and head-to-head price API docs are one line per field**; no field moved.
+- **The rest of the served answers' API docs are one line per field** (dashboard, readings, the campaign tree); no field moved.
+- **A held-out bank is cut once anew** on its next use: the dataset loader's code changed, so a bank kept from before is re-cut under a new cut identity.
 
 ### Fixed
 

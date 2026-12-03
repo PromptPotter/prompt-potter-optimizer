@@ -21,17 +21,13 @@ CUSTOM_METRIC_KEY = "custom"
 
 
 class MetricSpec(StrictModel):
-    """One pickable metric. Served rather than restated in the browser, so a label and a unit have
-    one owner and a picker cannot drift from what the server actually computed."""
+    """One pickable metric, served so a label and a unit have one owner and a picker cannot drift from the server."""
 
     key: str
     label: str
     expression: str
     unit: MeasurandUnit
-    form: EstimateForm = Field(
-        description="`lift` where each value is a difference off an origin, so it reads signed; "
-        "worded as an `Estimate` of this form is"
-    )
+    form: EstimateForm = Field(description="`lift` where each value is a difference off an origin, so it reads signed")
     # `None` on a composed expression: `lift / latency` is up, `latency / lift` down, and nothing can tell.
     higher_is_better: bool | None
     description: str
@@ -39,9 +35,7 @@ class MetricSpec(StrictModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def axis_label(self) -> str:
-        """What to CALL this metric's axis: the label, plus the unit only where the unit names
-        something the reader does not already have. SERVED, so neither surface hand-writes the
-        "unnamed" set below to derive it."""
+        """The label, plus the unit only where it names something new; served, so no surface hand-writes the set."""
         return self.label if self.unit in _UNNAMED_UNITS else f"{self.label} ({self.unit})"
 
 
@@ -71,8 +65,7 @@ def available_channels(channels_by_campaign: Mapping[str, dict[str, dict[str, fl
 
 
 def cell_scales(rows: Iterable[GradedCell]) -> dict[str, CalibrationModel | None]:
-    """Keyed as `cell_channels`: each L4 cell's own θ scale; a row carrying no inner facts reads on
-    none and is absent."""
+    """Keyed as `cell_channels`: each L4 cell's own θ scale; a row carrying no inner facts is absent."""
     return {
         row.facts.query: facts.calibration_model
         for row in rows
@@ -111,117 +104,62 @@ def merge_cells(
     return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form=metric.form)
 
 
-_ENTRIES: tuple[MetricSpec, ...] = (
-    MetricSpec(
-        key="final_lift",
-        label="Final lift",
-        expression="final_lift",
-        unit="theta",
-        form="lift",
-        higher_is_better=True,
-        description=(
-            "Where the seed's inner campaign ENDED, against its own origin — not the mean over its round budget that "
-            "the loop scores, so a run which peaked early and gave it back reads differently here."
-        ),
-    ),
-    MetricSpec(
-        key="peak_lift",
-        label="Peak lift",
-        expression="peak_lift",
-        unit="theta",
-        form="lift",
-        higher_is_better=True,
-        description="The best level the seed's inner campaign ever reached, against its own origin.",
-    ),
-    MetricSpec(
-        key="origin",
-        label="Origin level",
-        expression="origin",
-        unit="theta",
-        form="level",
-        higher_is_better=True,
-        description=(
-            "The floor each seed started from. Carried because a lift alone cannot say whether a "
-            "cell began hard or easy."
-        ),
-    ),
-    MetricSpec(
-        key="rounds",
-        label="Rounds run",
-        expression="rounds",
-        unit="rounds",
-        form="level",
-        higher_is_better=False,
-        description="How many L1 rounds each seed's inner campaign got through before it stopped.",
-    ),
-    MetricSpec(
-        key="round_budget",
-        label="Rounds available",
-        expression="round_budget",
-        unit="rounds",
-        form="level",
-        higher_is_better=None,
-        description=(
-            "How many L1 rounds each seed's inner campaign was GIVEN. Read beside Rounds run: "
-            "two of two is a cell that finished, two of twelve is one that stopped early."
-        ),
-    ),
-    MetricSpec(
-        key="unworked",
-        label="Time not working",
-        expression="unworked",
-        unit="seconds",
-        form="level",
-        higher_is_better=False,
-        description=(
-            "Seconds the cell was blocked rather than working — the machine suspended, or queued behind the rate "
-            "limiter another cell was using — and handed back to its deadline. Read it beside a slow cell: it "
-            "separates one that was slow from a box that was oversubscribed while it ran. Blank where the backend "
-            "declares no envelope, which is no reading rather than a clean one."
-        ),
-    ),
-    MetricSpec(
-        key="latency",
-        label="Time to reply",
-        expression="latency",
-        unit="seconds",
-        form="level",
-        higher_is_better=False,
-        description=(
-            "Seconds across the pipeline's steps, as measured when the cell was scored. A replayed "
-            "cell reports what it cost to run, not what the replay cost."
-        ),
-    ),
-    MetricSpec(
-        key="cost",
-        label="Cost",
-        expression="cost",
-        unit="usd",
-        form="level",
-        higher_is_better=False,
-        description=(
-            "Dollars per cell. On the recursion that is the seed's whole inner campaign; elsewhere it is the sample's "
-            "own priced steps. Unavailable rather than free where nothing priced it."
-        ),
-    ),
-    MetricSpec(
-        key="tokens",
-        label="Tokens",
-        expression="tokens",
-        unit="tokens",
-        form="level",
-        higher_is_better=False,
-        description="Tokens per cell, on the same two sources as Cost.",
-    ),
-    MetricSpec(
-        key="rank",
-        label="Ground-truth rank",
-        expression="ground_truth_rank",
-        unit="rank",
-        form="level",
-        higher_is_better=False,
-        description="Where the true answer landed in the pipeline's ranking. Lower is better.",
-    ),
+def _row(
+    key: str,
+    label: str,
+    unit: MeasurandUnit,
+    form: EstimateForm,
+    better: bool | None,
+    expr: str = "",
+    *,
+    description: str,
+) -> MetricSpec:
+    return MetricSpec(
+        key=key,
+        label=label,
+        expression=expr or key,
+        unit=unit,
+        form=form,
+        higher_is_better=better,
+        description=description,
+    )
+
+
+_DESCRIPTIONS = {
+    "final_lift": "Where the seed's inner campaign ENDED, against its own origin — not the mean over its round budget that "
+    "the loop scores, so a run which peaked early and gave it back reads differently here.",
+    "peak_lift": "The best level the seed's inner campaign ever reached, against its own origin.",
+    "origin": "The floor each seed started from. Carried because a lift alone cannot say whether a cell began hard or "
+    "easy.",
+    "rounds": "How many L1 rounds each seed's inner campaign got through before it stopped.",
+    "round_budget": "How many L1 rounds each seed's inner campaign was GIVEN. Read beside Rounds run: two of two is a "
+    "cell that finished, two of twelve is one that stopped early.",
+    "unworked": "Seconds the cell was blocked rather than working — the machine suspended, or queued behind the rate "
+    "limiter another cell was using — and handed back to its deadline. Read it beside a slow cell: it separates one "
+    "that was slow from a box that was oversubscribed while it ran. Blank where the backend declares no envelope, "
+    "which is no reading rather than a clean one.",
+    "latency": "Seconds across the pipeline's steps, as measured when the cell was scored. A replayed cell reports what "
+    "it cost to run, not what the replay cost.",
+    "cost": "Dollars per cell. On the recursion that is the seed's whole inner campaign; elsewhere it is the sample's "
+    "own priced steps. Unavailable rather than free where nothing priced it.",
+    "tokens": "Tokens per cell, on the same two sources as Cost.",
+    "rank": "Where the true answer landed in the pipeline's ranking. Lower is better.",
+}
+# (key, label, unit, form, higher_is_better[, expression]); each row's description is its `_DESCRIPTIONS` entry.
+_ENTRIES: tuple[MetricSpec, ...] = tuple(
+    _row(*fields, description=_DESCRIPTIONS[fields[0]])
+    for fields in (
+        ("final_lift", "Final lift", "theta", "lift", True),
+        ("peak_lift", "Peak lift", "theta", "lift", True),
+        ("origin", "Origin level", "theta", "level", True),
+        ("rounds", "Rounds run", "rounds", "level", False),
+        ("round_budget", "Rounds available", "rounds", "level", None),
+        ("unworked", "Time not working", "seconds", "level", False),
+        ("latency", "Time to reply", "seconds", "level", False),
+        ("cost", "Cost", "usd", "level", False),
+        ("tokens", "Tokens", "tokens", "level", False),
+        ("rank", "Ground-truth rank", "rank", "level", False, "ground_truth_rank"),
+    )
 )
 assert {m.expression for m in _ENTRIES if m.unit == "theta"} == THETA_TERMS, "one spelling of a θ-unit term"
 
@@ -232,17 +170,15 @@ def catalogue_for(available: frozenset[str]) -> tuple[MetricSpec, ...]:
     return tuple(out)
 
 
-_FITNESS = MetricSpec(
-    key=MEASURAND,
-    label="Fitness",
-    expression="fitness",
-    unit="score",
-    form="level",
-    higher_is_better=True,
-    description=(
-        "The value each cell was scored at, under the one formula every campaign here declares. "
-        "A cell here is a sample, which has no origin of its own to lift over."
-    ),
+_FITNESS = _row(
+    MEASURAND,
+    "Fitness",
+    "score",
+    "level",
+    True,
+    "fitness",
+    description="The value each cell was scored at, under the one formula every campaign here declares. A cell here "
+    "is a sample, which has no origin of its own to lift over.",
 )
 
 
@@ -265,13 +201,13 @@ def resolve_metric(selector: str, available: frozenset[str]) -> tuple[MetricSpec
         if not expression:
             raise BadRequestError(f"{CUSTOM_METRIC_PREFIX!r} was given no expression.")
         return (
-            MetricSpec(
-                key=CUSTOM_METRIC_KEY,
-                label=expression,
-                expression=expression,
-                unit="score",
-                form="level",
-                higher_is_better=None,
+            _row(
+                CUSTOM_METRIC_KEY,
+                expression,
+                "score",
+                "level",
+                None,
+                expression,
                 description="Composed from the channels this selection carries.",
             ),
             compile_metric(expression, available),

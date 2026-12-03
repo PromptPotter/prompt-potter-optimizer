@@ -225,20 +225,6 @@ class DiagnosticError(PotterError):
     code = "diagnostic_refused"
 
 
-class TaskUncancellableError(ConflictError):
-    code = "task_uncancellable"
-
-
-class MachineBusyError(PotterError):
-    code = "machine_busy"
-
-    def __init__(self, *, holding: str | None, holder_user: str | None, started_at: str | None) -> None:
-        super().__init__(
-            "Every run slot on this machine is taken. Try again once one finishes.",
-            details={"holding": holding, "holder_user": holder_user, "started_at": started_at},
-        )
-
-
 class CycleBusyError(PotterError):
     code = "cycle_busy"
 
@@ -266,15 +252,11 @@ class CycleBusyError(PotterError):
         )
 
 
-class QuotaExceededError(PotterError):
-    """A user-scoped limit: a state a retry does not change, unless it is `RateLimitedError`."""
-
-
 #: The act past every retryable refusal: the same ask, once its served wait passes.
 _RETRY = PlainAct(field="Retry-After", value="seconds to wait, then ask the same again")
 
 
-class RateLimitedError(QuotaExceededError):
+class RateLimitedError(PotterError):
     """It repeats as fast as it is asked, so the trail banks none of it (`main.py::_bank_refusal`)."""
 
     def __init__(self, message: str, *, retry_after_s: float, code: str = "rate_limited") -> None:
@@ -487,10 +469,6 @@ def _said(found: list[dict[str, Any]], *, shown: int) -> str:
 
 def validation_reason(exc: ValidationError, *, shown: int) -> str:
     return _said(_located(exc.errors(include_input=False, include_url=False), (), {}), shown=shown)
-
-
-class ServiceUnavailableError(PotterError):
-    code = "service_unavailable"
 
 
 # The one remedy for a file this build cannot read that a reader cannot repair: the landing's, a

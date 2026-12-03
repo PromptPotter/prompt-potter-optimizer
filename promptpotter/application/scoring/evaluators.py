@@ -37,9 +37,7 @@ async def compute_retrieval_shortfall_per_sample(
             if isinstance(val, list):
                 ratios.append(min(len(val) / target, 1.0))
                 break
-    if not ratios:
-        return None
-    return sum(ratios) / len(ratios)
+    return sum(ratios) / len(ratios) if ratios else None
 
 
 class JudgedTerm(NamedTuple):
@@ -199,9 +197,7 @@ async def materialize_sample_values(
     """``extra`` is never appended to ``_SAMPLE_EVALUATORS``: those are process-global, a campaign's judges are not."""
     terms = SampleTerms({}, {})
     for ev in (*_SAMPLE_EVALUATORS, *extra):
-        if ev.needs_labels and result.verifier_graded:
-            continue
-        if not ev.requires(schema):
+        if (ev.needs_labels and result.verifier_graded) or not ev.requires(schema):
             continue
         value = await ev.compute(result=result, schema=schema)
         if isinstance(value, JudgedTerm):

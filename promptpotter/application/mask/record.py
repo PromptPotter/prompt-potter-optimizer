@@ -9,8 +9,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.worded import Worded
 
-#: The `score:` formulas a picklist offers by name, keyed as the `lens=` it sends; any other is
-#: the operator's own expression.
+#: The `score:` formulas a picklist offers by name, keyed as the `lens=` it sends; any other is the operator's.
 SCORE_LENS_LABELS: Worded[str, str] = Worded({Lens("score", "fitness").spelling: "Fitness"})
 
 

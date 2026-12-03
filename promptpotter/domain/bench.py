@@ -127,10 +127,7 @@ BenchTrigger = Literal["manual", "at_end", "every_adoption"]
 class PassStop(FrozenModel):
     """Why a bench pass holds fewer rows than it was sent on."""
 
-    cause: StopReason | WalkEnd = Field(
-        description="The walk's own end, or the run stop that cut the pass: a pause mid-walk, a "
-        "spent budget before it was sent."
-    )
+    cause: StopReason | WalkEnd = Field(description="The walk's own end, or the run stop that cut the pass.")
     warning: str | None = Field(description="The backend's dominant warning, where errors ended the pass.")
 
     @property
@@ -150,38 +147,19 @@ COLUMN_GRADE: dict[BenchColumn, CellGrade] = {"fitness": "fitness", "composite":
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows, in both columns; never one side of a pair."""
 
-    fitness: Estimate | None = Field(
-        description="Mean per-row fitness — the hit rate under a scorer that grades each row 0 "
-        "or 1 — in the reading scorer's unit: a `rate` where its formula is one matcher's call."
-    )
-    composite: Estimate | None = Field(
-        description="Under the reading scorer's formula, which charges cost and length — so it is "
-        "never the change in the hit rate."
-    )
-    n: int = Field(
-        description="Rows carrying a verdict — a miss the prompt caused included: the population "
-        "both columns are read over."
-    )
-
-    def of(self, column: BenchColumn) -> Estimate | None:
-        value: Estimate | None = getattr(self, column)
-        return value
+    fitness: Estimate | None = Field(description="Mean per-row fitness in the reading scorer's unit.")
+    composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
+    n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
 
 
 class BenchReading(OwnLevel):
     """One individual's bench pass, read under a named scorer."""
 
     arm: ArmName = Field(description="The arm graded, as its pass names it; round 0 is the origin.")
-    reelection: Reelection | None = Field(
-        description="Where a layer re-elected `arm` onto its round after its selector closed it: "
-        "who, and why. Null on an arm its selector picked."
-    )
+    reelection: Reelection | None = Field(description="Who re-elected `arm` past its selector, and why; else null.")
     sp_hash: str = Field(description="The searchpoint scored — the archive's `prompt_fields_id`.")
     headline: BenchColumn = Field(description="Which column the headline reads.")
-    level: Estimate | None = Field(
-        description="The headline: this reading in its `headline` column, chosen here so no "
-        "surface selects a column of its own. Stamped by :meth:`read` alone."
-    )
+    level: Estimate | None = Field(description="The headline: this reading in its `headline` column, chosen here.")
 
     @classmethod
     def read(
@@ -192,7 +170,7 @@ class BenchReading(OwnLevel):
             reelection=reelection,
             sp_hash=sp_hash,
             headline=headline,
-            level=own.of(headline),
+            level=getattr(own, headline),
             fitness=own.fitness,
             composite=own.composite,
             n=own.n,
@@ -206,7 +184,7 @@ class BenchReading(OwnLevel):
 
     @model_validator(mode="after")
     def _level_is_the_headline_column(self) -> Self:
-        if self.level != self.of(self.headline):
+        if self.level != getattr(self, self.headline):
             raise ValueError("a bench reading's level is its headline column's")
         return self
 
@@ -234,8 +212,7 @@ class LiveCycleRun(NamedTuple):
 
 
 class PassRefusal(StrEnum):
-    """Why a pass on the cycle cannot be asked for now: a held-out pass's, or a verify's
-    (`verify_admission` reads the shared ones)."""
+    """Why a pass on the cycle cannot be asked for now: a held-out pass's, or a verify's."""
 
     INNER = "inner"
     NO_MANIFEST = "no_manifest"
@@ -323,19 +300,13 @@ def verify_admission(*, inner: bool, refused: PassRefusal | None, run: LiveCycle
 class _BenchStanding(PassAdmission):
     """Where a campaign's bench stands, and whether asking for its pass would be admitted."""
 
-    offered: bool = Field(
-        description="Whether the grade control shows: admitted, or a pass still waited on. "
-        "Never on an inner run, whose line no command grades."
-    )
+    offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
     subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
     held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
     stop: PassStop | None
     scored: int | None
     expected: int | None
-    reads_before: int | None = Field(
-        description="Individuals the archive had graded on these held-out rows when the selection's pass was sent: "
-        "each one chosen off a headline spent the holdout. `None` where no pass of the selection stands."
-    )
+    reads_before: int | None = Field(description="Individuals graded on these rows before the selection's pass.")
 
 
 class ReadBench(_BenchStanding):
@@ -450,10 +421,7 @@ COST_ABSENCE_WORDS: Worded[CostAbsence, str] = Worded(
 class LiftCost(FrozenModel):
     """The headline lift per USD its SEARCH incurred, or why there is none."""
 
-    lift_per_usd: float | None = Field(
-        description="Priced on INCURRED spend, never the bill — a replayed cell is billed "
-        "nothing, which would price arriving second — and never on the bench's own pass."
-    )
+    lift_per_usd: float | None = Field(description="Priced on INCURRED search spend, never the bill nor the bench's.")
     absent: CostAbsence | None
 
     @model_validator(mode="after")
@@ -489,20 +457,12 @@ class BenchScore(FrozenModel):
     """The headline: the selection and the origin, scored on a bench set no optimizer node read."""
 
     bench_size: int
-    scorer_id: str = Field(
-        description="The grader every number here was read under. A stored copy is a cache of that "
-        "reading: a reader under another grader reads the passes again, never this."
-    )
+    scorer_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
     headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
     status: BenchStatus
     origin: BenchReading | None = Field(description="The origin's own level; `None` where its pass read nothing.")
-    selected: BenchReading | None = Field(
-        description="The selection's own level — the headline. `None` where its pass read nothing."
-    )
-    vs_origin: PairedReading = Field(
-        description="`selected` over `origin`, paired on the bench rows both scored. "
-        "`same_individual` where the origin is the selection: nothing was compared."
-    )
+    selected: BenchReading | None = Field(description="The selection's level, the headline; `None` if it read nothing.")
+    vs_origin: PairedReading = Field(description="`selected` over `origin`, paired on the bench rows both scored.")
     cost: LiftCost
 
     @model_validator(mode="after")
@@ -546,27 +506,14 @@ class BenchScore(FrozenModel):
 
 
 class BenchCurve(FrozenModel):
-    """A line's held-out curve: per round of its budget, the standing selection's headline on the
-    bench rows, and its area, paired row by row with the origin's."""
+    """A line's held-out curve: per budget round the standing selection's bench headline, and its area."""
 
-    state: ReadingState = Field(
-        description="`read`, or why the area reads nothing: the first unread pass of the origin "
-        "and each standing selection, in the order they stood."
-    )
+    state: ReadingState = Field(description="`read`, or the first unread pass's state, in the order they stood.")
     origin: float | None = Field(description="The origin's headline on its pass; null where it read nothing.")
-    levels: list[float | None] = Field(
-        description="Per round of the line's round budget, the standing selection's headline, "
-        "the last held forward; null where its pass read nothing or was never sent."
-    )
-    area: MeasuredLift | None = Field(
-        description="Per bench row, the standing selection's grade averaged over the budget's "
-        "rounds less the origin's, one paired t over the rows every pass scored. Null exactly "
-        "where `state` is not `read`; a line that never adopted reads 0."
-    )
-    rows: dict[str, list[float | None]] = Field(
-        description="By `Sample.key`: the origin's headline grade, then the standing selection's "
-        "per round; null where unscored."
-    )
+    levels: list[float | None] = Field(description="Per budget round, the standing selection's headline; null unread.")
+    # Per row, the selection's grade averaged over rounds less the origin's: one paired t over rows all passes scored.
+    area: MeasuredLift | None = Field(description="Null exactly where `state` is not `read`; never adopting reads 0.")
+    rows: dict[str, list[float | None]] = Field(description="By `Sample.key`: origin's grade, then the selection's.")
 
     @model_validator(mode="after")
     def _area_where_read(self) -> Self:

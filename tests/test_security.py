@@ -349,8 +349,6 @@ from promptpotter.shared.errors import (
     PayloadInvalidError,
     PotterError,
     RateLimitedError,
-    ServiceUnavailableError,
-    TaskUncancellableError,
     UnauthorizedError,
 )
 from promptpotter.shared.hashing import ADDRESS_HEX
@@ -809,7 +807,7 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
     registry.file_ask(_ask(registry, waiting, tmp_path))
     registry.promote()
     assert not asks, "a landing let old code start a queued launch"
-    with pytest.raises(ServiceUnavailableError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "landing"):
         registry.create(
             user_id="ada-id",
             principal_id="ada-id",
@@ -2123,7 +2121,7 @@ def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overw
     write_json(grants, {"grants": {"sub-boss": {"capabilities": ["campaign.run"]}}})
     for torn in (b"", b'{"emails": "ada@x.com"}'):
         blocks.write_bytes(torn)
-        assert check_blocklist(blocks, "anyone@x.com").blocked, f"{torn!r} admitted"
+        assert check_blocklist(blocks, "anyone@x.com"), f"{torn!r} admitted"
     edits: tuple[tuple[Path, Callable[[], object]], ...] = (
         (grants, lambda: identity_of_session(_session_of("sub-boss"), signed_in)),
         (grants, lambda: list_grants(grants)),
@@ -3717,7 +3715,7 @@ class _Log:
             await self.sender.dispatch(CommandCall(cancel, door=Door.HOST))
             after = read()
         except PotterError as refused:
-            after = type(refused).__name__
+            after = refused.code
         return status, before, after, await self.retried(key, retry), acked
 
     def stays_ended(self, key: str) -> bool:
@@ -3924,7 +3922,7 @@ async def _drafted(monkeypatch: pytest.MonkeyPatch, log: _Log, key: str) -> tupl
     """A draft written under *key* and its edit sent, the edit an act that returns."""
 
     async def edited(_: object) -> Any:
-        return Applier.silent(_returns)
+        return Applier(_returns)
 
     monkeypatch.setattr(campaign_acts, "edit_draft_campaign", edited)
     draft = new_draft(slug=key, basis=DatasetBasis(dataset=key), n_samples=1, sample_preview=[], headers=[])
@@ -4042,7 +4040,7 @@ async def test_a_loop_command_accepted_by_its_act_is_taken_by_its_loop_or_voided
             door=Door.HOST,
         )
         await log.sender.dispatch(asked)
-        standing = ("accepted", "working", "TaskUncancellableError", "replayed", 1)
+        standing = ("accepted", "working", "task_uncancellable", "replayed", 1)
         assert await log.reading("loop-pause", asked) == standing
     taken = ("applied", "completed", "completed", "replayed", 2)
     assert await log.reading("loop-pause", asked) == taken, "its loop never took a standing pause"
@@ -4445,10 +4443,10 @@ async def test_every_jobs_cancel_is_resolved_before_any_is_dispatched(
             (CommandKind.PAUSE, f"cancel:{running.job_id}"),
         ]
         elsewhere = dataclasses.replace(running, workspace=str(tmp_path / "sandbox"))
-        with pytest.raises(TaskUncancellableError):
+        with pytest.raises(ConflictError, check=lambda e: e.code == "task_uncancellable"):
             await cancels(queued, elsewhere)
     # Its run ended: its cycle refuses the pause.
-    with pytest.raises(TaskUncancellableError):
+    with pytest.raises(ConflictError, check=lambda e: e.code == "task_uncancellable"):
         await cancels(queued, running)
     assert await asyncio.to_thread(registry.cancel_queued, queued.job_id) is not None
     assert await asyncio.to_thread(read, queued) == "cancelled", "a withdrawn launch reads as run"

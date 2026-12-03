@@ -138,7 +138,6 @@ class ConfigLayers(NamedTuple):
 
     @classmethod
     def of(cls, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
-        """The dataset's layers, or a declaration *stated* in their place."""
         return cls(dataset.campaign_layers, {}) if stated is None else cls.stating(stated)
 
     @classmethod
@@ -208,9 +207,7 @@ class DatasetDefinition(ResolvedDataset):
 def campaign_framing(
     stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition | None
 ) -> TaskDecomposition:
-    if campaign_config.task_framing == "off":
-        return TaskDecomposition()
-    return committed_task_context(stores, dataset)
+    return TaskDecomposition() if campaign_config.task_framing == "off" else committed_task_context(stores, dataset)
 
 
 def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) -> TaskDecomposition:
@@ -235,7 +232,6 @@ def connector_of(pipeline: Mapping[str, Any]) -> Connector | None:
 
 
 def with_node_templates(pipeline: Mapping[str, Any]) -> dict[str, Any]:
-    """*pipeline* with its connector's template under each node it declares."""
     connector = connector_of(pipeline)
     nodes = pipeline.get("nodes") or {}
     if connector is None or not nodes:
@@ -251,7 +247,6 @@ def with_node_templates(pipeline: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def read_dataset_definition(dataset: ResolvedDataset) -> DatasetDefinition | None:
-    """*dataset*'s files, read (`parse_definition`); ``None`` where it holds no definition."""
     if not is_dataset_dir(dataset.directory):
         return None
     return parse_definition(

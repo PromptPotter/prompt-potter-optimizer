@@ -41,34 +41,20 @@ class LibraryAuthored(StrictModel):
     kind: Literal["authored"]
     author: str
     version: int = Field(ge=1, description="One past the snippet it supersedes, a cited one counting 0")
-    supersedes: str | None = Field(
-        description="The `id` of the snippet it was edited from; null for one written from nothing"
-    )
+    supersedes: str | None = Field(description="The `id` of the snippet it was edited from; null for a new one")
 
 
 class LibrarySnippet(StrictModel):
     """One snippet of one pack the account reads, as a library surface lists it."""
 
-    id: str = Field(
-        description="Its content id, the suffix of each pool entry `{part}.{id}` it expands into; "
-        "one on the shelf, since a pack repeating another's text is refused"
-    )
+    id: str = Field(description="Its content id, the suffix of each pool entry `{part}.{id}` it expands into")
     text: str
-    suits: list[PromptPart] = Field(
-        description="The prompt parts it suits, in `PROMPT_FIELDS` order: a drop onto another "
-        "part is allowed and shown as such"
-    )
-    presumes: list[Presumption] = Field(
-        description="What it takes for granted of the run it lands in: a run whose chain or "
-        "matcher lacks one never draws it into a pool"
-    )
+    suits: list[PromptPart] = Field(description="The prompt parts it suits, in `PROMPT_FIELDS` order")
+    presumes: list[Presumption] = Field(description="What it takes for granted of the run it lands in")
     tags: list[str] = Field(description="Free labels for search alone; nothing else reads them")
     pack: str = Field(description="The pack holding it, as a `packs` knob names it")
     provenance: Annotated[LibraryCited | LibraryAuthored, Field(discriminator="kind")]
-    lineage_source: str = Field(
-        description="The `source` its lineage's first snippet cites, walked up `supersedes` "
-        "through the snippets served; `authored` where that first snippet cites none"
-    )
+    lineage_source: str = Field(description="The `source` its lineage's first snippet cites, else `authored`")
 
 
 class LibraryResponse(StrictModel):
@@ -76,13 +62,8 @@ class LibraryResponse(StrictModel):
 
     parts: list[PromptPart] = Field(description="The closed set `suits` draws from, in `PROMPT_FIELDS` order")
     sources: list[LibrarySource] = Field(description="Every work a cited snippet names, once, in first-named order")
-    snippets: list[LibrarySnippet] = Field(
-        description="The install's packs by name, then the account's, each in its own order"
-    )
-    refused: list[Refusal] = Field(
-        description="Each pack held but served none of, then each snippet of the account's "
-        "skipped as an install pack's, and why, its pack in `details.pack`: the rest serve on"
-    )
+    snippets: list[LibrarySnippet] = Field(description="The install's packs by name, then the account's")
+    refused: list[Refusal] = Field(description="Each pack or account snippet held but not served, and why")
 
 
 def _lineage_source(provenance: dict[str, LibraryCited | LibraryAuthored], at: str) -> str:

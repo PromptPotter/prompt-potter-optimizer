@@ -29,7 +29,7 @@ class Divergence(FrozenModel):
 
 
 class DivergenceResult(FrozenModel):
-    """``divergences`` are the markers; ``divergent`` the dimmed ``(cycle_id, round)`` coordinates STRICTLY after each."""
+    """``divergences`` are the markers; ``divergent`` the dimmed ``(cycle_id, round)`` STRICTLY after each."""
 
     divergences: list[Divergence] = Field(default_factory=list)
     divergent: list[tuple[str, int]] = Field(default_factory=list)

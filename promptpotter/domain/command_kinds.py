@@ -103,8 +103,7 @@ class Row(NamedTuple):
 
 
 class CommandKind(StrEnum):
-    """A command kind: the `/commands/{kind}` path and the command log's key, one `Row` of every
-    fact about it."""
+    """A command kind: the `/commands/{kind}` path and the command log's key, one `Row`."""
 
     _value_: str
     handler: str
@@ -424,13 +423,7 @@ class CommandKind(StrEnum):
 
 
 class NextAct(PlainAct):
-    """A remedy past a stop or a refusal: a *kind* a door presses and the one payload field it
-    fills (dotted into a model); with no kind, a declared *field* the operator sets; or a file it
-    *reads*. *value* is the JSON scalar a `start-run`'s field takes, sent as typed; any other act's
-    describes what goes in the field. Each door words its own spelling from it:
-    the terminal its verb and flag (`views/render/phase.py::acts_line`), the API and the webapp the
-    kind, MCP the tool of that name; so no sentence beside it names a verb or a flag. A field its
-    kind's payload lacks is refused by the gate's refusal-words check."""
+    """A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads."""
 
     kind: CommandKind | None = None
 

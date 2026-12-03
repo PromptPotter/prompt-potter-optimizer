@@ -66,11 +66,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class WarmingDashboard(StrictModel):
-    """What a cycle with no dashboard state serves, at 200 rather than 404 so a surface renders
-    "initialising" instead of appearing offline: a cycle replayed to a moment inside the check-in
-    its draft's ledger brought in has declared nothing to stand a state on (``RunWiringRecord``),
-    and no other cycle is without one. The run phase is served here as everywhere — a body with none is
-    what lets a browser invent one."""
+    """A cycle with no dashboard state (replayed inside its check-in), served 200 so a surface renders "initialising"."""
 
     campaign_id: str
     cycle_id: str
@@ -81,14 +77,10 @@ class WarmingDashboard(StrictModel):
 
 
 class SampleWalk(StrictModel):
-    """The scoring walk of the arm being measured, plus a cursor: the cells it took, then those
-    out. A race re-chooses its untaken rows at each decision, so nothing past the cells out is
-    served as promised."""
+    """The measured arm's walk: the cells it took, then those out; nothing past them is promised."""
 
     ids: list[int] = Field(description="The arm's rows it took, in the order it took them, then those out now.")
-    cursor: int = Field(
-        description="Where the walk stands in `ids`: the cell in flight, else the one after the last taken."
-    )
+    cursor: int = Field(description="The cell in flight in `ids`, else the one after the last taken.")
     key: str = Field(description="Changes when the walk does — a new arm is a new axis.")
 
 
@@ -101,13 +93,8 @@ class LookaheadDepth(StrictModel):
     """One depth the look-ahead control offers: that many calls held in flight per candidate."""
 
     cells: LookaheadCells
-    fill: Literal["full", "part"] | None = Field(
-        description="`full` where that many calls are out now, `part` where the gauge allows that many; null past both."
-    )
-    pickable: bool = Field(
-        description="Whether a press of this depth is admitted now: the control applies, the run "
-        "admits `set-sample-lookahead` and the next walk can take that many."
-    )
+    fill: Literal["full", "part"] | None = Field(description="`full`: that many out now; `part`: the gauge allows it.")
+    pickable: bool = Field(description="Whether a press of this depth is admitted now.")
     label: str = Field(description="Its segment's words: one at a time, the count, or Max.")
     hint: str = Field(description="What a press of it holds, a hover away.")
 
@@ -116,73 +103,32 @@ class LookaheadAbreastStep(StrictModel):
     """One count of candidates sending at once the look-ahead control offers."""
 
     abreast: LookaheadAbreast
-    pickable: bool = Field(
-        description="Whether a press of this count is admitted now: the control applies and the "
-        "run admits `set-sample-lookahead`."
-    )
+    pickable: bool = Field(description="Whether a press of this count is admitted now.")
     label: str = Field(description="Its segment's words: one after another, the count, or All.")
     hint: str = Field(description="What a press of it sends, a hover away.")
 
 
 class SampleLookahead(StrictModel):
-    """The sample look-ahead: the depth per candidate and the candidates at once in force, the
-    gauge of calls held ahead, and what its control offers. A replay takes no armed control, so it
-    reads one at a time and nothing armed."""
+    """The sample look-ahead in force, its gauge of calls held ahead, and what its control offers."""
 
-    pressed: LookaheadCells = Field(
-        description="The depth the control shows pressed: `max` where the ceiling is armed by "
-        "name, else the armed request bounded by `ceiling`."
-    )
-    abreast: LookaheadAbreast = Field(
-        description="How many candidates send ahead at once, counted from the one deciding: a count, or `all`."
-    )
-    max_speed: bool = Field(
-        description="Both axes at their right end, `max` per candidate and `all` candidates: the "
-        "Max speed switch, which no press stores apart from them."
-    )
+    pressed: LookaheadCells = Field(description="The depth shown pressed, bounded by `ceiling`.")
+    abreast: LookaheadAbreast = Field(description="How many candidates send ahead at once: a count, or `all`.")
+    max_speed: bool = Field(description="Both axes at their right end: the Max speed switch.")
     auto: bool = Field(description="Whether that press outlives its round — the operator's auto-arm.")
     ceiling: int = Field(description="The backend's `max_cells_in_flight`; 1 says the control does not apply.")
-    in_flight: int = Field(
-        description="Calls out now on the backend, every run's in this process; 0 once no producer is appending."
-    )
+    in_flight: int = Field(description="Calls out now on the backend, every run's in this process.")
     allowed: int = Field(description="Calls the gauge admits out now; 0 with `in_flight`.")
     most: int = Field(description="The most calls the stop rules allow out; between phases, the next round's.")
-    scoring_now: bool = Field(
-        description="Whether a walk holds or admits any call now; otherwise `most` speaks for the next round alone."
-    )
+    scoring_now: bool = Field(description="Whether a walk holds or admits any call now.")
     pick_max: int = Field(description="The deepest press the next walk can take.")
-    affordable: str | None = Field(
-        description="How many more cells the spend limits admit, worded, where money and not the "
-        "armed depth holds the walk; null where it does not."
-    )
-    cell_reserve_usd: float | None = Field(
-        description="What each call out holds of the ceiling; null where no book binds."
-    )
-    auto_refusal: LookaheadShut | None = Field(
-        description="Why the auto-arm switch is shut: `one_at_a_time` where holding calls ahead does not apply to this "
-        "backend at all, `settled` once the cycle has, `followed` where an inner run follows its enclosing run's Max "
-        "speed. A mode, not a press, so a paused run takes it for its relaunch; null where offered."
-    )
-    depths: list[LookaheadDepth] = Field(
-        description="Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` exceeds 1."
-    )
-    abreasts: list[LookaheadAbreastStep] = Field(
-        description="Each count of candidates at once the control draws, 1 to `ceiling`, then "
-        "`all` where `ceiling` exceeds 1."
-    )
-    shallow: str | None = Field(
-        description="Why no deeper press than `depth` is admitted now, worded: the backend's "
-        "ceiling, the cycle settled, an enclosing run's Max speed, no run to hold calls for, "
-        "money, or the stop rules; null where a deeper one is."
-    )
-    scope: str | None = Field(
-        description="What the depth in force holds and until when; null where the auto-arm "
-        "switch is shut (`auto_refusal` says why)."
-    )
-    flight: str = Field(
-        description="The look-ahead now in one line: calls out, both axes in force and their "
-        "scope, the calls cut so far."
-    )
+    affordable: str | None = Field(description="More cells the spend limits admit, where money holds the walk.")
+    cell_reserve_usd: float | None = Field(description="What each call out holds of the ceiling; null if unbound.")
+    auto_refusal: LookaheadShut | None = Field(description="Why the auto-arm switch is shut; null where offered.")
+    depths: list[LookaheadDepth] = Field(description="Each depth the control draws, 1 to `ceiling`, then `max`.")
+    abreasts: list[LookaheadAbreastStep] = Field(description="Each count drawn, 1 to `ceiling`, then `all`.")
+    shallow: str | None = Field(description="Why no deeper press is admitted now, worded; null where one is.")
+    scope: str | None = Field(description="What the depth in force holds and until when; null where auto is shut.")
+    flight: str = Field(description="The look-ahead now in one line.")
 
     def lines(self) -> list[str]:
         """The panel's rows as text, for a door that prints them: one wording, `LOOKAHEAD_WORDS`."""
@@ -226,17 +172,9 @@ class SpendByRound(StrictModel):
 class RoundAxis(StrictModel):
     """The rounds a round-scoped surface may show."""
 
-    completed: list[int] = Field(
-        description="Rounds that closed WITH measurements, in round order. A round that closed "
-        "before it measured anything has no searchpoint to show and is not listed."
-    )
-    live: int | None = Field(
-        description="The round in flight; null where no producer is appending, on a replay, and "
-        "once that round is in `completed` — `current_round` lingers after a stop."
-    )
-    unfiled: int | None = Field(
-        description="`current_round` while no round file holds it (its arms are its candidates)."
-    )
+    completed: list[int] = Field(description="Rounds that closed WITH measurements, in round order.")
+    live: int | None = Field(description="The round in flight; null with no producer appending, or once completed.")
+    unfiled: int | None = Field(description="`current_round` while no round file holds it.")
 
 
 def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
@@ -269,131 +207,46 @@ def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | No
 
 
 class ServedDashboard(DashboardFacts):
-    """A cycle's dashboard as it is SERVED: the fold's facts, and beside them what only the
-    serving seam can say — the run phase and its producer, the controls armed now, the campaign's
-    own meter, and every reading a surface would otherwise decide for itself. Nothing here reaches
-    disk, and every field is required: one builder (``_serve``) states them all, for the head and
-    for a replay alike. What the banked state holds as an INPUT to one of those readings
-    (``LiveDashboard``'s own fields) is not served beside it."""
+    """A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required."""
 
     sample_coverage: SampleCoverage
-    run_limits: RunLimits = Field(
-        description="What binds the cycle (`CampaignStore.run_limits`): its launch's limits, its "
-        "standing budget and its campaign's ceiling laid over; a next launch's budget where none runs."
-    )
+    run_limits: RunLimits = Field(description="What binds the cycle (`CampaignStore.run_limits`).")
     campaign_id: str
     cycle_id: str
     # The served hold reads the banked one's clocks at the response; nothing assigns through it.
     backpressure: ServedBackpressure | None  # type: ignore[assignment]
 
-    run_phase: RunPhase = Field(
-        description="The cycle's phase, derived at the read (`derive_run_state`) — never the "
-        "runner's own `declared_phase`, which says `running` forever after a kill."
-    )
+    run_phase: RunPhase = Field(description="The cycle's phase, derived at the read, never the runner's declared one.")
     producer: ProducerReading = Field(description="The cycle's producer, derived with the phase.")
-    admission: RunAdmission = Field(
-        description="The verb the run control offers now, its campaign's refusal joined "
-        "(`admission.py::admitted`), or the sentence where it offers none."
-    )
-    pausing_note: str = Field(
-        description="What a pause asked now waits on, as one sentence: the optimizer's step by "
-        "its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`)."
-    )
-    skip_refusal: str = Field(
-        description="Why `skip-searchpoint` is refused, off the run (`RunState`), which no "
-        "campaign moves, and its reader (`command_kinds.py::filable`); empty where it is admitted."
-    )
-    stop: StopReading | None = Field(
-        description="Why the cycle reads `paused` or `terminal` — what caused it, the stop it was "
-        "left on and what said so (`RunState.stop`); null in every other phase."
-    )
-    overlap_line: OverlapReading | None = Field(
-        description="The newest overlap line that was read (its round's `panel_reading`) — the one set of cells its "
-        "members' rates may be set side by side on; served whole, `rounds` elided or not."
-    )
-    bench_line_n: int | None = Field(
-        description="The rows the line's bench passes send, where they all send one count; null "
-        "where none ran or they differ."
-    )
-    composite_fitness_weights: dict[str, float] | None = Field(
-        description="`composite_fitness_formula` as `{term: weight}`, where it IS an anchored "
-        "criterion — what a scoring form's dials seed from. Null says the formula cannot carry "
-        "them, so the form opens on its expression rather than guessing."
-    )
-    composite_fitness_anchors: dict[str, float] | None = Field(
-        description="The level each anchored dial in it is read against, by term."
-    )
+    admission: RunAdmission = Field(description="The verb the run control offers now, or why it offers none.")
+    pausing_note: str = Field(description="What a pause asked now waits on, as one sentence.")
+    skip_refusal: str = Field(description="Why `skip-searchpoint` is refused; empty where it is admitted.")
+    stop: StopReading | None = Field(description="Why the cycle reads `paused` or `terminal`; null otherwise.")
+    overlap_line: OverlapReading | None = Field(description="The newest overlap line that was read, served whole.")
+    bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
+    composite_fitness_weights: dict[str, float] | None = Field(description="An anchored formula's `{term: weight}`.")
+    composite_fitness_anchors: dict[str, float] | None = Field(description="Each anchored dial's level, by term.")
     lookahead: SampleLookahead
-    spend_metered: MeteredSpend = Field(
-        description="The cycle's spend under the campaign's ceiling meter, a manifest fact no ledger record carries."
-    )
+    spend_metered: MeteredSpend = Field(description="The cycle's spend under the campaign's ceiling meter.")
     spend_by_round: SpendByRound
-    metered_line: str = Field(
-        description="This cycle's spend in the campaign's meter, capped or not, a replay included "
-        "— `domain/money_text.py::metered_line`, the CLI's stop line."
-    )
-    cap_lines: list[str] = Field(
-        description="Beside `metered_line`: the rows of `caps` a money cap bounds, its book's "
-        "count by part; empty where nothing is capped and on a replay."
-    )
-    caps: ArmedCaps = Field(
-        description="Every cap of `run_limits.budget` read against its own book "
-        "(`armed_caps`); on a replay, the caps it stood under and no book read."
-    )
-    overshot: Overshoot | None = Field(
-        description="The cycle's calls billed past their hold (`run_limits.overshoot`), off the "
-        "account's charge book; null on a replay, which reads none."
-    )
-    fork_remainder: ForkRemainder | None = Field(
-        description="What an offshoot of this cycle starts under; null on a replay."
-    )
-    live: bool = Field(
-        description="Whether a producer is appending to the cycle now; false on a replay at a "
-        "moment (`at`). The one liveness: `active`, `walk` and `round_axis.live` follow it."
-    )
-    active: ActiveNode | None = Field(
-        description="The node running now: the newest open call's, else the newest open phase's; "
-        "null unless the cycle is appending."
-    )
-    successor: Said | None = Field(
-        description="The fork a supersede moved this cycle's line to, its cycle id the `value`: "
-        "what runs now runs there. Null where the line is its own."
-    )
-    line: list[LineArm] = Field(
-        description="The cycle's candidate line, read across its fork chain: every closed round's "
-        "arms in round order, then the round in flight's while no round file holds it; an arm the "
-        "tree tags `superseded` is off it. The bars, the tree strip and the chart are views of it."
-    )
-    line_count: Figure = Field(
-        description="The masthead's CANDIDATES figure: the proposals of `line` scored so far, "
-        "counted over the whole line whether or not `series_held` elides its closed arms."
-    )
-    line_replayed: Figure = Field(
-        description="The arms of `line` carrying a replayed cell, as N of its M; no value at none."
-    )
-    series_version: str = Field(
-        description="The closed series' version: `rounds`, their arms of `line` and the ids of "
-        "the pinned `samples=` set, never the rates read on it, so a held series reads no subset."
-    )
-    series_held: bool = Field(
-        description="The asker named this `series_version` as the one it holds: `rounds` is empty "
-        "and `line` holds the round in flight's arms alone, so no frame re-sends a closed round."
-    )
-    observed: ArmName | None = Field(
-        description="The arm a surface following the run shows (`_observed`); null before any arm exists."
-    )
-    walk: SampleWalk | None = Field(
-        description="The scoring walk in flight; null where no producer is appending, and on a replay."
-    )
+    metered_line: str = Field(description="This cycle's spend in the campaign's meter, the CLI's stop line.")
+    cap_lines: list[str] = Field(description="The rows of `caps` a money cap bounds; empty where none is.")
+    caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
+    overshot: Overshoot | None = Field(description="The cycle's calls billed past their hold; null on a replay.")
+    fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
+    live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
+    active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
+    successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
+    line: list[LineArm] = Field(description="The cycle's candidate line, read across its fork chain.")
+    line_count: Figure = Field(description="The masthead's CANDIDATES figure over the whole line.")
+    line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
+    series_version: str = Field(description="The closed series' version, never the rates read on it.")
+    series_held: bool = Field(description="The asker holds this `series_version`: closed rounds are not re-sent.")
+    observed: ArmName | None = Field(description="The arm a surface following the run shows (`_observed`).")
+    walk: SampleWalk | None = Field(description="The scoring walk in flight; null with no producer appending.")
     round_axis: RoundAxis
-    held_call: Said | None = Field(
-        description="The call holding the walk and for how long (`held_call`); null until a call "
-        "has run past `CALL_HOLDS_AFTER_S`, and where its cell is unknown."
-    )
-    said: Said | None = Field(
-        description="The run's pinned line (`run_said`), its producer among the rows; null where "
-        "nothing needs the operator."
-    )
+    held_call: Said | None = Field(description="The call holding the walk and for how long (`held_call`).")
+    said: Said | None = Field(description="The run's pinned line (`run_said`); null where nothing needs the operator.")
 
 
 def producer_row(producer: ProducerReading) -> Said:

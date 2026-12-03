@@ -109,31 +109,16 @@ Crown = Literal["elected", "uncontested"]
 
 
 class ArmSamples(FrozenModel):
-    """The cells one arm holds, beside the walk its round asked of it: its own walk's, and those
-    its race caught it up on, as its lines drew them. The one owner of its count sentence."""
+    """The cells one arm holds beside the walk its round asked of it; the one owner of its count sentence."""
 
-    scored: int | None = Field(
-        description="Cells the arm holds, those its race caught it up on past its own walk included. Null on an arm "
-        "with no score report — never measured, which is not a walk of zero cells."
-    )
+    scored: int | None = Field(description="Cells the arm holds, catch-ups included; null on an arm never measured.")
     expected: int | None = Field(description="The walk's length; null until its first cell announces it.")
-    cached: int | None = Field(
-        description="Of `scored`, how many were replayed from the archive rather than measured. "
-        "Null on an arm never measured."
-    )
-    cached_share: float | None = Field(
-        description="`cached` over `scored`. Null where either is, and on a walk holding no cell."
-    )
+    cached: int | None = Field(description="Of `scored`, those replayed from the archive; null if never measured.")
+    cached_share: float | None = Field(description="`cached` over `scored`; null where either is, or `scored` is 0.")
     own: int | None = Field(description="Of `scored`, the cells its own walks drew. Null on an arm never measured.")
-    caught: int | None = Field(
-        description="Of `scored`, the cells its race caught it up on past its own walk, as their "
-        "lines drew them. Null on an arm never measured: unknown, never 0."
-    )
-    count: Said | None = Field(
-        description="Its count sentence: `value` the caption, `detail` the sentence. Null where "
-        "its own walk took all it was asked and nothing was caught up, and on an arm never "
-        "measured. Never whether a stop ended the walk (`walked_short`)."
-    )
+    caught: int | None = Field(description="Of `scored`, the cells its race caught it up on; null if never measured.")
+    # Null where its own walk took all it was asked and nothing was caught up; never whether a stop ended it.
+    count: Said | None = Field(description="Its count sentence: `value` the caption, `detail` the sentence.")
 
     @property
     def short(self) -> bool:
@@ -176,19 +161,10 @@ def _count(own: int, caught: int, expected: int | None) -> Said | None:
 class ArmElection(FrozenModel):
     """What one arm's round decided about it. Built by :meth:`of` alone."""
 
-    held: bool = Field(
-        description="The arm's round has held its election. `selected: false` reads the same on a "
-        "round still scoring and on one that crowned nobody; only this tells them apart."
-    )
+    held: bool = Field(description="The round has held its election: what tells a crownless round from a scoring one.")
     selected: bool
-    leading: bool = Field(
-        description="The ONE arm its round is read off, as the selector named it "
-        "(`Election.leading`); false until the election."
-    )
-    crown: Crown | None = Field(
-        description="How a selected arm advanced, read off the election's electable count; null "
-        "on every arm the election did not select."
-    )
+    leading: bool = Field(description="The ONE arm its round is read off (`Election.leading`); false until then.")
+    crown: Crown | None = Field(description="How a selected arm advanced; null on every arm not selected.")
 
     @classmethod
     def of(
@@ -240,72 +216,33 @@ def arm_verdict(reading: ArmReading, *, retired: bool) -> ArmVerdict:
 
 
 class ArmReading(FrozenModel):
-    """One arm of one round, read: the one carrier every surface that lists or ranks arms embeds.
-
-    Each part lands when its fact exists, so an arm in flight is this type with fewer parts set.
-    """
+    """One arm of one round, read: every part lands when its fact exists, so an arm in flight sets fewer."""
 
     arm: ArmName = Field(description="THE key, and where the arm was walked.")
-    role: ArmRole = Field(
-        description="What the arm IS in this round: its origin, one of its proposals, or a `parent` re-read on its "
-        "cells as a reference — never one of the round's proposals, whatever round `arm` names."
-    )
-    sp_hash: str = Field(
-        description="This arm's id, what it sends (the archive's `prompt_fields_id`; its address is `config_key`). Not "
-        "a key: a re-proposed configuration shares it across rounds. Empty before it is measured."
-    )
+    role: ArmRole = Field(description="The origin, a proposal, or a `parent` re-read as a reference on its cells.")
+    sp_hash: str = Field(description="What it sends; not a key, a re-proposal shares it. Empty before measured.")
     changes_description: str
-    state: ArmStateKind = Field(
-        description="Where the arm's walk stands: proposed, being measured, or ended — cut "
-        "short against it, or measured."
-    )
-    end: ArmEnd | None = Field(
-        description="How its walk ended short of its panel: cut against it (`invalid` refused it before a cell), or "
-        "`locked_in` — settled FOR it by the eliminator. Null on a walk still running and one that ran its panel."
-    )
-    walked_short: bool = Field(
-        description="`end` names a stop of its walk, for it or against it: false on an `invalid` "
-        "arm, which never started one."
-    )
-    refused_parameter: str | None = Field(
-        description="The request parameter the endpoint refused, where `end` is `refused`; null on every other arm."
-    )
-    own: OwnLevel | None = Field(
-        description="The arm's own level on its round's cells: fitness with the band the "
-        "gateway folds per cell, the composite beside it, over `n` rows carrying a verdict. Null "
-        "before the first row is graded, and on an `invalid` arm, which holds no cell."
-    )
-    fitness_terms: dict[str, float] = Field(
-        description="The round mean of each term the scoring formula reads, `fitness` aside, over "
-        "the cells that answered it: an L4 outer arm's `held_out_lift` and `floored` share."
-    )
+    state: ArmStateKind = Field(description="Where the arm's walk stands: proposed, being measured, or ended.")
+    end: ArmEnd | None = Field(description="How its walk ended short of its panel; null while running or run whole.")
+    walked_short: bool = Field(description="`end` names a stop of its walk; false on `invalid`, which never started.")
+    refused_parameter: str | None = Field(description="The parameter the endpoint refused, where `end` is `refused`.")
+    own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
+    fitness_terms: dict[str, float] = Field(description="Round mean of each formula term, `fitness` aside.")
     samples: ArmSamples
-    tokens: TokenAccount | None = Field(
-        description="What measuring it consumed, the BACKEND bucket alone, replayed rows "
-        "excluded; null until its score report folds an account."
-    )
+    tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null until a report folds.")
     prefix: PrefixReading | None = Field(
-        description="The provider's prefix-cache reading of `tokens.input`; null beside a null `tokens`."
+        description="The prefix-cache reading of `tokens.input`; null beside `tokens`."
     )
-    vs_reference: PairedReading | None = Field(
-        description="This arm (`b`) over the individual it was judged against (`a`), on the "
-        "cells both scored. Null on the origin and until the election stamps it."
-    )
+    vs_reference: PairedReading | None = Field(description="Over the individual it was judged against; null on C0.")
     election: ArmElection
-    bench: BenchReading | None = Field(
-        description="This arm's individual on the held-out bench set; null unless a pass graded it."
-    )
+    bench: BenchReading | None = Field(description="On the held-out bench set; null unless a pass graded it.")
     verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
+    # The one level two arms of different rounds may be differenced on; null off the best-so-far line and untriggered.
     on_origin_panel: LineRate | None = Field(
-        description="Its individual's rate on the origin panel, as the newest overlap reading holds it: the one level "
-        "two arms of different rounds may be differenced on. Null for an arm neither on the best-so-far line nor "
-        "triggered, and where it does not hold the whole panel."
+        description="Its rate on the origin panel, per the newest overlap reading."
     )
 
-    @computed_field(  # type: ignore[prop-decorator]
-        description="SERVED: `vs_reference`'s lift named: over the parent, on the cells its own "
-        "reading was read on. Null beside a null `vs_reference`."
-    )
+    @computed_field(description="SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`.")  # type: ignore[prop-decorator]
     @property
     def vs_reference_name(self) -> str | None:
         pair = self.vs_reference

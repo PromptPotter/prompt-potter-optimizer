@@ -36,8 +36,7 @@ class CellMean(StrictModel):
 
 
 class SubjectMask(StrictModel):
-    """The mask this channel is read under, echoed back. Served rather than left implicit in the
-    key, so a chart legend can say what a channel IS without re-splitting an address."""
+    """The mask echoed back, so a legend says what a channel IS without re-splitting an address."""
 
     lens: str | None
     samples: list[int] | None
@@ -61,14 +60,8 @@ def scenario_said(
     total_rounds: int,
     n_samples_scored: int,
 ) -> Said:
-    """What the mask did to this branch, worded once for every surface after the subject's label: how far it agrees with
-    the record, and the round it stops; ``warn`` where it parts, its detail the caveat, since the honest limit of a lens
-    is not something a surface can be trusted to remember. *lens* is the address's (`SubjectMask.lens`).
-
-    The chain ENDS where the two readings part (`mask/divergence.py`), so the pair of winners is one
-    round's disagreement, both read at *first_divergent_round*, or at the branch's last round where
-    there is none: a mid-chain counterfactual against the branch's final crown would compare two
-    different rounds and report the gap between them as a change."""
+    """What the mask did to this branch: ``warn`` where it parts, its detail the caveat no surface can be trusted to
+    remember. Both winners are read at *first_divergent_round* (else the last), never two different rounds."""
     verdict = (
         "never parts from the record"
         if first_divergent_round is None
@@ -91,16 +84,7 @@ def scenario_said(
 
 
 class WinnerChainPoint(StrictModel):
-    """One step of the branch standing behind a subject — the winner chain from the origin up to
-    its head, each point read on ITS OWN cells under the selected metric. Opt-in
-    (``include_winner_chain``), because every point past the origin opens a round file.
-
-    **Named for the chain, never "trajectory".** The subsets move between rounds, so this reads
-    each point on the evidence that point actually had; the round's own `overlap` line is the
-    OPPOSITE basis — that same chain on one shared set of cells. Two readings of one sequence
-    that disagree by construction, and under one word a reader could tell them apart from
-    neither name. The word survives where a series genuinely is one (`p_best_trajectory`,
-    the Sample-trajectory grid)."""
+    """One winner-chain step, read on ITS OWN cells (not `overlap`'s shared ones, so never "trajectory")."""
 
     candidate_id: str
     round: int
@@ -125,17 +109,7 @@ class SubjectCycle(StrictModel):
 
 
 class SubjectReading(StrictModel):
-    """One subject, read under the selected metric — its identity, its per-cell values and the one
-    estimate they merge to. ONE row, because a roster row and a metric reading that live in separate
-    lists can disagree about the same subject, and under the default metric they held the same
-    number reached two ways.
-
-    ``values`` is keyed by the cell's QUERY, the identity that survives across campaigns; a cell the
-    metric cannot read is ABSENT from it and named in ``unscorable_cells`` rather than scored — the
-    two absences are different facts and a surface renders them as different glyphs.
-    estimate's bounds are None below two scored cells — one reading has no spread, and a
-    bracket drawn from it is a fiction.
-    """
+    """One subject: identity, per-cell values keyed by query (unreadable in `unscorable_cells`), one estimate."""
 
     key: str
     kind: SubjectKind
@@ -160,15 +134,10 @@ class SubjectReading(StrictModel):
     authorship: str
     human_intervened: bool
     status: ArmStateKind = Field(
-        description="Where the resolved searchpoint's arm stands, in the lineage tree's own words. `proposed` / "
-        "`measuring` = its walk is still open (or ended with its producer), so `n_cells`, `values` and `cell_means` "
-        "cover only the cells it has scored SO FAR and every reading here is a prefix, of `expected_samples`. `cut` = "
-        "its walk stopped short of its panel; `measured` = its walk ended and these are all its cells."
+        description="The arm's lineage state; `proposed`/`measuring` = every figure here is a prefix so far."
     )
     expected_samples: int | None = Field(
-        description="How many cells the point's walk was sized for — the denominator `n_cells` is "
-        "read against. The score report's own once it lands; before that, what the walk last "
-        "announced, which a racing arm raises block by block. Null until its first cell lands."
+        description="The walk's sized cell count, `n_cells`' denominator; null pre-cell."
     )
     # `None` where the point carries no score report — never 0, which means "it earned every cell".
     cached_samples: int | None
@@ -176,23 +145,16 @@ class SubjectReading(StrictModel):
     ability: AbilityReading | None
     round: int
     cell_means: list[CellMean] = Field(
-        description="Each side channel's mean over the point's own cells, in display order; a "
-        "channel none of its cells carries is absent, never 0."
+        description="Each side channel's mean over the point's cells, display order; uncarried = absent, never 0."
     )
     values: dict[str, float]
     bench_values: dict[str, float] = Field(
-        default_factory=dict,
-        description="The subject's values on the cells it was graded on HELD OUT — its bench pass, which only a "
-        "round's selection has — keyed like `values` and never pooled with them: two scopes never pair.",
+        default_factory=dict, description="Values on its HELD-OUT bench cells, keyed like `values`; never pooled."
     )
     scales: dict[str, CalibrationModel | None] = Field(
-        description="Keyed like `values`, each L4 cell's own θ scale (null a cold ruler); a cell "
-        "read on no θ scale is absent."
+        description="Keyed like `values`, each L4 cell's θ scale (null a cold ruler); no θ scale = absent."
     )
-    scale_refusal: str = Field(
-        description="Why `estimate` pooled none of `values` (`metric_catalogue.py::scale_refusal`): "
-        'a θ-unit metric over cells on more than one scale; `""` where it pooled.'
-    )
+    scale_refusal: str = Field(description='Why `estimate` pooled none of `values` (θ over 2+ scales); `""` if pooled.')
     estimate: Estimate | None
     n_cells: int | None
     unscorable_cells: list[str]
