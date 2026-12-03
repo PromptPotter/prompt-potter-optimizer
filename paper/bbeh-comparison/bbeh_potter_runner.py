@@ -21,9 +21,9 @@ from promptpotter.application.initialization.wiring import bind_resolution, init
 from promptpotter.application.jobs.launcher.admission import paid_pass
 from promptpotter.application.jobs.quota import sends_on
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.formula.matchers import MATCHERS
 from promptpotter.application.scoring.sample_measurement import (
+    CellEnvelope,
     attempt_bounds,
     cell_billing,
     cell_bound,

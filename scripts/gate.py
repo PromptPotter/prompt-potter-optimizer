@@ -281,7 +281,6 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "notices",
                     "origin_listing",
                     "path_patch",
-                    "power_notice",
                     "read_params",
                     "read_workers",
                 )

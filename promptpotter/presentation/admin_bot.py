@@ -17,7 +17,6 @@ from promptpotter.application import health, notices
 from promptpotter.application.account import blocked_emails, grants
 from promptpotter.application.jobs.install_spend import read_install_spend
 from promptpotter.application.maintenance.landing import land_at_entry
-from promptpotter.application.power_notice import PowerLevel
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.application.views.render.answers import install_spend
 from promptpotter.config.logging import setup_logging
@@ -132,7 +131,7 @@ class _Duties:
 
     def __init__(self, root: Root) -> None:
         self._root = root
-        self._power = PowerLevel.MAINS
+        self._power = notices.PowerLevel.MAINS
         self._roster: tuple[tuple[float, Callable[[], None]], ...] = (
             (_HEALTH_EVERY_S, self._health_and_trail),
             (_POWER_EVERY_S, self._watch_power),

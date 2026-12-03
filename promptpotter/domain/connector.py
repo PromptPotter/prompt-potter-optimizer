@@ -137,7 +137,7 @@ InProcessRun = Callable[
     [InProcessWorkload, Sample, dict[str, Any], Mapping[str, PricedPair]], Awaitable[dict[str, Any]]
 ]
 
-# The NUMBER only; the bound it puts in force is `scoring/cell_envelope.py::CellEnvelope`.
+# The NUMBER only; the bound it puts in force is `scoring/sample_measurement.py::CellEnvelope`.
 CellEnvelopeSeconds = Callable[[InProcessWorkload, Sample, PipelineParams], float | None]
 # The cycle one cell in flight runs, in the measuring cycle's own sandbox; `None`: not yet one.
 CellHop = Callable[[InProcessWorkload, Sample, PipelineParams], CycleHop | None]
