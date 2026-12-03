@@ -163,7 +163,6 @@ from promptpotter.application.initialization.mint import (
     CyclePlan,
     OriginIncompleteError,
     arm_plans,
-    fresh_campaign_id,
     resolve_cycle_plan,
     resolve_resume,
     upload_documents,
@@ -1646,11 +1645,9 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         assert campaign is not None
         return declared_config(tiered, campaign)
 
-    stored, deep = (
-        ("stored_config_invalid", 500),
-        b"---\n" + b"[" * 5000 + b"]" * 5000 + b"\n---\nb\n",
-    )
-    doors: tuple[tuple[Path, bytes, Callable[[], object], tuple[str, int]], ...] = (
+    stored, deep = "stored_config_invalid", b"---\n" + b"[" * 5000 + b"]" * 5000 + b"\n---\nb\n"
+    # Each refused by its code: the status a code is served with is its row's (`SERVED_STATUS`).
+    doors: tuple[tuple[Path, bytes, Callable[[], object], str], ...] = (
         (card, card.read_bytes(), lambda: runnable_definition(resolve_dataset(tiered, "miscarded")), stored),
         (card, card.read_bytes(), lambda: dataset_campaign_block(runnable_definition(resolve_dataset(tiered, "miscarded"))), stored),
         # The loader's composer recurses: unbounded, deep front matter ends the read in no refusal.
@@ -1660,17 +1657,17 @@ def test_a_file_the_store_refuses_whole_is_refused_as_what_it_is_by_its_path_at_
         (config_file, b"campaign:\n  optimization: 3\n", lambda: validated_campaign_config(campaign_file_block(config_file), path=config_file), stored),
         (blocklist, b'{"emails": "ada@x.com"}', lambda: grants.block_email(blocklist, "eve@x.com", actor="o", audit_path=tmp_path / "audit.jsonl"), stored),
         (grants_file, b'{"grants": 3}', lambda: grants.list_grants(grants_file), stored),
-        (fact_root().home / "checkin" / "pipeline.yaml", typo.encode(), lambda: checkin_template(fact_root()), ("optimizer_prompt_invalid", 500)),
-        (tiered.campaigns.layout(beside).export, b"{not an export", lambda: tiered.campaigns.read_export(beside), ("export_unreadable", 409)),
-        (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), ("bank_unreadable", 409)),
-        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), ("bank_unreadable", 409)),
-        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.rows(stale.bank.dataset_hash, [35]), ("bank_unreadable", 409)),
-        (Path(stale.path), banked, lambda: DatasetCellsParams(name="stalebank", limit=5).logged(stale_scope), ("bank_unreadable", 409)),
-        (manifest_file, b"{not a manifest", lambda: tiered.campaigns.load_campaign(beside_id), ("manifest_unreadable", 409)),
-        (manifest_file, json.dumps(manifest).encode(), beside_config, ("manifest_unreadable", 409)),
-        (tiered.jobs_dir / "torn.json", b'{"job_id": 3}', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), ("job_unreadable", 409)),
-        (tiered.commands.path, b"{not a filing\n", tiered.commands.book, ("command_log_unreadable", 409)),
-        (draft_file, b"{not a draft", lambda: tiered.drafts.read_draft("torn"), ("file_unreadable", 409)),
+        (fact_root().home / "checkin" / "pipeline.yaml", typo.encode(), lambda: checkin_template(fact_root()), "optimizer_prompt_invalid"),
+        (tiered.campaigns.layout(beside).export, b"{not an export", lambda: tiered.campaigns.read_export(beside), "export_unreadable"),
+        (tiered.tenant_datasets._bank_path(held_bank.dataset_hash), b'{"items": 3}', lambda: tiered.tenant_datasets.bank(held_bank.dataset_hash), "bank_unreadable"),
+        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.bank(stale.bank.dataset_hash), "bank_unreadable"),
+        (Path(stale.path), banked, lambda: built_stores.tenant_datasets.rows(stale.bank.dataset_hash, [35]), "bank_unreadable"),
+        (Path(stale.path), banked, lambda: DatasetCellsParams(name="stalebank", limit=5).logged(stale_scope), "bank_unreadable"),
+        (manifest_file, b"{not a manifest", lambda: tiered.campaigns.load_campaign(beside_id), "manifest_unreadable"),
+        (manifest_file, json.dumps(manifest).encode(), beside_config, "manifest_unreadable"),
+        (tiered.jobs_dir / "torn.json", b'{"job_id": 3}', lambda: JobRegistry.attach(tiered.jobs_dir).get("torn"), "job_unreadable"),
+        (tiered.commands.path, b"{not a filing\n", tiered.commands.book, "command_log_unreadable"),
+        (draft_file, b"{not a draft", lambda: tiered.drafts.read_draft("torn"), "file_unreadable"),
     )  # fmt: skip
     for torn_file, torn, door, expected in doors:
         _refused_as(torn_file, torn, door, expected)
@@ -1732,20 +1729,17 @@ def test_an_unoffered_names_404_reads_as_an_absent_ones(
     )
 
 
-def _refused_as(
-    torn_file: Path, torn: bytes, door: Callable[[], object], expected: tuple[str, int]
-) -> None:
-    """*torn_file* torn, then *door* asked: refused as what it is, naming its path, by code and status."""
+def _refused_as(torn_file: Path, torn: bytes, door: Callable[[], object], code: str) -> None:
+    """*torn_file* torn, then *door* asked: refused as what it is, naming its path, by its code."""
     kept = torn_file.read_bytes() if torn_file.is_file() else None
     torn_file.parent.mkdir(parents=True, exist_ok=True)
     torn_file.write_bytes(torn)
     with pytest.raises(FileUnreadableError) as unread_file:
         door()
     said_of = unread_file.value
-    assert (said_of.code, said_of.http_status, said_of.details["path"]) == (
-        *expected,
-        str(torn_file),
-    ), f"{torn_file.name} was refused as another file, or unnamed"
+    assert (said_of.code, said_of.details["path"]) == (code, str(torn_file)), (
+        f"{torn_file.name} was refused as another file, or unnamed"
+    )
     if kept is None:
         torn_file.unlink()
     else:
@@ -2960,9 +2954,7 @@ def _opened(
 
 def _minted(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> Session:
     """A campaign on *name* minted through the real door, nothing run, bound to its root cycle."""
-    opened, config = _opened(stores, name, rows)
-    plan = resolve_cycle_plan(opened, config, Optimize(), opened.bank.samples)
-    return mint_now([plan], campaign_id=fresh_campaign_id(opened))[0]
+    return asyncio.run(minted_now(*_opened(stores, name, rows)))[0]
 
 
 def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:

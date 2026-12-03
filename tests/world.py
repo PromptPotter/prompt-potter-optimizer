@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 import yaml
-from factories import fact_root, ledger_records, workspace
+from factories import fact_root, installed_family, ledger_records, workspace
 from offline_run import (
     DATASET,
     campaign_config,
@@ -35,8 +35,6 @@ from offline_run import (
 from offline_world import (
     NOT_A_KEY,
     PROVIDER_KEYS,
-    ByCallIdentity,
-    FakeBackend,
     Router,
     install_network,
     refuse_network,
@@ -170,7 +168,6 @@ _VANISHING = """
 import asyncio, sys, tempfile
 from pathlib import Path
 from offline_run import campaign_config, synthetic_rows, text_templates
-from offline_world import ByCallIdentity, FakeBackend
 from factories import workspace
 from promptpotter.shared.identity import default_identity
 from promptpotter.application.embedded_run import run_campaign
@@ -184,10 +181,11 @@ async def park():
     sys.stdout.buffer.flush()
     await asyncio.Event().wait()
 
-world.llm.says = ByCallIdentity(
-    Path(tempfile.mkdtemp()), text_templates(campaign_config("potter", 1, bench_trigger="at_end"))
+world.scripted(
+    Path(tempfile.mkdtemp()),
+    text_templates(campaign_config("potter", 1, bench_trigger="at_end")),
+    synthetic_rows(int(sys.argv[3])),
 )
-world.backend = FakeBackend(synthetic_rows(int(sys.argv[3])))
 world.backend.before_answer = park
 hop = CycleHop(campaign_id=sys.argv[1], cycle_id=sys.argv[2])
 asyncio.run(
@@ -209,11 +207,7 @@ class World:
     script: Script | None = None
 
     def __post_init__(self) -> None:
-        # The dataset's definition at the install tier the stores read, as a wheel ships it: once
-        # a fact, which every world it builds on its data root reads.
-        family = DATASET.split("/")[0]
-        if not (installed := self.stores.install_datasets_root / family).is_dir():
-            shutil.copytree(install_datasets_root() / family, installed)
+        installed_family(self.stores)
 
     @contextmanager
     def family(self) -> Iterator[dict[str, Any]]:
@@ -227,11 +221,12 @@ class World:
 
     def _answer(self, script: Script) -> None:
         """The network answers *script*: every later run of this world, resumes and forks included."""
-        capture = self.scratch / f"requests-{len(self.ran)}"
-        capture.mkdir(parents=True, exist_ok=True)
-        self.net.llm.says = ByCallIdentity(capture, script.templates)
-        self.net.backend = FakeBackend(
-            script.samples, hardness=script.hardness, cell_usd=script.cell_usd
+        self.net.scripted(
+            self.scratch / f"requests-{len(self.ran)}",
+            script.templates,
+            script.samples,
+            hardness=script.hardness,
+            cell_usd=script.cell_usd,
         )
         self.script = script
 
@@ -484,9 +479,11 @@ class World:
             key: campaign_config(name, rounds, bench_trigger="at_end") for key, name in arms.items()
         }
         first = next(iter(configs.values()))
-        self._lay(Script(first, rows, 0))
+        script = Script(first, rows, 0)
+        stand_in_fetch(self.stores, script.samples)
         templates = {n: t for c in configs.values() for n, t in text_templates(c).items()}
-        self.net.llm.says = ByCallIdentity(self.scratch / f"requests-{len(self.ran)}", templates)
+        self.net.scripted(self.scratch / f"requests-{len(self.ran)}", templates, script.samples)
+        self.script = script
         sent = {key: c.model_dump(mode="json", exclude_unset=True) for key, c in configs.items()}
         request = HeadToHeadRequest(
             head_to_head_id=h2h_id,

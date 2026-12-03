@@ -14,8 +14,8 @@ from statistics import fmean
 from types import EllipsisType
 from typing import Any, cast
 
-from offline_run import text_templates
-from offline_world import ByCallIdentity, FakeBackend, Router
+from offline_run import stand_in_fetch, text_templates
+from offline_world import FakeBackend, Router
 from pydantic import Field
 
 from promptpotter.application.bench.cycle import Cycle, RoundContext
@@ -26,7 +26,6 @@ from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
     runnable_definition,
 )
-from promptpotter.application.datasets.loaders import cut_identity
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import Hosted, run_spec
@@ -85,7 +84,7 @@ from promptpotter.domain.arms import (
     arm_end,
     degradation_reading,
 )
-from promptpotter.domain.bank import Bank, Sample, sample_key
+from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
     BenchCurve,
@@ -573,27 +572,28 @@ def samples(n: int, truth: str | None = "a", *, query: str = "q") -> list[Sample
 LAUNCHED_DATASET = "justlogic/d234"
 
 
+def installed_family(stores: Stores) -> Path:
+    """`LAUNCHED_DATASET`'s family at the install tier *stores* read, as a wheel ships it, once a
+    data root: every world and every door on it reads that one copy."""
+    family = LAUNCHED_DATASET.split("/")[0]
+    if not (installed := stores.install_datasets_root / family).is_dir():
+        shutil.copytree(install_datasets_root() / family, installed)
+    return installed
+
+
 def launched_bank(stores: Stores, world: Router, bank: Sequence[Sample]) -> None:
     """`LAUNCHED_DATASET` installed in *stores* on *bank*, the offline *world* answering it."""
     world.backend.truth |= {s.query: s.ground_truth for s in bank}
-    # The definition's chain, root-down: the wheel's defaults, the family, the leaf.
-    family = LAUNCHED_DATASET.split("/")[0]
-    shutil.copytree(
-        install_datasets_root() / family, stores.install_datasets_root / family, dirs_exist_ok=True
-    )
     # The family walks the graph the world serves (`FakeBackend.nodes`); a node it never declared
     # runs as `llm_only` does, on its connector's route and the family's task model.
-    family_file = stores.install_datasets_root / family / FAMILY_FILE
+    family_file = installed_family(stores) / FAMILY_FILE
     held = read_yaml(family_file)
     declared = held["pipeline"]["nodes"]
     route = TERMNORM.node_templates["llm_only"]["config"]
     owned = {"config": {**route, "model": declared["llm_only"]["config"]["model"]}}
     held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in world.backend.nodes}
     write_yaml(family_file, held)
-    # The bank as the cut of the definition's own `source:`: no fetch reaches the hub.
-    source = runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)).source
-    assert source is not None, f"{LAUNCHED_DATASET} names a source"
-    stores.tenant_datasets.record_cut(cut_identity(source), Bank.of(bank))
+    stand_in_fetch(stores, list(bank))
 
 
 L4_PANEL = "promptpotter-self/mixed"
@@ -641,8 +641,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
                 for name, dataset in seats.items()
             ]
         write_yaml(outer / layer.replace("e2e/", "mixed/"), held)
-    scratch.mkdir(parents=True, exist_ok=True)
-    world.llm.says = ByCallIdentity(scratch, templates)
+    world.answering(scratch, templates)
 
 
 def declaration_of(session: Launch, config: CampaignConfig, purpose: Purpose) -> RunDeclaration:
@@ -1227,7 +1226,6 @@ def bench_line(
     """A line that closed one round on *selection*; *line* bends any other field."""
     fields: dict[str, Any] = {
         "hop": CycleHop(campaign_id="camp", cycle_id="cyc"),
-        "dataset": "d",
         "on_live_cycle": True,
         "inner": False,
         "refused": None,

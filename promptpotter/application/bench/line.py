@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from statistics import fmean
@@ -117,8 +117,6 @@ class _PassReading(NamedTuple):
 @dataclass(frozen=True, kw_only=True)
 class BenchLine:
     hop: CycleHop
-    # The benchmark the cycle is filed under: a bench row naming none measures it.
-    dataset: str
     on_live_cycle: bool
     inner: bool
     # The campaign's own refusal (`admission.py::campaign_refusal`): its pass is refused with it.
@@ -607,6 +605,12 @@ def _adoptions(
     return roster
 
 
+def selection_set_aside(passes: int, bench_rows: int, costs: Sequence[float]) -> float | None:
+    """`None` where no cell read a cost. One cell on top of the mean: the last row is admitted at
+    the dearest bill, never the average."""
+    return passes * (bench_rows * fmean(costs) + max(costs)) if costs else None
+
+
 def reserve_selection_pass(cycle: Cycle) -> None:
     """The set-aside opens at the ORIGIN's price; a selection that writes more would end its pass short."""
     book = require_spend_book("the selection's set-aside")
@@ -618,23 +622,32 @@ def reserve_selection_pass(cycle: Cycle) -> None:
         for cell in cycle.selection.results
         if (cost := cell_channels_of(cell.facts, cell.grade).get("cost")) is not None
     ]
-    if not costs:
-        return
     trigger = cycle.config.bench_trigger
-    origin = cycle.origin.id
     passes = (
-        len(_adoptions(cycle.session, cycle.rounds, origin=origin, trigger=trigger))
+        len(_adoptions(cycle.session, cycle.rounds, origin=cycle.origin.id, trigger=trigger))
         if trigger == "every_adoption"
         else 1
     )
-    if not passes:
-        return
-    # One cell on top of the mean: the last row is admitted at the dearest bill, never the average.
-    usd = passes * (len(cycle.session.drawn.bench) * fmean(costs) + max(costs))
-    if usd > aside.usd_amount:
+    usd = selection_set_aside(passes, len(cycle.session.drawn.bench), costs)
+    if usd is not None and usd > aside.usd_amount:
         tokens = round(aside.token_amount * usd / aside.usd_amount)
         paid_by = cycle.session.backend_client.cells_paid_by(cycle.session.pipeline_params)
         book.set_aside(usd, tokens, paid_by=paid_by)
+
+
+def selection_sends[M](
+    adopted: Mapping[str, M],
+    rebuilt: Mapping[str, JobSearchPoint | str],
+    answered: Collection[str],
+) -> tuple[list[tuple[M, JobSearchPoint]], dict[str, str]]:
+    """The sends in roster order, and each member a moved searchpoint refuses (*rebuilt*'s text,
+    banked unspent): the rest are graded, but each whose held pass already *answered*."""
+    sends = [
+        (member, sp)
+        for key, member in adopted.items()
+        if not isinstance(sp := rebuilt[key], str) and key not in answered
+    ]
+    return sends, {key: why for key, why in rebuilt.items() if isinstance(why, str)}
 
 
 async def bench_selection(
@@ -648,24 +661,28 @@ async def bench_selection(
     """Only a pause escapes a pass: any other stop ends it short, banked as a stopped pass, and sends no other."""
     origin = banked.origin
     adopted = _adoptions(session, rounds, origin=origin.arm.key, trigger=trigger)
-    # Every member rebuilds before any sends: a moved searchpoint banks its member's pass refused,
-    # unspent, and the rest of the roster is graded.
-    roster: dict[str, tuple[ArmName, JobSearchPoint, Reelection | None]] = {}
-    for key, (arm, head, reelection) in adopted.items():
+    # Every member rebuilds before any sends.
+    rebuilt: dict[str, JobSearchPoint | str] = {}
+    for key, (_, head, _) in adopted.items():
         try:
-            roster[key] = (arm, points.measured(head), reelection)
+            rebuilt[key] = points.measured(head)
         except BankedSearchPointError as exc:
-            refused = _bench_pass(session, head.sp_hash, arm, [], None, _reads_before(session))
-            graded(session, refused, subject="selected", reelection=reelection, refusal=str(exc))
-            banked = banked.with_selection(refused, str(exc))
-    for key, (arm, sp, reelection) in roster.items():
-        held = banked.pass_of(key)
-        if held is not None and held.answers(
-            session.bound_resolution.chain.sp_hash(sp.pipeline_params),
-            origin.sample_keys,
-            session.scoring.scorer.id,
-        ):
-            continue
+            rebuilt[key] = str(exc)
+    sp_hash, scorer_id = session.bound_resolution.chain.sp_hash, session.scoring.scorer.id
+    answered = {
+        key
+        for key, sp in rebuilt.items()
+        if not isinstance(sp, str)
+        and (held := banked.pass_of(key)) is not None
+        and held.answers(sp_hash(sp.pipeline_params), origin.sample_keys, scorer_id)
+    }
+    sends, refused = selection_sends(adopted, rebuilt, answered)
+    for key, why in refused.items():
+        arm, head, reelection = adopted[key]
+        unsent = _bench_pass(session, head.sp_hash, arm, [], None, _reads_before(session))
+        graded(session, unsent, subject="selected", reelection=reelection, refusal=why)
+        banked = banked.with_selection(unsent, why)
+    for (arm, _, reelection), sp in sends:
         taken, stop = await _send_on_bench(
             session, sp, arm=arm, subject="selected", reelection=reelection
         )
@@ -855,7 +872,6 @@ def bench_line(
     drawn = drawn_partition(stores.campaigns, hop)
     return BenchLine(
         hop=hop,
-        dataset=campaign.dataset_name,
         on_live_cycle=holder == hop,
         inner=stores.campaigns.inner,
         refused=_refused(stores, campaign),

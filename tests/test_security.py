@@ -5799,12 +5799,10 @@ async def test_an_account_reads_its_bulletins_at_the_api_and_only_its_session_di
 
 
 def test_a_code_is_served_with_its_rows_status_whichever_class_raises_it() -> None:
-    for raised, status in (
-        (BadRequestError("m", code="host_bearer_refused"), 401),
-        (ConflictError("m", code="data_root_unlanded"), 503),
-        (OperatorInputError("m", code="campaign_roster_unreadable"), 409),
-    ):
-        assert raised.http_status == status, f"{raised.code} served another status"
+    for code, status in SERVED_STATUS.items():
+        for raised in (BadRequestError, ConflictError, OperatorInputError):
+            served = raised("m", code=code).http_status
+            assert served == status, f"{raised.__name__} served {code} as {served}"
     with pytest.raises(ValueError, match="served nowhere"):
         PotterError("m", code="no_row_declares_it")
     with pytest.raises(ValidationError, match="served nowhere"):

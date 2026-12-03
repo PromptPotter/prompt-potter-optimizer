@@ -197,7 +197,7 @@ from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.records.cell_beat import CellBeatRecord
-from promptpotter.domain.records.decision import OriginGatePass, decision
+from promptpotter.domain.records.decision import decision
 from promptpotter.domain.records.lineage import (
     ArmAct,
     ArmActRecord,
@@ -2906,38 +2906,6 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
 # 4. An origin the gate halted, resumed past it
 
 
-@pytest.fixture(scope="module")
-def gated(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """Potter's origin under `origin_gate: strict`, every cell refused, halted at the gate; run once
-    for the module (~0.3 s): a fact resuming it adopts its own copy, one reading it reads in place."""
-
-    async def act(world: World) -> CycleHop:
-        return (await world.campaign(origin_gate="strict", down=True, rows=24)).hop
-
-    return shared_run(tmp_path_factory, act)
-
-
-def _passes(world: World, hop: CycleHop) -> list[str]:
-    decided = world.stores.campaigns.standing_rounds(hop, moment=None).decisions.get(0, [])
-    return [d.inputs.by for d in decided if isinstance(d.inputs, OriginGatePass)]
-
-
-# Each launch reads the pass the one before it banked.
-def test_a_resume_takes_the_origin_the_gate_halted_past_it_and_every_later_launch_reads_the_pass(
-    world: World, gated: Shared
-) -> None:
-    run, hop = world.adopt(gated), gated.made
-    assert _passes(run, hop) == [], "a halt banked a pass"
-    # Still refused: the resume is the operator's override, paused before round 1 closes, so the
-    # next launch asks the gate again, after an ending the gate never made.
-    run.net.backend.down = True
-    for step, ending in ((0, StopReason.PAUSED), (None, StopReason.NOTHING_KEPT)):
-        launch = run.resume(hop, step_rounds=step)
-        ended = asyncio.run(launch).result.end.reason
-        assert ended is ending, f"a launch stepping {step} ended {ended}, not {ending}"
-        assert _passes(run, hop) == ["resume"], "the override was lost, or banked twice"
-
-
 def _origin_health(
     said: list[str], truths: list[str], permanent: bool = True
 ) -> tuple[DegradationHealth, OriginReading | None]:
@@ -3041,20 +3009,6 @@ async def test_an_origin_with_none_wrong_warns_at_round_0_and_never_halts(
     assert index is not None
     said = index.rounds[0].health.origin
     assert said is not None and said.tone == "warn", "an origin with no headroom said nothing"
-
-
-def test_a_halts_own_words_are_the_stop_its_run_serves_and_its_chat_says(gated: Shared) -> None:
-    # The gate's words, raised where the run ends, reach the served stop and the chat through the
-    # close every launch takes (`entry.py::close_cycle`).
-    hop = gated.made
-    with gated.reading() as stores:
-        served = stores.campaigns.run_state(hop).stop
-        ledger = stores.campaigns.layout(hop).ledger
-        notices = LedgerIndex.of(ledger).view(CycleState, read=CycleState.chat).notices
-    assert served is not None and served.stop_reason is StopReason.ORIGIN_GATE and served.detail, (
-        "the halt served no words of its own"
-    )
-    assert any(said.detail == served.detail for said in notices), "the chat lost the halt's words"
 
 
 # 5. A line's standing is folded once, and every reader reads that

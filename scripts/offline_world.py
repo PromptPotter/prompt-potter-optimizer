@@ -764,13 +764,13 @@ def rendered(selected: ManifestSelection) -> dict[str, str]:
     }
 
 
-def optimizer() -> ByCallIdentity:
-    """The optimizer LLM of a world no journey scripted (a served app's, each run it launches):
+def optimizer(world: Router) -> None:
+    """The optimizer LLM of a *world* no journey scripted (a served app's, each run it launches):
     every installed optimizer's call answered by its identity, its request kept nowhere."""
     templates: dict[str, str] = {}
     for name in sorted(MANIFESTS.table):
         templates |= rendered(select_optimizer(bench_choice(name), Root.from_env()))
-    return ByCallIdentity(None, templates)
+    world.answering(None, templates)
 
 
 class FakeHarness:
@@ -1079,6 +1079,32 @@ class Router:
         """The world before anyone says what it answers: every LLM call `ok`, a backend of no rows."""
         return cls(FakeLLM(lambda _body: "ok"), FakeBackend([]))
 
+    def scripted(
+        self,
+        capture: Path,
+        templates: dict[str, str],
+        samples: list[Sample],
+        *,
+        crossing: bool = False,
+        **backend: Any,
+    ) -> ByCallIdentity:
+        """The world answering a run's script: its LLM `answering` *templates*, a backend on
+        *samples* (*backend* its knobs). Every journey's and every fact's script is laid here, so
+        one build serves the offline run and the suite."""
+        self.backend = FakeBackend(samples, **backend)
+        return self.answering(capture, templates, crossing=crossing)
+
+    def answering(
+        self, capture: Path | None, templates: dict[str, str], *, crossing: bool = False
+    ) -> ByCallIdentity:
+        """Every LLM call answered by its identity off *templates*, each request kept under
+        *capture* (none: kept nowhere); the backend stays as it stands."""
+        if capture is not None:
+            capture.mkdir(parents=True, exist_ok=True)
+        said = ByCallIdentity(capture, templates, crossing=crossing)
+        self.llm.says = said
+        return said
+
     def route(
         self, request: httpx.Request, body: bytes
     ) -> httpx.Response | Awaitable[httpx.Response]:
@@ -1258,7 +1284,7 @@ def child(code: str, *argv: str) -> list[str]:
 _LAUNCHED = """
 import runpy, sys
 from offline_world import optimizer
-world.llm.says = optimizer()
+optimizer(world)
 runpy.run_module(sys.argv[1], run_name="__main__", alter_sys=True)
 """
 
@@ -1278,7 +1304,7 @@ def served() -> Router:
     """The world a served app runs in (`webapp/e2e/serve_app.py`): its optimizer answers every
     installed optimizer's call, its backend the terms each run's session posts."""
     world = Router.idle()
-    world.llm.says = optimizer()
+    optimizer(world)
     held(world)
     return world
 

@@ -145,6 +145,19 @@ with no population; it decides nothing an optimizer owns and imports none. Init 
 runner only its span (`Launch.span`); one `RunScope`; a stop is a `StopReason` declared at one door; resume and fork
 read standing rounds off the ledger.
 
+- **A bench's state and its reading are returned apart** (x20-oneworld, 12-03): `domain/bench.py::bench_status`
+  answers a state and a `vs_origin` that `state is READ` does not narrow, so `bench/line.py` asserts
+  `isinstance(status, UnreadBench)` and `UnreadBench` cannot take the pair. Root: one sum type per reading, its
+  state the variant. **Re-test:** mypy narrows a read bench with no `assert`.
+- **The head-to-head grades each arm's bench twice** (x20-pairrows, 12-03): `evidence/head_to_head.py::_read`
+  calls both `read_bench` and `bench_members`, and each runs `bench/line.py::_grade_line`. Root: `read_bench`
+  returns its members with its score. **Re-test:** `_grade_line` runs once per arm per read.
+- **`BenchLine` cannot carry its draw** (x20-pairrows, 12-03): `_read` re-reads `drawn_partition` because
+  `tests/factories.py::bench_line` fixes `BenchLine`'s fields. Root: `BenchLine.drawn` replaces `held_out` and
+  `instrument_id`. **Re-test:** `git grep -c drawn_partition -- promptpotter/application/evidence/head_to_head.py` = 0.
+- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom): `domain/round.py::InRunCells.sheet`
+  in memory and `scoring/closed_rounds.py::walks_sheet` off the archive; `comparison.py` still calls `read_pair`
+  beside `RoundPairs.read`. **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
 - **A scorer's proof is a property read's side effect** (x18-scorer, 12-03): `initialization/open_cycle.py::open_launch`
   and `initialization/scoring_scope.py::arm_diagnostic_scoring` read `session.scoring` (`# noqa: B018`) only so
   `Resolution.proven_scorer` and the judge checks refuse before spend. Root: the proof is made where a resolution
@@ -797,6 +810,14 @@ never a copy of history.
   above `domain/narration.py`, and `Measuring.block` is not folded once an arm concludes; each becomes a narration
   row (a served move the chat reads too). **Re-test:** `git grep -cE "def (_handle_\w+|on_\w+)\(" --
   promptpotter/application/views/readout.py` 15 → the handlers that lay out a served row, each named.
+- **The tree's bench figure words the bench beside `BenchScore.said`** (x20-onetext, 12-03):
+  `hierarchy_listing.py::_bench_row` composes its own sentence, graded text and row count. Root: the figure lays
+  out `bench.said`; a missing bench reads its state's `Said`. **Re-test:** `_bench_row` builds no string.
+- **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
+  refund lines print `${usd:.4f}` beside `usd_text` (a `test_security` fact pins `$0.2500`), and
+  `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
+  beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
+  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
 - **A scored-rounds count beside the one rule** (x20-linewalk, 12-03, a symptom): `evidence/read.py`
   `rounds_scored=max(len(standing) - 1, 0)` counts closed rounds again beside `closed_after_origin`. **Re-test:**
   `git grep -n "len(standing) - 1" -- promptpotter` = 0.
@@ -865,23 +886,6 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's
   slug names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the
   draft's hash. **Re-test:** a draft's arms are priced before it is committed.
-- **The head-to-head grades each arm's bench twice** (x20-pairrows, 12-03): `evidence/head_to_head.py::_read`
-  calls both `read_bench` and `bench_members`, and each runs `bench/line.py::_grade_line`. Root: `read_bench`
-  returns its members with its score. **Re-test:** `_grade_line` runs once per arm per read.
-- **`BenchLine` cannot carry its draw** (x20-pairrows, 12-03): `_read` re-reads `drawn_partition` because
-  `tests/factories.py::bench_line` fixes `BenchLine`'s fields. Root: `BenchLine.drawn` replaces `held_out` and
-  `instrument_id`. **Re-test:** `git grep -c drawn_partition -- promptpotter/application/evidence/head_to_head.py` = 0.
-- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom): `domain/round.py::InRunCells.sheet`
-  in memory and `scoring/closed_rounds.py::walks_sheet` off the archive; `comparison.py` still calls `read_pair`
-  beside `RoundPairs.read`. **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
-- **The tree's bench figure words the bench beside `BenchScore.said`** (x20-onetext, 12-03):
-  `hierarchy_listing.py::_bench_row` composes its own sentence, graded text and row count. Root: the figure lays
-  out `bench.said`; a missing bench reads its state's `Said`. **Re-test:** `_bench_row` builds no string.
-- **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
-  refund lines print `${usd:.4f}` beside `usd_text` (a `test_security` fact pins `$0.2500`), and
-  `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
-  beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
-  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
   `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request
@@ -1067,11 +1071,10 @@ budgets.
   `read_model.py::shielded` catching `io.py::write_lock`'s `TimeoutError` (an `OSError`) as
   `derived_file_stale` under lock contention.
 - **Smells the test-shape split left** (reported by its builders): w7-tests opened the peer facts
-  through real run init, and the pytest wall went from 77.8 s to 87 s; w7-tests2 shares the bench
-  line (`tests/test_scoring.py::banked_line`) and binds each fact's account in
+  through real run init, and the pytest wall went from 77.8 s to 87 s; w7-tests2 shared the bench
+  line and binds each fact's account in
   `tests/conftest.py::own_home`, buying back about half (65.8 s on 4-core Linux at w10-tests). Left: a
-  CAPO round on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of `charges.jsonl` per send (the
-  budget-cut table's walk is in **The bench's walked facts still ride `banked_line`**). Action: a round costs what its cells cost, found in the
+  CAPO round on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of `charges.jsonl` per send. Action: a round costs what its cells cost, found in the
   run's write path, never by the test. **Rides with:** the chain owning `application/runner/`.
   **Re-test:** `pytest --durations=10` lists no peer fact over 2 s.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
@@ -1116,20 +1119,17 @@ budgets.
   **Rides with:** area 14's chain. **Re-test:** `pytest --durations=10` does not list it.
   w11-tests5: 0.02 s on 4-core Linux, so the 3.08 s is a desk reading: re-test on the Windows desk;
   the spinning reader's switch interval is the suspect.
-- **The bench's walked facts still ride `banked_line`** (w10-tests link 1; the round-file and formula halves
-  closed by x19-walkend, 12-03): `tests/test_scoring.py`'s spent-budget, refusal-mid-walk, moved-member,
-  set-aside-per-adoption and authored-round facts, and the ranked-crown and held-out-reading facts, walk a
-  hand-driven round to reach one decision. Root: `capped_leg` and `unpriced_leg` read no bench pass,
-  `adopted_leg` reads no set-aside, `run_one` has no `arm_gate`, and `bench_selection`'s refusal is not a pure
-  function; each becomes a leg or a table (`optimizers/row_policy.py::send_rows` is the model). **Re-test:**
-  in `tests/test_scoring.py`, `git grep -c "execute_round("` is 0 and `_banked_bench|banked_line` is 0.
+- **The authored-round fact still walks a hand-driven round** (w10-tests link 1; the rest closed by x20-oneworld,
+  12-03): `tests/test_scoring.py` calls `execute_round` once, because `runner/round.py::hold_for_operator` waits on
+  a wall-clock poll, so no leg can hold a round for its arms. Suspected root: the hold awaits the draft's event.
+  **Re-test:** `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
-  11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, banks on `campaign`, and walks an L4
+  11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, and walks an L4
   outer. The doors still missing, each with what it waits on:
   - **A cell's budget:** `World.campaign(cell_usd=, budget=)` cuts a round (the cut lands somewhere in it, never at
     its nth cell), so the stop and the rounds that stood are world facts; the election is `panel_gate_on`'s table.
     Still hand-seated: the parked S3, S6, S13, which need the cut at one named cell. The door does not serve them.
-  - **A bank on `campaign`:** `banked_line` (`world.campaign` declares no bench answers or bank); a dataset whose
+  - **A door per tier:** a dataset whose
     panel moves without its rows (`test_identity.py`'s moved-panel fact sets the workload, since no world connector
     owns an unpinned panel: the door is a `connector=` on `World.campaign`); a `campaign(knobs=)` layer per tier, so
     a knob fact names dataset and free_tier layers.

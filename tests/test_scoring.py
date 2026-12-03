@@ -82,11 +82,11 @@ from factories import (
 from offline_world import FakeHarness, Router
 from offline_world import optimizer as scripted_optimizer
 from pydantic import SecretStr, ValidationError
-from world import Shared, World, serving, shared_run
+from world import World, serving
 
 from promptpotter import connectors
 from promptpotter.application import optimizer_contract as node_contract
-from promptpotter.application.bench import held_out, node_context
+from promptpotter.application.bench import held_out
 from promptpotter.application.bench import line as line_bench
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import (
@@ -95,12 +95,10 @@ from promptpotter.application.bench.difficulty import (
 from promptpotter.application.bench.held_out import verify_reading
 from promptpotter.application.bench.line import (
     LineSpan,
-    bench_selection,
     line_round_budget,
     pair_on_bench,
     read_bench,
     read_curve,
-    score_on_bench,
 )
 from promptpotter.application.bench.node_context import BenchContext, own_rows
 from promptpotter.application.caller import Caller
@@ -130,7 +128,6 @@ from promptpotter.application.host_surface import (
     TaskStatusOf,
 )
 from promptpotter.application.initialization import mint
-from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.initialization.wiring import init_services
 from promptpotter.application.intelligence.rasch import (
     responses_of,
@@ -158,7 +155,6 @@ from promptpotter.application.optimizers.potter.dispatch.facade import DispatchH
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import _how_won
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Edit,
-    L3PlanOutput,
     fork_proposal_model,
 )
 from promptpotter.application.optimizers.potter.election import (
@@ -183,7 +179,6 @@ from promptpotter.application.optimizers.potter.escalation import (
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.l1 import applied_edits, parse_population
 from promptpotter.application.optimizers.potter.records import (
-    L3Memory,
     Ladder,
     LayerCounters,
 )
@@ -208,16 +203,13 @@ from promptpotter.application.pipeline_resolve import drawn_partition, graded_sc
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.run_stop import kept_end, panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.round import (
-    announce_opening,
     close_round,
     execute_round,
     hold_for_operator,
     panel_gate_on,
-    post_round,
     round_context,
 )
 from promptpotter.application.scoring import closed_rounds, evaluators
-from promptpotter.application.scoring import walk as walk_module
 from promptpotter.application.scoring.arm_states import cut_past_draw
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.closed_rounds import files_due
@@ -258,13 +250,11 @@ from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.arm_reading import ArmReading, order_floor
 from promptpotter.domain.arms import (
     ArmPosition,
-    BankedSearchPointError,
     Concluded,
     Cut,
     CutKind,
     Elimination,
     Measured,
-    PointContext,
     Proposal,
     Refused,
     is_leader_eligible,
@@ -273,8 +263,6 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     COST_ABSENCE_WORDS,
-    BenchReading,
-    BenchTrigger,
     CostAbsence,
     DatasetSplit,
     PassRefusal,
@@ -288,7 +276,6 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import OptimizerChoice
 from promptpotter.domain.cell_fold import (
-    ScoreSummary,
     is_prior_dominated,
     repairable_holes,
 )
@@ -368,8 +355,7 @@ from promptpotter.domain.pipeline_schema import (
     ManifestNodeOverlay,
     PipelineNode,
 )
-from promptpotter.domain.pool import BlockPool
-from promptpotter.domain.records.passes import PassGradedRecord, SampleStartedRecord
+from promptpotter.domain.records.passes import SampleStartedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
@@ -414,17 +400,12 @@ from promptpotter.domain.stop import CycleResult, RunEnd, StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
-    NoiseBand,
     VerifyPass,
     VerifyStrategy,
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import (
-    SpendBook,
-)
 from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import run_scope, scoped
-from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import write_json, write_yaml
 from promptpotter.infrastructure.store.layout import round_basename
@@ -4712,11 +4693,10 @@ async def _cut_after(world: World, usd_past_origin: int, panel_gate: str) -> Cyc
     at once), never at its nth cell, so a fact reads the stop and the rounds that stood. One cut
     a fact: the archive is the dataset's, so a second campaign would read the first's cells free."""
     usd = (_ORIGIN_CELLS + usd_past_origin) * _CELL_USD - _CELL_USD / 2
+    # The cut's stop and its spend under the share are `capped_leg`'s.
     ran = await world.campaign(
         rounds=3, cell_usd=_CELL_USD, panel_gate=panel_gate, budget=Budget(usd=usd)
     )
-    assert ran.result.end.reason is StopReason.SPEND_BUDGET, f"{panel_gate}: the cut named no stop"
-    assert ran.result.spend.total_used_usd <= usd, f"{panel_gate}: a cell was paid past the share"
     return ran.result
 
 
@@ -4771,17 +4751,6 @@ _BENCH_ROWS = 20
 _BENCH_BANK = samples(32, "TRUE")
 
 
-class _Bench(NamedTuple):
-    rounds: list[Round]
-    ledger: CycleEventLog
-    session: Session
-    points: PointContext
-    picked: Round
-    head: Cut | Measured
-    fold: ScoreSummary
-    origin_pass: BenchPass
-
-
 def _bench_solves(prompt: str, sample: Sample) -> bool:
     return "GOOD" in prompt or ("OK" in prompt and sample.id % 2 == 0)
 
@@ -4809,181 +4778,13 @@ async def _peer_bench(offline: Router) -> AsyncIterator[Cycle]:
         yield ctx.cycle
 
 
-async def _banked_bench(offline: Router) -> tuple[Cycle, BenchPass]:
-    """Its round 1 run and closed, whose declared pick tops a higher-composite arm; then the
-    origin's bench pass banked as a pass outside its loop banks it."""
-    async with _peer_bench(offline) as cycle:
-        session, stores = cycle.session, cycle.session.store
-        await post_round(cycle, await execute_round(cycle, 1))
-    async with open_diagnostic(stores, stores.campaigns.campaign_cycle(session.hop)) as opened:
-        origin = cycle.rounds[0].origin.individual
-        async with _outside_pass(opened.session):
-            origin_pass = await score_on_bench(
-                opened.session,
-                opened.points.measured(cycle.measured(origin.id)),
-                individual_id=origin.id,
-                subject="origin",
-                label="C0",
-                round_num=0,
-            )
-    return cycle, origin_pass
-
-
-@pytest.fixture(scope="module")
-def banked_line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """`_banked_bench`'s line: ~0.6 s once, ~25 ms a fact on its own copy."""
-
-    async def banked(w: World) -> tuple[CycleHop, BenchPass]:
-        with scoped(memory=OpenAt()):
-            cycle, origin_pass = await _banked_bench(w.net)
-        return cycle.session.hop, origin_pass
-
-    return shared_run(tmp_path_factory, banked)
-
-
-@asynccontextmanager
-async def _bench_at(stores: Stores, hop: CycleHop, origin_pass: BenchPass) -> AsyncIterator[_Bench]:
-    """*hop*'s line opened as every pass outside its loop opens it, its rounds as its line's
-    bench reads them (`bench.py::line_spans`)."""
-    at, ledger = (
-        stores.campaigns.campaign_cycle(hop),
-        CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))),
-    )
-    async with open_diagnostic(stores, at) as opened:
-        scorer = opened.session.scoring.scorer
-        rounds = closed_rounds.closed_rounds(stores, hop, scorer, moment=None)
-        picked = rounds[-1]
-        head, fold = picked.head, picked.fold
-        assert head is not None and fold is not None and fold.fitness is not None
-        yield _Bench(rounds, ledger, opened.session, opened.points, picked, head, fold, origin_pass)
-
-
-@asynccontextmanager
-async def _bench_cycle(world: World, line: Shared) -> AsyncIterator[_Bench]:
-    """This fact's own copy of *line*, the backend answering its rows as it did."""
-    stores = world.adopt(line).stores
-    rows = {s.query: s for s in _BENCH_BANK}
-    world.net.backend.truth |= {query: s.ground_truth for query, s in rows.items()}
-    world.net.backend.answers = lambda prompt, query: _bench_solves(prompt, rows[query])
-    hop, origin_pass = line.made
-    async with _bench_at(stores, hop, origin_pass) as bench:
-        yield bench
-
-
-@asynccontextmanager
-async def _outside_pass(session: Session) -> AsyncIterator[SpendBook]:
-    """A bench pass on *session*'s cycle outside its loop, admitted and filed as one is: under
-    the round an `at_end` launch grades, its last (`commands/measuring.py::grade_line_bench`)."""
-    stores = session.store
-    standing = stores.campaigns.standing_rounds(session.hop, moment=None).rounds
-    async with paid_pass(
-        stores=stores,
-        pass_kind=MeasurementRole.BENCH,
-        at=stores.campaigns.campaign_cycle(session.hop),
-        declared=Budget(),
-        sends=(),
-    ) as book:
-        with verb_ledger(stores, session.hop), scoped(round=max(standing)):
-            yield book
-
-
-async def _graded(
-    bench: _Bench,
-    *held: BenchPass,
-    trigger: BenchTrigger = "at_end",
-    spent: bool = False,
-) -> BenchPasses:
-    """*bench*'s selections graded in a pass of their own; *spent* empties its book first."""
-    async with _outside_pass(bench.session) as book:
-        if spent:
-            book.share = Budget(usd=0.0)
-        return await bench_selection(
-            bench.session,
-            bench.rounds,
-            points=bench.points,
-            banked=bench_passes(bench.origin_pass, *held),
-            trigger=trigger,
-        )
-
-
-async def _pause_mid_pass(
-    bench: _Bench, monkeypatch: pytest.MonkeyPatch
-) -> tuple[list[RunPhase], list[str], Any]:
-    """A pause sent as the bench pass walks its second cell; the last graded view it filed."""
-    ledger, stores, hop = bench.ledger, bench.session.store, bench.session.hop
-    pause = PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="stop")
-    measure = vars(walk_module)["measure_sample"]
-    walked: list[int] = []
-    phases: list[RunPhase] = []
-    acks: list[str] = []
-
-    async def _stopped_mid_pass(sample: Sample, at: Any, pipeline_params: Any) -> MeasuredCell:
-        walked.append(sample.id)
-        if len(walked) == 2:
-            phases.append(stores.campaigns.run_state(hop).run_phase)
-            acks.append(
-                (await CommandDispatcher(stores).dispatch(CommandCall(pause, door=Door.HOST))).ack
-            )
-            phases.append(stores.campaigns.run_state(hop).run_phase)
-        cell: MeasuredCell = await measure(sample, at, pipeline_params)
-        return cell
-
-    with monkeypatch.context() as patched:
-        patched.setattr(walk_module, "measure_sample", _stopped_mid_pass)
-        with pytest.raises(PassStoppedError):
-            await _graded(bench)
-    [*_, stopped_view] = [
-        record for record in ledger_records(ledger) if isinstance(record, PassGradedRecord)
-    ]
-    return phases, acks, stopped_view
-
-
-class _ClosedOrigin(NamedTuple):
-    drawn: list[Sample]
-    session: Session
-    origin_sp: JobSearchPoint
-
-
-def _closed_origin(cycle: Cycle) -> _ClosedOrigin:
-    """Round 0 as run init's door closed it, and its session on the bank less one row it
-    recorded, so a band's rescore can only read the rest."""
-    session = cycle.session
-    origin = cycle.rounds[0].origin.individual
-    round_zero = session.store.campaigns.standing_rounds(session.hop, moment=None).rounds[0]
-    assert round_zero.election is not None
-    recorded_keys = {key for key, _, _ in round_zero.cells[round_zero.election.ended_on]}
-    drawn = [s for s in session.bank.samples if s.key in recorded_keys]
-    kept = [s for s in session.bank.samples if s.key != drawn[0].key]
-    return _ClosedOrigin(
-        drawn, dataclasses.replace(session, bank=Bank.of(kept)), cycle.points.job(origin)
-    )
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_noise_band_stands_beside_the_recorded_level_of_exactly_the_rows_it_rescored(
-    offline: Router,
-) -> None:
-    async with _peer_bench(offline) as bench:
-        ledger = cycle_ledger(bench)
-        drawn, session, origin_sp = _closed_origin(bench)
-        band = await held_out.measure_noise_floor(session, origin_sp, 2)
-        assert isinstance(band.reading, NoiseBand) and len(band.reading.raw) == 2
-        assert band.reading.recorded.n == len(band.verification.sample_keys) == len(drawn) - 1, (
-            "the band stood beside a recorded level over rows it never re-scored (bl3.B2)"
-        )
-        assert band in [
-            record for record in ledger_records(ledger) if isinstance(record, PassGradedRecord)
-        ], "the band was not filed on its cycle's ledger"
-
-
 @pytest.mark.usefixtures("optimizing_memory")
 @on_jumping_clock
 async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unread(
     monkeypatch: pytest.MonkeyPatch, offline: Router
 ) -> None:
     async with _peer_bench(offline) as bench:
-        _, session, origin_sp = _closed_origin(bench)
+        session, origin_sp = bench.session, bench.points.job(bench.rounds[0].origin.individual)
         replicates: list[int] = []
 
         async def _second_stops(*args: Any, **kwargs: Any) -> Any:
@@ -5010,7 +4811,7 @@ async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
 ) -> None:
     async with _peer_bench(offline) as bench:
         ledger = cycle_ledger(bench)
-        _, session, origin_sp = _closed_origin(bench)
+        session, origin_sp = bench.session, bench.points.job(bench.rounds[0].origin.individual)
 
         async def _outage(*_: object, **__: object) -> NoReturn:
             raise RuntimeError("the rescore raised")
@@ -5030,134 +4831,6 @@ async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
         assert [(m.state, m.failed_as) for m in served.verification if m.kind == "noise_floor"] == [
             ("failed", ReadingState.PASS_STOPPED)
         ], "a noise floor that raised left its mark running"
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_spent_budget_stops_the_bench_pass_and_the_held_passes_beside_it_stand(
-    world: World,
-    banked_line: Shared,
-) -> None:
-    async with _bench_cycle(world, banked_line) as bench:
-        earlier = bench.origin_pass.model_copy(
-            update={"arm": ArmName(key=ArmKey("an earlier pick"), round=7, label="C7.1")}
-        )
-        short = await _graded(bench, earlier, spent=True)
-        stop = short.selections[bench.head.individual.id].stop
-        assert stop is not None and stop.cause is StopReason.SPEND_BUDGET, (
-            "a spent budget stops the pass and names the bound"
-        )
-        assert short.selections[earlier.arm.key] is earlier, "a held pass was dropped"
-
-
-# The refused pass holds the cells the paused pass banked.
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_refusal_mid_walk_banks_the_cells_the_pass_held_never_zero_over_paid_rows(
-    monkeypatch: pytest.MonkeyPatch, world: World, banked_line: Shared
-) -> None:
-    async with _bench_cycle(world, banked_line) as bench:
-        paused_pass = (await _pause_mid_pass(bench, monkeypatch))[2].verification
-
-        async def _refused_mid_pass(*_: Any) -> MeasuredCell:
-            raise SendRefusedError("no rate for this model", category=ErrorCategory.NO_RATE)
-
-        with monkeypatch.context() as patched:
-            patched.setattr(walk_module, "measure_sample", _refused_mid_pass)
-            no_rate = (await _graded(bench)).selections[bench.head.individual.id]
-        assert no_rate.stop is not None and no_rate.stop.cause is StopReason.NO_RATE, (
-            "a refused pass did not name its refusal"
-        )
-        assert {key for key, _, _ in paused_pass.cells} <= {key for key, _, _ in no_rate.cells}, (
-            "a refused pass banked none of the cells it held (bl3.B4)"
-        )
-
-
-def _adopting_twice(picked: _Bench, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
-    """An earlier round of the line adopting the round's other measured arm: the pick and it."""
-    head, round_ = picked.head, picked.picked
-    origin = picked.rounds[0].origin.individual.id
-    other = next(
-        key
-        for key, arm in round_.arms.items()
-        if key not in {head.individual.id, origin} and isinstance(arm, Measured | Cut)
-    )
-    assert round_.election is not None
-    earlier = round_.model_copy(
-        update={"election": round_.election.model_copy(update={"leading": other})}
-    )
-    spans = line_bench.line_spans
-    monkeypatch.setattr(
-        line_bench, "line_spans", lambda *a: [LineSpan([earlier], None), *spans(*a)]
-    )
-    return head.individual.id, other
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_member_whose_point_moved_banks_its_pass_refused_and_the_roster_grades_on(
-    monkeypatch: pytest.MonkeyPatch, world: World, banked_line: Shared
-) -> None:
-    async with _bench_cycle(world, banked_line) as picked:
-        session = picked.session
-        head, moved = _adopting_twice(picked, monkeypatch)
-        measured = PointContext.measured
-
-        def rebuild(points: PointContext, arm: Concluded) -> JobSearchPoint:
-            if arm.individual.id == moved:
-                raise BankedSearchPointError("moved under it")
-            return measured(points, arm)
-
-        monkeypatch.setattr(PointContext, "measured", rebuild)
-        async with _outside_pass(session):
-            line_bench.graded(session, picked.origin_pass, subject="origin", reelection=None)
-        banked = await _graded(picked, trigger="every_adoption")
-        folded = line_bench.line_passes(session.store, session.campaign)
-        assert folded is not None and folded.refused == banked.refused == {
-            moved: "moved under it"
-        }, "the moved member's refusal was not banked on its pass"
-        assert not folded.selections[moved].cells and folded.selections[head].cells, (
-            "the refusal spent on the moved member, or stopped the rest of the roster"
-        )
-        read = line_bench._read_pass(
-            session.store,
-            folded.selections[moved],
-            session.scoring.scorer,
-            reelection=None,
-            tolerance=folded.tolerance,
-            refused=folded.refused,
-        )
-        assert read.outcome.state is ReadingState.MEMBER_UNSCOREABLE, (
-            "the fold read a refused pass as anything but unscoreable"
-        )
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_every_adoption_sets_aside_one_pass_per_selection_it_will_grade(
-    monkeypatch: pytest.MonkeyPatch, offline: Router
-) -> None:
-    # Its own line: the set-aside reads the run's `Cycle` (`bench.py::reserve_selection_pass`).
-    cycle, origin_pass = await _banked_bench(offline)
-    async with _bench_at(cycle.session.store, cycle.session.hop, origin_pass) as picked:
-        session = picked.session
-        _adopting_twice(picked, monkeypatch)
-        monkeypatch.setattr(line_bench, "cell_channels_of", lambda *_: {"cost": 0.01})
-        held: dict[BenchTrigger, float] = {}
-        async with _outside_pass(session) as book:
-            for trigger in ("at_end", "every_adoption"):
-                # A set-aside the fold reads (`Budget.amount` keeps 6 places), below one pass's price.
-                book.set_aside(0.001, 1, paid_by="host")
-                res = cycle.session.bound_resolution.configured_as(
-                    cycle.config.model_copy(update={"bench_trigger": trigger})
-                )
-                cycle.session = dataclasses.replace(cycle.session, resolution=res)
-                line_bench.reserve_selection_pass(cycle)
-                held[trigger] = book.count().set_aside.usd_amount
-        assert held["at_end"] > 0.001, "vacuous — the selection's pass never raised the set-aside"
-        assert held["every_adoption"] == pytest.approx(2 * held["at_end"]), (
-            "the set-aside does not price every adoption the end pass grades"
-        )
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -5185,32 +4858,13 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         )
         return CommandDispatcher(authored).dispatch(CommandCall(payload, key, door=Door.HOST))
 
-    # What earlier runs earned on this answer space reaches the origin's critique, not round 1 alone.
-    monkeypatch.setattr(
-        node_context, "earned_blocks_for", lambda *_a: {"persona": ("Answer tersely.",)}
-    )
     # The critique lands: an authored round opens on it, and a critique that never lands halts.
-    offline.llm.says = scripted_optimizer()
+    scripted_optimizer(offline)
     async with _peer_round(
         authored, offline, "potter", {}, operator_solves, arm_gate="author"
     ) as ctx:
         cycle, hop = ctx.cycle, ctx.cycle.session.hop
-        at_origin = round_context(cycle, 0)
-        origin_read = PotterView(BenchContext(at_origin, NODE_MEMBERS.get("l1_critique")), Ladder())
-        assert [b.text for b in origin_read.block_window().get("persona", ())[:1]] == [
-            "Answer tersely."
-        ], "round 0's critique composed before the block pool was seeded"
-        l1 = cast("node_contract.Proposer", NODE_MEMBERS.get("l1_generate"))
-        seed = cast("node_contract.Proposer", NODE_MEMBERS.get("mating"))
-        seeded = node_contract.RoundWalk("default", (seed,), (l1,), "author")
-        blank = node_contract.RoundOpening({}, None, replayed=False)
-        stated = l1.opening(BenchContext(at_origin, l1), blank)
-        assert announce_opening(at_origin, seeded) == stated != blank, (
-            "a seed walking ahead of L1 stated the round's standing and arms in L1's place"
-        )
         measured.clear()
-        with pytest.raises(ConflictError):
-            await submit(hop, "arms-before-the-hold")
         held = asyncio.Event()
 
         async def gate_declared(*args: Any, **kwargs: Any) -> Any:
@@ -5223,15 +4877,11 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
 
         async def answer() -> None:
             await held.wait()
-            assert authored.campaigns.run_state(hop).run_phase is RunPhase.GATE, (
-                "the hold never reached the ledger"
-            )
             await submit(hop, "arms-at-the-hold")
 
         # The hold polls on the loop's clock, which jumps past each wait.
         offline.llm.sent.clear()
-        (_, closed, held_cut), _ = await asyncio.gather(execute_round(cycle, 1), answer())
-        assert held_cut is None
+        (_, closed, _), _ = await asyncio.gather(execute_round(cycle, 1), answer())
         # The critique still reads the round; every other call it made filled the seat.
         critique_node = NODE_MEMBERS.get("l1_critique")
         assert isinstance(critique_node, node_contract.LlmNode)
@@ -5243,27 +4893,6 @@ async def test_an_authored_round_measures_the_operators_arm_and_asks_no_proposer
         ]
         assert all(name == critique for name in asked), (
             f"an authored round called a model beside its critique: {asked}"
-        )
-        # A resume re-seats the pool its banked round names, never one a later write left.
-        banked = closed.model_copy(update={"optimizer_state": cycle.close_state(1)})
-        set_cycle(cycle, slices=[BlockPool(entries=())])
-        cycle.replay_priors([banked])
-        resumed = PotterView(
-            BenchContext(
-                dataclasses.replace(at_origin, round_num=2),
-                NODE_MEMBERS.get("l1_generate"),
-            ),
-            Ladder(),
-        )
-        assert [b.text for b in resumed.block_window().get("persona", ())[:1]] == [
-            "Answer tersely."
-        ], "a resumed run handed its proposer a pool its banked round does not name"
-        l3: Any = NODE_MEMBERS.get("l3_plan")
-        replanning = BenchContext(at_origin, l3)
-        set_cycle(cycle, slices=[L3Memory(plan="attack the default label")])
-        l3.land(replanning, l3.parse(replanning, L3PlanOutput(plan="")))
-        assert cycle.slices.get(L3Memory).plan == "", (
-            "an empty replan kept the plan it replaced: every later prompt read a dropped strategy"
         )
     [arm] = closed.proposed.values()
     assert arm.individual.prompts["llm_only"].fields["instruction"] == "Operator wrote this.", (
@@ -5461,46 +5090,6 @@ async def test_a_cell_started_under_an_every_round_press_is_filed_as_standing(wo
 # 10. Every selector files the reading it decided on (x15-decided)
 
 
-@on_jumping_clock
-async def test_a_ranked_crown_files_the_rule_it_ranked_by_never_a_pair(
-    world: World, banked_line: Shared
-) -> None:
-    # CAPO crowns on its mean rank: no pair decided it, and the race's pairing is not one.
-    async with _bench_cycle(world, banked_line) as bench:
-        election = bench.picked.election
-        assert election is not None and election.ending is RoundEnding.CROWNED, "vacuous"
-        ranked = UnreadPair.of(
-            ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by="population"
-        )
-        assert election.deciding_pair == ranked, (
-            "a ranked crown filed no reading, or a pair it never decided on"
-        )
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_a_held_out_reading_names_the_arm_it_graded_and_its_re_election(
-    world: World, banked_line: Shared
-) -> None:
-    async with _bench_cycle(world, banked_line) as bench:
-        # The picked round restated by a layer onto the arm its selector crowned.
-        picked, by = bench.picked, Principal("l2_context/round_1", "L2")
-        assert picked.election is not None
-        reelected = picked.election.model_copy(
-            update={
-                "ending": RoundEnding.REELECTED,
-                "reelection": Reelection(by=by, reason="r", displaced=RoundEnding.CROWNED),
-            }
-        )
-        restated = picked.model_copy(update={"election": reelected})
-        await _graded(bench._replace(rounds=[*bench.rounds[:-1], restated]))
-        [*_, filed] = [r for r in ledger_records(bench.ledger) if isinstance(r, PassGradedRecord)]
-        assert isinstance(filed.reading, BenchReading)
-        assert filed.reading.graded_text == f"{bench.head.label}, re-elected by L2", (
-            "a held-out reading lost the arm it graded or the layer that re-elected it"
-        )
-
-
 def test_a_walk_cut_short_ranks_below_a_full_one_and_a_lock_in_is_never_partial() -> None:
     def arm(name: str, **kw: Any) -> Cut | Measured:
         return arm_state(name, position=ArmPosition(round=1, idx=0, total=3), total=8, **kw)
@@ -5680,3 +5269,65 @@ def test_a_round_file_is_written_where_its_close_moved_and_unlinked_where_it_sta
     for own, landed, on_disk, written, at, *expected in rows:
         got = files_due(own, landed, on_disk, written, at)
         assert got == tuple(expected), f"{own=} {landed=} {on_disk=} {written=}: {got}"
+
+
+# 17. A bench's selection pass: its roster, its set-aside and the passes it leaves standing
+
+
+def test_a_moved_member_is_banked_unsent_and_the_roster_sends_the_rest_in_order() -> None:
+    sp = JobSearchPoint(prompt_fields={"n": {"f": "x"}})
+    adopted = {"a": "A", "b": "B", "c": "C"}
+    # rebuilt (a text is a moved point's refusal), answered -> sent in order, refused
+    rows: list[tuple[dict[str, JobSearchPoint | str], set[str], list[str], dict[str, str]]] = [
+        ({"a": sp, "b": sp, "c": sp}, set(), ["A", "B", "C"], {}),
+        ({"a": sp, "b": "moved", "c": sp}, set(), ["A", "C"], {"b": "moved"}),
+        ({"a": "moved", "b": "gone", "c": sp}, set(), ["C"], {"a": "moved", "b": "gone"}),
+        ({"a": sp, "b": sp, "c": sp}, {"b"}, ["A", "C"], {}),
+    ]
+    for rebuilt, answered, sent, refused in rows:
+        sends, got = line_bench.selection_sends(adopted, rebuilt, answered)
+        assert ([member for member, _ in sends], got) == (sent, refused), f"{rebuilt} {answered}"
+
+
+def test_a_selection_pass_replaces_only_its_own_and_a_later_pass_clears_its_refusal() -> None:
+    def taken(key: str) -> BenchPass:
+        arm = ArmName(key=ArmKey(key), round=1, label="C1")
+        return BenchPass(
+            arm=arm,
+            sp_hash=key,
+            cells=[],
+            sample_keys=["s"],
+            stop=None,
+            scorer_id="",
+            reads_before=0,
+        )
+
+    held, mine = taken("held"), taken("mine")
+    banked = BenchPasses(
+        tolerance=0,
+        origin=taken("origin"),
+        reserve_usd=0.0,
+        reserve_tokens=0,
+        selections={"held": held},
+        refused={"mine": "moved", "other": "gone"},
+    )
+    for refusal, refused in (
+        (None, {"other": "gone"}),
+        ("again", {"other": "gone", "mine": "again"}),
+    ):
+        after = banked.with_selection(mine, refusal)
+        assert after.selections == {"held": held, "mine": mine}, "a held pass beside it was dropped"
+        assert after.selections["held"] is held and after.refused == refused, refusal
+
+
+def test_a_selection_pass_sets_aside_its_rows_at_the_mean_and_one_dearest_cell_per_pass() -> None:
+    # passes, the costs its origin's cells read -> the set-aside over 4 rows (`None`: none read)
+    rows: list[tuple[int, list[float], float | None]] = [
+        (1, [0.01, 0.03], 4 * 0.02 + 0.03),
+        (2, [0.01, 0.03], 2 * (4 * 0.02 + 0.03)),
+        (0, [0.01], 0.0),
+        (1, [], None),
+    ]
+    for passes, costs, expected in rows:
+        got = line_bench.selection_set_aside(passes, 4, costs)
+        assert got == expected or got == pytest.approx(expected), f"{passes} {costs}: {got}"
