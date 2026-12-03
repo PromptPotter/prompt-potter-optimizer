@@ -484,6 +484,15 @@ written under the gate.
   `ServiceUnavailableError` and `QuotaExceededError` (pinned by type in `tests/test_spend.py`). Their files'
   chains (LAUNCHVERBS, BOOK) have landed, so the next chain owning `shared/errors.py` takes them. Root: each is its
   base raised with its code. **Re-test:** `git grep -nw <Class> -- promptpotter tests` shows only raises.
+- **A kept refusal stores a status no door re-raises** (x23-land1, 12-03; filed by x23-land3):
+  `command_events.py::KeptRefusal` keeps and serves `http_status` beside its `Refusal`, but `KeptRefusal.raised`
+  has no caller, so the status is written for a re-raise that never happens. Root: the kept refusal is its
+  `Refusal` alone, its status derived from its code (`shared/errors.py::served_status`) where a door serves it.
+  **Re-test:** `git grep -n "def raised" -- promptpotter` names no `KeptRefusal` method.
+- **A terminal payload-file reader lives among the acts** (x23-merge, 12-03): `cycle_acts.py::read_payload_file`.
+  **Re-test:** `git grep -c read_payload_file -- promptpotter/application/commands` is 0.
+- **`Applier.silent` is `Applier(run)`** (x23-merge, 12-03): `dispatcher.py::Applier`.
+  **Re-test:** `git grep -c "Applier.silent" -- promptpotter` is 0.
 
 ## 07 · Config, pipeline, datasets
 
@@ -549,7 +558,7 @@ sole route for a backend tunable.
   `Root`: the LLM send path (`llm/base.py::hold_ceiling` → `rate_ceiling`, `llm/telemetry.py::rate_priced_usd`,
   `llm/registry.py::default_routes` → `catalogue()`, `connectors/protocol.py`'s `priced_as`, `harbor.py`'s
   `context_window`), and the account and notice reads (`account.py`, `health.py::probes`, `app_visits.py`,
-  `notices.py`, `browser_sign_in.py`, `admin_bot`, `operator_acts`). After b9-placer they are 565 of the 576
+  `notices.py`, `browser_sign_in.py`, `admin_bot`, `account_acts`). After b9-placer they are 565 of the 576
   `home_from_env` calls left in `test_archive.py::line`'s build (4,067 before), and a process that writes
   `rates.json` before it opens its home raises (`io.py::_durable`). `visit_records.py:71`'s store is placed only
   because another door opened the same home. Their cost is now small (about 0.6 s of the desk's build at the

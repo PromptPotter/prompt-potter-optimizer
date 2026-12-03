@@ -19,7 +19,7 @@ from pydantic_core import to_jsonable_python
 from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
-from promptpotter.application.commands import draft_editing, origin_resolving, workspace_edits
+from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, CommandOutcome
 from promptpotter.application.commands.launching import dispatch_launch, fork_preview
 from promptpotter.application.cycle_addressing import cycle_target
@@ -228,15 +228,15 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
         if args.sets:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
-            await dispatcher.answer(draft_editing.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
+            await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
         # The one command an empty Send sends: the server buys the turn only where one is owed. One
         # turn: a residual gap surfaces below with --set instructions.
         resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
         turn = None
         try:
-            turn = (await dispatcher.answer(origin_resolving.resolve_origin, resolve)).result.resolution
+            turn = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result.resolution
         except ConflictError as refused:
-            if refused.code != origin_resolving.RESOLVER_NOT_OWED:
+            if refused.code != campaign_acts.RESOLVER_NOT_OWED:
                 raise
         try:
             return (await _launch(dispatcher, payload)).launch
@@ -254,9 +254,9 @@ async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> 
         with file_path.open("rb") as fh:
             return fh.read(UPLOAD_READ_BYTES)
 
-    payload = workspace_edits.upload_payload(await asyncio.to_thread(_bounded_read), file_path.name, args.slug)
+    payload = campaign_acts.upload_payload(await asyncio.to_thread(_bounded_read), file_path.name, args.slug)
     call = CommandCall(payload, door=Door.TERMINAL)
-    return (await dispatcher.answer(workspace_edits.ingest_upload, call)).result.draft_id
+    return (await dispatcher.answer(campaign_acts.ingest_upload, call)).result.draft_id
 
 
 def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> MintCampaignPayload:

@@ -10,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
-from promptpotter.application.commands import workspace_edits
+from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, command_answer
 from promptpotter.application.commands.launching import dispatch_launch
 from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, FeedVersion, feed_moves_said, feed_versions
@@ -67,10 +67,10 @@ async def ingest_upload(
     slug: Annotated[str | None, Form(description="Optional slug override.")] = None,
 ) -> DraftCampaignWire:
     """The kind's payload as a form: the file is its ``blob`` and ``filename``."""
-    payload = workspace_edits.upload_payload(await bounded_read(file), file.filename or "", slug)
+    payload = campaign_acts.upload_payload(await bounded_read(file), file.filename or "", slug)
     dispatcher = CommandDispatcher(stores)
     stood = await _stood(dispatcher)
-    outcome = await dispatcher.answer(workspace_edits.ingest_upload, CommandCall(payload, key, door=Door.API))
+    outcome = await dispatcher.answer(campaign_acts.ingest_upload, CommandCall(payload, key, door=Door.API))
     await _stamped(response, dispatcher, stood)
     return outcome.result
 
