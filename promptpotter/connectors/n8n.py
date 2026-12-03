@@ -13,18 +13,16 @@ import json
 from collections.abc import Mapping
 from typing import Any
 
-import httpx
 from pydantic import Field
 
 from promptpotter.config.settings import N8N_WEBHOOK_HEADER, EnvBlock, settings
-from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
+from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import AuthScheme
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import OUTPUT_CONTRACT_KEYS
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.tls import tls_context
 
 HARNESS_NODE = "harness"
 ANSWER_KEY = "answer"
@@ -106,10 +104,8 @@ def _identity_config(
 async def _preflight(backend_url: str) -> str | None:
     if not settings.N8N_WEBHOOK_SECRET.get_secret_value():
         return "N8N_WEBHOOK_SECRET is unset: the harness refuses a request without its secret."
-    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()) as http:
-        # Reachability, not health: n8n answers a GET on a POST webhook with a 404.
-        await http.get(backend_url)
-    return None
+    # n8n answers a GET on a POST webhook with a 404.
+    return await reached(backend_url)
 
 
 def _auth_token() -> str | None:

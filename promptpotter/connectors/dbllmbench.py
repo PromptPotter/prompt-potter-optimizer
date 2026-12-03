@@ -19,7 +19,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, SecretStr
 
 from promptpotter.config.settings import EnvBlock
-from promptpotter.connectors.protocol import Connector, cell_envelope_of
+from promptpotter.connectors.protocol import Connector, cell_envelope_of, container_send
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -37,10 +37,9 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.base import sent_effort
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
-from promptpotter.infrastructure.llm.openai_compat import cell_gateway_body
+from promptpotter.infrastructure.llm.openai_compat import gateway_body
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.llm.send_failure import failed_send
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
+from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.wallet import sending_key
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.shared.errors import (
@@ -179,7 +178,9 @@ def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[st
     assert model and provider and reply, "`_sent_spend_bound` refuses a call naming none"
     effort = sent_effort(cfg.reasoning_effort)
     spec = openai_compat_spec(provider)
-    body = cell_gateway_body(spec, provider, route_order=cfg.route_order, reasoning_effort=effort)
+    body = gateway_body(
+        spec, provider, route_order=cfg.route_order, reasoning_effort=effort, max_price=None, allow_fallbacks=False
+    )
     if provider == _ANTHROPIC:
         claude: dict[str, Any] = {"model": model, "max_tokens": reply}
         if effort is not None:
@@ -300,6 +301,10 @@ def project_records(records: list[dict[str, Any]], levels: tuple[int, ...], runs
     return out
 
 
+def _at(records: list[dict[str, Any]], level: int) -> list[dict[str, Any]]:
+    return [r for r in records if r.get("maxRetries") == level]
+
+
 def _shown(attempt: Mapping[str, Any]) -> str:
     return str(attempt.get("query") or attempt.get("response") or "")[:_TURN_CAP]
 
@@ -411,29 +416,25 @@ async def _in_process_run(
         for key in env:
             args += ["-e", key]
         args += ["-v", f"{work}:{_WORK}", str(image), "sh", "-c", cut, "sh", str(template)]
-        # One send here, settled on the harness's token read: its every attempt is the container's.
-        with admitted(
-            _CELL_SEND, reservation_left(), model=model, provider=provider, paid_by=paying.paid_by
-        ) as admission:
-            try:
-                with machine_step():
-                    code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
-            except Exception as exc:
-                admission.close(failed_send(exc))
-                raise
+
+        async def run() -> tuple[int, str, list[dict[str, Any]]]:
+            with machine_step():
+                code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
             try:
                 written = json.loads((work / "out.json").read_text(encoding="utf-8"))
-                records = list(written["questions"][0]["dbs"][db]["results"])
+                return code, log, list(written["questions"][0]["dbs"][db]["results"])
             except (OSError, ValueError, KeyError, IndexError, TypeError):
-                records = []
-            top = [r for r in records if r.get("maxRetries") == levels[-1]]
-            usage = _spent(top)
-            admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
+                return code, log, []
+
+        code, log, records = await container_send(
+            _CELL_SEND, paying, model, provider, run, lambda ran: _spent(_at(ran[2], levels[-1]))
+        )
     finally:
         with contextlib.suppress(OSError):
             rmtree_robust(work)
 
-    spent = {} if usage is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
+    top = _at(records, levels[-1])
+    spent = {} if (usage := _spent(top)) is None else {WRITER_NODE: StepUsage(usage, model=model).wire()}
     if code != 0:
         raise _failure(query, log, spent)
     if stall := next((s for r in top if (s := _stalled(r)) is not None), None):
@@ -443,7 +444,7 @@ async def _in_process_run(
     except ValueError as exc:
         raise CellUnscoreableError(f"dbllmbench question {query[:80]!r}: {exc}.", spent=spent) from exc
 
-    first = [r for r in records if r.get("maxRetries") == levels[0]]
+    first = _at(records, levels[0])
     missed = next((n for n, r in enumerate(first) if not r.get("accurate")), 0)
     shown = top[missed]
     data: dict[str, Any] = {

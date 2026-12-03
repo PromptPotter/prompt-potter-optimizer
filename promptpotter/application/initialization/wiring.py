@@ -49,11 +49,8 @@ from promptpotter.shared.errors import OperatorInputError
 
 
 async def _read_backend_revision(client: BackendClient[Connector], connector: Connector) -> BackendRevision | None:
-    """Each launch's wiring records it, and a drift is served (the dashboard, the readout), never
-    refused: every contract a wrong number rides is checked on its own and raises — the schema,
-    the observation keys, the package cache, harbor's trial layout (`harbor.py::_layout_fault`) —
-    so a revision gate would only stop a backend
-    upgrade that moved none of them."""
+    """Served, never refused: every contract a wrong number rides is checked on its own and raises,
+    so a revision gate would only stop a backend upgrade that moved none of them."""
     expected = connector.expected_revision
     check = connector.version_check
     if not expected or check is None:
@@ -74,10 +71,7 @@ def _verify_required_observation_keys(schema: PipelineSchema, connector: Connect
     missing = [k for k in required if k not in declared]
     if missing:
         raise OperatorInputError(
-            f"backend {connector.name!r} always emits {missing}, but "
-            f"{dataset_name or '<dataset>'}'s pipeline declares no observation_mappings for "
-            "them — an undeclared key never reaches pipeline_data, so the scoring formula would "
-            "grade a measurement that was silently dropped.",
+            f"declare observation_mappings for {missing}, which backend {connector.name!r} always emits",
             code="pipeline_config_invalid",
             details={"dataset_name": dataset_name, "missing_observation_keys": missing},
         )
@@ -88,8 +82,7 @@ def _verify_observation_names(schema: PipelineSchema, connector: Connector, data
     report = connector_report_owner(connector)
     if refused := observation_key_refusals(schema.observation_keys, report):
         raise OperatorInputError(
-            f"{dataset_name or '<dataset>'}'s pipeline maps {'; '.join(refused)}, and a cell's "
-            "formula reads one value per name. Map the observation under another key.",
+            f"map {'; '.join(refused)} under another key: a formula reads one value per name",
             code="pipeline_config_invalid",
             details={"dataset_name": dataset_name, "refused_observation_keys": refused},
         )
@@ -102,10 +95,7 @@ def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | No
         return
     honoured = sorted(connector.package_cache_scopes)
     raise OperatorInputError(
-        f"{dataset_name}'s panel declares `{PACKAGE_CACHE_KEY}: {scope}`, "
-        f"but backend {connector.name!r} "
-        + (f"honours only {honoured}." if honoured else "routes nothing through the package cache.")
-        + f" Remove the key{' or name one of those' if honoured else ''}.",
+        f"remove `{PACKAGE_CACHE_KEY}: {scope}` from {dataset_name}'s panel: {connector.name!r} honours {honoured}",
         code="pipeline_config_invalid",
         details={"dataset_name": dataset_name, PACKAGE_CACHE_KEY: scope, "package_cache_scopes": honoured},
     )
@@ -114,15 +104,12 @@ def _verify_package_cache_scope(connector: Connector, experiment: BaseModel | No
 async def session_bank(
     stores: Stores, dataset: RunnableDefinition, *, connector: Connector, experiment: BaseModel | None
 ) -> tuple[Bank, tuple[str, ...]]:
-    """The bank and its answer terms, empty where the connector owns the panel: the ONE build of
-    an owned panel's bank, which a read outside a run takes as its newest mint labelled it."""
+    """The bank and its answer terms, empty where the connector owns the panel."""
     # First, never a fallback: rows cached under the same dataset name describe another instrument.
     if connector.extract_experiment is not None:
         if experiment is None:
             raise OperatorInputError(
-                f"Connector {connector.name!r} owns {dataset.name!r}'s panel, but its definition "
-                f"declares no `panel:` and no `source:` builds one.",
-                code="pipeline_config_invalid",
+                f"declare a `panel:` or a `source:` for {dataset.name!r}", code="pipeline_config_invalid"
             )
         try:
             rows = await connector.extract_experiment(stores, experiment)
@@ -136,9 +123,7 @@ async def session_bank(
         bank = fetch_bank(stores, dataset)
     if not bank.samples:
         raise OperatorInputError(
-            f"Dataset {dataset.name!r} holds no rows: no bank under its name and no "
-            f"`source:` in its definition to cut one from.",
-            code="dataset_not_found",
+            f"dataset {dataset.name!r} holds no rows: declare a `source:` to cut them from", code="dataset_not_found"
         )
     # Unioned with the ground-truth answers, never replacing them: every label stays rankable.
     return bank, dataset.answer_terms
@@ -148,9 +133,7 @@ async def session_bank(
 async def init_services(
     dataset: RunnableDefinition, *, stores: Stores, program: object | None = None, served: ServedPipeline | None = None
 ) -> AsyncIterator[Launch]:
-    """A launch on *dataset*'s definition, read where its door resolved it; a campaign's own is
-    bound by `bind_cycle_session`. *stores* relocates the tree (an L4 inner run's sandbox); *served*
-    is a check-in Start's one backend read. Its backend client closes as the block exits."""
+    """*stores* relocates the tree (an L4 inner run's sandbox); *served* is a check-in Start's one backend read."""
     async with _session(stores, dataset, dataset.owner, program=program, served=served) as launch:
         yield launch
 
@@ -209,15 +192,13 @@ async def _session(
 
 @asynccontextmanager
 async def bind_cycle_session(stores: Stores, at: CampaignCycle, dataset: RunnableDefinition) -> AsyncIterator[Session]:
-    """Bound, never configured: a resume's drift refusal reads the schema before the config lands.
-    Its backend client closes as the block exits."""
+    """Bound, never configured: a resume's drift refusal reads the schema before the config lands."""
     async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector)) as launch:
         yield launch.bound(at)
 
 
 def declare_run_wiring(session: Session, budget: Budget) -> None:
-    """The one writer of ``RunWiringRecord``, on the cycle *session* is bound to: a mint's under
-    the *budget* it declared, a launch's or a fork's under its run's (`LaunchSpan.run_budget`)."""
+    """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign = session.campaign
     campaign_config = session.bound_resolution.cycle.config
     selected = session.bound_resolution.optimizer
@@ -256,9 +237,7 @@ def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, Campai
 
 
 JUDGE_INSTRUMENT_KEY = "judge_instrument"
-"""The node-config key the judges' fingerprint rides into measurement identity — ONE key over the
-whole term → judge mapping: which grader read the answer, identity beside what a connector's
-`identity_config` lays, never a tunable — nothing may put it in `param_keys`."""
+"""The judges' fingerprint in measurement identity: which grader read the answer, never a tunable."""
 
 
 def identity_layer(
@@ -270,8 +249,7 @@ def identity_layer(
     *,
     base_url: str,
 ) -> dict[str, dict[str, Any]]:
-    """The connector's and the judges' ONE channel into the archive key; *base_url* is the
-    address its cells were sent to."""
+    """The connector's and the judges' ONE channel into the archive key."""
     out: dict[str, dict[str, Any]] = {}
     if connector is not None and connector.identity_config is not None:
         if stores is None:
@@ -284,9 +262,7 @@ def identity_layer(
 
 
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
-    """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank
-    (a read off records, `pipeline_resolve.py::resolved`, outlives it), the dataset's starting
-    prompts its `origin_prompt` layer."""
+    """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank."""
     dataset_name = session.measured_dataset
     dataset = session.dataset
     ships_prompts = dataset is not None and has_dataset_prompts(dataset)

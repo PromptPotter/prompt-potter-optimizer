@@ -2554,7 +2554,7 @@ export interface SubjectReading {
    * a θ-unit metric over cells on more than one scale; `""` where it pooled. */
   scale_refusal: string;
   estimate: Estimate | null;
-  n_cells: number;
+  n_cells: number | null;
   unscorable_cells: string[];
   levels: Record<string, string>;
 }
@@ -2588,7 +2588,7 @@ export interface WinnerChainPoint {
   round: number;
   label: string;
   estimate: Estimate | null;
-  n_cells: number;
+  n_cells: number | null;
 }
 
 /** A Rasch θ and the δ scale it was read on, held as one value because apart they
@@ -2951,7 +2951,7 @@ export interface FactorLevel {
   level: string;
   subjects: string[];
   estimate: Estimate | null;
-  n_cells: number;
+  n_cells: number | null;
 }
 
 /** The 2-D face of the factor cube that the reader asked for. */
@@ -2970,7 +2970,7 @@ export interface FactorCell {
   col: string;
   subjects: string[];
   estimate: Estimate | null;
-  n_cells: number;
+  n_cells: number | null;
 }
 
 /** One arm — a CONFIGURATION identity — run more than once on one bank under one
@@ -3885,18 +3885,17 @@ export interface NodeConfigParam {
   integer: boolean;
   /** Whether null is a legal value (an opt-in knob, off) */
   nullable: boolean;
-  /** The least legal value, itself legal; null when none */
+  /** The least legal value, itself legal */
   minimum: number | null;
-  /** A bound every legal value lies strictly above; null when none */
+  /** A bound every legal value lies above */
   exclusive_minimum: number | null;
-  /** The greatest legal value, itself legal; null when none */
+  /** The greatest legal value, itself legal */
   maximum: number | null;
-  /** A bound every legal value lies strictly below; null when none */
+  /** A bound every legal value lies below */
   exclusive_maximum: number | null;
   options: string[];
   description: string;
-  /** The description's first sentence, cut at its first clause where that runs
-   * long: the one line a setup surface shows before the whole text */
+  /** The description's first sentence, cut at a clause where long */
   summary: string;
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
@@ -3904,22 +3903,14 @@ export interface NodeConfigParam {
   source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
   permitted_stated: boolean;
-  /** `provider` the route's host, `effort` the reasoning ladder a model answers,
-   * `answer_format` the text/json toggle, `schema_family` a registry schema
-   * the backend owns */
+  /** The call fact a surface keys this row's control on */
   role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
-  /** What its reader may steer it to without the babysit act: `any` value; only a
-   * `permitted` one (a model); `none` (a cost lever, which any move steers
-   * outside). A steer binds only a campaign read by an account without
-   * `campaign.babysit`; a declaration binds none */
+  /** What its reader may steer it to without the babysit act */
   pickable: 'any' | 'permitted' | 'none';
-  /** A `model`/`enum` row's values in drawing order, what the node runs first, each
-   * flagged against its node's served model (`PipelineGraph.of`); empty on
-   * every other kind */
+  /** A `model`/`enum` row's values in drawing order, the running one first */
   axis: AxisValue[];
   /** SERVED: a free value a lock holds at origin or opens to tuning, one row at a
-   * time; an axis locks by its ticks, a prompt in the prompt editor, a never-
-   * axis never */
+   * time */
   lockable: boolean;
 }
 
@@ -3927,7 +3918,7 @@ export interface AxisValue {
   value: string;
   /** The node's model answers this axis and refuses the value: listed, never run */
   inert: boolean;
-  /** Neither the declaration nor the node's model offers it: the campaign added it */
+  /** Neither the declaration nor the node's model offers it */
   user_added: boolean;
 }
 
@@ -3961,8 +3952,6 @@ export interface OptimizerSetup {
   reach: Record<string, NodeReach>;
 }
 
-/** The structured output a target pipeline node produces, parsed from ``GET
- * /pipeline``. */
 export interface NodeOutputSchema {
   fields: string[];
   json_schema: Record<string, unknown>;
@@ -3975,7 +3964,6 @@ export interface NodeOutputSchema {
   editable_types: string[];
 }
 
-/** One field of a node's output contract, flattened at the depth its schema has. */
 export interface ContractRow {
   /** Dotted from the root, the key a row is told apart by. */
   path: string;
@@ -5625,7 +5613,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "80702b36ddeb3500";
+export const SERVED_CONTRACT = "24843090461f04b2";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5954,10 +5942,6 @@ export interface ActivityWindowInfo {
   seconds: number;
 }
 
-export interface CouplingSeverityInfo {
-  tone: Tone;
-}
-
 export interface GuardStateInfo {
   label: string;
   sentence: string;
@@ -6132,11 +6116,11 @@ export const ACTIVITY_WINDOW_INFO: Record<'15m' | '30m' | '1h' | '3h' | '1d' | '
   "1y": { label: "Past year", seconds: 31536000 },
 };
 
-// Mirror of application/config_map.py::COUPLING_SEVERITY_INFO, in display order.
-export const COUPLING_SEVERITY_INFO: Record<'refused' | 'collision' | 'inert', CouplingSeverityInfo> = {
-  "refused": { tone: "danger" },
-  "collision": { tone: "danger" },
-  "inert": { tone: "attention" },
+// Mirror of application/config_map.py::COUPLING_SEVERITY_TONE, in display order.
+export const COUPLING_SEVERITY_TONE: Record<'refused' | 'collision' | 'inert', Tone> = {
+  "refused": "danger",
+  "collision": "danger",
+  "inert": "attention",
 };
 
 // Mirror of application/datasets/origin_readiness.py::SETUP_STEP_TITLES, in display order.
@@ -6734,7 +6718,7 @@ export const LEAF_INFO: Record<Leaf, LeafInfo> = {
 export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object, readonly string[]>([
   [SIGN_IN_REFUSAL_INFO, ["state_invalid_or_expired", "code_exchange_failed", "provider_returned_error", "callback_missing_params", "signin_unavailable", "accounts_full"]],
   [ACTIVITY_WINDOW_INFO, ["15m", "30m", "1h", "3h", "1d", "2d", "1w", "1mo", "1y"]],
-  [COUPLING_SEVERITY_INFO, ["refused", "collision", "inert"]],
+  [COUPLING_SEVERITY_TONE, ["refused", "collision", "inert"]],
   [SETUP_STEP_TITLES, ["optimizer", "data", "scoring", "pipeline", "head_to_head", "run"]],
   [GUARD_DIFFERENCE_INFO, ["instrument_id", "dataset_hash", "split", "bench_rows", "scorer_id", "models", "origin", "budget", "defaults", "optimizer_models", "human_intervened", "origin_reading"]],
   [GUARD_STATE_INFO, ["controlled", "uncontrolled", "differs"]],

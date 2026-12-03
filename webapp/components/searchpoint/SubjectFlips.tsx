@@ -13,7 +13,7 @@ export function SubjectFlips({
   after,
 }: {
   vsOrigin: PairwiseComparison | null;
-  partial: { scored: number; expected: number | null } | null;
+  partial: { scored: number | null; expected: number | null } | null;
   // The two points whose cells the flips are read off, on the viewed cycle.
   before: ObservePoint | null;
   after: ObservePoint | null;
@@ -33,7 +33,7 @@ export function SubjectFlips({
           ? ` (left out: ${coverage.excluded_unscored} unscored, ${coverage.excluded_faulted} faulted)`
           : ""}
         {partial
-          ? ` — scoring, ${partial.scored}${partial.expected === null ? "" : ` of ${partial.expected}`} so far`
+          ? ` — scoring, ${partial.scored ?? "?"}${partial.expected === null ? "" : ` of ${partial.expected}`} so far`
           : ""}
       </span>
       {gained.length > 0 ? <FlipKeys label="now right" kind="gained" keys={gained} arms={arms} /> : null}

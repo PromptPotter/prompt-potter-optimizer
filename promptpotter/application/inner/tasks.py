@@ -71,10 +71,7 @@ class InnerTasks(FrozenModel):
         raw = dict(data)
         axes = raw.pop("axes")
         if raw.get("tasks"):
-            raise ValueError(
-                "a panel declares `axes:` or `tasks:`, never both — the product would have to be "
-                "reconciled with the list, and which one wins has no right answer."
-            )
+            raise ValueError("a panel declares `axes:` or `tasks:`, never both")
         if not isinstance(axes, dict) or not axes:
             raise ValueError("`axes:` must be a non-empty mapping of cell field → list of levels")
         # A route order belongs to ONE model, so it is declared on the cell and never crossed; a
@@ -82,18 +79,11 @@ class InnerTasks(FrozenModel):
         griddable = set(Seat.model_fields) - {"kind", "id", "inner_route_order", "held_out"}
         for key, levels in axes.items():
             if key not in griddable:
-                raise ValueError(
-                    f"`axes.{key}` is not a griddable cell field; an axis is one of "
-                    f"{', '.join(sorted(griddable))}. `id` is derived from the coordinate."
-                )
+                raise ValueError(f"`axes.{key}` is no griddable cell field: one of {', '.join(sorted(griddable))}")
             if not isinstance(levels, list) or not levels:
                 raise ValueError(f"`axes.{key}` must be a non-empty list of levels")
             if len({_level_slug(v) for v in levels}) != len(levels):
-                raise ValueError(
-                    f"`axes.{key}` repeats a level — each level is one column of the grid, and "
-                    "two spellings of one value would generate two cells that measure the same "
-                    "thing."
-                )
+                raise ValueError(f"`axes.{key}` repeats a level: two spellings of one value are one cell")
         keys = list(axes)
         raw["tasks"] = [
             {"kind": "seat", "id": "__".join(_level_slug(v) for v in combo), **dict(zip(keys, combo, strict=True))}
@@ -120,9 +110,7 @@ class InnerTasks(FrozenModel):
         if "scoring" not in self.inner_campaign:
             # The inner scoring and ladder are the panel's alone (`_laid` clears each seat's).
             raise OperatorInputError(
-                "the panel's `inner_campaign` declares no `scoring`: every seat's inner run is "
-                "scored by the one measurand the panel declares, never its dataset's own",
-                code="pipeline_config_invalid",
+                "declare `scoring` in the panel's `inner_campaign`", code="pipeline_config_invalid"
             )
         by_dataset: dict[str, InnerCell] = {}
         definitions: dict[str, RunnableDefinition] = {}
@@ -139,8 +127,7 @@ class InnerTasks(FrozenModel):
             if dataset.owner.self_optimization:
                 # Its seat keys would be built at this panel's own init, and no inner run spawns one.
                 raise OperatorInputError(
-                    f"the panel's seats measure {name!r}, itself an outer dataset: name an "
-                    "inner_benchmark on another backend",
+                    f"{name!r} is an outer dataset: name an inner_benchmark on another backend",
                     code="pipeline_config_invalid",
                 )
             laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
@@ -196,19 +183,14 @@ class InnerTasks(FrozenModel):
                 tuple(task.inner_route_order or ()),
             )
             if (twin := seen_specs.get(key)) is not None:
-                raise ValueError(
-                    f"tasks {twin!r} and {task.id!r} resolve to the same inner campaign "
-                    f"(dataset={key[0]!r}, run_seed={key[1]}) — give one a different seed, or "
-                    "drop it; two names for one cell is not two cells."
-                )
+                raise ValueError(f"tasks {twin!r} and {task.id!r} are one inner campaign: give one another seed")
             seen_specs[key] = task.id
         return self
 
 
 class ResolvedInnerPanel(FrozenModel):
-    """The panel with its cells resolved (`read`): what run init, the graph and the identity read.
-    Each cell's key is laid where the bank is built (`spawn.py::panel_rows`), never here: it
-    reads what each seat's session loads."""
+    """The panel with its cells resolved (`read`); each cell's key is laid where the bank is built
+    (`spawn.py::panel_rows`)."""
 
     inner_panel: InnerTasks
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
@@ -221,16 +203,14 @@ class ResolvedInnerPanel(FrozenModel):
         return read
 
     def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
-        """Its cells and each seat dataset's definition, resolved once per read; a pinned panel
-        (`Connector.pinned`) resolves on its first ask."""
+        """Resolved once per read; a pinned panel (`Connector.pinned`) resolves on its first ask."""
         if self._resolved is None:
             self._resolved = self.inner_panel.resolve_cells(stores)
         return self._resolved
 
     def samples(self, keys: Mapping[str, str]) -> list[dict[str, Any]]:
-        """*keys* by seat id (`cell_key`). ``held_out`` seats the cell on the outer bench and stays
-        out of the pin: the seat is where the cell sits this campaign, not what it measures, so its
-        cells replay once it is searched."""
+        """*keys* by seat id (`cell_key`). ``held_out`` stays out of the pin: the seat is where the
+        cell sits this campaign, not what it measures."""
         return [
             {
                 "query": self.inner_panel.query_of(t),
@@ -244,7 +224,6 @@ class ResolvedInnerPanel(FrozenModel):
 
 
 def _unreadable_geometry(laid: CampaignConfig) -> str | None:
-    """Why a seat's laid campaign reads no held-out area; ``None`` where it reads one."""
     rounds = laid.optimization.budget.rounds
     if rounds is None or rounds < 2:
         return f"lays `optimization.budget.rounds: {rounds}`: the area reads two rounds or more"
@@ -256,7 +235,6 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
 
 
 def cell_optimizer(inner: ManifestSelection, scoring: object) -> CellOptimizer:
-    """A cell's optimizer in the outer's terms, read once at resolve; *scoring* is its campaign's."""
     llm = [node.name for node in inner.schema.declared_nodes if node.kind is NodeKind.LLM]
     return CellOptimizer(
         name=inner.name,
@@ -283,8 +261,8 @@ def _lever(inner: ManifestSelection, node: PipelineNode, scoring: object) -> dic
 
 
 def inner_instrument_config(cell: Seat, base: CampaignConfig, *, solver: Sequence[PipelineNode]) -> CampaignConfig:
-    """*base* is the seat's laid campaign (`InnerCell.campaign`). Caps are LIFTED: one tripping on
-    measured tokens truncates nondeterministically; the outer book admits every send."""
+    """Caps are LIFTED: one tripping on measured tokens truncates nondeterministically; the outer
+    book admits every send."""
     opt_update: dict[str, Any] = {
         "budget": Budget(usd=None, tokens=None, rounds=base.optimization.budget.rounds, wall_clock_s=None),
         # No lives: the round budget is the width of the area its lift is read over.
@@ -321,8 +299,7 @@ def inner_instrument_config(cell: Seat, base: CampaignConfig, *, solver: Sequenc
 
 
 def enter_inner_cell(ctx: InnerSpawnContext, campaigns: CampaignStore, campaign_id: str) -> tuple[ArmOf, Spawner]:
-    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it
-    returns, beside its spawner, taken before the cell's run binds its own round: the root's."""
+    """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
     spawner = Spawner(
         require_spend_book("an inner cell"),

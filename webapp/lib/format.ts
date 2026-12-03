@@ -180,6 +180,11 @@ export function fmtEstimate(e: Estimate | null | undefined): string | null {
   return band === null ? fmtMetric(e) : `${fmtMetric(e)} ${band}`;
 }
 
+// The cells a pool read; `null` is unknown, never 0.
+export function fmtCells(n: number | null): string {
+  return `${n ?? "?"} cell${n === 1 ? "" : "s"}`;
+}
+
 
 
 export function fmtSigned(v: number | null | undefined, digits: number): string {

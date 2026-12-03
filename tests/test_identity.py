@@ -212,7 +212,6 @@ from promptpotter.application.pipeline_resolve import (
     cycle_config,
     declared_config,
     defaults_drift,
-    draft_config,
     draft_pipeline,
     draft_source,
     experiment_outside_run,
@@ -223,6 +222,7 @@ from promptpotter.application.pipeline_resolve import (
     resolved,
     resolved_output_schemas,
     served_pipeline,
+    source_config,
     source_served,
 )
 from promptpotter.application.pipeline_responses import (
@@ -450,7 +450,7 @@ def test_the_judge_a_cell_is_graded_by_moves_its_archive_key_and_no_arm_id() -> 
         ]
     )
 
-    sent = ParamLayers(schema=schema).fold()[0]
+    sent = ParamLayers(schema).fold()[0]
 
     def identity(judges: dict[str, JudgeSpec]) -> dict[str, dict[str, Any]]:
         return identity_layer(None, None, None, judges, schema.active_steps, base_url="")
@@ -1697,7 +1697,7 @@ def ds_draft(built_stores: Stores) -> DraftFile:
 def planned(built_stores: Stores) -> Callable[..., CampaignConfig]:
     def planned(on: DraftFile, **patch: Any) -> CampaignConfig:
         edited, _ = asyncio.run(patched_draft(built_stores, on, EditDraftPatch.model_validate(patch)))
-        return draft_config(built_stores, edited)
+        return source_config(built_stores, draft_source(built_stores, edited))
 
     return planned
 
@@ -1705,13 +1705,15 @@ def planned(built_stores: Stores) -> Callable[..., CampaignConfig]:
 def test_the_drafts_chain_reaches_the_mint_on_a_reused_dataset(built_stores: Stores, ds_draft: DraftFile) -> None:
     pinned, schema, draft = _PINNED, _chain_schema(), ds_draft
     picked = draft.patch(config={**draft.config, "exclude_nodes": ["rerank", "web_search"]})
-    chosen = draft_config(built_stores, picked)
+    chosen = source_config(built_stores, draft_source(built_stores, picked))
     assert running_only(schema, exclude=chosen.exclude_nodes).running == ("llm_only",), (
         "the excluded complement runs another chain than was picked"
     )
     assert chosen.optimization.optimizer == "capo", "the draft's optimizer did not reach the mint"
     assert chosen.scoring == pinned, "a pinned criterion lost its anchors under another edit"
-    assert draft_config(built_stores, draft).exclude_nodes == [], "an untouched chain excluded a node"
+    assert source_config(built_stores, draft_source(built_stores, draft)).exclude_nodes == [], (
+        "an untouched chain excluded a node"
+    )
 
 
 def test_a_node_off_every_walk_runs_only_where_a_walk_fires_it() -> None:
@@ -1775,7 +1777,7 @@ def test_a_check_in_picks_the_criterion_as_the_server_reads_it(
 ) -> None:
     # Sent back, a pinned formula's own dials move nothing, and a matcher pick keeps the composite.
     pinned, draft = _PINNED, ds_draft
-    chosen = draft_config(built_stores, draft)
+    chosen = source_config(built_stores, draft_source(built_stores, draft))
     assert draft_criterion(chosen.scoring, campaign_terms(upload_connector())) == DraftCriterion(
         matcher="label_match", dials="tokens=0.08"
     ), "the served criterion is not the pinned formula's"
@@ -3572,7 +3574,7 @@ def test_a_projection_that_cannot_write_is_one_stale_file_warning(tmp_path: Path
 
 
 def _folded(nodes: dict[str, Any], schema: PipelineSchema) -> dict[str, dict[str, Any]]:
-    return ParamLayers(schema=schema, evolved=nodes).fold()[0].laid_nodes
+    return ParamLayers(schema, {"evolved": nodes}).fold()[0].laid_nodes
 
 
 def test_answering_in_text_sends_no_contract_to_answer_into() -> None:
@@ -4933,3 +4935,19 @@ def test_a_steer_the_selection_refuses_stops_the_run_as_the_optimizers_output() 
     with pytest.raises(OptimizerOutputError) as refused:
         steered_selection(base, choice, steer)
     assert run_end(refused.value).reason is StopReason.OPTIMIZER_OUTPUT_REFUSED
+
+
+# 3. A carrier's model row is the model row a declared model gets
+
+
+def test_the_carriers_model_row_is_movable_by_the_optimizer_that_steers_it() -> None:
+    # It was synthesized apart, last and movable by none, though the optimizer moves the model it steers.
+    node = PipelineNode(
+        name="n", kind=NodeKind.LLM, param_keys={"top_p"}, param_types={"top_p": "number"}, tunes_llm=True
+    )
+    schema = pipeline_schema([node], available_models=["a", "b"])
+    table: list[tuple[dict[str, set[str]] | None, list[str]]] = [(None, []), ({"n": {"model"}}, ["optimizer"])]
+    for own_axes, movable in table:
+        rows = schema.node_config_schema(own_axes, steer_bound=False, laid=Folded())["n"]
+        assert [r.key for r in rows] == ["model", "top_p"], own_axes
+        assert rows[0].movable_by == movable, own_axes

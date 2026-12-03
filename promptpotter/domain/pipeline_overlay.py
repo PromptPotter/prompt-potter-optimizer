@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, Literal
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers
@@ -57,11 +57,13 @@ def permitted_models_from_narrowing(narrowing: Mapping[str, NodeSearchNarrowing]
     }
 
 
-def overlay_sets_model_outside_allowed(
-    overlay: Mapping[str, Mapping[str, Any]] | None, permitted: Mapping[str, Sequence[str]]
+def steers_disallowed_model(
+    narrowing: Mapping[str, NodeSearchNarrowing], overlay: Mapping[str, Mapping[str, Any]] | None
 ) -> bool:
     """The babysit trigger: *overlay* moves a key past what a bound steer may pick, a model past
-    its node's *permitted*; a ``null`` clears, and moves nothing past either."""
+    its node's permitted list (:func:`permitted_models_from_narrowing`, which a surface naming that
+    list serves); a ``null`` clears, and moves nothing past either."""
+    permitted = permitted_models_from_narrowing(narrowing)
     return any(
         (pick := pickable(key, steer_bound=True)) == "none"
         or (pick == "permitted" and value not in permitted.get(node, ()))
@@ -69,13 +71,6 @@ def overlay_sets_model_outside_allowed(
         for key, value in cfg.items()
         if value is not None
     )
-
-
-def steers_disallowed_model(
-    narrowing: Mapping[str, NodeSearchNarrowing], overlay: Mapping[str, Mapping[str, Any]] | None
-) -> bool:
-    """A surface NAMING the permitted list serves :func:`permitted_models_from_narrowing`, never its own."""
-    return overlay_sets_model_outside_allowed(overlay, permitted_models_from_narrowing(narrowing))
 
 
 def normalize_model_id(model: str) -> str:

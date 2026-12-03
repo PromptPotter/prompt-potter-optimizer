@@ -108,7 +108,7 @@ class WinnerChainPoint(StrictModel):
     round: int
     label: str
     estimate: Estimate | None
-    n_cells: int
+    n_cells: int | None
 
 
 class SubjectCycle(StrictModel):
@@ -198,6 +198,6 @@ class SubjectReading(StrictModel):
         'a θ-unit metric over cells on more than one scale; `""` where it pooled.'
     )
     estimate: Estimate | None
-    n_cells: int
+    n_cells: int | None
     unscorable_cells: list[str]
     levels: dict[str, str] = Field(default_factory=dict)

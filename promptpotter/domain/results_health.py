@@ -206,111 +206,29 @@ def evidence_starved_node(rates: dict[str, float]) -> str | None:
     return max((n for n in rates if rates[n] >= EVIDENCE_STARVED_RATE), key=lambda n: rates[n], default=None)
 
 
-@dataclass(frozen=True)
-class _RoundCounts:
-    """A round's cells, folded once; every rate divides by ``attempted``, so read none before the
-    coverage precondition passed."""
-
-    attempted: int
-    structural: int
-    transient: int
-    no_result: int
-    holes: int
-    not_attempted: int
-    unscored: int
-    prior_clean_rounds: int
-    consecutive_degraded_rounds: int
-    dominant_node: str | None
-    last_error: str | None
-    node_failure_rates: dict[str, float]
-    node_warnings: dict[str, list[str]]
-    permanent: bool
-
-    @property
-    def asked(self) -> int:
-        return self.attempted + self.not_attempted
-
-    @property
-    def structural_rate(self) -> float:
-        return self.structural / self.attempted
-
-    @property
-    def no_result_rate(self) -> float:
-        return self.no_result / self.attempted
-
-    @property
-    def hole_rate(self) -> float:
-        return self.holes / self.attempted
-
-    @property
-    def degraded_rate(self) -> float:
-        # A hole can never be in the numerator: in the denominator it grades a round healthier the more it failed.
-        classifiable = self.attempted - self.holes
-        return (self.structural + self.transient) / classifiable if classifiable else 0.0
-
-    @property
-    def starved_node(self) -> str | None:
-        # A starved node's per-sample failures are usually ``transient``, so structural attribution misses it.
-        return evidence_starved_node(self.node_failure_rates)
-
-    def health(self) -> DegradationHealth:
-        """Never add a PRECISION clause: a Wilson width is not a failure RATE, and grades every small-n round degraded."""
-        attempted, permanent = self.attempted, self.permanent
-        # A PRECONDITION for a permanent reference alone: a later short round is re-measured.
-        if attempted <= 0 or (permanent and attempted < self.asked * MEASURED_COVERAGE_FLOOR):
-            return DegradationHealth(
-                grade="critical" if permanent else "unmeasured",
-                cause="origin_unmeasured" if permanent else None,
-                samples=attempted,
-                structural_count=self.structural,
-                hole_count=self.holes,
-                no_result_count=self.no_result,
-                not_attempted=self.not_attempted,
-                unscored=self.unscored,
-                last_error=self.last_error,
-                degraded_rate=0.0,
-                consecutive_degraded_rounds=0,
-                prior_clean_rounds=self.prior_clean_rounds,
-            )
-        grade, cause = _grade(self)
-        return DegradationHealth(
-            grade=grade,
-            cause=cause,
-            samples=attempted,
-            not_attempted=self.not_attempted,
-            unscored=self.unscored,
-            last_error=self.last_error,
-            structural_count=self.structural,
-            hole_count=self.holes,
-            no_result_count=self.no_result,
-            degraded_rate=self.degraded_rate,
-            consecutive_degraded_rounds=self.consecutive_degraded_rounds,
-            prior_clean_rounds=self.prior_clean_rounds,
-            dominant_node=self.starved_node if cause == "evidence_starved" else self.dominant_node,
-            node_failure_rates=self.node_failure_rates,
-            node_warnings=self.node_warnings,
-        )
-
-
-def _grade(counts: _RoundCounts) -> tuple[HealthGrade, HealthCause | None]:
-    """Ordered by severity, so a cause never masks one graded above it."""
-    if counts.structural_rate >= STRUCTURAL_FLAG_RATE:
+def _grade(counted: DegradationHealth, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
+    """Ordered by severity, so a cause never masks one graded above it; every rate divides by the
+    cells sent, so the coverage precondition passed first. Never add a PRECISION clause: a Wilson
+    width is not a failure RATE, and grades every small-n round degraded."""
+    sent = counted.samples
+    if counted.structural_count / sent >= STRUCTURAL_FLAG_RATE:
         return "critical", "structural"
-    if counts.no_result_rate >= UNSCOREABLE_RATE:
+    if counted.no_result_count / sent >= UNSCOREABLE_RATE:
         return "critical", "unscoreable"
-    if counts.hole_rate >= UNSCOREABLE_RATE:
+    if counted.hole_count / sent >= UNSCOREABLE_RATE:
         return "critical", "holed"
-    if counts.starved_node is not None:
+    # A starved node's per-sample failures are usually ``transient``, so structural attribution misses it.
+    if evidence_starved_node(counted.node_failure_rates) is not None:
         return "critical", "evidence_starved"
-    if counts.prior_clean_rounds == 0 and counts.structural > 0:
+    if counted.prior_clean_rounds == 0 and counted.structural_count > 0:
         return "critical", "structural_untested"
-    if counts.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
+    if counted.consecutive_degraded_rounds >= CONSECUTIVE_DEGRADED_CRITICAL:
         return "critical", "persistent"
-    if counts.permanent and (counts.holes or counts.no_result or counts.not_attempted):
+    if permanent and (counted.hole_count or counted.no_result_count or counted.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent.
         return "degraded", "origin_incomplete"
-    if counts.degraded_rate >= DEGRADED_RATE_FLAG:
-        return "degraded", "degraded" if counts.structural else "transient"
+    if counted.degraded_rate >= DEGRADED_RATE_FLAG:
+        return "degraded", "degraded" if counted.structural_count else "transient"
     return "healthy", None
 
 
@@ -482,37 +400,6 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
     )
 
 
-def _node_failure_rates(results: Sequence[GradedCell]) -> dict[str, float]:
-    total = len(results)
-    if total <= 0:
-        return {}
-    counts: dict[str, int] = {}
-    for r in results:
-        diagnostics = r.facts.pipeline.diagnostics
-        statuses = diagnostics.step_statuses
-        failed_nodes: set[str] = {n for n, st in statuses.items() if st == "failed"}
-        for w in diagnostics.warnings:
-            if w.step and _failure_kind(statuses, w) is not None:
-                failed_nodes.add(w.step)
-        for n in failed_nodes:
-            counts[n] = counts.get(n, 0) + 1
-    return {n: c / total for n, c in counts.items()}
-
-
-def _collect_node_warnings(results: Sequence[GradedCell]) -> dict[str, list[str]]:
-    seen: dict[str, dict[str, str]] = {}
-    for r in results:
-        for w in r.facts.pipeline.diagnostics.warnings:
-            if w.kind not in ("structural", "transient") or not w.step:
-                continue
-            by_code = seen.setdefault(w.step, {})
-            code = w.code or "unknown"
-            if code not in by_code:
-                # The step and code are the warning's fields: the sentence is its message alone.
-                by_code[code] = (w.message.strip() or code)[:200]
-    return {step: list(by_code.values()) for step, by_code in seen.items()}
-
-
 def _trailing_degraded(prior_healths: Sequence[DegradationHealth]) -> int:
     count = 0
     for h in reversed(prior_healths):
@@ -543,12 +430,22 @@ def compute_round_health(
     origin read of a fitness that reads cells right or wrong, how the origin reads as a start."""
     results = sheet.cells
     structural = transient = no_result = holes = 0
-    # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
-    unscored = sum(1 for r in results if r.grade.unscored is not None)
     structural_nodes: dict[str, int] = {}
-    # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
-    last_error = next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None)
+    failed_rows: dict[str, int] = {}
+    warned: dict[str, dict[str, str]] = {}
     for r in results:
+        diagnostics = r.facts.pipeline.diagnostics
+        statuses = diagnostics.step_statuses
+        failed = {n for n, st in statuses.items() if st == "failed"}
+        for w in diagnostics.warnings:
+            if w.step and _failure_kind(statuses, w) is not None:
+                failed.add(w.step)
+            if w.kind in ("structural", "transient") and w.step:
+                # The step and code are the warning's fields: the sentence is its message alone.
+                code = w.code or "unknown"
+                warned.setdefault(w.step, {}).setdefault(code, (w.message.strip() or code)[:200])
+        for n in failed:
+            failed_rows[n] = failed_rows.get(n, 0) + 1
         # Not on a verifier-graded cell, where NO_RESULT is the backend's SHAPE and every row would count.
         if r.facts.predicted == NO_RESULT and not r.facts.verifier_graded:
             no_result += 1
@@ -563,27 +460,42 @@ def compute_round_health(
                 structural_nodes[node] = structural_nodes.get(node, 0) + 1
         elif kind == "transient":
             transient += 1
-    dominant = max(structural_nodes, key=lambda k: structural_nodes[k]) if structural_nodes else None
-
-    # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
-    prior_clean = sum(1 for h in prior_healths if h.grade == "healthy")
-    consecutive = 1 + _trailing_degraded(prior_healths) if structural + transient + holes > 0 else 0
-    health = _RoundCounts(
-        attempted=len(results),
-        structural=structural,
-        transient=transient,
-        no_result=no_result,
-        holes=holes,
+    sent = len(results)
+    # A PRECONDITION for a permanent reference alone: a later short round is re-measured.
+    measured = sent > 0 and not (permanent and sent < (sent + not_attempted) * MEASURED_COVERAGE_FLOOR)
+    # A hole can never be in the numerator: in the denominator it grades a round healthier the more it failed.
+    classifiable = sent - holes
+    counted = DegradationHealth(
+        grade="unmeasured",
+        samples=sent,
+        structural_count=structural,
+        hole_count=holes,
+        no_result_count=no_result,
         not_attempted=not_attempted,
-        unscored=unscored,
-        prior_clean_rounds=prior_clean,
-        consecutive_degraded_rounds=consecutive,
-        dominant_node=dominant,
-        last_error=last_error,
-        node_failure_rates=_node_failure_rates(results),
-        node_warnings=_collect_node_warnings(results),
-        permanent=permanent,
-    ).health()
+        # An errored cell's grade carries no `unscored`: only a measured row can lack a verdict.
+        unscored=sum(1 for r in results if r.grade.unscored is not None),
+        # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
+        last_error=next((msg for r in reversed(results) if r.facts.errored and (msg := r.facts.error or "")), None),
+        degraded_rate=(structural + transient) / classifiable if measured and classifiable else 0.0,
+        # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
+        consecutive_degraded_rounds=1 + _trailing_degraded(prior_healths)
+        if measured and structural + transient + holes > 0
+        else 0,
+        prior_clean_rounds=sum(1 for h in prior_healths if h.grade == "healthy"),
+        dominant_node=max(structural_nodes, key=lambda k: structural_nodes[k])
+        if measured and structural_nodes
+        else None,
+        node_failure_rates={n: c / sent for n, c in failed_rows.items()} if measured else {},
+        node_warnings={step: list(by_code.values()) for step, by_code in warned.items()} if measured else {},
+    )
+    if not measured:
+        grade, cause = ("critical", "origin_unmeasured") if permanent else ("unmeasured", None)
+    else:
+        grade, cause = _grade(counted, permanent)
+    starved = evidence_starved_node(counted.node_failure_rates) if cause == "evidence_starved" else None
+    health = counted.model_copy(
+        update={"grade": grade, "cause": cause, **({"dominant_node": starved} if starved is not None else {})}
+    )
     if not (permanent and sheet.reads_right):
         return health, None
     scored = [f for r in sheet.scoreable if (f := r.grade.fitness) is not None]

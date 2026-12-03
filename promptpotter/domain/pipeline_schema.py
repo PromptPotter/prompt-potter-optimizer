@@ -46,27 +46,24 @@ SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset({*OUTPUT_CONTRACT_KEYS, "schema_
 # `pipeline_overlay.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
 NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
 
-# Each JSON Schema type a param declares, to the Python values it admits.
-JSON_TYPES: dict[str, tuple[type, ...]] = {
-    "boolean": (bool,),
-    "integer": (int,),
-    "number": (int, float),
-    "string": (str,),
-    "object": (dict,),
-    "array": (list,),
+ParamKind = Literal["model", "enum", "number", "bool", "string", "prompt", "description", "nested"]
+
+# Each JSON Schema type a param declares, to the Python values it admits and the row kind it reads as.
+JSON_TYPES: dict[str, tuple[tuple[type, ...], ParamKind]] = {
+    "boolean": ((bool,), "bool"),
+    "integer": ((int,), "number"),
+    "number": ((int, float), "number"),
+    "string": ((str,), "string"),
+    "object": ((dict,), "nested"),
+    "array": ((list,), "nested"),
 }
 
 
 def json_type_admits(declared: str, value: object) -> bool:
     """A type no table row names admits anything; a boolean is no integer, though `isinstance`."""
-    if (admitted := JSON_TYPES.get(declared)) is None:
+    if (row := JSON_TYPES.get(declared)) is None:
         return True
-    return declared == "boolean" if isinstance(value, bool) else isinstance(value, admitted)
-
-
-def json_type_of(value: object) -> str | None:
-    """The first type admitting *value*, `JSON_TYPES`' order; ``None`` for a value none admits."""
-    return next((t for t in JSON_TYPES if json_type_admits(t, value)), None)
+    return declared == "boolean" if isinstance(value, bool) else isinstance(value, row[0])
 
 
 # The one nested param a campaign must UNLOCK before L1 may emit it (potter's `schema_field_rename`).
@@ -76,7 +73,6 @@ SCHEMA_DESCRIPTION_PREFIX: str = "output_schema_descriptions."
 
 
 def config_key(node_configs: NodeChain) -> str:
-    """A configuration's archive address: one hash of its chain, laid."""
     if not node_configs:
         raise ValueError("a configuration naming no node has no archive address: its schema runs no chain")
     return stable_hash(laid_chain(node_configs), length=ADDRESS_HEX)
@@ -130,14 +126,10 @@ def described_field(json_schema: object, path: str) -> dict[str, object] | None:
     return node
 
 
-# UNSET is not a third state: `schema_toggle_default` reads it and the fold writes nothing.
+# UNSET is not a third state: a row serves what its node runs (`json` on a declared schema); the fold writes nothing.
 SCHEMA_TOGGLE_PARAM: str = "response_format"
 ANSWER_AS_JSON: str = "json"
 ANSWER_AS_TEXT: str = "text"
-
-
-def schema_toggle_default(node: "PipelineNode") -> str:
-    return ANSWER_AS_JSON if node.output_schema else ANSWER_AS_TEXT
 
 
 def _narrowing_stated(permitted: list[str], options: list[str], absent: list[str]) -> bool:
@@ -220,8 +212,6 @@ class ObservationMapping(FrozenModel):
 
 
 class ContractRow(FrozenModel):
-    """One field of a node's output contract, flattened at the depth its schema has."""
-
     path: str = Field(description="Dotted from the root, the key a row is told apart by.")
     name: str
     depth: int
@@ -337,8 +327,6 @@ def _flatten(
 
 
 class NodeOutputSchema(FrozenModel):
-    """The structured output a target pipeline node produces, parsed from ``GET /pipeline``."""
-
     fields: list[str] = Field(default_factory=list)
     json_schema: dict[str, Any] = Field(default_factory=dict)
 
@@ -366,6 +354,11 @@ class NodeOutputSchema(FrozenModel):
     @property
     def editable_types(self) -> list[str]:
         return list(_EDITABLE_TYPES)
+
+    @property
+    def description_keys(self) -> list[str]:
+        """Its description params in schema order — the order every surface lists them in."""
+        return [description_key(p) for p in description_paths(self.json_schema)]
 
     @staticmethod
     def authored(schema: dict[str, Any]) -> dict[str, Any]:
@@ -449,8 +442,6 @@ NODE_KIND_INFO: Worded[ViewKind, NodeKindInfo] = Worded(
 )
 assert set(NODE_KIND_INFO) == set(get_args(ViewKind))
 
-ParamKind = Literal["model", "enum", "number", "bool", "string", "prompt", "description", "nested"]
-
 
 class PipelineViewNode(FrozenModel):
     """One node's place in the flow, as a tier and a rank rather than as pixels.
@@ -528,7 +519,6 @@ REPLY_FORM_FIELD = "answer_format"
 
 
 def answers_in_json(call: NodeCall, declared: NodeOutputSchema | None) -> bool:
-    """Whether a point sending *call* to a node declaring *declared* answers in a JSON object."""
     laid = call.laid_keys()
     laid_schema = isinstance(schema := laid.get(OUTPUT_SCHEMA_KEY), dict) and bool(schema)
     return laid.get(SCHEMA_TOGGLE_PARAM) != ANSWER_AS_TEXT and (laid_schema or declared is not None)
@@ -639,7 +629,6 @@ class PipelineNode(FrozenModel):
 
     @property
     def emits_ranking(self) -> bool:
-        """A new ranking node role is admitted here and nowhere else."""
         return self.role in (NodeRole.RANKER, NodeRole.CANDIDATE_SOURCE)
 
     def ranking_in(self, pipeline_data: Mapping[str, object]) -> list[Any] | None:
@@ -657,10 +646,7 @@ class PipelineNode(FrozenModel):
 
     @property
     def description_keys(self) -> list[str]:
-        """Its description params in schema order — the order every surface lists them in."""
-        if self.output_schema is None:
-            return []
-        return [description_key(p) for p in description_paths(self.output_schema.json_schema)]
+        return [] if self.output_schema is None else self.output_schema.description_keys
 
     def param_kind(self, key: str) -> ParamKind:
         if description_path(key) is not None:
@@ -673,8 +659,7 @@ class PipelineNode(FrozenModel):
             return "model"
         if key in self.param_allowed_values:
             return "enum"
-        declared = self.param_types.get(key, "string")
-        return knob_kind(declared) if declared in JSON_TYPES else "string"
+        return JSON_TYPES.get(self.param_types.get(key, "string"), ((), "string"))[1]
 
 
 # The layer that laid a value, stamped BY a fold, never diffed against it; declared in fold order,
@@ -714,12 +699,18 @@ def pickable(key: str, *, steer_bound: bool) -> Pickable:
     return "none" if key in PARAM_FORBIDDEN_KEYS else "permitted"
 
 
+NeverAxis = Literal["", "cost_lever", "schema_owned"]
+
+
+def never_axis(key: str) -> NeverAxis:
+    """Why *key* could never be a search axis: a billing key, or the structured-output contract."""
+    return "cost_lever" if key in PARAM_FORBIDDEN_KEYS else "schema_owned" if key in SCHEMA_OWNED_FIELDS else ""
+
+
 class AxisValue(FrozenModel):
     value: str
     inert: bool = Field(description="The node's model answers this axis and refuses the value: listed, never run")
-    user_added: bool = Field(
-        description="Neither the declaration nor the node's model offers it: the campaign added it"
-    )
+    user_added: bool = Field(description="Neither the declaration nor the node's model offers it")
 
 
 class NodeConfigParam(FrozenModel):
@@ -741,22 +732,14 @@ class NodeConfigParam(FrozenModel):
     kind: ParamKind
     integer: bool = Field(default=False, description="A `number` row takes whole numbers only")
     nullable: bool = Field(default=False, description="Whether null is a legal value (an opt-in knob, off)")
-    minimum: float | None = Field(default=None, description="The least legal value, itself legal; null when none")
-    exclusive_minimum: float | None = Field(
-        default=None, description="A bound every legal value lies strictly above; null when none"
-    )
-    maximum: float | None = Field(default=None, description="The greatest legal value, itself legal; null when none")
-    exclusive_maximum: float | None = Field(
-        default=None, description="A bound every legal value lies strictly below; null when none"
-    )
+    minimum: float | None = Field(default=None, description="The least legal value, itself legal")
+    exclusive_minimum: float | None = Field(default=None, description="A bound every legal value lies above")
+    maximum: float | None = Field(default=None, description="The greatest legal value, itself legal")
+    exclusive_maximum: float | None = Field(default=None, description="A bound every legal value lies below")
     options: list[str] = Field(default_factory=list)
     description: str = ""
-    summary: str = Field(
-        default="",
-        description="The description's first sentence, cut at its first clause where that runs "
-        "long: the one line a setup surface shows before the whole text",
-    )
-    never_axis: Literal["", "cost_lever", "schema_owned"] = ""
+    summary: str = Field(default="", description="The description's first sentence, cut at a clause where long")
+    never_axis: NeverAxis = ""
     movable_by: list[MovableAgent] = Field(default_factory=list)
     held: bool = False
     # "unset" on a DATASET-scoped read, which has no campaign to attribute to.
@@ -764,25 +747,14 @@ class NodeConfigParam(FrozenModel):
     # The ticks an axis draws; `[]` on one is "nothing may be picked", never "not stated".
     permitted: list[str] = Field(default_factory=list)
     permitted_stated: bool = False
-    role: ParamRole = Field(
-        default="",
-        description="`provider` the route's host, `effort` the reasoning ladder a model answers, "
-        "`answer_format` the text/json toggle, `schema_family` a registry schema the backend owns",
-    )
-    pickable: Pickable = Field(
-        description="What its reader may steer it to without the babysit act: `any` value; only a "
-        "`permitted` one (a model); `none` (a cost lever, which any move steers outside). A steer "
-        "binds only a campaign read by an account without `campaign.babysit`; a declaration binds none"
-    )
+    role: ParamRole = Field(default="", description="The call fact a surface keys this row's control on")
+    pickable: Pickable = Field(description="What its reader may steer it to without the babysit act")
     axis: list[AxisValue] = Field(
-        default_factory=list,
-        description="A `model`/`enum` row's values in drawing order, what the node runs first, "
-        "each flagged against its node's served model (`PipelineGraph.of`); empty on every other kind",
+        default_factory=list, description="A `model`/`enum` row's values in drawing order, the running one first"
     )
 
     @computed_field(  # type: ignore[prop-decorator]
-        description="SERVED: a free value a lock holds at origin or opens to tuning, one row at a "
-        "time; an axis locks by its ticks, a prompt in the prompt editor, a never-axis never"
+        description="SERVED: a free value a lock holds at origin or opens to tuning, one row at a time"
     )
     @property
     def lockable(self) -> bool:
@@ -803,31 +775,12 @@ def _axis(row: NodeConfigParam, caps: "ModelCapability | None") -> list[AxisValu
     return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
 
 
-def with_axes(rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu") -> dict[str, list[NodeConfigParam]]:
+def _with_axis(params: list[NodeConfigParam], menu: "CapabilityMenu") -> list[NodeConfigParam]:
     """Each axis row's values, flagged against the model and provider its node's rows carry."""
-    out: dict[str, list[NodeConfigParam]] = {}
-    for node, params in rows.items():
-        model = next((p for p in params if p.kind == "model"), None)
-        provider = next((p for p in params if p.role == "provider"), None)
-        caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
-        out[node] = [
-            p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p for p in params
-        ]
-    return out
-
-
-def knob_kind(json_type: object) -> ParamKind:
-    match json_type:
-        case "boolean":
-            return "bool"
-        case "integer" | "number":
-            return "number"
-        case "string":
-            return "string"
-        case "array" | "object":
-            return "nested"
-        case declared:
-            raise ValueError(f"knob type {declared!r} is no JSON Schema type a knob takes")
+    model = next((p for p in params if p.kind == "model"), None)
+    provider = next((p for p in params if p.role == "provider"), None)
+    caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
+    return [p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p for p in params]
 
 
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
@@ -852,34 +805,43 @@ def _summary(marked: str) -> str:
     return first[: clause.start()].rstrip() if clause else first
 
 
-def _knob_row(row: NodeConfigParam, node: "PipelineNode") -> NodeConfigParam:
-    assert node.knob_schema is not None, "only a member with knobs has knob rows"
-    prop = node.knob_schema["properties"][row.key]
-    defs = node.knob_schema.get("$defs") or {}
-    options = [defs[ref["$ref"].rsplit("/", 1)[-1]] if "$ref" in ref else ref for ref in prop.get("anyOf") or [prop]]
-    typed = [o for o in options if o.get("type") != "null"]
-    # Every arm is read: a word arm (`unbounded`) is an option beside a number arm's value.
-    words = [str(v) for o in typed for v in o.get("enum") or ([o["const"]] if "const" in o else [])]
-    valued = [o for o in typed if "enum" not in o and "const" not in o]
-    kind = valued[0] if valued else typed[0]
+class TypedArm(NamedTuple):
+    arm: Mapping[str, Any]
+    json_type: str
+    words: list[str]
+    valued: bool
+    nullable: bool
+
+
+def typed_arm(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> TypedArm:
+    """The one reading of a property's typed arm: its widest valued arm (a `number` over an
+    `integer`), else its first typed one; every word arm (`unbounded`) an option beside it."""
+    arms = [defs[a["$ref"].rsplit("/", 1)[-1]] if "$ref" in a else a for a in prop.get("anyOf") or [prop]]
+    typed = [a for a in arms if a.get("type") != "null"]
+    words = [str(v) for a in typed for v in a.get("enum") or ([a["const"]] if "const" in a else [])]
+    valued = [a for a in typed if "enum" not in a and "const" not in a]
+    arm = next((a for a in valued if a.get("type") == "number"), valued[0] if valued else typed[0])
+    json_type = arm.get("type") or ("object" if "properties" in arm else "string")
+    return TypedArm(arm, json_type, words, bool(valued), len(typed) < len(arms))
+
+
+def knob_row(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]:
+    """The `NodeConfigParam` fields a knob's JSON Schema property declares."""
+    read = typed_arm(prop, defs)
     description = str(prop.get("description") or "")
-    json_type = kind.get("type") or ("object" if "properties" in kind else "string")
-    return row.model_copy(
-        update={
-            "declared": prop["default"],
-            "kind": knob_kind(json_type) if valued else "enum",
-            "integer": kind.get("type") == "integer",
-            "nullable": any(o.get("type") == "null" for o in options),
-            "minimum": kind.get("minimum"),
-            "exclusive_minimum": kind.get("exclusiveMinimum"),
-            "maximum": kind.get("maximum"),
-            "exclusive_maximum": kind.get("exclusiveMaximum"),
-            "options": words,
-            "permitted": words,
-            "description": _plain(description),
-            "summary": _summary(description),
-        }
-    )
+    return {
+        "kind": JSON_TYPES[read.json_type][1] if read.valued else "enum",
+        "integer": read.arm.get("type") == "integer",
+        "nullable": read.nullable,
+        "minimum": read.arm.get("minimum"),
+        "exclusive_minimum": read.arm.get("exclusiveMinimum"),
+        "maximum": read.arm.get("maximum"),
+        "exclusive_maximum": read.arm.get("exclusiveMaximum"),
+        "options": read.words,
+        "permitted": read.words,
+        "description": _plain(description),
+        "summary": _summary(description),
+    }
 
 
 class NodeReach(FrozenModel):
@@ -935,7 +897,7 @@ class PipelineGraph(StrictModel):
         cls, schema: "PipelineSchema", rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu", **fields: Any
     ) -> Self:
         """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
-        return cls(view=schema.view, node_config_schema=with_axes(rows, menu), **fields)
+        return cls(view=schema.view, node_config_schema={n: _with_axis(p, menu) for n, p in rows.items()}, **fields)
 
     @computed_field(  # type: ignore[prop-decorator]
         description="Where the search reaches per node, summed off `node_config_schema`"
@@ -985,11 +947,6 @@ CapabilityMenu = dict[str, dict[str, ModelCapability]]
 
 # One member per `ModelCapability` answer field: a param with no answer field empties its axis in silence.
 CAPABILITY_ANSWERED_PARAMS: frozenset[str] = frozenset({"reasoning_effort"})
-
-_MODEL_ANSWER_FIELDS: frozenset[str] = frozenset(
-    f.removesuffix("s") for f in ModelCapability.model_fields if f.endswith("_efforts")
-)
-assert CAPABILITY_ANSWERED_PARAMS.issubset(_MODEL_ANSWER_FIELDS)
 
 # NOMINAL rung order, never a measured cost. `default` omits the field, so it has no position.
 _EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high")
@@ -1217,9 +1174,10 @@ class PipelineSchema(FrozenModel):
         a declared read: each node its own config); *declared* is the schema BEFORE narrowing;
         *steer_bound* whether a steer binds its reader to what `pickable` leaves it: a
         campaign read by an account without `campaign.babysit`."""
-        # A model row is synthesized on the carrier only when no node OWNS a model.
+        # A model row joins the carrier only when no node OWNS a model: an outer L4 search evolves
+        # one model fanned across every node, so the carrier is the chain's first that tunes an llm.
         model_declared = any("model" in n.param_keys or n.current_config.model is not None for n in self.declared_nodes)
-        model_carrier = None if model_declared else self._model_carrier()
+        carrier = next((s.name for s in self.nodes if s.tunes_llm), None)
         out: dict[str, list[NodeConfigParam]] = {}
         for n in self.declared_nodes:
             params: list[NodeConfigParam] = []
@@ -1227,6 +1185,8 @@ class PipelineSchema(FrozenModel):
             resolved = laid.document.get(n.name, current)
             # `param_keys_held` joins: a closed axis unset in `current_config` otherwise leaves the surface.
             keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
+            if n.name == carrier and self.available_models and not model_declared:
+                keys.add("model")
             declared_node = declared.get_node(n.name) if declared else None
             # The prompt rows lead in the node's declared order: that roster is the editor's.
             ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
@@ -1235,7 +1195,7 @@ class PipelineSchema(FrozenModel):
                 permitted: list[str] = []
                 stated = False
                 # UNSET is a value the node RUNS: the fold writes nothing, so serve what it resolves to.
-                unset = schema_toggle_default(n) if key == SCHEMA_TOGGLE_PARAM else None
+                unset = (ANSWER_AS_JSON if n.output_schema else ANSWER_AS_TEXT) if key == SCHEMA_TOGGLE_PARAM else None
                 kind = n.param_kind(key)
                 if kind == "description":
                     field = described_field(
@@ -1260,13 +1220,7 @@ class PipelineSchema(FrozenModel):
                     menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
                     stated = _narrowing_stated(permitted, options, absent)
-                never: Literal["", "cost_lever", "schema_owned"] = (
-                    "cost_lever"
-                    if key in PARAM_FORBIDDEN_KEYS
-                    else "schema_owned"
-                    if key in SCHEMA_OWNED_FIELDS
-                    else ""
-                )
+                never = never_axis(key)
                 reach: dict[MovableAgent, Collection[str]] = {
                     "proposer": n.param_keys | set(n.open_prompt_fields),
                     "optimizer": (own_axes or {}).get(n.name, set()),
@@ -1291,32 +1245,12 @@ class PipelineSchema(FrozenModel):
                     role=_PARAM_ROLES.get(key, ""),
                     pickable=pickable(key, steer_bound=steer_bound),
                 )
-                knobs = n.knob_schema
-                params.append(_knob_row(row, n) if knobs and key in knobs["properties"] else row)
-            if n.name == model_carrier and self.available_models:
-                # The node never DECLARED a model: plain configuration, so `never_axis` stays empty.
-                menu = list(self.available_models if model_menu is None else model_menu)
-                allowed = self.model_options(n)
-                params.append(
-                    NodeConfigParam(
-                        key="model",
-                        value=resolved.get("model", n.current_config.model),
-                        kind="model",
-                        options=menu,
-                        permitted=allowed,
-                        permitted_stated=_narrowing_stated(allowed, menu, allowed),
-                        description="Optimizer model for this node — install-global by "
-                        "default, operator-steerable on a fork.",
-                        source=laid.stamps.get((n.name, "model"), "unset"),
-                        pickable=pickable("model", steer_bound=steer_bound),
-                    )
-                )
+                if n.knob_schema and (prop := n.knob_schema["properties"].get(key)) is not None:
+                    knob = knob_row(prop, n.knob_schema.get("$defs") or {})
+                    row = row.model_copy(update={"declared": prop["default"], **knob})
+                params.append(row)
             out[n.name] = params
         return out
-
-    def _model_carrier(self) -> str | None:
-        """ONE carrier, not per-node: an outer L4 search evolves one model fanned across every node."""
-        return next((s.name for s in self.nodes if s.tunes_llm), None)
 
     def node_output_schemas(self) -> dict[str, NodeOutputSchema | None]:
         """Absent is a node that gives no answer; ``None`` one that answers in free text."""
@@ -1387,8 +1321,7 @@ class PipelineSchema(FrozenModel):
         leaves: list[ValueLeaf] = []
         prompt_nodes = {node.name for node in self.prompt_nodes()}
         for step in self.declared_nodes:
-            declared = set(step.param_keys) - PARAM_FORBIDDEN_KEYS - SCHEMA_OWNED_FIELDS
-            for key in sorted(declared):
+            for key in sorted(k for k in step.param_keys if not never_axis(k)):
                 leaves.append(
                     ValueLeaf(
                         path=f"{step.name}.harness.{key}",
@@ -1427,12 +1360,12 @@ class PipelineSchema(FrozenModel):
         return tuple(leaves)
 
     def node_param_keys(self) -> dict[str, set[str]]:
-        """``prompt_delivery`` changes no key's presence, so any channel serves."""
-        out: dict[str, set[str]] = {}
-        for leaf in self.value_tree(prompt_delivery="request"):
-            if leaf.mutable and leaf.delivery == "harness":
-                out.setdefault(leaf.node, set()).add(leaf.key)
-        return out
+        """Per node, its config axes a search may move: no never-axis and no pinned one."""
+        movable = {
+            n.name: {k for k in n.param_keys if not never_axis(k) and not self.pinned(n, k)}
+            for n in self.declared_nodes
+        }
+        return {node: keys for node, keys in movable.items() if keys}
 
     @property
     def emits_ranking(self) -> bool:

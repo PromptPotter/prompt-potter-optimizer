@@ -26,7 +26,7 @@ import os
 import re
 import tempfile
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import ModuleType
@@ -37,7 +37,7 @@ from pydantic import BaseModel, ConfigDict
 
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import non_utf8_encoding
-from promptpotter.connectors.protocol import Connector, cell_envelope_of
+from promptpotter.connectors.protocol import Connector, cell_envelope_of, container_send
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.connector import InProcessWorkload, PricedPair
@@ -63,9 +63,9 @@ from promptpotter.infrastructure.docker_host import (
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
-from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
+from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
+from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
 from promptpotter.infrastructure.llm.wallet import keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
@@ -325,13 +325,8 @@ def _resolve_experiment(_stores: Stores, panel: Mapping[str, Any]) -> HarborPane
             f"harbor connector: the panel sets {owned} under `agent.kwargs`, which "
             f"`pipeline.nodes.{AGENT_NODE}.config` owns and lays over it. Delete them here."
         )
-    seamed = _AGENTS.get(agent["name"], _UNDECLARED).model_seam
-    if seamed and (discarded := sorted(kwargs & _DISCARDED_SENDER_KEYS)):
-        raise OperatorInputError(
-            f"harbor connector: the panel sets {discarded} under `agent.kwargs`, which configure "
-            "the agent's own sender; `_AgentModel` sends in its place, so they would reach no "
-            "wire. Delete them here."
-        )
+    if _AGENTS.get(agent["name"], _UNDECLARED).model_seam:
+        _refuse_discarded("the panel's `agent.kwargs`", kwargs)
     resolved = HarborPanel.model_validate(_resolve_tasks(panel))
     for task in resolved.tasks:
         _task_pin(task)
@@ -396,12 +391,11 @@ async def _extract_experiment(_stores: Stores, panel: HarborPanel) -> list[dict[
 _AGENT_SENDER = "registry-client.ChatRequest"
 
 
-def _refuse_discarded(cfg: Mapping[str, Any]) -> None:
-    if discarded := sorted(cfg.keys() & _DISCARDED_SENDER_KEYS):
+def _refuse_discarded(where: str, keys: Iterable[str]) -> None:
+    if discarded := sorted(_DISCARDED_SENDER_KEYS.intersection(keys)):
         raise OperatorInputError(
-            f"harbor connector: `nodes.{AGENT_NODE}.config` sets {discarded}, which configure "
-            "terminus-2's own sender; `_AgentModel` sends in its place, so they would reach no "
-            "wire. Delete them."
+            f"harbor connector: {where} sets {discarded}, which configure the agent's own sender; "
+            "`_AgentModel` sends in its place, so they would reach no wire. Delete them."
         )
 
 
@@ -411,8 +405,7 @@ def harbor_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict
 
 def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
     """What `_AgentModel` would otherwise meet mid-episode, refused before a cell is bought."""
-    backend = cfg.model_extra or {}
-    _refuse_discarded(backend)
+    _refuse_discarded(f"`nodes.{AGENT_NODE}.config`", cfg.model_extra or {})
     model, provider = cfg.model, cfg.provider
     where = f"harbor connector: `nodes.{AGENT_NODE}.config`"
     if not model and not provider:
@@ -454,6 +447,10 @@ def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: Ha
     )  # fmt: skip
 
 
+# In this order: the pin is hashed into `Sample.key`.
+_PINNED_TASK_KEYS = ("id", "git_url", "git_commit_id", "path", "name", "ref", "question", "answer")
+
+
 def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
     """A local `path` enters `Sample.key` as the panel spells it, so it is relative to the panel's
     directory (`InProcessWorkload.experiment_dir`): an absolute one keys a cell to one machine."""
@@ -463,17 +460,8 @@ def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
             f"harbor task {task.get('id')!r}: local path {path!r} is absolute; pin it relative "
             "to the panel that names it."
         )
-    return {
-        "id": task.get("id"),
-        "git_url": task.get("git_url"),
-        "git_commit_id": task.get("git_commit_id"),
-        "path": task.get("path"),
-        "name": task.get("name"),
-        "ref": task.get("ref"),
-        # Pinned though they live in our file: a corrected gold must not replay old verdicts.
-        "question": task.get("question"),
-        "answer": task.get("answer"),
-    }
+    # `question` and `answer` are pinned though they live in our file: a corrected gold must not replay old verdicts.
+    return {key: task.get(key) for key in _PINNED_TASK_KEYS}
 
 
 def _identity_config(_stores: Stores, experiment: HarborPanel | None, _base_url: str) -> dict[str, dict[str, Any]]:
@@ -592,9 +580,9 @@ def _tail(text: str, cap: int) -> str:
     return "\n".join(reversed(out))
 
 
-def _read_tail(path: Path, cap: int) -> str:
+def _read(path: Path) -> str:
     try:
-        return _tail(path.read_text(encoding="utf-8", errors="replace"), cap)
+        return path.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
 
@@ -642,8 +630,8 @@ def _turn(raw: dict[str, Any], index: int, step: str | None) -> dict[str, Any]:
 def _read_trajectory(path: Path) -> list[dict[str, Any]]:
     # Never Harbor's `Trajectory` model: it forbids `extra`, so an upstream field would raise.
     try:
-        payload = json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, ValueError):
+        payload = json.loads(_read(path))
+    except ValueError:
         return []
     steps = payload.get("steps") if isinstance(payload, dict) else None
     return [s for s in steps or [] if isinstance(s, dict)]
@@ -666,10 +654,9 @@ def _step_logs(result: TrialResult) -> list[_StepLogs]:
     from harbor.models.trial.paths import TrialPaths
 
     trial = TrialPaths(_trial_root(result))
-    steps = getattr(result, "step_results", None) or []
-    if steps:
+    if steps := result.step_results:
         return [
-            _StepLogs(str(sr.step_name), TrialPaths(trial.step_dir(str(sr.step_name))), sr.exception_info is not None)
+            _StepLogs(sr.step_name, TrialPaths(trial.step_dir(sr.step_name)), sr.exception_info is not None)
             for sr in steps
         ]
     return [_StepLogs(None, trial, result.exception_info is not None)]
@@ -734,27 +721,18 @@ def _answer(result: TrialResult) -> str:
     answer = ""
     # The trial's own first: a multi-step trial leaves its last answer in its last step.
     for paths in (TrialPaths(_trial_root(result)), *(logs.paths for logs in _step_logs(result))):
-        try:
-            text = (
-                paths.host_artifact_path(MAIN_SERVICE_NAME, source)
-                .read_text(encoding="utf-8", errors="replace")
-                .strip()
-            )
-        except OSError:
-            continue
-        if text:
+        if text := _read(paths.host_artifact_path(MAIN_SERVICE_NAME, source)).strip():
             answer = text
     return answer[:_ANSWER_CAP]
 
 
 def _step_rewards(result: TrialResult) -> dict[str, float]:
     out: dict[str, float] = {}
-    for sr in getattr(result, "step_results", None) or []:
-        name = str(getattr(sr, "step_name", "") or "")
-        rewards = getattr(getattr(sr, "verifier_result", None), "rewards", None) or {}
+    for sr in result.step_results or []:
+        rewards = (sr.verifier_result.rewards if sr.verifier_result else None) or {}
         for key, value in rewards.items():
             # A formula can name only an identifier.
-            if (term := f"{name}_{key}").isidentifier():
+            if (term := f"{sr.step_name}_{key}").isidentifier():
                 out[term] = float(value)
     return out
 
@@ -765,9 +743,8 @@ _PHASES: tuple[str, ...] = ("environment_setup", "agent_setup", "agent_execution
 def _phase_timings(result: TrialResult, attempt_s: float) -> dict[str, float]:
     out: dict[str, float] = {}
     for phase in _PHASES:
-        info = getattr(result, phase, None)
-        started, finished = getattr(info, "started_at", None), getattr(info, "finished_at", None)
-        if started is None or finished is None:
+        info = getattr(result, phase)
+        if info is None or (started := info.started_at) is None or (finished := info.finished_at) is None:
             continue
         seconds = (finished - started).total_seconds()
         if seconds >= 0.0:
@@ -810,21 +787,17 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
 
 
 def _first_line(path: Path, pattern: re.Pattern[str]) -> str | None:
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
+    text = _read(path)
     match = pattern.search(text)
     return None if match is None else text[match.start() :].partition("\n")[0][:300]
 
 
 def _unscoreable_step(result: TrialResult) -> str | None:
-    for sr in getattr(result, "step_results", None) or []:
-        if getattr(sr, "verifier_result", None) is None:
-            exc = getattr(sr, "exception_info", None)
-            detail = f": {getattr(exc, 'exception_type', '?')}" if exc is not None else ""
+    for sr in result.step_results or []:
+        if sr.verifier_result is None:
+            detail = f": {sr.exception_info.exception_type}" if sr.exception_info is not None else ""
             return (
-                f"step {getattr(sr, 'step_name', '?')!r} produced no verifier result{detail} — "
+                f"step {sr.step_name!r} produced no verifier result{detail} — "
                 f"Harbor drops it from the reward denominator, so the trial reward would describe "
                 f"only the steps that survived"
             )
@@ -842,16 +815,11 @@ def _agent_decisions(turns: list[dict[str, Any]]) -> str:
 
 def _digest(result: TrialResult, task_id: str, reward: float | int | None, turns: list[dict[str, Any]]) -> str:
     lines = [f"task={task_id} reward={reward}"]
-    exc = getattr(result, "exception_info", None)
-    if exc is not None:
-        lines.append(f"failed: {getattr(exc, 'exception_type', '?')}: {getattr(exc, 'exception_message', '')}"[:300])
-    timing = getattr(result, "agent_execution", None)
-    if timing is not None:
-        started, finished = (getattr(timing, "started_at", None), getattr(timing, "finished_at", None))
-        if started and finished:
-            lines.append(f"agent ran {(finished - started).total_seconds():.0f}s")
-    ctx = getattr(result, "agent_result", None)
-    meta = getattr(ctx, "metadata", None) if ctx is not None else None
+    if (exc := result.exception_info) is not None:
+        lines.append(f"failed: {exc.exception_type}: {exc.exception_message}"[:300])
+    if (timing := result.agent_execution) is not None and timing.started_at and timing.finished_at:
+        lines.append(f"agent ran {(timing.finished_at - timing.started_at).total_seconds():.0f}s")
+    meta = result.agent_result.metadata if result.agent_result is not None else None
     if isinstance(meta, dict):
         # `n_episodes` is terminus-2's spelling of the turn count.
         for key in ("n_episodes", "finish_reason", "termination_reason", "summarization_count"):
@@ -865,20 +833,15 @@ def _digest(result: TrialResult, task_id: str, reward: float | int | None, turns
     # The last step's: the state the verifier closed on. A pane is an agent's own (terminus-2's).
     last = _step_logs(result)[-1].paths
     panes = sorted(last.agent_dir.glob("*.pane"))
-    if panes and (pane := _read_tail(panes[0], _TERMINAL_TAIL_CAP)):
+    if panes and (pane := _tail(_read(panes[0]), _TERMINAL_TAIL_CAP)):
         lines.append(f"\nTERMINAL (tail):\n{pane}")
-    if verdict := _read_tail(last.test_stdout_path, _VERIFIER_TAIL_CAP):
+    if verdict := _tail(_read(last.test_stdout_path), _VERIFIER_TAIL_CAP):
         lines.append(f"\nVERIFIER (tail):\n{verdict}")
     return "\n".join(lines)
 
 
 def _outcome_note(result: TrialResult) -> str | None:
-    log = _step_logs(result)[-1].paths.test_stdout_path
-    try:
-        text = log.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    failures = _VERIFIER_FAILURE.findall(strip_terminal(text))
+    failures = _VERIFIER_FAILURE.findall(strip_terminal(_read(_step_logs(result)[-1].paths.test_stdout_path)))
     # The LAST: pytest closes on the line naming why.
     return failures[-1].strip()[:_OUTCOME_NOTE_CAP] if failures else None
 
@@ -995,7 +958,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
     agent_kwargs = {**agent_cfg.get("kwargs", {}), **{k: backend[k] for k in _TERMINUS_KEYS if k in backend}}
     agent_name = agent_cfg["name"]
     declared = _AGENTS.get(agent_name)
-    tools, logs = (declared or _UNDECLARED).tools, (declared or _UNDECLARED).logs
+    kit = declared or _UNDECLARED
     return _Episode(
         query=sample.query,
         task=task,
@@ -1013,10 +976,10 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
         # terminus-2 installs asciinema only while it records; baking it otherwise adds a tool.
         tools=tuple(
             (tool, probe)
-            for tool, probe in tools
+            for tool, probe in kit.tools
             if tool != "asciinema" or agent_kwargs.get("record_terminal_session") is not False
         ),
-        agent_logs=logs,
+        agent_logs=kit.logs,
     )
 
 
@@ -1177,8 +1140,7 @@ class _AgentModel:
 
 
 async def _installed_run(trial: Trial, episode: _Episode) -> TrialResult:
-    """An installed agent sends from its container: one send here, settled on Harbor's token read,
-    on the wallet's key handed into the container's environment."""
+    # On the wallet's key handed into the container's environment, settled on Harbor's token read.
     model, provider = episode.call.model, episode.call.provider
     if provider is None:
         # No model of ours (`_sent_spend_bound`): no key of ours reaches it, so nothing it sends is.
@@ -1186,15 +1148,7 @@ async def _installed_run(trial: Trial, episode: _Episode) -> TrialResult:
     key = sending_key(provider)
     # Private, as `_install_model`: so `config.json` never holds it, and Harbor scrubs its logs.
     trial.agent._extra_env[host_key_attr(provider)] = key.secret.get_secret_value()
-    with admitted(_AGENT_SEND, reservation_left(), model=model, provider=provider, paid_by=key.paid_by) as admission:
-        try:
-            result = await trial.run()
-        except Exception as exc:
-            admission.close(failed_send(exc))
-            raise
-        usage = _trial_tokens(result)
-        admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
-    return result
+    return await container_send(_AGENT_SEND, key, model, provider, trial.run, _trial_tokens)
 
 
 class _Ran(NamedTuple):
@@ -1244,10 +1198,9 @@ async def _attempt(episode: _Episode) -> _Ran:
 
 
 async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
-    query = episode.query
     # Discarded attempts included: a retried episode still ran the agent.
     attempts: list[dict[str, StepUsage]] = []
-    sends = CellSends(query, drawn_budget())
+    sends = CellSends(episode.query, drawn_budget())
     budget = sends.budget
     while True:
         try:
@@ -1266,7 +1219,7 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
                 break
             cause, category = failure
         forget_package_cache()
-        what = f"harbor task {query!r} measured the infrastructure"
+        what = f"harbor task {episode.query!r} measured the infrastructure"
         wait = (
             budget.resend_wait(what, cause, base_s=_INFRA_BACKOFF_S) if category is ErrorCategory.CONNECTION else None
         )
@@ -1283,15 +1236,13 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
 
 
 def _reward(result: TrialResult, episode: _Episode, bill: dict[str, dict[str, object]]) -> float | int:
-    query = episode.query
     if unscoreable := _unscoreable_step(result):
-        raise CellUnscoreableError(f"harbor task {query!r}: {unscoreable}.", spent=bill)
-
+        raise CellUnscoreableError(f"harbor task {episode.query!r}: {unscoreable}.", spent=bill)
     rewards = result.verifier_result.rewards if result.verifier_result else None
     reward = (rewards or {}).get(episode.reward_key)
     if reward is None:
         raise CellUnscoreableError(
-            f"harbor task {query!r} produced no reward under key {episode.reward_key!r} "
+            f"harbor task {episode.query!r} produced no reward under key {episode.reward_key!r} "
             f"(rewards={rewards}); the episode is unscoreable, not a zero.",
             spent=bill,
         )

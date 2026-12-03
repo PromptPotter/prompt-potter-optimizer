@@ -93,8 +93,7 @@ def _spawn_provenance(ctx: InnerSpawnContext, round_num: int, query: str) -> dic
 
 
 def inner_campaign_id(dataset: str, cell: Seat, overrides: Overrides) -> str:
-    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits, at
-    a root cycle id's width."""
+    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits."""
     edits = stable_hash([cell.pin(), resolved_overrides(overrides)], length=12)
     return f"{dataset_id_prefix(dataset)}__{edits}"
 
@@ -135,16 +134,14 @@ def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
 def _seated(
     workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
 ) -> tuple[_InnerCell, CampaignStore, Campaign | None]:
-    """Through this connector's OWN adapter, so what reads a cell and the run spending it read one
-    payload: the cell, its sandbox's store and its campaign there, if it has one yet."""
+    """Through this connector's OWN adapter, so what reads a cell and the run spending it read one payload."""
     cell = _resolve_inner_cell(workload, sample, promptpotter_wire_adapter(sample, pipeline_params))
     store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
     return cell, store, store.load_campaign(cell.campaign_id)
 
 
 def cell_envelope_s(_workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams) -> None:
-    """No clock of its own: its inner run's rounds, spend, cells and calls bound it, and a second
-    clock measures only the provider's speed."""
+    """No clock of its own: its inner run's rounds, spend, cells and calls bound it."""
     return None
 
 
@@ -155,7 +152,6 @@ def cell_hop(workload: InProcessWorkload, sample: Sample, pipeline_params: Pipel
 
 
 def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Sequence[Sample]) -> CyclePlan:
-    """``stop_reason_outcome`` governs scoring, never resumption."""
     store = session.store.campaigns
     # A rebase retires the root under `superseded_by`; the banked trajectory is its successor's.
     hop = store.live_cycle(campaign.root_hop)
@@ -183,8 +179,7 @@ def _cells(ctx: InnerSpawnContext) -> InnerCells:
 
 
 def arm_layer(overrides: Overrides) -> Layer[str]:
-    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay: the
-    selection refuses what no render can apply."""
+    """An arm's edit, each node's on that node alone, laid last over the cell's own overlay."""
     nodes = {node: {"config": edit} for node, edit in overrides.items()}
     return Layer("arm", {"optimization": {"nodes": nodes}} if nodes else {})
 
@@ -207,9 +202,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, overrides: Overri
 
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
     """THE build of an outer's bank: each seat keyed (`cell_key`) by the origin it plans under
-    `Optimize`, before any purpose binds, in one session per seat dataset. A refusal any seat
-    owes refuses here, before the outer mints. ``ground_truth`` is ``None``: an L4 cell is graded
-    by its outer proxies, never a label."""
+    `Optimize`, one session per seat dataset; a refusal any seat owes refuses before the outer mints."""
     cells, definitions = panel.resolved(stores)
     keys: dict[str, str] = {}
     for name in sorted(cells.by_dataset):
@@ -261,9 +254,8 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
 async def _run_inner_campaign(
     cell: _InnerCell, minted: list[CycleHop], spawned_by: dict[str, Any]
 ) -> tuple[CycleResult, list[Round], str]:
-    """Runs in a FRESH task, so every ContextVar bound below is this cell's alone. The rounds are
-    the ones its LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included, and the
-    words its stop was declared in, off its ledger."""
+    """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
+    LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included."""
     store = claim_sandbox(cell.ctx)
     # Over the seat too: its init reads what this cell remembers.
     memory, spawner = enter_inner_cell(cell.ctx, store.campaigns, cell.campaign_id)
@@ -283,9 +275,8 @@ async def _run_inner_campaign(
 
 
 def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
-    """A fork's cell abandoning the inner campaign it minted reclaims it at its own exit, where no
-    holder has it: it lies in the parent's sandbox (`claim_sandbox`), which no sweep reclaims while
-    the parent stands, and a CLI-only run runs no sweep."""
+    """A fork's cell reclaims its abandoned inner campaign: it lies in the parent's sandbox, which
+    no sweep reclaims while the parent stands."""
     if cell.ctx.enclosing[-1].cycle_id == cell.ctx.inside[-1].cycle_id:
         return
     store = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns
@@ -293,7 +284,9 @@ def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
         store.delete_campaign(cell.campaign_id, keep_results=False)
 
 
-async def run_inner_cycle(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> dict[str, Any]:
+async def run_inner_cycle(
+    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object = None
+) -> dict[str, Any]:
     """One cell: an inner hop in the asker's sandbox, read by one law."""
     query = sample.query
     cell = _resolve_inner_cell(workload, sample, payload)
@@ -346,10 +339,6 @@ async def run_inner_cycle(workload: InProcessWorkload, sample: Sample, payload: 
     return {"data": data}
 
 
-# A RESOURCE ceiling (peak RSS, one shared provider key), never a scientific one.
-MAX_CELLS_IN_FLIGHT = 4
-
-
 def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> InnerCells:
     if experiment is None:
         raise OperatorInputError(
@@ -357,10 +346,6 @@ def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> Inner
             code="pipeline_config_invalid",
         )
     return experiment.resolved(stores)[0]
-
-
-def _pipeline_declaration(stores: Stores, experiment: ResolvedInnerPanel | None) -> dict[str, Any]:
-    return _inner_cells(stores, experiment).pipeline()
 
 
 def _identity_config(
@@ -386,12 +371,6 @@ def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -
     return payload
 
 
-async def _in_process_run(
-    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object
-) -> dict[str, Any]:
-    return await run_inner_cycle(workload, sample, payload)
-
-
 def _cell_transcript(
     workload: InProcessWorkload, sent: tuple[Sample, PipelineParams] | None, pipeline: PipelineData
 ) -> str | None:
@@ -412,8 +391,9 @@ CONNECTOR = Connector(
     extract_experiment=panel_rows,
     experiment_model=ResolvedInnerPanel,
     declared_panel_model=InnerTasks,
-    in_process_run=_in_process_run,
-    max_cells_in_flight=MAX_CELLS_IN_FLIGHT,
+    in_process_run=run_inner_cycle,
+    # A RESOURCE ceiling (peak RSS, one shared provider key), never a scientific one.
+    max_cells_in_flight=4,
     holds_own_sends=True,
     cancel_stops_billing=True,
     cell_envelope_s=cell_envelope_s,
@@ -428,7 +408,7 @@ CONNECTOR = Connector(
     reported_keys=INNER_REPORTED_KEYS,
     resolve_experiment=ResolvedInnerPanel.read,
     # The outer's graph IS the inner optimizer's, so it is served here, never copied into a file.
-    pipeline_declaration=_pipeline_declaration,
+    pipeline_declaration=lambda stores, experiment: _inner_cells(stores, experiment).pipeline(),
     identity_config=_identity_config,
     self_optimization=True,
 )
