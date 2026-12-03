@@ -1,8 +1,6 @@
 """A cycle's run state, read off what is declared (its ledger's last `RunPhaseRecord`, its
 launch's claim, the pause asked of it) and its two locks' liveness."""
 
-from __future__ import annotations
-
 import time
 from pathlib import Path
 

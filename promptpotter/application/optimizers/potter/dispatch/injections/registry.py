@@ -1,7 +1,5 @@
 """``char_cap`` is a runaway backstop, carried only by the panels the composition places WHOLE."""
 
-from __future__ import annotations
-
 import functools
 import inspect
 from collections.abc import Mapping

@@ -3,8 +3,6 @@
 A fork IS a cycle, hung off the candidate it was cut from; status is derived after every line resolves.
 """
 
-from __future__ import annotations
-
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field

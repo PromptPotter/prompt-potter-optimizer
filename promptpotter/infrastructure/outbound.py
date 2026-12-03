@@ -2,8 +2,6 @@
 it, so an unheard notice is never reported as heard. Every operator notice is filed with its outcome in the notice log,
 whoever it is about, so a skipped or refused one reads back, never a log line alone."""
 
-from __future__ import annotations
-
 import json
 import logging
 from typing import Any, Literal, NamedTuple

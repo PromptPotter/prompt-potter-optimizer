@@ -3,8 +3,6 @@ CLAIMED to accept where no fetched card says (`accepts`), and a `rate` where no 
 it. The shipped rows lie under the host's `<data root>/model_catalogue.yaml`, per model and per
 section, so a model arrives, or a measured row moves, with no release."""
 
-from __future__ import annotations
-
 from pathlib import Path
 
 from pydantic import Field, TypeAdapter, ValidationError

@@ -8,8 +8,6 @@ dir, a grant that widens, a recursive delete nobody asked for. Irreversible in a
 product.
 """
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import base64
@@ -386,7 +384,7 @@ def served_home(monkeypatch: pytest.MonkeyPatch) -> None:
 def _seal_refuses(read: Callable[[], object]) -> bool:
     try:
         read()
-    except (FileUnreadableError, sealing.SealError):
+    except FileUnreadableError, sealing.SealError:
         return True
     return False
 

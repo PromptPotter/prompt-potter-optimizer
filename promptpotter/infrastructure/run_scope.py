@@ -4,8 +4,6 @@ field, never a variable of its own. A field holds what a send or a record reads 
 reaches; a value its caller holds (a node's `NodeContext.round_num`) rides the caller. A handle is
 typed by `domain/run_handles.py`, so nothing this module types imports it back."""
 
-from __future__ import annotations
-
 import contextvars
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager

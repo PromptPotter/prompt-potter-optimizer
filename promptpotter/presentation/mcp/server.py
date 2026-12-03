@@ -12,8 +12,6 @@ as `tasks/get`'s input requests, answered by `tasks/update`; on a handshake-era 
 request's JSON-RPC error data.
 """
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import json

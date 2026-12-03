@@ -1,7 +1,5 @@
 """Imports no sibling that reads a round; no ``@computed_field``: a banked, hashed reading holds facts alone."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Collection
 from enum import StrEnum

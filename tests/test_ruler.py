@@ -5,8 +5,6 @@ Owns `application/intelligence/rasch.py` and `adaptive_queue_mechanism.py`,
 arithmetic: each journey recovers a known answer from data built to have one.
 """
 
-from __future__ import annotations
-
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path

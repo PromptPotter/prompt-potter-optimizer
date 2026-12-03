@@ -1,7 +1,5 @@
 """Stdlib only: the gate imports this before it has chosen its interpreter."""
 
-from __future__ import annotations
-
 import contextlib
 import ctypes
 import os

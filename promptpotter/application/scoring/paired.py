@@ -1,7 +1,5 @@
 """Every pair is `RoundPairs.read`'s answer; a state only a pass or a run knows (stopped) is the caller's ``unread``."""
 
-from __future__ import annotations
-
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import fmean

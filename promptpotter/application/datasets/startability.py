@@ -6,8 +6,6 @@ verifier-graded bank launches from `new`. The listing and the draft both read th
 (`loaders.held_bank`), and no row is read before the extra its connector runs through is installed.
 """
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, assert_never

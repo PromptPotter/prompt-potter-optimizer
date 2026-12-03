@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import operator
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
@@ -483,10 +481,10 @@ class UserSpend(NamedTuple):
         return Amount(self.at_most_usd, self.used_tokens)
 
     def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.add, self, other))
+        return UserSpend(*map(operator.add, self, other, strict=True))
 
     def less(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.sub, self, other))
+        return UserSpend(*map(operator.sub, self, other, strict=True))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)

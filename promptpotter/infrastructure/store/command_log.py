@@ -4,8 +4,6 @@ charges: every door files on it, and no ledger move or delete reaches it (`domai
 A read is its `LineIndex` fold, fed from the last byte it read: its state only grows, every value versioned by the line
 that set it, so a book is that state read at one line and no later line moves what it reads."""
 
-from __future__ import annotations
-
 from bisect import bisect_right
 from collections.abc import Iterator
 from pathlib import Path

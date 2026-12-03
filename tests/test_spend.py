@@ -5,8 +5,6 @@ Owns `infrastructure/llm/` (pricing, the spend book, wire cost), `application/jo
 twice, a ceiling nothing enforces, a delete that hands the money back.
 """
 
-from __future__ import annotations
-
 import asyncio
 import collections
 import contextlib

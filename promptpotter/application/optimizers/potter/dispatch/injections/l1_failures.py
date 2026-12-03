@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections import defaultdict
 from typing import Any
 
@@ -198,7 +196,7 @@ def _format_runtime_failure_group(rfs: list[RuntimeFailure], writable: dict[str,
                 continue
             try:
                 sorted_vs = sorted(vs, key=float)
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 sorted_vs = sorted(vs)
             varied_parts.append(f"{k}∈{{{','.join(sorted_vs)}}}")
         if varied_parts:

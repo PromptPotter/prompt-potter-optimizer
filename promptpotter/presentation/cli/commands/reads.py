@@ -1,8 +1,6 @@
 """Every read verb: its ``ReadKind`` row's params off argv, answered as every door answers it, then said by its row's
 renderer (`read_params.py::ReadParams.render`); and the small verbs that read the machine and the trail."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import inspect

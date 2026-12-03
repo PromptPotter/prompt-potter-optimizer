@@ -1,7 +1,5 @@
 """The optional installs (`pyproject.toml` extras) code asks for by name, read off the package's own metadata."""
 
-from __future__ import annotations
-
 import json
 import re
 import sys

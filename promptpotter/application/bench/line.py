@@ -1,7 +1,5 @@
 """Only the cycle holding the campaign's LINE banks or grades; one beside it does neither."""
 
-from __future__ import annotations
-
 from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass

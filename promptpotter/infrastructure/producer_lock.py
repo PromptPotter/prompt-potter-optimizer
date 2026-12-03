@@ -1,8 +1,6 @@
 """An OS lock, never an ``O_EXCL`` marker: the kernel drops it whenever the holder dies; and the
 one producer token a process holds per jobs dir, which its jobs name and its containers carry."""
 
-from __future__ import annotations
-
 import atexit
 import contextlib
 import os

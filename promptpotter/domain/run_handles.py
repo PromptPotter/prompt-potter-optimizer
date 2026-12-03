@@ -2,8 +2,6 @@
 that holds no session, each typed by what tells it apart, so the scope imports none of the modules
 reading it back. A handle's own module narrows it at its one reader (`run_scope.py::held`)."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol

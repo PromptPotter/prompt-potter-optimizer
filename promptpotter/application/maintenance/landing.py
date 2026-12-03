@@ -2,8 +2,6 @@
 all of it written only where nothing refuses. Nothing may roll the code back once it has written:
 the old code would run on what it wrote."""
 
-from __future__ import annotations
-
 import contextlib
 import functools
 import math

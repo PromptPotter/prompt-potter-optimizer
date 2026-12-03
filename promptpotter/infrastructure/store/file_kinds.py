@@ -1,7 +1,5 @@
 """The data root's row vocabulary, below every store, so a layout declares its files as rows (`data_root.py::KINDS`)."""
 
-from __future__ import annotations
-
 import functools
 import re
 from collections.abc import Callable

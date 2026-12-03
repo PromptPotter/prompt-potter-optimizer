@@ -2,8 +2,6 @@
 LLM's wire and the backend's. The offline run (``scripts/offline_run.py``) and the test journeys
 run inside this one world; what it fakes and why: ``docs/developer/offline-run.md``."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import contextvars
@@ -226,7 +224,7 @@ class PolicyFault(BaseException):
 def _policy_faults() -> Iterator[None]:
     try:
         yield
-    except (httpx.RequestError, OSError):
+    except httpx.RequestError, OSError:
         raise
     except Exception as fault:
         raise PolicyFault(repr(fault)) from fault

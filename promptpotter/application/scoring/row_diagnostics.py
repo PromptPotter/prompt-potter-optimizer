@@ -1,7 +1,5 @@
 """Reporting, not scoring; diagnostics print the 0-based POSITION off the 1-based ``find_rank``."""
 
-from __future__ import annotations
-
 from collections import Counter
 
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema

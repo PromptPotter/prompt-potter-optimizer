@@ -10,8 +10,6 @@ junctions into the main tree. A `worktree-*` branch, which the harness made, goe
 worktree; any other branch stays.
 """
 
-from __future__ import annotations
-
 import argparse
 import datetime
 import subprocess

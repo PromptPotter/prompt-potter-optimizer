@@ -2,8 +2,6 @@
 is check-in's round (`origin.py::checkin_plan`): a tripped gate halts it unclosed, and fixing the
 backend then resuming re-enters it as a holed round is re-entered, with no re-mint."""
 
-from __future__ import annotations
-
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end

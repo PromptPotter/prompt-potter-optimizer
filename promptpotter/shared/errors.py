@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import enum
 import logging
@@ -606,7 +604,7 @@ def graceful(msg: str) -> Iterator[None]:
     """A handled fault is said once, as its sentence: a traceback is for a fault nobody handled."""
     try:
         yield
-    except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
+    except KeyboardInterrupt, asyncio.CancelledError, SendRefusedError:
         raise
     except Exception as exc:  # noqa: BLE001 -- the caller handles any fault by saying it
         logger.warning("%s: %s", msg, fault_said(exc)[0])

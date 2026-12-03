@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.application.views.render.primitives import DIM, RESET, YELLOW, _step_tag
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.dashboard_rows import sample_status

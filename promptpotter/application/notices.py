@@ -1,8 +1,6 @@
 """What the box tells its operator and the n8n receivers. Every send goes through
 ``infrastructure/outbound.py``; the admin bot and the health verb call these, so neither spells a duty."""
 
-from __future__ import annotations
-
 import asyncio
 import enum
 import time

@@ -1,7 +1,5 @@
 """Why a dataset cannot be started HERE: one reason the listing serves and every opening refuses with."""
 
-from __future__ import annotations
-
 from enum import StrEnum
 
 from promptpotter.shared.errors import OperatorInputError

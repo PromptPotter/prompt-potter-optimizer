@@ -1,7 +1,5 @@
 """What a command's ack says it did, beyond having happened: each effect, by kind."""
 
-from __future__ import annotations
-
 from dataclasses import replace
 from typing import Literal
 

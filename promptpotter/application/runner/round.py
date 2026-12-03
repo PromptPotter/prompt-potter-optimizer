@@ -3,8 +3,6 @@ before, then the controller's act), PROPOSE (the operator's arms among them), ME
 its close at the election. The round's arms are the operator's answer: a kept draft passes untouched, an arm of theirs
 edits the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -149,7 +147,7 @@ async def _adapted(ctx: RoundContext, adapter: Adapter) -> None:
             await adapter.adapt(BenchContext(ctx, adapter))
             return
         # A refused send is decided: swallowed, it halts as a PAUSE that `resume` re-enters forever.
-        except (KeyboardInterrupt, asyncio.CancelledError, SendRefusedError):
+        except KeyboardInterrupt, asyncio.CancelledError, SendRefusedError:
             raise
         except Exception as exc:  # noqa: BLE001 -- the last fault is the halt's detail
             last = exc

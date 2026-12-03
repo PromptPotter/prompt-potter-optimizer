@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from typing import Any
 
 from promptpotter.application.account import record_upload

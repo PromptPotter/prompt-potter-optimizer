@@ -2,8 +2,6 @@
 what a cycle's one close answers beside it (`CycleResult`). Which stop an end is, is decided once:
 `application/run_stop.py::run_end`; where it is declared, once: `runner/entry.py::close_cycle`."""
 
-from __future__ import annotations
-
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 

@@ -1,7 +1,5 @@
 """A per-cell term a criterion can name: the core cell's, or a connector's own vocabulary."""
 
-from __future__ import annotations
-
 from typing import Literal
 
 from promptpotter.domain.scoring_spec import DialKind

@@ -11,8 +11,6 @@ Each seal says its format and the box key's id, and its tag binds the fields it 
 date), so a seal copied to another slot or account refuses; `file_tag` binds a file's whole map, so a dropped or swapped
 entry refuses. Deleting the whole file, or rolling it back to an older copy, needs state outside it to refuse."""
 
-from __future__ import annotations
-
 import base64
 import binascii
 import hashlib

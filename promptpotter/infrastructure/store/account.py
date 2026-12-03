@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from dataclasses import dataclass
 
 from promptpotter.domain.cycle_paths import CyclePath

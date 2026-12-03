@@ -1,7 +1,5 @@
 """A cycle's address is a ``CyclePath``, never an id: ids repeat across sibling ``.inner`` sandboxes."""
 
-from __future__ import annotations
-
 import os
 import re
 from pathlib import Path, PurePosixPath

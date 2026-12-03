@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Linux bootstrap — clones the repo, installs Python 3.13 if missing, installs
+# Linux bootstrap — clones the repo, installs Python 3.14 if missing, installs
 # Node.js (CI's major) if missing, sets up a venv, builds the webapp, and creates an .env.
 # Idempotent: safe to re-run. Reads adopter values from deploy.config — see
 # deploy.config.example.
@@ -58,24 +58,24 @@ if ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
     esac
 fi
 
-# --- 2. Python 3.13 ------------------------------------------------------
-if command -v python3.13 >/dev/null 2>&1; then
-    say "python3.13 already installed: $(python3.13 --version)"
+# --- 2. Python 3.14 ------------------------------------------------------
+if command -v python3.14 >/dev/null 2>&1; then
+    say "python3.14 already installed: $(python3.14 --version)"
 else
     case "$PKG" in
         dnf)
-            say "installing python3.13 via dnf"
-            sudo dnf install -y python3.13 python3.13-devel
+            say "installing python3.14 via dnf"
+            sudo dnf install -y python3.14 python3.14-devel
             ;;
         apt)
-            say "installing python3.13 via deadsnakes PPA (Ubuntu/Debian)"
+            say "installing python3.14 via deadsnakes PPA (Ubuntu/Debian)"
             if ! command -v add-apt-repository >/dev/null 2>&1; then
                 sudo apt-get update
                 sudo apt-get install -y software-properties-common
             fi
             sudo add-apt-repository -y ppa:deadsnakes/ppa
             sudo apt-get update
-            sudo apt-get install -y python3.13 python3.13-venv python3.13-dev
+            sudo apt-get install -y python3.14 python3.14-venv python3.14-dev
             ;;
     esac
 fi
@@ -124,7 +124,7 @@ cd "$INSTALL_DIR"
 # --- 4. venv + uv sync (pinned graph from uv.lock) ----------------------
 if [[ ! -d .venv ]]; then
     say "creating .venv"
-    python3.13 -m venv .venv
+    python3.14 -m venv .venv
 fi
 say "installing python deps from uv.lock (this can take a minute)"
 # Install the exact pinned graph from uv.lock — same source of truth as CI.

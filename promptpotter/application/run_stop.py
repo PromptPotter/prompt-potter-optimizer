@@ -1,8 +1,6 @@
 """How a run ends: `run_end`, the ONE reading of the end a raise stops a run on, and the gates that
 trip one. The words themselves are the domain's (`domain/phases.py::StopReason`)."""
 
-from __future__ import annotations
-
 import asyncio
 import traceback
 from collections.abc import Sequence

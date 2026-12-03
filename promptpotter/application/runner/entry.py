@@ -1,8 +1,6 @@
 """A launch's run: a held launch run here or in its own process (`run_job`), its line of cycles
 (`run_optimization`) and each cycle's close."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import sys
@@ -378,7 +376,7 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
             (opened,) = await closing.enter_async_context(request.open())
             opening.owns(spec.hop)
             _, result = await _run_opened(opening, opened, mode=spec.mode, budget=spec.budget)
-    except (KeyboardInterrupt, asyncio.CancelledError):
+    except KeyboardInterrupt, asyncio.CancelledError:
         return StopOutcome.PAUSED
     except Exception:  # noqa: BLE001 -- the opening's exit released the job with it
         return StopOutcome.FAILED

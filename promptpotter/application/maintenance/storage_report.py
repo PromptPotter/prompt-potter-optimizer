@@ -1,7 +1,5 @@
 """Every byte lands in exactly one leaf; a cross-cutting subset is a note, never a summed figure."""
 
-from __future__ import annotations
-
 import functools
 import json
 from pathlib import Path

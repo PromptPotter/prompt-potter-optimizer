@@ -1,7 +1,5 @@
 """What a command handler answers its door: the payload, the terminal text, the exit code."""
 
-from __future__ import annotations
-
 import dataclasses
 from typing import Any
 

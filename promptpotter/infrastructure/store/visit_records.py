@@ -4,8 +4,6 @@
 Nothing is rewritten but by `drop_before`, which is how the retention window is kept true.
 """
 
-from __future__ import annotations
-
 import json
 from collections.abc import Iterator
 from pathlib import Path

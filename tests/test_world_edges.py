@@ -1,7 +1,5 @@
 """What a run meets at its edges: the rates it prices by, and the offline world's own faults."""
 
-from __future__ import annotations
-
 import asyncio
 import re
 import threading

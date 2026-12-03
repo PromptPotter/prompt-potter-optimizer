@@ -1,7 +1,5 @@
 """THE admission of money: pure over one `Money` fold and named inputs."""
 
-from __future__ import annotations
-
 from collections.abc import Sequence
 from enum import StrEnum
 from functools import reduce

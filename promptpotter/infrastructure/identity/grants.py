@@ -3,8 +3,6 @@
 Grants are sealed: the tenant's own API cannot write them, so a delegate can never self-escalate. The blocklist is the
 operator's revoke, a courtesy control and no security boundary: a blocked person signs up again from another address."""
 
-from __future__ import annotations
-
 import logging
 from dataclasses import dataclass
 from pathlib import Path

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -94,7 +92,7 @@ class AxisIndex:
                 continue
             try:
                 pairs.append((float(v), sum(accs) / len(accs)))
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 return "non_numeric"
         if len(pairs) < 3:
             return "flat"

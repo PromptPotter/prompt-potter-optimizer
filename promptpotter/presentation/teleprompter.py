@@ -1,7 +1,5 @@
 """Needs the ``dspy`` extra, so nothing else in the package may import this module."""
 
-from __future__ import annotations
-
 import asyncio
 import concurrent.futures
 import contextlib

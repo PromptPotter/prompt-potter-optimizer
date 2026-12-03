@@ -1,7 +1,5 @@
 """The measurement log and one cell opened; a cell is read from ONE place, the archive, and graded per read."""
 
-from __future__ import annotations
-
 from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass

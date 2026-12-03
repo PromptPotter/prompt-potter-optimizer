@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.prompt_block import ACCOUNT_PACK, BlockPack, Snippet
 from promptpotter.infrastructure.store.io import write_lock, write_text

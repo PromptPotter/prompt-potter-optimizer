@@ -1,7 +1,5 @@
 """A cell's per-sample evaluators and the names its namespace binds; the round's fold is `domain/fitness_fold.py`."""
 
-from __future__ import annotations
-
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple

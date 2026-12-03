@@ -1,7 +1,5 @@
 """What was done in one workspace, read off its consent trail, command log and ledgers; `account_spend.py` reads what it cost."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never

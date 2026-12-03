@@ -1,8 +1,6 @@
 """A campaign's spend is the bills the account's charges filed under it, never `dashboard.json`,
 whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 from datetime import datetime
 from pathlib import Path, PurePosixPath

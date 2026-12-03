@@ -1,8 +1,6 @@
 """A held launch handed to its own process (`spawn_job`), whose ``JobSpec`` rides stdin
 (`domain/job.py::LaunchedAs`); one held here runs at `runner/entry.py::run_held`."""
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import threading

@@ -1,7 +1,5 @@
 """An outer dataset's ``panel``: its typed cells, and a cell's entry under its spawn."""
 
-from __future__ import annotations
-
 import itertools
 import re
 from collections.abc import Mapping, Sequence

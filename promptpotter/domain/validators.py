@@ -1,7 +1,5 @@
 """An outcome is EVIDENCE, never a control signal: what one costs is decided at the site that raised it."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable

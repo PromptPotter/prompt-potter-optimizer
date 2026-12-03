@@ -1,7 +1,5 @@
 """Stdlib only: the gate imports this before it has chosen its interpreter."""
 
-from __future__ import annotations
-
 import hashlib
 import importlib.metadata
 import json
@@ -99,7 +97,7 @@ class LastGreen:
     def _load(self) -> dict[str, list[str]]:
         try:
             return dict(json.loads(self._store.read_text(encoding="utf-8"))["green"])
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError, ValueError, KeyError, TypeError:
             return {}
 
     def holds(self, name: str, key: str) -> bool:

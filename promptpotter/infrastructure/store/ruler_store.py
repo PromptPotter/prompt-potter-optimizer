@@ -1,7 +1,5 @@
 """The tenant's ONE δ ruler: each election's rows, folded after it; the line count is the version."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, ClassVar
