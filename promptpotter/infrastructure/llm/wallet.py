@@ -1,12 +1,7 @@
 """The wallet door: the host coupon and the one payer rule ([decisions.md](../../../docs/decisions.md)
-§ 0003), below the connectors so a cell's sends go through it too.
-
-Every send on a provider carries its key from here (`sending_key`), the account's own key for it,
-else the box's, which the host's coupon meters; a library's send is handed it too, and none reads
-the process environment. What the coupon has left is DERIVED, from the face (`grant.json`, else the box's
-default) less what the account's charges since the grant say the box's keys paid; nothing counts
-it down.
-"""
+§ 0003), below the connectors so a cell's sends go through it too. Every send carries its key from
+here (`sending_key`), none from the process environment; what the coupon has left is DERIVED from
+its face less what the account's charges since the grant say the box's keys paid."""
 
 from __future__ import annotations
 
@@ -57,7 +52,6 @@ def provider_send(keys: Mapping[str, HeldKey], provider: str) -> ProviderSend:
 
 
 def account_stores(what: str) -> Stores:
-    """The bound account, as the stores its sends draw on."""
     return held(bound_account(what), Stores)
 
 
@@ -78,14 +72,13 @@ def sending_key(provider: str) -> ProviderKey:
     exists; one its ceiling sized refuses the send at its admission, as that ceiling."""
     what = f"a send on {provider}"
     stores = account_stores(what)
-    key = paying_key(stores.api_keys.load(), provider)
-    send = ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider))
-    if key is None:
-        raise send.unpaid()
+    keys = stores.api_keys.load()
+    if (key := paying_key(keys, provider)) is None:
+        raise provider_send(keys, provider).unpaid()
     book = require_spend_book(what).root()
-    if draws_coupon(key.paid_by) and (left := book.coupon_left()).run_out and not book.reserve_is_own():
+    if draws_coupon(key.paid_by) and (left := book.left(host=True)).run_out and not book.reserve_is_own():
         raise AccountWallet(read_coupon(stores), left.budget, grace_usd=settings.UNPRICED_GRACE_USD).refused(
-            send, what="this account"
+            provider_send(keys, provider), what="this account"
         )
     return key
 

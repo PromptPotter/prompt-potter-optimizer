@@ -97,7 +97,7 @@ from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.task_context import CheckinOutput, OriginFinding, checkin_output
 from promptpotter.application.commands import launching, origin_resolving
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
-from promptpotter.application.commands.launching import dispatch_start_checkin, fork_preview, parse_cycle_start
+from promptpotter.application.commands.launching import dispatch_launch, fork_preview, parse_cycle_start
 from promptpotter.application.config_map import bench_defaults_pin
 from promptpotter.application.cycle_reads import served_round
 from promptpotter.application.datasets import ingest, loaders, origin_resolve, startability, tabular_ingest
@@ -136,7 +136,6 @@ from promptpotter.application.initialization import wiring
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
-    OriginIncompleteError,
     arm_plans,
     resolve_cycle_plan,
     resolve_resume,
@@ -381,7 +380,6 @@ from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.presentation.cli import main as cli_main
-from promptpotter.presentation.cli.commands import launch as cli_launch
 from promptpotter.shared.errors import (
     CellUnscoreableError,
     ConflictError,
@@ -2092,7 +2090,10 @@ def test_a_route_no_host_ever_prices_is_reasked_for_one_day_of_its_answer(
 
 
 def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
-    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, knobbed_upload: _KnobbedUpload
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    built_stores: Stores,
+    knobbed_upload: _KnobbedUpload,
 ) -> None:
     # Decided by the server at every door: a draft holding no task and authored prompts buys none
     # from the browser's empty Send or from a `new <file>` naming no task, and only the operator's
@@ -2122,12 +2123,14 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
             )
         )
     assert unowed.value.code == origin_resolving.RESOLVER_NOT_OWED
-    with pytest.raises(OriginIncompleteError):
-        asyncio.run(
-            cli_launch._hold_checkin(
-                cli_main._PARSER.parse_args(["new", "x"]), CommandDispatcher(built_stores), authored.draft_id, None
-            )
-        )
+    with monkeypatch.context() as cli:
+        cli.setattr(sys, "argv", ["promptpotter", "--json", "new", "--draft", authored.draft_id])
+        capsys.readouterr()
+        with pytest.raises(SystemExit):
+            cli_main.main()
+    notes = json.loads(capsys.readouterr().out)["notes"]
+    assert any(note.startswith("Open fields:") for note in notes), notes
+    assert sum("is kept" in note for note in notes) == 1, "the refusal said its kept check-in twice"
     assert not turns, "an empty answer bought a turn the draft does not owe"
     asyncio.run(
         CommandDispatcher(built_stores).dispatch(
@@ -4327,10 +4330,9 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     for attempt in ("first", "retry"):
         with pytest.raises(PayloadInvalidError):
             asyncio.run(
-                dispatch_start_checkin(
-                    built_stores,
+                dispatch_launch(
+                    CommandDispatcher(built_stores, inline=Inline()),
                     CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), attempt, door=Door.HOST),
-                    inline=Inline(),
                 )
             )
         assert not built_stores.tenant_datasets.dataset_dir(uploaded.slug).exists(), (
@@ -4346,10 +4348,9 @@ def test_an_uploads_start_asks_the_mints_refusals_before_its_dataset_lands(
     held_before = sorted((p.name, p.read_bytes()) for p in banks.glob("*") if p.is_file())
     with pytest.raises(SlugTakenError):
         asyncio.run(
-            dispatch_start_checkin(
-                built_stores,
+            dispatch_launch(
+                CommandDispatcher(built_stores, inline=Inline()),
                 CommandCall(StartCheckinPayload(draft_id=uploaded.draft_id), "onto-install", door=Door.HOST),
-                inline=Inline(),
             )
         )
     assert not built_stores.tenant_datasets.dataset_dir("email-tagging").exists(), (

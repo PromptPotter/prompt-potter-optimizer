@@ -617,6 +617,11 @@ _M = TypeVar("_M", bound=BaseModel)
 Sent = Annotated[_M, PlainSerializer(sent, return_type=dict[str, JsonValue])]
 
 
+# The terminal's spelling of a `--set` pair, and of an arm with its knobs after its optimizer.
+SET_GRAMMAR = "PATH=VALUE"
+ARM_GRAMMAR = f"KEY=OPTIMIZER[,{SET_GRAMMAR}…]"
+
+
 class ArmRequest(StrictModel):
     """One arm as asked: its key, and the optimizer it runs with that optimizer's knobs."""
 

@@ -7,6 +7,7 @@ from enum import StrEnum
 from functools import reduce
 from typing import NamedTuple
 
+from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import Job
@@ -14,6 +15,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, usd_text
 from promptpotter.domain.records.money import Hold, claim_id
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
     MONEY_AXES,
@@ -74,7 +76,6 @@ class ProviderSend(NamedTuple):
     key: str
 
     def unpaid(self) -> NoApiKeyError:
-        """THE refusal of a send on *provider* that no key pays."""
         return NoApiKeyError(provider=self.provider, key=self.key)
 
 
@@ -90,7 +91,6 @@ type Send = ProviderSend | BackendCells
 
 
 def sends_draw_coupon(sends: tuple[Send, ...]) -> bool:
-    """Whether a launch sending *sends* draws the coupon: any of them is paid from it."""
     return any(draws_coupon(send.payer) for send in sends)
 
 
@@ -149,8 +149,7 @@ assert ALLOWANCE_STATE_INFO.keys() == set(AllowanceState)
 
 
 class AccountWallet(NamedTuple):
-    """One read of an account's coupon, and what a launch may still hold of it once in-flight
-    reservations are held back."""
+    """One read of an account's coupon, and what a launch may still hold of it."""
 
     coupon: Coupon
     headroom: Budget
@@ -171,7 +170,6 @@ class AccountWallet(NamedTuple):
 
     @property
     def coupon_room(self) -> Budget:
-        """What the coupon may reserve for the launch."""
         return self._coupon_left.budget
 
     @property
@@ -191,8 +189,7 @@ class AccountWallet(NamedTuple):
 
     def refused(self, drawing: Send, *, what: str, declares: Budget | None = None) -> HostAllowanceExhaustedError:
         """THE allowance's refusal, in the terms ``headroom`` is computed from, so the sentence
-        cannot disagree with the arithmetic: what *what* declares against the face, what is drawn
-        and held, the unpriced grace, what is left, and the send that draws it."""
+        cannot disagree with the arithmetic."""
         face, spent = self.coupon.face, self.coupon.spent
         terms = [f"{budget_text(self.coupon.drawn, on=face)} drawn of {budget_text(face)}"]
         if self.held != NOTHING_METERED:
@@ -225,7 +222,7 @@ class AccountWallet(NamedTuple):
 
 
 def launch_contended(subject: str) -> RateLimitedError:
-    """The ``request_slot``→ADMIT window: retryable, as an exhausted ceiling is not."""
+    # The ``request_slot``→ADMIT window: retryable, as an exhausted ceiling is not.
     return RateLimitedError(
         f"Another launch on this account is still being admitted, so {subject} cannot be "
         f"quoted yet. Retry in a moment.",
@@ -248,10 +245,8 @@ def held_wallet(
     money: Money, coupon: Coupon, running: Sequence[Job], *, excluding: str | None, history: UserSpend, grace_usd: float
 ) -> AccountWallet:
     """What the coupon has left past every bill, less what each run in flight may still draw, as
-    *money* stands: a dead producer's hold holds nothing from its death on, swept or not. A job of
-    *running* still at its gate, earlier than *excluding*, quotes it contended: its hold is not
-    written yet. Exclusion is by job, never by hop; *history* is the excluded campaign's own spend,
-    which its ceiling counts."""
+    *money* stands. A job of *running* still at its gate, earlier than *excluding*, quotes it
+    contended; *history* is the excluded campaign's own spend, which its ceiling counts."""
     if coupon.unmetered:
         return AccountWallet(coupon, coupon.face, grace_usd=grace_usd)
     own = next((job for job in running if job.job_id == excluding), None)
@@ -285,8 +280,7 @@ def _unenforceable(
 ) -> BudgetUnenforceableError | None:
     """THE unenforceable test, of a launch and of a set-limits, as `SpendBook.refuse_unpriced`
     would refuse at round 0: cells no rate bounds under a dollar ceiling, the run's own *usd* or
-    the account's allowance (the free tier's cap, or the coupon's dollar *room* on a send that
-    draws it). The allowance is named where it binds, since no run can drop it."""
+    the account's allowance, named where it binds, since no run can drop it."""
     tiered = tier is not None and sends_draw_coupon(sends)
     for send in sends:
         if not isinstance(send, BackendCells) or send.priced:
@@ -328,10 +322,8 @@ def launch_refusal(
 def launch_admitted(
     wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
 ) -> tuple[Budget, Budget]:
-    """Refused WHOLE, never clamped. The admitted budget, then what the coupon reserves for it.
-
-    A run none of whose *sends* draws the coupon is refused nothing here and reserves none of it,
-    so a send on the box's key it did not declare is refused where it is held."""
+    """Refused WHOLE, never clamped: the admitted budget, then what the coupon reserves for it,
+    none for a run none of whose *sends* draws it."""
     refusal = launch_refusal(wallet, declared, sends, tier=tier, refusing=refusing)
     if refusal is not None:
         raise refusal
@@ -374,10 +366,8 @@ def clamped(
 
 def _reserve(budget: Budget, headroom: Budget) -> Budget:
     """What the coupon holds for a run, per money axis: twice the run's ceiling where it caps the
-    axis, at most the coupon's room (`AccountWallet.coupon_room`); else the whole room. A USD
-    ceiling the coupon bounds holds no tokens: every send under it is priced
-    (`SpendBook.refuse_unpriced`), so the dollars bound it. ``None`` where no coupon bounds the
-    axis."""
+    axis, at most the coupon's room; else the whole room. A USD ceiling the coupon bounds holds no
+    tokens: every send under it is priced (`SpendBook.refuse_unpriced`)."""
     priced = budget.usd is not None and headroom.usd is not None
     held: dict[str, float | int | Unbounded] = {}
     for axis in sorted(MONEY_AXES):
@@ -390,7 +380,6 @@ def _reserve(budget: Budget, headroom: Budget) -> Budget:
 
 
 def _nothing_on(face: Budget) -> Budget:
-    """Zero on each unit *face* bounds, unbounded on the rest."""
     return Budget(usd=UNBOUNDED if face.usd is None else 0.0, tokens=UNBOUNDED if face.tokens is None else 0)
 
 
@@ -399,15 +388,9 @@ def _lowest(*values: float | None) -> float | None:
     return min(present) if present else None
 
 
-def _within(declared: Budget, enclosing: Budget) -> Budget:
-    usd = [v for v in (declared.usd, enclosing.usd) if v is not None]
-    tokens = [v for v in (declared.tokens, enclosing.tokens) if v is not None]
-    return Budget(usd=min(usd, default=None), tokens=min(tokens, default=None))
-
-
 class Landed(NamedTuple):
-    """A job in flight on a campaign and the cycle it landed on: that cycle's ledger, relative to
-    the account, which its claim of the cycle names (`claim_id`), and what the cycle metered."""
+    """A job in flight on a campaign, the cycle it landed on, that cycle's ledger (`claim_id`) and
+    what the cycle metered."""
 
     job: Job
     hop: CycleHop
@@ -416,9 +399,8 @@ class Landed(NamedTuple):
 
 
 class CampaignShare(NamedTuple):
-    """A campaign's ceiling as an admission shares it: the hold it stands as (the campaign's
-    directory, relative to the account), the meter it binds, what the campaign metered, and each
-    job in flight landed on one of its cycles, oldest first."""
+    """A campaign's ceiling as an admission shares it: the hold it stands as, the meter it binds,
+    what it metered, and each job in flight landed on one of its cycles, oldest first."""
 
     ceiling: str
     meter: CeilingMeter
@@ -427,7 +409,6 @@ class CampaignShare(NamedTuple):
 
 
 def _live(money: Money, landed: Landed) -> bool:
-    """Its job admitted and its hold held (`Money.leased`): its claim spends on the campaign."""
     return landed.job.admitted and landed.job.job_id in money.open
 
 
@@ -528,15 +509,12 @@ def reshare(
 
 
 class Launching(NamedTuple):
-    """What a launch is admitted against: its account's wallet, and the free tier's dollar cap."""
-
     wallet: AccountWallet
     tier: float | None
 
 
 class Spawned(NamedTuple):
-    """A spawned run's spawner, as its admission reads it: the hold its spawner's book draws on
-    (`draws_on`), what that book has left, and the kind and ledger its spawner files its sends at."""
+    """A spawned run's spawner, as its admission reads it (`draws_on`)."""
 
     parent: str
     room: Remainder
@@ -544,27 +522,43 @@ class Spawned(NamedTuple):
     ledger: str
 
 
-class MoneyAsk(NamedTuple):
-    """One admission of a run or pass sending *sends*, every read it decides on named: *campaign*
-    is what it spends on, *on* the cycle it claims, ``None`` until its cut or mint names one, which
-    lands it (`opening.py::land_job`)."""
+class LaunchAsk(NamedTuple):
+    """What a run's, an arm's or a pass's money admission asks, stated in the process its run
+    holds in (`LaunchRequest.ask`); *at* is the cycle it claims, none where its open mints one."""
 
-    job: Job
+    at: CampaignCycle | None
+    campaign: Campaign | None
     declared: Budget
-    asked: Budget
     sends: tuple[Send, ...]
-    step_rounds: int | None
-    campaign: CampaignShare | None
-    on: Landed | None
-    drawn: Launching | Spawned
+    armed: Budget = Budget()
+    requested: Budget = Budget()
+    step_rounds: int | None = None
+    # An inner run's spawner, whose book's room its ceiling is of and whose hold it draws on.
+    spawner: Spawner | None = None
 
 
-def admit(money: Money, ask: MoneyAsk) -> tuple[list[Hold], HeldBudget]:
+def declare_run_budget(declared: Budget, *, armed: Budget, requested: Budget) -> tuple[Budget, Budget]:
+    """*declared* is the cycle's, its seed laid (`CycleConfig`), so composed BEFORE admission;
+    second, the axes an operator named (*armed*: its campaign's and its cycle's, then
+    *requested*)."""
+    asked = armed.over(requested)
+    return declared.over(asked), asked
+
+
+def admit(
+    money: Money,
+    ask: LaunchAsk,
+    *,
+    job: Job,
+    campaign: CampaignShare | None,
+    on: Landed | None,
+    drawn: Launching | Spawned,
+) -> tuple[list[Hold], HeldBudget]:
     """THE admission of every run and pass, as *money* stands: its hold on the account, its claim
-    of its cycle at its share and the reshare that claim stands in, the lines its door files in one
-    write. A launch is admitted against its wallet; a spawned run against what its spawner's book
-    has left, whose hold binds its sends, refused where that book let it go."""
-    job, declared, campaign, drawn = ask.job, ask.declared, ask.campaign, ask.drawn
+    of *on*'s cycle (``None`` until its cut or mint names one) at its share of *campaign*'s ceiling
+    and the reshare that claim stands in, in one write. A launch draws on its wallet; a spawn on
+    what its spawner's book has left, refused where that book let it go."""
+    declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
         admitted, reserve = launch_admitted(drawn.wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
         # The campaign's ceiling as composed, never as a delegate's claim clamped it: the
@@ -579,29 +573,29 @@ def admit(money: Money, ask: MoneyAsk) -> tuple[list[Hold], HeldBudget]:
             )
         # The spawner's room is spendable from NOW, on top of what the campaign spent.
         spent = NOTHING_METERED if campaign is None else campaign.spent
-        admitted = ceiling = declared.over(_within(declared, drawn.room.bound_over(spent)))
+        room = drawn.room.bound_over(spent)
+        within = Budget(usd=_lowest(declared.usd, room.usd), tokens=_lowest(declared.tokens, room.tokens))
+        admitted = ceiling = declared.over(within)
         reserve, spawned = Budget(), drawn
     share = Budget(usd=ceiling.usd, tokens=ceiling.tokens)
     if campaign is not None:
-        share = _share(share, money, campaign, job, ask.on)
+        share = _share(share, money, campaign, job, on)
     # One write on the book: its hold, its claim, and the reshare its claim stands in.
     lines = [job_hold(job.job_id, reserve, spawned)]
     pending = None
-    if ask.on is not None:
-        lines.append(claim := Hold.claim(job.job_id, ask.on.ledger, share))
-        pending = (claim, ask.on)
+    if on is not None:
+        lines.append(claim := Hold.claim(job.job_id, on.ledger, share))
+        pending = (claim, on)
     if campaign is not None:
-        lines += reshare(money, campaign, ask.asked, asked=ask.asked, pending=pending)
+        lines += reshare(money, campaign, asked, asked=asked, pending=pending)
     return lines, HeldBudget(
-        admitted=admitted, standing=ask.asked, job_id=job.job_id, share=share, step_rounds=ask.step_rounds
+        admitted=admitted, standing=asked, job_id=job.job_id, share=share, step_rounds=ask.step_rounds
     )
 
 
 def job_hold(job_id: str, bound: Budget, spawned: Spawned | None) -> Hold:
-    """THE job's hold on its account, as admission files it: the coupon's reserve for it, which its
-    book and every other launch's wallet read. A *spawned* run's draws on its spawner's, naming the
-    kind its spawner files its sends as and the ledger they land on, where every bill under it is
-    filed too (`MoneyFold._file`)."""
+    """THE job's hold on its account: the coupon's reserve for it. A *spawned* run's draws on its
+    spawner's, naming the kind and ledger its spawner files its sends at (`MoneyFold._file`)."""
     if spawned is None:
         return Hold.account(job_id, bound, parent=None)
     parent, kind, ledger = spawned.parent, spawned.kind, spawned.ledger

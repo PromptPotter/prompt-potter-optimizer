@@ -12,19 +12,13 @@ from pydantic import BaseModel
 
 from promptpotter.application.commands import workspace_edits
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, command_answer
-from promptpotter.application.commands.launching import launched
+from promptpotter.application.commands.launching import dispatch_launch
 from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, FeedVersion, feed_moves_said, feed_versions
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import CommandKind, Door
-from promptpotter.domain.command_payloads import (
-    COMMAND_ID_CHARS,
-    PAYLOAD_MODELS,
-    CommandAcceptedBody,
-    CommandPayload,
-    IngestUploadPayload,
-)
+from promptpotter.domain.command_payloads import COMMAND_ID_CHARS, PAYLOAD_MODELS, CommandAcceptedBody, CommandPayload
 from promptpotter.presentation.api.deps import IdempotencyKeyDep, JobRegistryDep, StoresDep, bounded_read
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
@@ -73,8 +67,7 @@ async def ingest_upload(
     slug: Annotated[str | None, Form(description="Optional slug override.")] = None,
 ) -> DraftCampaignWire:
     """The kind's payload as a form: the file is its ``blob`` and ``filename``."""
-    fields = {"blob": await bounded_read(file), "filename": file.filename or "", "slug": slug}
-    payload = OperatorInputError.validating(IngestUploadPayload, fields)
+    payload = workspace_edits.upload_payload(await bounded_read(file), file.filename or "", slug)
     dispatcher = CommandDispatcher(stores)
     stood = await _stood(dispatcher)
     outcome = await dispatcher.answer(workspace_edits.ingest_upload, CommandCall(payload, key, door=Door.API))
@@ -130,10 +123,9 @@ class _Dispatching:
         if command_id is not None:
             call = replace(call, command_id=command_id)
         stood = await _stood(dispatcher)
-        outcome = await dispatcher.dispatch(call)
-        if self.answers is LaunchAnswer:
-            ran = await launched(outcome.launch, outcome.payload, dispatcher, call.door)
-            outcome = replace(outcome, result=ran)
+        outcome = await (dispatch_launch if self.answers is LaunchAnswer else CommandDispatcher.dispatch)(
+            dispatcher, call
+        )
         await _stamped(response, dispatcher, stood)
         return outcome.answer
 

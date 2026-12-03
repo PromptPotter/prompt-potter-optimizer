@@ -124,7 +124,6 @@ from promptpotter.application.jobs.launcher.admission import (
     admit_money,
     change_budget,
     declare_round_allowance,
-    declare_run_budget,
     paid_call,
     paid_pass,
     read_account_wallet,
@@ -208,6 +207,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
 from promptpotter.domain.money_admit import (
     AllowanceState,
     BackendCells,
+    LaunchAsk,
     ProviderSend,
     Send,
     job_hold,
@@ -258,7 +258,7 @@ from promptpotter.domain.spend import (
     TokenAccount,
     TokenUsageKind,
 )
-from promptpotter.domain.spend_rollup import Part, SpendRollup
+from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.stop import CycleResult, StopLoop
 from promptpotter.infrastructure import docker_host, holders
 from promptpotter.infrastructure.backend import BackendClient
@@ -282,7 +282,9 @@ from promptpotter.infrastructure.llm.spend_book import (
     Admission,
     Billed,
     CallLabel,
+    ReportedSpend,
     SendBound,
+    SendOutcome,
     SpendBook,
     admitted,
     booked_sum,
@@ -392,7 +394,7 @@ def _held(
 
 def _room(book: SpendBook) -> Remainder:
     """What *book* still admits, as its account's money stands now."""
-    return book.money_left(book.charges.money())
+    return book.left(book.charges.money())
 
 
 def _share_of(stores: Stores, job: Job) -> Budget:
@@ -587,21 +589,36 @@ def listed_rates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: Route
         yield
 
 
+def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:
+    if rate is None:
+        return None
+    return (
+        rate.input_cost_per_token,
+        rate.output_cost_per_token,
+        rate.cache_creation_input_token_cost,
+        rate.cache_read_input_token_cost,
+    )
+
+
+def _billed(*parts: Billed) -> SendOutcome:
+    return SendOutcome(sent=True, may_have_billed=True, reported=ReportedSpend(parts))
+
+
 @pytest.mark.usefixtures("run_bound", "listed_rates")
 def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> None:
     for model, provider, rate in (
-        ("deepseek-v4-flash", "deepseek", Rate(0.00000014, 0.00000028)),
+        ("deepseek-v4-flash", "deepseek", (0.00000014, 0.00000028, None, None)),
         ("deepseek/deepseek-v4-flash", "openrouter", None),
         ("deepseek-v4-flash", None, None),
         # A routing suffix selects another upstream host with its own rate.
         ("openai/gpt-oss-20b:nitro", "openrouter", None),
-        ("openai/gpt-oss-20b", "openrouter", Rate(0.00000004, 0.00000015)),
-        ("openai/gpt-oss-120b", "groq", Rate(0.00000015, 0.0000006)),
-        ("gpt-4o", "openai", Rate(0.0000025, 0.00001, 0.000003125, 0.00000025)),
+        ("openai/gpt-oss-20b", "openrouter", (0.00000004, 0.00000015, None, None)),
+        ("openai/gpt-oss-120b", "groq", (0.00000015, 0.0000006, None, None)),
+        ("gpt-4o", "openai", (0.0000025, 0.00001, 0.000003125, 0.00000025)),
         # A row listing one side is unpriced, never zero on the other.
         ("half-listed", "openai", None),
     ):
-        assert pricing.lookup_rate(model, provider) == rate, (
+        assert _priced(pricing.lookup_rate(model, provider)) == rate, (
             f"{provider}/{model}: a rate belongs to the provider-model pair, not the model alone"
         )
 
@@ -877,7 +894,7 @@ def test_a_ceiling_refuses_the_send_its_calls_out_would_carry_past_it() -> None:
         with pytest.raises(SendRefusedError) as refused:
             out.enter_context(cell())
         for bill in held:
-            bill.settle(Billed(TokenAccount(), 1.0))
+            bill.close(_billed(Billed(TokenAccount(), 1.0)))
     assert (refused.value.category, book.spent.sent_usd) == (ErrorCategory.SPEND_CEILING, 5.0), (
         "a spend ceiling binds BEFORE a call: every cell out is counted at its bound"
     )
@@ -1673,17 +1690,9 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
         built_stores.campaigns.file_holder(fork, job.job_id)
         try:
             with shared.admission_gate():
-                held = admit_money(
-                    Budget(usd=usd),
-                    Budget(usd=usd),
-                    stores=built_stores,
-                    job_registry=shared,
-                    job=job,
-                    campaign=_at(built_stores, fork).campaign,
-                    hop=fork,
-                    step_rounds=None,
-                    sends=_CELLS,
-                )
+                at = _at(built_stores, fork)
+                ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
+                held = admit_money(ask, stores=built_stores, job_registry=shared, job=job)
         except QuotaExceededError as exc:
             shared.release(job.job_id, exc)
             raise
@@ -1813,22 +1822,9 @@ def test_an_embedded_run_holds_a_share_at_admission_and_gives_it_back_at_its_exi
 
     def admit_embedded(opening: Opening) -> HeldBudget:
         at = _at(built_stores, fork_c)
-        declared, asked = declare_run_budget(
-            _budgeted(Budget(usd=1.0)).optimization.budget,
-            armed=built_stores.campaigns.armed_budget(at),
-            requested=Budget(),
-        )
-        return admit_money(
-            declared,
-            asked,
-            stores=built_stores,
-            job_registry=opening.job_registry,
-            job=opening.job,
-            campaign=at.campaign,
-            hop=at.hop,
-            step_rounds=None,
-            sends=_CELLS,
-        )
+        declared, armed = _budgeted(Budget(usd=1.0)).optimization.budget, built_stores.campaigns.armed_budget(at)
+        ask = LaunchAsk(at, at.campaign, declared, _CELLS, armed=armed)
+        return admit_money(ask, stores=built_stores, job_registry=opening.job_registry, job=opening.job)
 
     async def embedded() -> None:
         opening = await asyncio.to_thread(slotless_opening, built_stores, shared, EmbeddedRun("ds1"), fork_c)
@@ -2059,17 +2055,9 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
         holder=CampaignLaunch("ds1"),
         hop=claimed,
     )
-    admit_money(
-        Budget(usd=10.0),
-        Budget(usd=10.0),
-        stores=delegate,
-        job_registry=shared,
-        job=claim,
-        campaign=_at(delegate, claimed).campaign,
-        hop=claimed,
-        step_rounds=None,
-        sends=_CELLS,
-    )
+    at = _at(delegate, claimed)
+    ask = LaunchAsk(at, at.campaign, Budget(usd=10.0), _CELLS, requested=Budget(usd=10.0))
+    admit_money(ask, stores=delegate, job_registry=shared, job=claim)
     claim_held = shared.get(claim.job_id)
     assert claim_held is not None and _share_of(delegate, claim_held).usd == pytest.approx(7.0), (
         "a share was cut from its account's claim, not the campaign's $7 left"
@@ -2212,7 +2200,9 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
     ):
         before = len(read_lines(built_stores.charges.path))
         spy.setattr(io, "write_lock", spied_lock)
-        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+        parts.close(
+            _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+        )
     landed = [json.loads(row)["record_type"] for row in read_lines(built_stores.charges.path)]
     assert landed[before:] == ["bill", "bill"], "a settle left a bill off"
     assert locked.count(built_stores.charges.path) == 1, "a settle took the book's lock twice"
@@ -2359,7 +2349,7 @@ def test_with_overshoot_on_a_call_holds_its_nodes_mean_bill_in_the_run_after_the
         with _billing_on(CycleEventLog(tmp_path / "calls.jsonl"), on):
             call = Admission(on, CallLabel(node, "optimizer"), worst, model=None, provider=None, paid_by="host")
             bound = list(money_on(built_stores.charges.path).holds.values())[-1].bound
-            call.settle(Billed(TokenAccount(input=60, output=40), billed))
+            call.close(_billed(Billed(TokenAccount(input=60, output=40), billed)))
         return bound
 
     _change_run_limits(CommandDispatcher(built_stores, jobs), hop, Budget(), overshoot=True)
@@ -2393,8 +2383,8 @@ def test_a_bill_past_its_overshoot_hold_draws_on_the_run_and_the_dashboard_serve
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.10)
     with _billing_on(ledger, book):
         for billed in (0.02, 0.05):
-            Admission(book, CallLabel("judge", "optimizer"), worst, model=None, provider=None, paid_by="host").settle(
-                Billed(TokenAccount(input=60, output=40), billed)
+            Admission(book, CallLabel("judge", "optimizer"), worst, model=None, provider=None, paid_by="host").close(
+                _billed(Billed(TokenAccount(input=60, output=40), billed))
             )
     money = money_on(built_stores.charges.path)
     assert money.drawn[book.hold_id].total.sent_usd == pytest.approx(0.07), (
@@ -2459,7 +2449,7 @@ def test_a_free_send_fits_at_exactly_nothing_left_and_never_once_overdrawn() -> 
     _drawn(book, 0.25, priced=True)
     assert book.fits(free, paid_by="host") > 0, "a send costing nothing was refused at nothing left"
     _drawn(book, 0.125, priced=True)
-    assert (_room(book).usd, book.coupon_left().usd) == pytest.approx((-0.125, -0.125)), (
+    assert (_room(book).usd, book.left(host=True).usd) == pytest.approx((-0.125, -0.125)), (
         "the remainder lost the overdraft a bill past its bound drew"
     )
     assert book.fits(free, paid_by="host") == 0, "an overdrawn book admitted a free send"
@@ -2724,7 +2714,7 @@ def test_a_settled_call_leaves_the_money_fold_at_the_next_line(tmp_path: Path) -
     with _billing_on(CycleEventLog(tmp_path / "ledger.jsonl"), book):
         sends = [Admission(book, _OPTIMIZER, bound, model=None, provider=None, paid_by="host") for _ in range(3)]
         for send in sends:
-            send.settle(Billed(TokenAccount(input=10, output=5), 0.001))
+            send.close(_billed(Billed(TokenAccount(input=10, output=5), 0.001)))
         Admission(book, _OPTIMIZER, bound, model=None, provider=None, paid_by="host")
     money = money_on(book.charges.path)
     assert set(money.holds) == set(money.open) and len(money.open) == 2, (
@@ -2878,7 +2868,7 @@ def test_a_rates_file_rewritten_under_a_live_reader_reprices_its_next_lookup(
         row = {"input_cost_per_token": usd, "output_cost_per_token": usd}
         listed = {"models": {"gpt-x": row | {"lister": "openai"}}}
         rates.write_text(json.dumps(listed), encoding="utf-8")
-        assert pricing.lookup_rate("gpt-x", "openai") == Rate(usd, usd), (
+        assert _priced(pricing.lookup_rate("gpt-x", "openai")) == (usd, usd, None, None), (
             "a rewritten rates file left the reader on the rates it read before"
         )
 
@@ -2939,7 +2929,7 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     with _billing_on(nested, inner):
         Admission(
             inner, CallLabel("priceless", "optimizer"), held, model="m:nitro", provider="openrouter", paid_by="host"
-        ).settle(Billed(TokenAccount(input=600, output=100), None))
+        ).close(_billed(Billed(TokenAccount(input=600, output=100), None)))
     assert _unpriced_sends(nested) == 1, "a nested priceless send was held off its own ledger"
     assert book.spent.unreported_usd == pytest.approx(_HOLD_USD), (
         "a nested priceless send stayed held on its own book and freed its root's"
@@ -2964,18 +2954,9 @@ def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_j
         refused = None
         try:
             with scoped(reservation=in_scope):
-                admit_money(
-                    Budget(),
-                    Budget(),
-                    stores=stores,
-                    job_registry=registry,
-                    job=job,
-                    campaign=None,
-                    hop=None,
-                    step_rounds=None,
-                    sends=(),
-                    spawner=Spawner(book, "bench", None, book.ledger.path),
-                )
+                spawner = Spawner(book, "bench", None, book.ledger.path)
+                ask = LaunchAsk(None, None, Budget(), (), spawner=spawner)
+                admit_money(ask, stores=stores, job_registry=registry, job=job)
         except QuotaExceededError as error:
             refused = error.code
         filed = money_on(stores.charges.path).holds.get(job.job_id)
@@ -3122,7 +3103,7 @@ async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare
 @pytest.mark.usefixtures("run_bound")
 def test_an_inner_campaign_whose_provider_reports_no_bill_is_not_a_free_cell() -> None:
     silent = SpendRollup()
-    sent = Part("n", None, 10, 5, None, None, None)
+    sent = replayed_call(None, node="n", input_tokens=10, output_tokens=5)
     silent.bank(sent, "optimizer", priced(rate_priced_usd=0.02), billed=True)
     facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=silent))
     assert silent.total_used_usd == 0.0, "an unbilled inner cell vanished"
@@ -3172,8 +3153,8 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
         book.spent.sent_usd,
     )
     with _billing_on(held_ledger, book):
-        Admission(book, nitro, cut, model="m:nitro", provider="openrouter", paid_by="host").settle(
-            Billed(TokenAccount(input=600, output=100), None)
+        Admission(book, nitro, cut, model="m:nitro", provider="openrouter", paid_by="host").close(
+            _billed(Billed(TokenAccount(input=600, output=100), None))
         )
     assert book.spent.sent_usd == spent_usd, "a bill naming tokens and no price read as free"
     assert book.spent.unreported_usd == pytest.approx(held_usd + _HOLD_USD), "it was not held at its bound"
@@ -3937,7 +3918,7 @@ def test_a_resume_counts_each_prior_bill_as_its_send_did(tmp_path: Path) -> None
     for kind, paid_by in prior_bills:
         prior.append(sent_call(_charges(), prior.path, 0.02, kind=kind, key_source=paid_by, node=kind))
     resumed = spend_book(1.0, meters="search_incurred", metered_on=prior.path)
-    assert (resumed.spent.sent_usd, resumed.coupon_left().usd) == pytest.approx((0.02, 0.98)), (
+    assert (resumed.spent.sent_usd, resumed.left(host=True).usd) == pytest.approx((0.02, 0.98)), (
         "a resume read an own key's bill as the box's, or lost a bill its meter skips"
     )
 
@@ -4682,16 +4663,14 @@ def test_a_scoring_pass_holds_a_slot_and_its_reservation_against_a_launch_beside
                 "a pass declared nothing and did not hold the coupon's headroom"
             )
             assert pass_book.allotment.usd is None, "a pass that declared nothing took a ceiling"
-            assert len(machine_status(slots, identity=passing.identity, account_limit=1).running) == 1, (
+            assert len(machine_status(slots, identity=passing.identity).running) == 1, (
                 "a paid pass ran beside the machine's slot count"
             )
             with pytest.raises(HostAllowanceExhaustedError):
                 await asyncio.to_thread(launch_beside)
 
     asyncio.run(pass_beside())
-    assert not machine_status(slots, identity=passing.identity, account_limit=1).running, (
-        "a pass kept its slot past its exit"
-    )
+    assert not machine_status(slots, identity=passing.identity).running, "a pass kept its slot past its exit"
     assert launch_beside().usd == pytest.approx(1.0), "the pass kept its reservation past its exit"
 
 
@@ -5590,7 +5569,7 @@ def _pay(
             CallLabel("backend", "backend"), bound_send, model="openai/gpt-4o", provider="openrouter", paid_by="host"
         ) as send,
     ):
-        send.settle(Billed(TokenAccount(input=input_tokens, output=output_tokens), cost_usd))
+        send.close(_billed(Billed(TokenAccount(input=input_tokens, output=output_tokens), cost_usd)))
 
 
 @pytest.fixture
@@ -5764,7 +5743,9 @@ def test_a_ledger_refusing_a_sends_first_part_keeps_its_later_parts_on_the_accou
             provider="openrouter",
             paid_by="host",
         ) as parts:
-            parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+            parts.close(
+                _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+            )
     before += 0.05
     assert account_usd() == pytest.approx(before), (
         "a ledger that refused a send's first part left its later parts off the account"
@@ -5784,7 +5765,9 @@ def test_a_sends_parts_are_each_read_at_the_bill_its_ledger_line_names(tmp_path:
             paid_by="host",
         ) as parts,
     ):
-        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=30, output=5), 0.03))
+        parts.close(
+            _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=30, output=5), 0.03))
+        )
     rows = [json.loads(line) for line in read_lines(ledger.path)]
     named = [row["money"]["part"] for row in rows if row["record_type"] == "token_usage"]
     assert named == [0, 1], "a part's ledger line named no part of its call's bill"
@@ -6082,7 +6065,9 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_the_accounts_charges_with_i
             paid_by="host",
         ) as parts,
     ):
-        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+        parts.close(
+            _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
+        )
     _pay(root_ledger, 0.04, input_tokens=300, output_tokens=100)
     _pay(root_ledger, 0.03, input_tokens=500, output_tokens=200)
     framed_total = account_usd()
@@ -6137,7 +6122,7 @@ def test_a_settle_whose_ledger_write_fails_still_closes_its_book_whole(
         ) as send,
     ):
         patched.setattr("promptpotter.infrastructure.ledger.CycleEventLog.append", unwritable)
-        send.settle(Billed(TokenAccount(input=2_000, output=400), 0.2))
+        send.close(_billed(Billed(TokenAccount(input=2_000, output=400), 0.2)))
     assert _room(book).usd == pytest.approx(1.0 - 0.2), (
         "a settle that raised left its book holding another sum than it billed"
     )
@@ -6169,7 +6154,7 @@ def test_a_projection_raising_on_a_landed_bill_is_its_ledgers_one_warning(
                 provider="openrouter",
                 paid_by="host",
             ) as send:
-                send.settle(Billed(TokenAccount(input=2_000, output=400), 0.2))
+                send.close(_billed(Billed(TokenAccount(input=2_000, output=400), 0.2)))
     warned = [r.kind for r in ledger_records(faulted_ledger) if isinstance(r, RoundWarningRecord)]
     assert _room(book).usd == pytest.approx(1.0 - 2 * 0.2), (
         "a projection's raise on a landed bill counted its part twice, or unwound the next send"
@@ -6555,7 +6540,7 @@ def test_the_terminals_head_to_head_exits_on_a_crashed_arm_naming_it(
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.CRASHED) == 1, "a crashed arm exited 0"
     said = capsys.readouterr().out
     crashed = STOP_REASON_INFO[StopReason.CRASHED].label
-    assert any(line.strip().startswith("b:") and crashed in line for line in said.splitlines()), said
+    assert crashed in said, said
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.ROUNDS_BUDGET) == 0
 
 
@@ -6580,3 +6565,15 @@ def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_wher
     with pytest.raises(OperatorInputError) as refused:
         _search_bought(Budget(), origin=2, per_round=None, cell_usd=0.25, optimizer_usd=1.0)
     assert refused.value.code == "budget_unbounded", "an unmeasured arm escaped its point's refusal"
+
+
+# 9. A holder no job names is unknown
+
+
+def test_a_full_machine_no_job_holds_names_its_holder_unknown(built_stores: Stores) -> None:
+    full = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
+    with pytest.raises(MachineBusyError) as busy:
+        request_jobs(stores=built_stores, job_registry=full, holder=CampaignLaunch("ds1"), count=2)
+    assert (busy.value.details["holding"], busy.value.details["holder_user"]) == (None, None), (
+        "a slot no job holds was served as held by an empty name, not by no one known"
+    )

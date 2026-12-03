@@ -101,8 +101,7 @@ def sweep_dead_cycles(projects_root: Path) -> None:
 
 def sweep(projects_root: Path) -> None:
     """Every reclaim of what a dead producer left: no read stamps or deletes any of it, nor waits
-    on it. This files its runs' ends (`JobRegistry.reap_orphans`), which held nothing from its
-    death on, then reclaims its containers and its lock."""
+    on it. Its runs' ends first (`JobRegistry.reap_orphans`), then its containers and its lock."""
 
     def orphans() -> list[str]:
         undeleted = reclaim_orphan_sandboxes(projects_root)
@@ -125,8 +124,7 @@ async def periodic_sweep(projects_root: Path, *, interval_s: float = SWEEP_EVERY
     list at most a day old, and the route answers, whose one refresher this loop is. At boot the
     prices alone, so a restart serves no day-old one; the reclaim waits a tick: every read derives
     what a dead producer left, so no first page waits on it."""
-    prices = [functools.partial(_recorded, projects_root, name, run) for name, run in _PRICES]
-    steps = prices
+    steps = prices = [functools.partial(_recorded, projects_root, name, run) for name, run in _PRICES]
     while True:
         for step in steps:
             await asyncio.to_thread(step)

@@ -114,18 +114,14 @@ export interface UserSettings {
 /** Usage against the next launch's machine gates; the money is `/auth/coupon`'s. */
 export interface QuotaStatus {
   concurrent_running: number;
-  /** This account's launches waiting for a machine slot. They count against
-   * `max_concurrent_cycles` exactly as running ones do. */
+  /** This account's queued launches; they count as running ones do. */
   concurrent_queued: number;
   max_concurrent_cycles: number;
-  /** Whether this caller may move `max_concurrent_cycles` through `set-concurrent-
-   * cycles`. False for any caller but the host account with the budget
-   * capability. */
+  /** Whether this caller may `set-concurrent-cycles`. */
   max_concurrent_cycles_writable: boolean;
   /** The machine's `MACHINE_RUN_CAPACITY`. */
   ceiling: number;
-  /** `machine` while `max_concurrent_cycles` is above `ceiling`; null where the
-   * account's own limit is the one that binds. */
+  /** `machine` while `max_concurrent_cycles` is above `ceiling`; else null. */
   bound: 'throttle' | 'machine' | null;
   campaigns_today: number;
   max_campaigns_per_day: number;
@@ -151,16 +147,11 @@ export interface CouponStatus {
 /** What an account, or one campaign's share of it, was billed over its whole
  * life. */
 export interface LifetimeSpend {
-  /** What the providers REPORTED they billed, over every cycle, fork and forwarded
-   * inner run, plus what a deleted cycle banked, as a person reads it: `≥`
-   * where a token no rate prices makes it a floor. Never an estimate: a call
-   * priced off our rate table and one with no price are `caveats`. */
+  /** What the providers REPORTED they billed, `≥` where it is a floor. */
   bill: string;
-  /** Every token the sends billed, priced or not: what a token allowance counts. */
+  /** Every token the sends billed, priced or not. */
   billed_tokens: number;
-  /** What the allowance draws beyond the bill, a line each: the unpriced tokens,
-   * the rate-priced calls, the unpriced calls' held bound; empty where the
-   * bill is the whole story. */
+  /** What the allowance draws beyond the bill, a line each. */
   caveats: string[];
 }
 
@@ -230,77 +221,48 @@ export interface CycleHop {
 }
 
 export interface MachineStatusResponse {
-  /** Campaigns the machine admits right now. Resolved per read against the same
-   * rule a launch is admitted on, and lowered from the operator's ceiling
-   * while the shared provider throttle is saturated. */
+  /** Campaigns the machine admits now: `ceiling`, lowered while the throttle
+   * stalls. */
   capacity: number;
-  /** The operator's `MACHINE_RUN_CAPACITY` — set in the server environment and
-   * writable nowhere else. `capacity` never exceeds it, and neither may an
-   * account's limit. */
+  /** The operator's `MACHINE_RUN_CAPACITY`, set in the server environment. */
   ceiling: number;
-  /** `throttle` while `capacity` is below `ceiling`; null where the machine admits
-   * its whole ceiling. */
+  /** `throttle` while `capacity` is below `ceiling`; else null. */
   bound: 'throttle' | 'machine' | null;
-  /** Slots held machine-wide, whoever holds them — the occupancy figure, which
-   * `running` may list fewer of. */
+  /** Slots held machine-wide, whoever holds them; `running` may list fewer. */
   occupied: number;
-  /** The held slots this caller may see, oldest first — live campaigns and paid
-   * scoring passes alike. Every slot under `MACHINE_STATUS_SCOPE=all` or to
-   * the host; otherwise the caller's own, another account's being counted in
-   * `occupied` alone. */
+  /** The held slots this caller may see, oldest first: every slot under
+   * `MACHINE_STATUS_SCOPE=all` or to the host, else the caller's own. */
   running: MachineSlot[];
-  /** Launches waiting for a slot, machine-wide — a count, not a list. Who they
-   * belong to is deliberately not served; `queue` carries the caller's own. */
+  /** Launches waiting for a slot, machine-wide; `queue` lists the caller's own. */
   queued: number;
-  /** True iff `occupied` reaches `capacity` — no slot free for anyone, the caller
-   * included. A launch is then QUEUED rather than refused, so this reads as
-   * 'you will wait', not 'you cannot start'. */
+  /** True iff `occupied` reaches `capacity`: a launch then queues. */
   busy: boolean;
-  /** The CALLER's own waiting launches, oldest first — everything a client needs to
-   * say 'queued, position 3' and to offer a cancel. Own is the PRINCIPAL that
-   * launched them, the test `cancel-queued` applies. Other entries are
-   * counted in `queued` and never listed. */
+  /** The CALLER's own waiting launches, oldest first. */
   queue: MachineQueueEntry[];
-  /** The CALLER's own launches refused today, newest first. A launch that queued
-   * was answered before it was refused, so this is where its refusal is read. */
+  /** The CALLER's own launches refused today, newest first. */
   refused: MachineRefusal[];
-  /** The caller's own limit on concurrent campaigns, which `account_bound` words. */
-  max_concurrent_cycles: number;
-  /** `machine` where the caller's own limit is above `ceiling`, so the machine is
-   * what binds them; null where their own limit does. */
-  account_bound: 'throttle' | 'machine' | null;
-  /** Each job file no count above includes, with why it does not load: a run it
-   * names may hold a slot the machine cannot see. Served where every slot is. */
+  /** Each job file no count includes, with why it does not load. */
   unloadable: string[];
-  /** Each periodic step (the sweep, its orphans, the rates, the route answers)
-   * whose last pass, in any process, raised, left a cycle unread, or priced
-   * off a list or a route answer it could not refresh (with its age), with
-   * what: it stands until a pass runs clean. Served where every slot is. */
+  /** Each periodic step whose last pass left a fault, with what. */
   unswept: string[];
-  /** A landing in progress, `busy` and the caller's place in `queue` — a fact about
-   * the NEXT launch, never about a run in view; null where a slot is free and
-   * nothing of theirs waits. */
+  /** A landing, `busy` or the caller's place in `queue`: a fact about the NEXT
+   * launch; else null. */
   notice: Said | null;
 }
 
 /** One held slot, whoever holds it: a campaign run or a paid verb's scoring pass. */
 export interface MachineSlot {
   job_id: string;
-  /** The job in words (`Job.what`), worded once for every surface: a run's
-   * `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the
-   * cycle or workspace it scores. */
+  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or
+   * a pass's verb and target. */
   what: string;
-  /** WHAT holds the slot, by `kind`: a `campaign_launch` or a `scoring_pass` (a
-   * paid verb outside any run). */
+  /** WHAT holds the slot: a `campaign_launch` or a `scoring_pass`. */
   holder: CampaignLaunch | ScoringPass;
-  /** The cycle the job holds, which `/hierarchy` serves as a cycle entry with its
-   * run phase — `scoring` for a pass on it; null for a fresh mint and a pass
-   * scoring no cycle. */
+  /** The cycle the job holds; null for a fresh mint or a cycle-less pass. */
   cycle: CycleHop | null;
   /** user_id of the account whose job holds the slot */
   user: string;
-  /** The CALLER's account holds it — a delegate's job is its owner's. The test a
-   * surface listing the account's own jobs filters on. */
+  /** The CALLER's account holds it (a delegate's job is its owner's). */
   mine: boolean;
   /** Where the holder is: still starting, or running. */
   stage: 'starting' | 'running';
@@ -327,25 +289,21 @@ export interface ScoringPass {
 /** Always a launch: a scoring pass finding no slot is refused, never queued. */
 export interface MachineQueueEntry {
   job_id: string;
-  /** The job in words (`Job.what`), worded once for every surface: a run's
-   * `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the
-   * cycle or workspace it scores. */
+  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or
+   * a pass's verb and target. */
   what: string;
   created_at: string;
-  /** 1-based place in the machine-wide drain order at the moment of this read.
-   * Least-served-first, so it moves as other accounts start and finish — it
-   * is where this launch stands now, not a countdown. */
+  /** 1-based place in the machine-wide drain order now, not a countdown. */
   position: number;
 }
 
 export interface MachineRefusal {
   job_id: string;
-  /** The job in words (`Job.what`), worded once for every surface: a run's
-   * `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the
-   * cycle or workspace it scores. */
+  /** The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or
+   * a pass's verb and target. */
   what: string;
-  /** When the launch was refused */
-  released_at: string;
+  /** When the launch was refused; null where no release was stamped */
+  released_at: string | null;
   /** The refusal, in the words the launch's own error carried */
   reason: string;
 }
@@ -2860,7 +2818,9 @@ export interface SpendRollup {
   unpriced_tokens: number;
 }
 
-/** One spend sub-bucket: a spend kind's, or one node's. */
+/** A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,
+ * ``rate_priced_usd`` our rate's price of the calls none billed,
+ * ``incurred_usd`` both and cache hits too. */
 export interface SpendBucket {
   used_usd: number;
   rate_priced_usd: number;
@@ -5665,7 +5625,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "51ddeea4884ff47c";
+export const SERVED_CONTRACT = "80702b36ddeb3500";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
