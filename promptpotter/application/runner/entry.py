@@ -367,7 +367,7 @@ async def run_job(spec: JobSpec) -> StopOutcome | None:
     # declares itself leaves the cycle free.
     if (adopted := await asyncio.to_thread(job_registry.adopt, spec.job_id)) is None:
         return None
-    opening = Opening.of(stores, job_registry, adopted)
+    opening = Opening(stores, job_registry, adopted)
     tell_spawner()
     try:
         async with AsyncExitStack() as closing:

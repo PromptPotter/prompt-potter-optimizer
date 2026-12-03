@@ -12,7 +12,7 @@ import dataclasses
 import importlib
 import json
 import sys
-from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
+from collections.abc import Callable, Coroutine, Iterable, Mapping
 from pathlib import Path
 from types import UnionType
 from typing import Annotated, Any, Literal, NamedTuple, TypeAliasType, Union, cast, get_args, get_origin
@@ -21,9 +21,11 @@ from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import CommandKind, NextAct, ReadKind
+from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
+    ARM_GRAMMAR,
     PAYLOAD_MODELS,
+    SET_GRAMMAR,
     ArchiveMode,
     CliSpelled,
     CommandAddressed,
@@ -341,11 +343,6 @@ def budget_from_args(args: argparse.Namespace) -> Budget:
     return Budget().over(*(axis for axis in given if axis is not None))
 
 
-# The pair `launch.py::_pairs` splits: a `--set`, and each knob of an `--arm` after its optimizer.
-SET_GRAMMAR = "PATH=VALUE"
-ARM_GRAMMAR = f"KEY=OPTIMIZER[,{SET_GRAMMAR}…]"
-
-
 def _int_list_arg(raw: str) -> list[int]:
     try:
         return [int(part) for part in raw.split(",") if part.strip()]
@@ -439,20 +436,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "head_to_head": "the `head-to-head` verb mints one; a FILE form launches one campaign",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
-        help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A "
-        "name uses an authored datasets/<name>/; a file is ingested → "
-        "origin-resolved → committed as a tenant dataset → run (headless parity "
-        "with the web onboarding). Every invocation mints a brand-new campaign "
-        "(campaign_id is timestamp-derived — collision-free, no discriminator).",
+        help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
+        "origin-resolved and committed as a tenant dataset, then run, as the web onboarding does.",
         args=(
-            Arg(
-                "dataset",
-                nargs="?",
-                default=None,
-                help="Dataset name under ./datasets/ OR a path to a raw file (CSV). "
-                "A name reads datasets/<name>/{pipeline,campaign}.yaml; a file is "
-                "ingested → origin-resolved → committed as a tenant dataset → run.",
-            ),
+            Arg("dataset", nargs="?", default=None, help="A dataset name, or a path to a raw file."),
             Arg(
                 "--config", default=None, help="A definition file whose `campaign` section replaces the dataset's own."
             ),
@@ -539,17 +526,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Continue the active campaign. Bare `resume` picks up where it "
         "left off; flags handle rewind and divergence.",
         args=(
-            Arg(
-                StartRunPayload.cli_spelling("campaign_id"),
-                default="",
-                help="Campaign id, 6-hex suffix, or unambiguous prefix (default: the active one). Its "
-                "cycle's own session is resumed; the active pointer is not consulted.",
-            ),
-            Arg(
-                StartRunPayload.cli_spelling("cycle_id"),
-                default="",
-                help="Cycle id (default: the active one, or the named campaign's only cycle).",
-            ),
+            ACTIVE_CAMPAIGN,
+            ACTIVE_CYCLE,
             Arg(
                 StartRunPayload.cli_spelling("mode.from_round"),
                 dest="resume_from_round",
@@ -938,13 +916,10 @@ def main() -> None:
             # One stream: the refusal is the answer, and stderr stays empty of it.
             print(json.dumps(refused.model_dump(mode="json")))
         else:
-            # Its acts in this terminal's verbs and flags, then its notes.
-            acts = cast(
-                "Callable[[Sequence[NextAct]], list[str]]",
-                imported("promptpotter.application.views.render", "phase:acts_line"),
+            said = cast(
+                "Callable[[Refusal], str]", imported("promptpotter.application.views.render", "phase:refusal_text")
             )
-            said = [f"Error: {refused.message}", *acts(refused.next_acts), *refused.notes]
-            print("\n\n".join(said), file=sys.stderr)
+            print(said(refused), file=sys.stderr)
         # A pause that reached a paid pass banked its cells, so it exits paused, as a run's does.
         stopped = cast(
             "type[PotterError]", imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError")

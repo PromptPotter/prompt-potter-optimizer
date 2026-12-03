@@ -132,7 +132,7 @@ async def test_a_dead_price_list_stands_in_machine_status_and_is_tried_once_a_da
             await asyncio.to_thread(left.acquire)
         await asyncio.to_thread(passed.acquire)
         holding[0] = True
-        served = machine_status(jobs, identity=default_identity(), account_limit=1).unswept
+        served = machine_status(jobs, identity=default_identity()).unswept
         return [line for line in served if line.startswith(f"{RATES_STEP}: ")]
 
     sweeping = asyncio.create_task(periodic_sweep(built_stores.projects_root, interval_s=0))
@@ -174,7 +174,7 @@ async def _route_answers_after_a_boot_pass(projects_root: Path, jobs: JobRegistr
             await asyncio.to_thread(recorded.wait)
         finally:
             sweeping.cancel()
-    served = machine_status(jobs, identity=default_identity(), account_limit=1).unswept
+    served = machine_status(jobs, identity=default_identity()).unswept
     return [line for line in served if line.startswith(f"{ROUTE_ANSWERS_STEP}: ")]
 
 

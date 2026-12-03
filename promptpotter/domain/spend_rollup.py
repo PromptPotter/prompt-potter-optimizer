@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import NamedTuple, get_args
+from typing import get_args
 
 from pydantic import Field, PrivateAttr, field_validator
 
@@ -42,11 +42,9 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class SpendBucket(StrictModel):
-    """One spend sub-bucket: a spend kind's, or one node's.
-
-    ``used_usd`` is the BILL providers reported, ``rate_priced_usd`` our rate table's price of the
-    calls none billed, and ``incurred_usd`` counts both and prices cache hits too.
-    """
+    """A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,
+    ``rate_priced_usd`` our rate's price of the calls none billed, ``incurred_usd`` both and cache
+    hits too."""
 
     used_usd: float = 0.0
     rate_priced_usd: float = 0.0
@@ -91,11 +89,8 @@ class SpendBucket(StrictModel):
             return reading
         return reading.model_copy(update={"badge": f"{reading.badge} ·w{self.cache_write_tokens}"})
 
-    def bank(self, part: Part, price: CallPrice, *, billed: bool) -> None:
-        usd = price.usd
-        in_tok = part.input_tokens
-        out_tok = part.output_tokens
-
+    def bank(self, part: TokenUsageRecord, price: CallPrice, *, billed: bool) -> None:
+        usd, in_tok, out_tok = price.usd, part.input_tokens, part.output_tokens
         if usd is not None:
             self.incurred_usd = round(self.incurred_usd + usd, 6)
         elif in_tok or out_tok:
@@ -129,42 +124,13 @@ def _bucket_per_kind() -> dict[TokenUsageKind, SpendBucket]:
     return {kind: SpendBucket() for kind in get_args(TokenUsageKind.__value__)}
 
 
-class Part(NamedTuple):
-    """One send's part or replay as a rollup banks it, its price aside: a sent part's is its bill's
-    on the account's book (`priced_spend`), a replay's its own."""
-
-    node: str
-    role: MeasurementRole | None
-    input_tokens: int
-    output_tokens: int
-    reasoning_tokens: int | None
-    cache_read_tokens: int | None
-    cache_write_tokens: int | None
-
-    @classmethod
-    def of(cls, record: TokenUsageRecord) -> Part:
-        return cls(
-            record.node,
-            record.role,
-            record.input_tokens,
-            record.output_tokens,
-            record.reasoning_tokens,
-            record.cache_read_tokens,
-            record.cache_write_tokens,
-        )
-
-
 def _absorb_into[K](buckets: dict[K, SpendBucket], other: Mapping[K, SpendBucket]) -> None:
     for key, theirs in other.items():
         spend_slot(buckets, key, SpendBucket).absorb(theirs)
 
 
 class SpendRollup(StrictModel):
-    """A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.
-
-    A budget caps ``total_used_usd`` and ``total_rate_priced_usd`` together; ``total_incurred_usd``
-    prices cache hits too.
-    """
+    """A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them."""
 
     by_kind: dict[TokenUsageKind, SpendBucket] = Field(default_factory=_bucket_per_kind)
     total_used_usd: float = 0.0
@@ -174,7 +140,6 @@ class SpendRollup(StrictModel):
     total_tokens_used: int = 0
     # >0 means the two USD totals above are a floor, not the total.
     unpriced_tokens: int = 0
-    # Folded in `bank`, never a `@computed_field`: that serializes but does not round-trip on resume.
 
     # Outside every total and off the wire: only the readout's stop reads them. A `{}` default, never
     # `default_factory`: pydantic signature-inspects a private factory on every instance.
@@ -187,8 +152,9 @@ class SpendRollup(StrictModel):
     def _every_kind(cls, held: dict[TokenUsageKind, SpendBucket]) -> dict[TokenUsageKind, SpendBucket]:
         return _bucket_per_kind() | held
 
-    def bank(self, part: Part, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
-        """*part* at *price*, filed as *kind*; *billed* where a bill closed it, not a replay."""
+    def bank(self, part: TokenUsageRecord, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
+        """*part* (a sent part, priced by its bill on the account's book, or a replay) at *price*,
+        filed as *kind*; *billed* where a bill closed it."""
         buckets = [self.by_kind[kind]]
         if part.node.startswith(NESTED_NODE_PREFIX):
             node = part.node.removeprefix(NESTED_NODE_PREFIX)
@@ -208,7 +174,6 @@ class SpendRollup(StrictModel):
         self._retotal()
 
     def _retotal(self) -> None:
-        # Over every kind, never a hand-named pair: a bucket left out is spend the cap cannot see.
         buckets = self.by_kind.values()
         self.total_used_usd = round(sum(b.used_usd for b in buckets), 6)
         self.total_rate_priced_usd = round(sum(b.rate_priced_usd for b in buckets), 6)
@@ -230,11 +195,6 @@ class SpendRollup(StrictModel):
     def by_nested_node(self) -> Mapping[str, SpendBucket]:
         """What nested runs billed onto this ledger, by THEIR node (``NESTED_NODE_PREFIX`` off)."""
         return self._by_nested_node
-
-    @property
-    def incurred_unpriced_tokens(self) -> int:
-        """>0 ⇒ the incurred cost is understated, so an L4 cell dividing by it is refused."""
-        return sum(b.incurred_unpriced_tokens for b in self.by_kind.values())
 
     @property
     def sent_usd(self) -> float:

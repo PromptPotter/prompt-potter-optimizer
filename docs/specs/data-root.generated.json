@@ -2983,7 +2983,7 @@
       ],
       "shape": {
         "$defs": {
-          "RateBody": {
+          "Rate": {
             "additionalProperties": false,
             "description": "One row of `rates.json`, USD per token; ``lister``, the provider listing a bare name.",
             "properties": {
@@ -3048,12 +3048,12 @@
               "input_cost_per_token",
               "output_cost_per_token"
             ],
-            "title": "RateBody",
+            "title": "Rate",
             "type": "object"
           }
         },
         "additionalProperties": false,
-        "description": "The bundled floor and the home's cache alike: a name to its one rate body. The cache also\nholds its last try (the once-a-day key), when upstream last answered, and the fault of a try\nsince; a cache that does not load is dropped and fetched again, so its shape moves freely.",
+        "description": "The bundled floor and the home's cache alike; the cache also holds its last try (the\nonce-a-day key), when upstream last answered, and the fault of a try since.",
         "properties": {
           "fault": {
             "anyOf": [
@@ -3081,7 +3081,7 @@
           },
           "models": {
             "additionalProperties": {
-              "$ref": "#/$defs/RateBody"
+              "$ref": "#/$defs/Rate"
             },
             "title": "Models",
             "type": "object"
@@ -3652,7 +3652,7 @@
       "shape": {
         "$defs": {
           "ListedHost": {
-            "description": "One host's row on a route's listing: its tag, the name a reply gives the host that served\nit (`ChatReply.served_by`, the listing's ``provider_name``), and its price; ``tiers`` ``None``\nwhere the row's price bounds nothing (unlisted, or OpenRouter's \"decided per request\").",
+            "description": "One host's row on a route's listing (*name* is `ChatReply.served_by`); ``tiers`` ``None``\nwhere the row's price bounds nothing (unlisted, or OpenRouter's \"decided per request\").",
             "properties": {
               "max_output": {
                 "anyOf": [
@@ -3733,7 +3733,7 @@
             "type": "object"
           }
         },
-        "description": "What a fetch of a route's listing answered, and when: every host it lists, whatever a send\npins (``None`` where the gateway lists no such model, or no row a reader reads), an *outage*\nwhere none was fetched, keeping the last. It names its route, which the one refresher reads\nback (`refresh_route_answers`), and *since*, its route's first answer of that fate, which a\nre-fetch answering the same keeps.",
+        "description": "What a fetch of a route's listing answered, and when (``listed`` ``None`` where the gateway\nlists no such model), an *outage* where none was fetched, keeping the last; *since* is its\nroute's first answer of that fate.",
         "properties": {
           "at": {
             "title": "At",

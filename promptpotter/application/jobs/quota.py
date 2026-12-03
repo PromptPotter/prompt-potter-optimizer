@@ -34,26 +34,17 @@ from promptpotter.shared.worded import Worded
 _rate_buckets: dict[str, tuple[float, float]] = {}  # bucket key → (tokens, last_refill_ts)
 _rate_lock = threading.Lock()
 
-# Sized above a person opening every tab in a row, each mount firing its reads at once
-# (`e2e/cold/first-run.spec.ts`'s tab sweep is the probe), then two tabs re-asking what the feed moved.
-_READ_BURST = 300.0
-_READ_PER_S = 20.0
 
-
-def _refilled(bucket: str, *, burst: float, per_s: float, now: float) -> float:
-    """What *bucket* holds at *now*; the caller holds ``_rate_lock``."""
-    held, last = _rate_buckets.get(bucket, (burst, now))
-    return min(burst, held + (now - last) * per_s)
-
-
-def _consume_rate_token(bucket: str, *, burst: float, per_s: float) -> bool:
-    """One token or none: a refused ask takes nothing from the bucket."""
+def _draw(bucket: str, *, burst: float, per_s: float, asked: float, take: bool) -> float:
+    """What *bucket* holds now, *asked* tokens taken from it where it holds them and *take*: a refused
+    ask takes nothing."""
     now = time.monotonic()
     with _rate_lock:
-        held = _refilled(bucket, burst=burst, per_s=per_s, now=now)
-        taken = held >= 1
-        _rate_buckets[bucket] = (held - 1 if taken else held, now)
-        return taken
+        held, last = _rate_buckets.get(bucket, (burst, now))
+        held = min(burst, held + (now - last) * per_s)
+        if take and held >= asked:
+            _rate_buckets[bucket] = (held - asked, now)
+        return held
 
 
 class _Meter(NamedTuple):
@@ -70,33 +61,22 @@ def _new_campaign(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> bo
     return not stores.identity.host and launch_campaign(holder, hop) is None
 
 
-def _verb_meter(stores: Stores, verb: str) -> _Meter | None:
-    if stores.identity.host:
-        return None
-    return _Meter(f"{verb}:{stores.identity.user_id}", f"Too many {verb} requests; slow down and retry shortly.")
-
-
 def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Meter | None:
+    user = stores.identity.user_id
     match holder:
         case CampaignLaunch():
             if not _new_campaign(stores, holder, hop):
                 return None
-            return _Meter(
-                f"launch:{stores.identity.user_id}", "Too many campaign launches; slow down and retry shortly."
-            )
-        case ScoringPass(pass_kind=pass_kind):
-            return _verb_meter(stores, pass_kind)
-        case PaidCall(bucket=bucket):
-            return _verb_meter(stores, bucket)
+            return _Meter(f"launch:{user}", "Too many campaign launches; slow down and retry shortly.")
+        case ScoringPass(pass_kind=verb) | PaidCall(bucket=verb):
+            if stores.identity.host:
+                return None
+            return _Meter(f"{verb}:{user}", f"Too many {verb} requests; slow down and retry shortly.")
         # Neither asks the slot door: an embedded run is a declared exemption (`opening.py::slotless_opening`).
         case EmbeddedRun() | InnerRun():
             return None
         case _:
             assert_never(holder)
-
-
-def _metered_held(meter: _Meter, now: float) -> float:
-    return _refilled(meter.bucket, burst=settings.USER_RATE_BURST, per_s=settings.USER_RATE_PER_MIN / 60.0, now=now)
 
 
 @contextmanager
@@ -106,50 +86,40 @@ def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked:
     if (meter := _slot_meter(stores, holder, hop)) is None:
         yield
         return
-    with _rate_lock:
-        held = _metered_held(meter, time.monotonic())
-    if held < asked:
-        raise RateLimitedError(meter.refusal, retry_after_s=(asked - held) * 60.0 / settings.USER_RATE_PER_MIN)
+    per_min = settings.USER_RATE_PER_MIN
+    rate = {"burst": settings.USER_RATE_BURST, "per_s": per_min / 60.0, "asked": asked}
+    if (held := _draw(meter.bucket, **rate, take=False)) < asked:
+        raise RateLimitedError(meter.refusal, retry_after_s=(asked - held) * 60.0 / per_min)
     yield
-    now = time.monotonic()
-    with _rate_lock:
-        _rate_buckets[meter.bucket] = (_metered_held(meter, now) - asked, now)
+    _draw(meter.bucket, **rate, take=True)
 
 
-# Sized above a person working a check-in by hand: each committed edit is one write, none on a timer.
-_WRITE_BURST = 60.0
-_WRITE_PER_S = 1.0
+# A read is what a poll repeats, so it has the wider bucket: sized above a person opening every tab in
+# a row, each mount firing its reads at once (`e2e/cold/first-run.spec.ts`'s tab sweep is the probe),
+# then two tabs re-asking what the feed moved. A write is every other request, a free verb's included:
+# sized above a person working a check-in by hand, each committed edit one write, none on a timer.
+_REQUEST_RATES = {  # by `read`: (bucket, burst, per second, refusal)
+    True: ("read", 300.0, 20.0, "Too many reads, faster than the dashboard polls; slow down and retry shortly."),
+    False: ("write", 60.0, 1.0, "Too many changes in a row; slow down and retry shortly."),
+}
 
 
 def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
-    """A read is what a poll repeats, so it has the wider bucket; a write is every other request, a
-    free verb's included. The host is exempt, as from every bucket that meters a stranger. Each
-    bucket is this server process's (`_rate_buckets`): N servers over one home grant N times the rate."""
+    """The host is exempt, as from every bucket that meters a stranger. Each bucket is this server
+    process's (`_rate_buckets`): N servers over one home grant N times the rate."""
     if identity.host:
         return
-    principal = acting_principal(identity).id
-    if read and not _consume_rate_token(f"read:{principal}", burst=_READ_BURST, per_s=_READ_PER_S):
-        raise RateLimitedError(
-            "Too many reads, faster than the dashboard polls; slow down and retry shortly.",
-            retry_after_s=1 / _READ_PER_S,
-        )
-    if not read and not _consume_rate_token(f"write:{principal}", burst=_WRITE_BURST, per_s=_WRITE_PER_S):
-        raise RateLimitedError(
-            "Too many changes in a row; slow down and retry shortly.", retry_after_s=1 / _WRITE_PER_S
-        )
+    bucket, burst, per_s, refusal = _REQUEST_RATES[read]
+    if _draw(f"{bucket}:{acting_principal(identity).id}", burst=burst, per_s=per_s, asked=1, take=True) < 1:
+        raise RateLimitedError(refusal, retry_after_s=1 / per_s)
 
 
 def check_launch_quotas(
-    *,
-    user: User,
-    stores: Stores,
-    job_registry: JobRegistry,
-    holder: CampaignLaunch,
-    hop: CycleHop | None,
-    launches: int,
+    *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
 ) -> None:
     """Runs BEFORE ``JobRegistry.request_slot``, same gate: it counts prior launches, then the
     *launches* asked together — a head-to-head's arms, all admitted or none."""
+    user = account_of(stores)
     asking = "" if launches == 1 else f", and this head-to-head starts {launches} at once"
 
     # A queued launch counts, or an account queues without bound and the drain order can starve.
@@ -211,19 +181,12 @@ class QuotaStatus(StrictModel):
     """Usage against the next launch's machine gates; the money is `/auth/coupon`'s."""
 
     concurrent_running: int
-    concurrent_queued: int = Field(
-        description="This account's launches waiting for a machine slot. They count against "
-        "`max_concurrent_cycles` exactly as running ones do."
-    )
+    concurrent_queued: int = Field(description="This account's queued launches; they count as running ones do.")
     max_concurrent_cycles: int
-    max_concurrent_cycles_writable: bool = Field(
-        description="Whether this caller may move `max_concurrent_cycles` through "
-        "`set-concurrent-cycles`. False for any caller but the host account with the budget capability."
-    )
+    max_concurrent_cycles_writable: bool = Field(description="Whether this caller may `set-concurrent-cycles`.")
     ceiling: int = Field(description="The machine's `MACHINE_RUN_CAPACITY`.")
     bound: SlotBound | None = Field(
-        description="`machine` while `max_concurrent_cycles` is above `ceiling`; null where the "
-        "account's own limit is the one that binds."
+        description="`machine` while `max_concurrent_cycles` is above `ceiling`; else null."
     )
     campaigns_today: int
     max_campaigns_per_day: int

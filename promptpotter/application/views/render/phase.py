@@ -32,6 +32,7 @@ from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
@@ -65,6 +66,11 @@ def acts_line(acts: Sequence[NextAct]) -> list[str]:
     """The terminal's commands for the acts past a stop or a refusal."""
     spelled = list(dict.fromkeys(_spelled(act) for act in acts))
     return [f"cli:  {'; '.join(spelled)}"] if spelled else []
+
+
+def refusal_text(refused: Refusal) -> str:
+    """A refusal as the terminal says it: its message, its acts in the terminal's verbs, its notes."""
+    return "\n\n".join([f"Error: {refused.message}", *acts_line(refused.next_acts), *refused.notes])
 
 
 def stop_next_lines(stop_reason: StopReason) -> list[str]:
