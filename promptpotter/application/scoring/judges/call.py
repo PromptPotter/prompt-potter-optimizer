@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import asyncio
 import time
 import uuid
 from collections.abc import Callable, Mapping
-from contextlib import suppress
 
 from promptpotter.domain.judges import JudgeStage, JudgeVerdict
 from promptpotter.domain.scoring import NO_RESULT, MeasuredCell
@@ -118,20 +116,11 @@ def _request(stage: JudgeStage, prompt: str) -> ChatRequest:
 async def _sample(stage: JudgeStage, prompt: str, *, judge: str, started: float) -> LLMResponse:
     client = keyed_client(stage.provider)
     label = f"{judge}:{stage.role}"
-    # Unconditional: an unbound scope still ticks, so a missing ledger cannot disarm liveness.
-    beat = asyncio.create_task(
-        heartbeat(
-            CallBeat(uuid.uuid4().hex, label),
-            round_num=current_round(),
-            start_monotonic=started,
-            detail_fn=lambda: client.silence_detail(stage.model, role="grader"),
-        )
-    )
-    try:
+    async with heartbeat(
+        CallBeat(uuid.uuid4().hex, label),
+        round_num=current_round(),
+        start_monotonic=started,
+        detail_fn=lambda: client.silence_detail(stage.model, role="grader"),
+    ):
         with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
             return await client.chat(_request(stage, prompt), label=CallLabel(label, "judge"))
-    finally:
-        # An in-flight task survives the function exit and appends progress against a closed call.
-        beat.cancel()
-        with suppress(asyncio.CancelledError):
-            await beat

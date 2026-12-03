@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
-from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import (
@@ -18,7 +19,11 @@ from promptpotter.application.scoring.paired import (
     grade_measurands,
     mean_lift,
 )
-from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
+from promptpotter.application.scoring.search_point_scorer import (
+    DrivenPass,
+    drive_pass,
+    pass_bracket,
+)
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpening
 from promptpotter.domain.arms import (
     BankedSearchPointError,
@@ -26,6 +31,7 @@ from promptpotter.domain.arms import (
     PointContext,
     candidate_label,
 )
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
     COLUMN_GRADE,
@@ -74,6 +80,7 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
+from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Round
@@ -88,6 +95,7 @@ from promptpotter.domain.verification import (
     NoiseBand,
     VerificationPass,
     VerifyReading,
+    VerifyStrategy,
 )
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -103,7 +111,41 @@ if TYPE_CHECKING:
     from promptpotter.application.session import LaunchClock, Session
 
 
-_BRACKET = PASSES[MeasurementRole.BENCH].bracket
+class OnePass(NamedTuple):
+    session: Session
+    enter: PassOpened
+    opening: WalkOpening
+
+    async def drive(self) -> DrivenPass[ArmKey]:
+        openings = {self.enter.arm.key: self.opening}
+        return await drive_pass(openings, self.session, kind=self.enter.verification)
+
+
+@contextmanager
+def one_pass(
+    session: Session,
+    kind: MeasurementRole,
+    arm: ArmName,
+    point: JobSearchPoint,
+    rows: Sequence[Sample],
+    *,
+    subject: BenchSubject | None = None,
+    strategy: VerifyStrategy | None = None,
+    times: int = 1,
+) -> Iterator[OnePass]:
+    """THE procedure of a one-point pass: opened in its bracket on the cycle's ledger, driven
+    *times* over *rows* inside it, filed by its kind (`file_graded`) before the bracket exits."""
+    enter = PassOpened(
+        verification=kind,
+        subject=subject,
+        arm=arm,
+        sp_hash=session.bound_resolution.chain.sp_hash(point.pipeline_params),
+        rows=times * len(rows),
+        strategy=strategy,
+    )
+    # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
+    with pass_bracket(PhaseRecord(phase=PASSES[kind].bracket, step="enter", act=enter)):
+        yield OnePass(session, enter, WalkOpening(point, list(rows), arm.key))
 
 
 class _PassReading(NamedTuple):
@@ -123,9 +165,8 @@ class BenchLine:
     refused: PassRefusal | None
     held_by: str | None
     trigger: BenchTrigger
-    held_out: int
-    # The pair refuses two passes whose instruments differ; a cycle that drew no bank names none.
-    instrument_id: str | None
+    # Its bench rows and instrument: the pair refuses two passes whose instruments differ.
+    drawn: PartitionRecord
     run: LiveCycleRun
     spend: SpendRollup | None
     # Whether the read's reader may file `held-out` (`command_kinds.py::filable`).
@@ -137,6 +178,13 @@ class _Graded(NamedTuple):
     selected: _PassReading | None
     members: tuple[MemberRows | None, MemberRows | None]
     vs_origin: PairedReading | None
+
+
+class LineReading(NamedTuple):
+    line: BenchLine
+    score: BenchScore
+    # The origin's and the selection's members, each `None` where its pass read nothing.
+    members: tuple[MemberRows | None, MemberRows | None]
 
 
 def _read_pass(
@@ -181,20 +229,19 @@ def _read_pass(
     return _PassReading(bench_pass, reading, outcome, sheet)
 
 
-def spent_on_line(rnd: int, cut_round: int | None) -> bool:
-    """A round its cycle ran itself (from *cut_round* on, a fork's), never the origin it is differenced against."""
-    return rnd > 0 and (cut_round is None or rnd >= cut_round)
-
-
 class LineSpan(NamedTuple):
     """One cycle of a line: every round it stood on, and the round its fork cut at."""
 
     rounds: list[Round]
     cut_round: int | None
 
+    def spent(self, rnd: int) -> bool:
+        """A round its cycle ran itself (from *cut_round* on, a fork's), never the origin it is differenced against."""
+        return rnd > 0 and (self.cut_round is None or rnd >= self.cut_round)
+
     @property
     def own(self) -> list[Round]:
-        return [rr for rr in self.rounds if spent_on_line(rr.round, self.cut_round)]
+        return [rr for rr in self.rounds if self.spent(rr.round)]
 
 
 def line_spans(stores: Stores, scorer: Scorer, hop: CycleHop) -> list[LineSpan]:
@@ -239,7 +286,7 @@ def _stood_on(spans: Sequence[LineSpan]) -> list[_Adopted | None]:
         held = None
         for rr in span.rounds:
             held = _adopted(rr) or held
-            if spent_on_line(rr.round, span.cut_round):
+            if span.spent(rr.round):
                 stood.append(held)
     return stood
 
@@ -318,7 +365,6 @@ def read_curve(
 
 
 def _bench_member(pairs: RoundPairs, read: _PassReading) -> MemberRows | None:
-    """A pass that read nothing is no member."""
     if read.reading is None:
         return None
     bench_pass = read.bench_pass
@@ -352,18 +398,15 @@ def own_level(sheet: CellSheet) -> OwnLevel:
 
 
 def read_bench(
-    stores: Stores,
-    passes: BenchPasses | None,
-    scorer: Scorer,
-    *,
-    line: BenchLine,
-) -> BenchScore:
+    stores: Stores, passes: BenchPasses | None, scorer: Scorer, *, line: BenchLine
+) -> LineReading:
     """*passes* is ``None`` for a line that banked none and for a cycle beside the line."""
     graded = None if passes is None else _grade_line(stores, passes, scorer, line)
     selected = None if graded is None else graded.selected
+    bench_size = len(line.drawn.bench_ids) if passes is None else len(passes.origin.sample_keys)
     status = bench_status(
         trigger=line.trigger,
-        bench_size=line.held_out if passes is None else len(passes.origin.sample_keys),
+        bench_size=bench_size,
         on_live_cycle=line.on_live_cycle,
         inner=line.inner,
         refused=line.refused,
@@ -381,10 +424,10 @@ def read_bench(
             status.state,
             cell_set=None if passes is None else bench_split(passes.origin.sample_keys),
             scope=RoleScope.BENCH,
-            instrument_id=line.instrument_id,
+            instrument_id=line.drawn.instrument_id,
         )
-    return BenchScore(
-        bench_size=line.held_out if passes is None else len(passes.origin.sample_keys),
+    score = BenchScore(
+        bench_size=bench_size,
         scorer_id=scorer.id,
         headline=BENCH_HEADLINE,
         status=status,
@@ -393,27 +436,16 @@ def read_bench(
         vs_origin=vs_origin,
         cost=LiftCost.of(vs_origin, None if line.spend is None else line.spend.search_incurred_usd),
     )
-
-
-def bench_members(
-    stores: Stores,
-    passes: BenchPasses,
-    scorer: Scorer,
-    *,
-    line: BenchLine,
-) -> tuple[MemberRows | None, MemberRows | None]:
-    return _grade_line(stores, passes, scorer, line).members
+    return LineReading(line, score, (None, None) if graded is None else graded.members)
 
 
 def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: BenchLine) -> _Graded:
-    instrument_id = line.instrument_id
-    assert instrument_id is not None, "a line that banked a pass drew its bank"
     read = partial(
         _read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused
     )
     pairs = RoundPairs(
         path=(line.hop,),
-        instrument_id=instrument_id,
+        instrument_id=line.drawn.instrument_id,
         dataset_hash=None,
         measurands=tuple(grade_measurands(scorer)),
     )
@@ -445,29 +477,6 @@ def _reads_before(session: Session) -> int:
     )
 
 
-async def score_on_bench(
-    session: Session,
-    search_point: JobSearchPoint,
-    *,
-    individual_id: str,
-    subject: BenchSubject,
-    label: str,
-    round_num: int,
-) -> BenchPass:
-    """A run stop escapes once the pass it cut is graded on the cells it held; an arm no layer
-    re-elected (the origin's pass)."""
-    taken, stop = await _send_on_bench(
-        session,
-        search_point,
-        arm=ArmName(key=ArmKey(individual_id), round=round_num, label=label),
-        subject=subject,
-        reelection=None,
-    )
-    if stop is not None:
-        raise stop
-    return taken
-
-
 async def _send_on_bench(
     session: Session,
     search_point: JobSearchPoint,
@@ -477,23 +486,11 @@ async def _send_on_bench(
     reelection: Reelection | None,
 ) -> tuple[BenchPass, BaseException | None]:
     """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
-    # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
-    enter = PassOpened(
-        verification=MeasurementRole.BENCH,
-        subject=subject,
-        arm=arm,
-        sp_hash=session.bound_resolution.chain.sp_hash(search_point.pipeline_params),
-        rows=len(session.drawn.bench),
-        strategy=None,
-    )
-    with pass_bracket(PhaseRecord(phase=_BRACKET, step="enter", act=enter)):
+    bench = session.drawn.bench
+    with one_pass(session, MeasurementRole.BENCH, arm, search_point, bench, subject=subject) as one:
         # Counted before the send, so the pass is never one of its own readers.
         reads_before = _reads_before(session)
-        driven = await drive_pass(
-            {arm.key: WalkOpening(search_point, list(session.drawn.bench), arm.key)},
-            session,
-            kind=MeasurementRole.BENCH,
-        )
+        driven = await one.drive()
         walk, halt = driven.only, driven.halt
         signal = walk.signal
         stop = (
@@ -509,7 +506,9 @@ async def _send_on_bench(
                 else None,
             )
         )
-        taken = _bench_pass(session, enter.sp_hash, arm, walk.sheet.addresses(), stop, reads_before)
+        taken = _bench_pass(
+            session, one.enter.sp_hash, arm, walk.sheet.addresses(), stop, reads_before
+        )
         if halt is not None:
             graded(session, taken, subject=subject, reelection=reelection)
         return taken, halt
@@ -722,7 +721,6 @@ def launch_clock_record(
     finished_at: str,
     phases: frozenset[str],
 ) -> LaunchClockRecord:
-    """This launch's clock over the line's ledgers, from its start to *finished_at*."""
     return LaunchClockRecord(
         started_at=clock.started_at,
         finished_at=finished_at,
@@ -781,14 +779,16 @@ async def bench_origin(
     else:
         # The bench bucket's own delta: a search call landing while this pass is out is not reserve.
         before = _bench_counted(stores, hop)
-        origin_pass = await score_on_bench(
+        # A run stop escapes once the pass it cut is graded on the cells it held.
+        origin_pass, stop = await _send_on_bench(
             session,
             origin_sp,
-            individual_id=origin_id,
+            arm=ArmName(key=ArmKey(origin_id), round=0, label=candidate_label(0, 0)),
             subject="origin",
-            label=candidate_label(0, 0),
-            round_num=0,
+            reelection=None,
         )
+        if stop is not None:
+            raise stop
         after = _bench_counted(stores, hop)
         passes = BenchPasses(
             tolerance=session.drawn.split.tolerance,
@@ -849,19 +849,9 @@ def line_passes(stores: Stores, campaign: Campaign) -> BenchPasses | None:
     return stores.campaigns.read(campaign.root_hop, BENCH_PASSES)
 
 
-def read_cycle_bench(stores: Stores, at: CampaignCycle) -> BenchScore:
-    return cycle_bench(stores, at, resolved(stores, at))
-
-
 def cycle_bench(stores: Stores, at: CampaignCycle, under: Resolution) -> BenchScore:
-    return bench_under(
-        stores,
-        at,
-        line_passes(stores, at.campaign),
-        under.cycle.config,
-        under.scorer,
-        run=live_cycle_run(stores, at.hop),
-    )
+    run = live_cycle_run(stores, at.hop)
+    return bench_under(stores, at, under.cycle.config, under.scorer, run=run).score
 
 
 def bench_line(
@@ -869,7 +859,6 @@ def bench_line(
 ) -> BenchLine:
     campaign, hop = at.campaign, at.hop
     holder = stores.campaigns.live_cycle(campaign.root_hop)
-    drawn = drawn_partition(stores.campaigns, hop)
     return BenchLine(
         hop=hop,
         on_live_cycle=holder == hop,
@@ -877,8 +866,7 @@ def bench_line(
         refused=_refused(stores, campaign),
         held_by=None if holder == hop else holder.cycle_id,
         trigger=config.bench_trigger,
-        held_out=len(drawn.bench_ids),
-        instrument_id=drawn.instrument_id,
+        drawn=drawn_partition(stores.campaigns, hop),
         run=run,
         spend=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend,
         files=CommandKind.HELD_OUT in filable(stores.identity),
@@ -896,28 +884,22 @@ def cycle_verify(stores: Stores, at: CampaignCycle) -> PassAdmission:
 
 
 def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:
-    """The refusal a pass on *campaign* is admitted under, as its bench line serves it."""
     refused = campaign_refusal(stores, campaign)
     return None if refused is None else refused.refusal
 
 
 def bench_under(
-    stores: Stores,
-    at: CampaignCycle,
-    passes: BenchPasses | None,
-    config: CampaignConfig,
-    scorer: Scorer,
-    *,
-    run: LiveCycleRun,
-) -> BenchScore:
+    stores: Stores, at: CampaignCycle, config: CampaignConfig, scorer: Scorer, *, run: LiveCycleRun
+) -> LineReading:
+    """Only the line's holder reads its passes."""
     line = bench_line(stores, at, config, run=run)
-    return read_bench(stores, passes if line.on_live_cycle else None, scorer, line=line)
+    passes = line_passes(stores, at.campaign) if line.on_live_cycle else None
+    return read_bench(stores, passes, scorer, line=line)
 
 
 def declare_line_bench(session: Session, *, launch: LaunchWord | None) -> BenchScore:
     stores, at, config = session.store, session.at, session.bound_resolution.cycle.config
     run = live_cycle_run(stores, at.hop, launch=launch)
-    passes = line_passes(stores, at.campaign)
-    score = bench_under(stores, at, passes, config, session.scoring.scorer, run=run)
+    score = bench_under(stores, at, config, session.scoring.scorer, run=run).score
     append_record(BenchScoredRecord(bench=score))
     return score

@@ -10,7 +10,7 @@ from promptpotter.application.scoring.judges.call import (
     judge_answer,
     judge_question,
 )
-from promptpotter.domain.judges import GradeFn, Judge, JudgeSpec, JudgeVerdict
+from promptpotter.domain.judges import Judge, JudgeSpec, JudgeVerdict
 from promptpotter.domain.scoring import MeasuredCell
 
 # Verbatim `openai/simple-evals/simpleqa_eval.py::GRADER_TEMPLATE`, quirks included: never fix it.
@@ -123,46 +123,33 @@ def _parse(reply: str) -> str | None:
     return _LETTER_TO_LABEL[match.group(1)] if match else None
 
 
-def _build_grade_fn(rubric: str, judge_name: str) -> GradeFn:
-    async def grade(spec: JudgeSpec, result: MeasuredCell) -> JudgeVerdict:
+def _rater(name: str, description: str, extra_rules: str) -> Judge:
+    rubric = _SIMPLEQA_RUBRIC.replace("{extra_rules}", extra_rules)
 
+    async def grade(spec: JudgeSpec, result: MeasuredCell) -> JudgeVerdict:
         answer = judge_answer(result)
         if answer is None:
-            return absent(judge_name, "this cell carries no answer text to grade against the gold.")
-        prompt = rubric.format(
-            question=judge_question(result),
-            target=result.ground_truth,
-            predicted_answer=answer,
-        )
+            return absent(name, "this cell carries no answer text to grade against the gold.")
+        question, target = judge_question(result), result.ground_truth
+        prompt = rubric.format(question=question, target=target, predicted_answer=answer)
         return await graded(
-            spec.stages[0], prompt, judge=judge_name, parse=_parse, to_score=_LABEL_TO_SCORE
+            spec.stages[0], prompt, judge=name, parse=_parse, to_score=_LABEL_TO_SCORE
         )
 
-    return grade
+    labels, to_score = tuple(_LABEL_TO_SCORE), _LABEL_TO_SCORE
+    return Judge(name, "1", description, rubric, grade, labels=labels, to_score=to_score)
 
 
-SIMPLEQA = Judge(
-    name="simpleqa",
-    version="1",
-    description=(
-        "OpenAI's SimpleQA short-form factuality auto-rater. Grades a free-text answer against a "
-        "gold target as CORRECT / INCORRECT / NOT_ATTEMPTED."
-    ),
-    rubric=_SIMPLEQA_RUBRIC.replace("{extra_rules}", _SIMPLEQA_RULES),
-    grade=_build_grade_fn(_SIMPLEQA_RUBRIC.replace("{extra_rules}", _SIMPLEQA_RULES), "simpleqa"),
-    labels=tuple(_LABEL_TO_SCORE),
-    to_score=_LABEL_TO_SCORE,
+SIMPLEQA = _rater(
+    "simpleqa",
+    "OpenAI's SimpleQA short-form factuality auto-rater. Grades a free-text answer against a "
+    "gold target as CORRECT / INCORRECT / NOT_ATTEMPTED.",
+    _SIMPLEQA_RULES,
 )
 
-SEALQA = Judge(
-    name="sealqa",
-    version="1",
-    description=(
-        "SealQA's auto-rater — SimpleQA's, minus three leniency rules and plus a self-consistency "
-        "rule that marks an internally contradictory answer INCORRECT rather than NOT_ATTEMPTED."
-    ),
-    rubric=_SIMPLEQA_RUBRIC.replace("{extra_rules}", _SEALQA_RULES),
-    grade=_build_grade_fn(_SIMPLEQA_RUBRIC.replace("{extra_rules}", _SEALQA_RULES), "sealqa"),
-    labels=tuple(_LABEL_TO_SCORE),
-    to_score=_LABEL_TO_SCORE,
+SEALQA = _rater(
+    "sealqa",
+    "SealQA's auto-rater — SimpleQA's, minus three leniency rules and plus a self-consistency "
+    "rule that marks an internally contradictory answer INCORRECT rather than NOT_ATTEMPTED.",
+    _SEALQA_RULES,
 )

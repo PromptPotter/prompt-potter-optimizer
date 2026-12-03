@@ -231,7 +231,6 @@ from promptpotter.application.scoring.paired import (
     grade_measurands,
     origin_floor,
     read_arms,
-    read_pair,
 )
 from promptpotter.application.scoring.race_protocol import Trigger, View, WalkView
 from promptpotter.application.scoring.sample_measurement import measure_sample
@@ -439,17 +438,12 @@ def _objective(cell: GradedCell) -> float:
 def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) -> PairedReading:
     hit = Measurand(kind=MeasurandKind.GRADE, key="hit", scorer_id="s", binary=True, unit="rate")
     read_under: dict[str, Any] = {
-        "a": a,
-        "b": b,
         "cell_set": CellSetName.ORIGIN_PANEL,
         "cells": [s.key for s in panel],
-        "masked": False,
-        "dataset_hash": "d",
         "measurands": [hit],
-        "scope": RoleScope.DECISION,
-        "instrument_id": "i",
     }
-    return read_pair(**(read_under | asked))
+    pairs = RoundPairs(path=(), instrument_id="i", dataset_hash="d", measurands=())
+    return pairs.read(a, b, **(read_under | asked))
 
 
 # 1. Scorer formulas
@@ -2279,7 +2273,7 @@ def _check_bench_row(
         on_live_cycle="held_by" not in run,
         **run,
     )
-    bench = read_bench(stores, passes, scorer, line=line)
+    bench = read_bench(stores, passes, scorer, line=line).score
     assert (bench.status.state, bench.status.can_run) == (state, can_run), case
     read = bench.vs_origin
     assert (read.headline.estimate.value if read.state is ReadingState.READ else None) == lift, case
@@ -2925,7 +2919,6 @@ def _line_read(
             member(*under),
             member(label, grades),
             bank,
-            scope=RoleScope.REPORT,
             measurands=grade_measurands(
                 dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
             ),
@@ -4798,7 +4791,7 @@ async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unrea
             return driven
 
         with monkeypatch.context() as patched:
-            patched.setattr(held_out, "drive_pass", _second_stops)
+            patched.setattr("promptpotter.application.bench.line.drive_pass", _second_stops)
             band = await held_out.measure_noise_floor(session, origin_sp, 2)
     assert band.verification.cells and band.reading is None, "the scored cells were not kept"
     assert band.state is ReadingState.MEMBER_UNSCOREABLE, "a band read from one replicate"
@@ -4818,7 +4811,7 @@ async def test_a_rescore_that_raises_ends_the_bands_mark_at_its_brackets_exit(
 
         failed_from = ledger.next_offset
         with monkeypatch.context() as patched:
-            patched.setattr(held_out, "drive_pass", _outage)
+            patched.setattr("promptpotter.application.bench.line.drive_pass", _outage)
             with pytest.raises(RuntimeError):
                 await held_out.measure_noise_floor(session, origin_sp, 2)
         state = CycleState()

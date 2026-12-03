@@ -87,7 +87,7 @@ from promptpotter import connectors
 from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, local_stores, set_coupon
 from promptpotter.application.account_activity import account_activity
-from promptpotter.application.bench.fork import cut_operator_fork
+from promptpotter.application.bench.fork import cut_operator_fork, stand_held_budget
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
 from promptpotter.application.commands.dispatcher import (
     Applier,
@@ -128,31 +128,27 @@ from promptpotter.application.initialization.stages import (
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import enter_inner_cell
-from promptpotter.application.jobs import holds, interlock
+from promptpotter.application.jobs import interlock
 from promptpotter.application.jobs import registry as registry_mod
-from promptpotter.application.jobs.holds import (
+from promptpotter.application.jobs.launcher import admission
+from promptpotter.application.jobs.launcher.admission import (
     account_wallet,
+    admit_arms,
     admit_money,
     change_budget,
-    coupon_status,
     declare_round_allowance,
     declare_run_budget,
-    read_account_wallet,
-    release_run,
-    sends_on,
-    spend_counts,
-    stand_held_budget,
-)
-from promptpotter.application.jobs.launcher.admission import (
-    admit_arms,
     paid_call,
     paid_pass,
+    read_account_wallet,
     request_jobs,
+    sends_on,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec
 from promptpotter.application.jobs.launcher.opening import (
     Opening,
     open_spend_book,
+    release_run,
     slotless_opening,
 )
 from promptpotter.application.jobs.machine_status import machine_status
@@ -163,6 +159,7 @@ from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, laid_config, resolved
+from promptpotter.application.read_params import coupon_status
 from promptpotter.application.run_stop import budget_stop, panel_gate_tripped, run_end
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
@@ -347,6 +344,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     booked_sum,
     replied,
     reserved,
+    spend_counts,
 )
 from promptpotter.infrastructure.llm.wallet import (
     account_stores,
@@ -1623,7 +1621,7 @@ def _admissions(monkeypatch: pytest.MonkeyPatch) -> list[collections.Counter[str
     """Each admission's appends, by the file each lands on (the account's book or a ledger), and
     its reads of the account's money."""
     admissions: list[collections.Counter[str]] = []
-    admit, append, read, live = holds.admit_money, Log.append, ChargeBook.money, [False]
+    admit, append, read, live = admission.admit_money, Log.append, ChargeBook.money, [False]
 
     def admitting(*args: Any, **kwargs: Any) -> Any:
         admissions.append(collections.Counter())
@@ -1643,7 +1641,7 @@ def _admissions(monkeypatch: pytest.MonkeyPatch) -> list[collections.Counter[str
             admissions[-1]["money"] += 1
         return read(charges)
 
-    monkeypatch.setattr(holds, "admit_money", admitting)
+    monkeypatch.setattr(admission, "admit_money", admitting)
     # And this module's own import of it, which `shared_ceiling`'s launch admits through.
     monkeypatch.setitem(globals(), "admit_money", admitting)
     monkeypatch.setattr(Log, "append", appending)
@@ -5532,7 +5530,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
     SpendBook(charges=stores.charges, hold_id=job, metered_on=None, meters=meter).set_aside(
         0.05, 0, paid_by="host"
     )
-    cycle, campaign = spend_counts(stores, fork, meter)
+    cycle, campaign = spend_counts(stores.campaigns, stores.charges, fork, meter)
     parts = ("out", "set_aside", "unreported")
     assert all(getattr(cycle, part).usd_amount for part in parts), "vacuous — a part held nothing"
     assert [getattr(campaign, p) for p in parts] == [getattr(cycle, p) for p in parts], (
@@ -5568,7 +5566,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     # Set-limits is an admission, so the reserves stand within the face.
     racer, racing, raced = _two_admitted_runs(tmp_path, offline)
     first_read, second_at_gate, go = threading.Event(), threading.Event(), threading.Event()
-    wallet_of, gate_of = holds.read_account_wallet, racing.admission_gate
+    wallet_of, gate_of = admission.read_account_wallet, racing.admission_gate
 
     def paused_wallet(**kwargs: Any) -> Any:
         read = wallet_of(**kwargs)
@@ -5595,7 +5593,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
     first = threading.Thread(target=raise_on, args=(raced[0],))
     second = threading.Thread(target=raise_on, args=(raced[1],))
     with monkeypatch.context() as patched:
-        patched.setattr(holds, "read_account_wallet", paused_wallet)
+        patched.setattr(admission, "read_account_wallet", paused_wallet)
         patched.setattr(racing, "admission_gate", watched_racing_gate)
         first.start()
         assert first_read.wait(timeout=60), "the first raise never read the wallet"
@@ -5826,20 +5824,20 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
             tokens=10,
         ),
     )
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a live run's billed $0.10 was held twice: once billed, once inside its $0.20 reserve"
     )
     # Liveness is the book's: the run's end closes its hold, and a send it left open then ended
     # with no bill.
     booked(biller.charges, _open_send("left", live.job_id, 0.05, forked_ledger))
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.10), (
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.10), (
         "a send open under a live run's reserve was held twice"
     )
     stamped = billing.get(live.job_id)
     assert stamped is not None
     with pytest.raises(RuntimeError), Opening(biller, billing, stamped):
         raise RuntimeError("the run raised")
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.20), (
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.20), (
         "an ended run kept its reserve, or the send it left open cost something"
     )
 
@@ -5863,16 +5861,16 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
     )
     _admitted(biller, billing, chat.job_id, Budget())
     booked(biller.charges, _open_send("turn", chat.job_id, 0.04, "chat/events.jsonl"))
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.11), (
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.11), (
         "a call on no run held nothing of the coupon"
     )
     # A dead producer's hold holds nothing from its death on, and its sweep brings none back.
     crashed = _slot(billing, biller, "sub-6", billed_hop)
     _admitted(biller, billing, crashed.job_id, Budget(usd=0.05))
-    assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.06)
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.06)
     with monkeypatch.context() as dead:
         dead.setattr(holders, "producer_alive", lambda *_: False)
-        assert holds.account_wallet(biller).headroom.usd == pytest.approx(0.15), (
+        assert account_wallet(biller).headroom.usd == pytest.approx(0.15), (
             "a crashed run, or a dead chat turn's open send, held the coupon past its death"
         )
         sweep(biller.projects_root)
@@ -5890,14 +5888,14 @@ def test_a_dead_runs_reserve_frees_the_coupon_at_once_and_an_unreadable_runs_nev
     job = _slot(registry, killed, "sub-7", _minted(killed, offline).hop)
     _admitted(killed, registry, job.job_id, Budget(usd=0.30))
     booked(killed.charges, _open_send("cell", job.job_id, 0.05, "cell/events.jsonl"))
-    assert holds.account_wallet(killed).headroom.usd == 0.0, "vacuous: the run held no coupon"
+    assert account_wallet(killed).headroom.usd == 0.0, "vacuous: the run held no coupon"
     with monkeypatch.context() as dead:
         dead.setattr(holders, "producer_alive", lambda *_: False)
-        assert holds.account_wallet(killed).headroom.usd == pytest.approx(0.30), (
+        assert account_wallet(killed).headroom.usd == pytest.approx(0.30), (
             "a killed run's reserve held the coupon until a sweep"
         )
         holders.job_path(killed.jobs_dir, job.job_id).write_text("{", encoding="utf-8")
-        assert holds.account_wallet(killed).headroom.usd == 0.0, (
+        assert account_wallet(killed).headroom.usd == 0.0, (
             "a run whose job file does not load was read as dead, and its reserve freed"
         )
 
@@ -6332,7 +6330,7 @@ def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_ru
             for row in map(json.loads, read_lines(stores.charges.path))
             if row["record_type"] == "release" and row["hold_id"] == holder.hold_id
         ]
-        counted, _ = spend_counts(stores, hop, stop.meter)
+        counted, _ = spend_counts(stores.campaigns, stores.charges, hop, stop.meter)
     assert stop.cycle.billed.token_amount > 0, "vacuous: the run billed nothing"
     assert len(released) == 1, "a job's hold was released twice, or never"
     assert released[0]["timestamp"] <= stopped.timestamp, "its hold outlived its recorded stop"

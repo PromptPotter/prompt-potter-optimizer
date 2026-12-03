@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from promptpotter.application.scoring.judges.call import (
@@ -10,7 +10,7 @@ from promptpotter.application.scoring.judges.call import (
     judge_answer,
     judge_question,
 )
-from promptpotter.domain.judges import GradeFn, Judge, JudgeSpec, JudgeVerdict
+from promptpotter.domain.judges import Judge, JudgeSpec, JudgeVerdict
 from promptpotter.domain.scoring import MeasuredCell
 
 # The TAIL is kept: a trace opens with setup identical across candidates.
@@ -38,51 +38,6 @@ def _trace(result: MeasuredCell) -> str:
     pd = result.pipeline
     text = (_render_turns(pd.turns) if pd.turns else pd.reasoning_trace or "").strip()
     return text[-_TRACE_CAP:] if len(text) > _TRACE_CAP else text
-
-
-def _parser(letters: dict[str, str]) -> Callable[[str], str | None]:
-    def parse(reply: str) -> str | None:
-        # The LAST letter: a reply ends on its verdict, and first-match grades "not A, so C" as A.
-        found = _LETTER_RE.findall(reply.strip().upper())
-        return letters[found[-1]] if found else None
-
-    return parse
-
-
-def _build_grade_fn(
-    rubric: str,
-    judge_name: str,
-    *,
-    letters: dict[str, str],
-    to_score: dict[str, float],
-    reads_answer: bool,
-) -> GradeFn:
-    async def grade(spec: JudgeSpec, result: MeasuredCell) -> JudgeVerdict:
-
-        trace = _trace(result)
-        if not trace:
-            return absent(
-                judge_name,
-                "no `turns` and no `reasoning_trace` on this cell — this judge grades the evidence "
-                "a backend emitted, so one that emits none is unmeasurable here, not ungrounded.",
-            )
-        answer = judge_answer(result)
-        if reads_answer and answer is None:
-            return absent(
-                judge_name,
-                "this cell carries no answer text — grading the absence as ungrounded would "
-                "score the sentinel, so the term is omitted instead.",
-            )
-        prompt = rubric.format(
-            question=judge_question(result),
-            predicted_answer=answer or "",
-            trace=trace,
-        )
-        return await graded(
-            spec.stages[0], prompt, judge=judge_name, parse=_parser(letters), to_score=to_score
-        )
-
-    return grade
 
 
 _RETRIEVAL_RUBRIC = """
@@ -138,50 +93,63 @@ Just return the letter "A", "B", or "C", with no text around it.
 """.strip()
 
 
-_RETRIEVAL_SCORES = {"SETTLED": 1.0, "PARTIAL": 0.5, "MISSING": 0.0}
-_GROUNDING_SCORES = {"GROUNDED": 1.0, "PARTIAL": 0.5, "UNGROUNDED": 0.0}
+def _letter_judge(
+    name: str, description: str, rubric: str, labels: tuple[str, ...], *, reads_answer: bool
+) -> Judge:
+    letters = dict(zip("ABC", labels, strict=True))
+    to_score = dict(zip(labels, (1.0, 0.5, 0.0), strict=True))
 
-_RETRIEVAL_LETTERS = {"A": "SETTLED", "B": "PARTIAL", "C": "MISSING"}
-_GROUNDING_LETTERS = {"A": "GROUNDED", "B": "PARTIAL", "C": "UNGROUNDED"}
+    def parse(reply: str) -> str | None:
+        # The LAST letter: a reply ends on its verdict, and first-match grades "not A, so C" as A.
+        found = _LETTER_RE.findall(reply.strip().upper())
+        return letters[found[-1]] if found else None
+
+    async def grade(spec: JudgeSpec, result: MeasuredCell) -> JudgeVerdict:
+        trace = _trace(result)
+        if not trace:
+            return absent(
+                name,
+                "no `turns` and no `reasoning_trace` on this cell — this judge grades the evidence "
+                "a backend emitted, so one that emits none is unmeasurable here, not ungrounded.",
+            )
+        answer = judge_answer(result)
+        if reads_answer and answer is None:
+            return absent(
+                name,
+                "this cell carries no answer text — grading the absence as ungrounded would "
+                "score the sentinel, so the term is omitted instead.",
+            )
+        question = judge_question(result)
+        prompt = rubric.format(question=question, predicted_answer=answer or "", trace=trace)
+        return await graded(spec.stages[0], prompt, judge=name, parse=parse, to_score=to_score)
+
+    return Judge(
+        name=name,
+        version="1",
+        description=description,
+        rubric=rubric,
+        grade=grade,
+        labels=labels,
+        to_score=to_score,
+        # A grader handed the gold accepts any trace that merely CONTAINS the gold string.
+        needs_gold=False,
+    )
 
 
-EVIDENCE_RETRIEVAL = Judge(
-    name="evidence_retrieval",
-    version="1",
-    description=(
-        "The RETRIEVE step: does the trace a system produced contain evidence that SETTLES the "
-        "question? Graded independently of whether the system then answered, or answered right."
-    ),
-    rubric=_RETRIEVAL_RUBRIC,
-    grade=_build_grade_fn(
-        _RETRIEVAL_RUBRIC,
-        "evidence_retrieval",
-        letters=_RETRIEVAL_LETTERS,
-        to_score=_RETRIEVAL_SCORES,
-        reads_answer=False,
-    ),
-    labels=tuple(_RETRIEVAL_SCORES),
-    to_score=_RETRIEVAL_SCORES,
-    # A grader handed the gold accepts any trace that merely CONTAINS the gold string.
-    needs_gold=False,
+EVIDENCE_RETRIEVAL = _letter_judge(
+    "evidence_retrieval",
+    "The RETRIEVE step: does the trace a system produced contain evidence that SETTLES the "
+    "question? Graded independently of whether the system then answered, or answered right.",
+    _RETRIEVAL_RUBRIC,
+    ("SETTLED", "PARTIAL", "MISSING"),
+    reads_answer=False,
 )
 
-ANSWER_GROUNDING = Judge(
-    name="answer_grounding",
-    version="1",
-    description=(
-        "The GROUND step: is the answer supported by the evidence the system itself gathered? "
-        "Needs no gold — a grounded answer can be wrong, and that separation is the measurement."
-    ),
-    rubric=_GROUNDING_RUBRIC,
-    grade=_build_grade_fn(
-        _GROUNDING_RUBRIC,
-        "answer_grounding",
-        letters=_GROUNDING_LETTERS,
-        to_score=_GROUNDING_SCORES,
-        reads_answer=True,
-    ),
-    labels=tuple(_GROUNDING_SCORES),
-    to_score=_GROUNDING_SCORES,
-    needs_gold=False,
+ANSWER_GROUNDING = _letter_judge(
+    "answer_grounding",
+    "The GROUND step: is the answer supported by the evidence the system itself gathered? "
+    "Needs no gold — a grounded answer can be wrong, and that separation is the measurement.",
+    _GROUNDING_RUBRIC,
+    ("GROUNDED", "PARTIAL", "UNGROUNDED"),
+    reads_answer=True,
 )

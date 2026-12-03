@@ -78,16 +78,11 @@ class HierarchyTag(FrozenModel):
     """One chip an entry wears, worded by the server."""
 
     kind: TagKind
-    value: str = Field(
-        description="What a surface routes or branches on: the dataset slug, the vendor id, the "
-        "mint word, the successor's address."
-    )
+    value: str = Field(description="What a surface routes on: a slug, vendor id, mint, address.")
     label: str = Field(description="The chip as it reads.")
 
 
 class HierarchySpan(FrozenModel):
-    """When an entry opened and last moved."""
-
     opened_at: str
     last_at: str = Field(description="The newest activity under the entry.")
 
@@ -101,34 +96,25 @@ RUN_ACTION_WORDS: Worded[RunAction, str] = Worded(
 
 
 class RunAdmission(FrozenModel):
-    """The launch half of a cycle's run verbs, its campaign's refusal and its reader's kinds
-    joined: what the one run control offers. The loop's verbs answer off `RunState` alone, which
-    no campaign moves."""
+    """What the one run control offers: a cycle's run verbs, its campaign's refusal and its
+    reader's kinds joined."""
 
-    offers: RunAction | None = Field(
-        description="The verb the one run control offers; null where it offers none."
-    )
-    label: str | None = Field(description="The offered verb's words; null where it offers none.")
-    refusal: Refusal | None = Field(
-        description="Why the control offers none, with the acts past it; null where it offers one."
-    )
+    offers: RunAction | None = Field(description="The verb offered; null where none is.")
+    label: str | None = Field(description="The offered verb's words; null where none is.")
+    refusal: Refusal | None = Field(description="Why none is offered; null where one is.")
     payload: dict[str, dict[str, ActValue]] = Field(
-        description="What the offered start or resume sends beside the cycle's address: the "
-        "`start-run` its stop names (a DIVERGED stop's `mode.on_divergence: fork`), sent as served."
+        description="What the offered start or resume sends beside the address, as served."
     )
     stop_acts: tuple[NextAct, ...] = Field(
-        description="The acts past the run's stop its reader files: no `start-run` where its "
-        "campaign refuses every launch (archived, its definition moved) or its line runs on in a "
-        "fork."
+        description="The acts past the stop its reader files; no `start-run` where launch refuses."
     )
     refused_with: Refusal | None = Field(
-        description="How the cycle's last claim ended before any run, with the acts its reader "
-        "files; null once a later job claims it."
+        description="How the last claim ended before any run; null once a later job claims it."
     )
 
     @staticmethod
     def launches(run: RunState) -> bool:
-        """The verb *run*'s phase names files a launch: a resume files what a start does."""
+        """A resume files what a start does."""
         action = RUN_PHASE_INFO[run.run_phase].action
         return action in CommandKind.START_RUN.run_actions
 
@@ -140,8 +126,7 @@ class RunAdmission(FrozenModel):
         launch_refusal: Refusal | None,
         filable: tuple[CommandKind, ...],
     ) -> RunAdmission:
-        """Read only through `admission.py::admitted`, which joins *launch_refusal* (what a launch
-        on the cycle meets) and *filable* (its reader's): a verb either refuses is not offered."""
+        """Read only through `admission.py::admitted`: a verb either input refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
         declined = run.pause_refusal if pausing else run.start_refusal
@@ -186,15 +171,11 @@ class RunAdmission(FrozenModel):
 
 
 class HierarchyState(FrozenModel):
-    """A run's state as one value: its status, whether it is held, the verbs."""
-
     status: RunStatus
     attached: bool = Field(description="A process holds this cycle, running or launching it.")
     stop: StopReading | None = Field(description="Why the run reads paused or ended, or null.")
     admission: RunAdmission
-    intervened: bool = Field(
-        description="An operator intervened by hand, so the run is no longer purely reproducible."
-    )
+    intervened: bool = Field(description="An operator intervened by hand: not purely reproducible.")
 
     @classmethod
     def of(
@@ -205,7 +186,6 @@ class HierarchyState(FrozenModel):
         lifecycle: LifecycleStatus,
         admission: RunAdmission,
     ) -> HierarchyState:
-        """*admission* is *run*'s with its campaign's refusal joined (`admission.py::admitted`)."""
         return cls(
             status=RunStatus.of(run, lifecycle=lifecycle),
             attached=run.producer.attached,
@@ -216,63 +196,33 @@ class HierarchyState(FrozenModel):
 
 
 class CampaignFacts(FrozenModel):
-    """A campaign's typed facts, for a pane or a route argument; its rows read the envelope."""
-
-    label: str | None = Field(
-        description="The operator's own name for it; null where none was given, and the envelope's "
-        "`label` falls back to the dataset."
-    )
-    short_label: str = Field(
-        description="Its name where runs stand side by side: `label`, else its dataset and the "
-        "suffix that tells two runs of it apart."
-    )
+    label: str | None = Field(description="The operator's own name for it; null where none.")
+    short_label: str = Field(description="`label`, else its dataset and its id's suffix.")
     root: str = Field(description="The root cycle's address.")
     root_label: str = Field(description="The root cycle's served `label`.")
-    live_cycle: str = Field(
-        description="The live cycle's address: the root, or the fork a supersede handed the "
-        "line to."
-    )
+    live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
     runs_with: CampaignRunsWith | None = Field(
         description="What the root cycle runs with; null where its pipeline did not resolve."
     )
-    deep: CampaignDeep | None = Field(
-        description="What only the subtree read knows; null in the listing, which scans no "
-        "sibling ledger and reads no candidate."
-    )
+    deep: CampaignDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
 class CampaignDeep(FrozenModel):
-    """A campaign's facts only the subtree read knows: it scans every sibling's ledger."""
-
     deletable_stubs: int = Field(
-        description="How many cycles `cleanup-empty-cycles` deletes here now "
-        "(`opening.py::deletable_stubs`, the command's own list: no held stub counts); 0 where "
-        "its reader may not file it."
+        description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not file it."
     )
-    filable: list[CommandKind] = Field(
-        description="The kinds this read's reader may file (`command_kinds.py::filable`): what "
-        "an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by."
-    )
+    filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
     filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
-    candidates: int = Field(
-        ge=0,
-        description="The candidates this read serves under the campaign, at every depth it "
-        "reads: the count the lineage tree draws.",
-    )
+    candidates: int = Field(ge=0, description="The candidates served under it, at every depth.")
 
 
 class CycleSpawn(FrozenModel):
-    """Where a fork was born on its parent's time line: the cut, as an event."""
+    """Where a fork was cut from its parent's line, as an event."""
 
     parent: str = Field(description="The address of the cycle it branched from.")
-    cut_round: int = Field(
-        description="The first round it ran itself: every round below it is its parent line's."
-    )
-    said: Said = Field(
-        description="The cut worded: `label` its trigger's and direction's glyphs (empty for none), "
-        "`value` who steered it, `detail` where the line continues, each null where it says none."
-    )
+    cut_round: int = Field(description="The first round it ran itself.")
+    said: Said = Field(description="The cut: its glyphs, who steered it, where the line goes on.")
 
     @classmethod
     def of(cls, parent: str, cut_round: int, fork: ForkSpec) -> CycleSpawn:
@@ -292,70 +242,46 @@ class CycleSpawn(FrozenModel):
 
 
 class CycleEntryFacts(FrozenModel):
-    """A cycle's typed facts, for a pane or a route argument; its rows read the envelope."""
-
     mint: CycleMint = Field(description="How the cycle was minted; the `mint` tag renders it.")
-    spawn: CycleSpawn | None = Field(
-        description="Null on a root, and on a cycle cut from another tree."
-    )
+    spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     elects_on: DisplayMetric | None = Field(
-        description="The column the cycle's newest election elected on; null before its first."
+        description="The column its newest election elected on; null before its first."
     )
-    spend: MeteredSpend = Field(
-        description="Its line's bill at the moment: its fork prefix's, then its own ledger's "
-        "(`read_model.py::CHAIN`), what its dashboard's spend folds."
-    )
+    spend: MeteredSpend = Field(description="Its line's bill at the moment: fork prefix, then own.")
     bench: BenchScore | None = Field(
-        description="The campaign's bench, on the cycle holding the line, read whole at the "
-        "head; null on every other cycle (the line's reads `held_elsewhere` there) and under a "
-        "moment."
+        description="The bench, on the cycle holding the line; null elsewhere and under a moment."
     )
     verify: PassAdmission | None = Field(
-        description="Whether `verify-candidate` on this cycle is admitted now; null under a moment."
+        description="Whether `verify-candidate` is admitted now; null under a moment."
     )
-    deep: CycleDeep | None = Field(
-        description="What only the subtree read knows; null in the listing, which reads no "
-        "candidate."
-    )
+    deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
 class CycleDeep(FrozenModel):
-    """A cycle's facts only the subtree read knows: it reads every candidate, under the lens."""
-
     lens_criterion: str | None = Field(
-        description="The `per_cell` formula this cycle was read under for the request's lens — "
-        "a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a "
-        "fork applying the lens carries as `scoring.per_cell`. Null without one."
+        description="The `per_cell` formula the request's lens reads it under; null without one."
     )
     lens_shift: LensShift | None = Field(
-        description="How the request's lens reorders this cycle's candidates. Null without a "
-        "lens, and where it ranked none of them."
+        description="How the lens reorders its candidates; null without one or where none ranked."
     )
     lens_fork: LensFork | None = Field(
-        description="Where a fork applying the request's lens or sample mask cuts. Null without "
-        "one."
+        description="Where a fork applying the lens or sample mask cuts; null without one."
     )
     origin: str | None = Field(
-        description="The address of the arm the cycle's standing is paired against: the "
-        "round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 "
-        "before it measured its own."
+        description="The round-0 arm its standing pairs against; null on a branch cut before it."
     )
     from_candidate: str | None = Field(
-        description="The address of the candidate a fork hangs from: the arm its mint record "
-        "names, on the cycle of its parent's line that ran it. Null on a root."
+        description="The candidate a fork hangs from, where its line ran it; null on a root."
     )
 
 
 class LensFork(FrozenModel):
-    """Where the record and its re-reading part: the round a fork carrying the lens is cut at."""
+    """The round a fork carrying the lens is cut at: where record and re-reading part."""
 
-    round: int = Field(
-        description="The first round the re-reading re-elects or dims; where it parts nowhere, "
-        "the next round, after every closed one."
-    )
+    round: int = Field(description="The first round re-elected or dimmed, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="What applying the lens keeps and where it continues.")
 
@@ -407,13 +333,8 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 
 
 class LensShift(FrozenModel):
-    """What the request's lens did to one cycle's candidate ordering."""
-
     top_changed: bool = Field(description="The lens ranks another candidate first.")
-    top: Said = Field(
-        description="The first by composite and by `lens_value`, worded by their labels; a "
-        "first that does not stand (retired, or none ranked) reads as `NO_FIRST`."
-    )
+    top: Said = Field(description="The first by composite and by `lens_value`, worded.")
     moved_up: int
     moved_down: int
     unchanged: int
@@ -430,125 +351,70 @@ NO_FIRST = "no standing candidate"
 
 
 class LineageDivergence(FrozenModel):
-    """Where an alternative criterion would have elected someone else, on the candidate it names."""
-
     alternative: str | None = Field(
-        description="The address of the candidate the masked criterion would have elected instead "
-        "(measured, so nameable); null when the round would simply have held on origin."
+        description="The candidate the lens would have elected; null where the round held."
     )
 
 
 class MainLineStep(FrozenModel):
-    """One round on the main line to a candidate."""
-
     round: int
-    candidates: list[str] = Field(
-        description="The addresses of the candidates the round's election crowned; at the "
-        "candidate's own round, the candidate. Empty: the election crowned nobody."
-    )
+    candidates: list[str] = Field(description="Whom the round crowned (at its own, the candidate).")
 
 
 class RoundFacts(FrozenModel):
-    """A round's typed facts: what its election declared."""
-
     round: int
     elects_on: DisplayMetric | None = Field(
-        description="The column the round's election elected on (`Election.elects_on`); null on "
-        "a round never elected."
+        description="The column its election elected on; null on a round never elected."
     )
 
 
 class GeneSource(FrozenModel):
-    """A candidate one locus of a child may have come from, other than the parent it descends from."""
+    """A candidate one locus of a child may have come from, other than its main."""
 
     locus: str = Field(description="The locus the child moved off its parent, as `node.key`.")
     source: str = Field(description="The address of the candidate whose value it resembles.")
-    similarity: float = Field(
-        description="How alike the child's value and the source's are, 0 to 1: a verbatim copy "
-        "is 1. Always above the child's similarity to its parent on that locus."
-    )
+    similarity: float = Field(description="0 to 1, above the child's similarity to its parent.")
 
 
 class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
-    individual: str = Field(
-        description="`OptSearchPoint.id`. Not a key: a later round, or a fork, can propose one "
-        "individual again."
-    )
-    variations: list[Variation] = Field(
-        description="The variation nodes that wrote this individual, in the order they ran. Empty "
-        "on an origin."
-    )
+    individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
+    variations: list[Variation] = Field(description="The nodes that wrote it, in order run.")
     standing: CandidateStanding
-    reading: ArmReading = Field(
-        description="`reading.arm` is the key every per-cycle document of this cycle speaks; "
-        "`reading.sp_hash` joins to the archive rows. A retired candidate's election is its "
-        "round's as recorded: its `retired` verdict says it no longer stands."
-    )
-    selected: bool = Field(
-        description="Its round's election selected it and it still stands on its line: false "
-        "on a retired candidate, whatever `reading.election` recorded."
-    )
-    crown: Crown | None = Field(
-        description="`reading.election.crown` while it stands on its line; null once retired."
-    )
-    stands: bool = Field(
-        description="The newest crowned live candidate of its cycle — the parent the next round "
-        "mutates from. At most one per cycle."
-    )
+    reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
+    selected: bool = Field(description="Its round elected it and it still stands on its line.")
+    crown: Crown | None = Field(description="`reading.election.crown`; null once retired.")
+    stands: bool = Field(description="Its cycle's newest crowned live candidate: the next parent.")
     cycle_latest: bool = Field(description="The newest candidate its cycle proposed.")
     main_line: list[MainLineStep] = Field(
-        description="The main line to THIS candidate, origin first: the line of the candidate its "
-        "cycle hangs from (a fork's from-candidate, an inner cycle's host) up to the cut, each elected round of its cycle before it with the "
-        "candidates crowned, then this candidate, then any later round that crowned nobody up to "
-        "the next crown. Read off crowns, never `parent_ids`."
+        description="The line to it, origin first, read off crowns, never `parent_ids`."
     )
     descends_from: str | None = Field(
-        description="The address of the candidate its first parent, its main, was last measured as "
-        "before it: the ONE edge a lineage view draws it from. Null at an origin, and where no "
-        "candidate of its campaign measured that parent."
+        description="Its main parent, last measured before it; null at an origin or unmeasured."
     )
     donor: str | None = Field(
-        description="The address of the candidate its second parent, the donor of a crossover, was "
-        "last measured as before it, of any round. Null without a second parent or a main, and "
-        "where no candidate of its campaign measured it."
+        description="Its crossover donor, last measured before it; null without one or unmeasured."
     )
-    donated_loci: list[str] = Field(
-        description="The loci, as `node.key`, its lineage records the donor gave and no later "
-        "variation rewrote. Empty without a donor."
-    )
+    donated_loci: list[str] = Field(description="The loci the donor gave and none later rewrote.")
     gene_sources: list[GeneSource] = Field(
-        description="Per other locus it moved off its main, the one earlier candidate whose value "
-        "there is closest to its own and closer than the main's, the most recently measured of a tie."
+        description="Per other moved locus, the earlier candidate closest to it over its main."
     )
     lens_value: float | None = Field(
-        description="This candidate's composite fitness under the request's `score:` lens. Null "
-        "without a lens, or where no row carries a verdict under it."
+        description="Its composite under the `score:` lens; null without one or a verdict."
     )
     lens_rank_move: RankMove | None = Field(
-        description="Which way the lens moved this candidate among its cycle's: its position by "
-        "`lens_value` against its position by the reading's composite. Null without a lens, or "
-        "where either value is."
+        description="Its rank by `lens_value` against composite; null where either is."
     )
     divergence: LineageDivergence | None = Field(
-        description="Set on a closed round's crowned candidate where the request's lens would "
-        "have elected someone else."
+        description="On a crowned candidate the request's lens would have replaced."
     )
-    divergent: bool = Field(
-        description="Inside the counterfactual below a divergence — the client dims it."
-    )
+    divergent: bool = Field(description="Inside the counterfactual below a divergence.")
 
 
 class _HierarchyNode(FrozenModel):
-    address: str = Field(
-        description="Server-minted and stable: the key of every row and every open set. A "
-        "cycle's is its `CyclePath` on the wire (`encodeCyclePath`)."
-    )
-    parent: str | None = Field(
-        description="The hierarchy parent's address; a top-level campaign's is null, an inner "
-        "one's the outer cycle it sits under."
-    )
+    address: str = Field(description="Server-minted and stable: the key of every row and open set.")
+    parent: str | None = Field(description="The parent's address; null on a top-level campaign.")
 
 
 type FigureKey = Literal[
@@ -572,38 +438,25 @@ type FigureKey = Literal[
 
 
 class Figure(Said):
-    """An entry's figure: a `Said` row keyed by the closed set code looks a figure up by."""
-
     key: FigureKey = Field(description="Which figure, for code to look up; never shown.")
 
 
 class _HierarchyEntry(_HierarchyNode):
-    """A level a row or a card renders: named, tagged and figured by the server; its numbers for
-    code are `facts`."""
+    """A level a row or a card renders; its numbers for code are `facts`."""
 
     label: str = Field(description="The display name.")
     tags: list[HierarchyTag]
-    figures: list[Figure] = Field(
-        description="Its figures for a person, each composed once with a value, in the order a "
-        "row shows them."
-    )
-    lines: list[Said] = Field(
-        description="Its sentences under the figures, without a value; what could not be read is "
-        "among them."
-    )
+    figures: list[Figure] = Field(description="Its figures for a person, in row order.")
+    lines: list[Said] = Field(description="Its sentences under the figures, the unread among them.")
 
     def tag(self, kind: TagKind) -> HierarchyTag | None:
         return next((t for t in self.tags if t.kind == kind), None)
 
 
 class DeleteAct(FrozenModel):
-    """What a listed campaign's Delete files, worded by its kind's own payload."""
-
     kind: DeleteKind
     says: str = Field(description="The payload's own sentence: what the act removes and keeps.")
-    keep_results: str | None = Field(
-        description="What pressing `keep_results` spares; null where the act takes no such choice."
-    )
+    keep_results: str | None = Field(description="What `keep_results` spares; null without it.")
 
     @classmethod
     def of(cls, kind: DeleteKind) -> DeleteAct:
@@ -613,33 +466,18 @@ class DeleteAct(FrozenModel):
 
 
 class _RunEntry(_HierarchyEntry):
-    """What only a level with a run of its own carries."""
-
     state: HierarchyState
     span: HierarchySpan
 
 
 class HierarchyCycle(_RunEntry):
-    """One cycle's run — root, fork or inner — as the listing serves it."""
-
     entry_kind: Literal["cycle"] = "cycle"
     facts: CycleEntryFacts
-    climb: Said | None = Field(
-        description="The lead line (`RunStanding.climb`): the selection's lift vs origin and vs "
-        "parent, then per search dollar, per candidate tested and in worked time per unit. Its "
-        "detail is the measurand they all read in. Null until the lift vs origin is read."
-    )
-    said: Said | None = Field(
-        description="The run's pinned line from what no clock reads (`run_said`): a producer's "
-        "row is its dashboard's alone. Null where nothing needs the operator."
-    )
+    climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
+    said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
     children: list[
         Annotated[HierarchyRound | HierarchyCampaign, Field(discriminator="entry_kind")]
-    ] = Field(
-        description="Its rounds in round order, then any inner campaign its sandbox holds "
-        "that no candidate's spawn stamp names — that one says so among its `lines`. Empty in "
-        "the listing, which reads no round."
-    )
+    ] = Field(description="Its rounds, then any unplaced inner campaign; empty in the listing.")
 
 
 class HierarchyCampaign(_RunEntry):
@@ -649,12 +487,9 @@ class HierarchyCampaign(_RunEntry):
     facts: CampaignFacts
     delete: DeleteAct | None = Field(
         DeleteAct.of(CommandKind.DELETE_CAMPAIGN),
-        description="The Delete a listed row offers; null under the subtree read, where an inner "
-        "campaign is deleted with its outer, never on its own.",
+        description="The Delete a listed row offers; null under the subtree read.",
     )
-    children: Sequence[HierarchyCycle] = Field(
-        description="Its cycles, root first: in the listing to `?depth=`, none at depth 0."
-    )
+    children: Sequence[HierarchyCycle] = Field(description="Its cycles, root first, to `?depth=`.")
 
 
 class HierarchyCandidate(_HierarchyEntry):
@@ -666,34 +501,16 @@ class HierarchyCandidate(_HierarchyEntry):
 
 
 class HierarchyRound(_HierarchyNode):
-    """One round of a cycle's own ledger; its children are the candidates it proposed."""
-
     entry_kind: Literal["round"] = "round"
     facts: RoundFacts
     children: list[HierarchyCandidate] = Field(description="In slot order.")
 
 
 class StepFacts(FrozenModel):
-    offset: int = Field(
-        ge=0,
-        description="The line index in its cycle's OWN ledger — the space `?at=` and "
-        "`ProjectionEnvelope.sequence` speak, so a live frame de-duplicates against a step on "
-        "(cycle, offset). SPARSE: a record no line is made of is no step.",
-    )
-    ts: str = Field(
-        description="The record's own time, raised to its file predecessor's when the two invert "
-        "(records are stamped at construction but appended later)."
-    )
-    gap_before_s: float = Field(
-        ge=0,
-        description="Seconds of silence before it: since the newest step or heartbeat anywhere in "
-        "the family that the window knows of; 0 where none. A heartbeat takes no slot of a "
-        "window, so a long open call never serves one empty.",
-    )
-    activity: Said = Field(
-        description="The record's line, as the readout log writes it. A `live` step with no later "
-        "step on its cycle is a call still open."
-    )
+    offset: int = Field(ge=0, description="The line index in its cycle's OWN ledger; sparse.")
+    ts: str = Field(description="The record's time, raised to its file predecessor's.")
+    gap_before_s: float = Field(ge=0, description="Seconds since the family's last step or beat.")
+    activity: Said = Field(description="The record's line, as the readout log writes it.")
     round: int | None = Field(description="The round the record names.")
     arm: ArmKey | None = Field(description="The arm the record is about, by its key.")
 
@@ -711,8 +528,7 @@ class HierarchySteps(FrozenModel):
 
     steps: list[HierarchyStep]
     cursor_prev: str | None = Field(
-        description="Opaque cursor for the window immediately older than this one; null when "
-        "this window already reaches the family's beginning."
+        description="The cursor of the next older window; null at the family's beginning."
     )
 
 
@@ -746,12 +562,5 @@ ListedCampaign = Annotated[HierarchyCampaign | UnstartedCampaign, Field(discrimi
 class HierarchyResponse(StrictModel):
     """Every campaign in one store: the unstarted first, then root-major and newest first."""
 
-    entries: list[ListedCampaign] = Field(
-        description="Unstarted campaigns lead, most recently edited first; then campaigns sharing "
-        "a root cycle sit together, the group of the newest first. A `campaign` or `attached` "
-        "filter asks after runs, so it serves no unstarted one."
-    )
-    docked: list[str] = Field(
-        description="The addresses of the listed cycles a producer holds (`state.attached`), in "
-        "dock order (`RunPhaseInfo.dock_priority`), listing order within one priority."
-    )
+    entries: list[ListedCampaign]
+    docked: list[str] = Field(description="The attached cycles' addresses, in dock order.")

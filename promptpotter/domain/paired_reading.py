@@ -274,7 +274,7 @@ class MemberAddress(FrozenModel):
     arm: ArmName | None = Field(
         description="The arm the individual was measured as; null for a pass that is no arm."
     )
-    # Read by `scoring/paired.py::read_pair`'s address equality: one individual on two passes is a pair.
+    # Read by `scoring/paired.py::RoundPairs.read`'s address equality: one individual on two passes is a pair.
     pass_role: MeasurementRole | None = Field(
         description="Which pass, where the same individual is read by more than one."
     )

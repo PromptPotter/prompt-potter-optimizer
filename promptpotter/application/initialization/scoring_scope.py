@@ -33,6 +33,7 @@ from promptpotter.shared.errors import DiagnosticError
 
 if TYPE_CHECKING:
     from promptpotter.application.scoring.search_point_scorer import DrivenPass
+    from promptpotter.domain.paired_reading import ArmKey
 
 
 def run_memory(session: Session) -> MemoryScope:
@@ -112,7 +113,9 @@ async def open_diagnostic(
             yield OpenedDiagnostic(session, campaign_framing(stores, config, session.dataset))
 
 
-async def diagnostic_pass(scoring: Awaitable[DrivenPass[str]], session: Session) -> DrivenPass[str]:
+async def diagnostic_pass(
+    scoring: Awaitable[DrivenPass[ArmKey]], session: Session
+) -> DrivenPass[ArmKey]:
     """Nothing above a diagnostic verb catches the round loop's ``StopLoop``; a pause it asked
     comes back with the cells its one walk took."""
     try:

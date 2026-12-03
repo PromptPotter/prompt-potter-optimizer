@@ -1,11 +1,8 @@
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import functools
 import json
 import re
-import time
 from collections.abc import Mapping
 from dataclasses import replace
 from statistics import fmean
@@ -528,35 +525,29 @@ async def _send_cell(
     )
     cell_hop = client.connector.cell_hop
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
-    heartbeat_task = asyncio.create_task(
+    async with (
         heartbeat(
             CellBeat(sample.id),
             round_num=current_round(),
-            start_monotonic=time.monotonic(),
             inner_fn=None
             if cell_hop is None
             else functools.partial(cell_hop, client.workload, sample, wire_params),
             on_suspend=envelope.on_suspend,
-        )
-    )
-    try:
-        async with envelope:
-            try:
-                data, spent = await client.run_query(
-                    sample,
-                    pipeline_params=wire_params,
-                    bound=bound,
-                    pairs=pairs,
-                    billed=cell_billing(session.bound_resolution.chain, pairs),
-                )
-            except FailedSendError as exc:
-                if (answered := _answered_nothing(exc.outcome.detail)) is None:
-                    raise
-                data, spent = answered, _reply_spend(answered, pairs)
-    finally:
-        heartbeat_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await heartbeat_task
+        ),
+        envelope,
+    ):
+        try:
+            data, spent = await client.run_query(
+                sample,
+                pipeline_params=wire_params,
+                bound=bound,
+                pairs=pairs,
+                billed=cell_billing(session.bound_resolution.chain, pairs),
+            )
+        except FailedSendError as exc:
+            if (answered := _answered_nothing(exc.outcome.detail)) is None:
+                raise
+            data, spent = answered, _reply_spend(answered, pairs)
     return data, spent, envelope
 
 

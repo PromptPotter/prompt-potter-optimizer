@@ -31,8 +31,12 @@ from promptpotter.application.initialization.stages import (
     MintAsk,
     admit,
 )
-from promptpotter.application.jobs.holds import declare_run_budget, launch_money_refusal
-from promptpotter.application.jobs.launcher.admission import admitted_off_loop
+from promptpotter.application.jobs.launcher.admission import (
+    account_wallet,
+    admitted_off_loop,
+    declare_run_budget,
+    launch_money_refusal,
+)
 from promptpotter.application.jobs.launcher.held import launched_as
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
@@ -183,7 +187,7 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
         asked, _ = declare_run_budget(
             declared, armed=fork.armed_budget(stores), requested=fork.budget
         )
-        refused = launch_money_refusal(stores, asked, sends)
+        refused = launch_money_refusal(stores, account_wallet(stores), asked, sends)
     return ForkPreviewResponse(
         steer=steer,
         permitted=permitted_models_from_narrowing(narrowing),

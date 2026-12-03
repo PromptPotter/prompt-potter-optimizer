@@ -1501,7 +1501,6 @@
       },
       "Figure": {
         "additionalProperties": false,
-        "description": "An entry's figure: a `Said` row keyed by the closed set code looks a figure up by.",
         "properties": {
           "detail": {
             "anyOf": [
@@ -3393,7 +3392,7 @@
       },
       "RunAdmission": {
         "additionalProperties": false,
-        "description": "The launch half of a cycle's run verbs, its campaign's refusal and its reader's kinds\njoined: what the one run control offers. The loop's verbs answer off `RunState` alone, which\nno campaign moves.",
+        "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its\nreader's kinds joined.",
         "properties": {
           "label": {
             "anyOf": [
@@ -3404,7 +3403,7 @@
                 "type": "null"
               }
             ],
-            "description": "The offered verb's words; null where it offers none.",
+            "description": "The offered verb's words; null where none is.",
             "title": "Label"
           },
           "offers": {
@@ -3421,7 +3420,7 @@
                 "type": "null"
               }
             ],
-            "description": "The verb the one run control offers; null where it offers none.",
+            "description": "The verb offered; null where none is.",
             "title": "Offers"
           },
           "payload": {
@@ -3431,7 +3430,7 @@
               },
               "type": "object"
             },
-            "description": "What the offered start or resume sends beside the cycle's address: the `start-run` its stop names (a DIVERGED stop's `mode.on_divergence: fork`), sent as served.",
+            "description": "What the offered start or resume sends beside the address, as served.",
             "title": "Payload",
             "type": "object"
           },
@@ -3444,7 +3443,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the control offers none, with the acts past it; null where it offers one."
+            "description": "Why none is offered; null where one is."
           },
           "refused_with": {
             "anyOf": [
@@ -3455,10 +3454,10 @@
                 "type": "null"
               }
             ],
-            "description": "How the cycle's last claim ended before any run, with the acts its reader files; null once a later job claims it."
+            "description": "How the last claim ended before any run; null once a later job claims it."
           },
           "stop_acts": {
-            "description": "The acts past the run's stop its reader files: no `start-run` where its campaign refuses every launch (archived, its definition moved) or its line runs on in a fork.",
+            "description": "The acts past the stop its reader files; no `start-run` where launch refuses.",
             "items": {
               "$ref": "#/components/schemas/NextAct"
             },

@@ -210,7 +210,7 @@ async def measure_as_parent(
     if cells:
         opening = WalkOpening(sp, cells, individual.id, skip_at, walk=ordinal)
         walk = (await drive_pass({key: opening}, session, kind=role)).only
-    # A partial pass is kept: `read_pair` pairs each arm on the cells both scored.
+    # A partial pass is kept: `RoundPairs.read` pairs each arm on the cells both scored.
     rows = kept if walk is None else kept.filled_from(walk.sheet)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:

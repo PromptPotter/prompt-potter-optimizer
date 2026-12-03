@@ -292,9 +292,7 @@ def _accepted(name: str, expected: object) -> set[str]:
     """``""`` is a value, "not stated"."""
     spelled = [_field_value(v) for v in expected] if isinstance(expected, list) else [None]
     if not spelled or None in spelled:
-        raise ValueError(
-            f"the gold of field {name!r} is {expected!r}, not a list of accepted values"
-        )
+        raise ValueError(f"the gold of field {name!r} is {expected!r}, not a list of values")
     return {value for value in spelled if value is not None}
 
 

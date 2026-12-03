@@ -1,11 +1,10 @@
-"""The held-out passes that read a line: verify and round 0's noise floor, each filed on its cycle's
-ledger; the line bench's own pass is `line.py::score_on_bench`, its verb `commands/measuring.py`."""
+"""The held-out passes that read a line: verify and round 0's noise floor, each a `line.py::one_pass`
+filed on its cycle's ledger; the line bench's verb is `commands/measuring.py`."""
 
 from __future__ import annotations
 
 import random
-from collections.abc import Iterable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import (
@@ -13,7 +12,7 @@ from promptpotter.application.bench.difficulty import (
     ruler_clock,
     session_ruler_scope,
 )
-from promptpotter.application.bench.line import cycle_verify, file_graded, own_level
+from promptpotter.application.bench.line import cycle_verify, file_graded, one_pass, own_level
 from promptpotter.application.initialization.scoring_scope import (
     diagnostic_pass,
     open_diagnostic,
@@ -23,8 +22,6 @@ from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
-from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
-from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import COLUMN_GRADE, PASS_REFUSAL_INFO, BenchColumn
@@ -41,11 +38,8 @@ from promptpotter.domain.paired_reading import (
     MeasurandUnit,
     ReadingState,
 )
-from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
-from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, ROW_GRADES, CellSheet, Scorer, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.verification import (
@@ -77,15 +71,12 @@ def derive_verify_samples(
     return max(0, min(round_cell_budget * lift, unmeasured, MAX_PASS_ROWS))
 
 
-def rounds_since_verified(verified_rounds: Iterable[int], *, round_num: int) -> int:
-    """Over the cycle's OWN passes: a fork inherits its parent's measurements, not its assurance."""
-    return round_num - max(verified_rounds, default=0)
-
-
-def _bracketed(enter: PassOpened) -> AbstractContextManager[None]:
-    return pass_bracket(
-        PhaseRecord(phase=PASSES[enter.verification].bracket, step="enter", act=enter)
-    )
+def _verified(stores: Stores, hop: CycleHop) -> list[int]:
+    """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not
+    its assurance."""
+    stores.campaigns.ledger(hop)
+    graded = stores.campaigns.read(hop, VERIFY_LEDGER).graded.values()
+    return [banked.arm.round for banked, _ in graded]
 
 
 def pick_fresh(
@@ -256,16 +247,9 @@ async def verify_candidate(
                 dataset_name=campaign.dataset_name, already_measured=len(measured_keys)
             )
 
-        stores.campaigns.ledger(hop)
         budget = derive_verify_samples(
             round_cell_budget=round_cells,
-            rounds_unverified=rounds_since_verified(
-                (
-                    banked.arm.round
-                    for banked, _ in stores.campaigns.read(hop, VERIFY_LEDGER).graded.values()
-                ),
-                round_num=round_num,
-            ),
+            rounds_unverified=round_num - max(_verified(stores, hop), default=0),
             unmeasured=len(unmeasured),
         )
         if samples is not None and samples > budget:
@@ -301,23 +285,12 @@ async def verify_candidate(
         )
 
         # Bound at the candidate's round: each cell's record names one, and the pass bills there.
-        enter = PassOpened(
-            verification=MeasurementRole.VERIFY,
-            subject=None,
-            arm=arm,
-            sp_hash=sp_hash,
-            rows=len(picked),
-            strategy=strategy,
-        )
-        with verb_ledger(stores, hop), scoped(round=round_num), _bracketed(enter):
-            driven = await diagnostic_pass(
-                drive_pass(
-                    {candidate_id: WalkOpening(jsp, picked, candidate_id)},
-                    session,
-                    kind=MeasurementRole.VERIFY,
-                ),
-                session,
-            )
+        with (
+            verb_ledger(stores, hop),
+            scoped(round=round_num),
+            one_pass(session, MeasurementRole.VERIFY, arm, jsp, picked, strategy=strategy) as one,
+        ):
+            driven = await diagnostic_pass(one.drive(), session)
             cells = driven.only.sheet.addresses()
             if driven.halt is not None:
                 # A pause stops on no outcome, so the rows it took are a fresh pick of their own.
@@ -360,12 +333,8 @@ async def verify_on_saturation(
     # Asked here: the loop consults its own ceiling only at the next round boundary, after this.
     if budget_stop(require_spend_book("the saturation verify")) is not None:
         return
-    stores.campaigns.ledger(at.hop)
-    mine = [
-        banked.arm.round
-        for banked, _ in stores.campaigns.read(at.hop, VERIFY_LEDGER).graded.values()
-    ]
-    if mine and rounds_since_verified(mine, round_num=round_num) < _VERIFY_LIFT_CAP:
+    mine = _verified(stores, at.hop)
+    if mine and round_num - max(mine) < _VERIFY_LIFT_CAP:
         return
     try:
         await verify_candidate(
@@ -410,27 +379,13 @@ async def measure_noise_floor(
         walked_rows(stores, [c for c in recorded_cells if c[0] in kept], scorer).standing()
     )
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
-    sp_hash = session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params)
     cells: list[WalkedCell] = []
     composites: list[float] = []
     fitnesses: list[float] = []
-    enter = PassOpened(
-        verification=MeasurementRole.NOISE_FLOOR,
-        subject=None,
-        arm=arm,
-        sp_hash=sp_hash,
-        rows=k * len(scoring_set),
-        strategy=None,
-    )
-    with _bracketed(enter):
+    kind = MeasurementRole.NOISE_FLOOR
+    with one_pass(session, kind, arm, origin_sp, scoring_set, times=k) as one:
         for _ in range(k):
-            walk = (
-                await drive_pass(
-                    {arm.key: WalkOpening(origin_sp, scoring_set, arm.key)},
-                    session,
-                    kind=MeasurementRole.NOISE_FLOOR,
-                )
-            ).only
+            walk = (await one.drive()).only
             cells += walk.sheet.addresses()
             fitness, composite = walk.scores.fitness, walk.scores.composite_fitness
             if walk.stopped is None and fitness is not None and composite is not None:
@@ -468,7 +423,7 @@ async def measure_noise_floor(
         return file_graded(
             NoiseFloorPass(
                 arm=arm,
-                sp_hash=sp_hash,
+                sp_hash=one.enter.sp_hash,
                 cells=cells,
                 sample_keys=[s.key for s in scoring_set],
                 stop=None,
