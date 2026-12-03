@@ -133,10 +133,10 @@ from promptpotter.application.maintenance.landing import (
     apply_landing,
     holding_landing,
     land_at_entry,
+    landing_key,
     last_landing,
     plan_landing,
 )
-from promptpotter.application.maintenance.landing_key import landing_key
 from promptpotter.application.maintenance.reset import apply_reset, plan_reset
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PREFIX, UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.potter.dispatch.injections.l1_failures import _guard_evidence

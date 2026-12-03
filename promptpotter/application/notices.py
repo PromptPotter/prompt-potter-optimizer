@@ -4,19 +4,63 @@
 from __future__ import annotations
 
 import asyncio
+import enum
 import time
+from typing import NamedTuple
 
 from promptpotter.application import health
 from promptpotter.application.account import trails_since
 from promptpotter.application.app_visits import due_digest, mark_told
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.power_notice import PowerLevel, power_change
 from promptpotter.application.views.trail import trail_fields
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.outbound import n8n_webhook_headers, notify_operator, post_json
+from promptpotter.infrastructure.power import Power, read_power
 from promptpotter.infrastructure.producer_lock import minted_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import utcnow_iso
+
+# What the operator hears about the box's power: losing it, running low, getting it back.
+_CRITICAL_PERCENT = 15
+
+
+class PowerLevel(enum.IntEnum):
+    """Ordered: a notice is a move to mains, or a move deeper."""
+
+    MAINS = 0
+    BATTERY = 1
+    CRITICAL = 2
+
+
+class PowerNotice(NamedTuple):
+    text: str
+    ring: bool
+
+
+def _level(power: Power | None) -> PowerLevel:
+    if power is None or not power.on_battery:
+        return PowerLevel.MAINS
+    return PowerLevel.CRITICAL if power.percent <= _CRITICAL_PERCENT else PowerLevel.BATTERY
+
+
+def power_change(was: PowerLevel) -> tuple[PowerLevel, PowerNotice | None]:
+    """The level now, and what to tell about it: a box first read on battery is told at once."""
+    power = read_power()
+    return _level(power), _notice(was, power)
+
+
+def _notice(was: PowerLevel, power: Power | None) -> PowerNotice | None:
+    now = _level(power)
+    if power is None or now == was or PowerLevel.MAINS < now < was:
+        return None
+    if now == PowerLevel.MAINS:
+        return PowerNotice(f"🔌 The box is back on power, battery at {power.percent}%.", ring=False)
+    if now == PowerLevel.CRITICAL:
+        return PowerNotice(
+            f"🪫 The box's battery is at {power.percent}% and it shuts down soon. Plug it in now.", ring=True
+        )
+    return PowerNotice(f"🔋 The box lost power and runs on battery, {power.percent}%. Plug it in.", ring=True)
+
 
 _TRAIL_WINDOW_H = 24
 
