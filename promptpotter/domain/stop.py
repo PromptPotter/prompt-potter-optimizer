@@ -16,7 +16,7 @@ from promptpotter.domain.spend_rollup import SpendRollup
 
 if TYPE_CHECKING:
     from promptpotter.domain.fork import RebaseRequest
-    from promptpotter.domain.records.error import ErrorRecord
+    from promptpotter.domain.records.run_phase import ErrorRecord
 
 
 class StopLoop(Exception):  # noqa: N818 — control-flow signal, not an error

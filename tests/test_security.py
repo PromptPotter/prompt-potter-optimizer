@@ -242,7 +242,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.said import Said, pins
 from promptpotter.domain.spend import NOTHING_PAID, Budget, HeldBudget
 from promptpotter.infrastructure import docker_host, producer_lock
-from promptpotter.infrastructure.data_root import Fate, classify
+from promptpotter.infrastructure.data_root import classify
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
@@ -289,6 +289,7 @@ from promptpotter.infrastructure.store.account_trail import RUN_STOPPED, TrailLi
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
+from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
     append_jsonl,
     rmtree_robust,
@@ -314,7 +315,7 @@ from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.session_pointer import clear_active_pointer, save_active_pointer
+from promptpotter.infrastructure.store.session_pointer import save_active_pointer, swap_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores, descend_store, sandbox_store, tenant_stores
 from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, User, UserStore, count_accounts
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
@@ -2874,7 +2875,7 @@ def test_clearing_the_active_pointer_moves_the_accounts_feed_version(
     jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
     save_active_pointer(built_stores.base_dir, held_cycle.hop)
     pointed = cycle_reads.feed_versions(built_stores, jobs, "account")["account"]
-    clear_active_pointer(built_stores.base_dir)
+    swap_pointer(built_stores.base_dir, held_cycle.hop, None)
     assert cycle_reads.feed_versions(built_stores, jobs, "account")["account"].n > pointed.n, (
         "clearing the active pointer left the account's feed version standing"
     )

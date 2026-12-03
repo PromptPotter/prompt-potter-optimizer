@@ -4,12 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator
 
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.clock import utcnow_iso
 
 
 class BackendWarningRecord(CycleRecord):
@@ -25,7 +24,6 @@ class BackendWarningRecord(CycleRecord):
     final: bool = False
     query: Annotated[str, AfterValidator(lambda q: q[:80])] = ""
     detail: Annotated[str, AfterValidator(lambda d: d[:400])] = ""
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class ProviderHoldRecord(CycleRecord):
@@ -38,7 +36,6 @@ class ProviderHoldRecord(CycleRecord):
     # Epoch: a throttle past it stops the run instead of holding it.
     gives_up_at: float
     reading: BackpressureReading
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class ProviderEasedRecord(CycleRecord):
@@ -47,7 +44,6 @@ class ProviderEasedRecord(CycleRecord):
     record_type: Literal["provider_eased"] = "provider_eased"
     sender: str
     held_s: float
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class FlightWaiting(FrozenModel):
@@ -68,4 +64,3 @@ class FlightRecord(CycleRecord):
     cell_usd: float | None = None
     waiting: FlightWaiting | None = None
     backpressure: BackpressureReading | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)

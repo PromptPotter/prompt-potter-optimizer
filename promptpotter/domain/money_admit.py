@@ -22,11 +22,11 @@ from promptpotter.domain.spend import (
     NOTHING_METERED,
     RESERVE_PER_CEILING,
     ZERO_SPEND,
+    Amount,
     Budget,
     CeilingMeter,
     HeldBudget,
     KeySource,
-    Remainder,
     TokenUsageKind,
     UserSpend,
     bill_is_floor,
@@ -54,12 +54,10 @@ class Coupon(NamedTuple):
 
     @property
     def drawn(self) -> Budget:
-        """What the face is compared against: an unpriced bill counted at its bound, since what it
-        may have cost is not the coupon's to give again."""
-        return Budget.amount(self.spent.at_most_usd, self.spent.used_tokens)
+        return Budget.amount(*self.spent.drawn)
 
     @property
-    def left(self) -> Remainder:
+    def left(self) -> Amount:
         return self.face.less(self.drawn)
 
     @property
@@ -163,10 +161,10 @@ class AccountWallet(NamedTuple):
     held: Budget = NOTHING_METERED
 
     @property
-    def _coupon_left(self) -> Remainder:
+    def _coupon_left(self) -> Amount:
         """`headroom` less the history it makes room for, which a campaign ceiling counts and the
         coupon already drew: what the coupon itself has for the launch."""
-        return self.headroom.less(Budget.amount(self.history.at_most_usd, self.history.used_tokens))
+        return self.headroom.as_amount.less(self.history.drawn)
 
     @property
     def coupon_room(self) -> Budget:
@@ -253,15 +251,14 @@ def held_wallet(
     if any(admitting_before(job, own) for job in running if job.job_id != excluding):
         return AccountWallet(coupon, _nothing_on(coupon.face), grace_usd=grace_usd, contended=True)
     held = money.held_back(() if excluding is None else (excluding,))
-    left, spent = coupon.left, coupon.spent
-    usd = None if left.usd is None else max(0.0, left.usd - held.usd_amount)
+    left = coupon.left.less(held.as_amount)
+    usd = None if left.usd is None else max(0.0, left.usd)
+    tokens = None if left.tokens is None else max(0, left.tokens)
     # A ceiling on the remainder, so an already-exhausted account gets nothing.
-    if usd is not None and bill_is_floor(spent.unpriced_tokens):
+    if usd is not None and bill_is_floor(coupon.spent.unpriced_tokens):
         usd = min(usd, grace_usd)
-    headroom = Budget(
-        usd=None if usd is None else usd + history.at_most_usd,
-        tokens=None if left.tokens is None else max(0, left.tokens - held.token_amount) + history.used_tokens,
-    )
+    room = Amount(usd, tokens).plus(history.drawn)
+    headroom = Budget(usd=room.usd, tokens=room.tokens)
     return AccountWallet(coupon, headroom, grace_usd=grace_usd, history=history, held=held)
 
 
@@ -514,7 +511,7 @@ class Spawned(NamedTuple):
     """A spawned run's spawner, as its admission reads it (`draws_on`)."""
 
     parent: str
-    room: Remainder
+    room: Amount
     kind: TokenUsageKind
     ledger: str
 

@@ -12,7 +12,7 @@ from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, RunPhase, S
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend_rollup import StopSpend
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import fault_said
 
 
 class PhaseRecord(CycleRecord):
@@ -23,7 +23,6 @@ class PhaseRecord(CycleRecord):
     step: Literal["enter", "exit"]
     round: int | None = None
     act: PhaseAct | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class Running(FrozenModel):
@@ -60,7 +59,6 @@ class RunPhaseRecord(CycleRecord):
     record_type: Literal["run_phase"] = "run_phase"
     state: DeclaredPhase
     spend: StopSpend | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
     def stop(
@@ -91,3 +89,28 @@ def declared_stop(state: Paused | Ended, at: str) -> StopReading:
         detail=state.detail,
         at=at,
     )
+
+
+class ErrorRecord(CycleRecord):
+    record_type: Literal["error"] = "error"
+    # Exception class name — operator-facing diagnostic, never load-bearing for routing.
+    kind: str
+    # The exception's first non-blank line, else its class name; the lines after it are `detail`.
+    message: str
+    detail: str | None
+    traceback: str | None = None
+    stop_reason: StopReason
+    round: int | None = None
+
+    @classmethod
+    def raised(
+        cls,
+        exc: BaseException,
+        *,
+        kind: str,
+        stop_reason: StopReason,
+        traceback: str | None = None,
+        round: int | None = None,
+    ) -> ErrorRecord:
+        message, detail = fault_said(exc)
+        return cls(kind=kind, message=message, detail=detail, traceback=traceback, stop_reason=stop_reason, round=round)

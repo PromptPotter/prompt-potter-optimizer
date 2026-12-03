@@ -88,23 +88,15 @@ from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
-class _DefinitionRead(NamedTuple):
-    """The connector a dataset's definition names, read as the mint read it, or why it reads as
-    none (``connector`` empty then)."""
+def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
+    """The connector a dataset's definition names, read as the mint read it, or why it reads as none (the connector
+    empty then); derived on the definition's stats, so a served read parses it once per edit."""
 
-    connector: str
-    unread: str | None
-
-
-def _definition_read(stores: Stores, name: str) -> _DefinitionRead:
-    """Derived on the definition's stats, so a served read parses it once per edit."""
-
-    def read() -> _DefinitionRead:
+    def read() -> tuple[str, str | None]:
         try:
-            named = runnable_definition(resolve_dataset(stores, name)).connector
+            return runnable_definition(resolve_dataset(stores, name)).connector, None
         except DEFINITION_READ_ERRORS as unread:
-            return _DefinitionRead("", str(unread))
-        return _DefinitionRead(named, None)
+            return "", str(unread)
 
     return derived(
         ("definition_read", str(stores.identity.tenant_id), name, stores.research_datasets_root),
@@ -123,14 +115,14 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
             f"campaign {campaign.campaign_id} is {campaign.lifecycle_status}, so nothing runs on "
             "it: restore it, or start a fresh campaign",
         )
-    read = _definition_read(stores, campaign.dataset_name)
-    if read.unread is not None:
+    named, unread = _definition_read(stores, campaign.dataset_name)
+    if unread is not None:
         return CampaignRefusedError(
             PassRefusal.DEFINITION_UNREAD,
             f"campaign {campaign.campaign_id} runs on {campaign.dataset_name}, which reads as no "
-            f"definition naming a connector, so nothing ran: {read.unread}",
+            f"definition naming a connector, so nothing ran: {unread}",
         )
-    if (named := read.connector) != campaign.connector:
+    if named != campaign.connector:
         return CampaignRefusedError(
             PassRefusal.CONNECTOR_MOVED,
             f"campaign {campaign.campaign_id} was minted on {campaign.connector}, and "
@@ -518,16 +510,10 @@ def change_budget(
     return overshoot is not None or campaigns.armed_budget(at) != armed
 
 
-class _AccountRead(NamedTuple):
-    money: Money
-    # The jobs in flight on it (`money_admit.py::held_wallet`).
-    running: list[Job]
-
-
-def _account_read(stores: Stores, job_registry: JobRegistry) -> _AccountRead:
-    """THE read of the account's money every door admits on: it reads, never opens, the account
-    (only a launch's slot door opens one, `request_jobs`)."""
-    return _AccountRead(stores.charges.money(), job_registry.list_holding_spend(user_id=str(stores.identity.user_id)))
+def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, list[Job]]:
+    """THE read of the account's money every door admits on, and the jobs in flight on it: it reads, never opens, the
+    account (only a launch's slot door opens one, `request_jobs`)."""
+    return stores.charges.money(), job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
 
 
 def admit_money(ask: LaunchAsk, *, stores: Stores, job_registry: JobRegistry, job: Job) -> HeldBudget:

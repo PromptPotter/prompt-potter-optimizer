@@ -183,9 +183,7 @@ class QuotaStatus(StrictModel):
     max_concurrent_cycles: int
     max_concurrent_cycles_writable: bool = Field(description="Whether this caller may `set-concurrent-cycles`.")
     ceiling: int = Field(description="The machine's `MACHINE_RUN_CAPACITY`.")
-    bound: SlotBound | None = Field(
-        description="`machine` while `max_concurrent_cycles` is above `ceiling`; else null."
-    )
+    bound: SlotBound | None = Field(description="`machine` while `max_concurrent_cycles` passes `ceiling`, else null.")
     campaigns_today: int
     max_campaigns_per_day: int
 

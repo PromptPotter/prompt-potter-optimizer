@@ -194,16 +194,19 @@ def inner_sandbox_store(stores: Stores, outer: CycleHop) -> Stores | None:
     return sandbox_store(stores, outer)
 
 
+def _checked(hop: CycleHop) -> CycleHop:
+    try:
+        validate_path_component(hop.campaign_id)
+        validate_path_component(hop.cycle_id)
+    except ValueError as exc:
+        raise BadRequestError(str(exc)) from exc
+    return hop
+
+
 def descend_store(stores: Stores, hops: CyclePath) -> Stores:
     cur = stores
     for hop in hops:
-        try:
-            validate_path_component(hop.campaign_id)
-            validate_path_component(hop.cycle_id)
-        except ValueError as exc:
-            raise BadRequestError(str(exc)) from exc
-        nxt = inner_sandbox_store(cur, hop)
-        if nxt is None:
+        if (nxt := inner_sandbox_store(cur, _checked(hop))) is None:
             raise NotFoundError(f"No inner sandbox for cycle '{hop.cycle_id}'")
         cur = nxt
     return cur
@@ -212,10 +215,5 @@ def descend_store(stores: Stores, hops: CyclePath) -> Stores:
 def resolve_cycle_path(stores: Stores, path: CyclePath) -> tuple[Stores, CycleHop]:
     if not path:
         raise BadRequestError("empty cycle path")
-    leaf = path[-1]
-    try:
-        validate_path_component(leaf.campaign_id)
-        validate_path_component(leaf.cycle_id)
-    except ValueError as exc:
-        raise BadRequestError(str(exc)) from exc
+    leaf = _checked(path[-1])
     return descend_store(stores, path[:-1]), leaf

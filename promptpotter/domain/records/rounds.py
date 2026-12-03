@@ -13,11 +13,10 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.round import Round, RoundRows, round_walks
-from promptpotter.domain.ruler import RulerReach
+from promptpotter.domain.ruler import LevelSeries, RulerReach
 from promptpotter.domain.run_standing import LineOutlay, RunStanding
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import fault_said
 
 
@@ -27,7 +26,6 @@ class RoundEnteredRecord(CycleRecord):
     record_type: Literal["round_entered"] = "round_entered"
     round: int
     rewound: bool = False
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class RoundClosedRecord(Round, CycleRecord):
@@ -47,8 +45,6 @@ class RoundClosedRecord(Round, CycleRecord):
     # Each walked cell's position in the bank the cycle drew: a cell carries its key alone.
     positions: dict[str, int]
     outlay: LineOutlay
-    # Leading arm against the ORIGIN's rows: a pairing across two rounds of the closing line.
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
     def of(cls, rr: Round, *, position_of: Mapping[str, int], outlay: LineOutlay) -> Self:
@@ -122,7 +118,6 @@ class RoundProposedRecord(CycleRecord):
     # The ruler lines the round opened on: a re-entry draws on them, never on a fold since.
     opened_on: RulerReach
     submitted: bool = False
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class ArmRecord(CycleRecord):
@@ -134,7 +129,6 @@ class ArmRecord(CycleRecord):
     round: int
     arm: ArmKey
     state: ArmState
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 # A halt is its `StopReason`, and an outcome the loop decided is a field of the record of its step.
@@ -163,7 +157,6 @@ class RoundWarningRecord(CycleRecord):
     message: str
     round: int | None = None
     detail: dict[str, Any] = Field(default_factory=dict)
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @classmethod
     def handled(
@@ -186,3 +179,14 @@ def stale_file_warning(file: str, offset: int, reason: str) -> RoundWarningRecor
         message=f"{file} could not take line {offset}; it is stale until its next write",
         detail={"file": file, "offset": offset, "reason": reason},
     )
+
+
+class LevelSeriesRecord(CycleRecord):
+    """The δ ruler's reading of the line, banked beside each close: the race's instrument and L4's level series, never
+    the round's statement, which names no elimination rule (architecture §0). Every standing round is re-read on that
+    close's one scale, so the series moves with the clock. A restatement banks none; the next close re-reads every
+    round."""
+
+    record_type: Literal["level_series"] = "level_series"
+    round: int
+    series: LevelSeries

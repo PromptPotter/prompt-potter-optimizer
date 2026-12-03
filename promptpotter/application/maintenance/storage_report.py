@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import functools
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 
 from pydantic import Field
@@ -13,7 +13,8 @@ from promptpotter.config.paths import SHARED_CACHE_DIRS
 from promptpotter.domain.campaign import LifecycleStatus
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.data_root import LEAF_INFO, Leaf, campaign_row
+from promptpotter.infrastructure.data_root import campaign_row
+from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
 from promptpotter.infrastructure.store.layout import (
     ArchiveHomeOwner,
@@ -33,7 +34,7 @@ _CONNECTOR_ROUND_KEYS = tuple(
 
 def _leaf_of(path: Path, campaign_dir: Path) -> Leaf:
     """A file no campaign row names is unclassified."""
-    row = campaign_row(PurePosixPath(path.relative_to(campaign_dir).as_posix()))
+    row = campaign_row(path.relative_to(campaign_dir))
     return Leaf.UNCLASSIFIED if row is None else row.leaf
 
 
@@ -54,7 +55,7 @@ class LeafShare(StrictModel):
 
 
 class LeafBytes(StrictModel):
-    """One campaign tree on disk, every byte in exactly one leaf; `data_root.py::LEAF_INFO` words them."""
+    """One campaign tree on disk, every byte in exactly one leaf; `file_kinds.py::LEAF_INFO` words them."""
 
     total: int = Field(description="The whole campaign dir: the sum of `leaves`.")
     loop: int = Field(description="What the loop wrote: the leaves `LEAF_INFO` marks `loop`.")

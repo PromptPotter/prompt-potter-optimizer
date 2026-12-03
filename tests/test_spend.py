@@ -247,12 +247,12 @@ from promptpotter.domain.scoring import MeasuredCell, PipelineData
 from promptpotter.domain.spend import (
     CYCLE_AXES,
     MONEY_AXES,
+    Amount,
     Budget,
     CeilingMeter,
     CellPrice,
     HeldBudget,
     KeySource,
-    Remainder,
     SpendCount,
     StepUsage,
     TokenAccount,
@@ -392,7 +392,7 @@ def _held(
     )
 
 
-def _room(book: SpendBook) -> Remainder:
+def _room(book: SpendBook) -> Amount:
     """What *book* still admits, as its account's money stands now."""
     return book.left(book.charges.money())
 

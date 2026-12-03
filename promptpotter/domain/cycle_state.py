@@ -48,11 +48,7 @@ from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.decision import DecisionRecord
-from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.lineage import (
     ArmAct,
     ArmActRecord,
@@ -66,17 +62,24 @@ from promptpotter.domain.records.lineage import (
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
 from promptpotter.domain.records.money import Hold, PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord, SampleScoredRecord
+from promptpotter.domain.records.passes import (
+    BenchScoredRecord,
+    CellBeatRecord,
+    FoldBasisRecord,
+    PassGradedRecord,
+    SampleScoredRecord,
+)
 from promptpotter.domain.records.provider import FlightRecord, ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
+    LevelSeriesRecord,
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
     RoundWarningRecord,
     line_standing,
 )
-from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import ResolvedRunRecord, RunWiringRecord, ScoringLockedRecord
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block

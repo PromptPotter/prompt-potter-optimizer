@@ -18,7 +18,6 @@ from promptpotter.domain.pipeline_params import NodeCall, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -116,7 +115,6 @@ class CycleMintedRecord(CycleRecord):
     start: CycleStart | None = None
     # decisions.md § 0005: its start steers outside the permitted narrowing, an act the line holds.
     babysat: bool = False
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")
     def _fork_is_whole(self) -> CycleMintedRecord:
@@ -135,7 +133,6 @@ class CycleFinalRecord(CycleRecord):
 
     record_type: Literal["cycle_final"] = "cycle_final"
     final: CycleFinal
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class LaunchClockRecord(CycleRecord):
@@ -146,7 +143,6 @@ class LaunchClockRecord(CycleRecord):
     finished_at: str
     # Folded across every cycle of the line; only the runner knows a launch's endpoints.
     clock: WallClock
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class CycleSupersededRecord(CycleRecord):
@@ -154,7 +150,6 @@ class CycleSupersededRecord(CycleRecord):
 
     record_type: Literal["cycle_superseded"] = "cycle_superseded"
     successor_cycle_id: str
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class ArmAct(enum.StrEnum):
@@ -181,7 +176,6 @@ class ArmActRecord(CycleRecord):
 
     record_type: Literal["arm_act"] = "arm_act"
     act: ArmAct
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class SpawnedRecord(CycleRecord):
@@ -189,4 +183,3 @@ class SpawnedRecord(CycleRecord):
 
     record_type: Literal["spawned"] = "spawned"
     spawned_by: SpawnedBy
-    timestamp: str = Field(default_factory=utcnow_iso)

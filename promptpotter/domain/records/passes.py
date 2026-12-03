@@ -8,12 +8,13 @@ from typing import Annotated, Literal, Self
 from pydantic import AfterValidator, Field, model_validator
 
 from promptpotter.domain.bench import BenchReading, BenchScore, BenchSubject
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.scoring import LedgerCell
 from promptpotter.domain.verification import NoiseBand, VerificationPass, VerifyReading
-from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.measurement_context import MeasurementRole
 
 # Which walk drew an arm's cell: its own, or its race's catch-up on a cell a later arm took.
@@ -29,7 +30,6 @@ class _Cell(CycleRecord):
     role: MeasurementRole
     walk: int | None
     draw: Draw | None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")
     def _a_walk_is_an_arms(self) -> Self:
@@ -77,7 +77,6 @@ class RaceStandingRecord(CycleRecord):
     n_samples: int
     p_best: float
     paired_breakdown: dict[ArmKey, float]
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class PassGradedRecord(CycleRecord):
@@ -97,7 +96,6 @@ class PassGradedRecord(CycleRecord):
     state: ReadingState
     # Why an automatic verify the round owed was not sent; its pass then holds no cell.
     refusal: str | None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="after")
     def _refused_reads_nothing(self) -> Self:
@@ -111,4 +109,34 @@ class BenchScoredRecord(CycleRecord):
 
     record_type: Literal["bench_scored"] = "bench_scored"
     bench: BenchScore
-    timestamp: str = Field(default_factory=utcnow_iso)
+
+
+class FoldBasisRecord(CycleRecord):
+    """Filed as a scorer is seated: every reader folds a walk's recorded rows under the last one."""
+
+    record_type: Literal["fold_basis"] = "fold_basis"
+    basis: FoldBasis
+
+
+class UntakenBoughtRecord(CycleRecord):
+    """The answers a phase's walks BOUGHT and none took (a look-ahead cell its cut discarded,
+    arrived before the close or after it): filed, so another campaign remembers them, and kept
+    out of this campaign's own memory until one of its walks takes them."""
+
+    record_type: Literal["untaken_bought"] = "untaken_bought"
+    round: int
+    answers: list[str] = Field(min_length=1)
+
+
+class CellBeatRecord(CycleRecord):
+    """A scoring cell still open, by the arm it walks and the bank row it measures: no node runs it."""
+
+    record_type: Literal["cell_beat"] = "cell_beat"
+    round: int | None = None
+    # ``None`` on a pass no arm walks (a bench pass, a verify).
+    arm: ArmKey | None
+    position: int
+    elapsed_s: float
+    detail: str | None = None
+    # The cycle the cell runs (`Connector.cell_hop`), in THIS cycle's sandbox.
+    inner: CycleHop | None = None

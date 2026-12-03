@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable, Iterable
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
 
 from pydantic import Field
@@ -13,7 +12,7 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_line import CAMPAIGN_WALKS, Line, RecordClasses, line_union
 from promptpotter.domain.cycle_state import WALKED_ANSWERS
-from promptpotter.domain.records.untaken import UntakenBoughtRecord
+from promptpotter.domain.records.passes import UntakenBoughtRecord
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.run_scope import held, run_scope
@@ -193,15 +192,11 @@ class SampleFoldRow(FrozenModel):
     new_samples: list[tuple[int, str, str]] = Field(default_factory=list)
 
 
-def read_sample_fold(path: Path) -> list[SampleFoldRow]:
-    return read_rows(path, SampleFoldRow.model_validate_json)
-
-
 def sample_fold_rows(stores: Stores, *, dataset_hash: str) -> list[SampleFoldRow]:
     """Every campaign's, as it stands: a task remembering less reads none."""
     if not every_campaign_now():
         return []
-    return read_sample_fold(stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash))
+    return read_rows(stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), SampleFoldRow.model_validate_json)
 
 
 def write_sample_fold(stores: Stores, *, dataset_hash: str, rows: Iterable[SampleFoldRow]) -> None:

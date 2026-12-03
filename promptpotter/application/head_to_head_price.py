@@ -33,10 +33,7 @@ class OptimizerRoundPrice(FrozenModel):
 
     usd: float = Field(description="Mean optimizer USD incurred per round that called it.")
     seconds: float = Field(description="Mean optimizer call seconds per such round; calls sent together each count.")
-    cells: float | None = Field(
-        description="Mean cells bought (walked, no replay answering) per such round its line "
-        "closed; null where none closed."
-    )
+    cells: float | None = Field(description="Mean cells bought, none replayed, per round its line closed.")
     rounds: int = Field(description="Rounds the means are over.")
     campaigns: int = Field(description="Campaigns those rounds ran in.")
 
@@ -45,53 +42,33 @@ class ArmPrice(StrictModel):
     head_to_head_id: str = Field(description="The budget point's head-to-head this arm joins.")
     arm_key: str
     optimizer: str
-    treatment: str = Field(
-        description="Its selection's `Treatment.digest`, as its mint hashes it: the key its "
-        "optimizer's round price is read by."
-    )
-    rounds: int | None = Field(
-        description="Rounds closed after the origin: the point's `rounds`, or what its `usd` "
-        "buys first; null where `usd` binds an unmeasured arm."
-    )
-    rounds_basis: Literal["measured", "unmeasured"] = Field(
-        description="Whether a round's cells are its treatment's measured `cells`, or unknown "
-        "because no round of it has closed here."
-    )
+    treatment: str = Field(description="Its selection's `Treatment.digest`, as its mint hashes it.")
+    rounds: int | None = Field(description="Rounds closed after the origin; null where `usd` binds an unmeasured arm.")
+    rounds_basis: Literal["measured", "unmeasured"] = Field(description="`unmeasured`: no round of it closed here.")
     search_cells: int | None = Field(
-        description="Cells the search measures, the origin's included: what the point's `usd`, the one axis a "
-        "head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; null where the arm is unmeasured."
+        description="Cells the point's `usd` buys this arm's search, the origin's in; null where unmeasured."
     )
     bench_cells: int = Field(description="The origin's and the selection's held-out passes.")
     usd: float | None = Field(
-        description="Search and bench at the measured cell price, plus its treatment's measured "
-        "round price for every round it opens; null where the arm is unmeasured."
+        description="Its cells at the cell price, plus its round price per round it opens; null where unmeasured."
     )
     wall_clock_s: float | None = Field(
-        description="At `cells_in_flight`; null where the arm is unmeasured or no priced cell carried a timing."
+        description="At `cells_in_flight`; null where unmeasured or no priced cell carried a timing."
     )
     serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
-    refused: str | None = Field(
-        description="What this arm's mint refuses (`spend_cap_below_round`): its budget closes no round."
-    )
+    refused: str | None = Field(description="Its mint's refusal (`spend_cap_below_round`): it closes no round.")
 
 
 class HeadToHeadPrice(StrictModel):
     """Every arm of every budget point, priced at what the archive says a cell of this bank costs."""
 
-    heads: list[MintHeadToHeadPayload] = Field(
-        description="One per budget point: dispatched as `head-to-head`, it mints the arms priced."
-    )
+    heads: list[MintHeadToHeadPayload] = Field(description="Per budget point: dispatched, it mints its arms.")
     dataset_hash: str
     search_rows: int
     bench_rows: int
     cell: CellPrice
-    optimizers: dict[str, OptimizerRoundPrice | None] = Field(
-        description="By `Treatment.digest`; null where no campaign of that treatment here called "
-        "its optimizer in a round, so its arms are unpriced."
-    )
-    cells_in_flight: int = Field(
-        description="The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is read at."
-    )
+    optimizers: dict[str, OptimizerRoundPrice | None] = Field(description="By `Treatment.digest`; null: unpriced.")
+    cells_in_flight: int = Field(description="`Connector.max_cells_in_flight`, which `wall_clock_s` is read at.")
     arms: list[ArmPrice]
     usd: float | None = Field(description="Null where any arm's is.")
     wall_clock_s: float | None = Field(description="Every arm minted after the last, in turn.")
