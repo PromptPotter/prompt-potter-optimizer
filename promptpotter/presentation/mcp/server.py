@@ -101,16 +101,12 @@ def _rpc_code(exc: PotterError) -> int:
 
 def _refused(exc: PotterError) -> MCPError:
     refused = Refusal.of(exc)
-    return MCPError(
-        code=_rpc_code(exc), message=refused.message, data=refused.model_dump(mode="json")
-    )
+    return MCPError(code=_rpc_code(exc), message=refused.message, data=refused.model_dump(mode="json"))
 
 
 def refusal_result(exc: PotterError) -> types.CallToolResult:
     """A refusal is the tool's answer, so the model reading it can correct its call."""
-    return types.CallToolResult(
-        content=_text(Refusal.of(exc).model_dump(mode="json")), is_error=True
-    )
+    return types.CallToolResult(content=_text(Refusal.of(exc).model_dump(mode="json")), is_error=True)
 
 
 def _elicitation(held: HostHold) -> types.ElicitRequest:
@@ -133,9 +129,7 @@ def _accepted(held: HostHold, reply: object) -> host_surface.AnswerHold | None:
 async def _asked(ctx: Ctx, held: HostHold) -> host_surface.AnswerHold | None:
     """A handshake-era wire's ask, on the `tasks/result` request's own stream."""
     reply = await ctx.session.send_request(
-        _elicitation(held),
-        types.ElicitResult,
-        metadata=ServerMessageMetadata(related_request_id=ctx.request_id),
+        _elicitation(held), types.ElicitResult, metadata=ServerMessageMetadata(related_request_id=ctx.request_id)
     )
     return _accepted(held, reply)
 
@@ -145,8 +139,7 @@ def _task_read(ctx: Ctx, task: HostTask) -> Any:
     if not (_modern(ctx) and task.holds):
         return types.GetTaskResult(**_task(task).model_dump())
     asking = {
-        held.key: _elicitation(held).model_dump(mode="json", by_alias=True, exclude_none=True)
-        for held in task.holds
+        held.key: _elicitation(held).model_dump(mode="json", by_alias=True, exclude_none=True) for held in task.holds
     }
     return {**_task(task).model_dump(mode="json", by_alias=True), "inputRequests": asking}
 
@@ -178,9 +171,7 @@ def _answered(name: str, answer: HostAnswer) -> types.CallToolResult:
 def host_server(session: HostSession) -> Server[Any]:
     """One server per `HostSession`: every request it answers runs as that session's one identity."""
 
-    async def list_tools(
-        _ctx: Ctx, _params: types.PaginatedRequestParams | None
-    ) -> types.ListToolsResult:
+    async def list_tools(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListToolsResult:
         return types.ListToolsResult(
             tools=[
                 types.Tool(
@@ -189,13 +180,9 @@ def host_server(session: HostSession) -> Server[Any]:
                     input_schema=tool.input_schema(),
                     output_schema=None if tool.as_task else tool.output_schema(),
                     # Optional: a call accepting no task gets the handle as its answer.
-                    execution=types.ToolExecution(task_support="optional")
-                    if tool.as_task
-                    else None,
+                    execution=types.ToolExecution(task_support="optional") if tool.as_task else None,
                     # A command may touch the world past this box (a provider's key): the default.
-                    annotations=types.ToolAnnotations(
-                        read_only_hint=tool.read_only, destructive_hint=tool.destructive
-                    ),
+                    annotations=types.ToolAnnotations(read_only_hint=tool.read_only, destructive_hint=tool.destructive),
                 )
                 for tool in await session.answer(host_surface.ListTools())
             ]
@@ -203,9 +190,7 @@ def host_server(session: HostSession) -> Server[Any]:
 
     async def call_tool(ctx: Ctx, params: types.CallToolRequestParams) -> Any:
         try:
-            answer = await session.answer(
-                host_surface.CallTool(params.name, params.arguments or {})
-            )
+            answer = await session.answer(host_surface.CallTool(params.name, params.arguments or {}))
         except PotterError as exc:
             return refusal_result(exc)
         if answer.task is None:
@@ -213,9 +198,7 @@ def host_server(session: HostSession) -> Server[Any]:
         task = _task_json(answer.task)
         if _claims_task(ctx):
             return {"resultType": "task", "task": task}
-        return types.CallToolResult(
-            content=_text({"task": task}), structured_content={"task": task}
-        )
+        return types.CallToolResult(content=_text({"task": task}), structured_content={"task": task})
 
     async def get_task(ctx: Ctx, params: types.GetTaskRequestParams) -> Any:
         try:
@@ -224,19 +207,14 @@ def host_server(session: HostSession) -> Server[Any]:
             raise _refused(exc) from exc
         return _task_read(ctx, task)
 
-    async def task_result(
-        ctx: Ctx, params: types.GetTaskPayloadRequestParams
-    ) -> types.CallToolResult:
+    async def task_result(ctx: Ctx, params: types.GetTaskPayloadRequestParams) -> types.CallToolResult:
         # A client declaring no elicitation is never asked, nor a 2026-era wire, whose input
         # requests ride `tasks/get`: its result waits past every hold.
         asks = not _modern(ctx) and ctx.session.check_client_capability(_ELICITS)
         asked: set[str] = set()
         try:
             while isinstance(
-                outcome := await session.answer(
-                    host_surface.TaskResultOf(params.task_id, frozenset(asked))
-                ),
-                HostHold,
+                outcome := await session.answer(host_surface.TaskResultOf(params.task_id, frozenset(asked))), HostHold
             ):
                 asked.add(outcome.key)
                 if asks and (answer := await _asked(ctx, outcome)) is not None:
@@ -245,27 +223,21 @@ def host_server(session: HostSession) -> Server[Any]:
             raise _refused(exc) from exc
         return _answered(*outcome)
 
-    async def cancel_task(
-        _ctx: Ctx, params: types.CancelTaskRequestParams
-    ) -> types.CancelTaskResult:
+    async def cancel_task(_ctx: Ctx, params: types.CancelTaskRequestParams) -> types.CancelTaskResult:
         try:
             task = await session.answer(host_surface.CancelTask(params.task_id))
         except PotterError as exc:
             raise _refused(exc) from exc
         return types.CancelTaskResult(**_task(task).model_dump())
 
-    async def list_resources(
-        _ctx: Ctx, _params: types.PaginatedRequestParams | None
-    ) -> types.ListResourcesResult:
+    async def list_resources(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListResourcesResult:
         try:
             listed = await session.answer(host_surface.ListResources())
         except PotterError as exc:
             raise _refused(exc) from exc
         return types.ListResourcesResult(
             resources=[
-                types.Resource(
-                    uri=r.uri, name=r.name, description=r.description, mime_type="application/json"
-                )
+                types.Resource(uri=r.uri, name=r.name, description=r.description, mime_type="application/json")
                 for r in listed
             ]
         )
@@ -281,23 +253,17 @@ def host_server(session: HostSession) -> Server[Any]:
         )
         return types.ListResourceTemplatesResult(resource_templates=[template])
 
-    async def read_resource(
-        _ctx: Ctx, params: types.ReadResourceRequestParams
-    ) -> types.ReadResourceResult:
+    async def read_resource(_ctx: Ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
         try:
             value = await session.answer(host_surface.ReadResource(params.uri))
         except PotterError as exc:
             raise _refused(exc) from exc
         text = json.dumps(value, ensure_ascii=False)
         return types.ReadResourceResult(
-            contents=[
-                types.TextResourceContents(uri=params.uri, mime_type="application/json", text=text)
-            ]
+            contents=[types.TextResourceContents(uri=params.uri, mime_type="application/json", text=text)]
         )
 
-    async def list_prompts(
-        _ctx: Ctx, _params: types.PaginatedRequestParams | None
-    ) -> types.ListPromptsResult:
+    async def list_prompts(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListPromptsResult:
         return types.ListPromptsResult(
             prompts=[
                 types.Prompt(
@@ -311,9 +277,7 @@ def host_server(session: HostSession) -> Server[Any]:
 
     async def get_prompt(_ctx: Ctx, params: types.GetPromptRequestParams) -> types.GetPromptResult:
         try:
-            text = await session.answer(
-                host_surface.RenderPrompt(params.name, params.arguments or {})
-            )
+            text = await session.answer(host_surface.RenderPrompt(params.name, params.arguments or {}))
         except PotterError as exc:
             raise _refused(exc) from exc
         return types.GetPromptResult(
@@ -436,12 +400,9 @@ class HttpDoor:
                 assert self._serving is not None, "the door runs in the API's lifespan"
                 origins = settings.allowed_origins_list
                 guard = TransportSecuritySettings(
-                    allowed_hosts=[urlsplit(origin).netloc for origin in origins],
-                    allowed_origins=origins,
+                    allowed_hosts=[urlsplit(origin).netloc for origin in origins], allowed_origins=origins
                 )
-                manager = StreamableHTTPSessionManager(
-                    host_server(HostSession(caller)), security_settings=guard
-                )
+                manager = StreamableHTTPSessionManager(host_server(HostSession(caller)), security_settings=guard)
                 started = asyncio.Event()
                 serving = asyncio.create_task(_served(manager, started))
                 self._serving.add(serving)

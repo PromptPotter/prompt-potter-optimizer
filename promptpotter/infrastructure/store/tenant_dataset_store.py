@@ -14,9 +14,7 @@ from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.dataset_access import (
-    DEFINITION_FILE,
-)
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import (
     append_jsonl,
     parse_yaml,
@@ -106,10 +104,7 @@ class TenantDatasetStore:
 
     def labels(self) -> dict[str, str]:
         """The last line naming a label is where it stands."""
-        return {
-            row.label: row.dataset_hash
-            for row in read_rows(self._labels_path(), BankLabel.model_validate_json)
-        }
+        return {row.label: row.dataset_hash for row in read_rows(self._labels_path(), BankLabel.model_validate_json)}
 
     def hash_of(self, label: str) -> str | None:
         return self.labels().get(label)
@@ -123,8 +118,7 @@ class TenantDatasetStore:
     def rows(self, digest: str, slots: Iterable[int]) -> dict[int, Sample] | None:
         """Only *slots* validated: a page of a big bank builds the rows it shows and no others."""
         return _read_bank_file(
-            self._bank_path(digest),
-            lambda rows: {slot: banked_row(slot, rows[slot]) for slot in slots},
+            self._bank_path(digest), lambda rows: {slot: banked_row(slot, rows[slot]) for slot in slots}
         )
 
     def labelled(self, label: str) -> Bank | None:
@@ -149,9 +143,7 @@ class TenantDatasetStore:
         for path in sorted(root.glob("*.json")) if root.is_dir() else ():
             # A survey: a bank this build cannot read shares no proven rows, and its own read refuses it.
             try:
-                held = derived(
-                    ("bank_keys", path), sig=file_sig(path), compute=partial(_keys, path)
-                )
+                held = derived(("bank_keys", path), sig=file_sig(path), compute=partial(_keys, path))
             except FileUnreadableError as exc:
                 logger.warning("%s", exc)
                 continue

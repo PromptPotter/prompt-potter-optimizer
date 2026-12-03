@@ -6,11 +6,7 @@ from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
-from promptpotter.domain.paired_reading import (
-    Coverage,
-    level_text,
-    lift_text,
-)
+from promptpotter.domain.paired_reading import Coverage, level_text, lift_text
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins
@@ -33,10 +29,7 @@ def fmt_coverage(coverage: Coverage) -> str:
     """Dropped cells by cause: an ungraded one is the formula's to fix, an errored one the backend's."""
     dropped = ", ".join(
         f"{n} {cause}"
-        for n, cause in (
-            (coverage.excluded_unscored, "ungraded"),
-            (coverage.excluded_faulted, "errored"),
-        )
+        for n, cause in ((coverage.excluded_unscored, "ungraded"), (coverage.excluded_faulted, "errored"))
         if n
     )
     return f"{coverage.scored} shared" + (f" ({dropped} dropped)" if dropped else "")
@@ -53,11 +46,7 @@ def overlap_series(overlap: OverlapReading) -> str:
 
     lead = overlap.lead
     readings = (*overlap.earlier, lead, *(t.reading for t in overlap.triggered))
-    bought = sum(
-        member.bought
-        for member in (lead.a, *(reading.b for reading in readings))
-        if member is not None
-    )
+    bought = sum(member.bought for member in (lead.a, *(reading.b for reading in readings)) if member is not None)
     paid = f", +{bought} measured" if bought else ""
     arms = "  →  ".join(map(rate, line))
     side = f"  ·  triggered: {', '.join(map(rate, triggered))}" if triggered else ""
@@ -123,13 +112,7 @@ _NW = NODE_FRAME_WIDTH
 
 
 def _h_rule_labeled(
-    lc: str,
-    rc: str,
-    label: str = "",
-    label_right: str = "",
-    *,
-    width: int = _W,
-    fill: str = "─",
+    lc: str, rc: str, label: str = "", label_right: str = "", *, width: int = _W, fill: str = "─"
 ) -> str:
     inner = width - 4
     left = f" {label} " if label else ""
@@ -249,20 +232,13 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
 
 
 # `ai` marks a node that OWNS a model (`is_llm`); an optimizer node owns none.
-_KIND_TAGS: dict[NodeKind, str] = {
-    NodeKind.RETRIEVER: "retr",
-    NodeKind.TOOL: "tool",
-    NodeKind.CACHE: "cach",
-}
+_KIND_TAGS: dict[NodeKind, str] = {NodeKind.RETRIEVER: "retr", NodeKind.TOOL: "tool", NodeKind.CACHE: "cach"}
 
 
 def display_tags(schema: PipelineSchema) -> dict[str, str]:
     base_tags: list[tuple[str, str]] = [
         # An UNDECLARED node has no kind to read a tag off, so it falls to its own initials.
-        (
-            n.name,
-            "ai" if n.is_llm else (_KIND_TAGS.get(n.kind) if n.kind else None) or n.name[:4],
-        )
+        (n.name, "ai" if n.is_llm else (_KIND_TAGS.get(n.kind) if n.kind else None) or n.name[:4])
         for n in schema.running_nodes
     ]
     tag_counts = Counter(tag for _, tag in base_tags)
@@ -284,8 +260,7 @@ def _step_tag(step_name: str | None, tags: dict[str, str]) -> str:
 
 
 def render_pipeline_overlay(
-    pipeline_params: PipelineParams | None,
-    pipeline_schema: PipelineSchema | None = None,
+    pipeline_params: PipelineParams | None, pipeline_schema: PipelineSchema | None = None
 ) -> str:
     """A node absent from the schema shows every pair, not only its ``param_keys``."""
     if not pipeline_params:
@@ -307,11 +282,7 @@ def render_pipeline_overlay(
         return ""
 
     rule = "─" * 60
-    parts = [
-        "  Copy-paste pipeline_overlay:",
-        f"  {rule}",
-        '  "pipeline_overlay": {',
-    ]
+    parts = ["  Copy-paste pipeline_overlay:", f"  {rule}", '  "pipeline_overlay": {']
     for node_name, params in node_entries:
         parts.append(f'      "{node_name}": {{')
         for param, val in params.items():

@@ -78,14 +78,7 @@ def _harness_reply(body: dict[str, Any]) -> dict[str, Any] | None:
 
 
 # The harness node's own prompt fields, in the order it declares them.
-_HARNESS_FIELDS = (
-    "persona",
-    "task_intent",
-    "problem_description",
-    "instruction",
-    "thinking_style",
-    "answer_format",
-)
+_HARNESS_FIELDS = ("persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format")
 
 
 def _pipeline_declaration(_stores: Stores, _experiment: Mapping[str, Any] | None) -> dict[str, Any]:
@@ -98,7 +91,7 @@ def _pipeline_declaration(_stores: Stores, _experiment: Mapping[str, Any] | None
                 "prompt_info": {"fields": list(_HARNESS_FIELDS), "rewrite_field": "instruction"},
                 "config": {},
                 "optimizer": {"param_keys": []},
-            },
+            }
         },
         "pipelines": {"default": [HARNESS_NODE]},
     }
@@ -113,9 +106,7 @@ def _identity_config(
 async def _preflight(backend_url: str) -> str | None:
     if not settings.N8N_WEBHOOK_SECRET.get_secret_value():
         return "N8N_WEBHOOK_SECRET is unset: the harness refuses a request without its secret."
-    async with httpx.AsyncClient(
-        timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()
-    ) as http:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()) as http:
         # Reachability, not health: n8n answers a GET on a POST webhook with a 404.
         await http.get(backend_url)
     return None

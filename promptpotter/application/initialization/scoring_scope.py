@@ -22,12 +22,7 @@ from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import CycleEventLog, MutedLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
-from promptpotter.infrastructure.store.archive_queries import (
-    ArmOf,
-    CampaignWalks,
-    MemoryScope,
-    OpenAt,
-)
+from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import DiagnosticError
 
@@ -113,9 +108,7 @@ async def open_diagnostic(
             yield OpenedDiagnostic(session, campaign_framing(stores, config, session.dataset))
 
 
-async def diagnostic_pass(
-    scoring: Awaitable[DrivenPass[ArmKey]], session: Session
-) -> DrivenPass[ArmKey]:
+async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Session) -> DrivenPass[ArmKey]:
     """Nothing above a diagnostic verb catches the round loop's ``StopLoop``; a pause it asked
     comes back with the cells its one walk took."""
     try:
@@ -125,9 +118,7 @@ async def diagnostic_pass(
     if (halt := driven.halt) is not None:
         if isinstance(halt, StopLoop):
             raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
-        if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (
-            session.span.control.paused(halt)
-        ):
+        if not isinstance(halt, KeyboardInterrupt | CancelledError) or not (session.span.control.paused(halt)):
             raise halt
         return driven
     if (stopped := driven.only.stopped) is not None:

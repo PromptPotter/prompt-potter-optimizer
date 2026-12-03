@@ -91,12 +91,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
         workload=InProcessWorkload(experiment=None, experiment_dir=None, program=program),
         jobs_dir=ledger.parent,
     )
-    config = {
-        "prompt": "Answer.",
-        "model": "openai/gpt-x",
-        "max_calls": max_calls,
-        "max_tokens": 50,
-    }
+    config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": max_calls, "max_tokens": 50}
     pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
 
     async def one_cell() -> Any:
@@ -159,11 +154,7 @@ def test_a_termnorm_reload_under_sixteen_cells_resends_the_terms_once_and_fails_
     async def cell(sample: Sample) -> Any:
         async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
             return await client.run_query(
-                sample,
-                params,
-                bound=bound,
-                pairs={},
-                billed=cell_billing(pipeline_schema([]), {}),
+                sample, params, bound=bound, pairs={}, billed=cell_billing(pipeline_schema([]), {})
             )
 
     async def in_flight() -> list[Any]:
@@ -200,9 +191,7 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
             return float(bool(dspy.settings.lm(f"Is {prediction.answer} right?")))
 
         with dspy.context(lm=judge):
-            judged_cell = _dspy_cell(
-                _program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl"
-            )
+            judged_cell = _dspy_cell(_program(_scripted_lm(judge_sends, []), 1, judged), 2, out / "judged.jsonl")
     return {
         "resent": {
             "score": resent[dspy_module.SCORE_KEY],
@@ -210,10 +199,7 @@ def dspy_cells(world: Router, out: Path) -> dict[str, Any]:
             "reasoning": [bill.reasoning_tokens for bill in _lm_bills(out / "resent.jsonl")],
             "served": resent["step_tokens"][dspy_module.PROGRAM_NODE],
         },
-        "judged": {
-            "score": judged_cell[dspy_module.SCORE_KEY],
-            "bills": len(_lm_bills(out / "judged.jsonl")),
-        },
+        "judged": {"score": judged_cell[dspy_module.SCORE_KEY], "bills": len(_lm_bills(out / "judged.jsonl"))},
     }
 
 
@@ -224,9 +210,7 @@ def dspy_paid(dspy_child: dict[str, Any]) -> dict[str, Any]:
     return paid
 
 
-def test_a_resent_dspy_call_spends_one_of_its_programs_max_calls(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_a_resent_dspy_call_spends_one_of_its_programs_max_calls(dspy_paid: dict[str, Any]) -> None:
     resent = dspy_paid["resent"]
     assert resent["score"] == 1.0, "a 5xx spent the call its resend answered"
     assert resent["sends"] == 3, f"{resent['sends']} sends: two calls, one resent once"
@@ -239,18 +223,14 @@ def test_a_resent_dspy_call_spends_one_of_its_programs_max_calls(
     )
 
 
-def test_an_llm_judge_metrics_send_is_the_cells_billed_beside_the_programs(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_an_llm_judge_metrics_send_is_the_cells_billed_beside_the_programs(dspy_paid: dict[str, Any]) -> None:
     judged = dspy_paid["judged"]
     assert judged["score"] == 1.0, "the judge's verdict is not the cell's score"
     assert judged["bills"] == 2, "the judge's send went unbilled"
 
 
 # The host's state is read per cell.
-def test_a_dbllmbench_image_rebuilt_under_its_tag_fails_the_cell(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_dbllmbench_image_rebuilt_under_its_tag_fails_the_cell(monkeypatch: pytest.MonkeyPatch) -> None:
     built = ["abc1234"]
 
     async def inspected(*_args: str, **_kw: Any) -> tuple[int, str]:
@@ -278,17 +258,13 @@ def test_a_harbor_roster_repinned_under_a_live_server_resolves_as_pinned(
     }
     for pinned in (["t1"], ["t2", "t3"]):
         tasks = [{"id": t, "path": t} for t in pinned]
-        (tmp_path / "harbor-roster.bench@1.0.json").write_text(
-            json.dumps({"tasks": tasks}), encoding="utf-8"
-        )
+        (tmp_path / "harbor-roster.bench@1.0.json").write_text(json.dumps({"tasks": tasks}), encoding="utf-8")
         resolved = [t["id"] for t in resolve(stores, panel).model_dump()["tasks"]]
         assert resolved == pinned, f"a live server resolved {resolved} off a re-pinned roster"
 
 
 # An n8n cell is keyed on the URL the wire posts to.
-def test_a_trailing_slash_on_the_n8n_harness_url_rekeys_no_cell(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_a_trailing_slash_on_the_n8n_harness_url_rekeys_no_cell(monkeypatch: pytest.MonkeyPatch) -> None:
     stores = workspace()
     harness = n8n.CONNECTOR.identity_config
     assert harness is not None
@@ -308,9 +284,7 @@ def test_a_second_n8n_endpoint_rekeys_no_cell_of_the_first(monkeypatch: pytest.M
     monkeypatch.setattr(n8n.env_block, "ENDPOINTS", {"classify": first})
     alone = harness(stores, None, n8n.CONNECTOR.base_url(None))
     monkeypatch.setattr(n8n.env_block, "ENDPOINTS", {"classify": first, "route": second})
-    keyed = {
-        name: harness(stores, None, n8n.CONNECTOR.base_url(name)) for name in ("classify", "route")
-    }
+    keyed = {name: harness(stores, None, n8n.CONNECTOR.base_url(name)) for name in ("classify", "route")}
     assert keyed["classify"] == alone, "a second endpoint re-keyed the first's banked cells"
     assert keyed["route"] != alone, "two workflows' cells share a key"
     refused = n8n.CONNECTOR.unconfigured(None)
@@ -320,9 +294,7 @@ def test_a_second_n8n_endpoint_rekeys_no_cell_of_the_first(monkeypatch: pytest.M
 # 2. A dataset's declared panel folds family→member by its connector's rule.
 
 
-def test_a_panel_member_laying_another_model_or_optimizer_keeps_no_family_call(
-    tmp_path: Path,
-) -> None:
+def test_a_panel_member_laying_another_model_or_optimizer_keeps_no_family_call(tmp_path: Path) -> None:
     """A kept ``route_order`` or ``nodes`` runs an inner campaign its member does not read as."""
     family = {"nodes": {"l1_generate": {"config": {"model": "a/m", "route_order": ["a"]}}}}
     member_model = {"nodes": {"l1_generate": {"config": {"model": "b/m"}}}}
@@ -333,10 +305,7 @@ def test_a_panel_member_laying_another_model_or_optimizer_keeps_no_family_call(
         )
         (tmp_path / name / "member" / "dataset.yaml").write_text(
             json.dumps(
-                {
-                    "pipeline": {"connector": "promptpotter"},
-                    "panel": {"inner_campaign": {"optimization": member}},
-                }
+                {"pipeline": {"connector": "promptpotter"}, "panel": {"inner_campaign": {"optimization": member}}}
             )
         )
         definition = read_dataset_definition(install_dataset(tmp_path, f"{name}/member"))
@@ -349,9 +318,7 @@ def test_a_panel_member_laying_another_model_or_optimizer_keeps_no_family_call(
 # 3. A skill body over the spec's 500-line file is refused at admission.
 
 
-def test_a_skill_body_at_the_limit_writes_a_500_line_file_and_one_line_more_is_refused(
-    tmp_path: Path,
-) -> None:
+def test_a_skill_body_at_the_limit_writes_a_500_line_file_and_one_line_more_is_refused(tmp_path: Path) -> None:
     node = PipelineNode(name="agent", tunes_llm=False, prompt_info=PROMPT_INFO)
     schema = pipeline_schema(nodes=[node])
 
@@ -394,9 +361,7 @@ def test_an_unset_endpoint_names_the_key_its_env_block_reads() -> None:
 # 5. A dbllmbench cell is paid by the key that sends it, and filed as that payer's
 
 
-def _dbllmbench_cell(
-    provider: str, ledger: Path, monkeypatch: pytest.MonkeyPatch, handed: list[Any]
-) -> None:
+def _dbllmbench_cell(provider: str, ledger: Path, monkeypatch: pytest.MonkeyPatch, handed: list[Any]) -> None:
     """One cell through the backend's door, its container answering one accurate run on 7+3
     tokens; *handed* gets the env each container was handed."""
 

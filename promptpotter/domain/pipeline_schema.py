@@ -30,10 +30,7 @@ type MovableAgent = Literal["proposer", "optimizer"]
 # No OPERATOR and no L4 member: a fork moves anything, and an outer loop's axes are the proposer's one level up.
 MOVABLE_AGENTS: tuple[MovableAgent, ...] = get_args(MovableAgent.__value__)
 MOVABLE_AGENT_LABELS: Worded[MovableAgent, str] = Worded(
-    {
-        "proposer": "the optimizer's proposer, every round",
-        "optimizer": "the optimizer itself, mid-run",
-    }
+    {"proposer": "the optimizer's proposer, every round", "optimizer": "the optimizer itself, mid-run"}
 )
 assert tuple(MOVABLE_AGENT_LABELS) == MOVABLE_AGENTS
 
@@ -41,15 +38,10 @@ assert tuple(MOVABLE_AGENT_LABELS) == MOVABLE_AGENTS
 OUTPUT_SCHEMA_KEY: str = "output_schema"
 # The slots the backend posts back: one is its value, several the object of them (`fields_match`).
 ANSWER_FIELDS_KEY: str = "answer_fields"
-OUTPUT_CONTRACT_KEYS: tuple[str, str] = (
-    OUTPUT_SCHEMA_KEY,
-    ANSWER_FIELDS_KEY,
-)
+OUTPUT_CONTRACT_KEYS: tuple[str, str] = (OUTPUT_SCHEMA_KEY, ANSWER_FIELDS_KEY)
 
 # Fenced off from the OPTIMIZER only — a search rule, never a display one: served rows carry them.
-SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset(
-    {*OUTPUT_CONTRACT_KEYS, "schema_family", "schema_version"}
-)
+SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset({*OUTPUT_CONTRACT_KEYS, "schema_family", "schema_version"})
 
 # `pipeline_overlay.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
 NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
@@ -86,9 +78,7 @@ SCHEMA_DESCRIPTION_PREFIX: str = "output_schema_descriptions."
 def config_key(node_configs: NodeChain) -> str:
     """A configuration's archive address: one hash of its chain, laid."""
     if not node_configs:
-        raise ValueError(
-            "a configuration naming no node has no archive address: its schema runs no chain"
-        )
+        raise ValueError("a configuration naming no node has no archive address: its schema runs no chain")
     return stable_hash(laid_chain(node_configs), length=ADDRESS_HEX)
 
 
@@ -97,17 +87,13 @@ def description_key(path: str) -> str:
 
 
 def description_path(key: str) -> str | None:
-    return (
-        key[len(SCHEMA_DESCRIPTION_PREFIX) :] if key.startswith(SCHEMA_DESCRIPTION_PREFIX) else None
-    )
+    return key[len(SCHEMA_DESCRIPTION_PREFIX) :] if key.startswith(SCHEMA_DESCRIPTION_PREFIX) else None
 
 
 def _fields_of(schema: object) -> dict[str, object] | None:
     """Never through a ``$ref``, whose target this schema does not carry."""
     while isinstance(schema, dict) and "$ref" not in schema:
-        arms = [
-            a for a in schema.get("anyOf") or () if isinstance(a, dict) and a.get("type") != "null"
-        ]
+        arms = [a for a in schema.get("anyOf") or () if isinstance(a, dict) and a.get("type") != "null"]
         if len(arms) == 1:
             schema = arms[0]
         elif schema.get("type") == "array":
@@ -189,13 +175,7 @@ THINKING_KINDS: frozenset[NodeKind] = frozenset({NodeKind.LLM, NodeKind.AGENT})
 assert frozenset(NodeKind) >= THINKING_KINDS
 
 MEMBER_KINDS: frozenset[NodeKind] = frozenset(
-    {
-        NodeKind.SAMPLER,
-        NodeKind.ELIMINATOR,
-        NodeKind.SELECTOR,
-        NodeKind.ALGORITHM,
-        NodeKind.CONTROLLER,
-    }
+    {NodeKind.SAMPLER, NodeKind.ELIMINATOR, NodeKind.SELECTOR, NodeKind.ALGORITHM, NodeKind.CONTROLLER}
 )
 assert not (MEMBER_KINDS & THINKING_KINDS) and frozenset(NodeKind) >= MEMBER_KINDS
 
@@ -213,13 +193,9 @@ class PipelineDependency(FrozenModel):
     hint: str
 
 
-def dependencies_from_node_roles(
-    role_by_name: Mapping[str, NodeRole],
-) -> tuple[PipelineDependency, ...]:
+def dependencies_from_node_roles(role_by_name: Mapping[str, NodeRole]) -> tuple[PipelineDependency, ...]:
     deps: list[PipelineDependency] = []
-    candidate_sources = sorted(
-        name for name, role in role_by_name.items() if role == NodeRole.CANDIDATE_SOURCE
-    )
+    candidate_sources = sorted(name for name, role in role_by_name.items() if role == NodeRole.CANDIDATE_SOURCE)
     if candidate_sources:
         served = ", ".join(candidate_sources)
         deps.append(
@@ -254,9 +230,7 @@ class ContractRow(FrozenModel):
         "where only `fields` names the field."
     )
     required: bool
-    description: str = Field(
-        description="The declaration site's, else its `$defs` target's: the site says the role."
-    )
+    description: str = Field(description="The declaration site's, else its `$defs` target's: the site says the role.")
     limit: str = Field(description="Its caps; the declaration site's bind where it sets any.")
     enums: list[str]
 
@@ -381,9 +355,7 @@ class NodeOutputSchema(FrozenModel):
         out: list[ContractRow] = []
         _flatten(root, 0, "", defs if isinstance(defs, dict) else {}, frozenset(), out)
         return out or [
-            ContractRow(
-                path=f, name=f, depth=0, type="", required=False, description="", limit="", enums=[]
-            )
+            ContractRow(path=f, name=f, depth=0, type="", required=False, description="", limit="", enums=[])
             for f in self.fields
         ]
 
@@ -466,19 +438,12 @@ NODE_KIND_INFO: Worded[ViewKind, NodeKindInfo] = Worded(
         "io": NodeKindInfo("I/O", "Pipeline terminal."),
         "llm": NodeKindInfo("LLM", "LLM call — runs the prompt below."),
         "tool": NodeKindInfo("tool", "Tool — a step that runs code, not a prompt."),
-        "retriever": NodeKindInfo(
-            "retriever", "Retriever — ranks candidates from the index by similarity. No prompt."
-        ),
-        "cache": NodeKindInfo(
-            "cache", "Cache — short-circuits the pipeline on a known hit. No prompt."
-        ),
-        "measurement": NodeKindInfo(
-            "system step", "System step — runs a whole pipeline rather than a prompt."
-        ),
+        "retriever": NodeKindInfo("retriever", "Retriever — ranks candidates from the index by similarity. No prompt."),
+        "cache": NodeKindInfo("cache", "Cache — short-circuits the pipeline on a known hit. No prompt."),
+        "measurement": NodeKindInfo("system step", "System step — runs a whole pipeline rather than a prompt."),
         "member": NodeKindInfo(
             "member",
-            "Optimizer member — code that samples, cuts, elects or steers the round, set by its "
-            "knobs. No prompt.",
+            "Optimizer member — code that samples, cuts, elects or steers the round, set by its knobs. No prompt.",
         ),
     }
 )
@@ -641,9 +606,7 @@ class PipelineNode(FrozenModel):
         """The ones a search may write: every authored field the operator did not hold."""
         return [f for f in self.authored_prompt_fields if f not in self.prompt_fields_held]
 
-    def taking(
-        self, fields: Mapping[str, str], *, by: str, author: InputAuthor
-    ) -> Mapping[str, str]:
+    def taking(self, fields: Mapping[str, str], *, by: str, author: InputAuthor) -> Mapping[str, str]:
         """*fields* as *by* (*author*'s) sets them here, refusing one it takes from no one: a field
         it does not declare (it would render nowhere), or the one its reply form supplies."""
         if strays := sorted(set(fields) - set(self.authored_prompt_fields)):
@@ -753,9 +716,7 @@ def pickable(key: str, *, steer_bound: bool) -> Pickable:
 
 class AxisValue(FrozenModel):
     value: str
-    inert: bool = Field(
-        description="The node's model answers this axis and refuses the value: listed, never run"
-    )
+    inert: bool = Field(description="The node's model answers this axis and refuses the value: listed, never run")
     user_added: bool = Field(
         description="Neither the declaration nor the node's model offers it: the campaign added it"
     )
@@ -776,23 +737,15 @@ class NodeConfigParam(FrozenModel):
 
     key: str
     value: Any = None
-    declared: Any = Field(
-        default=None, description="The value the manifest declares — a campaign's floor"
-    )
+    declared: Any = Field(default=None, description="The value the manifest declares — a campaign's floor")
     kind: ParamKind
     integer: bool = Field(default=False, description="A `number` row takes whole numbers only")
-    nullable: bool = Field(
-        default=False, description="Whether null is a legal value (an opt-in knob, off)"
-    )
-    minimum: float | None = Field(
-        default=None, description="The least legal value, itself legal; null when none"
-    )
+    nullable: bool = Field(default=False, description="Whether null is a legal value (an opt-in knob, off)")
+    minimum: float | None = Field(default=None, description="The least legal value, itself legal; null when none")
     exclusive_minimum: float | None = Field(
         default=None, description="A bound every legal value lies strictly above; null when none"
     )
-    maximum: float | None = Field(
-        default=None, description="The greatest legal value, itself legal; null when none"
-    )
+    maximum: float | None = Field(default=None, description="The greatest legal value, itself legal; null when none")
     exclusive_maximum: float | None = Field(
         default=None, description="A bound every legal value lies strictly below; null when none"
     )
@@ -847,15 +800,10 @@ def _axis(row: NodeConfigParam, caps: "ModelCapability | None") -> list[AxisValu
     listed = [text] if text else []
     listed += [v for v in dict.fromkeys([*ladder, *row.permitted, *row.options]) if v != text]
     offered = {*row.options, *ladder}
-    return [
-        AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered)
-        for v in listed
-    ]
+    return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
 
 
-def with_axes(
-    rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu"
-) -> dict[str, list[NodeConfigParam]]:
+def with_axes(rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu") -> dict[str, list[NodeConfigParam]]:
     """Each axis row's values, flagged against the model and provider its node's rows carry."""
     out: dict[str, list[NodeConfigParam]] = {}
     for node, params in rows.items():
@@ -863,8 +811,7 @@ def with_axes(
         provider = next((p for p in params if p.role == "provider"), None)
         caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
         out[node] = [
-            p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p
-            for p in params
+            p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p for p in params
         ]
     return out
 
@@ -909,10 +856,7 @@ def _knob_row(row: NodeConfigParam, node: "PipelineNode") -> NodeConfigParam:
     assert node.knob_schema is not None, "only a member with knobs has knob rows"
     prop = node.knob_schema["properties"][row.key]
     defs = node.knob_schema.get("$defs") or {}
-    options = [
-        defs[ref["$ref"].rsplit("/", 1)[-1]] if "$ref" in ref else ref
-        for ref in prop.get("anyOf") or [prop]
-    ]
+    options = [defs[ref["$ref"].rsplit("/", 1)[-1]] if "$ref" in ref else ref for ref in prop.get("anyOf") or [prop]]
     typed = [o for o in options if o.get("type") != "null"]
     # Every arm is read: a word arm (`unbounded`) is an option beside a number arm's value.
     words = [str(v) for o in typed for v in o.get("enum") or ([o["const"]] if "const" in o else [])]
@@ -947,12 +891,9 @@ class NodeReach(FrozenModel):
     held: bool = False
     state: Literal["open", "partial", "locked", "nothing"]
     lockable: int = Field(
-        description="The node's lockable params but its output descriptions: what its one "
-        "params lock holds or opens"
+        description="The node's lockable params but its output descriptions: what its one params lock holds or opens"
     )
-    params_locked: bool = Field(
-        description="Every one of `lockable` is held at origin; false where there is none"
-    )
+    params_locked: bool = Field(description="Every one of `lockable` is held at origin; false where there is none")
     descriptions: int = Field(description="Its output schema's described fields")
     descriptions_open: int = Field(description="Those of `descriptions` the search may tune")
 
@@ -964,13 +905,7 @@ def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     described = [p for p in params if p.kind == "description"]
     agents = sorted({a for p in opened for a in p.movable_by}, key=MOVABLE_AGENTS.index)
     state: Literal["open", "partial", "locked", "nothing"] = (
-        "nothing"
-        if not openable
-        else "locked"
-        if not opened
-        else "open"
-        if len(opened) == len(openable)
-        else "partial"
+        "nothing" if not openable else "locked" if not opened else "open" if len(opened) == len(openable) else "partial"
     )
     return NodeReach(
         open=len(opened),
@@ -997,11 +932,7 @@ class PipelineGraph(StrictModel):
 
     @classmethod
     def of(
-        cls,
-        schema: "PipelineSchema",
-        rows: dict[str, list[NodeConfigParam]],
-        menu: "CapabilityMenu",
-        **fields: Any,
+        cls, schema: "PipelineSchema", rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu", **fields: Any
     ) -> Self:
         """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
         return cls(view=schema.view, node_config_schema=with_axes(rows, menu), **fields)
@@ -1085,9 +1016,7 @@ class ParamIntent(FrozenModel):
     allowed: list[str]
 
 
-def narrowing_of(
-    params: Iterable[NodeConfigParam], intents: list[ParamIntent]
-) -> NodeSearchNarrowing:
+def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
     """A value space is written where it DIFFERS from the menu, never "is a subset": axes may widen."""
     served = {p.key: p for p in params}
     keys: list[str] = []
@@ -1107,9 +1036,7 @@ def narrowing_of(
         stated = param.permitted_stated or set(intent.allowed) != set(param.options)
         if axis and intent.allowed and stated:
             allowed[intent.key] = intent.allowed
-    return NodeSearchNarrowing(
-        param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed
-    )
+    return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
 
 
 class ManifestNodeOverlay(FrozenModel):
@@ -1144,9 +1071,7 @@ class PipelineSchema(FrozenModel):
     @model_validator(mode="after")
     def _names_the_chain_a_round_runs(self) -> "PipelineSchema":
         if DEFAULT_PIPELINE not in self.pipelines:
-            raise ValueError(
-                f"pipelines declares {sorted(self.pipelines)} and no `default`, the chain a round runs"
-            )
+            raise ValueError(f"pipelines declares {sorted(self.pipelines)} and no `default`, the chain a round runs")
         if reserved := sorted(RESERVED_NODE_NAMES & {n.name for n in self.declared_nodes}):
             raise ValueError(f"a node may not be named {reserved}: the pipeline params read it")
         return self
@@ -1208,9 +1133,7 @@ class PipelineSchema(FrozenModel):
         declared = node.param_allowed_values.get("model")
         return list(declared) if declared else list(self.available_models)
 
-    def param_options(
-        self, node: "PipelineNode", param: str, *, model: str | None = None
-    ) -> list[str] | None:
+    def param_options(self, node: "PipelineNode", param: str, *, model: str | None = None) -> list[str] | None:
         """``None`` is no declared space, ``[]`` declared with nothing legal left: never collapse them."""
         if param == "model":
             return self.model_options(node)
@@ -1267,9 +1190,7 @@ class PipelineSchema(FrozenModel):
             return None
         return self.model_capabilities.get(node.provider, {}).get(picked)
 
-    def _answering(
-        self, node: "PipelineNode", param: str, model: str | None
-    ) -> "ModelCapability | None":
+    def _answering(self, node: "PipelineNode", param: str, model: str | None) -> "ModelCapability | None":
         if param not in CAPABILITY_ANSWERED_PARAMS:
             return None
         return self._capability(node, model)
@@ -1297,10 +1218,7 @@ class PipelineSchema(FrozenModel):
         *steer_bound* whether a steer binds its reader to what `pickable` leaves it: a
         campaign read by an account without `campaign.babysit`."""
         # A model row is synthesized on the carrier only when no node OWNS a model.
-        model_declared = any(
-            "model" in n.param_keys or n.current_config.model is not None
-            for n in self.declared_nodes
-        )
+        model_declared = any("model" in n.param_keys or n.current_config.model is not None for n in self.declared_nodes)
         model_carrier = None if model_declared else self._model_carrier()
         out: dict[str, list[NodeConfigParam]] = {}
         for n in self.declared_nodes:
@@ -1311,10 +1229,7 @@ class PipelineSchema(FrozenModel):
             keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
             declared_node = declared.get_node(n.name) if declared else None
             # The prompt rows lead in the node's declared order: that roster is the editor's.
-            ordered = [
-                *n.prompt_fields,
-                *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY}),
-            ]
+            ordered = [*n.prompt_fields, *sorted(keys - set(n.prompt_fields) - {OUTPUT_SCHEMA_KEY})]
             for key in ordered:
                 options: list[str] = []
                 permitted: list[str] = []
@@ -1324,8 +1239,7 @@ class PipelineSchema(FrozenModel):
                 kind = n.param_kind(key)
                 if kind == "description":
                     field = described_field(
-                        resolved.get(OUTPUT_SCHEMA_KEY)
-                        or (n.output_schema.json_schema if n.output_schema else None),
+                        resolved.get(OUTPUT_SCHEMA_KEY) or (n.output_schema.json_schema if n.output_schema else None),
                         key.removeprefix(SCHEMA_DESCRIPTION_PREFIX),
                     )
                     unset = str((field or {}).get("description") or "")
@@ -1336,22 +1250,14 @@ class PipelineSchema(FrozenModel):
                     stated = _narrowing_stated(
                         permitted,
                         options,
-                        declared.model_options(declared_node)
-                        if declared and declared_node
-                        else permitted,
+                        declared.model_options(declared_node) if declared and declared_node else permitted,
                     )
                 elif kind == "enum":
                     # What THIS CAMPAIGN declared, never the model-resolved space: the editor emits it back.
                     permitted = list(n.param_allowed_values[key])
-                    absent = (
-                        list(declared_node.param_allowed_values.get(key, ()))
-                        if declared_node
-                        else permitted
-                    )
+                    absent = list(declared_node.param_allowed_values.get(key, ())) if declared_node else permitted
                     # The toggle's whole space is its menu; the run refuses `json` until a schema exists.
-                    menu = (
-                        [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
-                    )
+                    menu = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if key == SCHEMA_TOGGLE_PARAM else absent
                     options = list(dict.fromkeys([*menu, *permitted]))
                     stated = _narrowing_stated(permitted, options, absent)
                 never: Literal["", "cost_lever", "schema_owned"] = (
@@ -1366,9 +1272,7 @@ class PipelineSchema(FrozenModel):
                     "optimizer": (own_axes or {}).get(n.name, set()),
                 }
                 movable: list[MovableAgent] = (
-                    []
-                    if never or self.pinned(n, key)
-                    else [a for a in MOVABLE_AGENTS if key in reach[a]]
+                    [] if never or self.pinned(n, key) else [a for a in MOVABLE_AGENTS if key in reach[a]]
                 )
                 row = NodeConfigParam(
                     key=key,
@@ -1438,10 +1342,7 @@ class PipelineSchema(FrozenModel):
                     out.append(n)
                     continue
                 keys = n.param_keys if nv.param_keys is None else n.param_keys & set(nv.param_keys)
-                allowed = {
-                    **n.param_allowed_values,
-                    **{k: list(v) for k, v in nv.param_allowed_values.items()},
-                }
+                allowed = {**n.param_allowed_values, **{k: list(v) for k, v in nv.param_allowed_values.items()}}
                 out.append(
                     n.model_copy(
                         update={
@@ -1471,9 +1372,7 @@ class PipelineSchema(FrozenModel):
         result: NodeChain = [
             (node.name, call)
             for node in self.declared_nodes
-            if node.name not in in_chain
-            and (call := pipeline_params.nodes.get(node.name))
-            and call.laid_keys()
+            if node.name not in in_chain and (call := pipeline_params.nodes.get(node.name)) and call.laid_keys()
         ]
         result.extend((node.name, pipeline_params.node(node.name)) for node in self.nodes)
         return result
@@ -1565,5 +1464,5 @@ def running_only(schema: PipelineSchema, *, exclude: Iterable[str]) -> PipelineS
         update={
             "declared_nodes": [n for n in schema.declared_nodes if n.name in running],
             "pipelines": {**schema.pipelines, DEFAULT_PIPELINE: chain},
-        },
+        }
     )

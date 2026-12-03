@@ -157,9 +157,7 @@ def stop_said(stop_reason: StopReason | None, *, cause: PauseCause | None, detai
 class StopReading(FrozenModel):
     """Why a cycle reads stopped: its declared stop, or an accepted pause not yet reached."""
 
-    stop_reason: StopReason | None = Field(
-        description="Null on an accepted pause the loop has yet to reach."
-    )
+    stop_reason: StopReason | None = Field(description="Null on an accepted pause the loop has yet to reach.")
     cause: PauseCause | None = Field(description="What paused it; null on a run that ended.")
     detail: str = Field(description="Who asked, or what its raiser said, in its own words.")
     at: str
@@ -208,9 +206,7 @@ PRODUCER_STATE_INFO: dict[ProducerState, ProducerStateInfo] = {
     ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "heartbeats only"),
     ProducerState.HELD: ProducerStateInfo("attention", "Waiting on the operator", None),
     ProducerState.SILENT: ProducerStateInfo(
-        "warn",
-        "Run went silent",
-        "its producer is gone — Start relaunches from the last closed round",
+        "warn", "Run went silent", "its producer is gone — Start relaunches from the last closed round"
     ),
     ProducerState.CLAIMED: ProducerStateInfo("live", "Starting", None),
     ProducerState.ABSENT: ProducerStateInfo("quiet", "No producer", None),
@@ -219,8 +215,7 @@ PRODUCER_STATE_INFO: dict[ProducerState, ProducerStateInfo] = {
 _missing_producer_info = set(ProducerState) - set(PRODUCER_STATE_INFO)
 if _missing_producer_info:
     raise RuntimeError(
-        f"PRODUCER_STATE_INFO is missing rows for "
-        f"{sorted(s.value for s in _missing_producer_info)} (domain/phases.py)."
+        f"PRODUCER_STATE_INFO is missing rows for {sorted(s.value for s in _missing_producer_info)} (domain/phases.py)."
     )
 
 
@@ -233,23 +228,16 @@ class ProducerReading(FrozenModel):
         description="A process holds this cycle — running it, or launching it (`claimed`) — so "
         "the cycle is neither deleted, compacted, resumed nor billed by a second party."
     )
-    appending: bool = Field(
-        description="That process is walking the loop, so the transient indicators are live."
-    )
+    appending: bool = Field(description="That process is walking the loop, so the transient indicators are live.")
     silent_for_s: float | None = Field(
-        description="Seconds since the last ledger record that was not a heartbeat; null unless "
-        "appending."
+        description="Seconds since the last ledger record that was not a heartbeat; null unless appending."
     )
     # Off the wire: its one reader is the served `held_call`, which words it.
     open_for_s: float | None = Field(None, exclude=True)
 
     @classmethod
     def of(
-        cls,
-        state: ProducerState,
-        *,
-        silent_for_s: float | None = None,
-        open_for_s: float | None = None,
+        cls, state: ProducerState, *, silent_for_s: float | None = None, open_for_s: float | None = None
     ) -> ProducerReading:
         appending = state in _APPENDING
         open_s = open_for_s if appending else None
@@ -271,13 +259,10 @@ class ProducerReading(FrozenModel):
 
 # Read by the served admission and the refusing command alike (``CyclePayload.inner_refusal``).
 INNER_LAUNCH_REFUSAL = "An inner run is launched by the outer cell that measures it."
-INNER_PAUSE_REFUSAL = (
-    "An inner run stops with the outer run that spawned it. Pause the outer run instead."
-)
+INNER_PAUSE_REFUSAL = "An inner run stops with the outer run that spawned it. Pause the outer run instead."
 INNER_ARMS_REFUSAL = "An inner run never holds for an operator's arms."
 INNER_SKIP_REFUSAL = (
-    "An inner run is one cell of an outer measurement, and a cut searchpoint would change what "
-    "that cell measured."
+    "An inner run is one cell of an outer measurement, and a cut searchpoint would change what that cell measured."
 )
 LOOKAHEAD_NO_RUN = "No run of this cycle is in flight to hold calls ahead for."
 
@@ -410,23 +395,11 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             worded_refusal("run_queued", f"Queued — {QUEUE_STARTS_ITSELF}."),
         ),
         RunPhase.STARTING: RunPhaseInfo(
-            "Starting",
-            "◌",
-            "live",
-            False,
-            False,
-            False,
-            1,
-            None,
-            worded_refusal("run_starting", "Starting up…"),
+            "Starting", "◌", "live", False, False, False, 1, None, worded_refusal("run_starting", "Starting up…")
         ),
-        RunPhase.RUNNING: RunPhaseInfo(
-            "Running", "●", "live", True, False, False, 1, "pause", None
-        ),
+        RunPhase.RUNNING: RunPhaseInfo("Running", "●", "live", True, False, False, 1, "pause", None),
         # No loop walks it, so a skip or a look-ahead has nothing to spend; the one stop reaches it.
-        RunPhase.SCORING: RunPhaseInfo(
-            "Scoring", "◐", "live", False, False, False, 1, "pause", None
-        ),
+        RunPhase.SCORING: RunPhaseInfo("Scoring", "◐", "live", False, False, False, 1, "pause", None),
         # Asked to pause, an attached producer runs on to its checkpoint.
         RunPhase.PAUSED: RunPhaseInfo(
             "Paused",
@@ -452,21 +425,11 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
             worded_refusal(
                 "run_held",
                 "Holding for you — the chat says what it waits on.",
-                NextAct(
-                    kind=CommandKind.SUBMIT_ARMS, field="keep", value="the draft indexes to measure"
-                ),
+                NextAct(kind=CommandKind.SUBMIT_ARMS, field="keep", value="the draft indexes to measure"),
             ),
         ),
         RunPhase.DETACHED: RunPhaseInfo(
-            "Detached",
-            "⊘",
-            "warn",
-            False,
-            False,
-            False,
-            3,
-            "start",
-            worded_refusal("run_detached", "Producer gone."),
+            "Detached", "⊘", "warn", False, False, False, 3, "start", worded_refusal("run_detached", "Producer gone.")
         ),
         RunPhase.TERMINAL: RunPhaseInfo(
             "Ended",
@@ -555,17 +518,9 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         StopReason.LIVES_EXHAUSTED: StopReasonInfo(
             "Out of lives", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
         ),
-        StopReason.HARD_CAP: StopReasonInfo(
-            "Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, "", True, ()
-        ),
+        StopReason.HARD_CAP: StopReasonInfo("Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, "", True, ()),
         StopReason.OPTIMIZER_EXHAUSTED: StopReasonInfo(
-            "Optimizer out of moves",
-            StopOutcome.SUCCESS,
-            StopCategory.SEARCH,
-            False,
-            "",
-            True,
-            (),
+            "Optimizer out of moves", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
         ),
         # SUCCESS read as "concluded on its own terms": an L4 cell measures a run that kept nothing.
         StopReason.NOTHING_KEPT: StopReasonInfo(
@@ -603,18 +558,14 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The round is discarded, each hole named by its category and error: resuming re-measures "
             "them. The panel gate off elects on the holed panel.",
             True,
-            (
-                NextAct(field="optimization.panel_gate", value="off"),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            (NextAct(field="optimization.panel_gate", value="off"), NextAct(kind=CommandKind.START_RUN)),
         ),
         StopReason.ADAPTER_OWED: StopReasonInfo(
             "Adapter output owed",
             StopOutcome.PAUSED,
             StopCategory.FAILURE,
             False,
-            "The round before's adapter landed nothing in its re-runs; resuming re-runs it before "
-            "the next walk.",
+            "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.",
             False,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -638,11 +589,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "nothing, and how far above it a resume's first send needs is not known.",
             True,
             (
-                NextAct(
-                    kind=CommandKind.SET_LIMITS,
-                    field="budget.usd",
-                    value="above what the stop counted",
-                ),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="above what the stop counted"),
                 NextAct(kind=CommandKind.START_RUN),
             ),
         ),
@@ -656,11 +603,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "nothing, and how far above it a resume's first send needs is not known.",
             True,
             (
-                NextAct(
-                    kind=CommandKind.SET_LIMITS,
-                    field="budget.tokens",
-                    value="above what the stop counted",
-                ),
+                NextAct(kind=CommandKind.SET_LIMITS, field="budget.tokens", value="above what the stop counted"),
                 NextAct(kind=CommandKind.START_RUN),
             ),
         ),
@@ -786,8 +729,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "The run declined a value the operator wrote, as its words name it: fix it there, "
-            "then resume.",
+            "The run declined a value the operator wrote, as its words name it: fix it there, then resume.",
             False,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -813,13 +755,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         ),
         # Declared by the REAPER; mid-round because a vanished process died at an arbitrary point.
         StopReason.PRODUCER_VANISHED: StopReasonInfo(
-            "Producer vanished",
-            StopOutcome.FAILED,
-            StopCategory.FAILURE,
-            False,
-            "",
-            False,
-            (),
+            "Producer vanished", StopOutcome.FAILED, StopCategory.FAILURE, False, "", False, ()
         ),
         # Like OPTIMIZER_TIMEOUT, caught by TYPE at the round loop: the closed rounds' selection stands.
         StopReason.RENDER_ERROR: StopReasonInfo(
@@ -836,13 +772,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (NextAct(kind=CommandKind.START_RUN, field="mode.on_divergence", value="fork"),),
         ),
         StopReason.OPTIMIZER_TIMEOUT: StopReasonInfo(
-            "Optimizer timeout",
-            StopOutcome.FAILED,
-            StopCategory.FAILURE,
-            False,
-            "",
-            True,
-            (),
+            "Optimizer timeout", StopOutcome.FAILED, StopCategory.FAILURE, False, "", True, ()
         ),
     }
 )
@@ -854,17 +784,13 @@ if _missing_stop_info:
         "every StopReason needs a label + outcome (domain/phases.py)."
     )
 # A next step every surface words names its acts, and no act stands without its words.
-_unspelled = sorted(
-    r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts)
-)
+_unspelled = sorted(r.value for r, info in STOP_REASON_INFO.items() if bool(info.next_step) != bool(info.next_acts))
 if _unspelled:
     raise RuntimeError(f"STOP_REASON_INFO rows {_unspelled} word a next step one surface lacks")
 
 
 # A pause the run raises on itself names its own cause, whatever else reached the process.
-SELF_PAUSE_CAUSE: dict[StopReason, PauseCause] = {
-    StopReason.ADAPTER_OWED: PauseCause.OWED,
-}
+SELF_PAUSE_CAUSE: dict[StopReason, PauseCause] = {StopReason.ADAPTER_OWED: PauseCause.OWED}
 assert all(STOP_REASON_INFO[r].outcome is StopOutcome.PAUSED for r in SELF_PAUSE_CAUSE)
 
 
@@ -908,9 +834,7 @@ def stop_refused(reason: StopReason, *, unmeasured: int | None = None) -> Diagno
     its acts, as the stop's row words them."""
     info = STOP_REASON_INFO[reason]
     cells = "" if unmeasured is None else f", {unmeasured} cell(s) unmeasured"
-    return DiagnosticError(
-        f"{info.label}{cells}. {info.next_step}".strip(), next_acts=info.next_acts
-    )
+    return DiagnosticError(f"{info.label}{cells}. {info.next_step}".strip(), next_acts=info.next_acts)
 
 
 class ErrorCategoryInfo(NamedTuple):
@@ -933,9 +857,7 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.TOKEN_CEILING: ErrorCategoryInfo(False, StopReason.TOKEN_BUDGET, None),
     ErrorCategory.HOST_ALLOWANCE: ErrorCategoryInfo(False, StopReason.HOST_ALLOWANCE, None),
     ErrorCategory.WALL_CLOCK: ErrorCategoryInfo(False, StopReason.WALL_CLOCK, None),
-    ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(
-        False, StopReason.PRICE_LIST_UNREACHABLE, None
-    ),
+    ErrorCategory.PRICE_LIST_UNREACHABLE: ErrorCategoryInfo(False, StopReason.PRICE_LIST_UNREACHABLE, None),
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),

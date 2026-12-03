@@ -14,24 +14,14 @@ from promptpotter.domain.l4.proxies import PanelPrecision, panel_precision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import (
-    LineRate,
-    OverlapReading,
-    RoundEnding,
-    line_by_individual,
-    overlap_line,
-)
+from promptpotter.domain.origin_panel import LineRate, OverlapReading, RoundEnding, line_by_individual, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.round_health import (
-    HEALTH_GRADE_INFO,
-    HealthGrade,
-    HealthReading,
-)
+from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.said import Said, Tone, pinned
 from promptpotter.domain.scoring import Grade, GradedCell, MeasuredCell, SampleStatus, is_hit
@@ -57,8 +47,7 @@ PrecisionVerdict = Literal["noise", "spread"]
 PRECISION_VERDICT_ADVICE: Worded[PrecisionVerdict, str] = Worded(
     {
         "noise": "The panel is re-reading its own noise — sharpen the cells before buying more of them.",
-        "spread": "The cells genuinely differ — that spread is signal about where this optimizer "
-        "prompt works.",
+        "spread": "The cells genuinely differ — that spread is signal about where this optimizer prompt works.",
     }
 )
 
@@ -71,24 +60,12 @@ def precision_verdict(precision: PanelPrecision) -> PrecisionVerdict:
 SampleMovement = Literal["new", "readded", "gained", "lost", "kept"]
 
 SAMPLE_MOVEMENT_LABELS: Worded[SampleMovement, str] = Worded(
-    {
-        "new": "new",
-        "readded": "re-added",
-        "gained": "gained position",
-        "lost": "lost position",
-        "kept": "kept position",
-    }
+    {"new": "new", "readded": "re-added", "gained": "gained position", "lost": "lost position", "kept": "kept position"}
 )
 assert SAMPLE_MOVEMENT_LABELS.keys() == set(get_args(SampleMovement))
 #: The ink a movement is drawn in; a re-added sample reads as new.
 SAMPLE_MOVEMENT_TONE: Worded[SampleMovement, Tone] = Worded(
-    {
-        "new": "attention",
-        "readded": "attention",
-        "gained": "success",
-        "lost": "warn",
-        "kept": "quiet",
-    }
+    {"new": "attention", "readded": "attention", "gained": "success", "lost": "warn", "kept": "quiet"}
 )
 
 
@@ -106,7 +83,7 @@ class DashboardSample(StrictModel):
 
     position: int = Field(
         description="The sample's slot in the bank the cycle drew, which diverges from the row's "
-        "position in the walk once the hard-sample sorter drives the order.",
+        "position in the walk once the hard-sample sorter drives the order."
     )
     sample_key: str = Field(description="What the sample IS (`Sample.key`).")
     status: SampleStatus = Field(description="The grading verdict.")
@@ -118,12 +95,10 @@ class DashboardSample(StrictModel):
     )
     terminal_node: str | None = Field(
         default=None,
-        description="The deepest pipeline node the row reached; the tape badges it. Null where "
-        "the row names none.",
+        description="The deepest pipeline node the row reached; the tape badges it. Null where the row names none.",
     )
     cached: bool = Field(
-        default=False,
-        description="Measurement reused from a prior identical searchpoint, not a fresh call.",
+        default=False, description="Measurement reused from a prior identical searchpoint, not a fresh call."
     )
     cost_s: float | None = Field(
         default=None,
@@ -231,9 +206,7 @@ class CandidateSeriesWords(NamedTuple):
 CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, CandidateSeriesWords] = Worded(
     {
         "mask": CandidateSeriesWords(
-            "masked",
-            "Every score re-read under the criterion you built — the on-disk composite is "
-            "untouched.",
+            "masked", "Every score re-read under the criterion you built — the on-disk composite is untouched."
         ),
         "overlap": CandidateSeriesWords(
             "overlap",
@@ -256,8 +229,7 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, CandidateSeriesWords] = Worded(
         ),
         "cached": CandidateSeriesWords(
             "share from cache",
-            "Share of each candidate's scored panel that was replayed from the archive rather "
-            "than measured.",
+            "Share of each candidate's scored panel that was replayed from the archive rather than measured.",
         ),
     }
 )
@@ -303,16 +275,13 @@ class CapReading(FrozenModel):
         description="What the axis's book has used; null where it reads nothing now (no launch "
         "in flight for the clock, a replay)."
     )
-    meter: CeilingMeter | None = Field(
-        description="What a money axis's book counts; null on rounds and the clock."
-    )
+    meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(
         description="A money axis's book by part, the count its stop reads (`used` is its "
         "`counted`); null on rounds, the clock, and a replay."
     )
     fill: float | None = Field(
-        description="`used` over `armed`, where both stand (a cap of 0 is full): the one meter a "
-        "surface draws."
+        description="`used` over `armed`, where both stand (a cap of 0 is full): the one meter a surface draws."
     )
     clamped_by: CapClamp | None
 
@@ -348,17 +317,12 @@ class CapReading(FrozenModel):
         head = f"{info.short.lower():<7}"
         cap = "no cap" if self.armed is None else _cap_words(self.axis, self.armed)
         if self.clamped_by is not None and self.asked is not None:
-            cap = (
-                f"armed {cap} (asked {_cap_words(self.axis, self.asked)}, "
-                f"{CAP_CLAMP_WORDS[self.clamped_by]})"
-            )
+            cap = f"armed {cap} (asked {_cap_words(self.axis, self.asked)}, {CAP_CLAMP_WORDS[self.clamped_by]})"
         book = [CAP_BOOK_WORDS[info.book]]
         used = [] if self.used is None else [f"{_cap_words(self.axis, self.used)} {info.used}"]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]
-            parts = (
-                None if self.count is None or self.axis != "usd" else count_text(self.count, label)
-            )
+            parts = None if self.count is None or self.axis != "usd" else count_text(self.count, label)
             book.append(parts or label)
         if self.clamped_by is None:
             return [head + " · ".join([cap, *used, *book])]
@@ -408,9 +372,7 @@ class VerificationMark(FrozenModel):
     def scored_one(self, level: Estimate | None) -> VerificationMark:
         return self.model_copy(update={"scored": self.scored + 1, "level": level})
 
-    def ended(
-        self, *, scored: int, level: Estimate | None, failed_as: ReadingState | None
-    ) -> VerificationMark:
+    def ended(self, *, scored: int, level: Estimate | None, failed_as: ReadingState | None) -> VerificationMark:
         state: VerificationState = "done" if failed_as is None else "failed"
         return self.model_copy(
             update={
@@ -485,9 +447,7 @@ class ServedRound(FrozenModel):
         description="How each sample of `selection` moved against the round before it that "
         "measured any, position for position with `selection` (`sample_movements`)."
     )
-    measured: list[int] = Field(
-        description="The samples `selection` holds, each once, in id order."
-    )
+    measured: list[int] = Field(description="The samples `selection` holds, each once, in id order.")
     hold_up: Estimate | None = Field(
         description="This round's promotion over the parent it beat, each read on every row it met "
         "in the cycle on the `LevelSeries`' one scale, its later rows as parent included: the lift "
@@ -497,17 +457,13 @@ class ServedRound(FrozenModel):
     def verified(self, verify: Mapping[ArmKey, VerifyReading]) -> ServedRound:
         """Each candidate with its arm's verify reading, which only the serving seam holds."""
         candidates = [
-            DashboardCandidate(
-                reading=row.reading.model_copy(update={"verify": verify.get(row.reading.arm.key)})
-            )
+            DashboardCandidate(reading=row.reading.model_copy(update={"verify": verify.get(row.reading.arm.key)}))
             for row in self.candidates
         ]
         return self.model_copy(update={"candidates": candidates})
 
 
-def sample_movements(
-    selection: Sequence[int], previous: Sequence[int], seen: Collection[int]
-) -> list[SampleMovement]:
+def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Collection[int]) -> list[SampleMovement]:
     """*seen* is every sample an earlier round measured; a sample listed twice stands at its last position."""
     was = {sample_id: at for at, sample_id in enumerate(previous)}
     now = {sample_id: at for at, sample_id in enumerate(selection)}
@@ -592,9 +548,7 @@ def served_rounds(
         served.append(
             ServedRound(
                 round=close.round,
-                leading=None
-                if leading is None
-                else arm_name(leading, close.arms[leading], close.round),
+                leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
                 ending=ending,
                 decided_on=None
                 if election is None or election.deciding_pair is None
@@ -615,20 +569,13 @@ def served_rounds(
                 panel_precision_verdict=None if precision is None else precision_verdict(precision),
                 selection_movement=movement,
                 measured=sorted(set(selection)),
-                hold_up=None
-                if series is None or ending is None or not ending.moves_line
-                else series.hold(close.round),
+                hold_up=None if series is None or ending is None or not ending.moves_line else series.hold(close.round),
             )
         )
     return served
 
 
-def run_said(
-    error: ErrorRecord | None,
-    run: RunState,
-    health: RoundHealth | None,
-    *clocked: Said,
-) -> Said | None:
+def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | None, *clocked: Said) -> Said | None:
     """The loudest of the stop the run ended or paused on, its fault, its last round's critical health and
     the *clocked* rows a read with a clock adds, where loud enough: the one line each medium pins
     for this run."""

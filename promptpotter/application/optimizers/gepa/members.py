@@ -28,12 +28,7 @@ from promptpotter.application.optimizer_contract import (
     SelectedOptimizer,
     Target,
 )
-from promptpotter.application.optimizers.descriptors import (
-    cell_objectives,
-    mean_on,
-    round_samples,
-    stat_fact,
-)
+from promptpotter.application.optimizers.descriptors import cell_objectives, mean_on, round_samples, stat_fact
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.paper_templates import child, shown
 from promptpotter.application.optimizers.race import BeatsBarTest, MinibatchBar, MinibatchBars, Race
@@ -80,9 +75,7 @@ def _example(n: int, cell: GradedCell) -> str:
     facts = cell.facts
     trace = facts.pipeline.reasoning_trace
     outputs = (
-        f"### reasoning\n{trace.strip()}\n\n### answer\n{facts.predicted.strip()}"
-        if trace
-        else facts.predicted.strip()
+        f"### reasoning\n{trace.strip()}\n\n### answer\n{facts.predicted.strip()}" if trace else facts.predicted.strip()
     )
     return (
         f"# Example {n}\n## Inputs\n{facts.query.strip()}\n\n"
@@ -126,13 +119,9 @@ class Minibatch(optimizer_contract.Sampler):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Replay})
     size_knob: ClassVar[str | None] = None
 
-    def drawn(
-        self, knobs: MinibatchKnobs, search: int, _pipeline: str
-    ) -> optimizer_contract.DrawSize:
+    def drawn(self, knobs: MinibatchKnobs, search: int, _pipeline: str) -> optimizer_contract.DrawSize:
         fits = search - knobs.pareto_size >= knobs.size
-        return optimizer_contract.DrawSize(
-            cells=knobs.size + knobs.pareto_size if fits else 0, block_size=knobs.size
-        )
+        return optimizer_contract.DrawSize(cells=knobs.size + knobs.pareto_size if fits else 0, block_size=knobs.size)
 
     def seed(self, ctx: NodeContext, pool: list[Sample]) -> None:
         """Alg. 1 line 1, once per cycle: the Pareto set is the split's first cells, where the rest
@@ -169,9 +158,7 @@ class GepaReflect(optimizer_contract.Proposer):
     knobs: ClassVar[type[StrictModel]] = RewriteKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({ParetoScores, ReflectionModules})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({ReflectionModules, MinibatchBars})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset(
-        {Calls, Children, Parent, Lineage, RoundPanel, Target}
-    )
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Parent, Lineage, RoundPanel, Target})
 
     def arms(self, _selected: SelectedOptimizer) -> int:
         return 1
@@ -183,17 +170,9 @@ class GepaReflect(optimizer_contract.Proposer):
         candidates = ctx.slice(ParetoScores)
         parent_id = candidates.parent_id
         # A lineage no longer scored keeps no pointer.
-        held = {
-            cid: at
-            for cid, at in ctx.slice(ReflectionModules).modules.items()
-            if cid in candidates.scores
-        }
+        held = {cid: at for cid, at in ctx.slice(ReflectionModules).modules.items() if cid in candidates.scores}
         lineage = ctx.read(Lineage)
-        parent = (
-            lineage.parent
-            if parent_id is None
-            else next(ind for ind in lineage.population if ind.id == parent_id)
-        )
+        parent = lineage.parent if parent_id is None else next(ind for ind in lineage.population if ind.id == parent_id)
         modules = ctx.read(Target).schema.prompt_nodes()
         at = held.get(parent.id, 0) % len(modules)
         node = modules[at]
@@ -201,31 +180,19 @@ class GepaReflect(optimizer_contract.Proposer):
         examples = "\n\n".join(_example(n, row) for n, row in enumerate(rows, start=1))
         calls = ctx.read(Calls)
         prompt = calls.prompt().compile_prompt(
-            current_instruction=shown(ctx, parent, node),
-            examples=fence_untrusted(UntrustedText(examples)),
+            current_instruction=shown(ctx, parent, node), examples=fence_untrusted(UntrustedText(examples))
         )
         proposal = child(
-            ctx,
-            node,
-            [parent],
-            await calls.ask(prompt, 0),
-            f"reflect on {parent.id[:6]}'s {node.name}",
-            parse=fenced,
+            ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {parent.id[:6]}'s {node.name}", parse=fenced
         )
         advanced = (at + 1) % len(modules)
-        ctx.put(
-            ReflectionModules(
-                modules={**held, parent.id: advanced, proposal.individual.id: advanced}
-            )
-        )
+        ctx.put(ReflectionModules(modules={**held, parent.id: advanced, proposal.individual.id: advanced}))
         bar = MinibatchBar(parent_id=parent.id, objectives=cell_objectives(rows))
         ctx.emit(MinibatchBars(bars={proposal.individual.id: bar}))
         return optimizer_contract.Proposals(proposals=[proposal])
 
 
-def pareto_frequencies(
-    candidates: Mapping[str, Mapping[str, float]], pareto_set: Sequence[str]
-) -> dict[str, int]:
+def pareto_frequencies(candidates: Mapping[str, Mapping[str, float]], pareto_set: Sequence[str]) -> dict[str, int]:
     """Alg. 2 lines 2-13; dominated as the REFERENCE IMPLEMENTATION reads it: every cell it leads, another survivor leads too."""
     cell_tops: list[set[str]] = []
     for key in pareto_set:
@@ -251,9 +218,7 @@ def pareto_frequencies(
     return {cid: sum(cid in tops for tops in cell_tops) for cid in leading if cid not in dominated}
 
 
-def draw_parent(
-    candidates: Mapping[str, Mapping[str, float]], pareto_set: Sequence[str], rng: random.Random
-) -> str:
+def draw_parent(candidates: Mapping[str, Mapping[str, float]], pareto_set: Sequence[str], rng: random.Random) -> str:
     frequency = pareto_frequencies(candidates, pareto_set)
     ids = list(frequency)
     return rng.choices(ids, weights=[frequency[cid] for cid in ids])[0]
@@ -277,20 +242,11 @@ class Pareto(optimizer_contract.RankingSelector):
         rejected = optimizer_contract.eliminated_arms(round_result)
         leading = len(pareto_frequencies(scores, banked.slice(ParetoSet).keys))
         return [
-            stat_fact(
-                "minibatch", "Minibatch", f"{accepted} accepted · {rejected} rejected", accepted
-            ),
-            stat_fact(
-                "pareto_front", "Pareto front", f"{leading} of {len(scores)} scored", leading
-            ),
+            stat_fact("minibatch", "Minibatch", f"{accepted} accepted · {rejected} rejected", accepted),
+            stat_fact("pareto_front", "Pareto front", f"{leading} of {len(scores)} scored", leading),
         ]
 
-    def parent_cells(
-        self,
-        _ctx: NodeContext,
-        panel: RoundSamples,
-        _rows: Mapping[ArmKey, CellSheet],
-    ) -> list[Sample]:
+    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         return panel.cells[panel.block_size :]
 
     def parent_read(self, panel: optimizer_contract.DrawSize, _arms: int) -> int:
@@ -301,9 +257,7 @@ class Pareto(optimizer_contract.RankingSelector):
         candidates = dict(ctx.slice(ParetoScores).scores)
         lineage, replay = ctx.read(Lineage), ctx.read(Replay)
         kept = [ind for ind in lineage.population if ind.id in candidates]
-        offered = [
-            (measured.arms[key].individual, measured.rows[key]) for key in measured.electable
-        ]
+        offered = [(measured.arms[key].individual, measured.rows[key]) for key in measured.electable]
         if not candidates:
             offered.insert(0, (measured.parent.individual, measured.parent.rows))
         admitted: list[str] = []
@@ -320,11 +274,7 @@ class Pareto(optimizer_contract.RankingSelector):
             candidates[ind.id] = {key: graded[key] for key in pareto_set}
         if not candidates:
             ctx.put(ParetoScores())
-            return Ranking(
-                standing={},
-                arms={},
-                ranked=kept,
-            )
+            return Ranking(standing={}, arms={}, ranked=kept)
         aggregates = {cid: mean_on(scores) for cid, scores in candidates.items()}
         parent_id = draw_parent(candidates, pareto_set, replay.rng())
         ctx.put(ParetoScores(scores=candidates, parent_id=parent_id))

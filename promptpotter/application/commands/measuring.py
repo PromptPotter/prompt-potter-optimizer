@@ -119,18 +119,10 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
             projecting.add(ExportProjection(stores, at, session.dataset))
             try:
                 try:
-                    banked = await bench_origin(
-                        session,
-                        origin_sp,
-                        origin_id=rounds[0].origin.individual.id,
-                    )
+                    banked = await bench_origin(session, origin_sp, origin_id=rounds[0].origin.individual.id)
                     assert banked is not None, "the line holder holds its origin's pass"
                     banked = await bench_selection(
-                        session,
-                        rounds,
-                        points=opened.points,
-                        banked=banked,
-                        trigger=config.bench_trigger,
+                        session, rounds, points=opened.points, banked=banked, trigger=config.bench_trigger
                     )
                 except (KeyboardInterrupt, asyncio.CancelledError) as stop:
                     # The pass banked itself stopped, so the line's reading over it is the answer.
@@ -144,9 +136,6 @@ async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
                 # The verb's own clock and cost; each pass it sent banked itself as it was graded.
                 if banked is not None:
                     bank_campaign_result(
-                        session,
-                        clock=clock,
-                        finished_at=utcnow_iso(),
-                        optimizer_phases=optimizer.phases,
+                        session, clock=clock, finished_at=utcnow_iso(), optimizer_phases=optimizer.phases
                     )
         return score

@@ -63,19 +63,9 @@ from promptpotter.infrastructure.docker_host import (
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
-from promptpotter.infrastructure.llm.send_failure import (
-    NOT_THE_PROMPT,
-    FailedSendError,
-    failed_send,
-)
+from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
-from promptpotter.infrastructure.llm.spend_book import (
-    Billed,
-    CallLabel,
-    admitted,
-    answered,
-    reservation_left,
-)
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
 from promptpotter.infrastructure.llm.telemetry import rate_priced_usd
 from promptpotter.infrastructure.llm.wallet import keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
@@ -173,9 +163,7 @@ class _AgentDeclares(NamedTuple):
 # terminus-2's tools mirror `TmuxSession._install_recording_tools`; `run` dumps its trajectory in `finally`.
 _AGENTS: dict[str, _AgentDeclares] = {
     "terminus-2": _AgentDeclares(
-        tools=(("tmux", "tmux -V"), ("asciinema", "asciinema --version")),
-        logs=(_TRAJECTORY,),
-        model_seam=True,
+        tools=(("tmux", "tmux -V"), ("asciinema", "asciinema --version")), logs=(_TRAJECTORY,), model_seam=True
     ),
     "oracle": _AgentDeclares(tools=(), logs=(), model_seam=False),
     "nop": _AgentDeclares(tools=(), logs=(), model_seam=False),
@@ -226,9 +214,7 @@ _FETCH_FAILURE = re.compile(
     r"npm (?:ERR!|error) code (?:EAI_AGAIN|ENOTFOUND|ETIMEDOUT|ECONNRESET)",
     re.MULTILINE,
 )
-_HARNESS_TIMEOUTS = frozenset(
-    {"EnvironmentStartTimeoutError", "AgentSetupTimeoutError", "VerifierTimeoutError"}
-)
+_HARNESS_TIMEOUTS = frozenset({"EnvironmentStartTimeoutError", "AgentSetupTimeoutError", "VerifierTimeoutError"})
 
 # FIXED, never a search axis: a candidate writing its own description could win by being uninviting.
 _SKILL_NAME = "task-approach"
@@ -277,8 +263,7 @@ def _pinned_roster(dataset: str, version: str) -> list[dict[str, Any]]:
         pin = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         raise ConflictError(
-            f"harbor connector: {dataset}@{version} has no pinned roster ({path.name}); it is "
-            "pinned once.",
+            f"harbor connector: {dataset}@{version} has no pinned roster ({path.name}); it is pinned once.",
             code="roster_unpinned",
             next_acts=(NextAct(field="pin-roster", value=f"{dataset} {version}"),),
         ) from None
@@ -290,18 +275,9 @@ def _registry_roster(dataset: str, version: str) -> list[dict[str, Any]]:
     from harbor.models.registry import DatasetSpec
 
     # Not `JsonRegistryClient`: its `requests.get` takes no timeout.
-    response = httpx.get(
-        DEFAULT_REGISTRY_URL,
-        timeout=_REGISTRY_TIMEOUT_S,
-        follow_redirects=True,
-        verify=tls_context(),
-    )
+    response = httpx.get(DEFAULT_REGISTRY_URL, timeout=_REGISTRY_TIMEOUT_S, follow_redirects=True, verify=tls_context())
     response.raise_for_status()
-    specs = {
-        spec.version: spec
-        for spec in map(DatasetSpec.model_validate, response.json())
-        if spec.name == dataset
-    }
+    specs = {spec.version: spec for spec in map(DatasetSpec.model_validate, response.json()) if spec.name == dataset}
     if not specs:
         raise OperatorInputError(
             f"harbor connector: no dataset {dataset!r} in Harbor's registry. "
@@ -310,17 +286,10 @@ def _registry_roster(dataset: str, version: str) -> list[dict[str, Any]]:
     spec = specs.get(version)
     if spec is None:
         raise OperatorInputError(
-            f"harbor connector: dataset {dataset!r} has no version {version!r} "
-            f"(published: {sorted(specs)})."
+            f"harbor connector: dataset {dataset!r} has no version {version!r} (published: {sorted(specs)})."
         )
     return [
-        {
-            "id": t.name,
-            "git_url": t.git_url,
-            "git_commit_id": t.git_commit_id,
-            "path": str(t.path),
-        }
-        for t in spec.tasks
+        {"id": t.name, "git_url": t.git_url, "git_commit_id": t.git_commit_id, "path": str(t.path)} for t in spec.tasks
     ]
 
 
@@ -449,8 +418,7 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
     if not model and not provider:
         if _AGENTS.get(agent_name, _UNDECLARED).model_seam:
             raise OperatorInputError(
-                f"{where} names no model and no provider, so its {agent_name} agent has "
-                "nothing to send on."
+                f"{where} names no model and no provider, so its {agent_name} agent has nothing to send on."
             )
         return
     if not model or not provider:
@@ -463,14 +431,11 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
         raise OperatorInputError(f"{where}: {provider!r} is no OpenAI-compatible provider.")
     if cfg.route_order and not spec.gateway:
         raise OperatorInputError(
-            f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host "
-            "behind it to route to."
+            f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host behind it to route to."
         )
 
 
-def _sent_spend_bound(
-    node: str, cfg: NodeCall, pair: PricedPair, experiment: HarborPanel
-) -> LLMSpendBound | None:
+def _sent_spend_bound(node: str, cfg: NodeCall, pair: PricedPair, experiment: HarborPanel) -> LLMSpendBound | None:
     if node != AGENT_NODE:
         return None
     # What the adapter SENDS, retries excluded: each of those is admitted at its own bound.
@@ -493,11 +458,7 @@ def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
     """A local `path` enters `Sample.key` as the panel spells it, so it is relative to the panel's
     directory (`InProcessWorkload.experiment_dir`): an absolute one keys a cell to one machine."""
     path = str(task.get("path") or "")
-    if (
-        path
-        and not task.get("git_url")
-        and (PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute())
-    ):
+    if path and not task.get("git_url") and (PurePosixPath(path).is_absolute() or PureWindowsPath(path).is_absolute()):
         raise OperatorInputError(
             f"harbor task {task.get('id')!r}: local path {path!r} is absolute; pin it relative "
             "to the panel that names it."
@@ -515,19 +476,11 @@ def _task_pin(task: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _identity_config(
-    _stores: Stores, experiment: HarborPanel | None, _base_url: str
-) -> dict[str, dict[str, Any]]:
+def _identity_config(_stores: Stores, experiment: HarborPanel | None, _base_url: str) -> dict[str, dict[str, Any]]:
     if experiment is None:
         raise OperatorInputError("harbor connector: no panel on this machine to fingerprint.")
     # Narrow on purpose: a task rides its own sample (`_task_pin`), so a wider panel re-keys none.
-    fingerprint = stable_hash(
-        [
-            experiment.agent,
-            experiment.reward_key or DEFAULT_TASK_REWARD_KEY,
-            _AGENT_SENDER,
-        ]
-    )
+    fingerprint = stable_hash([experiment.agent, experiment.reward_key or DEFAULT_TASK_REWARD_KEY, _AGENT_SENDER])
     return {AGENT_NODE: {INSTRUMENT_KEY: fingerprint}}
 
 
@@ -564,9 +517,7 @@ async def _preflight(_backend_url: str) -> str | None:
 def _agent_install_script(tools: tuple[tuple[str, str], ...]) -> str:
     from harbor.agents.terminus_2.tmux_session import TmuxSession
 
-    probes = "".join(
-        f'{probe} >/dev/null 2>&1 || missing="$missing {tool}"\n' for tool, probe in tools
-    )
+    probes = "".join(f'{probe} >/dev/null 2>&1 || missing="$missing {tool}"\n' for tool, probe in tools)
     branches = "".join(
         f"{'if' if i == 0 else 'elif'} which {pm} >/dev/null 2>&1; then "
         f"{TmuxSession._get_combined_install_command(None, {'package_manager': pm}, ['$missing'])}\n"
@@ -589,9 +540,8 @@ async def _reuse_task_image(
         ready = f"{image}:agent-{stable_hash(script)}"
         if (await docker("image", "inspect", "--format", "{{.Id}}", ready))[0] != 0:
             user = (await docker("image", "inspect", "--format", "{{.Config.User}}", image))[1]
-            dockerfile = (
-                f"FROM {image}\nUSER root\nRUN {json.dumps(['/bin/sh', '-c', script])}\n"
-                + (f"USER {user}\n" if user else "")
+            dockerfile = f"FROM {image}\nUSER root\nRUN {json.dumps(['/bin/sh', '-c', script])}\n" + (
+                f"USER {user}\n" if user else ""
             )
             # A build argument never reaches the image's environment, where the agent would see it.
             proxy = ("--build-arg", f"http_proxy={PACKAGE_CACHE_PROXY}") if proxied else ()
@@ -615,9 +565,7 @@ def _write_skill(root: Path, prompt: str) -> Path:
     body = prompt.strip()
     # terminus-2 SILENTLY skips a skill whose frontmatter lacks `name`/`description` or is not LF.
     (skill_dir / SKILL_FILENAME).write_text(
-        f"---\nname: {_SKILL_NAME}\ndescription: {_SKILL_DESCRIPTION}\n---\n\n{body}\n",
-        encoding="utf-8",
-        newline="\n",
+        f"---\nname: {_SKILL_NAME}\ndescription: {_SKILL_DESCRIPTION}\n---\n\n{body}\n", encoding="utf-8", newline="\n"
     )
     return root
 
@@ -681,15 +629,11 @@ def _turn(raw: dict[str, Any], index: int, step: str | None) -> dict[str, Any]:
     if reasoning := str(raw.get("reasoning_content") or "")[:_TURN_MESSAGE_CAP].strip():
         out["reasoning"] = reasoning
     if tools := [
-        name
-        for call in raw.get("tool_calls") or []
-        if isinstance(call, dict) and (name := call.get("function_name"))
+        name for call in raw.get("tool_calls") or [] if isinstance(call, dict) and (name := call.get("function_name"))
     ]:
         out["tools"] = [str(t) for t in tools]
     results = (raw.get("observation") or {}).get("results") or []
-    observed = "\n".join(
-        text for r in results if isinstance(r, dict) and (text := _atif_text(r.get("content")))
-    )
+    observed = "\n".join(text for r in results if isinstance(r, dict) and (text := _atif_text(r.get("content"))))
     if observed := _tail(observed, _TURN_OBSERVATION_CAP):
         out["observation"] = observed
     return out
@@ -725,11 +669,7 @@ def _step_logs(result: TrialResult) -> list[_StepLogs]:
     steps = getattr(result, "step_results", None) or []
     if steps:
         return [
-            _StepLogs(
-                str(sr.step_name),
-                TrialPaths(trial.step_dir(str(sr.step_name))),
-                sr.exception_info is not None,
-            )
+            _StepLogs(str(sr.step_name), TrialPaths(trial.step_dir(str(sr.step_name))), sr.exception_info is not None)
             for sr in steps
         ]
     return [_StepLogs(None, trial, result.exception_info is not None)]
@@ -776,9 +716,7 @@ def _skill_opened(result: TrialResult) -> float | None:
 
 
 def _skill_in_first_request(result: TrialResult, prompt: str) -> float | None:
-    firsts = [
-        steps[0] for path, _step in _trajectory_sources(result) if (steps := _read_trajectory(path))
-    ]
+    firsts = [steps[0] for path, _step in _trajectory_sources(result) if (steps := _read_trajectory(path))]
     if not firsts:
         return None
     body = prompt.strip()
@@ -851,10 +789,7 @@ def _credit_refusal(result: TrialResult) -> tuple[str, ErrorCategory] | None:
     """An installed agent's provider speaks only through the harness's words; ours, at its close."""
     for _, detail in _trial_failures(result):
         if is_provider_credit_refusal(detail):
-            return (
-                f"the provider account is out of credit: {detail[:300]}",
-                ErrorCategory.PROVIDER_CREDIT,
-            )
+            return (f"the provider account is out of credit: {detail[:300]}", ErrorCategory.PROVIDER_CREDIT)
     return None
 
 
@@ -870,10 +805,7 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
             return fault
     for log in _trial_root(result).rglob("test-stdout.txt"):
         if log.parent.name == "verifier" and (line := _first_line(log, _FETCH_FAILURE)):
-            return (
-                f"the verifier could not download what it installs: {line}",
-                ErrorCategory.CONNECTION,
-            )
+            return (f"the verifier could not download what it installs: {line}", ErrorCategory.CONNECTION)
     return None
 
 
@@ -903,29 +835,19 @@ def _agent_decisions(turns: list[dict[str, Any]]) -> str:
     said = [
         f"turn {t.get('index')}: {msg}"
         for t in turns
-        if str(t.get("source") or "") != "user"
-        and (msg := str(t.get("reasoning") or t.get("message") or "").strip())
+        if str(t.get("source") or "") != "user" and (msg := str(t.get("reasoning") or t.get("message") or "").strip())
     ]
     return "\n".join(said)[:_AGENT_DECISION_CAP]
 
 
-def _digest(
-    result: TrialResult, task_id: str, reward: float | int | None, turns: list[dict[str, Any]]
-) -> str:
+def _digest(result: TrialResult, task_id: str, reward: float | int | None, turns: list[dict[str, Any]]) -> str:
     lines = [f"task={task_id} reward={reward}"]
     exc = getattr(result, "exception_info", None)
     if exc is not None:
-        lines.append(
-            f"failed: {getattr(exc, 'exception_type', '?')}: {getattr(exc, 'exception_message', '')}"[
-                :300
-            ]
-        )
+        lines.append(f"failed: {getattr(exc, 'exception_type', '?')}: {getattr(exc, 'exception_message', '')}"[:300])
     timing = getattr(result, "agent_execution", None)
     if timing is not None:
-        started, finished = (
-            getattr(timing, "started_at", None),
-            getattr(timing, "finished_at", None),
-        )
+        started, finished = (getattr(timing, "started_at", None), getattr(timing, "finished_at", None))
         if started and finished:
             lines.append(f"agent ran {(finished - started).total_seconds():.0f}s")
     ctx = getattr(result, "agent_result", None)
@@ -967,15 +889,11 @@ def _trial_tokens(result: TrialResult) -> TokenAccount | None:
     if n_input is None and n_output is None:
         return None
     return TokenAccount(
-        input=int(n_input or 0),
-        output=int(n_output or 0),
-        cache_read=None if n_cache is None else int(n_cache),
+        input=int(n_input or 0), output=int(n_output or 0), cache_read=None if n_cache is None else int(n_cache)
     )
 
 
-def _step_tokens(
-    usage: TokenAccount | None, cost_usd: float | None, episode: _Episode
-) -> dict[str, StepUsage]:
+def _step_tokens(usage: TokenAccount | None, cost_usd: float | None, episode: _Episode) -> dict[str, StepUsage]:
     if usage is None and cost_usd is None:
         return {}
     usage = usage or TokenAccount()
@@ -984,9 +902,7 @@ def _step_tokens(
         AGENT_NODE: StepUsage(
             usage,
             cost_usd=cost_usd,
-            rate_priced_usd=rate_priced_usd(
-                usage, model=model, provider=provider, served_by=None, cost_usd=cost_usd
-            ),
+            rate_priced_usd=rate_priced_usd(usage, model=model, provider=provider, served_by=None, cost_usd=cost_usd),
             model=model,
             provider=provider,
         )
@@ -1005,9 +921,7 @@ def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]
         sum((e.tokens for e in entries), TokenAccount()),
         cost_usd=sum(reported) if all_reported else None,
         rate_priced_usd=(
-            sum(reported) + sum(priced)
-            if not all_reported and len(reported) + len(priced) == len(entries)
-            else None
+            sum(reported) + sum(priced) if not all_reported and len(reported) + len(priced) == len(entries) else None
         ),
         model=entries[-1].model,
         provider=entries[-1].provider,
@@ -1071,18 +985,14 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
     task = sample.source_pin
     if task is None:
         raise CellUnscoreableError(
-            f"harbor task {sample.query!r} carries no pin, so it is no row of a panel.",
-            spent={},
+            f"harbor task {sample.query!r} carries no pin, so it is no row of a panel.", spent={}
         )
     panel: HarborPanel = workload.experiment
     agent_cfg = panel.agent
     # From the node config, never the panel's agent block (`datasets/CLAUDE.md`).
     call = NodeCall.model_validate(payload["config"])
     backend = call.model_extra or {}
-    agent_kwargs = {
-        **agent_cfg.get("kwargs", {}),
-        **{k: backend[k] for k in _TERMINUS_KEYS if k in backend},
-    }
+    agent_kwargs = {**agent_cfg.get("kwargs", {}), **{k: backend[k] for k in _TERMINUS_KEYS if k in backend}}
     agent_name = agent_cfg["name"]
     declared = _AGENTS.get(agent_name)
     tools, logs = (declared or _UNDECLARED).tools, (declared or _UNDECLARED).logs
@@ -1119,18 +1029,12 @@ def _trial_config(episode: _Episode, skills: list[str]) -> Any:
         task=_task_config(episode.task, episode.task_root, harbor_config),
         trials_dir=producer_scratch(cell_jobs_dir()),
         agent=harbor_config.AgentConfig(
-            name=episode.agent_name,
-            model_name=episode.harbor_model_name,
-            skills=skills,
-            kwargs=episode.agent_kwargs,
+            name=episode.agent_name, model_name=episode.harbor_model_name, skills=skills, kwargs=episode.agent_kwargs
         ),
         environment=harbor_config.EnvironmentConfig(
-            type=episode.environment,
-            extra_docker_compose=[_DOCKER_OVERLAY] if episode.environment == "docker" else [],
+            type=episode.environment, extra_docker_compose=[_DOCKER_OVERLAY] if episode.environment == "docker" else []
         ),
-        verifier=harbor_config.VerifierConfig(
-            env={"http_proxy": PACKAGE_CACHE_PROXY} if episode.cached else {}
-        ),
+        verifier=harbor_config.VerifierConfig(env={"http_proxy": PACKAGE_CACHE_PROXY} if episode.cached else {}),
     )
 
 
@@ -1148,9 +1052,7 @@ def _install_system_skill(trial: Trial, agent_name: str, prompt: str) -> None:
 def _install_model(trial: Trial, agent_name: str, model: _AgentModel) -> None:
     # Private API, as `_install_system_skill`: `run` builds its `Chat` over `_llm`, after this.
     if not hasattr(trial.agent, "_llm"):
-        raise RuntimeError(
-            f"harbor connector: agent {agent_name!r} holds no `_llm`, so its sends cannot be ours."
-        )
+        raise RuntimeError(f"harbor connector: agent {agent_name!r} holds no `_llm`, so its sends cannot be ours.")
     trial.agent._llm = model
 
 
@@ -1190,11 +1092,7 @@ class _AgentModel:
         # `llm_call_kwargs` are refused before a trial (`_DISCARDED_SENDER_KEYS`).
         **_chat: object,
     ) -> Any:
-        from harbor.llms.base import (
-            ContextLengthExceededError,
-            LLMResponse,
-            OutputLengthExceededError,
-        )
+        from harbor.llms.base import ContextLengthExceededError, LLMResponse, OutputLengthExceededError
         from harbor.models.metric.usage_info import UsageInfo
 
         if self._ended is not None:
@@ -1288,22 +1186,14 @@ async def _installed_run(trial: Trial, episode: _Episode) -> TrialResult:
     key = sending_key(provider)
     # Private, as `_install_model`: so `config.json` never holds it, and Harbor scrubs its logs.
     trial.agent._extra_env[host_key_attr(provider)] = key.secret.get_secret_value()
-    with admitted(
-        _AGENT_SEND,
-        reservation_left(),
-        model=model,
-        provider=provider,
-        paid_by=key.paid_by,
-    ) as admission:
+    with admitted(_AGENT_SEND, reservation_left(), model=model, provider=provider, paid_by=key.paid_by) as admission:
         try:
             result = await trial.run()
         except Exception as exc:
             admission.close(failed_send(exc))
             raise
         usage = _trial_tokens(result)
-        admission.close(
-            answered(None if usage is None else Billed(usage, None, model=model, provider=provider))
-        )
+        admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
     return result
 
 
@@ -1327,9 +1217,7 @@ async def _attempt(episode: _Episode) -> _Ran:
         with machine_step():
             await ensure_package_cache()
     with tempfile.TemporaryDirectory(prefix="pp-skill-") as skill_root:
-        skills = (
-            [str(_write_skill(Path(skill_root), prompt))] if prompt and not in_system_prompt else []
-        )
+        skills = [str(_write_skill(Path(skill_root), prompt))] if prompt and not in_system_prompt else []
         # Before `Trial.create`: it builds or pulls the image, which is part of the cell's cost.
         start = time.monotonic()
         trial = await Trial.create(_trial_config(episode, skills))
@@ -1345,9 +1233,7 @@ async def _attempt(episode: _Episode) -> _Ran:
             _install_system_skill(trial, episode.agent_name, prompt)
         if isinstance(trial.agent_environment, DockerEnvironment):
             with machine_step():
-                await _reuse_task_image(
-                    trial.agent_environment, episode.tools, proxied=episode.cached
-                )
+                await _reuse_task_image(trial.agent_environment, episode.tools, proxied=episode.cached)
         result = await (_installed_run(trial, episode) if installed else trial.run())
         elapsed = time.monotonic() - start
         if installed:
@@ -1357,9 +1243,7 @@ async def _attempt(episode: _Episode) -> _Ran:
         return _Ran(result, elapsed, model.spent, model.cost_usd, model.failure(result))
 
 
-async def _run_episode(
-    episode: _Episode,
-) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
+async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
     query = episode.query
     # Discarded attempts included: a retried episode still ran the agent.
     attempts: list[dict[str, StepUsage]] = []
@@ -1384,9 +1268,7 @@ async def _run_episode(
         forget_package_cache()
         what = f"harbor task {query!r} measured the infrastructure"
         wait = (
-            budget.resend_wait(what, cause, base_s=_INFRA_BACKOFF_S)
-            if category is ErrorCategory.CONNECTION
-            else None
+            budget.resend_wait(what, cause, base_s=_INFRA_BACKOFF_S) if category is ErrorCategory.CONNECTION else None
         )
         if wait is None:
             raise cell_failure(
@@ -1394,17 +1276,13 @@ async def _run_episode(
                 category,
                 spent=_sum_spend(attempts),
             )
-        sends.warn(
-            "infrastructure", wait_s=wait, resending=True, detail=cause, error_class=category.value
-        )
+        sends.warn("infrastructure", wait_s=wait, resending=True, detail=cause, error_class=category.value)
         # Never `held_wait`: the machine, not a provider, held this one, so no throttle stall.
         await asyncio.sleep(wait)
     return result, elapsed, _sum_spend(attempts)
 
 
-def _reward(
-    result: TrialResult, episode: _Episode, bill: dict[str, dict[str, object]]
-) -> float | int:
+def _reward(result: TrialResult, episode: _Episode, bill: dict[str, dict[str, object]]) -> float | int:
     query = episode.query
     if unscoreable := _unscoreable_step(result):
         raise CellUnscoreableError(f"harbor task {query!r}: {unscoreable}.", spent=bill)
@@ -1424,11 +1302,7 @@ def _skill_arrival(result: TrialResult, episode: _Episode) -> float | None:
     prompt, in_system_prompt = episode.prompt, episode.in_system_prompt
     # No prompt, no artifact: `0.0` would report declining a file that was never written.
     opened = (
-        None
-        if not prompt
-        else _skill_in_first_request(result, prompt)
-        if in_system_prompt
-        else _skill_opened(result)
+        None if not prompt else _skill_in_first_request(result, prompt) if in_system_prompt else _skill_opened(result)
     )
     if opened is not None and not opened:
         # A warning, not a discount: the term is constant when healthy, uniform across arms if not.
@@ -1436,8 +1310,7 @@ def _skill_arrival(result: TrialResult, episode: _Episode) -> float | None:
             "harbor connector: %r measured a NO-SKILL episode — the candidate's prompt "
             "reached the model not at all, so a round of these cannot separate arms on it. %s",
             episode.query,
-            "The first request did not carry it: `_system_skill_template` no longer reaches "
-            "terminus-2's template."
+            "The first request did not carry it: `_system_skill_template` no longer reaches terminus-2's template."
             if in_system_prompt
             else f"The agent never opened it: check the frontmatter parses (`_write_skill`) "
             f"and that {SKILL_FILENAME} is present in the container.",
@@ -1446,11 +1319,7 @@ def _skill_arrival(result: TrialResult, episode: _Episode) -> float | None:
 
 
 def _episode_data(
-    result: TrialResult,
-    episode: _Episode,
-    reward: float | int,
-    attempt_s: float,
-    bill: dict[str, dict[str, object]],
+    result: TrialResult, episode: _Episode, reward: float | int, attempt_s: float, bill: dict[str, dict[str, object]]
 ) -> dict[str, Any]:
     turns = _turns(result)
     data: dict[str, Any] = {
@@ -1516,9 +1385,7 @@ def _write(path: Path, text: str) -> None:
     write_bytes(path, text.encode("utf-8"))
 
 
-def _write_task(
-    task_dir: Path, template: dict[str, str], question: str, docs: list[dict[str, Any]]
-) -> None:
+def _write_task(task_dir: Path, template: dict[str, str], question: str, docs: list[dict[str, Any]]) -> None:
     pages = [_doc(i, d) for i, d in enumerate(docs, start=1)]
     fields = {
         "question": question,

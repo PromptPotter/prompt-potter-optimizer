@@ -51,10 +51,7 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
     steer_verdict,
 )
-from promptpotter.application.pipeline_responses import (
-    ForkPreviewResponse,
-    resolve_pipeline_for_campaign,
-)
+from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
 from promptpotter.domain.checkin_draft import DraftFile
@@ -88,12 +85,7 @@ from promptpotter.domain.records.lineage import ArmAct, CycleStart, OriginSource
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import (
-    ConflictError,
-    NotFoundError,
-    OperatorInputError,
-    TaskUncancellableError,
-)
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, TaskUncancellableError
 from promptpotter.shared.identity import Asker, acting_principal, require_capability
 
 
@@ -105,28 +97,20 @@ def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, N
         declared = schema.get_node(node)
         if declared is None:
             names = ", ".join(n.name for n in schema.declared_nodes) or "(none)"
-            raise OperatorInputError(
-                f"payload.start steers no node called {node!r}; nodes: {names}"
-            )
+            raise OperatorInputError(f"payload.start steers no node called {node!r}; nodes: {names}")
         params: dict[str, Any] = {}
         for param, value in cfg.items():
             kind = declared.param_types.get(param)
             if kind is None:
                 known = ", ".join(sorted(declared.param_types)) or "(none)"
-                raise OperatorInputError(
-                    f"payload.start: {node!r} carries no {param!r}; params: {known}"
-                )
+                raise OperatorInputError(f"payload.start: {node!r} carries no {param!r}; params: {known}")
             if isinstance(value, str):
                 try:
                     value = wire_value(value, text=kind == "string")
                 except ValueError as exc:
-                    raise OperatorInputError(
-                        f"payload.start steers {node}.{param}, declared {kind}: {exc}"
-                    ) from None
+                    raise OperatorInputError(f"payload.start steers {node}.{param}, declared {kind}: {exc}") from None
             params[param] = value
-        typed[node] = OperatorInputError.validating(
-            NodeCall, params, under=("start", "pipeline_overlay", node)
-        )
+        typed[node] = OperatorInputError.validating(NodeCall, params, under=("start", "pipeline_overlay", node))
     return typed
 
 
@@ -137,10 +121,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
         # The rows served at *hop*, not the root's: a row's menu is its cycle's own declaration.
         rows = resolve_pipeline_for_campaign(stores, of, at=Subject.of((hop,))).node_config_schema
         try:
-            narrowing = {
-                node: narrowing_of(rows.get(node, []), asked)
-                for node, asked in sent.node_narrowing.items()
-            }
+            narrowing = {node: narrowing_of(rows.get(node, []), asked) for node, asked in sent.node_narrowing.items()}
         except ValueError as exc:
             raise OperatorInputError(f"payload.start.node_narrowing invalid: {exc}") from exc
     verdict = steer_verdict(stores, permitted_narrowing(stores, at), sent.laid)
@@ -152,8 +133,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
         for param, value in call.laid_keys().items():
             if param in allowed and str(value) not in allowed[param]:
                 raise OperatorInputError(
-                    f"payload.start steers {node}.{param}={value!r} outside its own "
-                    f"node_narrowing {allowed[param]}"
+                    f"payload.start steers {node}.{param}={value!r} outside its own node_narrowing {allowed[param]}"
                 )
     start = CycleStart(
         origin_prompts=sent.origin_prompts,
@@ -165,8 +145,7 @@ def parse_cycle_start(sent: ForkStart, stores: Stores, at: CampaignCycle) -> Cyc
     # Over what *hop* runs, so a knob its parent's start set refuses before a fork is minted.
     parent = cycle_config(stores, at).config
     select_optimizer(
-        CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization,
-        stores.root,
+        CycleConfig.laid(parent, [LaidSpan(start=start, scoring_lock=None)]).config.optimization, stores.root
     )
     return start
 
@@ -180,13 +159,9 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
     if steer != "refused":
         payload = ForkCyclePayload(**dict(hop), start=ForkStart(pipeline_overlay=overlay))
         start = parse_cycle_start(payload.start, stores, at)
-        fork = LaunchRequest(
-            campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start)
-        )
+        fork = LaunchRequest(campaign_dataset(stores, at.campaign), payload.budget, ForkAsk(at, payload, start))
         declared, sends = fork.declares(stores)
-        asked, _ = declare_run_budget(
-            declared, armed=fork.armed_budget(stores), requested=fork.budget
-        )
+        asked, _ = declare_run_budget(declared, armed=fork.armed_budget(stores), requested=fork.budget)
         refused = launch_money_refusal(stores, account_wallet(stores), asked, sends)
     return ForkPreviewResponse(
         steer=steer,
@@ -196,10 +171,7 @@ def fork_preview(stores: Stores, hop: CycleHop, overlay: dict[str, Any]) -> Fork
 
 
 def _launch_applier(
-    dispatcher: CommandDispatcher,
-    run: Callable[[], Awaitable[Launched]],
-    *,
-    refused_on: CycleHop | None = None,
+    dispatcher: CommandDispatcher, run: Callable[[], Awaitable[Launched]], *, refused_on: CycleHop | None = None
 ) -> Applier[Launched]:
     """A launch's applier: its ack records the launch, which a retry under its key answers
     (`relaunched`) before *refused_on*'s start refusal is asked. A promoted launch's own claim is
@@ -224,9 +196,7 @@ def _press_admitted(dispatcher: CommandDispatcher, payload: LaunchPayload) -> No
         require_capability(dispatcher.stores.identity, kind.capability, subject=f"command {kind}")
 
 
-async def _admitted[P: CommandPayload](
-    dispatched: Dispatched[P], request: LaunchRequest
-) -> LaunchRequest:
+async def _admitted[P: CommandPayload](dispatched: Dispatched[P], request: LaunchRequest) -> LaunchRequest:
     """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
     then admitted for the command it acts, off the loop: its sweep and its admission wait on the
     gate. A refusal closes what its arms planned off. A queued one's ask names that command, which
@@ -268,16 +238,11 @@ async def _hand_over(
 ) -> Launched:
     """*admitted* handed where its runs go, at the depth *press* asks: *holding* is a held step
     acting once the run is held (a fork's cut on its parent), else its hold."""
-    return await admitted.launched(
-        _held_at_depth(dispatcher, door, press, holding or admitted.handed())
-    )
+    return await admitted.launched(_held_at_depth(dispatcher, door, press, holding or admitted.handed()))
 
 
 async def _held_at_depth(
-    dispatcher: CommandDispatcher,
-    door: Door,
-    press: LookaheadPress | None,
-    holding: Awaitable[list[HeldLaunch]],
+    dispatcher: CommandDispatcher, door: Door, press: LookaheadPress | None, holding: Awaitable[list[HeldLaunch]]
 ) -> list[HeldLaunch]:
     """The launch's depth, filed as `set-sample-lookahead` on each cycle its runs now hold: before
     the walk's first cell, so an origin's cells are held ahead too."""
@@ -330,9 +295,7 @@ async def relaunched(replaying: Replaying[Any]) -> Launched:
 _CANCELLED = "command cancelled"
 
 
-def launch_cancels(
-    jobs: list[Job], stores: Stores, door: Door
-) -> list[CommandCall[CommandPayload]]:
+def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandCall[CommandPayload]]:
     """A launch's `cancel`: each live job's own act, resolved for every job before any is
     dispatched: a queued one withdrawn, a running run paused on its own cycle in *stores*, each
     keyed by the job so a retried cancel acts once. A job no command of *stores* cancels now — its
@@ -350,14 +313,10 @@ def launch_cancels(
         if job.hop is None:
             raise TaskUncancellableError(f"{job.what} names no cycle to pause yet; cancel again")
         if job.workspace != str(stores.campaigns.workspace):
-            raise TaskUncancellableError(
-                f"{job.what} runs in a workspace this caller does not hold"
-            )
+            raise TaskUncancellableError(f"{job.what} runs in a workspace this caller does not hold")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
             raise TaskUncancellableError(f"{job.what}: {refusal}")
-        pause = PauseCyclePayload(
-            campaign_id=job.hop.campaign_id, cycle_id=job.hop.cycle_id, reason=_CANCELLED
-        )
+        pause = PauseCyclePayload(campaign_id=job.hop.campaign_id, cycle_id=job.hop.cycle_id, reason=_CANCELLED)
         acts.append(CommandCall(pause, key, door=door))
     return acts
 
@@ -393,9 +352,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
 
     async def _apply_fork() -> Launched:
         # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
-        await asyncio.to_thread(
-            library.bank_versions, stores, payload.start, experiment=payload.campaign_id
-        )
+        await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
         # Bounded as a start-run is: the payload's own budget, admitted from what the parent leaves.
         dataset = campaign_dataset(stores, at.campaign)
         fork = ForkAsk(at, payload, start)
@@ -407,9 +364,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> Applier
     return _launch_applier(dispatcher, _apply_fork)
 
 
-async def _held_fork(
-    dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest
-) -> list[HeldLaunch]:
+async def _held_fork(dispatched: Dispatched[ForkCyclePayload], admitted: LaunchRequest) -> list[HeldLaunch]:
     """Its parent untouched until the fork's run is held: a refused fork cut nothing, and leaves
     its parent's line, inbox, pointer and comparison as they stood. A held fork then leaves its
     parent and the comparison, BEFORE the cut is taken, so a fork that fails names no parent
@@ -439,9 +394,7 @@ async def _leave_parent(dispatcher: CommandDispatcher, cut: ForkCut, door: Door)
     if job is not None and await asyncio.to_thread(cancel, job.job_id) is not None:
         return
     pause = PauseCyclePayload(
-        campaign_id=parent.campaign_id,
-        cycle_id=parent.cycle_id,
-        reason=f"superseded by fork {cut.child.cycle_id}",
+        campaign_id=parent.campaign_id, cycle_id=parent.cycle_id, reason=f"superseded by fork {cut.child.cycle_id}"
     )
     with contextlib.suppress(ConflictError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
@@ -495,17 +448,13 @@ async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> A
     # launch, minted or not (`relaunched`). Arms land its draft once every arm passed its refusals.
     async def _run() -> Launched:
         draft, served = await _ready()
-        ask = MintAsk(
-            checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head
-        )
+        ask = MintAsk(checkin=served, claim=claim, label=draft.dataset_name, arms=start.head_to_head)
         return (await _admitted(dispatched, LaunchRequest(None, start.budget, ask))).answer
 
     return Applier(_run, effect_fn=_launched_effect, ack="accepted", rides=Launched.withdraw)
 
 
-async def launched(
-    result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door
-) -> Launched:
+async def launched(result: Launched, payload: CommandPayload, dispatcher: CommandDispatcher, door: Door) -> Launched:
     """A launch kind's act carried past its ack: a Start's admission, minted and launched at the
     depth it asked, as every door that waits on the launch takes it."""
     if result.admitted is None:

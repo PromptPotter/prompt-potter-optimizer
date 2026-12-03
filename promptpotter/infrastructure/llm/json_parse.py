@@ -35,9 +35,7 @@ def _unwrap_single_element_list(parsed: Any) -> Any:
 
 
 def parse_response_content(
-    content: str,
-    response_model: type[BaseModel] | None,
-    provider_name: str,
+    content: str, response_model: type[BaseModel] | None, provider_name: str
 ) -> BaseModel | None:
     if response_model is None:
         return None
@@ -46,10 +44,7 @@ def parse_response_content(
         return response_model.model_validate(None)
     parsed = try_parse_json(content, provider_name)
     if parsed is None:
-        raise ValueError(
-            f"{provider_name} returned unparseable JSON for {response_model.__name__}: "
-            f"{content[:500]!r}"
-        )
+        raise ValueError(f"{provider_name} returned unparseable JSON for {response_model.__name__}: {content[:500]!r}")
     parsed = _unwrap_single_element_list(parsed)
     return response_model.model_validate(parsed)
 

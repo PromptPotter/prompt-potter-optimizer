@@ -45,10 +45,7 @@ from promptpotter.application.bench.difficulty import (
 )
 from promptpotter.application.bench.line import LineSpan, own_level
 from promptpotter.application.bench.node_context import BenchContext
-from promptpotter.application.intelligence.adaptive_queue_mechanism import (
-    covered_prefix,
-    stratum_shares,
-)
+from promptpotter.application.intelligence.adaptive_queue_mechanism import covered_prefix, stratum_shares
 from promptpotter.application.intelligence.rasch import (
     Observation,
     RaschPosterior,
@@ -69,10 +66,7 @@ from promptpotter.domain.l4.proxies import (
     inner_cell_report,
     panel_precision,
 )
-from promptpotter.domain.optimizer_state import (
-    PARSE_FAILURE_MALFORMED,
-    PARSE_FAILURE_TOOLING,
-)
+from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import (
@@ -115,9 +109,7 @@ def _synth(
 def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
     theta_true = {"strong": 1.5, "mid": 0.0, "weak": -1.5}
     delta_true = {"1": -1.0, "2": 0.0, "3": 1.0, "4": 2.0}
-    posterior = fit_rasch(
-        _synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42))
-    )
+    posterior = fit_rasch(_synth(theta_true, delta_true, n_per_pair=80, rng=np.random.default_rng(42)))
     assert posterior.converged, "the joint fit stopped short of its root"
     assert abs(sum(posterior.theta.values()) / len(posterior.theta)) < 1e-6, "θ is mean-centred"
     # 0.5 logits is the noise floor at n=80 obs/pair: the guard is correctness, not precision.
@@ -147,9 +139,7 @@ def _drawn(theta: float, sids: list[str], rng: np.random.Generator) -> dict[str,
     return dict(zip(cells, (rng.random(len(cells)) < p).astype(float).tolist(), strict=True))
 
 
-def _theta_of(
-    responses: dict[str, float], scale: Any, *, binary: bool = True
-) -> tuple[float, float]:
+def _theta_of(responses: dict[str, float], scale: Any, *, binary: bool = True) -> tuple[float, float]:
     read = fit_theta(responses, scale, binary=binary)
     assert read is not None, "an arm with cells on the ruler carried no θ"
     return read
@@ -174,12 +164,10 @@ def test_a_cell_off_a_warm_ruler_enters_no_theta_and_a_cold_one_reads_logit_fitn
     ruler, theta_of = _LEVELS, _theta_of
     able = _drawn(1.5, _HARD, np.random.default_rng(7))
     assert fit_theta({"99": 1.0}, ruler, binary=True) is None, "a cell off the ruler carried a θ"
-    assert fit_theta({**able, "99": 0.0}, ruler, binary=True) == fit_theta(
-        able, ruler, binary=True
-    ), "an off-ruler cell moved θ"
-    assert theta_of({"99": 1.0}, None)[0] > 0.0, (
-        "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
+    assert fit_theta({**able, "99": 0.0}, ruler, binary=True) == fit_theta(able, ruler, binary=True), (
+        "an off-ruler cell moved θ"
     )
+    assert theta_of({"99": 1.0}, None)[0] > 0.0, "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
 
 
 def test_theta_se_reads_the_dispersion_its_scorer_declares() -> None:
@@ -194,9 +182,7 @@ def test_theta_se_reads_the_dispersion_its_scorer_declares() -> None:
     # under `label_match` holds φ = 1 by its scorer's declaration; the same cells under `rr` fit it.
     separated = [(f"{s}.{i}", float(s in easy)) for i, s in enumerate([*easy, *hard] * 6)]
     cells = [measurement(n, y, objective=y, sample_key=k) for n, (k, y) in enumerate(separated)]
-    stamp = RulerStamp(
-        id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=()
-    )
+    stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(scorer="s", dataset="ds"), excluded=())
     judging = JudgingRuler(_anchored(ruler), stamp)
     rate, score = (
         judging.frontier(scorer_of(formula).graded(cells))
@@ -208,9 +194,7 @@ def test_theta_se_reads_the_dispersion_its_scorer_declares() -> None:
     # φ is the scorer's declaration, never read off the values: a 0.999 for a 1.0 is still Bernoulli.
     hits = {f"{sid}.{i}": float(i % 3 != 0) for i, sid in enumerate(easy * 4)}
     nudged = theta_of({**hits, next(k for k, y in hits.items() if y): 0.999}, ruler)[1]
-    assert abs(nudged - theta_of(hits, ruler)[1]) < 0.01 * nudged, (
-        "a 0.999 re-read φ off the values"
-    )
+    assert abs(nudged - theta_of(hits, ruler)[1]) < 0.01 * nudged, "a 0.999 re-read φ off the values"
 
     flat = {f"{sid}.{i}": 0.5 for i, sid in enumerate(easy * 6)}
     assert theta_of(flat, ruler, binary=False)[1] > 0.1, (
@@ -223,26 +207,16 @@ def test_theta_holds_across_a_2pl_graduation_and_converges_five_logits_out() -> 
     # A 1PL entry and a 2PL entry at a = 1 are one ruler.
     bare = {str(s): 0.2 * s - 1.0 for s in range(8)}
     on_unit_a = {s: (d, 1.0) for s, d in bare.items()}
-    for arm in (
-        {str(s): float(s % 2 == 0) for s in range(8)},
-        {str(s): float(s % 3 == 0) for s in range(8)},
-    ):
-        assert abs(theta_of(arm, bare)[0] - theta_of(arm, on_unit_a)[0]) < 1e-9, (
-            "every θ shifts at 2PL graduation"
-        )
+    for arm in ({str(s): float(s % 2 == 0) for s in range(8)}, {str(s): float(s % 3 == 0) for s in range(8)}):
+        assert abs(theta_of(arm, bare)[0] - theta_of(arm, on_unit_a)[0]) < 1e-9, "every θ shifts at 2PL graduation"
 
     # Every δ sits five logits from the θ=0 seed, where an undamped `grad / info` step limit-cycles.
     far = dict.fromkeys(map(str, range(20)), 5.55)
     parent_theta, parent_se = theta_of(dict.fromkeys(far, 0.20), far, binary=False)
     better_theta, better_se = theta_of(dict.fromkeys(far, 0.45), far, binary=False)
 
-    assert 2.0 < parent_theta < better_theta < 7.0 and parent_theta < 5.55, (
-        parent_theta,
-        better_theta,
-    )
-    assert parent_se < 1.0 and better_se < 1.0, (
-        "an SE in the hundreds: the iteration never converged"
-    )
+    assert 2.0 < parent_theta < better_theta < 7.0 and parent_theta < 5.55, (parent_theta, better_theta)
+    assert parent_se < 1.0 and better_se < 1.0, "an SE in the hundreds: the iteration never converged"
 
 
 def test_the_ruler_graduates_to_2pl_only_where_2pl_wins_held_out() -> None:
@@ -256,11 +230,7 @@ def test_the_ruler_graduates_to_2pl_only_where_2pl_wins_held_out() -> None:
         disc={s: 2.5 if int(s) % 2 == 0 else 0.4 for s in delta},
     )
     unit_a = _synth(theta, delta, n_per_pair=8, rng=np.random.default_rng(3))
-    sparse = [
-        Observation("a", "1", True),
-        Observation("a", "2", False),
-        Observation("b", "1", False),
-    ]
+    sparse = [Observation("a", "1", True), Observation("a", "2", False), Observation("b", "1", False)]
     for data, model, why in (
         (varied, "2PL", "varied discrimination never graduated"),
         (unit_a, "1PL", "2PL won on true a≡1"),
@@ -275,9 +245,7 @@ def test_the_ruler_graduates_to_2pl_only_where_2pl_wins_held_out() -> None:
 
 
 def _anchored(delta: dict[str, float], *, mu: float = 0.0) -> DeltaRuler:
-    fit = RaschPosterior(
-        theta={}, theta_se={}, delta=delta, delta_se=dict.fromkeys(delta, 0.5), mu_delta=mu
-    )
+    fit = RaschPosterior(theta={}, theta_se={}, delta=delta, delta_se=dict.fromkeys(delta, 0.5), mu_delta=mu)
     return fit.anchored("1PL")
 
 
@@ -295,19 +263,13 @@ def test_one_tenant_ruler_judges_an_arm_only_on_the_rows_it_may_read(tmp_path: P
     # Versioned by its folds. C0 hits a quarter of the bank; its child changed nothing.
     pool40 = samples(40, "t", query="r")
     c0_hits = {s.key for s in pool40 if s.id % 4 == 3}
-    race_rows = [
-        (cid, s.key, float(s.key in c0_hits)) for cid in ("c0-address", "child") for s in pool40
-    ]
+    race_rows = [(cid, s.key, float(s.key in c0_hits)) for cid in ("c0-address", "child") for s in pool40]
     foreign = [(f"f{arm}", s.key, float((s.id + arm) % 3 != 0)) for arm in range(3) for s in pool40]
     race = [Observation(*row) for row in race_rows]
     store, scope = RulerStore(tmp_path), RulerScope(scorer="acc", dataset="ds")
     opened = store.version()
     arm, stranger = RulerOwn(campaign="arm", since=opened), RulerOwn(campaign="x", since=opened)
-    for folded, by, own in (
-        (foreign, "else", None),
-        (foreign, "else", None),
-        (race_rows, "arm", arm),
-    ):
+    for folded, by, own in ((foreign, "else", None), (foreign, "else", None), (race_rows, "arm", arm)):
         store.fold(scope, folded, campaign=by, own=own)
     assert store.version() == opened + 2, "a re-fold of rows already held ticked the version"
     other = [(f"g{arm}", s.key, float(s.id % 2)) for arm in range(3) for s in pool40]
@@ -336,9 +298,7 @@ def test_one_tenant_ruler_judges_an_arm_only_on_the_rows_it_may_read(tmp_path: P
     assert compared.ruler.anchor_id == on_race.anchor_id and compared.stamp.own == arm
     # Another campaign's identical rows past the freeze are not the arm's: its fold still lands.
     store.fold(scope, foreign, campaign="arm", own=arm)
-    assert store.version() == opened + 4, (
-        "an arm's rows were dropped as held by a line it never reads"
-    )
+    assert store.version() == opened + 4, "an arm's rows were dropped as held by a line it never reads"
 
 
 class _Warm(NamedTuple):
@@ -356,15 +316,11 @@ class _Warm(NamedTuple):
 
     def drawn_on(self, round_num: int) -> list[int]:
         at = replace(self.drawing, round_num=round_num)
-        return [
-            int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).cells
-        ]
+        return [int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).cells]
 
     def ordered(self, round_num: int) -> list[int]:
         at = replace(self.drawing, round_num=round_num)
-        return [
-            int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).order
-        ]
+        return [int(s.id) for s in self.sampler.draw(BenchContext(at, self.sampler), self.search).order]
 
     def folded(self, arms: str, grade: Callable[[Any], float]) -> None:
         """A fold of every pool cell by eight arms, the round reopened on the lines it now holds."""
@@ -374,9 +330,7 @@ class _Warm(NamedTuple):
             campaign="else",
             own=None,
         )
-        self.drawing.cycle.difficulty.open_round(
-            self.drawing.cycle.rounds, ruler_clock(self.session)
-        )
+        self.drawing.cycle.difficulty.open_round(self.drawing.cycle.rounds, ruler_clock(self.session))
 
 
 @pytest.fixture
@@ -390,12 +344,7 @@ def warm(offline: Router) -> _Warm:  # ~0.5 s a fact
 
     drawing = jumping_clock(opened())
     session = drawing.cycle.session
-    made = _Warm(
-        drawing,
-        graded_pool,
-        drawing.cycle.session.optimizer.plan.sampler,
-        list(session.drawn.search),
-    )
+    made = _Warm(drawing, graded_pool, drawing.cycle.session.optimizer.plan.sampler, list(session.drawn.search))
     made.folded("f", lambda s: 1.0 - (s.id + 0.5) / 40)
     assert drawing.cycle.difficulty.ruler is not None, "guard: the draw under test is the warm one"
     return made
@@ -469,9 +418,7 @@ def test_a_round_order_leads_with_win_opportunities_and_probes_a_parent_hit_ever
     ids, panel, parent_grades, ordering, on_slot, hit_ids = order_panel
     order = build_round_order(parent_grades, ordering, panel, n_min=0)
     assert sorted(order) == ids
-    assert build_round_order(parent_grades, ordering, panel, n_min=0) == order, (
-        "the order is not reproducible"
-    )
+    assert build_round_order(parent_grades, ordering, panel, n_min=0) == order, "the order is not reproducible"
     for pos in (4, 8, 12, 16):
         assert order[pos - 1] in hit_ids, f"position {pos} should be a parent-hit probe"
     assert not hit_ids & {order[i] for i in range(16) if (i + 1) % 4}, "a hit took a miss's slot"
@@ -486,9 +433,7 @@ def test_a_round_order_leads_with_win_opportunities_and_probes_a_parent_hit_ever
     assert hit_keys == sorted(hit_keys), "hit probes are not led by the hardest"
 
 
-def test_a_round_order_walks_n_min_cells_on_the_ruler_first_and_keeps_its_probe(
-    order_panel: _OrderPanel,
-) -> None:
+def test_a_round_order_walks_n_min_cells_on_the_ruler_first_and_keeps_its_probe(order_panel: _OrderPanel) -> None:
     # PoBB can cut at n_min only once n_min θ-readable cells are walked.
     _, panel, parent_grades, ordering, _, hit_ids = order_panel
     order = build_round_order(parent_grades, ordering, panel, n_min=0)
@@ -500,17 +445,13 @@ def test_a_round_order_walks_n_min_cells_on_the_ruler_first_and_keeps_its_probe(
     assert led[3] in hit_ids, "the lead dropped the regression probe"
 
 
-def test_a_panel_with_no_parent_grade_opens_on_its_most_discriminating_cells(
-    order_panel: _OrderPanel,
-) -> None:
+def test_a_panel_with_no_parent_grade_opens_on_its_most_discriminating_cells(order_panel: _OrderPanel) -> None:
     ids, panel, _, ordering, on_slot, _ = order_panel
     centre = ordering.mu_delta
     unknown = build_round_order({}, ordering, panel, n_min=0)
     assert sorted(unknown) == ids
     spread = [abs(on_slot.get(sid, centre) - centre) for sid in unknown]
-    assert spread == sorted(spread), (
-        "an all-unknown panel must open on its most discriminating cells"
-    )
+    assert spread == sorted(spread), "an all-unknown panel must open on its most discriminating cells"
     easiest = min(on_slot, key=lambda sid: (on_slot[sid], sid))
     assert unknown.index(easiest) >= 6, "the panel's easiest cell must not lead the round"
 
@@ -536,9 +477,7 @@ def test_a_theta_off_the_judging_scale_is_withheld_and_its_caveat_names_why() ->
     # A child on cells the judging scale does not carry stays off it until its round folds.
     fitted = _anchored({"1": 1.5, "2": -1.25, "3": 0.0})
     child = {sid: float(sid == "7") for sid in ("7", "8", "9")}
-    assert fit_theta(child, fitted.entries(), binary=True) is None, (
-        "a child read on unlinked cells carried a θ"
-    )
+    assert fit_theta(child, fitted.entries(), binary=True) is None, "a child read on unlinked cells carried a θ"
     tied = _anchored({"1": 0.0, "2": 0.0, "3": 3.0})
     for scale, read_on, expected in (
         (fitted, ["1", "2", "3"], None),
@@ -569,10 +508,7 @@ def test_a_round_whose_band_collapsed_withholds_its_own_level_alone() -> None:
     series = level_series(0.30, [0.31, 0.32, 0.30])
     collapsed = series.levels[2]
     assert collapsed is not None
-    levels = {
-        **series.levels,
-        2: collapsed.model_copy(update={"caveat": ThetaCaveat.COLLAPSED_BAND}),
-    }
+    levels = {**series.levels, 2: collapsed.model_copy(update={"caveat": ThetaCaveat.COLLAPSED_BAND})}
     line = series.model_copy(update={"levels": levels})
     read = [rnd for rnd in line.rounds if line.level(rnd) is not None]
     assert read == [0, 1, 3], "one round's collapsed band withheld another round's level"
@@ -614,10 +550,7 @@ def traced() -> _Traced:
     bank = samples(12, "t")
 
     def graded(hits: list[float]) -> Any:
-        return sheet(
-            measurement(s.id, h, objective=h, sample_key=s.key)
-            for s, h in zip(bank, hits, strict=True)
-        )
+        return sheet(measurement(s.id, h, objective=h, sample_key=s.key) for s, h in zip(bank, hits, strict=True))
 
     def closed(n: int, walked: dict[str, list[float]], pick: str | None, held_on: str) -> Any:
         return round_result(
@@ -635,53 +568,34 @@ def traced() -> _Traced:
     # Graded, never binary: tied δ would pin most cells to the prior.
     tenant = workspace().ruler
     tenant.fold(
-        _SCOPE,
-        [(f"f{arm}", s.key, (s.id + 0.5) / 12) for arm in range(8) for s in bank],
-        campaign="else",
-        own=None,
+        _SCOPE, [(f"f{arm}", s.key, (s.id + 0.5) / 12) for arm in range(8) for s in bank], campaign="else", own=None
     )
     frozen = tenant.version()
-    run = [
-        closed(0, {"o": hits["o"]}, "o", "o"),
-        closed(1, {"a": hits["a"], "b": hits["b"]}, "a", "a"),
-    ]
+    run = [closed(0, {"o": hits["o"]}, "o", "o"), closed(1, {"a": hits["a"], "b": hits["b"]}, "a", "a")]
     for rr in run:
         # After its election, as `DifficultyView.fold` banks a round.
-        rows = [
-            (rr.arms[k].config_key, c.key, c.grade.objective)
-            for k, sh in rr.held_rows.cells.items()
-            for c in sh
-        ]
+        rows = [(rr.arms[k].config_key, c.key, c.grade.objective) for k, sh in rr.held_rows.cells.items() for c in sh]
         tenant.fold(_SCOPE, rows, campaign="run", own=None)
-    run += [
-        closed(2, {"b": hits["b"], "a": hits["a"]}, None, "a"),
-        round_result(3, election=None, arms=[], cells={}),
-    ]
+    run += [closed(2, {"b": hits["b"], "a": hits["a"]}, None, "a"), round_result(3, election=None, arms=[], cells={})]
     return _Traced(closed, hits, tenant, frozen, run)
 
 
-def test_every_round_reads_its_standing_parent_on_the_one_scale_its_series_stamps(
-    traced: _Traced,
-) -> None:
+def test_every_round_reads_its_standing_parent_on_the_one_scale_its_series_stamps(traced: _Traced) -> None:
     [series] = _series(traced.tenant, [traced.run])
     levels = {rnd: series.level(rnd) for rnd in series.rounds}
-    assert series.stamp.version == traced.tenant.version() and series.stamp.excluded == (
-        "a",
-        "o",
-    ), "the series read a scale its own parent line moved, or not the run's clock"
+    assert series.stamp.version == traced.tenant.version() and series.stamp.excluded == ("a", "o"), (
+        "the series read a scale its own parent line moved, or not the run's clock"
+    )
     assert all(lv is not None and lv.ruler == series.stamp for lv in levels.values()), (
         "a round's level sat on another scale than the series'"
     )
     assert levels[1] is not None and levels[0] is not None and levels[1].theta > levels[0].theta
     assert levels[1] == levels[2] == levels[3], (
-        "a held round, or one that elected nothing, read another individual than the parent "
-        "standing into it"
+        "a held round, or one that elected nothing, read another individual than the parent standing into it"
     )
 
 
-def test_a_series_reads_one_fit_less_every_lines_parents_and_no_row_past_its_reach(
-    traced: _Traced,
-) -> None:
+def test_a_series_reads_one_fit_less_every_lines_parents_and_no_row_past_its_reach(traced: _Traced) -> None:
     # Two scales would let UCB sum across a fork and its parent line; an L4 cell reads its outer
     # cycle's round-0 version plus its own lines.
     t = traced
@@ -697,16 +611,9 @@ def test_a_series_reads_one_fit_less_every_lines_parents_and_no_row_past_its_rea
         )
 
 
-def test_a_series_on_no_delta_scale_withholds_its_theta_lift_with_its_caveat(
-    traced: _Traced,
-) -> None:
+def test_a_series_on_no_delta_scale_withholds_its_theta_lift_with_its_caveat(traced: _Traced) -> None:
     lone = workspace(default_identity("lone")).ruler
-    lone.fold(
-        _SCOPE,
-        [("f0", s.key, (s.id + 1) / 16) for s in samples(12, "t")],
-        campaign="else",
-        own=None,
-    )
+    lone.fold(_SCOPE, [("f0", s.key, (s.id + 1) / 16) for s in samples(12, "t")], campaign="else", own=None)
     [cold] = _series(lone, [traced.run])
     caveats = {lv.caveat for lv in cold.levels.values() if lv is not None}
     assert cold.stamp.cold and caveats == {ThetaCaveat.COLD_RULER}, (
@@ -717,9 +624,7 @@ def test_a_series_on_no_delta_scale_withholds_its_theta_lift_with_its_caveat(
     assert withheld.mean_round_delta is None, (
         "a reader asked the stamp, not the series' caveat, and differenced a cold series"
     )
-    assert withheld.series_reason is ThetaCaveat.COLD_RULER, (
-        "the withheld θ lift lost the caveat its series carries"
-    )
+    assert withheld.series_reason is ThetaCaveat.COLD_RULER, "the withheld θ lift lost the caveat its series carries"
 
 
 def test_a_round_no_cell_ran_reports_no_error_rate() -> None:
@@ -734,11 +639,7 @@ def test_a_round_no_cell_ran_reports_no_error_rate() -> None:
 
 
 def cyc(
-    levels: list[float | None],
-    *,
-    origin: float | None = 0.30,
-    rounds: list[Round] | None = None,
-    **kw: Any,
+    levels: list[float | None], *, origin: float | None = 0.30, rounds: list[Round] | None = None, **kw: Any
 ) -> tuple[CycleResult, list[Round]]:
     """A finished cycle and the rounds its ledger closed, as `spawn.py` reads them."""
     ran = [round_result(i + 1) for i in range(len(levels))] if rounds is None else rounds
@@ -769,10 +670,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     # The scored term is the held-out curve's area (`bench/line.py::read_curve`): churn on the
     # search split's θ scores ZERO.
     churned = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.40, 0.40])
-    churn = (
-        inner_cell_facts(churned[0]).mean_round_delta,
-        compute_outer_proxies(*churned),
-    )
+    churn = (inner_cell_facts(churned[0]).mean_round_delta, compute_outer_proxies(*churned))
     assert (churn[0], churn[1].held_out_lift) == pytest.approx((0.25, 0.0))
     lifted = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.50, 0.50])
     assert compute_outer_proxies(*lifted).held_out_lift == pytest.approx(0.10)
@@ -789,11 +687,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
         with pytest.raises(CellUnscoreableError):
             compute_outer_proxies(*unscoreable)
     # A series that differences nothing is a SERVED fact beside the scored term, never an exclusion.
-    for unread in (
-        cyc([0.40, 0.55], caveat=ThetaCaveat.COLD_RULER),
-        cyc([0.40, None]),
-        cyc([0.40, 0.55], origin=None),
-    ):
+    for unread in (cyc([0.40, 0.55], caveat=ThetaCaveat.COLD_RULER), cyc([0.40, None]), cyc([0.40, 0.55], origin=None)):
         facts = inner_cell_facts(unread[0])
         assert compute_outer_proxies(*unread).held_out_lift == pytest.approx(0.0), (
             "a cold or holed search series excluded a cell its held-out lift scores"
@@ -820,9 +714,7 @@ def test_an_l4_round_means_its_measured_cells_and_reads_its_floored_share_beside
             + [inner_cell_report(inner_cell_facts(owned[0]), compute_outer_proxies(*owned))]
         )
     ]
-    family = yaml.safe_load(
-        (Path(__file__).parents[1] / "research/datasets/promptpotter-self/family.yaml").read_text()
-    )
+    family = yaml.safe_load((Path(__file__).parents[1] / "research/datasets/promptpotter-self/family.yaml").read_text())
     l4 = scorer_of(family["campaign"]["scoring"]["per_sample"])
     graded = l4.sheet(rows)
     round_fold = compute_composite_fitness(graded, l4, pipeline_schema([]))
@@ -855,9 +747,7 @@ def test_an_inner_cycle_no_proposal_of_which_reached_a_cell_floors() -> None:
         assert compute_outer_proxies(*cyc([0.40, 0.40], rounds=spoiled)) == floor, (
             f"no proposal of {[r.round for r in spoiled]} reached a cell, yet the cell scored"
         )
-    assert compute_outer_proxies(*owned) == floor, (
-        "its optimizer's own abort was excluded or scored as a held lift"
-    )
+    assert compute_outer_proxies(*owned) == floor, "its optimizer's own abort was excluded or scored as a held lift"
     reached = [failed(PARSE_FAILURE_MALFORMED, 1), round_result(2, no_op=1)]
     assert compute_outer_proxies(*cyc([0.40, 0.55], rounds=reached)).floored == 0, (
         "a cycle one proposal of which reached a cell floored"
@@ -880,12 +770,7 @@ def test_panel_precision_separates_outer_cells_on_the_held_out_estimate_never_th
             for lift in lifts
         ]
         rows = [
-            measurement(
-                sid,
-                None,
-                query=f"cell {sid}",
-                pipeline_data={"cell_report": inner_cell_report(facts, px)},
-            )
+            measurement(sid, None, query=f"cell {sid}", pipeline_data={"cell_report": inner_cell_report(facts, px)})
             for sid, px in enumerate(held)
         ]
         return l4.sheet([row.facts for row in rows]).cells
@@ -906,10 +791,7 @@ def test_an_inner_cell_floors_on_the_rounds_its_line_spent() -> None:
         return compute_outer_proxies(cycle_result([0.40, 0.40], 0.30, rounds), rounds)
 
     # Its first cycle reached a cell in round 1; a rebase cut at 1 and the fork spoiled every round.
-    reached_then_forked = [
-        LineSpan([round_result(1), spoiled(2)], None),
-        LineSpan([spoiled(1), spoiled(2)], 1),
-    ]
+    reached_then_forked = [LineSpan([round_result(1), spoiled(2)], None), LineSpan([spoiled(1), spoiled(2)], 1)]
     assert proxies(reached_then_forked).floored == 0, (
         "the round a rebase discarded never judged whether a proposal reached a cell"
     )
@@ -938,9 +820,9 @@ def test_an_abort_floors_only_where_the_optimizer_prompt_owns_it() -> None:
     backend = ran(measurement(0, None, error="504: no reply", error_category="SERVER"))
     assert aborted(backend).floored == 0, "an abort on a backend fault floored its prompt"
     prompt = ran(measurement(0, 0.0), measurement(1, None, error="bad", error_category="PIPELINE"))
-    assert aborted(prompt) == OuterSampleProxies(
-        floored=1, held_out_lift=None, held_out_lift_se=None
-    ), "an abort the optimizer prompt owns was scored as a measured lift"
+    assert aborted(prompt) == OuterSampleProxies(floored=1, held_out_lift=None, held_out_lift_se=None), (
+        "an abort the optimizer prompt owns was scored as a measured lift"
+    )
 
 
 # 4. What an inner cell files about the nodes it ran

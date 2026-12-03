@@ -13,13 +13,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from promptpotter.domain.run_handles import (
-    AccountHandle,
-    LedgerHandle,
-    MemoryHandle,
-    SendBudgetHandle,
-    SpendHandle,
-)
+from promptpotter.domain.run_handles import AccountHandle, LedgerHandle, MemoryHandle, SendBudgetHandle, SpendHandle
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.shared.measurement_context import MeasuredPass
 
@@ -72,9 +66,7 @@ def bound_account(what: str) -> AccountHandle:
 def held[H](handle: object, kind: type[H]) -> H:
     """*handle*, a field's, as the class its own module binds there: another is a misbinding."""
     if not isinstance(handle, kind):
-        raise TypeError(
-            f"the run scope holds a {type(handle).__name__} where a {kind.__name__} is read"
-        )
+        raise TypeError(f"the run scope holds a {type(handle).__name__} where a {kind.__name__} is read")
     return handle
 
 

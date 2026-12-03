@@ -6,17 +6,8 @@ from typing import Any
 
 from pydantic import Field
 
-from promptpotter.application.datasets.draft_campaign import (
-    DraftCriterion,
-    draft_modes,
-    mode_exclusions,
-    owned_draft,
-)
-from promptpotter.application.datasets.origin_readiness import (
-    SETUP_STEP_TITLES,
-    OriginReadiness,
-    origin_readiness,
-)
+from promptpotter.application.datasets.draft_campaign import DraftCriterion, draft_modes, mode_exclusions, owned_draft
+from promptpotter.application.datasets.origin_readiness import SETUP_STEP_TITLES, OriginReadiness, origin_readiness
 from promptpotter.application.hierarchy_listing import draft_starts
 from promptpotter.application.jobs.launcher.admission import (
     account_wallet,
@@ -24,16 +15,8 @@ from promptpotter.application.jobs.launcher.admission import (
     launch_bound,
     launch_money_refusal,
 )
-from promptpotter.application.pipeline_resolve import (
-    ServedPipeline,
-    draft_pipeline,
-    draft_source,
-    source_served,
-)
-from promptpotter.application.pipeline_responses import (
-    CampaignPipelineResponse,
-    resolve_pipeline_for_draft,
-)
+from promptpotter.application.pipeline_resolve import ServedPipeline, draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.matchers import MATCHERS
@@ -45,11 +28,7 @@ from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
-from promptpotter.domain.pipeline_schema import (
-    ANSWER_TERMS,
-    PipelineDependency,
-    dependencies_from_node_roles,
-)
+from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
@@ -84,12 +63,8 @@ class DraftCampaignWire(StrictModel):
     )
     n_samples: int
     scoring_matchers: list[str] = Field(description="The matchers a check-in may pick between.")
-    criterion: DraftCriterion = Field(
-        description="`config.scoring` read as the matcher and dials a check-in picks."
-    )
-    config: CampaignConfig = Field(
-        description="What Start declares: the draft's partial config laid over its basis."
-    )
+    criterion: DraftCriterion = Field(description="`config.scoring` read as the matcher and dials a check-in picks.")
+    config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(
         description="`GET /campaigns/{id}/pipeline`'s answer, computed from the draft."
     )
@@ -106,9 +81,7 @@ class DraftCampaignWire(StrictModel):
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
     created_at: str
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
-    modes: list[PipelineMode] = Field(
-        description="The pipelines its connector declares; empty where it declares none."
-    )
+    modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(
         description="The mode whose steps are `active_steps`; null where its chain is none of them."
     )
@@ -129,9 +102,7 @@ async def read_draft_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire
     return await off_loop(draft_wire, stores, draft, served)
 
 
-async def kept_draft_wire(
-    stores: Stores, draft: DraftFile, served: ServedPipeline
-) -> DraftCampaignWire:
+async def kept_draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
     """*draft* kept once its response is built, off the loop: the wire reads the account's wallet."""
 
     def _kept() -> DraftCampaignWire:
@@ -145,12 +116,8 @@ async def kept_draft_wire(
 class HeldStart(FrozenModel):
     """The Start holding a check-in: its stage, and the command a reopen follows to its end."""
 
-    stage: LaunchStage = Field(
-        description="`queued` waits on a machine slot, `starting` is minting it."
-    )
-    command_id: str = Field(
-        description="The `start-checkin` command that filed it, whose reading says how it ends."
-    )
+    stage: LaunchStage = Field(description="`queued` waits on a machine slot, `starting` is minting it.")
+    command_id: str = Field(description="The `start-checkin` command that filed it, whose reading says how it ends.")
 
 
 class DraftReopenResponse(StrictModel):
@@ -203,18 +170,14 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     active = list(pipeline.chain.active_steps)
     upload = isinstance(draft.basis, UploadBasis)
     modes = [
-        PipelineMode(
-            name=name,
-            steps=steps,
-            pickable=upload or mode_exclusions(pipeline.declared, steps) is not None,
-        )
+        PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
     # The refusal this Start's press meets, its money's then its mint's routes'.
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
-    refused = launch_money_refusal(
-        stores, wallet, config.optimization.budget, sends
-    ) or route_refusal(pipeline, stores=stores)
+    refused = launch_money_refusal(stores, wallet, config.optimization.budget, sends) or route_refusal(
+        pipeline, stores=stores
+    )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
         **draft.model_dump(include=_SERVED_AS_HELD),
@@ -228,17 +191,13 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         modes=modes,
         mode=next((m.name for m in modes if m.steps == active), None),
         dependencies=[
-            DraftDependency(
-                **dep.model_dump(), fulfilled=dep.kind == ANSWER_TERMS and bool(draft.answer_terms)
-            )
+            DraftDependency(**dep.model_dump(), fulfilled=dep.kind == ANSWER_TERMS and bool(draft.answer_terms))
             for dep in dependencies_from_node_roles(roles)
         ],
         readiness=origin_readiness(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
         recap=_recap(draft, served.connector.name, pipeline.criterion),
-        setup_schema=setup_schema(
-            draft, launch=launch_bound(wallet, sends), declared=config.optimization.budget
-        ),
+        setup_schema=setup_schema(draft, launch=launch_bound(wallet, sends), declared=config.optimization.budget),
     )
 
 
@@ -257,9 +216,7 @@ def _recap(draft: DraftFile, connector: str, criterion: DraftCriterion) -> str:
     return f"PromptPotter will {lead} — running {connector}, scoring by {scorer}."
 
 
-def _field(
-    schema: dict[str, Any], name: str, title: str, said: str | None = None
-) -> dict[str, Any]:
+def _field(schema: dict[str, Any], name: str, title: str, said: str | None = None) -> dict[str, Any]:
     """One property off a model's own schema, so its bounds have one source; the null arm drops.
     Its developer `description` is never served: an operator line is *said*."""
     prop = dict(schema["properties"][name])
@@ -293,11 +250,7 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
         else f"the campaign's {budget_text(declared)} ceiling"
     )
     rounds = declared.rounds
-    over = (
-        "with no rounds cap"
-        if rounds is None
-        else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
-    )
+    over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
     halt = _field(
         OptimizationConfig.model_json_schema(),
         "halt_at_fitness",
@@ -312,14 +265,9 @@ def setup_schema(draft: DraftFile, *, launch: Budget, declared: Budget) -> dict[
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
     run = {
-        "config": _object(
-            {"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"
-        ),
+        "config": _object({"optimization": _object({"halt_at_fitness": halt})}, title="This campaign"),
         "budget": _object(
-            caps,
-            title="This launch only",
-            description=f"Blank: {money} binds this launch, {over}.",
-            writeOnly=True,
+            caps, title="This launch only", description=f"Blank: {money} binds this launch, {over}.", writeOnly=True
         ),
     }
     steps: dict[str, Any] = {
@@ -334,6 +282,4 @@ def _object(properties: dict[str, Any], **keys: object) -> dict[str, Any]:
 
 
 def draft_task_context(draft: DraftFile) -> TaskDecomposition:
-    return TaskDecomposition.from_dict(
-        {**draft.decomposed_task_context, "raw_description": draft.confirmed_task()}
-    )
+    return TaskDecomposition.from_dict({**draft.decomposed_task_context, "raw_description": draft.confirmed_task()})

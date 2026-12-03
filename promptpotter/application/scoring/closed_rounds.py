@@ -55,9 +55,7 @@ def walks_sheet(
 class LineCells:
     """A line's graded cells per individual, over its walks as `line_walks` keyed them."""
 
-    def __init__(
-        self, stores: Stores, walks: Mapping[str, list[IndividualWalk[WalkedCell]]], scorer: Scorer
-    ) -> None:
+    def __init__(self, stores: Stores, walks: Mapping[str, list[IndividualWalk[WalkedCell]]], scorer: Scorer) -> None:
         self._stores, self._scorer, self._walks = stores, scorer, walks
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
@@ -72,12 +70,7 @@ def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
 
 
 def closed_rounds(
-    stores: Stores,
-    hop: CycleHop,
-    scorer: Scorer,
-    *,
-    before_round: int | None = None,
-    moment: Moment | None,
+    stores: Stores, hop: CycleHop, scorer: Scorer, *, before_round: int | None = None, moment: Moment | None
 ) -> list[Round]:
     """What a round IS to a resume, a fork and a served read; ``rounds/round_NNNN.json`` is a checkout of it."""
     return [
@@ -88,12 +81,7 @@ def closed_rounds(
 
 
 def closed_round(
-    stores: Stores,
-    hop: CycleHop,
-    round_num: int,
-    scorer: Scorer,
-    *,
-    moment: Moment | None,
+    stores: Stores, hop: CycleHop, round_num: int, scorer: Scorer, *, moment: Moment | None
 ) -> Round | None:
     close = stores.campaigns.standing_rounds(hop, moment=moment).rounds.get(round_num)
     return None if close is None else _with_rows(stores, hop, close, scorer)
@@ -106,9 +94,7 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
         if len(taken) != len(walked):
             kept = {cell.key for cell in taken}
             # The origin has no round before it: only a fresh campaign measures it again.
-            before = NextAct(
-                kind=CommandKind.START_RUN, field="mode.from_round", value=close.round - 1
-            )
+            before = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=close.round - 1)
             again = "a run resumed from before it" if close.round else "only a fresh campaign"
             said = f"round {close.round} of cycle {hop.cycle_id} closed on answers the archive lost"
             gone = f"{said} (samples {sorted(walked - kept)}); {again} walks it again."
@@ -116,8 +102,7 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
         return taken
 
     sheets = RoundRows(
-        cells={k: rows(v) for k, v in close.cells.items()},
-        panel={k: rows(v) for k, v in close.panel_cells.items()},
+        cells={k: rows(v) for k, v in close.cells.items()}, panel={k: rows(v) for k, v in close.panel_cells.items()}
     )
     return close.read_back(sheets)
 

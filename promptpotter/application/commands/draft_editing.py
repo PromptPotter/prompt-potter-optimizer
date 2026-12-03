@@ -3,17 +3,8 @@ from __future__ import annotations
 import asyncio
 
 from promptpotter.application import library
-from promptpotter.application.commands.dispatcher import (
-    Applier,
-    Dispatched,
-    DispatchedToDraft,
-    Replaying,
-)
-from promptpotter.application.datasets.draft_build import (
-    DraftCampaignWire,
-    kept_draft_wire,
-    read_draft_wire,
-)
+from promptpotter.application.commands.dispatcher import Applier, Dispatched, DispatchedToDraft, Replaying
+from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, read_draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.domain.command_payloads import DiscardDraftPayload, EditDraftCampaignPayload
@@ -24,9 +15,7 @@ async def reread_draft_wire(stores: Stores, draft_id: str) -> DraftCampaignWire:
     return await read_draft_wire(stores, owned_draft(stores, draft_id))
 
 
-async def edit_draft_campaign(
-    dispatched: DispatchedToDraft[EditDraftCampaignPayload],
-) -> Applier[DraftCampaignWire]:
+async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPayload]) -> Applier[DraftCampaignWire]:
     stores = dispatched.dispatcher.stores
     draft_id = dispatched.payload.draft_id
     patch = dispatched.payload.patch

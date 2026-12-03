@@ -94,6 +94,4 @@ def reread_cells(
 ) -> CellSheet:
     """The rows a walk of *dataset* would take free off the archive, graded as it takes them."""
     ctx = open_walk(WalkOpening(search_point, dataset, None), session, kind=kind).ctx
-    return ctx.scorer.sheet(
-        replay.replayed() for s in dataset if ctx.rereads(s) and (replay := ctx.replay(s))
-    )
+    return ctx.scorer.sheet(replay.replayed() for s in dataset if ctx.rereads(s) and (replay := ctx.replay(s)))

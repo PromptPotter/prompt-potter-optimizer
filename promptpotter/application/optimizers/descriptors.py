@@ -13,10 +13,7 @@ DescriptorFeature = Literal["target_prompt_chars", "cell_objectives"]
 
 def prompt_chars(rows: Iterable[GradedCell]) -> int | None:
     """Off whichever row carries it: a charged error banks none. ``None`` where no prompt node renders."""
-    return next(
-        (chars for cell in rows if (chars := cell.facts.pipeline.target_prompt_chars) is not None),
-        None,
-    )
+    return next((chars for cell in rows if (chars := cell.facts.pipeline.target_prompt_chars) is not None), None)
 
 
 def cell_objectives(rows: Iterable[GradedCell]) -> dict[str, float]:
@@ -36,9 +33,7 @@ def mean_on(scores: Mapping[str, float], cells: Collection[str] | None = None) -
 
 
 def behaviour_descriptor(
-    rows: CellSheet,
-    cells: Sequence[str],
-    features: Sequence[DescriptorFeature],
+    rows: CellSheet, cells: Sequence[str], features: Sequence[DescriptorFeature]
 ) -> list[float] | None:
     """``None`` where the rows cannot place the arm: a cell of ``cells`` ungraded, or no length."""
     graded = cell_objectives(rows)
@@ -59,11 +54,7 @@ def behaviour_descriptor(
 
 
 def round_samples(
-    cells: Sequence[Sample],
-    block_size: int,
-    *,
-    order: Sequence[Sample] | None = None,
-    pool: Sequence[Sample] = (),
+    cells: Sequence[Sample], block_size: int, *, order: Sequence[Sample] | None = None, pool: Sequence[Sample] = ()
 ) -> RoundSamples:
     """A sampler's draw, walked in *cells*' own order where it names no other."""
     return RoundSamples(list(cells), list(cells if order is None else order), block_size, pool)

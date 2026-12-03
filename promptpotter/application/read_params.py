@@ -32,11 +32,7 @@ from promptpotter.application.bulletins import AccountBulletins, account_bulleti
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, read_command
 from promptpotter.application.commands.launching import fork_preview
-from promptpotter.application.cycle_addressing import (
-    ActiveSessionResponse,
-    followed_cycle,
-    resolve_subject,
-)
+from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
     CycleFrame,
@@ -61,16 +57,10 @@ from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_h
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
-from promptpotter.application.jobs.machine_status import (
-    MachineStatusResponse,
-    served_machine_status,
-)
+from promptpotter.application.jobs.machine_status import MachineStatusResponse, served_machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
 from promptpotter.application.library import LibraryResponse, library
-from promptpotter.application.maintenance.archive_maintenance import (
-    ArchiveDatasets,
-    archive_datasets,
-)
+from promptpotter.application.maintenance.archive_maintenance import ArchiveDatasets, archive_datasets
 from promptpotter.application.maintenance.storage_report import (
     LeafBytes,
     WorkspaceStorageResponse,
@@ -97,18 +87,8 @@ from promptpotter.application.pipeline_responses import (
     resolve_pipeline_for_dataset,
 )
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.served_dashboard import (
-    ServedDashboard,
-    WarmingDashboard,
-    served_dashboard,
-)
-from promptpotter.application.views.measurement_log import (
-    CellsScope,
-    LogUnder,
-    cells_scope,
-    measurement_log,
-    open_cell,
-)
+from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
+from promptpotter.application.views.measurement_log import CellsScope, LogUnder, cells_scope, measurement_log, open_cell
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.cell_rows import Cell, CellsResponse, HardSampleOrder, HeatmapScope
 from promptpotter.domain.command_kinds import ReadKind
@@ -119,13 +99,7 @@ from promptpotter.domain.command_payloads import (
     CycleAddressed,
     DraftAddressed,
 )
-from promptpotter.domain.cycle_paths import (
-    CyclePath,
-    Subject,
-    decode_cycle_path,
-    parse_lens,
-    parse_sample_ids,
-)
+from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.hierarchy import (
     DEFAULT_STEP_LIMIT,
@@ -312,9 +286,7 @@ class ProviderRoute(StrictModel):
         description="`user` where the account holds a key for it, else `host` where the box "
         "does, under the allowance; null where neither does, so a send on it is refused."
     )
-    key: account.AccountKey | None = Field(
-        description="The account's own key for it, if it holds one."
-    )
+    key: account.AccountKey | None = Field(description="The account's own key for it, if it holds one.")
 
 
 class CouponStatus(StrictModel):
@@ -463,9 +435,7 @@ class BackendsParams(ReadParams, read=ReadKind.BACKENDS, route="/backends"):
         return list_backends()
 
 
-class BackendHealthParams(
-    ReadParams, read=ReadKind.BACKEND_HEALTH, route="/backends/{backend_id}/health"
-):
+class BackendHealthParams(ReadParams, read=ReadKind.BACKEND_HEALTH, route="/backends/{backend_id}/health"):
     """Whether a launch against this backend would be admitted, by the reading admission itself
     takes.
 
@@ -517,9 +487,7 @@ class HierarchyParams(
         )
 
 
-class HierarchyStepsParams(
-    ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hierarchy/{address:path}/@"
-):
+class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hierarchy/{address:path}/@"):
     """The cycle's chronology: its steps, its forks' and its inner runs', merged by time.
 
     The replay read: the SSE tail always seeks to EOF, so history has no other home. Windowed
@@ -548,9 +516,7 @@ class HierarchyStepsParams(
         return self.opened(caller).window()
 
 
-class HierarchySubtreeParams(
-    ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route="/hierarchy/{address:path}"
-):
+class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route="/hierarchy/{address:path}"):
     """The entry at ``address`` with every level under it: cycles, rounds, candidates, inner
     campaigns.
 
@@ -563,15 +529,11 @@ class HierarchySubtreeParams(
 
     address: str = Field(min_length=1, description="The entry's hierarchy address")
     lens: str | None = Field(
-        default=None,
-        max_length=4096,
-        description="`score:<formula>`, `dials:<term=weight,…>` or `abort:<variant>`",
+        default=None, max_length=4096, description="`score:<formula>`, `dials:<term=weight,…>` or `abort:<variant>`"
     )
     samples: str | None = Field(default=None, description="A comma-separated sample-id mask")
     at: int | None = Field(default=None, ge=0, description="A line of `at_cycle`'s own ledger")
-    at_cycle: str | None = Field(
-        default=None, description="A whole cycle path, root hop included; absent, the root's"
-    )
+    at_cycle: str | None = Field(default=None, description="A whole cycle path, root hop included; absent, the root's")
 
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
@@ -619,11 +581,7 @@ class CycleDashboardParams(
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
         return served_dashboard(
-            cycle.stores,
-            cycle.hop,
-            at=self.at,
-            series=self.series,
-            samples=parse_sample_ids(self.samples),
+            cycle.stores, cycle.hop, at=self.at, series=self.series, samples=parse_sample_ids(self.samples)
         )
 
     def answer(self, caller: Caller) -> ServedDashboard | WarmingDashboard:
@@ -631,9 +589,7 @@ class CycleDashboardParams(
 
 
 class CycleRoundParams(
-    _LeafServed,
-    read=ReadKind.CYCLE_ROUND,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}",
+    _LeafServed, read=ReadKind.CYCLE_ROUND, route="/campaigns/{campaign_id}/cycles/{cycle_id}/rounds/{round_num}"
 ):
     """One round: a closed one's last close's arms and verdict, or the one no file holds yet.
 
@@ -718,11 +674,7 @@ class FeedParams(ReadParams, read=ReadKind.FEED, route="/feed", frame=StampedFee
         return feed_frames(caller)
 
 
-class CycleFilesParams(
-    _CycleRead,
-    read=ReadKind.CYCLE_FILES,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/files",
-):
+class CycleFilesParams(_CycleRead, read=ReadKind.CYCLE_FILES, route="/campaigns/{campaign_id}/cycles/{cycle_id}/files"):
     """The recursive file tree of the cycle directory plus the campaign-level artifacts, at any
     depth through ``descend``."""
 
@@ -730,24 +682,16 @@ class CycleFilesParams(
         return cycle_files.list_cycle_files(self.stores(caller), self.path)
 
 
-class CycleFileParams(
-    _CycleRead,
-    read=ReadKind.CYCLE_FILE,
-    route="/campaigns/{campaign_id}/cycles/{cycle_id}/file",
-):
+class CycleFileParams(_CycleRead, read=ReadKind.CYCLE_FILE, route="/campaigns/{campaign_id}/cycles/{cycle_id}/file"):
     """The contents of one file under the cycle or campaign scope; with ``descend``, the inner
     cycle's, never the outer root's."""
 
     scope: FileScope
     # `path` on the wire; the cycle's own `path` is the address.
-    file: str = Field(
-        min_length=1, alias="path", description="Relative path under the chosen scope root"
-    )
+    file: str = Field(min_length=1, alias="path", description="Relative path under the chosen scope root")
 
     def answer(self, caller: Caller) -> FileContentResponse:
-        return cycle_files.read_cycle_file(
-            self.stores(caller), self.path, scope=self.scope, file=self.file
-        )
+        return cycle_files.read_cycle_file(self.stores(caller), self.path, scope=self.scope, file=self.file)
 
 
 class EvidenceParams(
@@ -764,9 +708,7 @@ class EvidenceParams(
     def validated(self, caller: Caller) -> Validated:
         stores = caller.stores
         subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
-        return Validated(
-            (evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller)
-        )
+        return Validated((evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller))
 
     def answer(self, caller: Caller) -> Evidence:
         stores = caller.stores
@@ -819,8 +761,7 @@ class CampaignPipelineParams(
     cross-tenant read but the exhibit's (`exhibit.py::read_stores`)."""
 
     at: str = Field(
-        default="",
-        description="Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root",
+        default="", description="Searchpoint subject (`Subject.parse` grammar); defaults to the campaign root"
     )
 
     def answer(self, caller: Caller) -> CampaignPipelineResponse:
@@ -850,10 +791,7 @@ class ForkPreviewParams(
 
 
 class ConfigMapParams(
-    CampaignAddressed,
-    ReadParams,
-    read=ReadKind.CONFIG_MAP,
-    route="/campaigns/{campaign_id}/config-map",
+    CampaignAddressed, ReadParams, read=ReadKind.CONFIG_MAP, route="/campaigns/{campaign_id}/config-map"
 ):
     """One campaign's knob coupling and provenance map: what moves which estimand, what
     overwrites what, which knobs collide.
@@ -866,10 +804,7 @@ class ConfigMapParams(
 
 
 class CampaignStorageParams(
-    CampaignAddressed,
-    ReadParams,
-    read=ReadKind.CAMPAIGN_STORAGE,
-    route="/campaigns/{campaign_id}/storage",
+    CampaignAddressed, ReadParams, read=ReadKind.CAMPAIGN_STORAGE, route="/campaigns/{campaign_id}/storage"
 ):
     """On-disk size of the campaign tree, split into its MECE leaves. Not found on a
     cross-user read."""
@@ -878,9 +813,7 @@ class CampaignStorageParams(
         return campaign_storage(caller.stores, self.campaign_id)
 
 
-class WorkspaceStorageParams(
-    ReadParams, read=ReadKind.WORKSPACE_STORAGE, route="/workspace/storage"
-):
+class WorkspaceStorageParams(ReadParams, read=ReadKind.WORKSPACE_STORAGE, route="/workspace/storage"):
     """On-disk size per campaign across the caller's workspace, fattest first, archived
     campaigns included.
 
@@ -892,9 +825,7 @@ class WorkspaceStorageParams(
         return workspace_storage(caller.stores)
 
 
-class ArchiveDatasetsParams(
-    ReadParams, read=ReadKind.ARCHIVE_DATASETS, route="/workspace/archive/datasets"
-):
+class ArchiveDatasetsParams(ReadParams, read=ReadKind.ARCHIVE_DATASETS, route="/workspace/archive/datasets"):
     """The datasets the account's measurement archive holds answers of, by label: the only scopes
     a compaction pass or a reclaim can name."""
 
@@ -909,9 +840,7 @@ class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets"):
         return dataset_index(caller.stores)
 
 
-class DatasetPipelineParams(
-    ReadParams, read=ReadKind.DATASET_PIPELINE, route="/datasets/{name:path}/pipeline"
-):
+class DatasetPipelineParams(ReadParams, read=ReadKind.DATASET_PIPELINE, route="/datasets/{name:path}/pipeline"):
     """One dataset's declared pipeline, gated by the resolver every dataset read shares."""
 
     name: DatasetName = Field(min_length=1, description="The dataset name")
@@ -920,19 +849,14 @@ class DatasetPipelineParams(
         return await resolve_pipeline_for_dataset(caller.stores, self.name)
 
 
-class DatasetCellsParams(
-    ReadParams, read=ReadKind.DATASET_CELLS, route="/datasets/{name:path}/cells"
-):
+class DatasetCellsParams(ReadParams, read=ReadKind.DATASET_CELLS, route="/datasets/{name:path}/cells"):
     """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
     holding a kept cell."""
 
     name: DatasetName = Field(min_length=1, description="The dataset name")
     limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
     max_unmeasured: int | None = Field(
-        default=None,
-        ge=0,
-        le=1000,
-        description="Cap on unmeasured samples kept in the ranking; None = no trim.",
+        default=None, ge=0, le=1000, description="Cap on unmeasured samples kept in the ranking; None = no trim."
     )
     scope: HeatmapScope = Field(
         default="dataset",
@@ -942,9 +866,7 @@ class DatasetCellsParams(
     campaign_id: str | None = Field(
         default=None, max_length=128, description="Required when scope is campaign or cycle."
     )
-    cycle_id: str | None = Field(
-        default=None, max_length=128, description="Required when scope=cycle."
-    )
+    cycle_id: str | None = Field(default=None, max_length=128, description="Required when scope=cycle.")
     descend: str | None = Field(
         default=None,
         max_length=512,
@@ -964,8 +886,7 @@ class DatasetCellsParams(
     )
     round: int | None = Field(
         default=None,
-        description="Keep only this round's cells. A dataset-scope column carries no round, so "
-        "there it keeps nothing.",
+        description="Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
     )
     status: SampleStatus | None = Field(default=None, description="Keep only cells with this mark.")
     at: int | None = Field(
@@ -1023,9 +944,7 @@ class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}"):
     """One answer opened: its row assembled into a trace, graded as it was filed."""
 
     # `answer` on the wire; `answer` is the read's own method.
-    answer_id: str = Field(
-        min_length=1, alias="answer", description="The answer's address in the log"
-    )
+    answer_id: str = Field(min_length=1, alias="answer", description="The answer's address in the log")
 
     def answer(self, caller: Caller) -> Cell:
         return open_cell(caller.stores, self.answer_id)

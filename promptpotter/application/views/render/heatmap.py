@@ -61,19 +61,11 @@ def render_hard_sample_heatmap(
         return lines
 
     by_gain = order == "info_gain"
-    title, key_label = (
-        ("Info-gain leaderboard", "info gain") if by_gain else ("Hardness leaderboard", "delta")
-    )
+    title, key_label = ("Info-gain leaderboard", "info gain") if by_gain else ("Hardness leaderboard", "delta")
     keyed = (
-        (key, on.pick_score if by_gain else on.delta, on.delta_se)
-        for key in ranked
-        for on in (view.samples[key],)
+        (key, on.pick_score if by_gain else on.delta, on.delta_se) for key in ranked for on in (view.samples[key],)
     )
-    top = [
-        (key, value, delta_se)
-        for key, value, delta_se in keyed
-        if value is not None and delta_se is not None
-    ][:10]
+    top = [(key, value, delta_se) for key, value, delta_se in keyed if value is not None and delta_se is not None][:10]
     if top:
         lines.append(f"  {title} (top {len(top)})")
         lines.append(f"    {'position':>10s} {key_label:>10s} {'delta_se':>10s}  query")

@@ -21,15 +21,15 @@ class ProjectionEnvelope(FrozenModel):
     at `sequence`; the served frame adds the snapshot's (`cycle_reads.py::StampedEnvelope`)."""
 
     kind: ProjectionKind = Field(
-        description="Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot.",
+        description="Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot."
     )
     cycle_id: str = Field(
-        description="Target cycle the frame describes; redundant with the channel address but stamped per-frame for fan-in demux.",
+        description="Target cycle the frame describes; redundant with the channel address but stamped per-frame for fan-in demux."
     )
     sequence: int = Field(
         ge=0,
         description="Ledger offset at append. Live-tail frames carry the record's offset; the leading stream_snapshot frame carries the offset captured at subscribe time.",
     )
     activity: ActivityState = Field(
-        description="The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing.",
+        description="The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
     )

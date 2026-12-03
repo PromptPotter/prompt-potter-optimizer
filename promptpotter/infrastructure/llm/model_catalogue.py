@@ -85,10 +85,7 @@ def _laid() -> dict[str, CatalogueRow]:
     shipped, host = _rows(SHIPPED_CATALOGUE), _rows(host_catalogue())
     return shipped | {
         model: CatalogueRow.model_validate(
-            {
-                **shipped.get(model, row).model_dump(exclude_unset=True),
-                **row.model_dump(exclude_unset=True),
-            }
+            {**shipped.get(model, row).model_dump(exclude_unset=True), **row.model_dump(exclude_unset=True)}
         )
         for model, row in host.items()
     }

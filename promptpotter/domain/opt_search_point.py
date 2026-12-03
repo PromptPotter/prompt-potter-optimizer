@@ -32,13 +32,10 @@ def render_prompt(fields: Mapping[str, str], order: Sequence[str]) -> str:
 class EvidenceGrounding(FrozenModel):
     """The citation L1 declares to justify a mutation, and the panel found holding it."""
 
-    field: str = Field(
-        description="The first citable panel holding the citation; stall_exploration for an empty one."
-    )
+    field: str = Field(description="The first citable panel holding the citation; stall_exploration for an empty one.")
     citation: str = Field(description="The verbatim span L1 quoted.")
     row: int | None = Field(
-        default=None,
-        description="The `[#id]` row whose own entry holds the citation, where L1 named one.",
+        default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
     )
 
 
@@ -68,8 +65,7 @@ class Variation(FrozenModel):
     """One variation node's act: which node ran, whether it asked a model, and the loci it wrote."""
 
     node: str = Field(
-        description="`{manifest}:{node}` of the variation node that ran; `operator` where a "
-        "person wrote it."
+        description="`{manifest}:{node}` of the variation node that ran; `operator` where a person wrote it."
     )
     mode: VariationMode = Field(
         description="`deterministic`: a function of its inputs and the run's seed. `llm`: a "
@@ -90,9 +86,7 @@ class Variation(FrozenModel):
     def stepped(self, loci: list[str], donated: Iterable[Locus]) -> Variation:
         """This act as it landed: the loci it moved, and of those the ones its donor gave."""
         given = {locus.name for locus in donated}
-        return self.model_copy(
-            update={"loci": loci, "donated": [name for name in loci if name in given]}
-        )
+        return self.model_copy(update={"loci": loci, "donated": [name for name in loci if name in given]})
 
 
 class IndividualLineage(StrictModel):
@@ -130,8 +124,7 @@ class NodePrompt(FrozenModel):
     """One prompt node's loci: its fields by name and its shots, both written only through ``derive`` / ``edited``."""
 
     fields: dict[str, str] = Field(
-        default_factory=dict,
-        description="Each field it sets, by the name its node declares; an empty field is absent.",
+        default_factory=dict, description="Each field it sets, by the name its node declares; an empty field is absent."
     )
     shots: list[str] = Field(
         default_factory=list,
@@ -228,9 +221,7 @@ class OptSearchPoint(FrozenModel):
             pairs.append((FEW_SHOT_BLOCK, block))
         return pairs
 
-    def render_target(
-        self, node: PipelineNode, framing: TaskDecomposition, *, demo: Sequence[Sample]
-    ) -> str:
+    def render_target(self, node: PipelineNode, framing: TaskDecomposition, *, demo: Sequence[Sample]) -> str:
         return "\n\n".join(v for _, v in self._target_fields(node, framing, demo=demo))
 
     def scored_prompts(
@@ -253,26 +244,16 @@ class OptSearchPoint(FrozenModel):
         return {
             node.name: dict(pairs)
             for node in prompt_nodes
-            if (
-                pairs := self._target_fields(
-                    node, framing if [node.name] == framed else unframed, demo=demo
-                )
-            )
+            if (pairs := self._target_fields(node, framing if [node.name] == framed else unframed, demo=demo))
         }
 
     def to_job_search_point(
-        self,
-        *,
-        schema: PipelineSchema,
-        framing: TaskDecomposition,
-        demo: Sequence[Sample],
+        self, *, schema: PipelineSchema, framing: TaskDecomposition, demo: Sequence[Sample]
     ) -> JobSearchPoint:
         pp = self.pipeline_params
         scored = self.scored_prompts(schema, framing, demo=demo)
         nodes = pp.laid_nodes
-        field_wise = {
-            n.name for n in schema.prompt_nodes() if n.prompt_info and n.prompt_info.field_wise
-        }
+        field_wise = {n.name for n in schema.prompt_nodes() if n.prompt_info and n.prompt_info.field_wise}
         for node, fields in scored.items():
             prompt = dict(fields) if node in field_wise else "\n\n".join(fields.values())
             nodes[node] = {**pp.node(node).laid_keys(), "prompt": prompt}
@@ -387,9 +368,7 @@ class CandidateDelta:
     @property
     def prompt(self) -> dict[Locus, str]:
         return {
-            locus: value
-            for locus, value in self.moved.items()
-            if locus not in self.config and locus.key != SHOTS_KEY
+            locus: value for locus, value in self.moved.items() if locus not in self.config and locus.key != SHOTS_KEY
         }
 
     @property
@@ -405,9 +384,7 @@ class CandidateDelta:
         return {locus: value for locus, value in self.moved.items() if locus in self.config}
 
     def signature(self) -> tuple[tuple[Locus, str], ...]:
-        return tuple(
-            (locus, json.dumps(v, sort_keys=True)) for locus, v in sorted(self.moved.items())
-        )
+        return tuple((locus, json.dumps(v, sort_keys=True)) for locus, v in sorted(self.moved.items()))
 
 
 def candidate_delta(child: OptSearchPoint, parent: OptSearchPoint) -> CandidateDelta:
@@ -429,9 +406,7 @@ def candidate_delta(child: OptSearchPoint, parent: OptSearchPoint) -> CandidateD
     return CandidateDelta(moved, frozenset(moved.keys() - prompt_side))
 
 
-def taken(
-    parents: Sequence[OptSearchPoint], take: Mapping[Locus, int], schema: PipelineSchema
-) -> dict[Locus, Any]:
+def taken(parents: Sequence[OptSearchPoint], take: Mapping[Locus, int], schema: PipelineSchema) -> dict[Locus, Any]:
     """The one materializer of a recombination spec: each locus *take* names, its donor's value by
     position in *parents*; a donor that sets none empties it. Every host emits a *take*."""
     writes: dict[Locus, Any] = {}
@@ -453,6 +428,4 @@ def _unset(locus: Locus, schema: PipelineSchema) -> Any:
 
 def loci_of(edits: Mapping[str, Mapping[str, Any]]) -> dict[Locus, Any]:
     """``{node: {key: value}}`` — the nesting every node-keyed edit arrives in — as loci."""
-    return {
-        Locus(node, key): value for node, keyed in edits.items() for key, value in keyed.items()
-    }
+    return {Locus(node, key): value for node, keyed in edits.items() for key, value in keyed.items()}

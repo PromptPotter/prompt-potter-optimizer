@@ -45,9 +45,7 @@ def reclaim_orphan_sandboxes(projects_root: Path) -> list[str]:
         if owner is None:
             # Not provably an orphan, so KEPT.
             continue
-        owner_store = tenant_stores(
-            projects_root, tenant_workspace(projects_root, owner.tenant_id)
-        ).campaigns
+        owner_store = tenant_stores(projects_root, tenant_workspace(projects_root, owner.tenant_id)).campaigns
         if owner_store.load(owner.hop, moment=None) is not None:
             continue
         try:
@@ -113,9 +111,7 @@ def sweep(projects_root: Path) -> None:
         asyncio.run(
             reap_dead_producers(
                 jobs_dir(projects_root) / PRODUCERS_DIR,
-                overlays=(
-                    c.compose_overlay for c in CONNECTORS.table.values() if c.compose_overlay
-                ),
+                overlays=(c.compose_overlay for c in CONNECTORS.table.values() if c.compose_overlay),
             )
         )
         return undeleted

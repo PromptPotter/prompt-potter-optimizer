@@ -14,9 +14,7 @@ from promptpotter.application.views.render.primitives import said_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
-from promptpotter.domain.paired_reading import (
-    level_text,
-)
+from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.shared.errors import ConflictError
@@ -148,8 +146,7 @@ def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
     arms = _live(cycle)
     label_of = {c.address: c.label for c in arms}
     lines = [
-        f"candidates of {cycle.label} · {len(arms)} rows · elected on "
-        f"{cycle.facts.elects_on or '—'} · in round order"
+        f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
     for c in arms:
         lines += ["", *_arm_lines(c, label_of, unit)]
@@ -175,14 +172,8 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if scored is not None:
         cells = f" {unit_count(scored, unit) if count is None else count.value}"
     own = r.own
-    fitness = (
-        "fitness —"
-        if own is None or own.fitness is None
-        else f"fitness {own.fitness.text} n={own.n}"
-    )
-    composite = (
-        "" if own is None or own.composite is None else f" · composite {own.composite.point}"
-    )
+    fitness = "fitness —" if own is None or own.fitness is None else f"fitness {own.fitness.text} n={own.n}"
+    composite = "" if own is None or own.composite is None else f" · composite {own.composite.point}"
     out.append(f"  {walk}{cells} · {fitness}{composite}")
 
     if (pair := r.vs_reference) is not None:
@@ -207,9 +198,7 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
             f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
         )
     if (line := r.on_origin_panel) is not None:
-        extras.append(
-            f"overlap {level_text(line.rate, line.unit)} on {unit_count(line.n, unit)} shared"
-        )
+        extras.append(f"overlap {level_text(line.rate, line.unit)} on {unit_count(line.n, unit)} shared")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
@@ -226,9 +215,7 @@ def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 
 
 # A pair member's address path repeats the cycle every record sits in, which the card states once.
-_CYCLE_ADDRESS: dict[str, Any] = {
-    "vs_reference": {"a": {"address": {"path"}}, "b": {"address": {"path"}}}
-}
+_CYCLE_ADDRESS: dict[str, Any] = {"vs_reference": {"a": {"address": {"path"}}, "b": {"address": {"path"}}}}
 
 
 def candidate_records(cycle: HierarchyCycle) -> list[dict[str, Any]]:

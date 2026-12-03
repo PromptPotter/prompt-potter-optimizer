@@ -59,10 +59,7 @@ def accumulate_node_stats(spine: list[SpineCycle]) -> dict[NodeKey, NodeStats]:
             own[key] = cycle.theta_by_round[rnd]
             parents[key] = _parent_of(cycle, rnd, first)
 
-    stats = {
-        k: NodeStats(k[0], k[1], 1, int(v is not None), 0.0 if v is None else v)
-        for k, v in own.items()
-    }
+    stats = {k: NodeStats(k[0], k[1], 1, int(v is not None), 0.0 if v is None else v) for k, v in own.items()}
     # Depth is a lineage's length (tens), so the walk beats materializing a child adjacency map.
     for key, value in own.items():
         seen: set[NodeKey] = {key}
@@ -81,9 +78,7 @@ def accumulate_node_stats(spine: list[SpineCycle]) -> dict[NodeKey, NodeStats]:
     return stats
 
 
-def _ancestors(
-    stats: dict[NodeKey, NodeStats], spine: list[SpineCycle], node: NodeKey
-) -> list[NodeKey]:
+def _ancestors(stats: dict[NodeKey, NodeStats], spine: list[SpineCycle], node: NodeKey) -> list[NodeKey]:
     by_cycle = {c.cycle_id: c for c in spine}
     out: list[NodeKey] = []
     cur: NodeKey | None = node
@@ -103,12 +98,7 @@ def _ancestors(
 
 
 def select_branch_round(
-    spine: list[SpineCycle],
-    *,
-    cycle_id: str,
-    current_round: int,
-    origin_id: str,
-    changing: bool,
+    spine: list[SpineCycle], *, cycle_id: str, current_round: int, origin_id: str, changing: bool
 ) -> int | ForkDecline:
     """The node a fork stands on, the current one or an ancestor, in the current cycle's
     coordinates, else why none may. A fork carrying no change stands only on a promoted

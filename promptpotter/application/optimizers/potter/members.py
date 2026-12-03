@@ -7,11 +7,7 @@ from typing import Any, ClassVar, Literal, cast
 from pydantic import BaseModel
 
 from promptpotter.application import optimizer_contract
-from promptpotter.application.intelligence.adaptive_queue_mechanism import (
-    covered_prefix,
-    parent_grades,
-    stratum_shares,
-)
+from promptpotter.application.intelligence.adaptive_queue_mechanism import covered_prefix, parent_grades, stratum_shares
 from promptpotter.application.intelligence.rasch import build_round_order
 from promptpotter.application.optimizer_contract import (
     Bounds,
@@ -45,10 +41,7 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     PotterView,
     l1_overrides,
 )
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import (
-    LayoutNode,
-    injection_table,
-)
+from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode, injection_table
 from promptpotter.application.optimizers.potter.dispatch.layout import (
     NODE_LAYOUTS,
     LayoutValidationResult,
@@ -119,14 +112,7 @@ from promptpotter.domain.failures import OptimizerPromptParseError, ValidationRe
 from promptpotter.domain.fork import Declined, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
-from promptpotter.domain.phase_acts import (
-    CountFact,
-    Coupling,
-    SettingsFact,
-    StepClosed,
-    StepOpened,
-    TextFact,
-)
+from promptpotter.domain.phase_acts import CountFact, Coupling, SettingsFact, StepClosed, StepOpened, TextFact
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeKind
 from promptpotter.domain.pool import BlockPool, DemoPool, Pool
@@ -159,9 +145,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Parent, Ruler, Bounds, Replay})
     size_knob: ClassVar[str | None] = "sp_budget_round"
 
-    def drawn(
-        self, knobs: AdaptiveQueueKnobs, search: int, _pipeline: str
-    ) -> optimizer_contract.DrawSize:
+    def drawn(self, knobs: AdaptiveQueueKnobs, search: int, _pipeline: str) -> optimizer_contract.DrawSize:
         # Unclamped: a budget above the search split is the finding preflight reports.
         return optimizer_contract.DrawSize(n := knobs.sp_budget_round, 1, max(search - n, 0))
 
@@ -191,15 +175,10 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         shares = stratum_shares([len(s) for s in strata], knobs.sp_budget_round)
         cells = [cell for s, n in zip(strata, shares, strict=True) if n for cell in pick(s, n)]
         by_id = {int(s.id): s for s in cells}
-        order = build_round_order(
-            parent_grades(ctx.read(Parent).own_rows), scale, by_id, n_min=n_min
-        )
+        order = build_round_order(parent_grades(ctx.read(Parent).own_rows), scale, by_id, n_min=n_min)
         # Every cell closes a block: PoBB decides after each one.
         return round_samples(
-            cells,
-            1,
-            order=[by_id[sid] for sid in order],
-            pool=[s for s in pool if int(s.id) not in by_id],
+            cells, 1, order=[by_id[sid] for sid in order], pool=[s for s in pool if int(s.id) not in by_id]
         )
 
 
@@ -252,9 +231,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
             if field not in fields:
                 refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r}, no L1 variant field")
             elif not isinstance(wire, str) or not wire.isidentifier() or wire == field:
-                refused.append(
-                    f"{SCHEMA_RENAME_PARAM} renames {field!r} to {wire!r}, no new identifier"
-                )
+                refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r} to {wire!r}, no new identifier")
             elif taken.count(wire) > 1:
                 refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for two fields")
         return [*super().lever_refusals(declared), *refused]
@@ -274,9 +251,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         hosted = knobs.recombination_host == self.name or ladder.fires_l2
         return knobs.n_variants + (knobs.recombine if hosted else 0)
 
-    def opening(
-        self, ctx: NodeContext, bench: optimizer_contract.RoundOpening
-    ) -> optimizer_contract.RoundOpening:
+    def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
         knobs = ctx.knobs(L1GenerateKnobs)
         prior = ctx.round_num - 1
         critiqued = ctx.round_num > 0 and bool(ctx.recall(Critique, ctx.round_num).readout)
@@ -296,11 +271,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
         return yield_facts(round_result)
 
     def review(
-        self,
-        rounds: list[Round],
-        audits: list[RoundAudit | None],
-        *,
-        context_object: list[str],
+        self, rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]
     ) -> ReviewReading:
         return review_reading(rounds, audits, context_object=context_object)
 
@@ -323,9 +294,7 @@ class PairedElection(optimizer_contract.Selector):
     def admission(self, selected: SelectedOptimizer) -> float:
         return selected.knobs_of(self.name, ElectionKnobs).admission
 
-    def covered(
-        self, _selected: SelectedOptimizer, cells: CellSheet, parent: Collection[str]
-    ) -> int:
+    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, parent: Collection[str]) -> int:
         """The cells the parent answered too: all its pairing can read (`election.py::covered`)."""
         return sum(1 for cell in cells if cell.scored and cell.key in parent)
 
@@ -499,13 +468,7 @@ class L3Plan(LayoutNode):
         )
 
     def land(self, ctx: NodeContext, result: TransitionResult) -> None:
-        ctx.put(
-            L3Memory(
-                plan=result.plan,
-                note=result.l3_note,
-                guard_breaches=list(result.l3_guard_breaches),
-            )
-        )
+        ctx.put(L3Memory(plan=result.plan, note=result.l3_note, guard_breaches=list(result.l3_guard_breaches)))
 
     def record(self, ladder: Ladder, fire: Fire) -> Ladder:
         return l3_fired(ladder, fire.ask.l3)
@@ -517,20 +480,14 @@ class L3Plan(LayoutNode):
             facts={
                 "fire": CountFact(value=ctx.slice(Ladder).l3.fires + 1),
                 "rule": TextFact(value=fire.cause),
-                "L2 stalled rounds": None
-                if fire.heal
-                else CountFact(value=fire.ask.l2.stall_count),
+                "L2 stalled rounds": None if fire.heal else CountFact(value=fire.ask.l2.stall_count),
                 "plan": TextFact(value=ctx.slice(L3Memory).plan),
             },
         )
 
     def exit_act(self, _ctx: NodeContext, result: TransitionResult) -> StepClosed:
         return StepClosed(
-            facts={
-                "plan": TextFact(value=result.plan),
-                "decided": TextFact(value=result.rationale),
-            },
-            audit=None,
+            facts={"plan": TextFact(value=result.plan), "decided": TextFact(value=result.rationale)}, audit=None
         )
 
 
@@ -558,11 +515,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
                     "— the prior framing was kept and the loop continues."
                 ),
                 round=ctx.round_num,
-                detail={
-                    "node": layer.name,
-                    "layer": layer.layer_id,
-                    **parse_err.warning_detail(),
-                },
+                detail={"node": layer.name, "layer": layer.layer_id, **parse_err.warning_detail()},
             )
         )
         ctx.read(Progress).phase(layer.phase.phase, "exit", StepClosed(facts={}, audit=None))
@@ -570,11 +523,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
 
     layer.land(ctx, result)
     proposal = result.fork_proposal
-    fork = (
-        rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer)
-        if proposal is not None
-        else None
-    )
+    fork = rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer) if proposal is not None else None
     closed = layer.exit_act(ctx, result)
     if isinstance(fork, Declined):
         assert proposal is not None
@@ -585,9 +534,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
     return result, fork
 
 
-async def _fire_layer[L: (L2Context, L3Plan)](
-    ctx: NodeContext, layer: L, fire: Fire
-) -> TransitionResult | None:
+async def _fire_layer[L: (L2Context, L3Plan)](ctx: NodeContext, layer: L, fire: Fire) -> TransitionResult | None:
     """The ladder is the controller's: it banks the fire once the layer landed, before the
     layer-control channel, where terminate outranks rebase."""
     landed = await _run_transition(layer, ctx.fire(type(layer)), fire)
@@ -597,9 +544,7 @@ async def _fire_layer[L: (L2Context, L3Plan)](
     ctx.put(layer.record(ctx.slice(Ladder), fire))
     # Present only where the reply schema offered it (`PotterView.terminate_offer`); never a
     # stand-in reason: a blank stop is not a decision.
-    if result.terminate_proposal is not None and (
-        reason := result.terminate_proposal.reason.strip()
-    ):
+    if result.terminate_proposal is not None and (reason := result.terminate_proposal.reason.strip()):
         raise StopLoop(StopReason.OPTIMIZER_ABORT, detail=f"{layer.layer_id}: {reason}")
     if isinstance(fork, RebaseRequest):
         # The runner words its stop once the fork is cut (`bench/fork.py::rebased_detail`).
@@ -645,13 +590,9 @@ class Escalation(optimizer_contract.Controller):
                     for vf in arm.validation_failures
                 ),
                 # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
-                l1_zero_candidates=(
-                    ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None
-                ),
+                l1_zero_candidates=(ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None),
                 # The stamped grade's own rates, so routing and verdict cannot diverge.
-                evidence_starved=(
-                    evidence_starved_node(round_result.health.node_failure_rates) is not None
-                ),
+                evidence_starved=(evidence_starved_node(round_result.health.node_failure_rates) is not None),
             )
         )
         ctx.put(ladder)
@@ -697,9 +638,7 @@ class Escalation(optimizer_contract.Controller):
             fire.ask.l3, patience=opt.l3_patience, fires=ctx.slice(Ladder).l3.fires, rule=fire.cause
         )
         fires = fire.ask.next_action == NextAction.FIRE_L3
-        replay.decide(
-            L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires
-        )
+        replay.decide(L3EscalationTrigger(reading=reading, heal=fire.heal, l2_guard_breaches=breaches), fires)
         if fires:
             await _fire_layer(ctx, L3, fire)
         elif stop := ask.stop_reason:

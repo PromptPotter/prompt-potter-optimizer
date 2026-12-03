@@ -129,9 +129,7 @@ def each_last[R: StrictModel](record: type[R], over: LineScope) -> Line[R | None
     )
 
 
-def line_concat[T](
-    fold: Callable[[], LedgerFold[Any, list[T]]], over: LineScope
-) -> Line[list[T], list[T]]:
+def line_concat[T](fold: Callable[[], LedgerFold[Any, list[T]]], over: LineScope) -> Line[list[T], list[T]]:
     """Every span's values, oldest first."""
     return Line(fold, lambda: list[T](), lambda held, own, _: [*held, *own], over)
 
@@ -139,9 +137,7 @@ def line_concat[T](
 def line_union[T](
     fold: Callable[[], LedgerFold[Any, frozenset[T]]], over: LineScope
 ) -> Line[frozenset[T], frozenset[T]]:
-    return Line(
-        fold, lambda: frozenset[T](), lambda held, own, _: held | own if held else own, over
-    )
+    return Line(fold, lambda: frozenset[T](), lambda held, own, _: held | own if held else own, over)
 
 
 def enclosing(scope: LineScope) -> LineScope:

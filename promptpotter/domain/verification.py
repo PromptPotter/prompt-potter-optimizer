@@ -5,13 +5,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import Field
 
 from promptpotter.domain.bench import OwnLevel, PassStop
-from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    ArmName,
-    Estimate,
-    PairedReading,
-    ReadPair,
-)
+from promptpotter.domain.paired_reading import READING_STATE_INFO, ArmName, Estimate, PairedReading, ReadPair
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import WalkedCell
@@ -21,12 +15,7 @@ from promptpotter.shared.worded import Worded
 
 VerifyStrategy = Literal["random", "hard"]
 
-VERIFY_STRATEGY_LABELS: Worded[VerifyStrategy, str] = Worded(
-    {
-        "random": "picked at random",
-        "hard": "hardest first",
-    }
-)
+VERIFY_STRATEGY_LABELS: Worded[VerifyStrategy, str] = Worded({"random": "picked at random", "hard": "hardest first"})
 if set(VERIFY_STRATEGY_LABELS) != set(get_args(VerifyStrategy)):
     raise RuntimeError("VERIFY_STRATEGY_LABELS is out of step with VerifyStrategy")
 
@@ -57,11 +46,7 @@ class HeldOutPass(FrozenModel):
         """Banked whole for this point, on these rows, under this grader: re-sending it buys nothing.
         A refused pass sent nothing, so it answers nothing."""
         whole = self.stop is None and bool(self.cells)
-        return whole and (self.sp_hash, self.sample_keys, self.scorer_id) == (
-            sp_hash,
-            sample_keys,
-            scorer_id,
-        )
+        return whole and (self.sp_hash, self.sample_keys, self.scorer_id) == (sp_hash, sample_keys, scorer_id)
 
     def by_dataset(self) -> dict[str | None, list[str]]:
         """``None`` is the dataset the cycle is filed under."""
@@ -88,9 +73,7 @@ class NoiseFloorPass(HeldOutPass):
     kind: Literal[MeasurementRole.NOISE_FLOOR] = MeasurementRole.NOISE_FLOOR
 
 
-type VerificationPass = Annotated[
-    VerifyPass | BenchPass | NoiseFloorPass, Field(discriminator="kind")
-]
+type VerificationPass = Annotated[VerifyPass | BenchPass | NoiseFloorPass, Field(discriminator="kind")]
 
 
 class NoiseBand(FrozenModel):
@@ -124,9 +107,7 @@ class BenchPasses(FrozenModel):
         refused = {k: why for k, why in self.refused.items() if k != key}
         if refusal is not None:
             refused[key] = refusal
-        return self.model_copy(
-            update={"selections": {**self.selections, key: taken}, "refused": refused}
-        )
+        return self.model_copy(update={"selections": {**self.selections, key: taken}, "refused": refused})
 
     def pass_of(self, individual_id: str) -> BenchPass | None:
         if individual_id == self.origin.arm.key:
@@ -180,9 +161,7 @@ class VerifyReading(FrozenModel):
         pair = self.vs_origin
         over = (
             f"lift over C0 on {pair.coverage.scored} shared cells: "
-            + ", ".join(
-                f"{m.measurand.key} {m.estimate.text}" for m in (pair.headline, *pair.beside)
-            )
+            + ", ".join(f"{m.measurand.key} {m.estimate.text}" for m in (pair.headline, *pair.beside))
             if isinstance(pair, ReadPair)
             else f"lift over C0: {READING_STATE_INFO[pair.state].label}"
         )
@@ -192,9 +171,7 @@ class VerifyReading(FrozenModel):
             tone="warn" if self.held is False else "quiet",
             label=f"verify {self.label}",
             value="fitness "
-            + " → ".join(
-                "—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)
-            ),
+            + " → ".join("—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)),
             sub=f"{self.fresh.n} unseen cells, {VERIFY_STRATEGY_LABELS[self.strategy]}",
             detail="; ".join(part for part in (held, over) if part is not None),
         )

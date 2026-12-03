@@ -26,9 +26,7 @@ def in_scope(path: Path) -> bool:
 
 def outline(path: Path) -> list[str]:
     rows, fenced = [], False
-    for number, line in enumerate(
-        path.read_text(encoding="utf-8", errors="replace").splitlines(), 1
-    ):
+    for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         if path.suffix == ".py":
             if line.startswith(SOURCE_ANCHORS):
                 rows.append(f"{number:>5}  {line.rstrip(':')}")
@@ -42,8 +40,7 @@ def outline(path: Path) -> list[str]:
 def refuse_whole_read(path: Path, lines: int) -> None:
     print(
         f"Read refused: {path.name} is {lines} lines. Read the one section you need with offset and "
-        "limit — offset = its anchor's line, limit = up to the next anchor. Map:\n"
-        + "\n".join(outline(path)),
+        "limit — offset = its anchor's line, limit = up to the next anchor. Map:\n" + "\n".join(outline(path)),
         file=sys.stderr,
     )
     sys.exit(2)

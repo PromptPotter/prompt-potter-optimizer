@@ -73,9 +73,7 @@ async def _chat_under_deadline(
     llm_client: OpenAICompatibleClient, request: ChatRequest, *, node_label: str
 ) -> LLMResponse:
     """Bounds the provider WORKING: held time (throttle, rate limiter, 5xx backoff) is given back."""
-    budget = SendBudget(
-        OPTIMIZER_CALL_DEADLINE_S * _MAX_ROUND_TRIPS_PER_CALL, attempts=SEND_ATTEMPTS
-    )
+    budget = SendBudget(OPTIMIZER_CALL_DEADLINE_S * _MAX_ROUND_TRIPS_PER_CALL, attempts=SEND_ATTEMPTS)
     try:
         async with budget.clock:
             with scoped(send_budget=budget):
@@ -184,9 +182,7 @@ def _call_record(
     )
 
 
-def _answered_record(
-    call: _Call, answered: Answered, trace_meta: dict[str, Any] | None
-) -> LLMCallRecord:
+def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
     response = answered.response
     said = {
         "response": _ledger_response_payload(response),
@@ -205,9 +201,7 @@ def _answered_record(
     return _call_record(call, trace_meta, said, response.usage)
 
 
-def _failed_record(
-    call: _Call, failure: BaseException, trace_meta: dict[str, Any] | None
-) -> LLMCallRecord:
+def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
     """The reply text a failure carries: the last rung's where the repair ladder ran out, a refusal's body."""
     parse = failure if isinstance(failure, OptimizerPromptParseError) else None
     sent = failure.outcome if isinstance(failure, FailedSendError) else None
@@ -288,10 +282,7 @@ async def answer[M: BaseModel](
     template = filled.compose(context.template)
     prompt = template.render()
     if user_content is not None:
-        messages: list[ChatMessage] = [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": user_content},
-        ]
+        messages: list[ChatMessage] = [{"role": "system", "content": prompt}, {"role": "user", "content": user_content}]
     else:
         messages = [{"role": "user", "content": prompt}]
     response = await llm_call(
@@ -300,25 +291,16 @@ async def answer[M: BaseModel](
         response_schema=response_schema,
         context=context,
         injections=filled.injections,
-        trace_meta={
-            "template_name": context.node,
-            "template_fields": template.prompt_fields(),
-        },
+        trace_meta={"template_name": context.node, "template_fields": template.prompt_fields()},
     )
     repairs = len(response.schema_repair_errors)
     landed = response.parsed
     if isinstance(landed, reply):
         return landed, repairs
     try:
-        bound = reply.model_validate(
-            try_parse_json(response.content, context.node) if landed is None else landed
-        )
+        bound = reply.model_validate(try_parse_json(response.content, context.node) if landed is None else landed)
     except ValidationError as unbound:
         raise OptimizerPromptParseError(
-            response.content,
-            unbound,
-            attempts=repairs + 1,
-            model=response.model,
-            finish_reason=response.finish_reason,
+            response.content, unbound, attempts=repairs + 1, model=response.model, finish_reason=response.finish_reason
         ) from unbound
     return bound, repairs

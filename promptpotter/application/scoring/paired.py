@@ -7,10 +7,7 @@ from dataclasses import dataclass
 from statistics import fmean
 from typing import NamedTuple
 
-from promptpotter.application.scoring.formula.compiler import (
-    CompiledExpression,
-    compile_expression,
-)
+from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.paired_reading import (
@@ -141,13 +138,7 @@ class RoundPairs(FrozenModel):
             raise ValueError("a pair is read on one measurand or more")
         readers = [_Reader(m) for m in measurands]
         held_a, held_b = a.by_key(), b.by_key()
-        basis = (
-            CellSetBasis.MASKED
-            if masked
-            else CellSetBasis.INCIDENTAL
-            if cells is None
-            else CellSetBasis.DECLARED
-        )
+        basis = CellSetBasis.MASKED if masked else CellSetBasis.INCIDENTAL if cells is None else CellSetBasis.DECLARED
         keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
         named = CellSet.of(cell_set, basis, keys, dataset_hash=self.dataset_hash)
 
@@ -160,12 +151,7 @@ class RoundPairs(FrozenModel):
 
         def absent(state: UnreadState) -> PairedReading:
             return UnreadPair.of(
-                state,
-                a=member_a,
-                b=member_b,
-                cell_set=named,
-                scope=scope,
-                instrument_id=self.instrument_id,
+                state, a=member_a, b=member_b, cell_set=named, scope=scope, instrument_id=self.instrument_id
             )
 
         members = (a, b)
@@ -180,11 +166,7 @@ class RoundPairs(FrozenModel):
         ):
             return absent(ReadingState.DATASET_DIFFERS)
         # A member holding no cell was graded under nothing, and differs from no measurand.
-        if any(
-            m.sheet and m.sheet.scorer_id != asked.scorer_id
-            for m in members
-            for asked in measurands
-        ):
+        if any(m.sheet and m.sheet.scorer_id != asked.scorer_id for m in members for asked in measurands):
             return absent(ReadingState.MEASURAND_DIFFERS)
         if basis is CellSetBasis.DECLARED and any(
             m.cell_set_id is not None and m.cell_set_id != named.id for m in members
@@ -194,11 +176,7 @@ class RoundPairs(FrozenModel):
             return absent(ReadingState.SAME_INDIVIDUAL)
         if not named.size:
             # Two members sharing nothing hold no set to be empty: that is a width, not a split.
-            return absent(
-                ReadingState.UNDER_TWO_CELLS
-                if basis is CellSetBasis.INCIDENTAL
-                else ReadingState.NOT_HELD
-            )
+            return absent(ReadingState.UNDER_TWO_CELLS if basis is CellSetBasis.INCIDENTAL else ReadingState.NOT_HELD)
         if not member_a.n or not member_b.n:
             return absent(ReadingState.MEMBER_UNSCOREABLE)
         if len(scored) < 2:
@@ -263,13 +241,8 @@ def grade_measurands(scorer: Scorer) -> list[Measurand]:
 
 def as_family(readings: Sequence[PairedReading], family_id: str) -> list[PairedReading]:
     """A reading that was not read was not tested: it carries no family and counts for none."""
-    lifts = iter(
-        in_family([r.headline for r in readings if r.state is ReadingState.READ], family_id)
-    )
-    return [
-        r.model_copy(update={"headline": next(lifts)}) if r.state is ReadingState.READ else r
-        for r in readings
-    ]
+    lifts = iter(in_family([r.headline for r in readings if r.state is ReadingState.READ], family_id))
+    return [r.model_copy(update={"headline": next(lifts)}) if r.state is ReadingState.READ else r for r in readings]
 
 
 def in_family(lifts: Sequence[MeasuredLift | None], family_id: str) -> list[MeasuredLift | None]:
@@ -279,11 +252,7 @@ def in_family(lifts: Sequence[MeasuredLift | None], family_id: str) -> list[Meas
         None
         if lift is None
         else lift.model_copy(
-            update={
-                "family": TestFamily(
-                    id=family_id, n_tests=len(tested), method="holm", p_adjusted=next(adjusted)
-                )
-            }
+            update={"family": TestFamily(id=family_id, n_tests=len(tested), method="holm", p_adjusted=next(adjusted))}
         )
         for lift in lifts
     ]
@@ -299,11 +268,7 @@ class ArmsReading(NamedTuple):
 
 
 def read_arms(
-    a: Sequence[MemberRows],
-    b: Sequence[MemberRows],
-    *,
-    cells: Collection[str],
-    measurand: Measurand,
+    a: Sequence[MemberRows], b: Sequence[MemberRows], *, cells: Collection[str], measurand: Measurand
 ) -> ArmsReading:
     """On the *cells* every replicate of both arms scored; under two of them, no lift."""
     read = _Reader(measurand)
@@ -357,9 +322,7 @@ def _graded(grade: GradeColumn, cell: GradedCell) -> float | None:
 
 def _member(member: MemberRows, read: Mapping[str, float | None]) -> PairMember:
     return PairMember(
-        address=member.address,
-        n=sum(1 for value in read.values() if value is not None),
-        bought=member.bought,
+        address=member.address, n=sum(1 for value in read.values() if value is not None), bought=member.bought
     )
 
 
@@ -411,21 +374,10 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
     )
     against, own = [constant.score(c) for c in paired], [fitness.read(c) for c in paired]
     lift = _lift(measurand, against, own, ROUND_LIFT_SPEC)
-    return ConstantFloor(
-        label=constant.label,
-        floor=constant.share,
-        lift=lift.estimate,
-        below=lift.side == "below",
-    )
+    return ConstantFloor(label=constant.label, floor=constant.share, lift=lift.estimate, below=lift.side == "below")
 
 
-def mean_lift(
-    measurand: Measurand,
-    a_values: list[float],
-    b_values: list[float],
-    *,
-    pooled: bool,
-) -> MeasuredLift:
+def mean_lift(measurand: Measurand, a_values: list[float], b_values: list[float], *, pooled: bool) -> MeasuredLift:
     """Per-cell means: where one *pooled* replicates it lies between 0 and 1, so the t reads it;
     where every mean is a single cell it IS that cell, and the measurand's declaration stands."""
     if pooled:
@@ -433,9 +385,7 @@ def mean_lift(
     return _lift(measurand, a_values, b_values, ROUND_LIFT_SPEC)
 
 
-def _lift(
-    measurand: Measurand, a_values: list[float], b_values: list[float], spec: EstimatorSpec
-) -> MeasuredLift:
+def _lift(measurand: Measurand, a_values: list[float], b_values: list[float], spec: EstimatorSpec) -> MeasuredLift:
     n = len(a_values)
     mean, lo, hi, p, se = paired_mean_t(b_values, a_values, alpha=spec.alpha)
     assert lo is not None and hi is not None and p is not None
@@ -449,9 +399,7 @@ def _lift(
         measurand=measurand,
         rate_a=sum(a_values) / n,
         rate_b=sum(b_values) / n,
-        estimate=Estimate(
-            value=mean, ci_lo=lo, ci_hi=hi, n=n, se=se, unit=measurand.unit, form="lift"
-        ),
+        estimate=Estimate(value=mean, ci_lo=lo, ci_hi=hi, n=n, se=se, unit=measurand.unit, form="lift"),
         side=interval_side(mean, max(p, floor), spec.alpha),
         p_value=max(p, floor),
         p_floor=floor,

@@ -100,10 +100,7 @@ def test_a_red_playwright_run_names_each_red_spec(tmp_path: Path) -> None:
     for suites, red in (
         ([], []),
         ([suite("walk/a.spec.ts", 3, ("walk", "expected"), ("touch", "skipped"))], []),
-        (
-            [nested, suite("cold/b.spec.ts", 9, ("cold", "expected"))],
-            ["e2e/walk/a.spec.ts:49 --project=touch"],
-        ),
+        ([nested, suite("cold/b.spec.ts", 9, ("cold", "expected"))], ["e2e/walk/a.spec.ts:49 --project=touch"]),
     ):
         report.write_text(json.dumps({"suites": suites}), encoding="utf-8")
         assert gate._red_specs(report) == red, suites

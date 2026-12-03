@@ -48,9 +48,7 @@ def _example() -> tuple[list[ManifestDir], dict[str, LlmNode]]:
 def _manifests() -> dict[Path, Mapping[str, type[BaseModel]]]:
     example, example_nodes = _example()
     stated = {**llm_nodes(), **example_nodes}
-    out: dict[Path, Mapping[str, type[BaseModel]]] = {
-        checkin_assets_root(): {"checkin": CheckinOutput}
-    }
+    out: dict[Path, Mapping[str, type[BaseModel]]] = {checkin_assets_root(): {"checkin": CheckinOutput}}
     for manifest in [*MANIFESTS.table.values(), *example]:
         authored = authored_manifest(manifest.directory / "pipeline.yaml")
         # A switch writes none: its schemas are those of the manifests it reads its nodes from.
@@ -59,9 +57,7 @@ def _manifests() -> dict[Path, Mapping[str, type[BaseModel]]]:
         declared = authored.nodes
         # Manifest order: the file's key order is the committed artifact's.
         out[manifest.directory] = {
-            node: model
-            for node in declared
-            if node in stated and (model := stated[node].response_model) is not None
+            node: model for node in declared if node in stated and (model := stated[node].response_model) is not None
         }
     return out
 
@@ -86,9 +82,7 @@ def main() -> int:
     for directory, models in sorted(_manifests().items()):
         declared = read_yaml(directory / "pipeline.yaml").get("nodes") or {}
         if orphans := sorted(set(models) - set(declared)):
-            raise SystemExit(
-                f"{directory}: response models its manifest declares no node for: {orphans}"
-            )
+            raise SystemExit(f"{directory}: response models its manifest declares no node for: {orphans}")
         resolved = {f"{node}/1": _entry(node, model) for node, model in models.items()}
         out_path = directory / "resolved_schemas.json"
         # `ensure_ascii=False`: escaped prose cannot reproduce the committed output byte for byte.

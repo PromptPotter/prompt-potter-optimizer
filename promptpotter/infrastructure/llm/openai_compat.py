@@ -48,20 +48,9 @@ from promptpotter.infrastructure.llm.send_pacing import (
     raise_if_request_too_large,
     window_slot,
 )
-from promptpotter.infrastructure.llm.spend_book import (
-    Billed,
-    CallLabel,
-    admitted,
-    answered,
-    booked_sum,
-    replied,
-)
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, booked_sum, replied
 from promptpotter.shared.answer_text import truncate
-from promptpotter.shared.errors import (
-    ErrorCategory,
-    SendRefusedError,
-    validation_reason,
-)
+from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validation_reason
 
 logger = logging.getLogger(__name__)
 
@@ -96,9 +85,7 @@ class _WireToolCall(BaseModel):
 class _Choice(BaseModel):
     content: str | None = Field(None, validation_alias=AliasPath("message", "content"))
     reasoning: str | None = Field(None, validation_alias=AliasPath("message", "reasoning"))
-    tool_calls: list[_WireToolCall] | None = Field(
-        None, validation_alias=AliasPath("message", "tool_calls")
-    )
+    tool_calls: list[_WireToolCall] | None = Field(None, validation_alias=AliasPath("message", "tool_calls"))
     finish_reason: str | None = None
 
 
@@ -111,9 +98,7 @@ class ReportedUsage(BaseModel):
     reasoning_tokens: int | None = Field(
         None, validation_alias=AliasPath("completion_tokens_details", "reasoning_tokens")
     )
-    cached_tokens: int | None = Field(
-        None, validation_alias=AliasPath("prompt_tokens_details", "cached_tokens")
-    )
+    cached_tokens: int | None = Field(None, validation_alias=AliasPath("prompt_tokens_details", "cached_tokens"))
     cache_write_tokens: int | None = Field(
         None, validation_alias=AliasPath("prompt_tokens_details", "cache_write_tokens")
     )
@@ -229,10 +214,7 @@ def _gateway_body(
     body: dict[str, Any] = {"usage": {"include": True}}
     route: dict[str, Any] = {}
     if max_price is not None:
-        route["max_price"] = {
-            "prompt": max_price.input * 1_000_000,
-            "completion": max_price.output * 1_000_000,
-        }
+        route["max_price"] = {"prompt": max_price.input * 1_000_000, "completion": max_price.output * 1_000_000}
     if route_order:
         route |= {"order": list(route_order), "allow_fallbacks": allow_fallbacks}
     if route:
@@ -263,11 +245,7 @@ def gateway_body(
 
 
 def cell_gateway_body(
-    spec: ProviderSpec | None,
-    provider: str,
-    *,
-    route_order: Sequence[str] | None,
-    reasoning_effort: str | None,
+    spec: ProviderSpec | None, provider: str, *, route_order: Sequence[str] | None, reasoning_effort: str | None
 ) -> dict[str, Any] | None:
     """A THIRD PARTY's sender: nothing here caps a host, so none off the route may answer."""
     return _gateway_body(
@@ -282,9 +260,7 @@ def cell_gateway_body(
 
 def _retried(err: ValidationError, content: str, reply: ChatReply) -> RepairAttempt:
     broke = f"{validation_reason(err, shown=5)} || emitted: {truncate(content, 1500)}"
-    return RepairAttempt(
-        finish_reason=reply.finish_reason, usage=reply.tokens, chars=len(content), broke=broke
-    )
+    return RepairAttempt(finish_reason=reply.finish_reason, usage=reply.tokens, chars=len(content), broke=broke)
 
 
 @dataclass(frozen=True)
@@ -367,14 +343,7 @@ class OpenAICompatibleClient:
         }
     )
 
-    def __init__(
-        self,
-        key: ProviderKey,
-        pacing: SendPacing,
-        *,
-        provider: str,
-        spec: ProviderSpec,
-    ):
+    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec):
         """Lives as long as its caller's key resolution: the key is never held past it."""
         self._provider = provider
         self._provider_name = spec.display_name
@@ -418,18 +387,14 @@ class OpenAICompatibleClient:
         """``billed`` answers ``None`` for a reply that reports no usage, which leaves the send
         unreported; beside the reply, what every attempt booked."""
         bound = send_bound(ceiling, sent=sent, max_tokens=max_tokens)
-        backpressure = self._backpressure.setdefault(
-            model, Backpressure(f"{self._provider_name} {model}")
-        )
+        backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
         booked: float | None = None
         while True:
             # Queued for the window BEFORE it is held: one cancelled while it waits holds nothing.
             async with (
                 backpressure.send() as ticket,
-                window_slot(
-                    self._rate_limiter, messages, max_tokens, provider_name=self._provider_name
-                ) as slot,
+                window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
             ):
                 with admitted(
                     label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by
@@ -443,14 +408,11 @@ class OpenAICompatibleClient:
                         booked = booked_sum(booked, admission.booked_usd)
                         if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
                             raise SendRefusedError(
-                                f"{self._provider_name} refused the call for lack of credit: "
-                                f"{outcome.detail[:300]}",
+                                f"{self._provider_name} refused the call for lack of credit: {outcome.detail[:300]}",
                                 category=ErrorCategory.PROVIDER_CREDIT,
                             ) from exc
                         if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
-                            backpressure.throttled(
-                                ticket, headers=outcome.headers, body=outcome.detail
-                            )
+                            backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                             continue
                         what = f"{self._provider_name} {label.node}"
                         cause = type(exc).__name__
@@ -465,10 +427,7 @@ class OpenAICompatibleClient:
                     else:
                         backpressure.eased(ticket)
                         apply_discovered_caps(
-                            self._rate_limiter,
-                            headers,
-                            rpm_header=self._spec.rpm_header,
-                            tpm_header=OPENAI_TPM_HEADER,
+                            self._rate_limiter, headers, rpm_header=self._spec.rpm_header, tpm_header=OPENAI_TPM_HEADER
                         )
                         spent = billed(reply)
                         admission.close(answered(spent))
@@ -480,16 +439,12 @@ class OpenAICompatibleClient:
     async def _post(self, body: dict[str, Any]) -> httpx.Response:
         http = wire_client(self._spec.base_url, timeout_s=self._spec.timeout)
         reply = await http.post(
-            "chat/completions",
-            json=body,
-            headers={"Authorization": f"Bearer {self._key.secret.get_secret_value()}"},
+            "chat/completions", json=body, headers={"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
         )
         if not reply.is_success:
             # httpx's own message names the status alone; the provider's words are the diagnosis.
             raise httpx.HTTPStatusError(
-                f"HTTP {reply.status_code} from {reply.url}: {reply.text[:500]}",
-                request=reply.request,
-                response=reply,
+                f"HTTP {reply.status_code} from {reply.url}: {reply.text[:500]}", request=reply.request, response=reply
             )
         return reply
 
@@ -501,28 +456,16 @@ class OpenAICompatibleClient:
             request_params, request.response_model, label, ceiling
         )
         if validation_err is None:
-            return _llm_response(
-                _ParsedReply(response, content, parsed, booked), self._provider_name
-            )
+            return _llm_response(_ParsedReply(response, content, parsed, booked), self._provider_name)
         assert request.response_model is not None  # only a model's validation fails a reply
         landed = await self._climb_retry_ladder(
-            request_params,
-            request.response_model,
-            label,
-            ceiling,
-            response,
-            content,
-            validation_err,
-            booked,
+            request_params, request.response_model, label, ceiling, response, content, validation_err, booked
         )
         return _llm_response(landed, self._provider_name)
 
     def _request_params(self, request: ChatRequest, ceiling: RateCeiling | None) -> dict[str, Any]:
         seed, top_p = request.seed, request.top_p
-        request_params: dict[str, Any] = {
-            "model": request.model,
-            "messages": _wire_messages(request.messages),
-        }
+        request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
         if request.temperature is not None:
             request_params["temperature"] = request.temperature
         if request.tools:
@@ -549,11 +492,7 @@ class OpenAICompatibleClient:
         if request.response_model is not None:
             request_params["response_format"] = {
                 "type": "json_schema",
-                "json_schema": {
-                    "name": request.response_model.__name__,
-                    "schema": request.wire_schema,
-                    "strict": True,
-                },
+                "json_schema": {"name": request.response_model.__name__, "schema": request.wire_schema, "strict": True},
             }
         return request_params
 
@@ -613,10 +552,7 @@ class OpenAICompatibleClient:
         ladder = (
             [(RETRY_CLEAN_REASK, reask_params)]
             if clean_reask
-            else [
-                (RETRY_SCHEMA_REPAIR, repair_params),
-                (RETRY_CLEAN_REASK, reask_params),
-            ]
+            else [(RETRY_SCHEMA_REPAIR, repair_params), (RETRY_CLEAN_REASK, reask_params)]
         )
         for attempt_no, (retry_kind, retry_params) in enumerate(ladder, start=1):
             repair_errors.append(_retried(validation_err, content, response))
@@ -691,11 +627,7 @@ class OpenAICompatibleClient:
             label,
             model=request_params["model"],
             messages=request_params["messages"],
-            sent={
-                k: request_params[k]
-                for k in ("messages", "response_format", "tools")
-                if k in request_params
-            },
+            sent={k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params},
             max_tokens=request_params.get(self._spec.max_tokens_key),
             ceiling=ceiling,
             send=send,
@@ -720,9 +652,7 @@ class OpenAICompatibleClient:
             return response, content, err, None, booked
         return response, content, None, parsed, booked
 
-    def _refused_generation(
-        self, exc: httpx.HTTPStatusError, request_params: dict[str, Any]
-    ) -> ChatReply | None:
+    def _refused_generation(self, exc: httpx.HTTPStatusError, request_params: dict[str, Any]) -> ChatReply | None:
         """A refusal that carries its generation, read as the reply it would have been: no usage
         rides a 400, so it reports no bill."""
         raise_if_request_too_large(exc, self._provider_name)

@@ -27,8 +27,7 @@ def _secret_values() -> tuple[str, ...]:
         value
         for block in ENV_BLOCKS
         for name in type(block).model_fields
-        if isinstance(held := getattr(block, name), SecretStr)
-        and (value := held.get_secret_value().strip())
+        if isinstance(held := getattr(block, name), SecretStr) and (value := held.get_secret_value().strip())
     )
 
 

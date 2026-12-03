@@ -138,9 +138,7 @@ def research_datasets_root() -> Path | None:
 def webapp_static_root() -> Path:
     """May not exist (`--no-webapp`): the mount guards on existence."""
     checkout = source_checkout_root()
-    return (
-        checkout / "webapp" / "out" if checkout is not None else PACKAGE_ROOT / "assets" / "webapp"
-    )
+    return checkout / "webapp" / "out" if checkout is not None else PACKAGE_ROOT / "assets" / "webapp"
 
 
 MEASUREMENTS_DIR = "measurements"

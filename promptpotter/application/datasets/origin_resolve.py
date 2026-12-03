@@ -5,11 +5,7 @@ from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 
-from promptpotter.application.bench.task_context import (
-    CheckinOutput,
-    checkin_output,
-    run_checkin,
-)
+from promptpotter.application.bench.task_context import CheckinOutput, checkin_output, run_checkin
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.origin_readiness import checklist_field, origin_readiness
 from promptpotter.application.jobs.launcher.admission import paid_call
@@ -49,9 +45,7 @@ class OriginConsultation(NamedTuple):
 
 def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginConsultation:
     """Deterministic (no timestamp, no id), so an unchanged turn replays free."""
-    response_model = checkin_output(
-        f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields
-    )
+    response_model = checkin_output(f for node in pipeline.chain.prompt_nodes() for f in node.authored_prompt_fields)
     state: dict[str, Any] = {
         "uploaded_columns": list(draft.headers),
         "n_samples": draft.n_samples,
@@ -63,15 +57,10 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
         },
         "provenance": {key: said.value for key, said in draft.field_provenance.items()},
         # The step is the screen's: the prompt names the gap, never the fold that closes it.
-        "open_gaps": [
-            gap.model_dump(exclude={"step"}) for gap in origin_readiness(draft, pipeline).gaps
-        ],
+        "open_gaps": [gap.model_dump(exclude={"step"}) for gap in origin_readiness(draft, pipeline).gaps],
     }
     if pipeline.labels is not None:
-        state["answer_space"] = {
-            "target_column": draft.column_ground_truth,
-            "labels": list(pipeline.labels),
-        }
+        state["answer_space"] = {"target_column": draft.column_ground_truth, "labels": list(pipeline.labels)}
     user_content = (
         "DRAFT-CAMPAIGN ORIGIN to resolve. Propose values for the OPEN gaps "
         "below, each with cited evidence; write a plain-language "
@@ -85,8 +74,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
         "'next_action' (and 'recap' only when ready). ALSO decompose the "
         "task_description you propose this turn into "
         + (
-            "the Layer 1 prompt fields + task_context — that decomposition seeds the "
-            "campaign's starting prompt."
+            "the Layer 1 prompt fields + task_context — that decomposition seeds the campaign's starting prompt."
             if response_model.offered
             else "task_context."
         )
@@ -94,9 +82,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
     return OriginConsultation(user_content, instruction, response_model)
 
 
-async def resolve_origin_turn(
-    *, stores: Stores, draft: DraftFile, pipeline: Resolution
-) -> DraftFile:
+async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
@@ -124,9 +110,7 @@ async def resolve_origin_turn(
                 )
             )
     resolution = OriginResolution(
-        last_resolution=OriginLastResolution(
-            assessment=raw.assessment, questions=questions, recap=raw.recap
-        ),
+        last_resolution=OriginLastResolution(assessment=raw.assessment, questions=questions, recap=raw.recap),
         raised=[
             RaisedCommand(
                 payload=EditDraftCampaignPayload(draft_id=updated.draft_id, patch=proposal.patch),
@@ -141,9 +125,7 @@ async def resolve_origin_turn(
     return updated.patch(resolver_ran=True, resolution=resolution)
 
 
-def _degraded_cause(
-    output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]
-) -> str | None:
+def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]) -> str | None:
     """Served, never raised: the turn was paid, so its answer is kept with the cause beside it,
     each proposal the draft refused said by its reason."""
     asking = output.next_action.kind == "ask" and bool(output.next_action.questions)
@@ -151,12 +133,8 @@ def _degraded_cause(
     if not applied and not asking and not output.recap.strip():
         reasons = ["it produced no usable setup, recap, or question"]
         if repair_attempts > 0:
-            reasons.append(
-                "the retry after the empty/truncated first response also failed to recover"
-            )
-        causes.insert(
-            0, "the check-in model returned an empty/degraded response — " + "; ".join(reasons)
-        )
+            reasons.append("the retry after the empty/truncated first response also failed to recover")
+        causes.insert(0, "the check-in model returned an empty/degraded response — " + "; ".join(reasons))
     elif repair_attempts > 0:
         causes.insert(
             0,
@@ -166,9 +144,7 @@ def _degraded_cause(
     return "; ".join(causes) or None
 
 
-def raised_commands(
-    draft: DraftFile, output: CheckinOutput
-) -> tuple[list[OriginProposal], list[str]]:
+def raised_commands(draft: DraftFile, output: CheckinOutput) -> tuple[list[OriginProposal], list[str]]:
     """The turn's proposals, and each one whose patch the draft refuses, said by its reason."""
     raised: list[OriginProposal] = []
     refused: list[str] = []
@@ -197,11 +173,7 @@ def raised_commands(
                 continue
             raised.append(
                 OriginProposal(
-                    finding.field,
-                    finding.confidence == "high",
-                    patch,
-                    row.proposal.format(value),
-                    finding.evidence,
+                    finding.field, finding.confidence == "high", patch, row.proposal.format(value), finding.evidence
                 )
             )
     return raised, refused
@@ -217,9 +189,7 @@ def _apply_findings(
         # draft serves (`draft_build.py::draft_wire`'s `launch_refusal`).
         if proposal.patch.config is None:
             values.update(proposal.patch.model_dump(exclude_unset=True))
-            provenance[proposal.field] = (
-                Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
-            )
+            provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
     written = {
         node.name: fields
         for node in pipeline.chain.prompt_nodes()

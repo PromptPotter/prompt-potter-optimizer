@@ -36,11 +36,7 @@ from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
-from promptpotter.infrastructure.store.account_trail import (
-    TrailLine,
-    in_time_order,
-    workspace_lines,
-)
+from promptpotter.infrastructure.store.account_trail import TrailLine, in_time_order, workspace_lines
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, rmtree_robust
 from promptpotter.infrastructure.store.layout import tenant_workspace
@@ -79,30 +75,15 @@ from promptpotter.shared.identity import (
 from promptpotter.shared.worded import Worded
 
 
-def _consent(
-    stores: Stores,
-    event: ConsentEvent,
-    *,
-    at: str,
-    subject: str = "",
-    device: Device | None = None,
-) -> None:
+def _consent(stores: Stores, event: ConsentEvent, *, at: str, subject: str = "", device: Device | None = None) -> None:
     stores.users.record(
-        ConsentLine(
-            event=event,
-            user_id=acting_principal(stores.identity).id,
-            subject=subject,
-            device=device,
-            at=at,
-        )
+        ConsentLine(event=event, user_id=acting_principal(stores.identity).id, subject=subject, device=device, at=at)
     )
 
 
 def _record(stores: Stores, event: AccountEvent, *, subject: str) -> None:
     CycleEventLog.open_workspace(stores.base_dir).append(
-        AccountEventRecord(
-            event=event, user_id=acting_principal(stores.identity).id, subject=subject
-        )
+        AccountEventRecord(event=event, user_id=acting_principal(stores.identity).id, subject=subject)
     )
 
 
@@ -132,15 +113,11 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
         "state_invalid_or_expired": SignInRefusalInfo(
             "That sign-in took too long and expired. Try Continue with Google again.", "warn"
         ),
-        "code_exchange_failed": SignInRefusalInfo(
-            "We couldn't verify your sign-in with Google. Try again.", "warn"
-        ),
+        "code_exchange_failed": SignInRefusalInfo("We couldn't verify your sign-in with Google. Try again.", "warn"),
         "provider_returned_error": SignInRefusalInfo(
             "Google sign-in was cancelled. Try again when you're ready.", "attention"
         ),
-        "callback_missing_params": SignInRefusalInfo(
-            "That sign-in link was incomplete. Try again.", "warn"
-        ),
+        "callback_missing_params": SignInRefusalInfo("That sign-in link was incomplete. Try again.", "warn"),
         "signin_unavailable": SignInRefusalInfo(
             "Sign-in is temporarily unavailable. Open a GitHub issue and we'll fix it.", "danger"
         ),
@@ -173,8 +150,7 @@ def arrive(stores: Stores, *, device: Device | None) -> Arrival:
         held = count_accounts(stores.projects_root)
         if not stores.identity.host and held >= settings.MAX_ACCOUNTS:
             raise AccountCeilingError(
-                f"This box holds its ceiling of {settings.MAX_ACCOUNTS} accounts "
-                f"({held} now), so it opens no new one.",
+                f"This box holds its ceiling of {settings.MAX_ACCOUNTS} accounts ({held} now), so it opens no new one.",
                 details={"accounts": held, "ceiling": settings.MAX_ACCOUNTS},
             )
         user = _opening(stores.identity)
@@ -185,10 +161,7 @@ def arrive(stores: Stores, *, device: Device | None) -> Arrival:
 
 def _opening(identity: IdentityContext) -> User:
     return User(
-        user_id=str(identity.user_id),
-        tenant_id=str(identity.tenant_id),
-        email=identity.email,
-        created_at=utcnow_iso(),
+        user_id=str(identity.user_id), tenant_id=str(identity.tenant_id), email=identity.email, created_at=utcnow_iso()
     )
 
 
@@ -210,13 +183,7 @@ def account_or_opening(stores: Stores) -> User:
 
 def sign_in(stores: Stores, *, device: Device | None) -> Arrival:
     arrival = arrive(stores, device=device)
-    _consent(
-        stores,
-        "signed_in",
-        at=utcnow_iso(),
-        subject=stores.identity.provider or "",
-        device=device,
-    )
+    _consent(stores, "signed_in", at=utcnow_iso(), subject=stores.identity.provider or "", device=device)
     return arrival
 
 
@@ -247,8 +214,7 @@ class MeResponse(StrictModel):
     terms_version: str
     terms_accepted_version: str | None
     deletable: bool = Field(
-        description="Whether this account may delete itself: an opened account, never the host's "
-        "(`delete_account`)."
+        description="Whether this account may delete itself: an opened account, never the host's (`delete_account`)."
     )
 
 
@@ -370,11 +336,7 @@ def _scanned(
 
 def _who(account: AccountDir) -> str:
     """The email, else the id: an account no provider vouched an address for still acted."""
-    return (
-        account.workspace.name
-        if isinstance(account.user, Torn)
-        else (account.user.email or account.user.user_id)
-    )
+    return account.workspace.name if isinstance(account.user, Torn) else (account.user.email or account.user.user_id)
 
 
 def trail_by_email(root: Root, email: str) -> Trail:
@@ -389,8 +351,7 @@ def trail_by_email(root: Root, email: str) -> Trail:
     own = frozenset(
         account.user.user_id
         for account in accounts
-        if not isinstance(account.user, Torn)
-        and (account.user.email or "").strip().lower() == wanted
+        if not isinstance(account.user, Torn) and (account.user.email or "").strip().lower() == wanted
     )
     unreadable = [account.workspace.name for account in accounts if isinstance(account.user, Torn)]
     lines: list[TrailLine] = []
@@ -399,9 +360,7 @@ def trail_by_email(root: Root, email: str) -> Trail:
             lines += found
         else:
             lines += [
-                line._replace(subject=f"{account.workspace.name}:{line.subject}")
-                for line in found
-                if line.actor in own
+                line._replace(subject=f"{account.workspace.name}:{line.subject}") for line in found if line.actor in own
             ]
     lines += _notice_lines(filed_notices(root), own)
     return Trail(own, in_time_order(lines), unreadable)
@@ -455,9 +414,7 @@ def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str
     return trails, unreadable
 
 
-def registered_or_default_identity(
-    root: Root, explicit_tenant: str | None = None
-) -> IdentityContext:
+def registered_or_default_identity(root: Root, explicit_tenant: str | None = None) -> IdentityContext:
     if explicit_tenant:
         return default_identity(tenant_id=explicit_tenant)
     uid = accounts.host_user_id(root.projects_root)
@@ -473,8 +430,7 @@ def require_host(stores: Stores, door: Door) -> None:
     door refuses it; every capability-holder reaches the kind, only the host's terminal or bot acts."""
     if door is Door.API or not stores.identity.host:
         raise OperatorInputError(
-            "Only whoever runs this box administers it, from its terminal or its bot.",
-            code="administered_by_host",
+            "Only whoever runs this box administers it, from its terminal or its bot.", code="administered_by_host"
         )
 
 
@@ -484,16 +440,12 @@ def blocked_emails(root: Root) -> list[str]:
 
 def block_email(root: Root, email: str, *, actor: str) -> list[str]:
     paths = IdentityPaths(root.projects_root)
-    return grant_files.block_email(
-        paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit
-    )
+    return grant_files.block_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
 
 
 def unblock_email(root: Root, email: str, *, actor: str) -> list[str]:
     paths = IdentityPaths(root.projects_root)
-    return grant_files.unblock_email(
-        paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit
-    )
+    return grant_files.unblock_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
 
 
 def grants(root: Root) -> dict[str, PrincipalGrant]:
@@ -502,14 +454,10 @@ def grants(root: Root) -> dict[str, PrincipalGrant]:
 
 def revoke_grant(root: Root, sub_user_id: str, *, actor: str) -> bool:
     paths = IdentityPaths(root.projects_root)
-    return revoke_principal(
-        paths.grants, sub_principal_user_id=sub_user_id, actor=actor, audit_path=paths.grants_audit
-    )
+    return revoke_principal(paths.grants, sub_principal_user_id=sub_user_id, actor=actor, audit_path=paths.grants_audit)
 
 
-def grant(
-    root: Root, sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str
-) -> None:
+def grant(root: Root, sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str) -> None:
     paths = IdentityPaths(root.projects_root)
     grant_principal(
         paths.grants,
@@ -555,10 +503,7 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
             raise NotFoundError(f"No account {user_id!r} on this install.")
         if accounts.is_host_account(user.user_id, user.email):
             raise ConflictError("The host's account is never deleted.", code="host_undeletable")
-        if live := [
-            *registry.list_holding_spend(user_id=user_id),
-            *registry.list_queued(user_id=user_id),
-        ]:
+        if live := [*registry.list_holding_spend(user_id=user_id), *registry.list_queued(user_id=user_id)]:
             raise ConflictError(
                 f"{user_id!r} runs {len(live)} job(s): stop them, then delete it.",
                 code="account_running",
@@ -569,9 +514,7 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
             sub
             for sub, held in list_grants(paths.grants).items()
             if user_id in (sub, held.delegated_by)
-            and revoke_principal(
-                paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit
-            )
+            and revoke_principal(paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit)
         ]
         ended = OIDCSessionStore(paths.sessions_dir).end_account(user_id)
         bulletin_board.rekey(paths.bulletins, old_id=user_id, new_id=None)
@@ -583,8 +526,7 @@ def delete_account(projects_root: Path, user_id: str, *, actor: str) -> AccountD
 def check_provider(provider: str) -> str:
     if provider not in providers():
         raise OperatorInputError(
-            f"No provider is named {provider!r}. Known: {', '.join(sorted(providers()))}.",
-            code="unknown_provider",
+            f"No provider is named {provider!r}. Known: {', '.join(sorted(providers()))}.", code="unknown_provider"
         )
     return provider
 
@@ -604,8 +546,7 @@ def put_account_key(stores: Stores, provider: str, secret: SecretStr) -> Account
     raw = secret.get_secret_value()
     if not raw or raw != raw.strip() or any(c.isspace() for c in raw) or len(raw) > _KEY_CHARS:
         raise OperatorInputError(
-            f"A {provider} key is one unbroken string of at most {_KEY_CHARS} characters.",
-            code="api_key_malformed",
+            f"A {provider} key is one unbroken string of at most {_KEY_CHARS} characters.", code="api_key_malformed"
         )
     held = stores.api_keys.put(check_provider(provider), secret)
     return AccountKey(provider=provider, last4=held.last4, added_at=held.added_at)
@@ -683,9 +624,7 @@ def mint_token(stores: Stores, name: str, scope_names: Iterable[str]) -> MintedT
         )
     # Its first act opens the account, so the bearer names one.
     account_of(stores)
-    secret, token = tokens.mint_token(
-        _tokens_file(stores), user_id=_holder(stores), name=name, scopes=scopes
-    )
+    secret, token = tokens.mint_token(_tokens_file(stores), user_id=_holder(stores), name=name, scopes=scopes)
     return MintedToken(token=_entry(token), secret=secret)
 
 

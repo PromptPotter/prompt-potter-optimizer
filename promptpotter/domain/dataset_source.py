@@ -28,9 +28,7 @@ class SourceKind(Enum):
 
 def _source_lacks(field: str, said: str) -> PayloadInvalidError:
     return OperatorInputError(
-        f"the definition's `source:` names no `{field}`: {said}.",
-        code="source_incomplete",
-        details={"lacks": field},
+        f"the definition's `source:` names no `{field}`: {said}.", code="source_incomplete", details={"lacks": field}
     )
 
 
@@ -53,14 +51,7 @@ class Source:
         recipe = str(params.pop("recipe", ""))
         if not recipe:
             raise _source_lacks("recipe", f"it names {sorted(section)}")
-        kind = next(
-            (
-                k
-                for k in (SourceKind.HUB, SourceKind.GITHUB, SourceKind.UPLOAD)
-                if k.value in params
-            ),
-            None,
-        )
+        kind = next((k for k in (SourceKind.HUB, SourceKind.GITHUB, SourceKind.UPLOAD) if k.value in params), None)
         if kind is None:
             return cls(recipe, SourceKind.INLINE, "", "", params)
         repo = str(params.pop(kind.value))

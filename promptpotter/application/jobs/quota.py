@@ -25,18 +25,8 @@ from promptpotter.domain.job import (
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import (
-    LaunchRefusalReason,
-    OperatorInputError,
-    QuotaExceededError,
-    RateLimitedError,
-)
-from promptpotter.shared.identity import (
-    CAMPAIGN_BUDGET_CAP,
-    IdentityContext,
-    acting_principal,
-    has_capability,
-)
+from promptpotter.shared.errors import LaunchRefusalReason, OperatorInputError, QuotaExceededError, RateLimitedError
+from promptpotter.shared.identity import CAMPAIGN_BUDGET_CAP, IdentityContext, acting_principal, has_capability
 from promptpotter.shared.worded import Worded
 
 # Per process: survives the request scope, not a restart, and each server grants a stranger its
@@ -83,10 +73,7 @@ def _new_campaign(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> bo
 def _verb_meter(stores: Stores, verb: str) -> _Meter | None:
     if stores.identity.host:
         return None
-    return _Meter(
-        f"{verb}:{stores.identity.user_id}",
-        f"Too many {verb} requests; slow down and retry shortly.",
-    )
+    return _Meter(f"{verb}:{stores.identity.user_id}", f"Too many {verb} requests; slow down and retry shortly.")
 
 
 def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Meter | None:
@@ -95,8 +82,7 @@ def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Met
             if not _new_campaign(stores, holder, hop):
                 return None
             return _Meter(
-                f"launch:{stores.identity.user_id}",
-                "Too many campaign launches; slow down and retry shortly.",
+                f"launch:{stores.identity.user_id}", "Too many campaign launches; slow down and retry shortly."
             )
         case ScoringPass(pass_kind=pass_kind):
             return _verb_meter(stores, pass_kind)
@@ -110,18 +96,11 @@ def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Met
 
 
 def _metered_held(meter: _Meter, now: float) -> float:
-    return _refilled(
-        meter.bucket,
-        burst=settings.USER_RATE_BURST,
-        per_s=settings.USER_RATE_PER_MIN / 60.0,
-        now=now,
-    )
+    return _refilled(meter.bucket, burst=settings.USER_RATE_BURST, per_s=settings.USER_RATE_PER_MIN / 60.0, now=now)
 
 
 @contextmanager
-def slot_rate(
-    stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int
-) -> Iterator[None]:
+def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int) -> Iterator[None]:
     """Refused at the slot door, debited *asked* tokens when its body admits: the caller holds the
     admission gate across both, so no two asks read one bucket; a refused ask spends no token."""
     if (meter := _slot_meter(stores, holder, hop)) is None:
@@ -130,9 +109,7 @@ def slot_rate(
     with _rate_lock:
         held = _metered_held(meter, time.monotonic())
     if held < asked:
-        raise RateLimitedError(
-            meter.refusal, retry_after_s=(asked - held) * 60.0 / settings.USER_RATE_PER_MIN
-        )
+        raise RateLimitedError(meter.refusal, retry_after_s=(asked - held) * 60.0 / settings.USER_RATE_PER_MIN)
     yield
     now = time.monotonic()
     with _rate_lock:
@@ -156,12 +133,9 @@ def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
             "Too many reads, faster than the dashboard polls; slow down and retry shortly.",
             retry_after_s=1 / _READ_PER_S,
         )
-    if not read and not _consume_rate_token(
-        f"write:{principal}", burst=_WRITE_BURST, per_s=_WRITE_PER_S
-    ):
+    if not read and not _consume_rate_token(f"write:{principal}", burst=_WRITE_BURST, per_s=_WRITE_PER_S):
         raise RateLimitedError(
-            "Too many changes in a row; slow down and retry shortly.",
-            retry_after_s=1 / _WRITE_PER_S,
+            "Too many changes in a row; slow down and retry shortly.", retry_after_s=1 / _WRITE_PER_S
         )
 
 
@@ -280,8 +254,7 @@ def set_concurrent_cycles(*, stores: Stores, limit: int) -> User:
     """Refused rather than clamped: a limit written lower than asked is a ceiling nobody chose."""
     if not concurrent_cycles_writable(stores):
         raise OperatorInputError(
-            "This account's concurrent-cycles limit is set by whoever runs this box.",
-            code="concurrency_set_by_host",
+            "This account's concurrent-cycles limit is set by whoever runs this box.", code="concurrency_set_by_host"
         )
     ceiling = settings.MACHINE_RUN_CAPACITY
     if limit > ceiling:
@@ -293,6 +266,4 @@ def set_concurrent_cycles(*, stores: Stores, limit: int) -> User:
             details={"requested": limit, "machine_ceiling": ceiling},
         )
     account_of(stores)
-    return stores.users.update(
-        lambda user: user.model_copy(update={"max_concurrent_cycles": limit})
-    )
+    return stores.users.update(lambda user: user.model_copy(update={"max_concurrent_cycles": limit}))

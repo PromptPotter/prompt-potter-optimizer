@@ -27,9 +27,7 @@ _SAMPLE_ROWS = list[dict[str, Any]]
 
 # Read off the round file's own model, so a row field declared there is counted here.
 _CONNECTOR_ROUND_KEYS = tuple(
-    name
-    for name, field in Round.model_fields.items()
-    if field.annotation in (_SAMPLE_ROWS, dict[str, _SAMPLE_ROWS])
+    name for name, field in Round.model_fields.items() if field.annotation in (_SAMPLE_ROWS, dict[str, _SAMPLE_ROWS])
 )
 
 
@@ -60,9 +58,7 @@ class LeafBytes(StrictModel):
 
     total: int = Field(description="The whole campaign dir: the sum of `leaves`.")
     loop: int = Field(description="What the loop wrote: the leaves `LEAF_INFO` marks `loop`.")
-    leaves: list[LeafShare] = Field(
-        description="Every leaf once, in `Leaf` order, an empty one at 0."
-    )
+    leaves: list[LeafShare] = Field(description="Every leaf once, in `Leaf` order, an empty one at 0.")
 
 
 def _campaign_split(root: Path) -> LeafBytes:
@@ -111,8 +107,7 @@ class UnreadableSandbox(StrictModel):
 
 class WorkspaceStorageResponse(StrictModel):
     total_bytes: int = Field(
-        description="What this account holds on disk — campaigns + other, + the archive home "
-        "when the account owns it"
+        description="What this account holds on disk — campaigns + other, + the archive home when the account owns it"
     )
     archive_home_id: str = Field(
         description="The archive home this account files into and replays from: its own tenant "
@@ -130,9 +125,7 @@ class WorkspaceStorageResponse(StrictModel):
     other_bytes: int = Field(
         description="Everything else under the tenant: sessions, workspace ledger, dataset/backend stores"
     )
-    campaigns: list[WorkspaceStorageEntry] = Field(
-        description="Fattest-first per-campaign totals (active + archived)"
-    )
+    campaigns: list[WorkspaceStorageEntry] = Field(description="Fattest-first per-campaign totals (active + archived)")
     unreadable_sandboxes: list[UnreadableSandbox] | None = Field(
         description="Inner sandboxes whose owner file does not parse, counted in no account's "
         "total: the host's report lists them; null on any other account's, which cannot see them"

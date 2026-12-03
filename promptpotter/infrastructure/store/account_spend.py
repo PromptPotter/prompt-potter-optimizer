@@ -106,11 +106,7 @@ class _Bills:
         return self
 
     def window(self, since: float, until: float) -> list[Bill]:
-        return [
-            bill
-            for bill in self._bills
-            if since <= datetime.fromisoformat(bill.timestamp).timestamp() < until
-        ]
+        return [bill for bill in self._bills if since <= datetime.fromisoformat(bill.timestamp).timestamp() < until]
 
     def billed_since(self, since: str) -> PaidSpend:
         """Summed on from the bill its last ask stood at, in filing order: a read under the
@@ -170,9 +166,7 @@ def account_bill(charges: ChargeBook, *, since: str | None = None) -> PaidSpend:
     return bill._replace(host=bill.host.less(bills.refunded(since)))
 
 
-def billed_under(
-    charges: ChargeBook, roots: Iterable[Path], *, since: str | None
-) -> dict[Path, UserSpend]:
+def billed_under(charges: ChargeBook, roots: Iterable[Path], *, since: str | None) -> dict[Path, UserSpend]:
     """What the host's key billed the account, at or after *since*, for the sends that landed
     under each of *roots* (a run's directory): a landing that drops it refunds that (`Refund`).
     Folded once, held by no index, so a landing's plan writes nothing (no fold snapshot)."""

@@ -15,10 +15,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     RecombinationOffer,
     offers_param,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import (
-    NODE_LAYOUTS,
-    layout_json_schema,
-)
+from promptpotter.application.optimizers.potter.dispatch.layout import NODE_LAYOUTS, layout_json_schema
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
     L1Variant,
@@ -26,12 +23,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 )
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import wire_closed
-from promptpotter.domain.pipeline_schema import (
-    NESTED_PARAM_TYPES,
-    SCHEMA_RENAME_PARAM,
-    PipelineNode,
-    PipelineSchema,
-)
+from promptpotter.domain.pipeline_schema import NESTED_PARAM_TYPES, SCHEMA_RENAME_PARAM, PipelineNode, PipelineSchema
 
 
 def _inline_refs(node: Any, defs: dict[str, dict[str, Any]]) -> Any:
@@ -140,11 +132,7 @@ def build_l1_response_schema(
         node = pipeline_schema.get_node(node_name)
         if node is None or (reachable is not None and node_name not in reachable):
             continue
-        keys = {
-            p
-            for p in keys
-            if offers_param(pipeline_schema, node, p, schema_field_rename=schema_field_rename)
-        }
+        keys = {p for p in keys if offers_param(pipeline_schema, node, p, schema_field_rename=schema_field_rename)}
         # Field ORDER is what this schema teaches, so the groups emit in a fixed sequence, never one sort.
         nested = {p for p in keys if node.param_types.get(p) in NESTED_PARAM_TYPES}
         described = [k for k in node.description_keys if k in keys]
@@ -160,13 +148,8 @@ def build_l1_response_schema(
                 param_props[param] = prop
         # Stated, never a `maxLength`: `validators.py::l1_prose_within_ceiling` rejects past it.
         for key in described:
-            param_props[key] = {
-                "type": "string",
-                "description": f"At most {SCHEMA_DESCRIPTION_MAX_CHARS} characters.",
-            }
-        assert param_props.keys() <= keys, (
-            f"{node_name}: the schema offers a key the node declares no param for"
-        )
+            param_props[key] = {"type": "string", "description": f"At most {SCHEMA_DESCRIPTION_MAX_CHARS} characters."}
+        assert param_props.keys() <= keys, f"{node_name}: the schema offers a key the node declares no param for"
         if not param_props:
             continue
         pp_properties[node_name] = {
@@ -188,11 +171,7 @@ def build_l1_response_schema(
     if loci:
         # Stated, never a `maxLength`: `children.py::length_failures` refuses past it at the mint.
         stated = LENGTH_BUDGET_TEXT.format(length_budget)
-        edits = variant_props["edits"] = {
-            **_said(variant_props["edits"]),
-            "minItems": 1,
-            "description": stated,
-        }
+        edits = variant_props["edits"] = {**_said(variant_props["edits"]), "minItems": 1, "description": stated}
         edit = edits["items"]
         if pooled_fields is None:
             edit["properties"]["at"]["enum"] = list(loci)
@@ -200,10 +179,7 @@ def build_l1_response_schema(
             # One branch per locus: a block id is legal only for the field whose pool lists it.
             edits["items"] = {
                 "anyOf": [
-                    {
-                        **edit,
-                        "properties": _pooled_edit(edit["properties"], locus, pooled_fields[f]),
-                    }
+                    {**edit, "properties": _pooled_edit(edit["properties"], locus, pooled_fields[f])}
                     for locus, f in loci.items()
                 ]
             }

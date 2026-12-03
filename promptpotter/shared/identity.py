@@ -21,8 +21,7 @@ _MAX_SAFE_NAME_LEN = 64
 def safe_name(raw: str) -> SafeName:
     if not raw or not _SAFE_NAME_RE.fullmatch(raw) or len(raw) > _MAX_SAFE_NAME_LEN:
         raise ValueError(
-            f"Invalid identity slug: {raw!r}. "
-            f"Must match [a-zA-Z0-9_-]+ with length <= {_MAX_SAFE_NAME_LEN}."
+            f"Invalid identity slug: {raw!r}. Must match [a-zA-Z0-9_-]+ with length <= {_MAX_SAFE_NAME_LEN}."
         )
     return SafeName(raw)
 
@@ -55,11 +54,7 @@ ACCOUNT_TOKENS_CAP = "account.tokens"
 # The account's own act (its preferences, its consent to the Terms): its owner's alone, so neither a
 # delegate, a bearer nor a blocked account presses it.
 ACCOUNT_SELF_CAP = "account.self"
-OWNER_COMMAND_CAPABILITIES = DELEGABLE_CAPABILITIES | {
-    ACCOUNT_KEYS_CAP,
-    ACCOUNT_TOKENS_CAP,
-    ACCOUNT_SELF_CAP,
-}
+OWNER_COMMAND_CAPABILITIES = DELEGABLE_CAPABILITIES | {ACCOUNT_KEYS_CAP, ACCOUNT_TOKENS_CAP, ACCOUNT_SELF_CAP}
 _NAME_OF_CAPABILITY = {cap: name for name, cap in CAMPAIGN_CAP_BY_NAME.items()}
 
 
@@ -75,9 +70,7 @@ def capabilities_from_names(names: Iterable[str]) -> frozenset[str]:
         if not name:
             continue
         if name not in CAMPAIGN_CAP_BY_NAME:
-            raise ValueError(
-                f"unknown capability {name!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}"
-            )
+            raise ValueError(f"unknown capability {name!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}")
         caps.add(CAMPAIGN_CAP_BY_NAME[name])
     return frozenset(caps)
 
@@ -140,12 +133,7 @@ def require_capability(identity: IdentityContext, capability: str, *, subject: s
     """Raises 404, never 403: the existence-hiding posture (decisions.md § 0005)."""
     if has_capability(identity, capability):
         return
-    logger.warning(
-        "%s denied for principal %s (missing %s)",
-        subject,
-        acting_principal(identity).id,
-        capability,
-    )
+    logger.warning("%s denied for principal %s (missing %s)", subject, acting_principal(identity).id, capability)
     raise NotFoundError("Not found", code="not_found")
 
 

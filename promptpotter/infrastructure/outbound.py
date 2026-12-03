@@ -27,9 +27,7 @@ def n8n_webhook_headers() -> dict[str, str]:
     return {N8N_WEBHOOK_HEADER: settings.N8N_WEBHOOK_SECRET.get_secret_value().strip()}
 
 
-def post_json(
-    url: str, body: dict[str, Any], *, what: str, headers: dict[str, str] | None = None
-) -> bool:
+def post_json(url: str, body: dict[str, Any], *, what: str, headers: dict[str, str] | None = None) -> bool:
     """``True`` only when the receiver took it; never a raise, so a notice cannot fail its caller."""
     try:
         with httpx.Client(timeout=10, verify=tls_context()) as client:

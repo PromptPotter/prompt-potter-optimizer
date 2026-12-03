@@ -80,14 +80,8 @@ def read_run_state(
         return RunState(RunPhase.TERMINAL, producer, stop=last.stop_reading)
     elif asked is not None or declared is RunPhase.PAUSED:
         run = RunState(RunPhase.PAUSED, producer)
-    elif (
-        producer.state is ProducerState.HELD
-        and last is not None
-        and isinstance(last.state, ArmsGate)
-    ):
-        return RunState(
-            RunPhase.GATE, producer, drafts=len(last.state.drafts), held_at=last.timestamp
-        )
+    elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
+        return RunState(RunPhase.GATE, producer, drafts=len(last.state.drafts), held_at=last.timestamp)
     else:
         return RunState(RunPhase.RUNNING if producer.attached else RunPhase.DETACHED, producer)
     if run.run_phase is not RunPhase.PAUSED:
@@ -99,10 +93,7 @@ def read_run_state(
         return run
     return run._replace(
         stop=StopReading(
-            stop_reason=None,
-            cause=PauseCause.COMMAND,
-            detail=f"pause by {asked.issued_by.display}",
-            at=asked.at,
+            stop_reason=None, cause=PauseCause.COMMAND, detail=f"pause by {asked.issued_by.display}", at=asked.at
         )
     )
 
@@ -113,9 +104,7 @@ def _graded(cycle_dir: Path) -> ProducerReading:
     now = time.time()
     silent = None if progress.progressed_at is None else max(0.0, now - progress.progressed_at)
     open_for = None if progress.waiting_since is None else max(0.0, now - progress.waiting_since)
-    if not _beating(cycle_dir) or (
-        open_for is None and silent is not None and silent > WEDGED_AFTER_S
-    ):
+    if not _beating(cycle_dir) or (open_for is None and silent is not None and silent > WEDGED_AFTER_S):
         state = ProducerState.WEDGED
     elif silent is not None and silent <= RECENT_STEP_S:
         state = ProducerState.LIVE
@@ -132,12 +121,7 @@ def _claimed(cycle_dir: Path, jobs_dir: Path, own_job: str | None = None) -> Lau
 
 
 def derive_run_state(
-    cycle_dir: Path,
-    inbox: Controls,
-    jobs_dir: Path,
-    *,
-    own_hold: bool = False,
-    own_job: str | None = None,
+    cycle_dir: Path, inbox: Controls, jobs_dir: Path, *, own_hold: bool = False, own_job: str | None = None
 ) -> RunState:
     """*own_hold*: the reader holds the producer lock itself, so the hold is no producer's and a
     run declared RUNNING with no live claim reads SILENT. *own_job*: the reader's, whose claim is
@@ -165,9 +149,4 @@ def producer_stamps(cycle_dir: Path, jobs_dir: Path) -> tuple[object, ...]:
     """What moves `derive_run_state` that no write stamps: both locks' liveness (a producer's death
     unlinks nothing), the beat's edge (a pass that dies writes nothing) and its claim, which ends
     with its job's producer."""
-    return (
-        cycle_held(cycle_dir),
-        pass_held(cycle_dir),
-        _beating(cycle_dir),
-        _claimed(cycle_dir, jobs_dir),
-    )
+    return (cycle_held(cycle_dir), pass_held(cycle_dir), _beating(cycle_dir), _claimed(cycle_dir, jobs_dir))

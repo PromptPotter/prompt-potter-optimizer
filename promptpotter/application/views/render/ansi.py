@@ -19,10 +19,7 @@ from promptpotter.application.views.render.primitives import (
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
-from promptpotter.domain.candidate_diff import (
-    group_diff_keys,
-    loci_text,
-)
+from promptpotter.domain.candidate_diff import group_diff_keys, loci_text
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
@@ -74,19 +71,14 @@ def _render_init_exit(v: InitClosed) -> str:
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
     if v.cached_rounds > 0:
-        out.append(
-            f"    Resuming round {v.resumed_from_round} "
-            f"({v.cached_rounds} prior rounds cached){suffix}"
-        )
+        out.append(f"    Resuming round {v.resumed_from_round} ({v.cached_rounds} prior rounds cached){suffix}")
     else:
         tail = f"  — starting at round {v.resumed_from_round}{suffix}"
         out.append(f"    Starting fresh (no prior rounds for this cycle){tail}")
     return "\n".join(out)
 
 
-def render_round_start(
-    v: ProposeOpened, round_num: int | None, parent: Round, schema: PipelineSchema
-) -> str:
+def render_round_start(v: ProposeOpened, round_num: int | None, parent: Round, schema: PipelineSchema) -> str:
     """*parent* is the round the parent last ended (``parent_round``): its head and its level."""
     round_label = (
         f"ROUND {round_num}  {v.lives.bar}"
@@ -137,10 +129,7 @@ def render_population(
     parent_flat = _flat(_head(parent), schema)
     columns = [("Start", _flat(_head(origin), schema)), ("Parent", parent_flat)]
     columns.extend(
-        (
-            arm.label,
-            parent_flat | loci_text(arm.individual.loci()) | _prompt_flat(arm.individual, schema),
-        )
+        (arm.label, parent_flat | loci_text(arm.individual.loci()) | _prompt_flat(arm.individual, schema))
         for arm in arms
     )
     return "\n".join(
@@ -173,9 +162,7 @@ def _flat(arm: Concluded, schema: PipelineSchema) -> dict[str, str]:
 def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str, str]:
     """Its prompt fields and shots, then each prompt node's whole render as ``<node>.prompt``."""
     rendered = {Locus(n.name, "prompt").name: individual.render(n) for n in schema.prompt_nodes()}
-    held = {
-        locus: v for locus, v in individual.loci().items() if schema.locus_kind(*locus) != "config"
-    }
+    held = {locus: v for locus, v in individual.loci().items() if schema.locus_kind(*locus) != "config"}
     return loci_text(held) | rendered
 
 
@@ -192,18 +179,12 @@ _ROWS_RAN_WORDS: dict[RowsRan, str] = {
 
 
 def render_round_verdict(
-    v: Round,
-    basis: Sequence[str],
-    level: AbilityReading | None,
-    *,
-    cell_formula: CellFormula | None,
+    v: Round, basis: Sequence[str], level: AbilityReading | None, *, cell_formula: CellFormula | None
 ) -> str:
     """Never re-chosen by a point estimate here, which could name another arm than the one kept."""
     # Less the proposals an invariant collapsed: they burned no call.
     arms = [
-        row.reading
-        for row in v.ranked()
-        if collapse_reason(v.arms[row.reading.arm.key].validation_failures) is None
+        row.reading for row in v.ranked() if collapse_reason(v.arms[row.reading.arm.key].validation_failures) is None
     ]
     out: list[str] = [""]
     if board := _scoreboard(arms):
@@ -216,9 +197,7 @@ def render_round_verdict(
     fitness = None if fold is None else fold.fitness
     composite = None if fold is None else fold.composite_fitness
     comp_tag = (
-        f"  composite_fitness={composite:.4f}"
-        if show_inline and composite is not None and composite != fitness
-        else ""
+        f"  composite_fitness={composite:.4f}" if show_inline and composite is not None and composite != fitness else ""
     )
 
     headline = fold_fitness_text(fold)
@@ -229,10 +208,7 @@ def render_round_verdict(
     pair = None if v.election is None else v.election.deciding_pair
     if v.election is not None and (stated := v.election.reelection) is not None:
         ended_on = "" if (head := v.head) is None else head.label
-        out.append(
-            f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: "
-            f"{stated.reason}{comp_tag}"
-        )
+        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}{comp_tag}")
     elif v.improved:
         # The reading the round was decided on, never the pick's own draw beside it.
         ended_on = "" if (head := v.head) is None else head.label
@@ -241,10 +217,7 @@ def render_round_verdict(
     elif ending is RoundEnding.MOVED:
         detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
         ended_on = "" if (head := v.head) is None else head.label
-        out.append(
-            f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline}"
-            f" ({', '.join(detail)}){comp_tag}"
-        )
+        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
     else:
         detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]
         out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)}){comp_tag}")
@@ -252,10 +225,7 @@ def render_round_verdict(
         out.append(f"  {DIM}decided on: {pair.decided_text}{RESET}")
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
     if level is not None and (caveat := level.caveat) is not None:
-        out.append(
-            f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET}"
-            f" {DIM}[{caveat.value}]{RESET}"
-        )
+        out.append(f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET} {DIM}[{caveat.value}]{RESET}")
     out.extend(f"  {line}" for line in basis)
 
     if not show_inline and fold is not None and composite is not None:
@@ -279,9 +249,7 @@ def _fact_text(fact: StepFact) -> str:
         case TextFact():
             return fact.value.replace("\n", " ") or "(none given)"
         case SettingsFact():
-            return ", ".join(
-                f"{k}={v:g}" if isinstance(v, float) else f"{k}={v}" for k, v in fact.value.items()
-            )
+            return ", ".join(f"{k}={v:g}" if isinstance(v, float) else f"{k}={v}" for k, v in fact.value.items())
         case _:
             assert_never(fact)
 
@@ -291,25 +259,18 @@ def _fact_lines(facts: Mapping[str, StepFact | None], *, cut: bool) -> list[str]
     not said."""
     said = {name: _fact_text(fact) for name, fact in facts.items() if fact is not None}
     width = max(map(len, said), default=0)
-    return [
-        f"{k:<{width}}  {truncate(text, 60, '...') if cut else text}" for k, text in said.items()
-    ]
+    return [f"{k:<{width}}  {truncate(text, 60, '...') if cut else text}" for k, text in said.items()]
 
 
 def _render_step_enter(phase: str, v: StepOpened) -> str:
     title = phase.replace("_", " ").upper()
-    return "\n" + _node_block(
-        title, *_fact_lines(v.facts, cut=True), f"{v.activity}...", label_right=v.node
-    )
+    return "\n" + _node_block(title, *_fact_lines(v.facts, cut=True), f"{v.activity}...", label_right=v.node)
 
 
 def _render_step_exit(phase: str, v: StepClosed) -> str:
     if not v.facts:
         return ""
-    out = [
-        f"  {GREEN}✓{RESET} {phase.replace('_', ' ')}",
-        *(f"    {line}" for line in _fact_lines(v.facts, cut=False)),
-    ]
+    out = [f"  {GREEN}✓{RESET} {phase.replace('_', ' ')}", *(f"    {line}" for line in _fact_lines(v.facts, cut=False))]
     if v.audit is not None:
         out.append(
             f"  {CYAN}{v.audit} call{RESET} {DIM}→ GET …/rounds/N/audit"
@@ -318,9 +279,7 @@ def _render_step_exit(phase: str, v: StepClosed) -> str:
     return "\n".join(out)
 
 
-def to_text(
-    phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpened | StepOpened | StepClosed
-) -> str:
+def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpened | StepOpened | StepClosed) -> str:
     """A propose act reads the round's arms besides (`render_round_start`, `render_population`)."""
     match act:
         case InitOpened():
@@ -367,15 +326,10 @@ def render_spend_breakdown(spend: SpendRollup) -> list[str]:
         lines.append("  spend by scoring pass:")
         lines += [row("outside every pass" if r is None else r, b) for r, b in by_pass]
     for header, by_node in (("node", spend.by_node), ("nested run's node", spend.by_nested_node)):
-        sent = sorted(
-            ((n, b) for n, b in by_node.items() if b.input_tokens), key=lambda kv: -kv[1].sent_usd
-        )
+        sent = sorted(((n, b) for n, b in by_node.items() if b.input_tokens), key=lambda kv: -kv[1].sent_usd)
         if sent:
             lines.append(f"  spend by {header}:")
-            lines += [
-                f"{row(n, b)} · {b.input_tokens} input tokens · prefix cache {b.prefix.badge}"
-                for n, b in sent
-            ]
+            lines += [f"{row(n, b)} · {b.input_tokens} input tokens · prefix cache {b.prefix.badge}" for n, b in sent]
     return lines
 
 
@@ -399,16 +353,10 @@ def render_pass_graded(v: PassGradedRecord) -> str:
     if reading is None:
         cut = v.verification.stop
         stop = "" if cut is None else f": {cut.cause.value}"
-        return (
-            f"  {YELLOW}{v.verification.kind}: no reading — "
-            f"{READING_STATE_INFO[v.state].label}{stop}{RESET}"
-        )
+        return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
     level = reading.level
     value = "—" if level is None else f"{level.value:.3f}"
-    return (
-        f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on "
-        f"{reading.n} held-out rows{RESET}"
-    )
+    return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"
 
 
 def render_noise_band(v: PassGradedRecord) -> str:
@@ -443,11 +391,7 @@ def render_sp_diff(
     parent = columns_in[1][1]
     clone_labels = {label for label, flat in columns_in[2:] if flat == parent}
     columns: list[tuple[str, dict[str, str]]] = [
-        (
-            f"{label}[clone]" if label in clone_labels else label,
-            flat,
-        )
-        for label, flat in columns_in
+        (f"{label}[clone]" if label in clone_labels else label, flat) for label, flat in columns_in
     ]
 
     warning_lines: list[str] = []
@@ -523,18 +467,13 @@ def render_sp_diff(
     col_w: list[int] = []
     for ci in range(n_cols):
         label_w = len(columns[ci][0])
-        cell_w = max(
-            (len(cells[ci]) for _, rows in rendered_groups for _, cells in rows),
-            default=0,
-        )
+        cell_w = max((len(cells[ci]) for _, rows in rendered_groups for _, cells in rows), default=0)
         col_w.append(max(label_w, cell_w) + 2)
 
     out: list[str] = list(warning_lines)
     r_label = f"Round {round_num}" if round_num is not None else "SPs"
     out.append(_node_line(f"{CYAN}{r_label} SPs:{RESET}"))
-    hdr = f"{'':>{max_key}}  " + "".join(
-        f"{label:<{col_w[ci]}}" for ci, (label, _) in enumerate(columns)
-    )
+    hdr = f"{'':>{max_key}}  " + "".join(f"{label:<{col_w[ci]}}" for ci, (label, _) in enumerate(columns))
     out.append(_node_line(hdr))
 
     for node_name, rows in rendered_groups:
@@ -558,10 +497,6 @@ def render_sp_diff(
         key_w = max(len(" ".join(sorted(keys))) for _, keys, _ in legend.values())
         for code, (n_bytes, keys, cols) in legend.items():
             names = " ".join(sorted(keys))
-            out.append(
-                _node_line(
-                    f"  {code} {names:<{key_w}}  {n_bytes:>7,} B  {DIM}{' '.join(cols)}{RESET}"
-                )
-            )
+            out.append(_node_line(f"  {code} {names:<{key_w}}  {n_bytes:>7,} B  {DIM}{' '.join(cols)}{RESET}"))
 
     return "\n".join(out)

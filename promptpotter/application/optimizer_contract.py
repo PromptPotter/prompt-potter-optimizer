@@ -24,14 +24,7 @@ from typing import (
     runtime_checkable,
 )
 
-from pydantic import (
-    AfterValidator,
-    BaseModel,
-    ConfigDict,
-    Field,
-    InstanceOf,
-    ValidationError,
-)
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, ValidationError
 
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
@@ -47,13 +40,7 @@ from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.origin_panel import Decided, Reelection, RoundEnding
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-    UnreadPair,
-)
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, UnreadPair
 from promptpotter.domain.phase_acts import Coupling, StepFact
 from promptpotter.domain.pipeline_params import lay_nodes, node_config_path
 from promptpotter.domain.pipeline_schema import (
@@ -119,9 +106,7 @@ class RewriteKnobs(StrictModel):
 
 class ShotKnobs(StrictModel):
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=0,
-        description="The most shots an individual this node writes may carry; 0 withdraws the "
-        "demo pool from it.",
+        ge=0, description="The most shots an individual this node writes may carry; 0 withdraws the demo pool from it."
     )
 
 
@@ -234,9 +219,7 @@ class Lineage(CycleRead, Protocol):
     def stood_on_reading(self, at: RoundArm) -> PairedReading:
         """*at*'s arm (`b`) over the arm the line stands on (`a`), on the cells both hold."""
 
-    def reelected(
-        self, at: RoundArm, reelection: Reelection, reading: ReadPair
-    ) -> RoundClosedRecord:
+    def reelected(self, at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
         """Round *at* restated as ending ``reelected`` on its arm, on the *reading* it stood on."""
 
     def branch_round(self, *, changing: bool) -> int | ForkDecline:
@@ -354,11 +337,7 @@ class Calls(CycleRead, Protocol):
 
     async def ask(self, prompt: str, idx: int | None = None) -> str: ...
     async def answer[M: BaseModel](
-        self,
-        reply: type[M],
-        filled: FilledPrompt,
-        *,
-        response_schema: dict[str, Any] | None = None,
+        self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
     ) -> M:
         """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
 
@@ -410,9 +389,7 @@ class Replay(CycleRead, Protocol):
 class Progress(CycleRead, Protocol):
     """What the operator watches it do: its phases and its race's standing."""
 
-    def phase(
-        self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed
-    ) -> None: ...
+    def phase(self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed) -> None: ...
     def race_standing(self, snapshot: RaceSnapshot) -> None: ...
 
 
@@ -483,9 +460,7 @@ class NodeMember(Protocol):
     def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         return ()
 
-    def round_facts(
-        self, _selected: SelectedOptimizer, _round_result: Round
-    ) -> list[OptimizerFact]:
+    def round_facts(self, _selected: SelectedOptimizer, _round_result: Round) -> list[OptimizerFact]:
         """Read off the round file ALONE; the close stamps the roster's as ``Round.optimizer_facts``."""
         return []
 
@@ -859,9 +834,7 @@ class Selector(NodeMember, Protocol):
     def elects_partial(self) -> bool:
         """Whether ``select`` CAN elect on panels a budget stop cut short; whether the round MAY is ``panel_gate``'s. Neither, and the cut round is unwound."""
 
-    def parent_cells(
-        self, _ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]
-    ) -> list[Sample]:
+    def parent_cells(self, _ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the parent on: all an arm's lift against it can pair on."""
         return panel.read_on(rows)
 
@@ -873,9 +846,7 @@ class Selector(NodeMember, Protocol):
         """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""
         return None
 
-    def covered(
-        self, _selected: SelectedOptimizer, cells: CellSheet, _parent: Collection[str]
-    ) -> int:
+    def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _parent: Collection[str]) -> int:
         """The cells of an arm the round's coverage floor counts, so whether ``select`` can read it
         at all (a cut round none clears is unwound): every scored one, *parent* holding the cells
         the parent answered."""
@@ -909,15 +880,9 @@ class RankingSelector(Selector, Protocol):
         ranking, incumbent = self.rank(ctx, measured), measured.parent.key
         top = max(ranking.standing.values(), default=None)
         leaders = {cid for cid, score in ranking.standing.items() if score == top}
-        crown = (
-            None
-            if incumbent in leaders
-            else next((key for key in ranking.arms if key in leaders), None)
-        )
+        crown = None if incumbent in leaders else next((key for key in ranking.arms if key in leaders), None)
         if leaders and incumbent not in leaders and crown is None:
-            raise ValueError(
-                f"{self.name}: the best standing is neither the incumbent nor this round's"
-            )
+            raise ValueError(f"{self.name}: the best standing is neither the incumbent nor this round's")
         challengers = {key: s for key, s in ranking.arms.items() if key != incumbent}
         return Selection(
             leading=crown or max(challengers, key=challengers.__getitem__, default=None),
@@ -925,9 +890,7 @@ class RankingSelector(Selector, Protocol):
             electable=len(measured.electable),
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.
-            deciding_pair=UnreadPair.of(
-                ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name
-            ),
+            deciding_pair=UnreadPair.of(ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
         )
 
 
@@ -939,9 +902,7 @@ def eliminated_arms(round_result: Round) -> int:
 class Survivor(NodeMember, Protocol):
     """Survival, walked after the selector: what of its ranking the next round carries."""
 
-    def survive(
-        self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]
-    ) -> Sequence[OptSearchPoint]: ...
+    def survive(self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]) -> Sequence[OptSearchPoint]: ...
 
 
 class MintFacts(NamedTuple):
@@ -959,9 +920,7 @@ class Initializer(NodeMember, Protocol):
     @property
     def pool(self) -> type[Pool]: ...
 
-    def starting_content(
-        self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf
-    ) -> object:
+    def starting_content(self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf) -> object:
         """What it can seed from beside the run's own data, which ``Treatment.behaviour`` hashes: only what ``active`` keeps of what *admits* lets in off *shelf*."""
 
     def active(self, selected: SelectedOptimizer) -> list[str]: ...
@@ -972,9 +931,7 @@ class Initializer(NodeMember, Protocol):
     def held(self, selected: SelectedOptimizer, mint: MintFacts | None) -> list[PoolEntry]:
         """The entries an ``active`` path may name: at load with no *mint*, every one any run admits."""
 
-    def refusal(
-        self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None
-    ) -> str | None:
+    def refusal(self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None) -> str | None:
         """At load with ``mint`` ``None``, again before the mint."""
 
     def initialize(self, ctx: NodeContext) -> None: ...
@@ -1005,11 +962,7 @@ class Reviewer(NodeMember, Protocol):
     """The member whose reading the readout's review prints; a roster holds at most one, and none says N/A."""
 
     def review(
-        self,
-        rounds: list[Round],
-        audits: list[RoundAudit | None],
-        *,
-        context_object: list[str],
+        self, rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str]
     ) -> ReviewReading: ...
 
 
@@ -1038,9 +991,7 @@ def _member_kind(kind: NodeKind) -> NodeKind:
 class _MemberShape(BaseModel):
     """A member's declarations as types; `_validate` then checks the rules between them."""
 
-    model_config = ConfigDict(
-        strict=True, extra="forbid", from_attributes=True, arbitrary_types_allowed=True
-    )
+    model_config = ConfigDict(strict=True, extra="forbid", from_attributes=True, arbitrary_types_allowed=True)
     name: Annotated[str, Field(min_length=1)]
     kind: Annotated[NodeKind, AfterValidator(_member_kind)]
     knobs: type[StrictModel]
@@ -1061,9 +1012,7 @@ def _validate(obj: object, origin: str) -> NodeMember:
     except ValidationError as exc:
         raise RuntimeError(f"{where}: {exc}") from exc
     sees, draws, knobs = shape.sees, shape.draws, shape.knobs
-    if unregistered := [
-        k.__name__ for k in (*shape.reads, *shape.writes, *draws) if not k.__dict__.get("kind")
-    ]:
+    if unregistered := [k.__name__ for k in (*shape.reads, *shape.writes, *draws) if not k.__dict__.get("kind")]:
         raise RuntimeError(f"{where}: {unregistered} name no registered `kind`.")
     if unread := [s.__name__ for s in sees if CycleRead not in s.__mro__[1:]]:
         raise RuntimeError(f"{where}: `sees` names {unread}, which are no CycleRead kinds.")
@@ -1072,9 +1021,7 @@ def _validate(obj: object, origin: str) -> NodeMember:
         raise RuntimeError(f"{where}: " + "; ".join(refused) + ".")
     reached = {knobs, *(getattr(c, "knobs", None) for c in shape.consults)}
     if not all(d.knobs in reached and d.knob in d.knobs.model_fields for d in draws.values()):
-        raise RuntimeError(
-            f"{where}: each draw names a knob of its own or a consulted member's knobs."
-        )
+        raise RuntimeError(f"{where}: each draw names a knob of its own or a consulted member's knobs.")
     if Children in sees and Lineage not in sees and DemoPool not in draws:
         raise RuntimeError(
             f"{where}: a child's shots are granted by the `DemoPool` its writer draws or what its "
@@ -1129,15 +1076,11 @@ def llm_nodes() -> Mapping[str, LlmNode]:
     return {name: found for name, found in NODE_MEMBERS.table.items() if isinstance(found, LlmNode)}
 
 
-def unfit_pipeline(
-    selected: SelectedOptimizer, schema: PipelineSchema, connector: str
-) -> str | None:
+def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connector: str) -> str | None:
     """Why *selected* cannot write the prompt nodes *connector* declares in *schema*, asked before
     a mint spends; ``None`` where it can."""
     prompt_nodes = schema.prompt_nodes()
-    if not any(n.open_prompt_fields for n in prompt_nodes) and not any(
-        schema.node_param_keys().values()
-    ):
+    if not any(n.open_prompt_fields for n in prompt_nodes) and not any(schema.node_param_keys().values()):
         prompts = (
             "every prompt field is held"
             if prompt_nodes

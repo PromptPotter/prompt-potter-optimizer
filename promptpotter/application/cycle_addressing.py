@@ -15,10 +15,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.session_pointer import (
-    active_pointer_exists,
-    read_active_pointer,
-)
+from promptpotter.infrastructure.store.session_pointer import active_pointer_exists, read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 
@@ -38,10 +35,7 @@ def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:
 def launched(stores: Stores) -> CycleHop:
     """`latest_launch` for a terminal verb naming no campaign, refused where nothing ran."""
     if (hop := latest_launch(stores)) is None:
-        refusal = NotFoundError(
-            "No active cycle — name its campaign and cycle, or start one.",
-            next_acts=(MINT_FRESH,),
-        )
+        refusal = NotFoundError("No active cycle — name its campaign and cycle, or start one.", next_acts=(MINT_FRESH,))
         refusal.add_note(no_dataset_hint(stores))
         raise refusal
     return hop
@@ -64,10 +58,7 @@ def _created_at(stores: Stores, hop: CycleHop) -> str:
 def _exhibit_head(stores: Stores) -> CycleHop | None:
     """The head of the exhibit's line, where the caller follows it (`exhibit.py::exhibit_stores`)."""
     exhibit = exhibit_stores(stores)
-    if (
-        exhibit is None
-        or (campaign := exhibit.campaigns.load_campaign(settings.EXHIBIT_CAMPAIGN)) is None
-    ):
+    if exhibit is None or (campaign := exhibit.campaigns.load_campaign(settings.EXHIBIT_CAMPAIGN)) is None:
         return None
     return exhibit.campaigns.line(campaign.root_hop)[-1]
 
@@ -108,9 +99,7 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
 
 
 def _nothing_followed() -> Said:
-    exhibit = (
-        ', else the host\'s exhibit while "Try & learn" is on' if settings.EXHIBIT_CAMPAIGN else ""
-    )
+    exhibit = ', else the host\'s exhibit while "Try & learn" is on' if settings.EXHIBIT_CAMPAIGN else ""
     return Said(
         key="nothing_followed",
         tone="quiet",
@@ -132,8 +121,7 @@ def _ambiguity_refused(needle: str, matches: list[str], what: str) -> list[str]:
     """Refuses on ambiguity: picking one of several is worse than resolving none."""
     if len(matches) > 1:
         raise BadRequestError(
-            f"{needle!r} matches {len(matches)} {what}: {_listed(matches)}. Pass the full id.",
-            code="ambiguous_id",
+            f"{needle!r} matches {len(matches)} {what}: {_listed(matches)}. Pass the full id.", code="ambiguous_id"
         )
     return matches
 
@@ -186,9 +174,7 @@ def cycle_target(stores: Stores, campaign: str, cycle: str) -> CycleHop:
         if not matches:
             raise NotFoundError(f"no campaign matches {campaign!r}.")
         campaign_id = matches[0]
-        return CycleHop(
-            campaign_id=campaign_id, cycle_id=resolve_cycle_id(stores, campaign_id, cycle or None)
-        )
+        return CycleHop(campaign_id=campaign_id, cycle_id=resolve_cycle_id(stores, campaign_id, cycle or None))
     hop = launched(stores)
     cycle_id = resolve_cycle_id(stores, hop.campaign_id, cycle) if cycle else hop.cycle_id
     return CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id)

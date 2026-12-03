@@ -7,21 +7,12 @@ from promptpotter.application.commands.dispatcher import Applier, DispatchedToDr
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
-from promptpotter.application.pipeline_resolve import (
-    draft_pipeline,
-    draft_source,
-    source_served,
-)
+from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_payloads import ResolveOriginPayload
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.errors import (
-    ConflictError,
-    OptimizerTimeoutError,
-    PotterError,
-    ServiceUnavailableError,
-)
+from promptpotter.shared.errors import ConflictError, OptimizerTimeoutError, PotterError, ServiceUnavailableError
 
 # The refusal of a turn no draft owes: a door that sent an empty answer reads it as "no turn".
 RESOLVER_NOT_OWED = "resolver_not_owed"
@@ -57,9 +48,7 @@ class ResolveOriginResponse(StrictModel):
     draft: DraftCampaignWire
 
 
-async def resolve_origin(
-    dispatched: DispatchedToDraft[ResolveOriginPayload],
-) -> Applier[ResolveOriginResponse]:
+async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) -> Applier[ResolveOriginResponse]:
     stores = dispatched.dispatcher.stores
     draft_id = dispatched.payload.draft_id
     draft = owned_draft(stores, draft_id)

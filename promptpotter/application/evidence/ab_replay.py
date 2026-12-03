@@ -8,10 +8,7 @@ from typing import TYPE_CHECKING
 from pydantic import computed_field
 
 from promptpotter.application.bench.resume import ReplayMismatch, replay_verdict
-from promptpotter.application.mask.divergence import (
-    Divergence,
-    find_divergences,
-)
+from promptpotter.application.mask.divergence import Divergence, find_divergences
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.strict_model import FrozenModel

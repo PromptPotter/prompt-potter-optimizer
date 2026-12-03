@@ -26,9 +26,7 @@ from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import acting_principal
 
 
-async def change_run_limits(
-    dispatched: DispatchedToCycle[ChangeRunLimitsPayload],
-) -> Applier[ArmedCaps]:
+async def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> Applier[ArmedCaps]:
     """Answers the caps as ARMED, each against its own book: a clamp is said where it was made."""
     dispatcher, at, change = dispatched.dispatcher, dispatched.at, dispatched.payload
 
@@ -47,9 +45,7 @@ async def limits_armed(replaying: Replaying[ChangeRunLimitsPayload]) -> ArmedCap
     return await asyncio.to_thread(current_caps, replaying.stores, hop)
 
 
-def _change_budget(
-    dispatcher: CommandDispatcher, at: CampaignCycle, change: ChangeRunLimitsPayload
-) -> bool:
+def _change_budget(dispatcher: CommandDispatcher, at: CampaignCycle, change: ChangeRunLimitsPayload) -> bool:
     stores = dispatcher.stores
     return change_budget(
         change.budget,
@@ -74,9 +70,7 @@ async def _apply_change_run_limits(
         await asyncio.to_thread(dispatcher.stores.campaigns.act, at.hop, ArmAct.SET_LIMITS)
 
 
-async def set_concurrent_cycles(
-    dispatched: Dispatched[SetConcurrentCyclesPayload],
-) -> Applier[object]:
+async def set_concurrent_cycles(dispatched: Dispatched[SetConcurrentCyclesPayload]) -> Applier[object]:
     stores, limit = dispatched.dispatcher.stores, dispatched.payload.max_concurrent_cycles
 
     async def _apply() -> None:

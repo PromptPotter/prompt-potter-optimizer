@@ -71,15 +71,7 @@ from factories import (
 )
 from fastapi import Response
 from offline_run import campaign_config
-from offline_world import (
-    NOT_A_KEY,
-    PROVIDER_KEYS,
-    FakeBackend,
-    Hang,
-    Router,
-    Said,
-    completion,
-)
+from offline_world import NOT_A_KEY, PROVIDER_KEYS, FakeBackend, Hang, Router, Said, completion
 from pydantic import BaseModel, Field, SecretStr, ValidationError
 from world import Shared, World, mint_now, minted_now, minted_plans, shared_run
 
@@ -89,12 +81,7 @@ from promptpotter.application.account import account_of, local_stores, set_coupo
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.bench.fork import cut_operator_fork, stand_held_budget
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
-from promptpotter.application.commands.dispatcher import (
-    Applier,
-    CommandCall,
-    CommandDispatcher,
-    DispatchedToCycle,
-)
+from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
 from promptpotter.application.commands.limits_and_queue import change_run_limits
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.datasets import ingest
@@ -145,12 +132,7 @@ from promptpotter.application.jobs.launcher.admission import (
     sends_on,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec
-from promptpotter.application.jobs.launcher.opening import (
-    Opening,
-    open_spend_book,
-    release_run,
-    slotless_opening,
-)
+from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, release_run, slotless_opening
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import reclaim_orphan_sandboxes, sweep
 from promptpotter.application.jobs.registry import JobRegistry
@@ -175,11 +157,7 @@ from promptpotter.application.scoring.sample_measurement import (
     measure_sample,
     measured_cell_price,
 )
-from promptpotter.application.served_dashboard import (
-    ServedDashboard,
-    current_caps,
-    served_dashboard,
-)
+from promptpotter.application.served_dashboard import ServedDashboard, current_caps, served_dashboard
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -188,10 +166,7 @@ from promptpotter.domain.arms import CutKind, Measuring
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignCycle, Optimize, RunDeclaration, ceiling_meter
-from promptpotter.domain.campaign_config import (
-    CAMPAIGN_RULE,
-    CampaignConfig,
-)
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandRecord
@@ -225,20 +200,10 @@ from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.fork import ConfigOverrides, ForkRemainder, ForkTrigger, RebaseRequest
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.hierarchy import HierarchyCampaign
-from promptpotter.domain.job import (
-    CampaignLaunch,
-    EmbeddedRun,
-    Job,
-    LaunchMove,
-    PaidCall,
-)
+from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, Job, LaunchMove, PaidCall
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import InnerCells, PinnedCell
-from promptpotter.domain.l4.proxies import (
-    OuterSampleProxies,
-    inner_cell_facts,
-    inner_cell_report,
-)
+from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
 from promptpotter.domain.money_admit import (
     AllowanceState,
@@ -252,14 +217,7 @@ from promptpotter.domain.money_admit import (
 from promptpotter.domain.money_fold import Money, MoneyFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import (
-    STOP_REASON_INFO,
-    CampaignPhase,
-    PauseCause,
-    StopOutcome,
-    StopReason,
-    worst_exit,
-)
+from promptpotter.domain.phases import STOP_REASON_INFO, CampaignPhase, PauseCause, StopOutcome, StopReason, worst_exit
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
@@ -280,12 +238,7 @@ from promptpotter.domain.records.money import (
     claim_id,
 )
 from promptpotter.domain.records.passes import Draw
-from promptpotter.domain.records.rounds import (
-    ArmRecord,
-    RoundClosedRecord,
-    RoundEnteredRecord,
-    RoundWarningRecord,
-)
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundEnteredRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.run_handles import Spawner
@@ -321,19 +274,10 @@ from promptpotter.infrastructure.llm.capabilities import (
 )
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
 from promptpotter.infrastructure.llm.openai_compat import ChatReply, ReportedUsage
-from promptpotter.infrastructure.llm.pricing import (
-    PriceTier,
-    Rate,
-    RateCeiling,
-)
+from promptpotter.infrastructure.llm.pricing import PriceTier, Rate, RateCeiling
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
-from promptpotter.infrastructure.llm.send_pacing import (
-    SEND_ATTEMPTS,
-    Backpressure,
-    SendBudget,
-    report_throttle_stall,
-)
+from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, Backpressure, SendBudget, report_throttle_stall
 from promptpotter.infrastructure.llm.spend_book import (
     Admission,
     Billed,
@@ -346,35 +290,16 @@ from promptpotter.infrastructure.llm.spend_book import (
     reserved,
     spend_counts,
 )
-from promptpotter.infrastructure.llm.wallet import (
-    account_stores,
-    keyed_client,
-    paying_key,
-    provider_send,
-)
+from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, paying_key, provider_send
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle, this_producer
-from promptpotter.infrastructure.run_scope import (
-    rescope,
-    scoped,
-)
+from promptpotter.infrastructure.run_scope import rescope, scoped
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store import io
-from promptpotter.infrastructure.store.account_spend import (
-    account_bill,
-    campaign_spend,
-    spent_under,
-    workspace_bank,
-)
+from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend, spent_under, workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.command_log import CommandBook, CommandLog
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
-from promptpotter.infrastructure.store.io import (
-    read_lines,
-    rmtree_robust,
-    take_lock,
-    write_jsonl,
-    write_yaml,
-)
+from promptpotter.infrastructure.store.io import read_lines, rmtree_robust, take_lock, write_jsonl, write_yaml
 from promptpotter.infrastructure.store.layout import (
     CampaignLayout,
     CycleLayout,
@@ -383,13 +308,7 @@ from promptpotter.infrastructure.store.layout import (
     draft_dirs,
 )
 from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import (
-    LedgerIndex,
-    Projection,
-    ledger_log,
-    money_on,
-    read_line,
-)
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, ledger_log, money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE, ChargeBook
@@ -488,14 +407,7 @@ def _armed(stores: Stores, hop: CycleHop | None, held: HeldBudget) -> SpendBook:
     there first, as admission lands it, unless one already stands."""
     if hop is not None and stores.campaigns.holds(hop).holder is None:
         claimed(stores, hop, held.job_id, held.share)
-    return open_spend_book(
-        held,
-        stores=stores,
-        hop=hop,
-        meters="bill",
-        opened=time.monotonic(),
-        live=hop is not None,
-    )
+    return open_spend_book(held, stores=stores, hop=hop, meters="bill", opened=time.monotonic(), live=hop is not None)
 
 
 def _budgeted(budget: Budget) -> CampaignConfig:
@@ -534,8 +446,7 @@ def _opened(stores: Stores, net: Router) -> tuple[Launch, CampaignConfig]:
 
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(
-            runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)),
-            stores=stores,
+            runnable_definition(resolve_dataset(stores, LAUNCHED_DATASET)), stores=stores
         ) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
             return laid_session(session, ConfigLayers.of(session.dataset, None))
@@ -641,12 +552,7 @@ _EVERY_FIELD: dict[str, Any] = {
 
 
 def _listed(input_usd: float, output_usd: float, lister: str, **tiers: float) -> dict[str, Any]:
-    return {
-        "input_cost_per_token": input_usd,
-        "output_cost_per_token": output_usd,
-        "litellm_provider": lister,
-        **tiers,
-    }
+    return {"input_cost_per_token": input_usd, "output_cost_per_token": output_usd, "litellm_provider": lister, **tiers}
 
 
 # Upstream's rows, as its fetch strips them.
@@ -671,17 +577,13 @@ _LISTED_RATES: dict[str, dict[str, Any]] = {
 
 
 @pytest.fixture
-def listed_rates(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: Router
-) -> Iterator[None]:
+def listed_rates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, offline: Router) -> Iterator[None]:
     """The world's price list, fetched over an empty floor."""
     offline.rates = dict(_LISTED_RATES)
     (tmp_path / "floor.json").write_text('{"models": {}}', encoding="utf-8")
     with monkeypatch.context() as patched:
         patched.setattr(pricing, "BUNDLED_PATH", tmp_path / "floor.json")
-        assert pricing.refresh_rates(force=True).fault is None, (
-            "the world's price list was not fetched"
-        )
+        assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
         yield
 
 
@@ -705,9 +607,7 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
 
 
 @pytest.mark.usefixtures("run_bound", "listed_rates")
-def test_a_key_prices_on_the_route_it_names_inline_and_a_call_no_row_prices_stays_unpriced() -> (
-    None
-):
+def test_a_key_prices_on_the_route_it_names_inline_and_a_call_no_row_prices_stays_unpriced() -> None:
     usd = pricing.compute_usd
     for key, expected in (
         ("anthropic.claude-haiku-4-5-v1:0", 10 * 0.000001 + 10 * 0.000005),
@@ -719,30 +619,25 @@ def test_a_key_prices_on_the_route_it_names_inline_and_a_call_no_row_prices_stay
         assert usd(routed[0], 10, 10, provider=routed[1]) == pytest.approx(expected), (
             f"{key}: a key prices on the route it names inline"
         )
-    assert pricing.priced_pair("orphan-model", None, names_provider=True) == (
-        "orphan-model",
-        None,
-    ), "a row naming no lister invented a provider"
+    assert pricing.priced_pair("orphan-model", None, names_provider=True) == ("orphan-model", None), (
+        "a row naming no lister invented a provider"
+    )
     assert usd("deepseek/deepseek-v4-flash", 10, 10, provider="openrouter") is None, (
         "a call no row prices read as priced"
     )
 
 
 @pytest.mark.usefixtures("run_bound", "listed_rates")
-def test_a_cache_read_reprices_inside_input_and_a_row_with_no_cache_tier_bills_it_at_input() -> (
-    None
-):
+def test_a_cache_read_reprices_inside_input_and_a_row_with_no_cache_tier_bills_it_at_input() -> None:
     usd = pricing.compute_usd
     cold = usd("gpt-4o", 1000, 0, provider="openai")
     hit = usd("gpt-4o", 1000, 0, provider="openai", cache_read_tokens=800)
     assert (cold, hit) == pytest.approx((1000 * 0.0000025, 200 * 0.0000025 + 800 * 0.00000025)), (
         "a cache read is a SUBSET of the input count: re-priced out of it, never added on top"
     )
-    assert usd(
-        "openai/gpt-oss-20b", 1000, 0, provider="openrouter", cache_read_tokens=800
-    ) == pytest.approx(usd("openai/gpt-oss-20b", 1000, 0, provider="openrouter")), (
-        "no cache tier on the row: the read bills at the INPUT price, never a rate nobody sourced"
-    )
+    assert usd("openai/gpt-oss-20b", 1000, 0, provider="openrouter", cache_read_tokens=800) == pytest.approx(
+        usd("openai/gpt-oss-20b", 1000, 0, provider="openrouter")
+    ), "no cache tier on the row: the read bills at the INPUT price, never a rate nobody sourced"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -756,8 +651,7 @@ def test_a_wire_cost_reaches_the_reply_and_a_bill_sums_the_parts_that_named_one(
     )
     for usage in ({"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2}, None):
         assert wired(usage).cost is None, (
-            f"{usage}: None, not 0.0 — 0.0 is a measurement, and satisfies the cap that should "
-            "escalate to the table"
+            f"{usage}: None, not 0.0 — 0.0 is a measurement, and satisfies the cap that should escalate to the table"
         )
     for reported, billed in (
         ((1e-05, 2e-05), 3e-05),
@@ -779,9 +673,7 @@ async def test_a_send_carries_only_what_its_client_sends_under_the_gateways_pric
 
     async def send(host: str, asked: dict[str, Any]) -> None:
         with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=1)):
-            await keyed_client(host).chat(
-                ChatRequest(_MESSAGES, "m", **asked), label=CallLabel("l1", "optimizer")
-            )
+            await keyed_client(host).chat(ChatRequest(_MESSAGES, "m", **asked), label=CallLabel("l1", "optimizer"))
 
     offline.llm.says = lambda _body: '{"answer": "a"}'
     with monkeypatch.context() as patched:
@@ -807,9 +699,7 @@ async def test_a_send_carries_only_what_its_client_sends_under_the_gateways_pric
 
 
 @pytest.mark.usefixtures("run_bound")
-async def test_a_truncated_attempt_keeps_its_token_split_past_the_reask_that_heals_it(
-    offline: Router,
-) -> None:
+async def test_a_truncated_attempt_keeps_its_token_split_past_the_reask_that_heals_it(offline: Router) -> None:
     # The healed answer is all the call returns: only the attempt's entry tells reasoning that
     # spent `max_tokens` from a runaway answer, and that evidence was paid for.
     spent = {"prompt_tokens": 9, "completion_tokens": 16000, "total_tokens": 16009}
@@ -834,9 +724,7 @@ class _Plan(BaseModel):
 
 
 @pytest.mark.usefixtures("run_bound")
-async def test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate(
-    offline: Router,
-) -> None:
+async def test_a_reply_cut_at_its_ceiling_is_reasked_though_its_repair_would_validate(offline: Router) -> None:
     # Repaired, the prefix validates with `decision` defaulted: acted on, the line forks on an
     # empty decision the model never wrote.
     cut = completion('{"plan": "abc', model="m")
@@ -872,24 +760,17 @@ async def test_an_ungraded_cell_bills_what_it_spent_and_a_replay_states_its_rows
     )
     async with world.opened(connector=in_process) as session:
         with scoped(ledger=cells), scoped(book=unbounded):
-            row_ = await measure_sample(
-                Sample(id=0, query="10452", ground_truth=None), session, PipelineParams()
-            )
+            row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
         with scoped(ledger=cells):
             emit_replayed_step_tokens(
-                {"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)},
-                {},
+                {"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)}, {}
             )
     *ran, replayed = _token_bills(cells)
     assert row_.error_category == ErrorCategory.UNSCOREABLE, "an ungraded cell read as graded"
     assert [(r.price.cost_usd, r.input_tokens, r.replay) for r in ran] == [(0.0076, 1200, False)], (
         "a cell that ran without a grade billed nothing of what it spent"
     )
-    assert (replayed.price.cost_usd, replayed.price.rate_priced_usd, replayed.replay) == (
-        None,
-        0.25,
-        True,
-    ), (
+    assert (replayed.price.cost_usd, replayed.price.rate_priced_usd, replayed.replay) == (None, 0.25, True), (
         "a replay states the price its row recorded: re-priced, incurred cost moves with each refresh"
     )
 
@@ -900,9 +781,7 @@ async def test_a_replayed_grading_is_metered_uncharged_and_an_empty_reply_never_
 ) -> None:
     calls, metered, score = await _grade_twice(tmp_path / "judge", offline, reply="A")
     # Its own question, so the account's cache holds no reply for it.
-    blank_calls, _, blank = await _grade_twice(
-        tmp_path / "blank", offline, reply="   ", query="why?"
-    )
+    blank_calls, _, blank = await _grade_twice(tmp_path / "blank", offline, reply="   ", query="why?")
     assert score.score == 1.0, "the replayed reply must grade identically, not merely cheaply"
     assert calls == 1, f"an identical comparison re-billed the provider: {calls}x"
     assert [m.replay for m in metered] == [False, True], "a served grading went unmetered"
@@ -934,9 +813,7 @@ def test_budget_equality_is_over_the_axes_each_names() -> None:
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(
-    offline: Router,
-) -> None:
+def test_a_spawned_run_arms_the_book_its_launch_held_on_its_own_tenants_key(offline: Router) -> None:
     # A spawned run is its launch's identity, never one rebuilt from the tenant alone: that is the host's.
     signup = IdentityContext(
         user_id=UserId("sub-9"),
@@ -1007,9 +884,7 @@ def test_a_ceiling_refuses_the_send_its_calls_out_would_carry_past_it() -> None:
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_search_ceiling_meters_its_search_and_prices_a_reread_once_per_campaign(
-    tmp_path: Path,
-) -> None:
+def test_a_search_ceiling_meters_its_search_and_prices_a_reread_once_per_campaign(tmp_path: Path) -> None:
     # The bench grades past the search's ceiling; a launch's re-read of a cell its campaign priced is free.
     metered: tuple[tuple[CeilingMeter, TokenUsageKind, bool], ...] = (
         ("search_incurred", "optimizer", True),
@@ -1033,9 +908,7 @@ def test_a_search_ceiling_meters_its_search_and_prices_a_reread_once_per_campaig
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_skip_stands_on_the_walk_its_opener_filed_past_a_replayed_earlier_walk(
-    tmp_path: Path,
-) -> None:
+def test_a_skip_stands_on_the_walk_its_opener_filed_past_a_replayed_earlier_walk(tmp_path: Path) -> None:
     skips = CycleEventLog(CycleLayout(tmp_path / "skips").ledger)
 
     def walk(cid: str, ordinal: int, n: int, cut: CutKind | None) -> None:
@@ -1075,15 +948,7 @@ def test_an_arms_walk_read_past_a_resume_is_what_its_lines_file(tmp_path: Path) 
 
     def walk(ordinal: int, ids: list[int], draw: Draw) -> None:
         cells = [(i, (f"k{i}", f"a{i}", False)) for i in ids]
-        arm_walk(
-            lines,
-            cells,
-            rnd=2,
-            individual="p",
-            role=MeasurementRole.PARENT,
-            walk=ordinal,
-            draw=draw,
-        )
+        arm_walk(lines, cells, rnd=2, individual="p", role=MeasurementRole.PARENT, walk=ordinal, draw=draw)
         if draw == "catch_up":
             return
         ended = arm_state("p", total=len(ids), walk=ordinal)
@@ -1098,11 +963,7 @@ def test_an_arms_walk_read_past_a_resume_is_what_its_lines_file(tmp_path: Path) 
         return arm.asked, [cell.key for cell in arm.rows], arm.caught
 
     # The parent's first read, its race's catch-up on k7, then its election read re-reading k1.
-    walks: tuple[tuple[int, list[int], Draw], ...] = (
-        (0, [3, 1, 2], "own"),
-        (0, [7], "catch_up"),
-        (1, [4, 1], "own"),
-    )
+    walks: tuple[tuple[int, list[int], Draw], ...] = ((0, [3, 1, 2], "own"), (0, [7], "catch_up"), (1, [4, 1], "own"))
     with scoped(round=2):
         for ordinal, ids, draw in walks:
             walk(ordinal, ids, draw)
@@ -1115,9 +976,7 @@ def test_an_arms_walk_read_past_a_resume_is_what_its_lines_file(tmp_path: Path) 
     assert walked() == filed, "a resumed walk reads otherwise than its lines file"
 
 
-def _inner_seat(
-    stores: Stores, seats: InnerCells, *, opens: bool = True
-) -> tuple[InProcessWorkload, Sample]:
+def _inner_seat(stores: Stores, seats: InnerCells, *, opens: bool = True) -> tuple[InProcessWorkload, Sample]:
     """An outer cycle's one seat on the workload its spawn lays, and the cell that asks it; one
     that never *opens* its session reads no seat definition."""
     owner = CycleHop(campaign_id="ppself__aaaaaa", cycle_id="cycle_deadbeef0000")
@@ -1144,9 +1003,7 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
     # A journey: the backend's hole is re-asked, and the re-ask rebases before the provider refuses.
     launched_bank(built_stores, offline, samples(40, "TRUE"))
     laid = defaulted_config({"optimization": {"optimizer": "potter", "degradation_threshold": 0.0}})
-    workload, cell = _inner_seat(
-        built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid)
-    )
+    workload, cell = _inner_seat(built_stores, inner_cells("potter", dataset=LAUNCHED_DATASET, campaign=laid))
     rounds: list[str] = []
     walked = round_walk.execute_round
 
@@ -1180,9 +1037,7 @@ async def test_an_inner_runs_stop_reaches_its_outer_cell_off_the_cycle_it_ended_
         pytest.raises(CellSendRefusedError) as refused,
     ):
         await spawn.run_inner_cycle(workload, cell, {})
-    assert len(rounds) == 3 and rounds[1] != rounds[2], (
-        f"no fork re-asked: {rounds}, {refused.value}"
-    )
+    assert len(rounds) == 3 and rounds[1] != rounds[2], f"no fork re-asked: {rounds}, {refused.value}"
     assert "Insufficient credits" in str(refused.value), (
         "the outer cell read the stop off the cycle its run rebased from, not the one it ended on"
     )
@@ -1211,10 +1066,9 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
     ):
         await spawn.run_inner_cycle(workload, cell, {})
     asked = spawn.inner_campaign_id(LAUNCHED_DATASET, seats.cells[0], {})
-    assert (
-        sandbox_store(built_stores, workload.spawn.inside[-1]).campaigns.load_campaign(asked)
-        is None
-    ), "a seat refused at its admission left its minted campaign"
+    assert sandbox_store(built_stores, workload.spawn.inside[-1]).campaigns.load_campaign(asked) is None, (
+        "a seat refused at its admission left its minted campaign"
+    )
     assert not opened, "a seat refused at its admission opened its observers"
 
 
@@ -1263,9 +1117,7 @@ def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fi
     ledger.append(sent_call(stores.charges, ledger.path, cost_usd, **fields))
 
 
-def _bill_calls(
-    log: CycleEventLog, n: int, round: int | None = None, *, stores: Stores | None = None
-) -> None:
+def _bill_calls(log: CycleEventLog, n: int, round: int | None = None, *, stores: Stores | None = None) -> None:
     """*stores*: the account a thread's sends bill to, which no run scope lends it."""
     for _ in range(n):
         _sent_on(
@@ -1287,15 +1139,11 @@ def _seed(log: CycleEventLog, model: str) -> None:
     log.append(CycleMintedRecord(start=CycleStart(pipeline_overlay=overlay)))
 
 
-def _tailed(
-    log: CycleEventLog, stores: Stores | None = None
-) -> tuple[float, int, CycleStart | None]:
+def _tailed(log: CycleEventLog, stores: Stores | None = None) -> tuple[float, int, CycleStart | None]:
     cycle_dir = CycleLayout.of_ledger(log.path).cycle_dir
     # The ledger before the book: a send's bill is booked before its line lands.
     spans = read_line(cycle_dir, LEDGER_SPEND)
-    spent = spans_spend(
-        spans, money_on((stores or account_stores("a ledger's calls")).charges.path)
-    )
+    spent = spans_spend(spans, money_on((stores or account_stores("a ledger's calls")).charges.path))
     seeded = read_line(cycle_dir, last(CycleMintedRecord, CYCLE))
     return spent.spend.total_used_usd, spent.calls, None if seeded is None else seeded.start
 
@@ -1315,24 +1163,16 @@ def _cold(log: CycleEventLog) -> tuple[float, int, CycleStart | None]:
 
 # The compaction cuts the file the grown index has already read.
 @pytest.mark.usefixtures("run_bound")
-def test_a_ledger_index_serves_the_file_as_it_stands_grown_then_compacted(
-    ledger_index: CycleEventLog,
-) -> None:
+def test_a_ledger_index_serves_the_file_as_it_stands_grown_then_compacted(ledger_index: CycleEventLog) -> None:
     index = ledger_index
     _bill_calls(index, 3)
     _seed(index, "first")
-    assert _tailed(index) == _cold(index) and _cold(index)[1] == 3, (
-        "the index served another bill than the file"
-    )
+    assert _tailed(index) == _cold(index) and _cold(index)[1] == 3, "the index served another bill than the file"
     _bill_calls(index, 2, round=2)
     _seed(index, "second")
-    assert _tailed(index) == _cold(index) and _cold(index)[1] == 3 + 2, (
-        "the index missed rows appended past its tail"
-    )
+    assert _tailed(index) == _cold(index) and _cold(index)[1] == 3 + 2, "the index missed rows appended past its tail"
     spans = read_line(CycleLayout.of_ledger(index.path).cycle_dir, LEDGER_SPEND)
-    by_round = spans_spend(
-        spans, money_on(account_stores("a ledger's calls").charges.path)
-    ).by_round
+    by_round = spans_spend(spans, money_on(account_stores("a ledger's calls").charges.path)).by_round
     assert {r: spent.total_used_usd for r, spent in by_round.items()} == {0: 3.0, 2: 2.0}, (
         "the per-round split is the same bill: a call that carries no round banks at the origin's"
     )
@@ -1343,9 +1183,7 @@ def test_a_ledger_index_serves_the_file_as_it_stands_grown_then_compacted(
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill(
-    ledger_index: CycleEventLog,
-) -> None:
+def test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill(ledger_index: CycleEventLog) -> None:
     index = ledger_index
     _bill_calls(index, 2)
     seen: list[tuple[float, int]] = []
@@ -1373,15 +1211,11 @@ def test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill(
     assert all(usd == calls for usd, calls in seen), (
         f"a reader racing the writer saw a torn bill: {[s for s in seen if s[0] != s[1]][:3]}"
     )
-    assert _tailed(index) == _cold(index) and _cold(index)[1] == 2 + 10, (
-        "the index lost a row written under a race"
-    )
+    assert _tailed(index) == _cold(index) and _cold(index)[1] == 2 + 10, "the index lost a row written under a race"
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_ledger_file_shared_by_two_writers_loses_no_bill_to_the_index(
-    ledger_index: CycleEventLog,
-) -> None:
+def test_a_ledger_file_shared_by_two_writers_loses_no_bill_to_the_index(ledger_index: CycleEventLog) -> None:
     index = ledger_index
     _bill_calls(index, 2 + 10)
     assert _tailed(index) == _cold(index), "the index served another bill than the file"
@@ -1413,16 +1247,11 @@ def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
 
     cell_entry = filed_under([("llm_only", NodeCall(model="m"))])
     paid = MeasuredCell.from_wire(
-        {
-            "sample_key": "k",
-            "pipeline_data": {"step_tokens": {"llm_only": {"input": 900, "rate_priced_usd": 0.3}}},
-        }
+        {"sample_key": "k", "pipeline_data": {"step_tokens": {"llm_only": {"input": 900, "rate_priced_usd": 0.3}}}}
     )
 
     def replayed_by_bob() -> list[str]:
-        return [
-            answer.cell.sample_key for answer in account("bob-id").archive.population(cell_entry)
-        ]
+        return [answer.cell.sample_key for answer in account("bob-id").archive.population(cell_entry)]
 
     def bank_and_replay(shared: str) -> tuple[list[str], float]:
         monkeypatch.setattr(settings, "SHARED_ARCHIVE", shared)
@@ -1585,10 +1414,7 @@ def _unpriced_sends(ledger: CycleEventLog) -> int:
 
 
 def test_a_raise_ends_a_run_on_one_reading_of_its_stop_its_fault_and_its_owed_cancel() -> None:
-    cancel, abort = (
-        asyncio.CancelledError(),
-        StopLoop(StopReason.OPTIMIZER_ABORT, detail="l2: gone"),
-    )
+    cancel, abort = (asyncio.CancelledError(), StopLoop(StopReason.OPTIMIZER_ABORT, detail="l2: gone"))
     crash = RuntimeError("boom")
     # raise → its stop, a fault filed, its pause's cause, the cancel owed its asker
     for exc, reason, faulted, cause, owed in (
@@ -1673,11 +1499,7 @@ async def test_an_admission_on_a_cycle_is_one_book_write_and_no_ledger_line(
 
 
 def test_a_launch_moving_its_campaigns_ceiling_reshares_it_in_its_one_book_write(
-    built_stores: Stores,
-    world: World,
-    ran_24: Shared,
-    shared_ceiling: _SharedCeiling,
-    monkeypatch: pytest.MonkeyPatch,
+    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # Fork b's $1.00 raises the ceiling fork a's $0.50 set, re-sharing it over the live cycles.
     _, launch, _, _ = shared_ceiling
@@ -1697,9 +1519,7 @@ async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> No
     # The declared ceiling lives on the ledger alone, so a relaunch's flag sweep cannot take it.
     paused = await world.campaign(rounds=3, rows=24, step_rounds=1)
     hop = paused.hop
-    capped = ChangeRunLimitsPayload(
-        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=Budget(rounds=1)
-    )
+    capped = ChangeRunLimitsPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, budget=Budget(rounds=1))
     await CommandDispatcher(world.stores).dispatch(CommandCall(capped, door=Door.HOST))
     resumed = await world.resume(hop)
     # 24 rows elect no child: the run ends on its round cap, keeping nothing.
@@ -1727,9 +1547,7 @@ def _stopped_on(book: SpendBook) -> StopReason | None:
     return None if (stop := budget_stop(book)) is None else stop.reason
 
 
-def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(built_stores: Stores, offline: Router) -> None:
     # The declared ceiling lives on the ledger alone, so a launch's flag sweep cannot take it.
     campaigns = built_stores.campaigns
     session = _minted(built_stores, offline)
@@ -1755,15 +1573,11 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     session.span.held = declared.model_copy(update={"admitted": Budget(usd=0.025, rounds=50)})
     declare(Budget(rounds=3))
     pause_at = round_bounds(session)
-    assert (session.span.run_budget().rounds, pause_at) == (3, None), (
-        "a mid-run round cap reached no loop"
-    )
+    assert (session.span.run_budget().rounds, pause_at) == (3, None), "a mid-run round cap reached no loop"
     assert budget_stop(book) is None, "a lifted ceiling still governed the run"
     # Another PROCESS's reshare lands on the account's book, behind this process's own write of it.
     on = built_stores.charges.held_on(campaigns.ledger(hop))
-    ChargeBook(built_stores.charges.account_dir).file(
-        Hold.claim(declared.job_id, on, Budget(usd=0.50))
-    )
+    ChargeBook(built_stores.charges.account_dir).file(Hold.claim(declared.job_id, on, Budget(usd=0.50)))
     assert _stopped_on(book) is StopReason.SPEND_BUDGET, (
         "a share another process moved was hidden from the running book"
     )
@@ -1774,9 +1588,7 @@ def test_a_mid_run_ceiling_reaches_the_running_book_and_the_loop(
     )
 
 
-def test_moving_one_ceiling_leaves_the_other_at_its_launch_cap(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_moving_one_ceiling_leaves_the_other_at_its_launch_cap(built_stores: Stores, offline: Router) -> None:
     moved = _minted(built_stores, offline).hop
     moved_on = CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(moved)))
     _sent_on(built_stores, moved_on, 0.10, input_tokens=210_000)
@@ -1800,12 +1612,8 @@ def test_moving_one_ceiling_leaves_the_other_at_its_launch_cap(
     assert _stopped_on(moved_book) is StopReason.TOKEN_BUDGET, "the token ceiling bound nothing"
     dispatcher = CommandDispatcher(built_stores, registry)
     armed = _change_run_limits(dispatcher, moved, Budget(usd=0.50))
-    assert armed.usd == pytest.approx(0.50), (
-        "the change armed no ceiling a replay could stop the run at"
-    )
-    assert _stopped_on(moved_book) is StopReason.TOKEN_BUDGET, (
-        "a USD raise lifted the token ceiling"
-    )
+    assert armed.usd == pytest.approx(0.50), "the change armed no ceiling a replay could stop the run at"
+    assert _stopped_on(moved_book) is StopReason.TOKEN_BUDGET, "a USD raise lifted the token ceiling"
     assert moved_book.allotment.usd == pytest.approx(0.50), (
         "$0.50 ceiling, $0.10 of it this cycle's own: the running book binds another share"
     )
@@ -1818,10 +1626,7 @@ def test_an_offshoot_takes_the_rounds_its_parent_left_and_names_no_money_of_its_
     left = ForkRemainder.of(rounds_closed=3, rounds=5)
     for overrides, expected in (
         (ConfigOverrides(), Budget(rounds=2)),
-        (
-            ConfigOverrides(budget=Budget(rounds=9, wall_clock_s=60.0)),
-            Budget(rounds=9, wall_clock_s=60.0),
-        ),
+        (ConfigOverrides(budget=Budget(rounds=9, wall_clock_s=60.0)), Budget(rounds=9, wall_clock_s=60.0)),
         (ConfigOverrides(budget=Budget(rounds=UNBOUNDED)), Budget(rounds=UNBOUNDED)),
     ):
         assert left.under(overrides).budget == expected, (
@@ -1854,9 +1659,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
     payer = account_of(built_stores)
 
     def bill(at: CycleHop, usd: float) -> None:
-        _sent_on(
-            built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd
-        )
+        _sent_on(built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd)
 
     def launch(fork: CycleHop, usd: float | None) -> tuple[Any, HeldBudget]:
         job = shared.request_slot(
@@ -1904,9 +1707,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     _, held_a = launch(fork_a, 0.5)
     # The $0.25 and what the world billed the root's own run.
     spent = built_stores.campaigns.spend(root, LEDGER_SPEND).spend.total_used_usd
-    assert share(held_a) == pytest.approx(0.5 - spent), (
-        "fork a was not admitted its ceiling less the spent"
-    )
+    assert share(held_a) == pytest.approx(0.5 - spent), "fork a was not admitted its ceiling less the spent"
     bill(fork_a, 0.125)
     _, held_b = launch(fork_b, 1.0)
     assert share(held_b) == pytest.approx(0.5), (
@@ -1988,9 +1789,7 @@ def test_a_fork_arms_its_campaigns_ceiling_which_the_launch_that_moved_it_wrote_
     fork_b, _, _, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
     dispatcher = CommandDispatcher(built_stores, shared_ceiling.shared)
     armed = _change_run_limits(dispatcher, fork_b, Budget(rounds=4))
-    assert armed.usd == pytest.approx(1.0), (
-        "a fork armed its own ledger's ceiling, not the campaign's"
-    )
+    assert armed.usd == pytest.approx(1.0), "a fork armed its own ledger's ceiling, not the campaign's"
 
 
 # An embedded run holds a share through the same admission, and never a machine slot.
@@ -2032,9 +1831,7 @@ def test_an_embedded_run_holds_a_share_at_admission_and_gives_it_back_at_its_exi
         )
 
     async def embedded() -> None:
-        opening = await asyncio.to_thread(
-            slotless_opening, built_stores, shared, EmbeddedRun("ds1"), fork_c
-        )
+        opening = await asyncio.to_thread(slotless_opening, built_stores, shared, EmbeddedRun("ds1"), fork_c)
         async with contextlib.AsyncExitStack() as closing:
             closing.push_async_exit(opening)
             held = await asyncio.to_thread(admit_embedded, opening)
@@ -2044,9 +1841,7 @@ def test_an_embedded_run_holds_a_share_at_admission_and_gives_it_back_at_its_exi
         asyncio.run(embedded())
     shared.release(job_b.job_id)
     asyncio.run(embedded())
-    assert built_stores.campaigns.holder(fork_c) is None, (
-        "an embedded run kept its share past its exit"
-    )
+    assert built_stores.campaigns.holder(fork_c) is None, "an embedded run kept its share past its exit"
 
 
 # The money-axis refusals read the pair's cycles while they live.
@@ -2065,9 +1860,9 @@ def test_a_raised_ceiling_is_reshared_over_every_live_cycle_never_handed_whole_t
         "two live cycles were admitted more than their campaign's ceiling between them"
     )
     _change_run_limits(CommandDispatcher(built_stores, shared), pair[0], Budget(usd=3.0))
-    assert (book_a.allotment.usd, share(held_a), share(held_b6)) == pytest.approx(
-        (1.0, 1.0, 2.0)
-    ), "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
+    assert (book_a.allotment.usd, share(held_a), share(held_b6)) == pytest.approx((1.0, 1.0, 2.0)), (
+        "a raised ceiling handed one cycle what its sibling holds: the two may spend past it"
+    )
     # A's $1 less what its cycle already counts.
     count = book_a.count()
     room = 1.0 - count.counted.usd_amount - count.out.usd_amount
@@ -2086,9 +1881,7 @@ def test_a_raised_ceiling_is_reshared_over_every_live_cycle_never_handed_whole_t
 
 
 def _raise_ceiling(stores: Stores, registry: JobRegistry, at: CycleHop, usd: float) -> None:
-    change_budget(
-        Budget(usd=usd), stores=stores, job_registry=registry, at=_at(stores, at), sends=()
-    )
+    change_budget(Budget(usd=usd), stores=stores, job_registry=registry, at=_at(stores, at), sends=())
 
 
 def _campaign_jobs(stores: Stores, registry: JobRegistry, campaign_id: str) -> list[Any]:
@@ -2100,11 +1893,7 @@ def _campaign_jobs(stores: Stores, registry: JobRegistry, campaign_id: str) -> l
 
 
 def test_a_launch_landing_mid_reshare_waits_it_out(
-    monkeypatch: pytest.MonkeyPatch,
-    built_stores: Stores,
-    world: World,
-    ran_24: Shared,
-    shared_ceiling: _SharedCeiling,
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:
     shared, launch, _, _ = shared_ceiling
     # A holds $1 of $1 while a raise to $3 re-shares; B, launching at $3 meanwhile, is admitted
@@ -2145,10 +1934,7 @@ def test_a_launch_landing_mid_reshare_waits_it_out(
         go.set()
         raiser.join(timeout=60)
         launcher.join(timeout=60)
-    racing = [
-        _share_of(built_stores, job).usd or 0.0
-        for job in _campaign_jobs(built_stores, shared, camp)
-    ]
+    racing = [_share_of(built_stores, job).usd or 0.0 for job in _campaign_jobs(built_stores, shared, camp)]
     assert landed and sum(racing) <= 3.0 + 1e-9, (
         f"shares {racing} of a $3 ceiling: a launch admitted mid-reshare overcommitted it"
     )
@@ -2167,9 +1953,7 @@ def test_a_ceiling_its_campaign_has_spent_admits_nothing(
 
 
 def test_a_job_retargeted_mid_stamp_is_never_overwritten_by_the_runs_stale_copy(
-    monkeypatch: pytest.MonkeyPatch,
-    built_stores: Stores,
-    shared_ceiling: _SharedCeiling,
+    monkeypatch: pytest.MonkeyPatch, built_stores: Stores, shared_ceiling: _SharedCeiling
 ) -> None:
     # A job file has one writer at a time (bl5.B2).
     shared, _, _, _ = shared_ceiling
@@ -2184,9 +1968,7 @@ def test_a_job_retargeted_mid_stamp_is_never_overwritten_by_the_runs_stale_copy(
     shared.move(stamped.job_id, LaunchMove.ADMIT)
     api = JobRegistry(fact_root().jobs_dir, capacity=lambda _live: 4)
     read_job = shared.get
-    retarget = threading.Thread(
-        target=api.move, args=(stamped.job_id, LaunchMove.LAND), kwargs={"hop": race[0]}
-    )
+    retarget = threading.Thread(target=api.move, args=(stamped.job_id, LaunchMove.LAND), kwargs={"hop": race[0]})
 
     def read_then_moved(job_id: str) -> Any:
         job = read_job(job_id)
@@ -2265,7 +2047,7 @@ def test_sharing_divides_the_campaigns_ceiling_never_what_the_account_admits(
             user_id=UserId("sub-d"),
             tenant_id=TenantId("sub-d"),
             capabilities=frozenset({"campaign.create", "campaign.run"}),
-        ),
+        )
     )
     spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
     delegate.grant.set(Budget(usd=50.0, tokens=50_000), afresh=False, opened_at=_OPENED)
@@ -2312,20 +2094,14 @@ def _archived_cell(stores: Stores, bank: Any) -> Any:
             filed_under([("llm_only", NodeCall(model=model))], bank.bank.dataset_hash),
         )
     on = [("llm_only", {"model": "X"})]
-    return measured_cell_price(
-        bank.store, bank.bank.dataset_hash, PipelineParams().with_nodes(dict(on))
-    )
+    return measured_cell_price(bank.store, bank.bank.dataset_hash, PipelineParams().with_nodes(dict(on)))
 
 
 def _billed_optimizer(stores: Stores, hop: CycleHop) -> Any:
     """The origin's init at $0.50, two rounds at $0.02 and $0.04, one that called it for free."""
     for usd, at in ((0.5, None), (0.02, 1), (0.04, 2), (0.0, 3)):
-        _sent_on(
-            stores, CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))), usd, round=at
-        )
-    return optimizer_round_price(
-        stores, stores.campaigns.campaign(hop.campaign_id).treatment.digest
-    )
+        _sent_on(stores, CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop))), usd, round=at)
+    return optimizer_round_price(stores, stores.campaigns.campaign(hop.campaign_id).treatment.digest)
 
 
 def _planned_arms(stores: Stores) -> tuple[HeadToHeadPlan, list[Any], list[Any]]:
@@ -2360,32 +2136,25 @@ def _planned_arms(stores: Stores) -> tuple[HeadToHeadPlan, list[Any], list[Any]]
     return plan, configs, [point for point in plan.budgets.values() for _ in range(4)]
 
 
-def test_a_cell_is_priced_at_its_archived_rows_of_its_own_model(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_a_cell_is_priced_at_its_archived_rows_of_its_own_model(built_stores: Stores, offline: Router) -> None:
     cell = _archived_cell(built_stores, _minted(built_stores, offline))
-    assert cell is not None and (cell.usd, cell.seconds, cell.cells) == pytest.approx(
-        (0.002, 2.0, 6)
-    ), "a cell was priced off another model's rows, or off fewer than the archive holds"
+    assert cell is not None and (cell.usd, cell.seconds, cell.cells) == pytest.approx((0.002, 2.0, 6)), (
+        "a cell was priced off another model's rows, or off fewer than the archive holds"
+    )
 
 
-def test_an_optimizers_round_is_priced_at_the_rounds_that_billed_it(
-    built_stores: Stores, offline: Router
-) -> None:
+def test_an_optimizers_round_is_priced_at_the_rounds_that_billed_it(built_stores: Stores, offline: Router) -> None:
     held = _billed_optimizer(built_stores, _minted(built_stores, offline).hop)
     assert held is not None and (held.usd, held.rounds) == pytest.approx((0.03, 2)), (
         "a round's optimizer price counted the origin's init, or a round that called it for free"
     )
 
 
-def test_a_planned_head_to_heads_arms_are_minted_on_their_budget_points(
-    built_stores: Stores,
-) -> None:
+def test_a_planned_head_to_heads_arms_are_minted_on_their_budget_points(built_stores: Stores) -> None:
     _, configs, points = _planned_arms(built_stores)
-    assert all(
-        c.optimization.budget.only(point.named) == point
-        for c, point in zip(configs, points, strict=True)
-    ), "an arm was minted on another budget than its point's"
+    assert all(c.optimization.budget.only(point.named) == point for c, point in zip(configs, points, strict=True)), (
+        "an arm was minted on another budget than its point's"
+    )
 
 
 # 4. What a send is held at
@@ -2443,10 +2212,7 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
     ):
         before = len(read_lines(built_stores.charges.path))
         spy.setattr(io, "write_lock", spied_lock)
-        parts.settle(
-            Billed(TokenAccount(input=10, output=5), 0.02),
-            Billed(TokenAccount(input=10, output=5), 0.03),
-        )
+        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
     landed = [json.loads(row)["record_type"] for row in read_lines(built_stores.charges.path)]
     assert landed[before:] == ["bill", "bill"], "a settle left a bill off"
     assert locked.count(built_stores.charges.path) == 1, "a settle took the book's lock twice"
@@ -2510,9 +2276,7 @@ def test_a_remote_cell_open_at_the_runs_wall_clock_is_cut_on_it(world: World) ->
             world.net.backend.faults = {"/matches": [Hang()]}
             began = loop.time()
             with scoped(book=clock):
-                row = await measure_sample(
-                    session.bank.samples[0], session, session.pipeline_params
-                )
+                row = await measure_sample(session.bank.samples[0], session, session.pipeline_params)
         return row, loop.time() - began
 
     row, waited = jumping_clock(cut_cell())
@@ -2523,9 +2287,7 @@ def test_a_remote_cell_open_at_the_runs_wall_clock_is_cut_on_it(world: World) ->
         f"the cell ran {waited:.0f}s: its envelope, not the run's clock, bounded it"
     )
     clock.opened -= 31.0
-    assert _stopped_on(clock) is StopReason.WALL_CLOCK, (
-        "a run past its wall clock was not stopped on it"
-    )
+    assert _stopped_on(clock) is StopReason.WALL_CLOCK, "a run past its wall clock was not stopped on it"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -2535,9 +2297,7 @@ def test_a_cell_row_carries_the_category_its_sends_close_decided(world: World) -
             down = httpx.Response(503, json={"detail": "down"})
             world.net.backend.faults = {"/matches": [down] * 12}
             with scoped(book=spend_book(None, usd_reserve=None)):
-                return await measure_sample(
-                    session.bank.samples[0], session, session.pipeline_params
-                )
+                return await measure_sample(session.bank.samples[0], session, session.pipeline_params)
 
     row = jumping_clock(downed_cell())
     assert row.error_category == ErrorCategory.SERVER, (
@@ -2562,9 +2322,7 @@ def test_a_credit_refusal_is_the_providers_on_any_4xx() -> None:
         )
     # Gemini's per-minute limit says "quota" too, and a backoff ends it: a throttle, never a stop.
     limited = httpx.Response(
-        429,
-        text="You exceeded your current quota. Retry in 20s. RESOURCE_EXHAUSTED",
-        request=request,
+        429, text="You exceeded your current quota. Retry in 20s. RESOURCE_EXHAUSTED", request=request
     )
     throttled = httpx.HTTPStatusError("429", request=request, response=limited)
     assert failed_send(throttled).failure is ErrorCategory.PROVIDER_THROTTLED, (
@@ -2578,10 +2336,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
     for reserve in (0.5, None, 1.0):
         own = spend_book(0.5, usd_reserve=reserve)
         assert own.fits(worst, paid_by="host") == 4, f"reserve {reserve}: the bound holds"
-        held = [
-            own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl")
-            for _ in range(4)
-        ]
+        held = [own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl") for _ in range(4)]
         with pytest.raises(SendRefusedError):
             own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl")
         for hold in held:
@@ -2602,9 +2357,7 @@ def test_with_overshoot_on_a_call_holds_its_nodes_mean_bill_in_the_run_after_the
     def held(node: str, billed: float, on: SpendBook = book) -> Budget:
         """What a call of *node* is held at, which then bills *billed* on 100 tokens."""
         with _billing_on(CycleEventLog(tmp_path / "calls.jsonl"), on):
-            call = Admission(
-                on, CallLabel(node, "optimizer"), worst, model=None, provider=None, paid_by="host"
-            )
+            call = Admission(on, CallLabel(node, "optimizer"), worst, model=None, provider=None, paid_by="host")
             bound = list(money_on(built_stores.charges.path).holds.values())[-1].bound
             call.settle(Billed(TokenAccount(input=60, output=40), billed))
         return bound
@@ -2640,14 +2393,9 @@ def test_a_bill_past_its_overshoot_hold_draws_on_the_run_and_the_dashboard_serve
     worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.10)
     with _billing_on(ledger, book):
         for billed in (0.02, 0.05):
-            Admission(
-                book,
-                CallLabel("judge", "optimizer"),
-                worst,
-                model=None,
-                provider=None,
-                paid_by="host",
-            ).settle(Billed(TokenAccount(input=60, output=40), billed))
+            Admission(book, CallLabel("judge", "optimizer"), worst, model=None, provider=None, paid_by="host").settle(
+                Billed(TokenAccount(input=60, output=40), billed)
+            )
     money = money_on(built_stores.charges.path)
     assert money.drawn[book.hold_id].total.sent_usd == pytest.approx(0.07), (
         "a bill past its hold drew less than its whole bill on the run's hold"
@@ -2696,9 +2444,7 @@ def test_a_sends_room_is_the_ceiling_less_bills_unpriced_sends_and_the_set_aside
     _drawn(owed, 0.125, priced=False)
     assert owed.fits(worst, paid_by="host") == 3, "a send no bill priced left its room open"
     owed.set_aside(0.25, 0, paid_by="host")
-    assert owed.fits(worst, paid_by="host") == 1, (
-        "the search could spend what the bench was set aside"
-    )
+    assert owed.fits(worst, paid_by="host") == 1, "the search could spend what the bench was set aside"
     assert owed.exhausted() is None, "a set-aside read as spent"
     _drawn(owed, 0.125, priced=True)
     assert owed.fits(worst, paid_by="host") == 0 and owed.exhausted() is not None, (
@@ -2772,9 +2518,7 @@ def _replay(usd: float) -> TokenUsageRecord:
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_controlled_arms_ceiling_is_its_searchs_incurred_cost_a_replay_spends_no_bill(
-    tmp_path: Path,
-) -> None:
+def test_a_controlled_arms_ceiling_is_its_searchs_incurred_cost_a_replay_spends_no_bill(tmp_path: Path) -> None:
     metered: dict[CeilingMeter, CycleEventLog] = {}
     for meter in get_args(CeilingMeter):
         metered[meter] = CycleEventLog(tmp_path / meter / "ledger.jsonl")
@@ -2790,9 +2534,7 @@ def test_a_controlled_arms_ceiling_is_its_searchs_incurred_cost_a_replay_spends_
 
 # The replays that spend the share read on from the bench pass's bill.
 @pytest.mark.usefixtures("run_bound")
-def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(
-    tmp_path: Path,
-) -> None:
+def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(tmp_path: Path) -> None:
     searched = CycleEventLog(tmp_path / "fresh.jsonl")
     fresh = spend_book(0.10, meters="search_incurred", metered_on=searched.path)
     searched.append(_replay(0.09))
@@ -2801,15 +2543,7 @@ def test_a_bench_pass_eats_none_of_an_arms_search_budget_and_replays_spend_it(
     benched = fresh.hold(pass_bound, _BENCH, what="bench pass", paid_by="user", ledger="b")
     booked(fresh.charges, Release(hold_id=benched))
     searched.append(
-        sent_call(
-            fresh.charges,
-            searched.path,
-            5.0,
-            kind="bench",
-            key_source="user",
-            node="b",
-            output_tokens=1,
-        )
+        sent_call(fresh.charges, searched.path, 5.0, kind="bench", key_source="user", node="b", output_tokens=1)
     )
     assert fresh.exhausted() is None, "the bench pass ate into the arm's search budget"
     # The pass's cells are backend cells filed as bench: admitted in the bucket they bill to.
@@ -2911,13 +2645,9 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
     burst_ledger, book, outcomes = _burst(tmp_path, offline)
     ceiling_usd = _BURST_CEILING_USD
     records = _token_bills(burst_ledger)
-    assert all(r.price.cost_usd is None for r in records), (
-        "a reply that reported no cost read as one"
-    )
+    assert all(r.price.cost_usd is None for r in records), "a reply that reported no cost read as one"
     recorded = sum(r.price.rate_priced_usd or 0.0 for r in records)
-    assert recorded <= ceiling_usd + 1e-12, (
-        f"recorded ${recorded:.6f} past a ${ceiling_usd} ceiling"
-    )
+    assert recorded <= ceiling_usd + 1e-12, f"recorded ${recorded:.6f} past a ${ceiling_usd} ceiling"
     assert recorded == pytest.approx(book.spent.sent_usd), (
         "no reply reported a cost: each record is priced at our rate, and the ceiling binds on that"
     )
@@ -2932,9 +2662,7 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_killed_hold_is_out_while_its_job_holds_and_costs_nothing_after(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_killed_hold_is_out_while_its_job_holds_and_costs_nothing_after(tmp_path: Path, offline: Router) -> None:
     burst_ledger, _, _ = _burst(tmp_path, offline)
     recorded = sum(r.price.rate_priced_usd or 0.0 for r in _token_bills(burst_ledger))
     charges = (stores := account_stores("the test")).charges
@@ -2956,23 +2684,17 @@ def test_a_killed_hold_is_out_while_its_job_holds_and_costs_nothing_after(
     own = {"hold_id": reaped, "parent": None, "resource": None, "node": None, "ledger": None}
     booked(charges, killed.model_copy(update=own), killed)
     job = SpendBook(charges=charges, hold_id=reaped, metered_on=None, meters="bill")
-    assert job.count().out.usd_amount == pytest.approx(_HOLD_USD), (
-        "a send out under a live job was not held"
-    )
+    assert job.count().out.usd_amount == pytest.approx(_HOLD_USD), "a send out under a live job was not held"
     booked(charges, Release(hold_id=reaped))
     account = spent_under(charges, burst_ledger.path).host
     assert account.used_usd == 0.0, "a price off our rate table was read as spent"
     assert account.rate_priced_usd == pytest.approx(recorded), "the rate-priced sum moved"
-    assert account.unreported_usd == pytest.approx(cut_unread), (
-        "the killed send still cost something"
-    )
+    assert account.unreported_usd == pytest.approx(cut_unread), "the killed send still cost something"
     assert job.count().out.usd_amount == 0.0, "a killed send whose job closed was still held"
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_bill_naming_no_price_closes_its_hold_in_tokens_and_keeps_its_money_held(
-    tmp_path: Path,
-) -> None:
+def test_a_bill_naming_no_price_closes_its_hold_in_tokens_and_keeps_its_money_held(tmp_path: Path) -> None:
     charges = _charges()
     bare = CycleEventLog(tmp_path / "bare" / "ledger.jsonl")
     on_bare = charges.held_on(bare.path)
@@ -3000,10 +2722,7 @@ def test_a_settled_call_leaves_the_money_fold_at_the_next_line(tmp_path: Path) -
     book = spend_book(1.0)
     bound = SendBound(input_tokens=0, output_tokens=100, usd=0.01)
     with _billing_on(CycleEventLog(tmp_path / "ledger.jsonl"), book):
-        sends = [
-            Admission(book, _OPTIMIZER, bound, model=None, provider=None, paid_by="host")
-            for _ in range(3)
-        ]
+        sends = [Admission(book, _OPTIMIZER, bound, model=None, provider=None, paid_by="host") for _ in range(3)]
         for send in sends:
             send.settle(Billed(TokenAccount(input=10, output=5), 0.001))
         Admission(book, _OPTIMIZER, bound, model=None, provider=None, paid_by="host")
@@ -3022,10 +2741,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     root = CycleEventLog(built_stores.campaigns.ledger(outer))
     inner_sandbox(built_stores, outer.campaign_id, outer.cycle_id)
     inner_ledgers = sandbox_store(built_stores, outer).campaigns
-    hops = [
-        CycleHop(campaign_id="innerds__20260101-000000", cycle_id=f"inner-cycle-{n}")
-        for n in (0, 1)
-    ]
+    hops = [CycleHop(campaign_id="innerds__20260101-000000", cycle_id=f"inner-cycle-{n}") for n in (0, 1)]
     inner_ledgers.mint_cycle(hops[1])
     nested, benched = (CycleEventLog.open(CycleDir(inner_ledgers.cycle_dir(h))) for h in hops)
     book = spend_book(0.05, meters="search_incurred", metered_on=root.path)
@@ -3042,11 +2758,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     )
     with _billing_on(nested, inner):
         telemetry.emit_replay_usage(
-            node="cell",
-            usage=TokenAccount(input=10, output=5),
-            duration_s=0.0,
-            price=price,
-            served_by=None,
+            node="cell", usage=TokenAccount(input=10, output=5), duration_s=0.0, price=price, served_by=None
         )
     metered = built_stores.campaigns.cycle_metered(outer, "search_incurred").usd_amount
     assert metered == pytest.approx(0.01) == book.spent.sent_usd, (
@@ -3055,9 +2767,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     # Spawned by the root's bench pass: the bench's price on the root, the call's own kind inside.
     with scoped(filed_as="bench"), scoped(book=book):
         _, spawner = enter_inner_cell(
-            _inner_seat(built_stores, inner_cells("potter"), opens=False)[0].spawn,
-            built_stores.campaigns,
-            "c",
+            _inner_seat(built_stores, inner_cells("potter"), opens=False)[0].spawn, built_stores.campaigns, "c"
         )
         with _billing_on(benched, spend_book(5.0, spawner=book, kind=spawner.kind)):
             telemetry.emit_replay_usage(
@@ -3080,9 +2790,7 @@ def test_a_nested_runs_replay_is_metered_on_its_roots_ledger(built_stores: Store
     )
     by_kind = built_stores.campaigns.spend(outer, LEDGER_SPEND).spend.by_kind
     metered = built_stores.campaigns.cycle_metered(outer, "search_incurred").usd_amount
-    assert metered == pytest.approx(0.01), (
-        "a nested run a bench pass spawned was metered as the search's spend"
-    )
+    assert metered == pytest.approx(0.01), "a nested run a bench pass spawned was metered as the search's spend"
     assert by_kind["bench"].incurred_usd == pytest.approx(0.01), (
         "a nested run a bench pass spawned did not read under the bench's kind"
     )
@@ -3121,10 +2829,9 @@ def test_a_host_catalogue_row_lies_over_the_shipped_row_and_adds_a_model() -> No
         "    rate: {openrouter: {input_usd_per_mtok: 0.2, output_usd_per_mtok: 0.8}}\n"
     )
     routes = default_routes()["openrouter"]
-    assert (routes["openai/gpt-oss-20b"], routes["openai/gpt-oss-120b"]) == (
-        ["Fireworks"],
-        ["Cerebras"],
-    ), "a host row did not move its route, or moved a row it does not name"
+    assert (routes["openai/gpt-oss-20b"], routes["openai/gpt-oss-120b"]) == (["Fireworks"], ["Cerebras"]), (
+        "a host row did not move its route, or moved a row it does not name"
+    )
     overridden = resolve_model_capabilities("openai/gpt-oss-20b", "openrouter")
     assert overridden.refused_efforts == [], "the shipped profile outlived the host's"
     added = resolve_model_capabilities("org/model-c", "openrouter")
@@ -3134,20 +2841,15 @@ def test_a_host_catalogue_row_lies_over_the_shipped_row_and_adds_a_model() -> No
     assert (added.input_usd_per_mtok, added.output_usd_per_mtok) == (0.2, 0.8), (
         "a host-typed rate does not price a model no list holds"
     )
-    assert sent_llm_bound("node", ("org/model-c", "openrouter"), 100, attempts=1).input_tokens == (
-        200000
-    ), "a host-only model's sends have no bound"
+    assert sent_llm_bound("node", ("org/model-c", "openrouter"), 100, attempts=1).input_tokens == (200000), (
+        "a host-only model's sends have no bound"
+    )
 
 
 def test_a_schema_serves_each_model_once_per_provider_its_nodes_send_on() -> None:
     # An optimizer's pool or election node names no provider: it sends on none.
     sends, pools = (
-        PipelineNode(
-            name=name,
-            kind=kind,
-            current_config=NodeCall(model=model, provider=provider),
-            tunes_llm=False,
-        )
+        PipelineNode(name=name, kind=kind, current_config=NodeCall(model=model, provider=provider), tunes_llm=False)
         for name, kind, model, provider in (
             ("generate", NodeKind.LLM, "gpt-x", "openrouter"),
             ("pool", NodeKind.TOOL, None, None),
@@ -3181,14 +2883,10 @@ def test_a_rates_file_rewritten_under_a_live_reader_reprices_its_next_lookup(
         )
 
 
-def test_a_book_v0_8_21_wrote_with_a_nested_runs_holds_bills_and_files_the_same(
-    built_stores: Stores,
-) -> None:
+def test_a_book_v0_8_21_wrote_with_a_nested_runs_holds_bills_and_files_the_same(built_stores: Stores) -> None:
     # As v0.8.21 filed them: a nested run's job hold named no kind; a job's hold is the one with
     # no node, so a call's node files under the nested job, the set-aside stays no job's.
-    def hold(
-        hold_id: str, parent: str | None, resource: TokenUsageKind | None, node: str | None
-    ) -> Hold:
+    def hold(hold_id: str, parent: str | None, resource: TokenUsageKind | None, node: str | None) -> Hold:
         return Hold(
             hold_id=hold_id, on="account", parent=parent, key_source="host", bound=Budget(usd=1.0),
             resource=resource, node=node, ledger="l" if node == "l1_generate" else None,
@@ -3197,9 +2895,7 @@ def test_a_book_v0_8_21_wrote_with_a_nested_runs_holds_bills_and_files_the_same(
     book = built_stores.charges
     call = bill_of("call", 0.1)
     booked(book, hold("outer", None, None, None), hold("aside", "outer", "bench", None))
-    booked(
-        book, hold("cell", "outer", "backend", "backend_cell"), hold("inner", "cell", None, None)
-    )
+    booked(book, hold("cell", "outer", "backend", "backend_cell"), hold("inner", "cell", None, None))
     booked(book, hold("call", "inner", "optimizer", "l1_generate"), call, Release(hold_id="aside"))
     money = money_on(book.path)
     assert account_bill(book).host.used_usd == pytest.approx(0.1), "a base book billed otherwise"
@@ -3223,34 +2919,26 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
     with _billing_on(nested, inner):
         jumping_clock(_owned_chat("inner", "nested"))
     assert _token_bills(root) == [], "a nested send was copied onto its root's ledger"
-    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [
-        ("inner", RootFiling(round=None, kind=None))
-    ], "a nested send was not filed once, on its own ledger, in its root's round, kindless"
+    assert [(r.node, r.root_filing) for r in _token_bills(nested)] == [("inner", RootFiling(round=None, kind=None))], (
+        "a nested send was not filed once, on its own ledger, in its root's round, kindless"
+    )
     assert _unpriced_sends(nested) == 0, "a billed nested send stayed held"
     metered_usd = book.spent.sent_usd
-    assert (
-        0.0 < metered_usd == pytest.approx(spent_under(book.charges, root.path).total.sent_usd)
-    ), "the root's book read another bill than the account's book files on its ledger"
-    assert inner.spent.sent_usd == pytest.approx(metered_usd), (
-        "the nested book counted another bill than its root's"
+    assert 0.0 < metered_usd == pytest.approx(spent_under(book.charges, root.path).total.sent_usd), (
+        "the root's book read another bill than the account's book files on its ledger"
     )
+    assert inner.spent.sent_usd == pytest.approx(metered_usd), "the nested book counted another bill than its root's"
     room = (_room(inner), _room(book))
     past_root = SendBound(input_tokens=0, output_tokens=0, usd=0.06)
     with pytest.raises(SendRefusedError):
         inner.hold(past_root, _OPTIMIZER, what="past the root", paid_by="host", ledger="r")
     assert (_room(inner), _room(book)) == room, (
-        "a nested send past its ROOT's ceiling was admitted on its own book's room, or held "
-        "half-way"
+        "a nested send past its ROOT's ceiling was admitted on its own book's room, or held half-way"
     )
     held = SendBound(input_tokens=600, output_tokens=1500, usd=_HOLD_USD)
     with _billing_on(nested, inner):
         Admission(
-            inner,
-            CallLabel("priceless", "optimizer"),
-            held,
-            model="m:nitro",
-            provider="openrouter",
-            paid_by="host",
+            inner, CallLabel("priceless", "optimizer"), held, model="m:nitro", provider="openrouter", paid_by="host"
         ).settle(Billed(TokenAccount(input=600, output=100), None))
     assert _unpriced_sends(nested) == 1, "a nested priceless send was held off its own ledger"
     assert book.spent.unreported_usd == pytest.approx(_HOLD_USD), (
@@ -3259,18 +2947,12 @@ def test_a_nested_runs_send_is_admitted_by_both_books_and_billed_on_its_roots_le
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_job(
-    tmp_path: Path,
-) -> None:
+def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_job(tmp_path: Path) -> None:
     # A cell the book let go is none of its spawner's, so the spawner's job decides: ended, a run
     # spawned in the cell or past it is refused and holds nothing; live, it draws on that job.
     stores = account_stores("the test")
     registry = JobRegistry.attach(stores.jobs_dir)
-    for cell, in_scope, ended in (
-        ("past", None, True),
-        ("in", "in", True),
-        ("live", "live", False),
-    ):
+    for cell, in_scope, ended in (("past", None, True), ("in", "in", True), ("live", "live", False)):
         book = spend_book(0.05)
         book.ledger = CycleEventLog(tmp_path / f"{cell}.jsonl")
         stores.charges.file(Hold.account(cell, Budget(usd=0.01), parent=book.hold_id))
@@ -3335,9 +3017,7 @@ def test_an_l4_campaign_bills_its_inner_runs_sends_at_their_spawners_kind_throug
     assert 0.0 < own < billed and campaign() == pytest.approx((billed, billed, own)), (
         "an L4 campaign left out its inner run's send, or metered a bench pass's as its search"
     )
-    assert stores.campaigns.delete_campaign(
-        outer.campaign_id, keep_results=False, inner_sandbox_root=sandbox.parent
-    )
+    assert stores.campaigns.delete_campaign(outer.campaign_id, keep_results=False, inner_sandbox_root=sandbox.parent)
     assert not sandbox.exists(), "the delete left the campaign's inner sandbox"
     assert campaign() == pytest.approx((billed, billed, own)), (
         "a delete took an L4 campaign's bill, or its inner run's, or banked it twice"
@@ -3362,9 +3042,7 @@ async def test_a_nested_runs_provider_hold_is_filed_once_on_its_own_ledger(tmp_p
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(tmp_path: Path, offline: Router) -> None:
     _priced_wire(offline)
     book = spend_book(0.001, usd_reserve=1.0)
     book.ledger = CycleEventLog(tmp_path / "root.jsonl")
@@ -3417,9 +3095,7 @@ async def test_an_outers_ceiling_binding_on_two_inner_runs_at_once_ends_its_run(
 
 
 # A priceless bill's bound is held on the charge book, not a ledger: the cycle's row reads it.
-async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare_bill(
-    world: World,
-) -> None:
+async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare_bill(world: World) -> None:
     hop = await world.minted()
     charges = world.stores.charges
     priceless = Hold(
@@ -3434,13 +3110,7 @@ async def test_a_cycles_row_says_the_bound_its_priceless_bills_hold_never_a_bare
     )
     booked(charges, priceless, _bill("priceless", None))
     [entry] = list_hierarchy(
-        world.stores,
-        inside=(),
-        dataset=None,
-        lifecycle="all",
-        campaign_id=None,
-        attached_only=False,
-        depth=1,
+        world.stores, inside=(), dataset=None, lifecycle="all", campaign_id=None, attached_only=False, depth=1
     ).entries
     assert isinstance(entry, HierarchyCampaign), "a minted campaign listed as an open check-in"
     spend = [f.sub for cycle in entry.children for f in cycle.figures if f.key == "spend"]
@@ -3502,23 +3172,14 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
         book.spent.sent_usd,
     )
     with _billing_on(held_ledger, book):
-        Admission(
-            book,
-            nitro,
-            cut,
-            model="m:nitro",
-            provider="openrouter",
-            paid_by="host",
-        ).settle(Billed(TokenAccount(input=600, output=100), None))
+        Admission(book, nitro, cut, model="m:nitro", provider="openrouter", paid_by="host").settle(
+            Billed(TokenAccount(input=600, output=100), None)
+        )
     assert book.spent.sent_usd == spent_usd, "a bill naming tokens and no price read as free"
-    assert book.spent.unreported_usd == pytest.approx(held_usd + _HOLD_USD), (
-        "it was not held at its bound"
-    )
+    assert book.spent.unreported_usd == pytest.approx(held_usd + _HOLD_USD), "it was not held at its bound"
     after = spent_under(charges, held_ledger.path).host
     assert _unpriced_sends(held_ledger) == sends_before + 1, "a priceless bill's hold went unread"
-    assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), (
-        "a priceless hold left its bound"
-    )
+    assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), "a priceless hold left its bound"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -3686,9 +3347,7 @@ def test_one_unit_of_work_resends_from_one_budget_whichever_loop_asks(offline: R
         offline.llm.sent.clear()
         _reply_text, error = jumping_clock(
             judge_call.ask(
-                JudgeStage(role="grade", temperature=0.0, model="gpt-x", provider="openai"),
-                "grade",
-                judge="j",
+                JudgeStage(role="grade", temperature=0.0, model="gpt-x", provider="openai"), "grade", judge="j"
             )
         )
     attempts = len(offline.llm.sent)
@@ -3705,15 +3364,7 @@ _WHOLE_CELL = SendBound(input_tokens=100, output_tokens=50, usd=_CELL_USD)
 def _restarting_backend_faults() -> dict[str, list[Any]]:
     """A restart, a refusal, a 500 that billed a step, a read timeout, and a 504 deadline."""
     billed_step = {
-        "step_tokens": {
-            "n": {
-                "attempts": 3,
-                "unreported_attempts": 2,
-                "input": 10,
-                "output": 5,
-                "cost_usd": 0.001,
-            }
-        }
+        "step_tokens": {"n": {"attempts": 3, "unreported_attempts": 2, "input": 10, "output": 5, "cost_usd": 0.001}}
     }
     deadline = {
         "detail": {"error_code": "llm_timeout", "retryable": False, "message": "no reply in 164s"},
@@ -3732,10 +3383,7 @@ def _restarting_backend_faults() -> dict[str, list[Any]]:
 
 async def _remote_cell(jobs: Path) -> Any:
     remote = backend_client(jobs, session_factory=TermNormSession)
-    async with (
-        contextlib.aclosing(remote),
-        CellEnvelope(600.0, attempts=remote.connector.cell_attempts, label="q"),
-    ):
+    async with contextlib.aclosing(remote), CellEnvelope(600.0, attempts=remote.connector.cell_attempts, label="q"):
         return await remote.run_query(
             Sample(id=0, query="q", ground_truth=None),
             PipelineParams(),
@@ -3746,9 +3394,7 @@ async def _remote_cell(jobs: Path) -> Any:
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(tmp_path: Path, offline: Router) -> None:
     cell_ledger = CycleEventLog(tmp_path / "termnorm.jsonl")
     offline.backend.faults = _restarting_backend_faults()
     offline.backend.asked.clear()
@@ -3762,8 +3408,7 @@ def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(
             )
     posts = offline.backend.asked.count("/matches")
     assert posts == 4, (
-        f"{posts} POSTs — a read timeout is NEVER resent: the backend still works it, and a "
-        "second POST bills twice"
+        f"{posts} POSTs — a read timeout is NEVER resent: the backend still works it, and a second POST bills twice"
     )
     # The 500's reported step, and its two attempts that left and reported nothing: unknown, held
     # at the cell's bound.
@@ -3827,20 +3472,13 @@ def test_a_backend_cost_that_is_not_a_finite_number_at_or_above_zero_keeps_the_c
     )
 
 
-def test_a_reply_names_its_category_the_parameter_it_refused_and_whether_it_may_have_billed() -> (
-    None
-):
+def test_a_reply_names_its_category_the_parameter_it_refused_and_whether_it_may_have_billed() -> None:
     # The relay's 422 on an answer that failed validation is a generation: it may have billed.
     refused_effort = '{"error": "reasoning_effort: unsupported value"}'
     for status, said, answered_on, read in (
         (422, "", frozenset({422}), (True, None)),
         (422, "", frozenset(), (False, None)),
-        (
-            400,
-            refused_effort,
-            frozenset(),
-            (False, (ErrorCategory.PARAMETER_REFUSED, "reasoning_effort")),
-        ),
+        (400, refused_effort, frozenset(), (False, (ErrorCategory.PARAMETER_REFUSED, "reasoning_effort"))),
         (400, "bad request", frozenset(), (False, (ErrorCategory.CLIENT, None))),
     ):
         outcome = replied(status, headers=None, said=said, answered_on=answered_on)
@@ -3872,9 +3510,7 @@ def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
         async with CellEnvelope(600.0, attempts=harbor.CONNECTOR.cell_attempts, label="task"):
             return await run_trial(
                 InProcessWorkload(
-                    experiment=harbor.HarborPanel(
-                        tasks=[], agent={"name": "terminus-2", "environment": "docker"}
-                    ),
+                    experiment=harbor.HarborPanel(tasks=[], agent={"name": "terminus-2", "environment": "docker"}),
                     experiment_dir=tmp_path,
                     program=None,
                 ),
@@ -3891,16 +3527,9 @@ def test_a_container_trial_reruns_on_the_budget_its_connector_sized(
 
 
 @pytest.mark.usefixtures("run_bound")
-async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured(
-    world: World,
-) -> None:
+async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured(world: World) -> None:
     async def ran(_workload: InProcessWorkload, *_args: Any) -> dict[str, Any]:
-        return {
-            "data": {
-                "answer": docker_host.machine_producer(docker_host.cell_jobs_dir()),
-                "terminal_node": "agent",
-            }
-        }
+        return {"data": {"answer": docker_host.machine_producer(docker_host.cell_jobs_dir()), "terminal_node": "agent"}}
 
     held = fake_connector(
         "held",
@@ -3912,9 +3541,7 @@ async def test_a_machine_held_cell_in_a_process_with_no_producer_yet_is_measured
     )
     async with world.opened(connector=held) as session:
         with scoped(book=spend_book()):
-            row_ = await measure_sample(
-                Sample(id=0, query="10452", ground_truth=None), session, PipelineParams()
-            )
+            row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
     assert row_.error_category is None, f"a machine-held cell was refused: {row_!r}"
 
 
@@ -3943,9 +3570,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
         endpoint=None,
         workload=InProcessWorkload(
             # Harbor's own agent, so no model of ours is bound before the trial is.
-            experiment=harbor.HarborPanel(
-                tasks=[], agent={"name": "oracle", "environment": "docker"}
-            ),
+            experiment=harbor.HarborPanel(tasks=[], agent={"name": "oracle", "environment": "docker"}),
             experiment_dir=tmp_path,
             program=None,
         ),
@@ -3956,9 +3581,7 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
         async with CellEnvelope(600.0, attempts=harbor.CONNECTOR.cell_attempts, label="task"):
             return await client.run_query(
                 Sample(id=0, query="task", ground_truth=None, source_pin={"path": "task"}),
-                PipelineParams().with_nodes(
-                    {harbor.AGENT_NODE: {harbor.SKILL_DELIVERY_KEY: "agent_skill"}}
-                ),
+                PipelineParams().with_nodes({harbor.AGENT_NODE: {harbor.SKILL_DELIVERY_KEY: "agent_skill"}}),
                 bound=None,
                 pairs={},
                 billed=cell_billing(pipeline_schema([]), {}),
@@ -3966,10 +3589,9 @@ def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_re
 
     with pytest.raises(CellInfrastructureError) as ended:
         jumping_clock(container_cell())
-    assert (ended.value.category, len(created)) == (
-        ErrorCategory.CONNECTION,
-        harbor.CONNECTOR.cell_attempts,
-    ), "Harbor's docker fault reached the cell raw, charged as the prompt's, or went unretried"
+    assert (ended.value.category, len(created)) == (ErrorCategory.CONNECTION, harbor.CONNECTOR.cell_attempts), (
+        "Harbor's docker fault reached the cell raw, charged as the prompt's, or went unretried"
+    )
 
 
 def test_a_machine_held_connector_arms_on_its_pool_never_the_process_count(tmp_path: Path) -> None:
@@ -3982,10 +3604,7 @@ def test_a_machine_held_connector_arms_on_its_pool_never_the_process_count(tmp_p
 
     # held -> the room a phase with 1 out has, while another client's phase holds 2 on its machine.
     for held, room in ((False, 1), (True, 3)):
-        mine, other = (
-            backend_client(tmp_path, max_cells_in_flight=4, cells_hold_the_machine=held)
-            for _ in range(2)
-        )
+        mine, other = (backend_client(tmp_path, max_cells_in_flight=4, cells_hold_the_machine=held) for _ in range(2))
         phase = Phase(1)
         with other.sending(Phase(2)), mine.sending(phase):
             assert mine.room(phase) == room, (
@@ -3994,9 +3613,7 @@ def test_a_machine_held_connector_arms_on_its_pool_never_the_process_count(tmp_p
             )
 
 
-async def test_a_phase_held_on_the_machines_room_wakes_on_the_landing_that_frees_it(
-    tmp_path: Path,
-) -> None:
+async def test_a_phase_held_on_the_machines_room_wakes_on_the_landing_that_frees_it(tmp_path: Path) -> None:
     class Phase:
         def __init__(self, out: int) -> None:
             self.calls = out
@@ -4083,9 +3700,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         sends.clear()
         script[:] = fails
         program = dspy_module.DspyProgram(
-            student=_Calls(calls),
-            metric=lambda ex, pred: pred.answer == ex.answer,
-            examples=[example],
+            student=_Calls(calls), metric=lambda ex, pred: pred.answer == ex.answer, examples=[example]
         )
         client = BackendClient(
             dspy_module.CONNECTOR,
@@ -4094,9 +3709,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
             jobs_dir=jobs,
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
-        pairs = {
-            dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))
-        }
+        pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config))}
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -4136,11 +3749,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         return ["answered", None, None]
 
     account = workspace()
-    with (
-        scoped(account=account),
-        scoped(ledger=CycleEventLog(out / "bound.jsonl")),
-        scoped(round=1),
-    ):
+    with scoped(account=account), scoped(ledger=CycleEventLog(out / "bound.jsonl")), scoped(round=1):
         # The one purse every cell bills, laid once the account it draws on is bound.
         purse = spend_book(1.0)
         answered = dspy_cell(2)
@@ -4182,9 +3791,7 @@ def dspy_paid(dspy_child: dict[str, Any]) -> dict[str, Any]:
     return paid
 
 
-def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_reads(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_reads(dspy_paid: dict[str, Any]) -> None:
     call_usd = 11 * 1e-6 + 3 * 2e-6
     assert dspy_paid["score"] == 1.0, "a DSPy cell that answered scored another"
     assert dspy_paid["row_input"] == 2 * 11, "a DSPy cell's row lost a call's tokens"
@@ -4196,28 +3803,20 @@ def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_re
         "the engine reports tokens and no cost: each call is priced at our rate"
     )
     assert dspy_paid["sent_usd"] == pytest.approx(2 * call_usd), "the ceiling bound another price"
-    assert dspy_paid["row_route"] == ["gpt-x", "openai"], (
-        "the ROW names no route its price could be read on"
-    )
+    assert dspy_paid["row_route"] == ["gpt-x", "openai"], "the ROW names no route its price could be read on"
     assert dspy_paid["row_usd"] == pytest.approx(2 * call_usd), (
         "the ROW states another price: the fitness cost term and a replay's ceiling read it"
     )
-    assert dspy_paid["replay_usd"] == pytest.approx(2 * call_usd), (
-        "a replayed DSPy cell read as free"
-    )
+    assert dspy_paid["replay_usd"] == pytest.approx(2 * call_usd), "a replayed DSPy cell read as free"
 
 
-def test_a_dspy_cells_lm_sends_on_the_wallets_key_the_accounts_own_first(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_a_dspy_cells_lm_sends_on_the_wallets_key_the_accounts_own_first(dspy_paid: dict[str, Any]) -> None:
     assert dspy_paid["keys"] == [NOT_A_KEY, "sk-own"], (
         "a DSPy LM read the process environment's key, or the box's paid past the account's own"
     )
 
 
-def test_a_dspy_cell_past_its_bound_halts_and_bills_the_calls_it_made(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_a_dspy_cell_past_its_bound_halts_and_bills_the_calls_it_made(dspy_paid: dict[str, Any]) -> None:
     # An answered cell first, whose two bills the halted cell's two join.
     halted, sends, bills = dspy_paid["halted"]
     assert halted == "halted", "a cell asking past its bound was not halted"
@@ -4225,9 +3824,7 @@ def test_a_dspy_cell_past_its_bound_halts_and_bills_the_calls_it_made(
     assert bills == 4, "the calls a halted cell had made went unbilled"
 
 
-def test_a_dspy_cell_reads_a_providers_failure_as_a_hole_and_ends_on_its_sends_close(
-    dspy_paid: dict[str, Any],
-) -> None:
+def test_a_dspy_cell_reads_a_providers_failure_as_a_hole_and_ends_on_its_sends_close(dspy_paid: dict[str, Any]) -> None:
     # Refused, out of credit (402, and a 400 saying so), a 400 the close reads as ours, then a
     # status-less failure, which leaves the program typed as its close, never raw.
     assert dspy_paid["holes"] == [
@@ -4261,11 +3858,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
     three_answered = asyncio.Event()
 
     async def episode_run(*_args: Any) -> dict[str, Any]:
-        seams.append(
-            seam := harbor._AgentModel(
-                NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000
-            )
-        )
+        seams.append(seam := harbor._AgentModel(NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000))
         for n in range(4):
             wire.hang = cut_short[0] and n == 3
             turns.append(await seam.call(f"turn {n}"))
@@ -4273,9 +3866,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
                 three_answered.set()
         return {"data": {"terminal_node": "agent"}}
 
-    agent = backend_client(
-        jobs, execution="in_process", in_process_run=episode_run, holds_own_sends=True
-    )
+    agent = backend_client(jobs, execution="in_process", in_process_run=episode_run, holds_own_sends=True)
     whole = SendBound(input_tokens=100_000, output_tokens=50_000, usd=0.5)
 
     async def agent_cell(sample_id: int) -> Any:
@@ -4310,13 +3901,11 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
     with _billing_on(turns_ledger, purse):
         jumping_clock(cancel_mid_episode())
     cut_bills = _token_bills(turns_ledger)
-    assert [(r.node, r.price.read == "unread") for r in cut_bills] == [("agent", False)] * 3 + [
-        ("agent", True)
-    ], "a turn that answered left no bill, or the one the cancel cut closed at nothing"
-    cut_usd = sum(r.price.usd or 0.0 for r in cut_bills)
-    assert purse.spent.sent_usd == pytest.approx(cut_usd), (
-        "the book read another bill than the turns wrote"
+    assert [(r.node, r.price.read == "unread") for r in cut_bills] == [("agent", False)] * 3 + [("agent", True)], (
+        "a turn that answered left no bill, or the one the cancel cut closed at nothing"
     )
+    cut_usd = sum(r.price.usd or 0.0 for r in cut_bills)
+    assert purse.spent.sent_usd == pytest.approx(cut_usd), "the book read another bill than the turns wrote"
     assert purse.spent.unreported_usd > 0.0, "the turn the cancel cut was counted at nothing"
     assert purse.fits(whole, paid_by="host") == 1, "a cell's bound was not reserved whole"
 
@@ -4344,14 +3933,9 @@ def test_an_episodes_row_counts_the_tokens_its_sends_billed_and_no_reported_pric
 def test_a_resume_counts_each_prior_bill_as_its_send_did(tmp_path: Path) -> None:
     # An own key's off the coupon, a kind its meter skips on the box's key.
     prior = CycleEventLog(tmp_path / "prior.jsonl")
-    prior_bills: tuple[tuple[TokenUsageKind, KeySource], ...] = (
-        ("optimizer", "user"),
-        ("bench", "host"),
-    )
+    prior_bills: tuple[tuple[TokenUsageKind, KeySource], ...] = (("optimizer", "user"), ("bench", "host"))
     for kind, paid_by in prior_bills:
-        prior.append(
-            sent_call(_charges(), prior.path, 0.02, kind=kind, key_source=paid_by, node=kind)
-        )
+        prior.append(sent_call(_charges(), prior.path, 0.02, kind=kind, key_source=paid_by, node=kind))
     resumed = spend_book(1.0, meters="search_incurred", metered_on=prior.path)
     assert (resumed.spent.sent_usd, resumed.coupon_left().usd) == pytest.approx((0.02, 0.98)), (
         "a resume read an own key's bill as the box's, or lost a bill its meter skips"
@@ -4367,10 +3951,7 @@ def test_an_agent_whose_sends_died_on_a_5xx_never_measured_the_prompt(offline: R
 
     async def downed_turn() -> Any:
         seam = harbor._AgentModel(NodeCall(model="gpt-x", provider="openai", max_tokens=100), 1000)
-        with (
-            scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)),
-            pytest.raises(FailedSendError),
-        ):
+        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)), pytest.raises(FailedSendError):
             await seam.call("turn")
         return seam
 
@@ -4404,8 +3985,7 @@ def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: 
         jumping_clock(retried_turn())
     wire.down = False
     assert len(offline.llm.sent) == SEND_ATTEMPTS, (
-        f"{len(offline.llm.sent)} sends: the agent's retries resent past the one budget's "
-        f"{SEND_ATTEMPTS}"
+        f"{len(offline.llm.sent)} sends: the agent's retries resent past the one budget's {SEND_ATTEMPTS}"
     )
 
 
@@ -4457,12 +4037,7 @@ def _account_stores(
     """`issuer` set makes this a WEB identity; the box operator has none and is unmetered. Its
     charges hold what the box's keys *spent* for it."""
     stores = workspace(
-        IdentityContext(
-            user_id=UserId(user.user_id),
-            tenant_id=TenantId(user.tenant_id),
-            email="",
-            host=issuer is None,
-        ),
+        IdentityContext(user_id=UserId(user.user_id), tenant_id=TenantId(user.tenant_id), email="", host=issuer is None)
     )
     stores.users.save(user)
     if face is not None:
@@ -4519,32 +4094,18 @@ _SPENT_THE_COUPON = {
     "output_tokens": 500,
     "cost_usd": _FACE.usd_amount,
 }
-_UNPRICEABLE = {
-    "model": "openai/gpt-oss-20b:nitro",
-    "input_tokens": 400_000,
-    "output_tokens": 100_000,
-}
+_UNPRICEABLE = {"model": "openai/gpt-oss-20b:nitro", "input_tokens": 400_000, "output_tokens": 100_000}
 _UNBOUNDED = (None, None)
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_price_off_our_rate_table_is_recorded_beside_spend_never_as_spend(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_price_off_our_rate_table_is_recorded_beside_spend_never_as_spend(tmp_path: Path, offline: Router) -> None:
     """TWO units, because a price needs a rate on file and a token count never does (decisions.md § 0003)."""
-    offline.rates = {
-        "openrouter/openai/gpt-4o": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}
-    }
+    offline.rates = {"openrouter/openai/gpt-4o": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
     assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
     usage = TokenAccount(input=400_000, output=100_000)
     price = telemetry.call_price(
-        "optimizer",
-        usage,
-        model="openai/gpt-4o",
-        provider="openrouter",
-        served_by=None,
-        cost_usd=None,
-        recorded=None,
+        "optimizer", usage, model="openai/gpt-4o", provider="openrouter", served_by=None, cost_usd=None, recorded=None
     )
     bound = tmp_path / "bound.jsonl"
     append_record(
@@ -4599,19 +4160,9 @@ def _doors() -> tuple[_Door, ...]:
         # A run none of whose sends the box's keys pay is refused nothing and reserves nothing.
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
         _Door(_UNBOUNDED, (0.0, 0), _WEB, sends=_OWN_ONLY, running=unadmitted),
-        _Door(
-            HostAllowanceExhaustedError,
-            issuer=_WEB,
-            running={"admitted": True, "reserve": full},
-        ),
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, running={"admitted": True, "reserve": full}),
         _Door(QuotaExceededError, issuer=_WEB, running=unadmitted),
-        _Door(
-            _UNBOUNDED,
-            (settings.UNPRICED_GRACE_USD, _FACE.token_amount - 500_000),
-            _WEB,
-            full,
-            spent=_UNPRICEABLE,
-        ),
+        _Door(_UNBOUNDED, (settings.UNPRICED_GRACE_USD, _FACE.token_amount - 500_000), _WEB, full, spent=_UNPRICEABLE),
         _Door(_UNBOUNDED, _UNBOUNDED),
         _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON),
@@ -4623,12 +4174,7 @@ def _doors() -> tuple[_Door, ...]:
         _Door(BudgetUnenforceableError, issuer=_WEB, sends=_UNPRICED_CELLS),
         _Door(_UNBOUNDED, _UNBOUNDED, sends=_UNPRICED_CELLS),
         # An own key frees its provider's sends, never a backend's cells.
-        _Door(
-            HostAllowanceExhaustedError,
-            issuer=_WEB,
-            sends=(*_CELLS, *_OWN_ONLY),
-            spent=_SPENT_THE_COUPON,
-        ),
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, sends=(*_CELLS, *_OWN_ONLY), spent=_SPENT_THE_COUPON),
         *(
             _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON, paid=paid)
             for paid in (_turn, _bench)
@@ -4636,9 +4182,7 @@ def _doors() -> tuple[_Door, ...]:
     )
 
 
-def _launch(
-    door: _Door, user: User, stores: Stores, registry: JobRegistry
-) -> tuple[Budget, Budget]:
+def _launch(door: _Door, user: User, stores: Stores, registry: JobRegistry) -> tuple[Budget, Budget]:
     declared = Budget() if door.declared is None else Budget(usd=door.declared)
     sends = _CELLS if door.sends is None else door.sends
     return _launch_admitted(stores, registry, user, "job-a", declared, sends=sends)
@@ -4676,9 +4220,7 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
         with pytest.MonkeyPatch.context() as home:
             home.setenv("PROMPTPOTTER_HOME", str(tmp_path / f"door-{n}"))
             user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
-            stores = _account_stores(
-                issuer=door.issuer, user=user, spent=door.spent, face=door.face
-            )
+            stores = _account_stores(issuer=door.issuer, user=user, spent=door.spent, face=door.face)
             registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
             if door.running is not None:
                 _running(stores, registry, **door.running)
@@ -4692,9 +4234,7 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
                 # The refusal names the ceiling that binds: only the run's own is the run's to drop.
                 if isinstance(refused.value, BudgetUnenforceableError):
                     binds = refused.value.details["binds"]
-                    assert binds == ("allowance" if door.issuer else "run"), (
-                        f"door {n}: names {binds}"
-                    )
+                    assert binds == ("allowance" if door.issuer else "run"), f"door {n}: names {binds}"
                 continue
             knocked, reserve = _launch(door, user, stores, registry)
             assert (knocked.usd, knocked.tokens) == door.admits, (
@@ -4706,9 +4246,7 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_cycle_retaken_after_a_killed_bench_pass_closes_its_dead_bracket(
-    offline: Router,
-) -> None:
+def test_a_cycle_retaken_after_a_killed_bench_pass_closes_its_dead_bracket(offline: Router) -> None:
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
     killed = _account_stores(issuer=_WEB, user=user, spent=None)
     held = _minted(killed, offline).hop
@@ -4718,11 +4256,7 @@ def test_a_cycle_retaken_after_a_killed_bench_pass_closes_its_dead_bracket(
 
     async def _retaken() -> bool:
         async with paid_pass(
-            stores=killed,
-            pass_kind=MeasurementRole.BENCH,
-            at=_at(killed, held),
-            declared=Budget(),
-            sends=_CELLS,
+            stores=killed, pass_kind=MeasurementRole.BENCH, at=_at(killed, held), declared=Budget(), sends=_CELLS
         ):
             return live_cycle_run(killed, held).pass_open
 
@@ -4737,9 +4271,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
 ) -> None:
     # Per provider; the box's refusal names the provider an own key would free.
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
-    spent_out = _account_stores(
-        issuer=_WEB, user=user, spent=_SPENT_THE_COUPON, own_key="openrouter"
-    )
+    spent_out = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON, own_key="openrouter")
     own = paying_key(spent_out.api_keys.load(), "openrouter")
     assert own is not None and (own.paid_by, own.secret.get_secret_value()) == ("user", "sk-own"), (
         "an account's own key lost to the box's"
@@ -4762,9 +4294,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
             hold_id="own",
             part=0,
             key_source="user",
-            price=CallPrice(
-                kind="optimizer", model="gpt-x", provider="openrouter", read="reported", usd=5.0
-            ),
+            price=CallPrice(kind="optimizer", model="gpt-x", provider="openrouter", read="reported", usd=5.0),
             tokens=9_000_000,
         ),
     )
@@ -4781,9 +4311,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     fresh = _account_stores(issuer=_WEB, user=_other(user, "fresh"), spent=None)
     with monkeypatch.context() as patched:
         patched.setattr(settings, "GROQ_API_KEY", SecretStr(""))
-        assert provider_send(fresh.api_keys.load(), "groq").payer is None, (
-            "a provider no key holds read as paid"
-        )
+        assert provider_send(fresh.api_keys.load(), "groq").payer is None, "a provider no key holds read as paid"
 
 
 def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None:
@@ -4800,9 +4328,7 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
         (remote, ["openrouter/x"], "host"),
     ]
     for connector, models, payer in table:
-        config = defaulted_config(
-            {"pipeline_overlay": {f"n{i}": {"model": m} for i, m in enumerate(models)}}
-        )
+        config = defaulted_config({"pipeline_overlay": {f"n{i}": {"model": m} for i, m in enumerate(models)}})
         cells, *_ = sends_on(stores, config, connector)
         assert (cells.payer, sends_draw_coupon((cells,))) == (payer, payer == "host"), (
             f"{models} on a {'library' if connector.holds_own_sends else 'remote'} backend "
@@ -4811,9 +4337,7 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
 
 
 # One bill, read by each coupon the host sets over it in turn.
-def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_bill_whole() -> (
-    None
-):
+def test_a_coupon_the_host_sets_is_served_and_afresh_draws_from_now_leaving_the_bill_whole() -> None:
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01T00:00:00Z")
     stores = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON)
     projects = fact_root().projects_root
@@ -4895,16 +4419,12 @@ def test_in_flight_the_reserve_binds_only_a_send_on_the_boxs_key() -> None:
     book.hold(send, _OPTIMIZER, what="o", paid_by="host", ledger="o")
     with pytest.raises(HostAllowanceExhaustedError) as past:
         book.hold(send, _OPTIMIZER, what="o", paid_by="host", ledger="o")
-    assert run_end(past.value).reason is StopReason.HOST_ALLOWANCE, (
-        "a run stopped past the coupon read as another stop"
-    )
+    assert run_end(past.value).reason is StopReason.HOST_ALLOWANCE, "a run stopped past the coupon read as another stop"
     book.hold(send, _OPTIMIZER, what="o", paid_by="user", ledger="o")
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_compare_arms_uncounted_bench_sends_still_draw_the_coupons_reserve(
-    tmp_path: Path,
-) -> None:
+def test_a_compare_arms_uncounted_bench_sends_still_draw_the_coupons_reserve(tmp_path: Path) -> None:
     send = SendBound(input_tokens=1, output_tokens=1, usd=0.04)
     compared = CycleEventLog(tmp_path / "compared.jsonl")
     compared.append(sent_call(_charges(), compared.path, 0.03, kind="bench"))
@@ -4926,15 +4446,9 @@ def test_a_compare_arms_uncounted_bench_sends_still_draw_the_coupons_reserve(
 def test_the_free_tier_holds_an_ungranted_web_account_and_no_other() -> None:
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
     hand_set = Budget(usd=50.0, tokens=50_000)
-    for n, (issuer, face, on_tier) in enumerate(
-        ((_WEB, None, True), (None, None, False), (_WEB, hand_set, False))
-    ):
-        stores = _account_stores(
-            issuer=issuer, user=_other(user, f"tier-{n}"), spent=None, face=face
-        )
-        assert free_tier.on_free_tier(stores) is on_tier, (
-            f"account {n} sits on the wrong side of the tier"
-        )
+    for n, (issuer, face, on_tier) in enumerate(((_WEB, None, True), (None, None, False), (_WEB, hand_set, False))):
+        stores = _account_stores(issuer=issuer, user=_other(user, f"tier-{n}"), spent=None, face=face)
+        assert free_tier.on_free_tier(stores) is on_tier, f"account {n} sits on the wrong side of the tier"
 
 
 class _FreeFence(NamedTuple):
@@ -4951,8 +4465,7 @@ def free_fence() -> _FreeFence:
     """A web account's fence on the box's keys and on its own key, and a check-in laid under it."""
     user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
     boxed = free_tier.free_fence(
-        _account_stores(issuer=_WEB, user=_other(user, "boxed"), spent=None),
-        connectors.CONNECTORS.get("termnorm"),
+        _account_stores(issuer=_WEB, user=_other(user, "boxed"), spent=None), connectors.CONNECTORS.get("termnorm")
     )
     keyed = free_tier.free_fence(
         _account_stores(issuer=_WEB, user=_other(user, "keyed"), spent=None, own_key="openrouter"),
@@ -4982,9 +4495,7 @@ def free_fence() -> _FreeFence:
 
 
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_the_tier_fences_a_provider_only_where_the_boxs_key_pays_it(
-    free_fence: _FreeFence,
-) -> None:
+def test_the_tier_fences_a_provider_only_where_the_boxs_key_pays_it(free_fence: _FreeFence) -> None:
     boxed, keyed, _, _, _, _ = free_fence
     assert "openrouter" in boxed.providers and "openrouter" not in keyed.providers, (
         "the tier fenced a provider the account's own key pays, or freed one the box pays"
@@ -4995,16 +4506,13 @@ def test_the_tier_fences_a_provider_only_where_the_boxs_key_pays_it(
 def test_a_dollar_ceiling_admits_only_a_route_a_rate_prices(offline: Router) -> None:
     offline.rates = {"openai/dear": {"input_cost_per_token": 5e-8, "output_cost_per_token": 6e-7}}
     assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
-    assert (pricing.route_priced("x", "openai"), pricing.route_priced("dear", "openai")) == (
-        False,
-        True,
-    ), "a dollar ceiling would admit a route no rate prices"
+    assert (pricing.route_priced("x", "openai"), pricing.route_priced("dear", "openai")) == (False, True), (
+        "a dollar ceiling would admit a route no rate prices"
+    )
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_free_check_in_measures_on_twenty_cells_at_its_models_lowest_rung(
-    free_fence: _FreeFence,
-) -> None:
+def test_a_free_check_in_measures_on_twenty_cells_at_its_models_lowest_rung(free_fence: _FreeFence) -> None:
     boxed, _, _, _, schema, layered = free_fence
     assert (
         layered.sp_budget_origin,
@@ -5016,9 +4524,7 @@ def test_a_free_check_in_measures_on_twenty_cells_at_its_models_lowest_rung(
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(
-    free_fence: _FreeFence,
-) -> None:
+def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(free_fence: _FreeFence) -> None:
     boxed, _, oss, config, _, _ = free_fence
     searched = parse_pipeline_response(
         {
@@ -5059,9 +4565,7 @@ def test_a_searched_model_axis_offers_and_starts_the_tiers_models_alone(
 
 
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(
-    free_fence: _FreeFence,
-) -> None:
+def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence: _FreeFence) -> None:
     boxed, keyed, oss, config, schema, layered = free_fence
 
     def optimizer_on(effort: str) -> CampaignConfig:
@@ -5093,9 +4597,7 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_later_layer_naming_another_model_drops_the_earlier_layers_route() -> None:
-    routed: dict[str, object] = {
-        "pipeline_overlay": {"llm_only": {"model": "a/x", "route_order": ["Groq"]}}
-    }
+    routed: dict[str, object] = {"pipeline_overlay": {"llm_only": {"model": "a/x", "route_order": ["Groq"]}}}
     later = {"pipeline_overlay": {"llm_only": {"model": "b/y"}}}
     moved = fold_layers(CAMPAIGN_RULE, [Layer("dataset", routed), Layer("campaign", later)])
     assert moved.document["pipeline_overlay"] == {"llm_only": {"model": "b/y"}}, (
@@ -5104,15 +4606,11 @@ def test_a_later_layer_naming_another_model_drops_the_earlier_layers_route() -> 
 
 
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(
-    free_fence: _FreeFence,
-) -> None:
+def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(free_fence: _FreeFence) -> None:
     boxed, _, oss, _, schema, layered = free_fence
     judge = {
         "name": "j",
-        "stages": [
-            {"role": "grade", "model": "openai/dear", "provider": "openrouter", "temperature": 0.0}
-        ],
+        "stages": [{"role": "grade", "model": "openai/dear", "provider": "openrouter", "temperature": 0.0}],
     }
     judged = layered.overlaid(Layer("campaign", {"judges": {"j": judge}}))
     tiered_params = PipelineParams.model_validate(
@@ -5120,9 +4618,9 @@ def test_the_fence_walks_every_call_a_run_sends_a_judges_model_included(
     )
     calls = select_optimizer(judged.optimization, fact_root()).model_calls(judged.judges)
     space = schema.narrow(judged.optimizer_narrowing)
-    assert free_tier.outside_free_tier(calls, tiered_params, space, boxed) == [
-        "the judge model openai/dear"
-    ], "a judge on a model the tier does not list ran free"
+    assert free_tier.outside_free_tier(calls, tiered_params, space, boxed) == ["the judge model openai/dear"], (
+        "a judge on a model the tier does not list ran free"
+    )
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -5145,9 +4643,7 @@ def test_a_paid_verb_never_bills_a_cycle_its_producer_still_holds(offline: Route
 
     with pytest.raises(CycleBusyError):
         asyncio.run(bill_held())
-    CycleEventLog.open(CycleDir(cycle_dir)).append(
-        RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT)
-    )
+    CycleEventLog.open(CycleDir(cycle_dir)).append(RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT))
     with pytest.raises(CycleBusyError):
         asyncio.run(bill_held())
     release_cycle(cycle_dir)
@@ -5157,11 +4653,8 @@ def test_a_paid_verb_never_bills_a_cycle_its_producer_still_holds(offline: Route
 def _web_account(sub: str) -> Stores:
     return workspace(
         IdentityContext(
-            user_id=UserId(sub),
-            tenant_id=TenantId(sub),
-            claims={},
-            capabilities=frozenset({"campaign.create"}),
-        ),
+            user_id=UserId(sub), tenant_id=TenantId(sub), claims={}, capabilities=frozenset({"campaign.create"})
+        )
     )
 
 
@@ -5174,10 +4667,7 @@ def test_a_scoring_pass_holds_a_slot_and_its_reservation_against_a_launch_beside
 
     def launch_beside() -> Budget:
         launch = slots.request_slot(
-            user_id="sub-8",
-            principal_id="sub-8",
-            workspace=passing.campaigns.workspace,
-            holder=CampaignLaunch("ds1"),
+            user_id="sub-8", principal_id="sub-8", workspace=passing.campaigns.workspace, holder=CampaignLaunch("ds1")
         )
         try:
             return _launch_admitted(passing, slots, payer, launch.job_id, Budget())[1]
@@ -5186,19 +4676,15 @@ def test_a_scoring_pass_holds_a_slot_and_its_reservation_against_a_launch_beside
 
     async def pass_beside() -> None:
         async with paid_pass(
-            stores=passing,
-            pass_kind=MeasurementRole.VERIFY,
-            at=None,
-            declared=Budget(),
-            sends=_CELLS,
+            stores=passing, pass_kind=MeasurementRole.VERIFY, at=None, declared=Budget(), sends=_CELLS
         ) as pass_book:
             assert pass_book.reserve.usd == pytest.approx(1.0), (
                 "a pass declared nothing and did not hold the coupon's headroom"
             )
             assert pass_book.allotment.usd is None, "a pass that declared nothing took a ceiling"
-            assert (
-                len(machine_status(slots, identity=passing.identity, account_limit=1).running) == 1
-            ), "a paid pass ran beside the machine's slot count"
+            assert len(machine_status(slots, identity=passing.identity, account_limit=1).running) == 1, (
+                "a paid pass ran beside the machine's slot count"
+            )
             with pytest.raises(HostAllowanceExhaustedError):
                 await asyncio.to_thread(launch_beside)
 
@@ -5231,9 +4717,7 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
     _change_run_limits(dispatcher, hop, Budget(rounds=3))
     _change_run_limits(dispatcher, hop, Budget(tokens=1_000))
     held = registry.get(job.job_id)
-    assert held is not None and _reserve_of(metered, job.job_id) == Budget(
-        usd=0.30, tokens=2_000
-    ), (
+    assert held is not None and _reserve_of(metered, job.job_id) == Budget(usd=0.30, tokens=2_000), (
         "the untouched USD reservation was released, or the token one did not move with its "
         "ceiling: as much again for the calls out"
     )
@@ -5252,19 +4736,12 @@ def test_a_budget_change_leaves_the_axis_it_did_not_touch_alone(offline: Router)
     assert armed == Budget(usd=UNBOUNDED, tokens=1_000, rounds=3), (
         "the armed ceiling is not what a stop fires at: the campaign's money and the cycle's own"
     )
-    lifted, held = (
-        metered.campaigns.read_campaign_ceiling(campaign),
-        registry.get(job.job_id),
-    )
+    lifted, held = (metered.campaigns.read_campaign_ceiling(campaign), registry.get(job.job_id))
     assert lifted == Budget(usd=UNBOUNDED, tokens=1_000), (
         "an uncapped campaign ceiling was stored as the account's headroom"
     )
-    assert held is not None and _share_of(metered, held).usd is None, (
-        "an uncap became a bounded share"
-    )
-    assert _reserve_of(metered, job.job_id).usd is not None, (
-        "an uncap left the account nothing held back for the run"
-    )
+    assert held is not None and _share_of(metered, held).usd is None, "an uncap became a bounded share"
+    assert _reserve_of(metered, job.job_id).usd is not None, "an uncap left the account nothing held back for the run"
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -5292,9 +4769,7 @@ def test_a_set_limits_moves_its_ceiling_claims_and_reserve_in_one_book_write_and
 
     with monkeypatch.context() as spying:
         spying.setattr(Log, "append", counted)
-        change_budget(
-            Budget(usd=0.5), stores=stores, job_registry=registry, at=_at(stores, hop), sends=_CELLS
-        )
+        change_budget(Budget(usd=0.5), stores=stores, job_registry=registry, at=_at(stores, hop), sends=_CELLS)
     assert appended == [(stores.charges.path, 3)], (
         f"a set-limits wrote {appended}: its ceiling, its claim and its reserve, one write apart"
     )
@@ -5302,9 +4777,7 @@ def test_a_set_limits_moves_its_ceiling_claims_and_reserve_in_one_book_write_and
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(monkeypatch: pytest.MonkeyPatch) -> None:
     # One tick ranks its jobs by their random ids; an arm admitted before an earlier-ranked
     # sibling still asked reads it contending, and refuses the whole act.
     host = _web_account("sub-arms")
@@ -5322,9 +4795,7 @@ def test_arms_asked_in_one_tick_are_admitted_whatever_order_their_ids_draw(
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(tmp_path: Path, offline: Router) -> None:
     # A fork's walked prefix not twice, and what the parent billed past the cut counts too.
     forker = _web_account("sub-7")
     root, fork = _line(World(forker, offline, tmp_path / "forker"), 1)
@@ -5351,18 +4822,12 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
     # A changed ceiling is admitted as a launch is: dollars its cells cannot be held to refuse.
     with pytest.raises(BudgetUnenforceableError):
         change_budget(
-            Budget(usd=5.0),
-            stores=forker,
-            job_registry=registry,
-            at=_at(forker, fork),
-            sends=_UNPRICED_CELLS,
+            Budget(usd=5.0), stores=forker, job_registry=registry, at=_at(forker, fork), sends=_UNPRICED_CELLS
         )
     at = _at(forker, fork)
     change_budget(Budget(usd=5.0), stores=forker, job_registry=registry, at=at, sends=_CELLS)
     caps = forker.campaigns.read_campaign_ceiling(at.campaign)
-    _, relaunched = _launch_admitted(
-        forker, registry, allowance, job.job_id, Budget(), campaign_id=fork.campaign_id
-    )
+    _, relaunched = _launch_admitted(forker, registry, allowance, job.job_id, Budget(), campaign_id=fork.campaign_id)
     assert caps.usd == pytest.approx(1.0), (
         "$1.00 allowance, $0.50 of it the campaign's own: its ceiling is the whole $1.00, which "
         "already counts that $0.50 — not $1.10 off a fork prefix counted twice"
@@ -5373,9 +4838,7 @@ def test_a_moved_ceiling_counts_every_cycles_spend_against_the_campaign_once(
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_clamped_spend_cap_reads_asked_armed_and_the_campaigns_own_spend(
-    tmp_path: Path, offline: Router
-) -> None:
+def test_a_clamped_spend_cap_reads_asked_armed_and_the_campaigns_own_spend(tmp_path: Path, offline: Router) -> None:
     # A cap read against another book than its own, or a clamp nobody hears of, misleads a spend.
     clamped = _web_account("sub-6")
     root, sibling = _line(World(clamped, offline, tmp_path / "clamped"), 1)
@@ -5442,9 +4905,7 @@ def test_the_served_spend_cap_reads_the_count_its_books_stop_reads(offline: Rout
         meters=ceiling_meter(_at(stores, hop).campaign.declaration.purpose),
         opened=0.0,
     )
-    assert book.exhausted() is ErrorCategory.SPEND_CEILING, (
-        "vacuous — the held bound never tipped it"
-    )
+    assert book.exhausted() is ErrorCategory.SPEND_CEILING, "vacuous — the held bound never tipped it"
     spend = next(cap for cap in current_caps(stores, hop).caps if cap.axis == "usd")
     counted = book.count().counted.usd_amount
     assert counted > 0.2 and spend.used == pytest.approx(counted), (
@@ -5497,19 +4958,15 @@ def test_a_door_reads_a_live_runs_bench_set_aside_as_its_book_stops_on_it(offlin
         return count
 
     for part in ("billed", "unreported", "set_aside", "out"):
-        assert getattr(served(), part).usd_amount == pytest.approx(
-            getattr(book.count(), part).usd_amount
-        ), f"a door served the {part} short of the count the book stopped on"
+        assert getattr(served(), part).usd_amount == pytest.approx(getattr(book.count(), part).usd_amount), (
+            f"a door served the {part} short of the count the book stopped on"
+        )
     book.release_aside()
-    assert served().set_aside.usd_amount == 0 and book.exhausted() is None, (
-        "a released set-aside still binds"
-    )
+    assert served().set_aside.usd_amount == 0 and book.exhausted() is None, "a released set-aside still binds"
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once(
-    offline: Router,
-) -> None:
+def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once(offline: Router) -> None:
     # A rebase inside one job leaves its root and its fork both claiming the job's hold.
     stores = _web_account("sub-9")
     hop = _minted(stores, offline).hop
@@ -5527,9 +4984,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
         _bill("priceless", None),
     )
     meter = ceiling_meter(_at(stores, hop).campaign.declaration.purpose)
-    SpendBook(charges=stores.charges, hold_id=job, metered_on=None, meters=meter).set_aside(
-        0.05, 0, paid_by="host"
-    )
+    SpendBook(charges=stores.charges, hold_id=job, metered_on=None, meters=meter).set_aside(0.05, 0, paid_by="host")
     cycle, campaign = spend_counts(stores.campaigns, stores.charges, fork, meter)
     parts = ("out", "set_aside", "unreported")
     assert all(getattr(cycle, part).usd_amount for part in parts), "vacuous — a part held nothing"
@@ -5538,9 +4993,7 @@ def test_a_campaigns_count_reads_each_part_of_a_job_two_of_its_cycles_claim_once
     )
 
 
-def _two_admitted_runs(
-    tmp_path: Path, offline: Router
-) -> tuple[Stores, JobRegistry, list[CycleHop]]:
+def _two_admitted_runs(tmp_path: Path, offline: Router) -> tuple[Stores, JobRegistry, list[CycleHop]]:
     """Two runs admitted at $0 reserve on one $0.30 coupon: the account, its registry, their hops."""
     racer = _web_account("sub-8")
     racer.grant.set(Budget(usd=0.30), afresh=False, opened_at=_OPENED)
@@ -5582,13 +5035,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
 
     def raise_on(at: CycleHop) -> None:
         with contextlib.suppress(QuotaExceededError):
-            change_budget(
-                Budget(usd=0.20),
-                stores=racer,
-                job_registry=racing,
-                at=_at(racer, at),
-                sends=_CELLS,
-            )
+            change_budget(Budget(usd=0.20), stores=racer, job_registry=racing, at=_at(racer, at), sends=_CELLS)
 
     first = threading.Thread(target=raise_on, args=(raced[0],))
     second = threading.Thread(target=raise_on, args=(raced[1],))
@@ -5602,10 +5049,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
         go.set()
         first.join(timeout=60)
         second.join(timeout=60)
-    reserved = sum(
-        _reserve_of(racer, job.job_id).usd or 0.0
-        for job in racing.list_holding_spend(user_id="sub-8")
-    )
+    reserved = sum(_reserve_of(racer, job.job_id).usd or 0.0 for job in racing.list_holding_spend(user_id="sub-8"))
     assert reserved <= 0.30 + 1e-9, (
         f"two set-limits reserved ${reserved:.2f} on a $0.30 coupon: the second read the wallet "
         "before the first's reserve landed"
@@ -5629,9 +5073,7 @@ def test_a_set_limits_raced_by_a_delete_answers_not_found_and_leaves_no_campaign
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_typed_refusal(
-    offline: Router,
-) -> None:
+def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_typed_refusal(offline: Router) -> None:
     # The cycle's holder is a launch whose hold is not written yet: money waits, rounds land.
     starter = _web_account("sub-6")
     starter.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
@@ -5647,17 +5089,9 @@ def test_set_limits_inside_a_launchs_admission_window_answers_its_limits_or_a_ty
     starter.campaigns.file_holder(at, job.job_id)
     assert job.holds_spend and not job.admitted, "the launch is not inside its admission window"
     with pytest.raises(RateLimitedError) as waiting:
-        change_budget(
-            Budget(usd=0.5),
-            stores=starter,
-            job_registry=registry,
-            at=_at(starter, at),
-            sends=_CELLS,
-        )
+        change_budget(Budget(usd=0.5), stores=starter, job_registry=registry, at=_at(starter, at), sends=_CELLS)
     assert waiting.value.code == "launch_contended", "a raise in the window read another refusal"
-    assert change_budget(
-        Budget(rounds=3), stores=starter, job_registry=registry, at=_at(starter, at), sends=_CELLS
-    )
+    assert change_budget(Budget(rounds=3), stores=starter, job_registry=registry, at=_at(starter, at), sends=_CELLS)
     assert starter.campaigns.read_standing_budget(at).budget.rounds == 3, "the rounds did not land"
 
 
@@ -5668,17 +5102,11 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 1)
     at = _minted(own, offline).hop
     job = registry.request_slot(
-        user_id="sub-5",
-        principal_id="sub-5",
-        workspace=own.campaigns.workspace,
-        holder=CampaignLaunch("ds1"),
-        hop=at,
+        user_id="sub-5", principal_id="sub-5", workspace=own.campaigns.workspace, holder=CampaignLaunch("ds1"), hop=at
     )
     _admitted(own, registry, job.job_id, Budget(usd=0.0))
     claimed(own, at, job.job_id, Budget(usd=0.0))
-    change_budget(
-        Budget(usd=0.5), stores=own, job_registry=registry, at=_at(own, at), sends=_OWN_ONLY
-    )
+    change_budget(Budget(usd=0.5), stores=own, job_registry=registry, at=_at(own, at), sends=_OWN_ONLY)
     assert _reserve_of(own, job.job_id).usd == 0.0, (
         "a raise on a run no send of which draws the coupon reserved the coupon for it"
     )
@@ -5702,19 +5130,13 @@ def test_a_run_its_own_key_pays_holds_none_of_the_coupon(offline: Router) -> Non
 
 
 # The window between a sibling's line end, which releases its hold, and its job's exit.
-def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(
-    offline: Router,
-) -> None:
+def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_coupon(offline: Router) -> None:
     own = _web_account("sub-6")
     own.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
     registry = JobRegistry(own.jobs_dir, capacity=lambda _live: 2)
     at = _minted(own, offline).hop
     job = registry.request_slot(
-        user_id="sub-6",
-        principal_id="sub-6",
-        workspace=own.campaigns.workspace,
-        holder=CampaignLaunch("ds1"),
-        hop=at,
+        user_id="sub-6", principal_id="sub-6", workspace=own.campaigns.workspace, holder=CampaignLaunch("ds1"), hop=at
     )
     _admitted(own, registry, job.job_id, Budget(usd=0.5))
     assert account_wallet(own).headroom.usd == pytest.approx(0.5), "vacuous: it held no coupon"
@@ -5727,9 +5149,7 @@ def test_a_launch_admitted_after_a_siblings_line_ended_is_held_back_none_of_its_
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(
-    offline: Router,
-) -> None:
+def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_spend(offline: Router) -> None:
     # The campaign's past spend widens its ceiling's room, never the coupon's.
     resumer = _web_account("sub-4")
     resumer.grant.set(Budget(usd=1.0), afresh=False, opened_at=_OPENED)
@@ -5756,11 +5176,7 @@ def test_a_resume_reserves_at_most_what_the_coupon_has_left_past_its_campaigns_s
 
 def _slot(registry: JobRegistry, stores: Stores, user: str, hop: CycleHop) -> Any:
     return registry.request_slot(
-        user_id=user,
-        principal_id=user,
-        workspace=stores.campaigns.workspace,
-        holder=CampaignLaunch("ds1"),
-        hop=hop,
+        user_id=user, principal_id=user, workspace=stores.campaigns.workspace, holder=CampaignLaunch("ds1"), hop=hop
     )
 
 
@@ -5800,9 +5216,7 @@ def _live_run(offline: Router) -> tuple[Stores, JobRegistry, Any, CycleHop, Spen
 
 # Each headroom reads the holds and bills the steps before it left on the account.
 @pytest.mark.usefixtures("run_bound")
-def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
-    offline: Router,
-) -> None:
+def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(offline: Router) -> None:
     # Its spend counts once, so a launch beside it is quoted what the coupon can still pay.
     biller, billing, live, billed_hop, live_book = _live_run(offline)
     with scoped(account=biller):
@@ -5818,9 +5232,7 @@ def test_a_live_run_holds_its_reserve_less_what_it_billed_until_its_hold_closes(
             hold_id="forked",
             part=0,
             key_source="host",
-            price=CallPrice(
-                kind="optimizer", model="gpt-x", provider="openai", read="reported", usd=0.02
-            ),
+            price=CallPrice(kind="optimizer", model="gpt-x", provider="openai", read="reported", usd=0.02),
             tokens=10,
         ),
     )
@@ -5853,17 +5265,11 @@ def test_a_call_on_no_run_holds_the_coupon_under_its_own_job_and_the_sweep_close
     billing = JobRegistry(biller.jobs_dir, capacity=lambda _live: 2)
     # A call on no run is held under its own job, which holds what its calls out hold.
     chat = billing.create(
-        user_id="sub-6",
-        principal_id="sub-6",
-        workspace=biller.campaigns.workspace,
-        hop=None,
-        holder=PaidCall("turn"),
+        user_id="sub-6", principal_id="sub-6", workspace=biller.campaigns.workspace, hop=None, holder=PaidCall("turn")
     )
     _admitted(biller, billing, chat.job_id, Budget())
     booked(biller.charges, _open_send("turn", chat.job_id, 0.04, "chat/events.jsonl"))
-    assert account_wallet(biller).headroom.usd == pytest.approx(0.11), (
-        "a call on no run held nothing of the coupon"
-    )
+    assert account_wallet(biller).headroom.usd == pytest.approx(0.11), "a call on no run held nothing of the coupon"
     # A dead producer's hold holds nothing from its death on, and its sweep brings none back.
     crashed = _slot(billing, biller, "sub-6", billed_hop)
     _admitted(biller, billing, crashed.job_id, Budget(usd=0.05))
@@ -5957,8 +5363,7 @@ def _asked(h2h: str, arms: dict[str, str], budget: Budget) -> MintHeadToHeadPayl
         head_to_head=HeadToHeadRequest(
             head_to_head_id=h2h,
             arms=[
-                ArmRequest(arm_key=key, optimization=OptimizationOverrides(optimizer=opt))
-                for key, opt in arms.items()
+                ArmRequest(arm_key=key, optimization=OptimizationOverrides(optimizer=opt)) for key, opt in arms.items()
             ],
             budget=budget,
         ),
@@ -5970,9 +5375,7 @@ def _dispatched(stores: Stores, asked: MintHeadToHeadPayload) -> None:
 
 
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_a_head_to_head_priced_below_its_round_or_on_an_unsplit_bank_mints_no_arm(
-    duel: _Duel,
-) -> None:
+def test_a_head_to_head_priced_below_its_round_or_on_an_unsplit_bank_mints_no_arm(duel: _Duel) -> None:
     stores = duel.stores
     # A dollar cap is priced before any arm takes a key, on the cell's bound where no run has
     # billed one yet: a cap one round outspends mints nothing.
@@ -6012,20 +5415,15 @@ def test_the_terminals_head_to_head_mints_each_arm_on_one_origin_and_the_one_bud
         "two arms of one head-to-head searched from different origins"
     )
     ran = {k: cycle_config(stores, c.root_cycle).config.optimization for k, c in arms.items()}
-    assert {k: (o.budget.usd, o.budget.rounds) for k, o in ran.items()} == {
-        "capo": (50.0, 1),
-        "capo-b3": (50.0, 1),
-    }, "an arm ran another budget than the one every arm declared"
-    blocks = {k: o.nodes["blocks"].config for k, o in ran.items() if "blocks" in o.nodes}
-    assert blocks == {"capo-b3": {"max_blocks": 3}}, (
-        "an arm's knob reached its sibling, or never its own arm"
+    assert {k: (o.budget.usd, o.budget.rounds) for k, o in ran.items()} == {"capo": (50.0, 1), "capo-b3": (50.0, 1)}, (
+        "an arm ran another budget than the one every arm declared"
     )
+    blocks = {k: o.nodes["blocks"].config for k, o in ran.items() if "blocks" in o.nodes}
+    assert blocks == {"capo-b3": {"max_blocks": 3}}, "an arm's knob reached its sibling, or never its own arm"
 
 
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_a_head_to_head_past_the_accounts_concurrent_ceiling_mints_none_of_its_arms(
-    duel: _Duel,
-) -> None:
+def test_a_head_to_head_past_the_accounts_concurrent_ceiling_mints_none_of_its_arms(duel: _Duel) -> None:
     stores = duel.stores
     _split_bench(duel)
     minted = _campaigns(stores)
@@ -6038,9 +5436,7 @@ def test_a_head_to_head_past_the_accounts_concurrent_ceiling_mints_none_of_its_a
 
 # A retry under the act's key, at the REST door, answers the arms its act minted.
 @pytest.mark.usefixtures("run_bound", "offline")
-def test_a_retry_under_the_acts_key_at_the_rest_door_answers_the_arms_it_minted(
-    duel: _Duel,
-) -> None:
+def test_a_retry_under_the_acts_key_at_the_rest_door_answers_the_arms_it_minted(duel: _Duel) -> None:
     stores = duel.stores
     _split_bench(duel)
     minted = _campaigns(stores)
@@ -6050,11 +5446,7 @@ def test_a_retry_under_the_acts_key_at_the_rest_door_answers_the_arms_it_minted(
     answers = [
         asyncio.run(
             route.endpoint(  # type: ignore[attr-defined]
-                response=Response(),
-                job_registry=registry,
-                stores=stores,
-                payload=funded,
-                key="duel-2-once",
+                response=Response(), job_registry=registry, stores=stores, payload=funded, key="duel-2-once"
             )
         )
         for _ in range(2)
@@ -6091,9 +5483,7 @@ def test_a_hold_on_the_accounts_own_key_holds_back_what_its_host_paid_children_k
     )
 
 
-def test_a_dead_jobs_claim_holds_nothing_in_the_read_that_drops_its_money_and_a_ceiling_stands() -> (
-    None
-):
+def test_a_dead_jobs_claim_holds_nothing_in_the_read_that_drops_its_money_and_a_ceiling_stands() -> None:
     # Liveness is asked of a job's hold alone; its claims follow it, a ceiling never ends.
     fold, ledger = MoneyFold(), "c/cycles/a/ledger.jsonl"
     for hold in (
@@ -6139,9 +5529,7 @@ def test_a_spawned_jobs_claim_holds_while_its_job_does_and_an_orphan_claim_holds
     )
 
 
-def test_a_hold_under_a_parent_the_book_let_go_reads_beside_an_ended_job_and_its_restated_job_keeps_it() -> (
-    None
-):
+def test_a_hold_under_a_parent_the_book_let_go_reads_beside_an_ended_job_and_its_restated_job_keeps_it() -> None:
     # A spawn names its spawner's hold, which the book may have let go; a set-limits raced by a
     # job's end restates its released hold above a call opened from a read before the release.
     def under(hold_id: str, parent: str) -> Hold:
@@ -6191,12 +5579,7 @@ def test_a_host_paid_send_in_an_own_key_cell_asks_the_reserve_its_whole_bound() 
 
 
 def _pay(
-    ledger: CycleEventLog,
-    cost_usd: float,
-    *,
-    input_tokens: int,
-    output_tokens: int,
-    book: SpendBook | None = None,
+    ledger: CycleEventLog, cost_usd: float, *, input_tokens: int, output_tokens: int, book: SpendBook | None = None
 ) -> None:
     """One send through the one admission every paid call takes, on *ledger*, under *book*."""
     bound_send = SendBound(input_tokens=input_tokens, output_tokens=output_tokens, usd=cost_usd)
@@ -6204,11 +5587,7 @@ def _pay(
         scoped(ledger=ledger),
         scoped(book=spend_book() if book is None else book),
         admitted(
-            CallLabel("backend", "backend"),
-            bound_send,
-            model="openai/gpt-4o",
-            provider="openrouter",
-            paid_by="host",
+            CallLabel("backend", "backend"), bound_send, model="openai/gpt-4o", provider="openrouter", paid_by="host"
         ) as send,
     ):
         send.settle(Billed(TokenAccount(input=input_tokens, output=output_tokens), cost_usd))
@@ -6263,15 +5642,7 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
         return counted.usd_amount, counted.token_amount
 
     return _SpentCampaign(
-        root,
-        stub,
-        retried,
-        stub_ledger,
-        retried_ledger,
-        account_usd,
-        cleanup,
-        ceiling_counts_now,
-        tombstones,
+        root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now, tombstones
     )
 
 
@@ -6290,9 +5661,7 @@ def test_the_account_and_the_campaigns_ceiling_read_what_its_run_billed(ran_24: 
     assert ceiling.token_amount == sum(r.input_tokens + r.output_tokens for r in billed), (
         "the campaign's ceiling read other tokens than its ledger billed"
     )
-    assert used == pytest.approx(ceiling.usd_amount), (
-        "the account read another sum than the campaign's ceiling"
-    )
+    assert used == pytest.approx(ceiling.usd_amount), "the account read another sum than the campaign's ceiling"
 
 
 @pytest.mark.usefixtures("account_bound")
@@ -6313,9 +5682,7 @@ def test_a_runs_ledger_carries_no_bill_and_names_each_sends_on_the_account(ran_2
 
 # The line's end releases its job's hold before its stop, which counts what the open hold counted.
 @pytest.mark.usefixtures("account_bound")
-def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_run_spent(
-    ran_24: Shared,
-) -> None:
+def test_a_lines_end_releases_its_jobs_hold_once_and_its_stop_counts_what_the_run_spent(ran_24: Shared) -> None:
     hop = ran_24.made
     with ran_24.reading() as stores:
         (stopped,) = [
@@ -6397,10 +5764,7 @@ def test_a_ledger_refusing_a_sends_first_part_keeps_its_later_parts_on_the_accou
             provider="openrouter",
             paid_by="host",
         ) as parts:
-            parts.settle(
-                Billed(TokenAccount(input=10, output=5), 0.02),
-                Billed(TokenAccount(input=10, output=5), 0.03),
-            )
+            parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
     before += 0.05
     assert account_usd() == pytest.approx(before), (
         "a ledger that refused a send's first part left its later parts off the account"
@@ -6420,17 +5784,13 @@ def test_a_sends_parts_are_each_read_at_the_bill_its_ledger_line_names(tmp_path:
             paid_by="host",
         ) as parts,
     ):
-        parts.settle(
-            Billed(TokenAccount(input=10, output=5), 0.02),
-            Billed(TokenAccount(input=30, output=5), 0.03),
-        )
+        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=30, output=5), 0.03))
     rows = [json.loads(line) for line in read_lines(ledger.path)]
     named = [row["money"]["part"] for row in rows if row["record_type"] == "token_usage"]
     assert named == [0, 1], "a part's ledger line named no part of its call's bill"
-    assert [(r.input_tokens, r.price.usd) for r in _token_bills(ledger)] == [
-        (10, 0.02),
-        (30, 0.03),
-    ], "a part was read at another part's bill"
+    assert [(r.input_tokens, r.price.usd) for r in _token_bills(ledger)] == [(10, 0.02), (30, 0.03)], (
+        "a part was read at another part's bill"
+    )
 
 
 @pytest.mark.usefixtures("account_bound")
@@ -6451,9 +5811,7 @@ def test_a_crash_retried_between_bank_and_delete_counts_the_fork_once(
     built_stores: Stores, spent_campaign: _SpentCampaign
 ) -> None:
     stores = built_stores
-    _, _, retried_hop, _, retried_ledger, account_usd, cleanup, ceiling_counts_now, _ = (
-        spent_campaign
-    )
+    _, _, retried_hop, _, retried_ledger, account_usd, cleanup, ceiling_counts_now, _ = spent_campaign
     before, ceiling_counts = account_usd(), ceiling_counts_now()
     for _crashed_attempt in range(2):
         bank_before_removal(
@@ -6471,9 +5829,7 @@ def test_a_crash_retried_between_bank_and_delete_counts_the_fork_once(
     )
 
 
-def _tear_delete(
-    stores: Stores, monkeypatch: pytest.MonkeyPatch, root_hop: CycleHop
-) -> tuple[Path, Path]:
+def _tear_delete(stores: Stores, monkeypatch: pytest.MonkeyPatch, root_hop: CycleHop) -> tuple[Path, Path]:
     """Delete the campaign, killed while removing its tree: (its dir, the inner sandbox it owned)."""
     camp = root_hop.campaign_id
     camp_dir = stores.campaigns.campaign_root_dir(camp)
@@ -6487,11 +5843,7 @@ def _tear_delete(
 
         patched.setattr(campaign_store_module, "rmtree_robust", torn)
         with pytest.raises(OSError):
-            stores.campaigns.delete_campaign(
-                camp,
-                keep_results=False,
-                inner_sandbox_root=owned_sandbox.parent,
-            )
+            stores.campaigns.delete_campaign(camp, keep_results=False, inner_sandbox_root=owned_sandbox.parent)
     return camp_dir, owned_sandbox
 
 
@@ -6533,20 +5885,14 @@ def test_a_campaign_a_delete_tore_admits_no_pass_and_serves_its_bench_as_not_act
     # reaches a sum, and no job of it holds a slot.
     async def bench_pass() -> None:
         async with paid_pass(
-            stores=stores,
-            pass_kind=MeasurementRole.BENCH,
-            at=_at(stores, root_hop),
-            declared=Budget(usd=1.0),
-            sends=(),
+            stores=stores, pass_kind=MeasurementRole.BENCH, at=_at(stores, root_hop), declared=Budget(usd=1.0), sends=()
         ):
             raise AssertionError("a pass on a deleted campaign was admitted")
 
     with pytest.raises(ConflictError) as retired:
         asyncio.run(bench_pass())
     assert retired.value.code == "campaign_not_active", "a deleted campaign admitted a pass"
-    assert not JobRegistry.attach(stores.jobs_dir).list_running(), (
-        "a refused pass left its job holding a slot"
-    )
+    assert not JobRegistry.attach(stores.jobs_dir).list_running(), "a refused pass left its job holding a slot"
     graded_under = _budgeted(Budget()).model_copy(
         update={"scoring": {"per_sample": "label_match(predicted, ground_truth)"}}
     )
@@ -6556,9 +5902,7 @@ def test_a_campaign_a_delete_tore_admits_no_pass_and_serves_its_bench_as_not_act
         stores,
         CampaignCycle(torn_read, root_hop.cycle_id),
         dataclasses.replace(
-            resolved(stores, CampaignCycle(torn_read, root_hop.cycle_id)).configured_as(
-                graded_under
-            ),
+            resolved(stores, CampaignCycle(torn_read, root_hop.cycle_id)).configured_as(graded_under),
             verifier_graded=False,
         ),
     ).status
@@ -6607,12 +5951,8 @@ def test_a_reclaimed_orphan_sandbox_banks_its_inner_cycles_spend_once(
     banked_before, billed = len(tombstones()), spent_campaign.account_usd()
     reclaim_orphan_sandboxes(stores.projects_root)
     assert not sandbox.exists(), "a reclaimed sandbox survived"
-    assert len(tombstones()) == banked_before + 1, (
-        "a reclaimed inner cycle was banked twice, or not at all"
-    )
-    assert spent_campaign.account_usd() == pytest.approx(billed), (
-        "a reclaimed inner cycle's bills left the account's"
-    )
+    assert len(tombstones()) == banked_before + 1, "a reclaimed inner cycle was banked twice, or not at all"
+    assert spent_campaign.account_usd() == pytest.approx(billed), "a reclaimed inner cycle's bills left the account's"
 
 
 @pytest.mark.usefixtures("account_bound")
@@ -6627,37 +5967,23 @@ def test_a_drafts_sends_are_charged_and_a_starts_claim_holds_off_a_discard(
         _pay(CycleEventLog.open(CycleDir(draft_dir)), cost_usd, input_tokens=300, output_tokens=100)
         return draft_dir
 
-    draft = new_draft(
-        slug="drafted",
-        basis=DatasetBasis(dataset="drafted"),
-        n_samples=1,
-        sample_preview=[],
-        headers=[],
-    )
+    draft = new_draft(slug="drafted", basis=DatasetBasis(dataset="drafted"), n_samples=1, sample_preview=[], headers=[])
     stores.drafts.write_draft(draft)
     undrafted = account_usd()
     draft_dir = spent_draft(draft.draft_id, 0.04)
     with_draft = account_usd()
     assert with_draft == pytest.approx(undrafted + 0.04), "a draft's check-in calls went unbilled"
 
-    def command(
-        payload: DiscardDraftPayload | StartCheckinPayload | EditDraftCampaignPayload,
-    ) -> object:
+    def command(payload: DiscardDraftPayload | StartCheckinPayload | EditDraftCampaignPayload) -> object:
         return asyncio.run(CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.HOST)))
 
     # An edit racing a Start's mint is refused while the claim holds, and finds nothing once the
     # draft closed: it never lands inside the mint nor writes the closed draft's dir back.
-    edit = EditDraftCampaignPayload(
-        draft_id=draft.draft_id, patch=EditDraftPatch(raw_task_description="raced")
-    )
+    edit = EditDraftCampaignPayload(draft_id=draft.draft_id, patch=EditDraftPatch(raw_task_description="raced"))
     held_ledger, held_draft = stores.drafts.ledger(draft.draft_id), draft_dir / "draft.json"
     ledger_before, draft_before = held_ledger.read_bytes(), held_draft.read_bytes()
     claim = stores.drafts.claim(draft.draft_id)
-    for refused in (
-        DiscardDraftPayload(draft_id=draft.draft_id),
-        StartCheckinPayload(draft_id=draft.draft_id),
-        edit,
-    ):
+    for refused in (DiscardDraftPayload(draft_id=draft.draft_id), StartCheckinPayload(draft_id=draft.draft_id), edit):
         with pytest.raises(ConflictError):
             command(refused)
     assert draft_dir.is_dir(), "a discard refused under a Start's claim still took the draft"
@@ -6693,10 +6019,7 @@ def unframed_session(built_stores: Stores, offline: Router) -> _Framing:
 
 @pytest.mark.usefixtures("account_bound")
 def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mint(
-    built_stores: Stores,
-    monkeypatch: pytest.MonkeyPatch,
-    spent_campaign: _SpentCampaign,
-    unframed_session: _Framing,
+    built_stores: Stores, monkeypatch: pytest.MonkeyPatch, spent_campaign: _SpentCampaign, unframed_session: _Framing
 ) -> None:
     stores = built_stores
     account_usd = spent_campaign.account_usd
@@ -6712,11 +6035,7 @@ def test_a_framing_paid_before_its_cycle_exists_stays_billed_past_its_refused_mi
     with pytest.raises(PayloadInvalidError):
         asyncio.run(
             minted_plans(
-                [
-                    mint.resolve_cycle_plan(
-                        framing, effective_config(declared.spec), Optimize(), rows
-                    )
-                ],
+                [mint.resolve_cycle_plan(framing, effective_config(declared.spec), Optimize(), rows)],
                 task_text="frame this",
             )
         )
@@ -6734,9 +6053,7 @@ def test_a_mint_that_dies_before_its_commit_leaves_no_campaign_to_list_run_or_bi
     def _dies(*_: object) -> None:
         raise OSError("torn")
 
-    torn_plan = mint.resolve_cycle_plan(
-        framing, effective_config(declared.spec), declared.purpose, rows
-    )
+    torn_plan = mint.resolve_cycle_plan(framing, effective_config(declared.spec), declared.purpose, rows)
     with monkeypatch.context() as tearing, pytest.raises(OSError, match="torn"):
         tearing.setattr(type(stores.campaigns), "mint_cycle", _dies)
         mint_now([torn_plan], campaign_id="torn__000001")
@@ -6765,10 +6082,7 @@ def test_a_reset_over_a_reshaped_ledger_drops_it_and_the_accounts_charges_with_i
             paid_by="host",
         ) as parts,
     ):
-        parts.settle(
-            Billed(TokenAccount(input=10, output=5), 0.02),
-            Billed(TokenAccount(input=10, output=5), 0.03),
-        )
+        parts.settle(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
     _pay(root_ledger, 0.04, input_tokens=300, output_tokens=100)
     _pay(root_ledger, 0.03, input_tokens=500, output_tokens=200)
     framed_total = account_usd()
@@ -6845,11 +6159,7 @@ def test_a_projection_raising_on_a_landed_bill_is_its_ledgers_one_warning(
     faulted = _minted(stores, offline).hop
     faulted_ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(faulted)))
     book = spend_book(1.0)
-    with (
-        LedgerIndex.of(faulted_ledger.path).projecting() as held,
-        scoped(ledger=faulted_ledger),
-        scoped(book=book),
-    ):
+    with LedgerIndex.of(faulted_ledger.path).projecting() as held, scoped(ledger=faulted_ledger), scoped(book=book):
         held.add(_Unwritable())
         for _ in range(2):
             with admitted(
@@ -6927,9 +6237,7 @@ def test_a_delete_that_spent_nothing_commits_at_its_tombstone_and_its_id_is_neve
     assert campaigns.delete_campaign(hop.campaign_id, keep_results=False)
     drawn = iter(["aaaaaa", "cccccc"])
     monkeypatch.setattr("secrets.token_hex", lambda _n: next(drawn))
-    assert campaigns.claim_campaign_id("ds1") == f"{prefix}__cccccc", (
-        "a zero-spend delete's id was minted again"
-    )
+    assert campaigns.claim_campaign_id("ds1") == f"{prefix}__cccccc", "a zero-spend delete's id was minted again"
 
 
 def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unreported() -> None:
@@ -6942,9 +6250,7 @@ def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unrepor
         }
     ).tokens
     silent = ReportedUsage.model_validate(said).tokens
-    wrote = ReportedUsage.model_validate(
-        {**said, "prompt_tokens_details": {"cache_write_tokens": 5}}
-    ).tokens
+    wrote = ReportedUsage.model_validate({**said, "prompt_tokens_details": {"cache_write_tokens": 5}}).tokens
     assert zero.reasoning == 0, "a reported zero read as unreported"
     assert silent.reasoning is None, "an unreported part read as 0"
     # A row's step entry rides the wire, and the fold reads its account off it.
@@ -6978,16 +6284,12 @@ def test_a_reported_zero_of_reasoning_reaches_a_step_as_zero_and_none_as_unrepor
 
 
 @pytest.mark.usefixtures("run_bound")
-def test_a_free_tier_refusal_says_a_sentence_per_pick_and_serves_its_doors_as_acts(
-    free_fence: _FreeFence,
-) -> None:
+def test_a_free_tier_refusal_says_a_sentence_per_pick_and_serves_its_doors_as_acts(free_fence: _FreeFence) -> None:
     tier = free_fence.boxed.tier
     picks = ["the task model a/b", "reasoning_effort none on the task model c/d"]
     refused = free_tier.outside_free_tier_refusal(picks, tier)
     assert refused is not None
-    assert refused.message.startswith("The task model a/b is not part of the free tier yet. "), (
-        refused.message
-    )
+    assert refused.message.startswith("The task model a/b is not part of the free tier yet. "), refused.message
     assert "\n" not in refused.message and "http" not in refused.message, refused.message
     doors = [a.reads for a in refused.next_acts]
     assert doors == [f"{settings.BRAND_DOCS_URL}/issues", tier.ask.linkedin], doors
@@ -7019,15 +6321,9 @@ async def test_a_model_measured_to_refuse_a_rung_is_refused_it_at_the_mint(world
 async def test_a_walk_above_what_one_pass_scores_is_refused_at_the_mint(world: World) -> None:
     # The walk could only refuse after the origin is paid: capo's paper panel (30 x 10) on a
     # 300-row search split, and a bench over the cap, are refused before anything is written.
-    paper = campaign_config(
-        "capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 10}}
-    )
-    half = campaign_config(
-        "capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 5}}
-    )
-    wide_bench = half.model_copy(
-        update={"dataset_split": half.dataset_split.model_copy(update={"bench": 151})}
-    )
+    paper = campaign_config("capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 10}})
+    half = campaign_config("capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 5}})
+    wide_bench = half.model_copy(update={"dataset_split": half.dataset_split.model_copy(update={"bench": 151})})
     for config, rows, refused in (
         (paper, 320, "pass_too_large"),
         (half, 320, None),
@@ -7037,9 +6333,7 @@ async def test_a_walk_above_what_one_pass_scores_is_refused_at_the_mint(world: W
         assert code == refused, f"a walk of {rows} rows minted as {code}"
 
 
-async def test_a_model_id_no_list_holds_is_refused_at_the_mint_where_a_list_was_fetched(
-    world: World,
-) -> None:
+async def test_a_model_id_no_list_holds_is_refused_at_the_mint_where_a_list_was_fetched(world: World) -> None:
     # A token-bounded run passes the dollar check, so a mistyped id was minted and failed every
     # send; with no fetched list on the host the id is unobserved, never refused.
     for listed, model, refused in (
@@ -7050,13 +6344,9 @@ async def test_a_model_id_no_list_holds_is_refused_at_the_mint_where_a_list_was_
         ids = ["openai/gpt-oss-20b", "minimax/minimax-m3.1-flash"] if listed else []
         world.net.catalogue = [{"id": i} for i in ids]
         snapshot_path().unlink(missing_ok=True)
-        config = campaign_config(
-            "capo", 0, bench_trigger="at_end", knobs={"capo_mutate": {"model": model}}
-        )
+        config = campaign_config("capo", 0, bench_trigger="at_end", knobs={"capo_mutate": {"model": model}})
         tokens = config.optimization.budget.model_copy(update={"usd": None, "tokens": 10**6})
-        config = config.model_copy(
-            update={"optimization": config.optimization.model_copy(update={"budget": tokens})}
-        )
+        config = config.model_copy(update={"optimization": config.optimization.model_copy(update={"budget": tokens})})
         code = await _minted_code(world, config)
         assert code == refused, f"capo on {model} (a list fetched: {listed}) minted as {code}"
 
@@ -7074,9 +6364,7 @@ _PLAN_WIRE = {
 
 
 @pytest.mark.usefixtures("run_bound")
-async def test_a_schema_with_no_model_to_validate_its_reply_is_refused_before_any_send(
-    offline: Router,
-) -> None:
+async def test_a_schema_with_no_model_to_validate_its_reply_is_refused_before_any_send(offline: Router) -> None:
     # Nothing checks a bare schema's reply: a cut one was repaired into `parsed` and acted on.
     cut = completion('{"plan": "abc', model="m")
     cut["choices"][0]["finish_reason"] = "length"
@@ -7087,8 +6375,7 @@ async def test_a_schema_with_no_model_to_validate_its_reply_is_refused_before_an
         pytest.raises(ValueError, match="response_model"),
     ):
         await keyed_client("groq").chat(
-            ChatRequest(_MESSAGES, "m", response_schema=_PLAN_WIRE),
-            label=CallLabel("l1", "optimizer"),
+            ChatRequest(_MESSAGES, "m", response_schema=_PLAN_WIRE), label=CallLabel("l1", "optimizer")
         )
     assert offline.llm.sent == [], "a schema no model validates reached the provider"
 
@@ -7113,9 +6400,7 @@ async def test_a_narrowed_schema_rides_the_wire_under_its_models_name(offline: R
 # ---------------------------------------------------------------------------
 
 
-async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(
-    world: World,
-) -> None:
+async def test_a_draft_naming_a_model_no_list_holds_serves_the_mints_refusal(world: World) -> None:
     # The draft stored an unlisted id and only the Start refused it, after the operator pressed.
     world.net.catalogue = [{"id": "minimax/minimax-m3.1-flash"}]
     snapshot_path().unlink(missing_ok=True)
@@ -7142,18 +6427,15 @@ def _laddered(rung: str) -> dict[str, Any]:
 def test_a_round_is_priced_on_its_arms_own_treatment_never_a_sibling_of_its_optimizer(
     built_stores: Stores, offline: Router
 ) -> None:
-    ran = {
-        usd: _minted(built_stores, offline, _laddered(r))
-        for r, usd in (("full", 0.02), ("l1", 0.06))
-    }
+    ran = {usd: _minted(built_stores, offline, _laddered(r)) for r, usd in (("full", 0.02), ("l1", 0.06))}
     digests = set()
     for usd, session in ran.items():
         log = CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(session.hop)))
         log.append(sent_call(built_stores.charges, log.path, usd, round=1))
         digest = arm_treatment(built_stores, session.bound_resolution).digest
-        assert (
-            digest == built_stores.campaigns.campaign(session.hop.campaign_id).treatment.digest
-        ), "the price read a treatment the mint never hashed"
+        assert digest == built_stores.campaigns.campaign(session.hop.campaign_id).treatment.digest, (
+            "the price read a treatment the mint never hashed"
+        )
         held = optimizer_round_price(built_stores, digest)
         assert held is not None and (held.usd, held.campaigns) == pytest.approx((usd, 1)), (
             "a ladder's round was priced off its sibling's rounds"
@@ -7210,9 +6492,7 @@ def test_a_round_is_priced_at_the_cells_its_treatment_bought_where_one_closed(wo
 # A provider's `error` stop, cut or whole, is a prefix as `length`'s is: a cut one was JSON-repaired
 # into an answer with its defaults filled, and banked as said.
 @pytest.mark.usefixtures("run_bound")
-async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(
-    offline: Router,
-) -> None:
+async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(offline: Router) -> None:
     said = [completion(first, model="m") for first in ('{"plan": "abc', '{"plan": "abc"}')]
     whole = '{"plan": "abc", "decision": "keep"}'
     for errored in said:
@@ -7224,8 +6504,7 @@ async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(
     for _ in said:
         with scoped(book=spend_book(), send_budget=SendBudget(None, attempts=2)):
             response = await keyed_client("groq").chat(
-                ChatRequest(_MESSAGES, "m", response_model=_Plan),
-                label=CallLabel("l1", "optimizer"),
+                ChatRequest(_MESSAGES, "m", response_model=_Plan), label=CallLabel("l1", "optimizer")
             )
         banked.append(
             (
@@ -7243,12 +6522,7 @@ async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(
 
 
 def test_several_runs_exit_on_their_worst_end() -> None:
-    ok, paused, halted, failed = (
-        StopOutcome.SUCCESS,
-        StopOutcome.PAUSED,
-        StopOutcome.HALTED,
-        StopOutcome.FAILED,
-    )
+    ok, paused, halted, failed = (StopOutcome.SUCCESS, StopOutcome.PAUSED, StopOutcome.HALTED, StopOutcome.FAILED)
     for ends, code, why in (
         ([failed, ok], 1, "a failed arm fails the act"),
         ([ok, paused], 130, "a paused arm is no completion"),
@@ -7281,18 +6555,14 @@ def test_the_terminals_head_to_head_exits_on_a_crashed_arm_naming_it(
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.CRASHED) == 1, "a crashed arm exited 0"
     said = capsys.readouterr().out
     crashed = STOP_REASON_INFO[StopReason.CRASHED].label
-    assert any(line.strip().startswith("b:") and crashed in line for line in said.splitlines()), (
-        said
-    )
+    assert any(line.strip().startswith("b:") and crashed in line for line in said.splitlines()), said
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.ROUNDS_BUDGET) == 0
 
 
 # 8. A price is what was measured
 
 
-def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_where_unmeasured() -> (
-    None
-):
+def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_where_unmeasured() -> None:
     # Origin 2 cells; a measured round 4 cells at $0.25 and $1 of optimizer calls: $2 a round.
     rows: list[tuple[Budget, int | None, tuple[int, int, int] | None]] = [
         (Budget(usd=10.0), 4, (4, 5, 20)),  # the fifth round opens and is cut 2 cells in
@@ -7304,10 +6574,9 @@ def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_wher
         (Budget(usd=10.0), None, None),
     ]
     for point, per_round, bought in rows:
-        assert (
-            _search_bought(point, origin=2, per_round=per_round, cell_usd=0.25, optimizer_usd=1.0)
-            == bought
-        ), f"{point} at {per_round} cells a round"
+        assert _search_bought(point, origin=2, per_round=per_round, cell_usd=0.25, optimizer_usd=1.0) == bought, (
+            f"{point} at {per_round} cells a round"
+        )
     with pytest.raises(OperatorInputError) as refused:
         _search_bought(Budget(), origin=2, per_round=None, cell_usd=0.25, optimizer_usd=1.0)
     assert refused.value.code == "budget_unbounded", "an unmeasured arm escaped its point's refusal"

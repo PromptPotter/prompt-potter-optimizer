@@ -17,27 +17,11 @@ from promptpotter.domain.arm_reading import (
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, is_leader_eligible
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import (
-    OriginPanel,
-    OverlapReading,
-    Reelection,
-    RoundEnding,
-    line_by_individual,
-)
+from promptpotter.domain.origin_panel import OriginPanel, OverlapReading, Reelection, RoundEnding, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
-from promptpotter.domain.pass_kinds import (
-    SCOPE_ROLES,
-    IndividualWalk,
-    by_individual,
-    individual_cells,
-)
+from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk, by_individual, individual_cells
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
-from promptpotter.domain.scoring import (
-    NO_CELLS,
-    CellSheet,
-    GradedCell,
-    WalkedCell,
-)
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
@@ -67,10 +51,7 @@ def round_walks[C: tuple[Any, ...]](
     """The WALK's role, never the answer's `role` stamp: that names who FILED it, and a replay reads
     it. An arm's cells are its individual's: a refused arm walked none, so its slot key holds none."""
     return [
-        *(
-            IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells)
-            for key, cells in arms.items()
-        ),
+        *(IndividualWalk(key, SCOPE_ROLES[RoleScope.DECISION], cells) for key, cells in arms.items()),
         *(IndividualWalk(key, _PANEL_ROLES, cells) for key, cells in panel.items()),
     ]
 
@@ -240,9 +221,7 @@ class Round(FrozenModel):
         as its own parent (round 0's origin, so round 0 proposed none)."""
         parent = None if self.election is None else self.election.parent
         reference = None if parent is None or parent.round != self.round else parent.arm
-        return {
-            key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference
-        }
+        return {key: arm for key, arm in self.arms.items() if arm.role.is_proposal and key != reference}
 
     @property
     def candidates_scored(self) -> int:
@@ -259,13 +238,7 @@ class Round(FrozenModel):
 
     @staticmethod
     def read_arm(
-        rnd: int,
-        key: ArmKey,
-        arm: ArmState,
-        *,
-        fold: ScoreSummary | None,
-        caught: int,
-        election: Election | None,
+        rnd: int, key: ArmKey, arm: ArmState, *, fold: ScoreSummary | None, caught: int, election: Election | None
     ) -> ArmReading:
         """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
         round's, ``None`` until held."""
@@ -335,9 +308,7 @@ class Round(FrozenModel):
         """This round holding the line's origin-panel *reading* and the cells it *bought*."""
         rows = self.held_rows
         sheets = RoundRows(cells=rows.cells, panel={**rows.panel, **bought})
-        return self.model_copy(
-            update={"origin_panel": self.origin_panel.with_reading(reading), "sheets": sheets}
-        )
+        return self.model_copy(update={"origin_panel": self.origin_panel.with_reading(reading), "sheets": sheets})
 
     def closed_rows(self, key: ArmKey) -> CellSheet:
         """Every row the round closed holding of *key*: its draw, then its origin-panel cells."""

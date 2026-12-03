@@ -24,9 +24,7 @@ class ExportProjection(Projection):
 
     derives = "export.json"
 
-    def __init__(
-        self, stores: Stores, at: CampaignCycle, dataset: DatasetDefinition | None
-    ) -> None:
+    def __init__(self, stores: Stores, at: CampaignCycle, dataset: DatasetDefinition | None) -> None:
         self._stores, self._at, self._dataset = stores, at, dataset
 
     def drain(self) -> None:

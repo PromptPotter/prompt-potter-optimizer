@@ -13,14 +13,8 @@ from typing import Any, NamedTuple
 from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight
 from promptpotter.application.run_stop import is_budget_stop
-from promptpotter.application.scoring.race_protocol import (
-    Trigger,
-    WalkView,
-)
-from promptpotter.application.scoring.sample_measurement import (
-    emit_replayed_step_tokens,
-    measure_sample,
-)
+from promptpotter.application.scoring.race_protocol import Trigger, WalkView
+from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
@@ -30,34 +24,18 @@ from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.pass_kinds import PASSES
-from promptpotter.domain.phases import (
-    ERROR_CATEGORY_INFO,
-    WalkEnd,
-)
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO, WalkEnd
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.passes import (
-    Draw,
-    SampleScoredRecord,
-    SampleStartedRecord,
-)
+from promptpotter.domain.records.passes import Draw, SampleScoredRecord, SampleStartedRecord
 from promptpotter.domain.records.untaken import UntakenBoughtRecord
-from promptpotter.domain.scoring import (
-    CellSheet,
-    GradedCell,
-    MeasuredCell,
-    Scorer,
-)
+from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import bound_book
-from promptpotter.infrastructure.llm.telemetry import (
-    bound_round,
-    claim_campaign_price,
-    current_round,
-)
+from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
 from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.io import KeyHold
 from promptpotter.infrastructure.store.measurement_archive import ReplayFeed
@@ -158,9 +136,7 @@ class WalkState:
             [(cell.facts, provenance)],
             role=self.kind,
             created_at=utcnow_iso(),
-            output_keys={
-                n.name: tuple(n.output_keys) for n in session.bound_resolution.chain.running_nodes
-            },
+            output_keys={n.name: tuple(n.output_keys) for n in session.bound_resolution.chain.running_nodes},
             grading=session.bound_resolution.grading,
         )
         return cell.filed(replace(cell.facts, answer=answer))
@@ -216,9 +192,7 @@ def _quiet(call: asyncio.Future[Any]) -> None:
 _CLAIM_POLL_S = 0.5
 
 
-async def _claim_cell(
-    sample: Sample, feed: ReplayFeed, ctx: WalkState
-) -> tuple[MeasuredCell | None, KeyHold | None]:
+async def _claim_cell(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple[MeasuredCell | None, KeyHold | None]:
     if (taken := _taken(sample, feed, ctx)) is not None:
         return taken
     waiting = "another run is measuring this cell"
@@ -230,9 +204,7 @@ async def _claim_cell(
         raise asyncio.CancelledError("claim wait aborted by a pause")
 
 
-def _taken(
-    sample: Sample, feed: ReplayFeed, ctx: WalkState
-) -> tuple[MeasuredCell | None, KeyHold | None] | None:
+def _taken(sample: Sample, feed: ReplayFeed, ctx: WalkState) -> tuple[MeasuredCell | None, KeyHold | None] | None:
     if (claim := feed.claim(sample.key)) is None:
         return None
     try:
@@ -267,11 +239,7 @@ async def _acquire(sample: Sample, ctx: WalkState, claiming: set[int]) -> Acquir
     finally:
         if claim is not None:
             claim.release()
-    return Acquired(
-        sample=sample,
-        result=graded,
-        fresh=True,
-    )
+    return Acquired(sample=sample, result=graded, fresh=True)
 
 
 class Armed(NamedTuple):
@@ -377,9 +345,7 @@ class Walk:
         out = {*self.running, *self.finished}
         rows = [i for i in range(head, end) if self.order[i].id not in out]
         past = sum(self.order[i].id in out for i in range(close, len(self.order)))
-        return [i for i in rows if i < close] + [i for i in rows if i >= close][
-            : trigger.ahead(cells, past)
-        ]
+        return [i for i in rows if i < close] + [i for i in rows if i >= close][: trigger.ahead(cells, past)]
 
     def sent(self) -> list[Sample]:
         """The rows it took, then each one a cell is out or back on, in the order it takes them."""
@@ -395,9 +361,7 @@ class Walk:
         else:
             self._started(event)
         cell = asyncio.create_task(
-            _acquire(sample, self.ctx, self.claiming),
-            name=f"scoring:{sample.id}",
-            context=self.context.copy(),
+            _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self.context.copy()
         )
         self.running[sample.id] = cell
         self.launched_at[sample.id] = time.time()

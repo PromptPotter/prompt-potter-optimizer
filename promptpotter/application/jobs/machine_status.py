@@ -10,14 +10,7 @@ from promptpotter.application.jobs.capacity import SlotBound, resolve_run_capaci
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import (
-    EmbeddedRun,
-    InnerRun,
-    Job,
-    PaidCall,
-    SlotHolder,
-    SlotStage,
-)
+from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, PaidCall, SlotHolder, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
@@ -50,9 +43,7 @@ class MachineSlot(StrictModel):
         "a surface listing the account's own jobs filters on."
     )
     stage: SlotStage = Field(description="Where the holder is: still starting, or running.")
-    started_at: str | None = Field(
-        description="ISO time the holder started running; null while it is still starting"
-    )
+    started_at: str | None = Field(description="ISO time the holder started running; null while it is still starting")
 
     @classmethod
     def of(cls, job: Job, *, account: str) -> MachineSlot:
@@ -115,19 +106,13 @@ MACHINE_NOTICE_INFO: dict[MachineNoticeKind, MachineNoticeInfo] = {
     MachineNoticeKind.LANDING: MachineNoticeInfo(
         "Landing new code", "a launch is refused until the box restarts on {commit}", "warn"
     ),
-    MachineNoticeKind.QUEUED_NEXT: MachineNoticeInfo(
-        "Queued — {what}, next in line", QUEUE_STARTS_ITSELF, "attention"
-    ),
+    MachineNoticeKind.QUEUED_NEXT: MachineNoticeInfo("Queued — {what}, next in line", QUEUE_STARTS_ITSELF, "attention"),
     MachineNoticeKind.QUEUED: MachineNoticeInfo(
         "Queued — {what}, position {position}", QUEUE_STARTS_ITSELF, "attention"
     ),
-    MachineNoticeKind.FULL_YOURS: MachineNoticeInfo(
-        "Machine full — your run {what} is running", _QUEUES, "warn"
-    ),
+    MachineNoticeKind.FULL_YOURS: MachineNoticeInfo("Machine full — your run {what} is running", _QUEUES, "warn"),
     MachineNoticeKind.FULL: MachineNoticeInfo("Machine full — {what} is running", _QUEUES, "warn"),
-    MachineNoticeKind.FULL_UNSEEN: MachineNoticeInfo(
-        "Machine full — another run is running", _QUEUES, "warn"
-    ),
+    MachineNoticeKind.FULL_UNSEEN: MachineNoticeInfo("Machine full — another run is running", _QUEUES, "warn"),
 }
 assert MACHINE_NOTICE_INFO.keys() == set(MachineNoticeKind)
 
@@ -135,19 +120,12 @@ assert MACHINE_NOTICE_INFO.keys() == set(MachineNoticeKind)
 def _said(kind: MachineNoticeKind, **fields: object) -> Said:
     words = MACHINE_NOTICE_INFO[kind]
     return Said(
-        key=kind.value,
-        tone=words.tone,
-        label=words.title.format(**fields),
-        detail=words.detail.format(**fields),
+        key=kind.value, tone=words.tone, label=words.title.format(**fields), detail=words.detail.format(**fields)
     )
 
 
 def machine_notice(
-    *,
-    landing: str | None,
-    busy: bool,
-    oldest: MachineSlot | None,
-    queue: list[MachineQueueEntry],
+    *, landing: str | None, busy: bool, oldest: MachineSlot | None, queue: list[MachineQueueEntry]
 ) -> Said | None:
     """What the machine's occupancy means for the CALLER: a landing refusing every launch, their own
     launch waiting, or a full machine a launch would wait on."""
@@ -178,8 +156,7 @@ class MachineStatusResponse(StrictModel):
         "writable nowhere else. `capacity` never exceeds it, and neither may an account's limit."
     )
     bound: SlotBound | None = Field(
-        description="`throttle` while `capacity` is below `ceiling`; null where the machine "
-        "admits its whole ceiling."
+        description="`throttle` while `capacity` is below `ceiling`; null where the machine admits its whole ceiling."
     )
     occupied: int = Field(
         description="Slots held machine-wide, whoever holds them — the occupancy figure, which "
@@ -256,9 +233,7 @@ def machine_version(stores: Stores, jobs: JobRegistry) -> tuple[object, ...]:
     )
 
 
-def machine_status(
-    jobs: JobRegistry, *, identity: IdentityContext, account_limit: int
-) -> MachineStatusResponse:
+def machine_status(jobs: JobRegistry, *, identity: IdentityContext, account_limit: int) -> MachineStatusResponse:
     """Occupancy is not relative to who asks; which slots are NAMED is, and whose limit binds them
     (*account_limit*, the caller's own). Blocking: threadpool it."""
     principal_id = acting_principal(identity).id
@@ -271,12 +246,7 @@ def machine_status(
     order = jobs.queue_order()
     busy = len(held) >= capacity
     queue = [
-        MachineQueueEntry(
-            job_id=job.job_id,
-            what=job.what,
-            created_at=job.created_at,
-            position=index,
-        )
+        MachineQueueEntry(job_id=job.job_id, what=job.what, created_at=job.created_at, position=index)
         for index, job in enumerate(order, 1)
         if job.principal_id == principal_id
     ]
@@ -296,17 +266,11 @@ def machine_status(
         unswept=jobs.unswept() if sees_all else [],
         # Named only where the caller may see the machine's oldest slot.
         notice=machine_notice(
-            landing=jobs.landing(),
-            busy=busy,
-            oldest=held[0] if held and held[0] in running else None,
-            queue=queue,
+            landing=jobs.landing(), busy=busy, oldest=held[0] if held and held[0] in running else None, queue=queue
         ),
         refused=[
             MachineRefusal(
-                job_id=job.job_id,
-                what=job.what,
-                released_at=job.released_at or job.created_at,
-                reason=refused.message,
+                job_id=job.job_id, what=job.what, released_at=job.released_at or job.created_at, reason=refused.message
             )
             # `list_launched_today` answers newest first.
             for job in jobs.list_launched_today()

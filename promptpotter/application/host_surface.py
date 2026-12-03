@@ -45,12 +45,7 @@ from promptpotter.application.commands.dispatcher import (
 from promptpotter.application.commands.launching import launched
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
-from promptpotter.application.read_params import (
-    PARAMS_FOR_READ,
-    HierarchyParams,
-    HierarchySubtreeParams,
-    ReadParams,
-)
+from promptpotter.application.read_params import PARAMS_FOR_READ, HierarchyParams, HierarchySubtreeParams, ReadParams
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord, KeptRefusal
@@ -65,12 +60,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.errors import (
-    ConflictError,
-    NotFoundError,
-    OperatorInputError,
-    PotterError,
-)
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.named_rows import returned
 
 # A command tool's one argument beside its payload: what a retried call is recognised by.
@@ -274,9 +264,7 @@ class HostTask(FrozenModel):
             status_message=read.said,
             created_at=read.created_at,
             last_updated_at=read.last_updated_at,
-            holds=tuple(
-                HostHold(task_id=read.command_id, message=asking, hold=h) for h in read.holds
-            ),
+            holds=tuple(HostHold(task_id=read.command_id, message=asking, hold=h) for h in read.holds),
         )
 
 
@@ -475,9 +463,7 @@ class HostSession:
         stores, jobs = self.caller.stores, self.caller.jobs
         return await off_loop(read_command, stores, jobs, command_id)
 
-    async def _task_result(
-        self, task_id: str, asked: frozenset[str]
-    ) -> tuple[str, HostAnswer] | HostHold:
+    async def _task_result(self, task_id: str, asked: frozenset[str]) -> tuple[str, HostAnswer] | HostHold:
         """Woken by its act where this process runs it, else read every `_SETTLE_POLL_S`: its act
         or its jobs run in another process, which no signal here carries, and a run held at one
         round's gate holds afresh at the next."""
@@ -510,9 +496,7 @@ class HostSession:
 
     async def _cancel(self, command_id: str) -> CommandReading:
         """Its one `cancel`, keyed by it so a retried cancel acts once."""
-        cancel = CommandCall(
-            CancelPayload(command_id=command_id), f"cancel:{command_id}", door=Door.HOST
-        )
+        cancel = CommandCall(CancelPayload(command_id=command_id), f"cancel:{command_id}", door=Door.HOST)
         await self._dispatcher().dispatch(cancel)
         return await self._read(command_id)
 
@@ -523,10 +507,7 @@ class HostSession:
             if not isinstance(campaign, HierarchyCampaign):
                 continue
             entries: list[HierarchyCampaign | HierarchyCycle] = [campaign, *campaign.children]
-            listed += [
-                HostResource(resource_uri(e.address), e.label, f"The {e.entry_kind}'s subtree")
-                for e in entries
-            ]
+            listed += [HostResource(resource_uri(e.address), e.label, f"The {e.entry_kind}'s subtree") for e in entries]
         return listed
 
     async def _read_resource(self, uri: str) -> JsonValue:
@@ -566,9 +547,7 @@ class HostPrompt:
 
 
 REACH_THE_ORIGIN_GATE = HostPrompt(
-    "reach-the-origin-gate",
-    "Carry an open check-in to its run's round-0 origin gate.",
-    ("draft_id",),
+    "reach-the-origin-gate", "Carry an open check-in to its run's round-0 origin gate.", ("draft_id",)
 )
 HOST_PROMPTS = {REACH_THE_ORIGIN_GATE.name: REACH_THE_ORIGIN_GATE}
 

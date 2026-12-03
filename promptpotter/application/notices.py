@@ -38,11 +38,7 @@ def tell_landed(root: Root, tally: str) -> None:
     """What a landing wrote and dropped, counted (`maintenance/landing.py::Landing.tally`): one
     notice whatever its size, the stamp keeping each line."""
     if tally:
-        notify_operator(
-            f"landed the data root: {tally}. `land-data --dry-run` lists each line.",
-            ring=False,
-            root=root,
-        )
+        notify_operator(f"landed the data root: {tally}. `land-data --dry-run` lists each line.", ring=False, root=root)
 
 
 def tell_shutdown(root: Root, registry: JobRegistry) -> None:
@@ -96,9 +92,7 @@ def forward_trail_to_briefing(root: Root) -> bool:
         {
             "as_of": utcnow_iso(),
             "window_hours": _TRAIL_WINDOW_H,
-            "accounts": [
-                {"who": account.who, "lines": trail_fields(account)} for account in trails
-            ],
+            "accounts": [{"who": account.who, "lines": trail_fields(account)} for account in trails],
             "unreadable": unreadable,
             "health": health.briefing(root),
         },

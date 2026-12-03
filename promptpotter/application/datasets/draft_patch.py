@@ -5,16 +5,9 @@ from collections.abc import Mapping
 from typing import Any
 
 from promptpotter import connectors
-from promptpotter.application.datasets.draft_campaign import (
-    draft_criterion,
-    draft_modes,
-    mode_exclusions,
-)
+from promptpotter.application.datasets.draft_campaign import draft_criterion, draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows
-from promptpotter.application.datasets.tabular_ingest import (
-    answer_terms_from_rows,
-    parse_answer_terms,
-)
+from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -55,9 +48,7 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-async def patched_draft(
-    stores: Stores, draft: DraftFile, patch: EditDraftPatch
-) -> tuple[DraftFile, ServedPipeline]:
+async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> tuple[DraftFile, ServedPipeline]:
     """*draft* with *patch* applied, refused whole where any part is, and what its connector
     serves after it, read once for the edit and the wire built over it."""
     changes: dict[str, Any] = {}
@@ -68,9 +59,7 @@ async def patched_draft(
     if patch.connector is not None:
         connectors.uploading(patch.connector)
         if isinstance(draft.basis, DatasetBasis):
-            raise OperatorInputError(
-                f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names."
-            )
+            raise OperatorInputError(f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names.")
         if patch.connector != draft.basis.connector:
             # A chain is its connector's pipeline: a switch runs the new one's upload chain.
             update = {"connector": patch.connector, "chain": None}
@@ -106,9 +95,7 @@ async def patched_draft(
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.node_output is not None:
         if (declared := was.chain.get_node(patch.node_output.node)) is None:
-            raise OperatorInputError(
-                f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline."
-            )
+            raise OperatorInputError(f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline.")
         config = _authored_contract(config, was.params, patch.node_output, declared)
     if patch.node_narrowing is not None:
         narrowed = _block(config.get("optimizer_narrowing"))
@@ -129,10 +116,7 @@ async def patched_draft(
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
         provenance["task_description"] = Provenance.CONFIRMED
-    for name, key in (
-        ("column_query", "column.query"),
-        ("column_ground_truth", "column.ground_truth"),
-    ):
+    for name, key in (("column_query", "column.query"), ("column_ground_truth", "column.ground_truth")):
         if (column := getattr(patch, name)) is None:
             continue
         if column not in draft.headers:
@@ -159,14 +143,11 @@ def _picked_mode(
         raise OperatorInputError(f"patch.mode {mode!r} is none of {sorted(modes)}.")
     basis = changes.get("basis", draft.basis)
     if isinstance(basis, UploadBasis):
-        changes["basis"] = UploadBasis(
-            connector=basis.connector, kept=basis.kept, chain=tuple(steps)
-        )
+        changes["basis"] = UploadBasis(connector=basis.connector, kept=basis.kept, chain=tuple(steps))
         return {k: v for k, v in config.items() if k != "exclude_nodes"}
     if (excluded := mode_exclusions(held, steps)) is None:
         raise OperatorInputError(
-            f"patch.mode {mode!r}: {draft.dataset_name!r} runs {list(held.active_steps)}, "
-            f"which does not hold {steps}."
+            f"patch.mode {mode!r}: {draft.dataset_name!r} runs {list(held.active_steps)}, which does not hold {steps}."
         )
     return {**config, "exclude_nodes": excluded}
 
@@ -175,9 +156,7 @@ def _block(value: object) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
-def _scoring_edit(
-    edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellTerm]
-) -> object:
+def _scoring_edit(edit: object, running: str | dict[str, str] | None, terms: Mapping[str, CellTerm]) -> object:
     """*edit* as the layer laid over *running*, the criterion the draft runs. Dials re-sent as
     *running* reads them move nothing, so a pinned formula's anchors survive a round trip; empty
     ones clear the composite. *terms*: what the patched draft's backend lets its dials weigh."""
@@ -240,9 +219,7 @@ def _description_keys(pipeline: Resolution) -> dict[str, list[str]]:
     }
 
 
-def _narrowing_follows_schema(
-    config: dict[str, Any], was: Resolution, laid: Resolution
-) -> dict[str, Any]:
+def _narrowing_follows_schema(config: dict[str, Any], was: Resolution, laid: Resolution) -> dict[str, Any]:
     """A stored ``param_keys`` names description keys by PATH, so it follows an edited schema."""
     before, after = _description_keys(was), _description_keys(laid)
     narrowed = _block(config.get("optimizer_narrowing"))
@@ -261,9 +238,7 @@ def _narrowing_follows_schema(
     return {**config, "optimizer_narrowing": out} if out != narrowed else config
 
 
-async def _answer_terms(
-    stores: Stores, draft: DraftFile, patch: EditDraftPatch
-) -> tuple[str, ...] | None:
+async def _answer_terms(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> tuple[str, ...] | None:
     """The library a patch sets, from the one source it sends: the terms, a draft column's
     distinct values, or a parsed file."""
     sources = ("answer_terms", "answer_terms_column", "answer_terms_file")
@@ -275,17 +250,10 @@ async def _answer_terms(
         return None if patch.answer_terms is None else tuple(patch.answer_terms)
     if column not in draft.headers:
         raise OperatorInputError(
-            f"patch.answer_terms_column {column!r} is not one of the dataset's columns "
-            f"{list(draft.headers)}."
+            f"patch.answer_terms_column {column!r} is not one of the dataset's columns {list(draft.headers)}."
         )
-    if not (
-        terms := answer_terms_from_rows(
-            await asyncio.to_thread(checkin_rows, stores, draft), column
-        )
-    ):
+    if not (terms := answer_terms_from_rows(await asyncio.to_thread(checkin_rows, stores, draft), column)):
         raise OperatorInputError(
-            f"column {column!r} has no usable values.",
-            code="ingest_failed",
-            details={"reason": "empty"},
+            f"column {column!r} has no usable values.", code="ingest_failed", details={"reason": "empty"}
         )
     return terms

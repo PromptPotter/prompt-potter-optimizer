@@ -26,39 +26,20 @@ from promptpotter.application.datasets.draft_campaign import (
     draft_criterion,
     upload_pipeline_json,
 )
-from promptpotter.application.datasets.prompts import (
-    declared_origin_prompts,
-)
+from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import closed_label_set
-from promptpotter.application.free_tier import (
-    free_fence,
-    free_tier_layers,
-    free_tier_overlay,
-)
+from promptpotter.application.free_tier import free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.application.scoring.evaluators import NameOwner, refuse_unowned_terms
-from promptpotter.application.scoring.formula.compiler import (
-    campaign_terms,
-    compile_scorer,
-    split_scoring_block,
-)
+from promptpotter.application.scoring.formula.compiler import campaign_terms, compile_scorer, split_scoring_block
 from promptpotter.application.scoring.formula.matchers import admits, matcher_of, reply_form
 from promptpotter.application.scoring.judges.registry import judge_instrument, two_valued_terms
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.archive_row import Grading
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign import (
-    Campaign,
-    CampaignCycle,
-)
-from promptpotter.domain.campaign_config import (
-    CAMPAIGN_RULE,
-    CampaignConfig,
-    CycleConfig,
-    LaidSpan,
-    is_node_knob,
-)
+from promptpotter.domain.campaign import Campaign, CampaignCycle
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan, is_node_knob
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import CycleHop
@@ -72,13 +53,7 @@ from promptpotter.domain.pipeline_overlay import (
     pin_default_routes,
     steers_disallowed_model,
 )
-from promptpotter.domain.pipeline_params import (
-    NODES_PATH,
-    NodeCall,
-    PipelineParams,
-    laid_calls,
-    node_config_path,
-)
+from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams, laid_calls, node_config_path
 from promptpotter.domain.pipeline_parsing import (
     merge_node_blocks,
     parse_pipeline_response,
@@ -112,19 +87,11 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
 from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import (
-    declared_pipelines,
-    resolve_dataset,
-)
+from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import (
-    FileKind,
-    FileUnreadableError,
-    OperatorInputError,
-    validation_reason,
-)
+from promptpotter.shared.errors import FileKind, FileUnreadableError, OperatorInputError, validation_reason
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
 # The layers a target's params fold, in `ParamLayer`'s order.
@@ -147,9 +114,7 @@ class ParamLayers:
 
     def fold(self) -> tuple[PipelineParams, Folded[ParamLayer]]:
         """The params, and the fold they read: per node and key the layer that laid it."""
-        layers = [
-            Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS
-        ]
+        layers = [Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS]
         folded = fold_layers(node_rule(self.schema), layers)
         return self._params(folded.document), folded
 
@@ -208,9 +173,7 @@ def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> P
         for name in schema.running
         if (
             route := {
-                key: value
-                for key in ("provider", "model")
-                if (value := getattr(pipeline_params.node(name), key))
+                key: value for key in ("provider", "model") if (value := getattr(pipeline_params.node(name), key))
             }
         )
     }
@@ -219,9 +182,7 @@ def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> P
     return schema.model_copy(
         update={
             "declared_nodes": [
-                n.model_copy(
-                    update={"current_config": n.current_config.model_copy(update=running[n.name])}
-                )
+                n.model_copy(update={"current_config": n.current_config.model_copy(update=running[n.name])})
                 if n.name in running
                 else n
                 for n in schema.declared_nodes
@@ -230,18 +191,14 @@ def _routed_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> P
     )
 
 
-def schema_as_run(
-    schema: PipelineSchema,
-    pipeline_params: PipelineParams,
-) -> PipelineSchema:
+def schema_as_run(schema: PipelineSchema, pipeline_params: PipelineParams) -> PipelineSchema:
     routed = _routed_as_run(schema, pipeline_params)
     answered = schema.model_capabilities
     fresh = resolve_menu(
         sorted(
             (n.provider, model)
             for n in routed.running_nodes
-            if (model := n.current_config.model) is not None
-            and model not in answered.get(n.provider, {})
+            if (model := n.current_config.model) is not None and model not in answered.get(n.provider, {})
         )
     )
     if not fresh:
@@ -249,8 +206,7 @@ def schema_as_run(
     return routed.model_copy(
         update={
             "model_capabilities": {
-                provider: {**answered.get(provider, {}), **fresh.get(provider, {})}
-                for provider in {*answered, *fresh}
+                provider: {**answered.get(provider, {}), **fresh.get(provider, {})} for provider in {*answered, *fresh}
             }
         }
     )
@@ -288,25 +244,17 @@ class ServedPipeline:
 
 
 async def served_pipeline(
-    stores: Stores,
-    connector: Connector,
-    *,
-    endpoint: str | None,
-    experiment: BaseModel | None,
+    stores: Stores, connector: Connector, *, endpoint: str | None, experiment: BaseModel | None
 ) -> ServedPipeline:
     """Read live at every moment that needs it; raises ``BackendUnreachableError``, never a stand-in."""
     served: Mapping[str, Any] | None = None
     if connector.serves_pipeline:
-        probe = BackendClient(
-            connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir
-        )
+        probe = BackendClient(connector, endpoint=endpoint, workload=PROBE_WORKLOAD, jobs_dir=stores.jobs_dir)
         async with aclosing(probe) as client:
             served = await client.fetch_pipeline()
     elif connector.pipeline_declaration is not None:
         served = connector.pipeline_declaration(stores, experiment)
-    return ServedPipeline(
-        connector, endpoint, served, connector.two_valued_observations(experiment)
-    )
+    return ServedPipeline(connector, endpoint, served, connector.two_valued_observations(experiment))
 
 
 @dataclass(frozen=True)
@@ -361,10 +309,7 @@ def draft_source(stores: Stores, draft: DraftFile) -> DraftSource:
 
 async def source_served(stores: Stores, source: DraftSource) -> ServedPipeline:
     return await served_pipeline(
-        stores,
-        source.connector,
-        endpoint=source.endpoint,
-        experiment=experiment_outside_run(stores, source.dataset),
+        stores, source.connector, endpoint=source.endpoint, experiment=experiment_outside_run(stores, source.dataset)
     )
 
 
@@ -374,11 +319,7 @@ def experiment_outside_run(stores: Stores, dataset: RunnableDefinition | None) -
 
 
 def _resolve_active_schema(
-    pipeline_schema: PipelineSchema,
-    *,
-    exclude: list[str],
-    narrowing: dict[str, NodeSearchNarrowing],
-    reads_menu: bool,
+    pipeline_schema: PipelineSchema, *, exclude: list[str], narrowing: dict[str, NodeSearchNarrowing], reads_menu: bool
 ) -> PipelineSchema:
     filtered = running_only(pipeline_schema, exclude=exclude)
     if narrowing:
@@ -391,9 +332,7 @@ def _resolve_active_schema(
     return filtered
 
 
-def resolved_output_schemas(
-    schema: PipelineSchema, params: PipelineParams
-) -> dict[str, NodeOutputSchema | None]:
+def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> dict[str, NodeOutputSchema | None]:
     """Off *params* as folded (`ParamLayers`); ``None`` is a point that answers as text."""
     out: dict[str, NodeOutputSchema | None] = {}
     for node, declared in schema.node_output_schemas().items():
@@ -401,11 +340,7 @@ def resolved_output_schemas(
         if not answers_in_json(params.node(node), declared):
             out[node] = None
         else:
-            out[node] = (
-                parse_resolved_schema({"json_schema": js})
-                if isinstance(js, dict) and js
-                else declared
-            )
+            out[node] = parse_resolved_schema({"json_schema": js}) if isinstance(js, dict) and js else declared
     return out
 
 
@@ -429,10 +364,7 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
     if form is None or not last or REPLY_FORM_FIELD not in last[0].prompt_fields:
         return schema
     on = last[0].name
-    laid = [
-        n.model_copy(update={"reply_form": form}) if n.name == on else n
-        for n in schema.declared_nodes
-    ]
+    laid = [n.model_copy(update={"reply_form": form}) if n.name == on else n for n in schema.declared_nodes]
     return schema.model_copy(update={"declared_nodes": laid})
 
 
@@ -475,9 +407,7 @@ def draft_config(stores: Stores, draft: DraftFile) -> CampaignConfig:
 
 def defaults_drift(campaign: Campaign, *, running: Treatment) -> DefaultsDrift | None:
     """The one answer to whether what the declaration is a delta over moved since its mint."""
-    declared = DefaultsPin(
-        bench=campaign.declaration.spec.bench_defaults_pin, treatment=campaign.treatment
-    )
+    declared = DefaultsPin(bench=campaign.declaration.spec.bench_defaults_pin, treatment=campaign.treatment)
     now = DefaultsPin(bench=bench_defaults_pin(), treatment=running)
     return None if now == declared else DefaultsDrift(declared=declared, running=now)
 
@@ -485,14 +415,10 @@ def defaults_drift(campaign: Campaign, *, running: Treatment) -> DefaultsDrift |
 def cycle_config(stores: Stores, at: CampaignCycle) -> CycleConfig:
     """The declaration's effective config under every start of *at*'s line, the criterion its dials
     lock on the origin laid on."""
-    return CycleConfig.laid(
-        _declared(stores, at.campaign), stores.campaigns.read_laid_spans(at.hop)
-    )
+    return CycleConfig.laid(_declared(stores, at.campaign), stores.campaigns.read_laid_spans(at.hop))
 
 
-def graded_scorer(
-    grading: Grading, *, verifier_graded: bool, two_valued_observations: frozenset[str]
-) -> Scorer:
+def graded_scorer(grading: Grading, *, verifier_graded: bool, two_valued_observations: frozenset[str]) -> Scorer:
     """The ONE compile of a scorer: a run's (`Resolution.scorer`) or a filed answer's grading,
     a term two-valued where a judge or the connector (`Connector.two_valued_observations`) says."""
     spec = split_scoring_block(grading.scoring, judge_instrument=None)
@@ -538,9 +464,7 @@ class Resolution:
     @functools.cached_property
     def scorer(self) -> Scorer:
         return graded_scorer(
-            self.grading,
-            verifier_graded=self.verifier_graded,
-            two_valued_observations=self.two_valued_observations,
+            self.grading, verifier_graded=self.verifier_graded, two_valued_observations=self.two_valued_observations
         )
 
     def proven_scorer(self, owners: Sequence[NameOwner]) -> Scorer:
@@ -628,9 +552,7 @@ class Resolution:
         return {
             node: laid
             for node, stamps in fold.stamped().items()
-            if (
-                laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"}
-            )
+            if (laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"})
         }
 
     @functools.cached_property
@@ -702,19 +624,13 @@ def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
     except ValidationError as exc:
         raise FileUnreadableError(
             FileKind.MANIFEST,
-            path=str(
-                CampaignLayout(stores.campaigns.campaign_root_dir(campaign.campaign_id)).manifest
-            ),
+            path=str(CampaignLayout(stores.campaigns.campaign_root_dir(campaign.campaign_id)).manifest),
             reason=validation_reason(exc, shown=1),
         ) from exc
 
 
 def pipeline_read(
-    declaration: dict[str, Any],
-    local: Mapping[str, Any],
-    *,
-    endpoint: str | None = None,
-    laid: MintLaid | None = None,
+    declaration: dict[str, Any], local: Mapping[str, Any], *, endpoint: str | None = None, laid: MintLaid | None = None
 ) -> PipelineRead:
     """*declaration* as read over *local*, the definition's pipeline: each node's ``config`` it
     sets is the read's dataset overlay, a mistyped one refused under its path, never a 500."""
@@ -729,18 +645,11 @@ def pipeline_read(
             raise OperatorInputError(
                 f"{path}: {reason}", code="pipeline_config_invalid", details={"path": path}
             ) from exc
-    return PipelineRead(
-        declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=laid or MintLaid()
-    )
+    return PipelineRead(declaration=declaration, dataset_overlay=overlay, endpoint=endpoint, laid=laid or MintLaid())
 
 
 def merge_outside_run(
-    stores: Stores,
-    local: dict[str, Any],
-    config_layers: ConfigLayers,
-    served: ServedPipeline,
-    *,
-    bank: Bank | None,
+    stores: Stores, local: dict[str, Any], config_layers: ConfigLayers, served: ServedPipeline, *, bank: Bank | None
 ) -> Resolution:
     """A resolution before a Start commits any of it (a draft's, or a head-to-head arm's):
     *config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no bank

@@ -21,20 +21,12 @@ def _binary_entropy(p: float) -> float:
     return -p * math.log(p) - (1.0 - p) * math.log(1.0 - p)
 
 
-def marginal_hit_probability(
-    *,
-    mu_c: float,
-    var_c: float,
-    delta_s: float,
-    se_delta_s: float,
-) -> float:
+def marginal_hit_probability(*, mu_c: float, var_c: float, delta_s: float, se_delta_s: float) -> float:
     v = var_c + se_delta_s * se_delta_s
     return logistic((mu_c - delta_s) / math.sqrt(1.0 + PROBIT_SCALE * v))
 
 
-def update_theta_posterior(
-    mu: float, var: float, delta_s: float, se_delta_s: float, hit: bool
-) -> tuple[float, float]:
+def update_theta_posterior(mu: float, var: float, delta_s: float, se_delta_s: float, hit: bool) -> tuple[float, float]:
     """One Newton step on a 1PL likelihood marginalized over δ_s via probit, not a full fit."""
     scale = math.sqrt(1.0 + PROBIT_SCALE * se_delta_s * se_delta_s)
     p = logistic((mu - delta_s) / scale)
@@ -46,12 +38,7 @@ def update_theta_posterior(
 
 
 def decision_information_gain(
-    mu_c: float,
-    var_c: float,
-    mu_s: float,
-    var_s: float,
-    delta_s: float,
-    se_delta_s: float,
+    mu_c: float, var_c: float, mu_s: float, var_s: float, delta_s: float, se_delta_s: float
 ) -> float:
     p0 = _normal_cdf((mu_c - mu_s) / math.sqrt(var_c + var_s))
     mu_hit, var_hit = update_theta_posterior(mu_c, var_c, delta_s, se_delta_s, True)
@@ -61,34 +48,20 @@ def decision_information_gain(
     m = mu_c - delta_s
     v = var_c + se_delta_s * se_delta_s
     p_bar = logistic(m / math.sqrt(1.0 + PROBIT_SCALE * v))
-    return _binary_entropy(p0) - (
-        p_bar * _binary_entropy(p_hit) + (1.0 - p_bar) * _binary_entropy(p_miss)
-    )
+    return _binary_entropy(p0) - (p_bar * _binary_entropy(p_hit) + (1.0 - p_bar) * _binary_entropy(p_miss))
 
 
-def delta_learning_gain(
-    mu_c: float,
-    var_c: float,
-    delta_s: float,
-    se_delta_s: float,
-) -> float:
+def delta_learning_gain(mu_c: float, var_c: float, delta_s: float, se_delta_s: float) -> float:
     p = marginal_hit_probability(mu_c=mu_c, var_c=var_c, delta_s=delta_s, se_delta_s=se_delta_s)
     scale_sq = 1.0 + PROBIT_SCALE * se_delta_s * se_delta_s
     se_sq = se_delta_s * se_delta_s
     return 0.5 * math.log1p(se_sq * p * (1.0 - p) / scale_sq)
 
 
-def pick_value(
-    mu_c: float,
-    var_c: float,
-    mu_s: float,
-    var_s: float,
-    delta_s: float,
-    se_delta_s: float,
-) -> float:
-    return decision_information_gain(
-        mu_c, var_c, mu_s, var_s, delta_s, se_delta_s
-    ) + delta_learning_gain(mu_c, var_c, delta_s, se_delta_s)
+def pick_value(mu_c: float, var_c: float, mu_s: float, var_s: float, delta_s: float, se_delta_s: float) -> float:
+    return decision_information_gain(mu_c, var_c, mu_s, var_s, delta_s, se_delta_s) + delta_learning_gain(
+        mu_c, var_c, delta_s, se_delta_s
+    )
 
 
 def parent_grades(parent_rows: Iterable[GradedCell]) -> dict[str, float]:

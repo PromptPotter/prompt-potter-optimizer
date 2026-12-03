@@ -6,21 +6,14 @@ from typing import Any
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelineParams
-from promptpotter.domain.pipeline_schema import (
-    SCHEMA_OWNED_FIELDS,
-    PipelineSchema,
-    json_type_admits,
-)
+from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema, json_type_admits
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
 
 
 def _off_carrier(locus: Locus, value: object, allowed: list[str]) -> ValidationFailure:
     return ValidationFailure(
-        axis=locus.name,
-        value=str(value)[:300],
-        allowed=allowed,
-        reason=ValidationReason.UNKNOWN_PARAM,
+        axis=locus.name, value=str(value)[:300], allowed=allowed, reason=ValidationReason.UNKNOWN_PARAM
     )
 
 
@@ -44,10 +37,7 @@ def carried_writes(
             # NON-FATAL: the phantom edit is stripped, the child's real edits still score.
             failures.append(
                 ValidationFailure(
-                    axis=node,
-                    value=node,
-                    allowed=sorted(schema.running),
-                    reason=ValidationReason.HALLUCINATED_NODE,
+                    axis=node, value=node, allowed=sorted(schema.running), reason=ValidationReason.HALLUCINATED_NODE
                 )
             )
         return False
@@ -101,10 +91,7 @@ def carried_writes(
 
 
 def overlay_failures(
-    pipeline_overlay: Mapping[str, Mapping[str, Any]],
-    pipeline_schema: PipelineSchema,
-    *,
-    running: PipelineParams,
+    pipeline_overlay: Mapping[str, Mapping[str, Any]], pipeline_schema: PipelineSchema, *, running: PipelineParams
 ) -> list[ValidationFailure]:
     """The deterministic twin of a wire schema, judged on the model *running* (the child's config) answers with."""
     failures: list[ValidationFailure] = []
@@ -149,9 +136,7 @@ def overlay_failures(
                 )
                 continue
             # `is not None`, never truthiness: `[]` is a declared axis.
-            allowed = pipeline_schema.param_options(
-                node, param, model=proposed if isinstance(proposed, str) else None
-            )
+            allowed = pipeline_schema.param_options(node, param, model=proposed if isinstance(proposed, str) else None)
             if allowed is not None and value is not None and value not in allowed:
                 declared = node.param_allowed_values.get(param) or ()
                 failures.append(
@@ -171,9 +156,7 @@ def overlay_failures(
     return failures
 
 
-def placeholder_failures(
-    individual: OptSearchPoint, pipeline_schema: PipelineSchema
-) -> list[ValidationFailure]:
+def placeholder_failures(individual: OptSearchPoint, pipeline_schema: PipelineSchema) -> list[ValidationFailure]:
     """A variation may DEGRADE what flows through a channel (measurable), never delete the channel (unmeasurable)."""
     failures: list[ValidationFailure] = []
     for node in pipeline_schema.prompt_nodes():
@@ -193,14 +176,10 @@ def placeholder_failures(
 
 
 def _prompt_chars(individual: OptSearchPoint) -> int:
-    return sum(
-        len(text) for prompt in individual.prompts.values() for text in prompt.fields.values()
-    )
+    return sum(len(text) for prompt in individual.prompts.values() for text in prompt.fields.values())
 
 
-def length_failures(
-    child: OptSearchPoint, main: OptSearchPoint, budget: int | None
-) -> list[ValidationFailure]:
+def length_failures(child: OptSearchPoint, main: OptSearchPoint, budget: int | None) -> list[ValidationFailure]:
     """Grown or trimmed alike, every field summed against the main parent's; ``None`` bounds nothing.
     The verdict names the variation that last wrote the child, a crossover's or a mutation's."""
     moved = _prompt_chars(child) - _prompt_chars(main)
@@ -221,9 +200,7 @@ def length_failures(
 SKILL_BODY_MAX_LINES = 500 - 5
 
 
-def skill_body_failures(
-    child: OptSearchPoint, schema: PipelineSchema, delivery: Delivery
-) -> list[ValidationFailure]:
+def skill_body_failures(child: OptSearchPoint, schema: PipelineSchema, delivery: Delivery) -> list[ValidationFailure]:
     """The WHOLE body, never the delta: the limit is the file's, crossed by a line grown from 499.
     Only where the prompt is a skill the agent opens (``on_demand``)."""
     if visibility_of(delivery) != "on_demand":

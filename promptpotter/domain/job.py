@@ -110,9 +110,7 @@ class LaunchMoveError(RuntimeError):
 
 
 SlotHolder = Annotated[CampaignLaunch | ScoringPass, Field(discriminator="kind")]
-JobHolder = Annotated[
-    CampaignLaunch | ScoringPass | EmbeddedRun | InnerRun | PaidCall, Field(discriminator="kind")
-]
+JobHolder = Annotated[CampaignLaunch | ScoringPass | EmbeddedRun | InnerRun | PaidCall, Field(discriminator="kind")]
 
 
 @dataclass(frozen=False)
@@ -225,9 +223,7 @@ class LaunchedAs(StrictModel):
         for name, field in type(self).model_fields.items():
             held = getattr(self, name)
             if TypeAdapter(field.annotation).validate_python(wire[name]) != held:
-                raise ValueError(
-                    f"{type(self).__name__}.{name} does not read back as written: {held!r}"
-                )
+                raise ValueError(f"{type(self).__name__}.{name} does not read back as written: {held!r}")
         return self
 
 

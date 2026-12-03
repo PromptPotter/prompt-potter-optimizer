@@ -14,12 +14,7 @@ from promptpotter.infrastructure.store.io import (
     unlink_robust,
     write_bytes,
 )
-from promptpotter.infrastructure.store.layout import (
-    CycleLayout,
-    draft_claim_path,
-    draft_dir_for,
-    draft_dirs,
-)
+from promptpotter.infrastructure.store.layout import CycleLayout, draft_claim_path, draft_dir_for, draft_dirs
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.shared.errors import ConflictError, NotFoundError
 
@@ -61,8 +56,7 @@ class DraftStore:
     def hold(self, draft_id: str) -> DraftClaim:
         if (lock := take_lock(draft_claim_path(self._base_dir, draft_id), wait_s=0)) is None:
             raise ConflictError(
-                f"draft {draft_id!r} is held by a Start or a command on it; retry once that ends.",
-                code="draft_held",
+                f"draft {draft_id!r} is held by a Start or a command on it; retry once that ends.", code="draft_held"
             )
         return DraftClaim(draft_id, lock)
 
@@ -82,8 +76,7 @@ class DraftStore:
 
     def read_draft(self, draft_id: str) -> DraftFile | None:
         return read_file(
-            self.draft_dir(draft_id) / DRAFT_FILE,
-            lambda raw: DraftFile.model_validate_json(raw).at(draft_id),
+            self.draft_dir(draft_id) / DRAFT_FILE, lambda raw: DraftFile.model_validate_json(raw).at(draft_id)
         )
 
     def become(self, draft_id: str, cycle_dir: Path) -> None:

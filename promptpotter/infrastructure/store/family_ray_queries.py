@@ -43,10 +43,7 @@ def _read_curated(
             # A row's epoch is its ledger's clock, which never runs back, so the rows below the
             # bound are a prefix's: the state at the first line past it holds them.
             clock = LedgerIndex.of(ledger).view(LedgerClock)
-            until = next(
-                (at for at, epoch in enumerate(clock) if (epoch, encoded_path, at) >= bound),
-                len(clock),
-            )
+            until = next((at for at, epoch in enumerate(clock) if (epoch, encoded_path, at) >= bound), len(clock))
             deeper = _tail(ledger, depth, until)
             return deeper.rows[-keep:], deeper.total > keep
         older = tail.total - len(tail.rows) + len(below)
@@ -81,9 +78,7 @@ def decode_ray_cursor(raw: str | None) -> RayCursor | None:
     return (float(data[0]), data[1], data[2])
 
 
-def ray_validator_parts(
-    cycles: list[FamilyCycle], *, limit: int, before: str | None
-) -> tuple[object, ...]:
+def ray_validator_parts(cycles: list[FamilyCycle], *, limit: int, before: str | None) -> tuple[object, ...]:
     """Deep windows revalidate like the head: immutability would bet against a backdated append."""
     parts: list[object] = ["ray", _CURATION_TAG, limit, before]
     for cycle in cycles:
@@ -99,18 +94,14 @@ def _silence(epoch: float, heard: list[float]) -> float:
     return epoch - heard[at - 1] if at else 0.0
 
 
-def build_family_ray(
-    cycles: list[FamilyCycle], *, limit: int, before: RayCursor | None
-) -> HierarchySteps:
+def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor | None) -> HierarchySteps:
     pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
     truncated = False
 
     for cycle in cycles:
         ledger = cycle.store.campaigns.ledger(cycle.path[-1])
         key = Subject.of(cycle.path).address
-        rows, dropped = _read_curated(
-            ledger, encoded_path=key, depth=cycle.depth, keep=limit, bound=before
-        )
+        rows, dropped = _read_curated(ledger, encoded_path=key, depth=cycle.depth, keep=limit, bound=before)
         truncated = truncated or dropped
         for row in rows:
             pool.append(((row.epoch, key, row.offset), cycle.path, row))
@@ -122,8 +113,7 @@ def build_family_ray(
 
     # Family-wide: a fork's step after its parent's long, beating call ends no silence of its own.
     heard = sorted(
-        {row.epoch for _key, _path, row in pool}
-        | {row.heard for _key, _path, row in pool if row.heard is not None}
+        {row.epoch for _key, _path, row in pool} | {row.heard for _key, _path, row in pool if row.heard is not None}
     )
     steps = [
         HierarchyStep(
@@ -140,7 +130,4 @@ def build_family_ray(
         )
         for (_epoch, key, _offset), path, row in pool
     ]
-    return HierarchySteps(
-        steps=steps,
-        cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None,
-    )
+    return HierarchySteps(steps=steps, cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None)

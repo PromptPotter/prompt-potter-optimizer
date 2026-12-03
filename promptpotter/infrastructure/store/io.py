@@ -71,9 +71,7 @@ if sys.platform == "win32":
         """Shared for delete, so a stamp held open never blocks a delete of its subject (NTFS
         unlinks it at once); append-only, so each byte lands at the end however it was truncated."""
         append_and_stat, share_all, open_always, normal = 0x0004 | 0x0080, 0x7, 4, 0x80
-        handle = _kernel32.CreateFileW(
-            name, append_and_stat, share_all, None, open_always, normal, None
-        )
+        handle = _kernel32.CreateFileW(name, append_and_stat, share_all, None, open_always, normal, None)
         if handle is None or handle == ctypes.c_void_p(-1).value:
             raise ctypes.WinError(ctypes.get_last_error())
         return msvcrt.open_osfhandle(handle, os.O_APPEND)
@@ -288,9 +286,7 @@ def _compact_stamp(root: str) -> None:
 def stamp_of(root: Path) -> tuple[int, ...] | None:
     """A subject's version, which only its writers move (never a clock): read between two equal
     even epochs, else a compaction is under way and the version is one no read held before."""
-    before, st, after = (
-        stat_optional(root / n) for n in (STAMP_EPOCH_FILE, STAMP_FILE, STAMP_EPOCH_FILE)
-    )
+    before, st, after = (stat_optional(root / n) for n in (STAMP_EPOCH_FILE, STAMP_FILE, STAMP_EPOCH_FILE))
     if st is None:
         return None
     if (epoch := before.st_size if before else 0) % 2 or (after.st_size if after else 0) != epoch:
@@ -347,9 +343,7 @@ def rmtree_robust(path: Path) -> None:
     stamp(path)
 
 
-def iter_files(
-    root: Path, *, skip: frozenset[str] = frozenset()
-) -> Iterator[tuple[Path, os.stat_result]]:
+def iter_files(root: Path, *, skip: frozenset[str] = frozenset()) -> Iterator[tuple[Path, os.stat_result]]:
     """Every file under *root*, past `MAX_PATH` too; one removed mid-walk is passed over.
 
     No link is entered: a junction reads as a directory, and its target's files are not *root*'s
@@ -447,9 +441,7 @@ _ANCHORS = tuple(
 
 def globbed(patterns: tuple[str, ...]) -> re.Pattern[str]:
     """`PurePath.full_match`'s semantics, compiled once: it recompiles per call."""
-    return re.compile(
-        "|".join(glob.translate(p, recursive=True, include_hidden=True, seps="/") for p in patterns)
-    )
+    return re.compile("|".join(glob.translate(p, recursive=True, include_hidden=True, seps="/") for p in patterns))
 
 
 # The `data_root.py::Kind.durable` rows, laid by `landing.py::complete_registries` (they sit above
@@ -738,9 +730,7 @@ def refuse_on_event_loop(what: str) -> None:
         asyncio.get_running_loop()
     except RuntimeError:
         return
-    raise RuntimeError(
-        f"{what} blocks the event loop; the async door offloads it (asyncio.to_thread)"
-    )
+    raise RuntimeError(f"{what} blocks the event loop; the async door offloads it (asyncio.to_thread)")
 
 
 def take_lock(path: Path, *, wait_s: float) -> HeldLock | None:
@@ -1143,9 +1133,7 @@ def _rewritten[T](path: Path, attempt: Callable[[], _Attempt[T]]) -> T:
     )
 
 
-def rewrite_lines[T](
-    path: Path, transform: Callable[[list[str]], tuple[Iterable[str] | None, T]]
-) -> T:
+def rewrite_lines[T](path: Path, transform: Callable[[list[str]], tuple[Iterable[str] | None, T]]) -> T:
     """*transform* reruns on a lost race, so it returns its result and never accumulates one;
     ``None`` lines write nothing."""
 
@@ -1158,9 +1146,7 @@ def rewrite_lines[T](
 
 
 def rewrite_pair[T](
-    path: Path,
-    companion: Path,
-    transform: Callable[[list[str], bytes | None], tuple[PairWrite | None, T]],
+    path: Path, companion: Path, transform: Callable[[list[str], bytes | None], tuple[PairWrite | None, T]]
 ) -> T:
     """`rewrite_lines` with a companion no appender touches, swapped under the same lock and refused if
     it changed since read: bridge, then lines, then its final bytes, so no instant holds a fact in neither."""

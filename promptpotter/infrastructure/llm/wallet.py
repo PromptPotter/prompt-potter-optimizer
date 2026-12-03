@@ -39,10 +39,7 @@ def read_coupon(stores: Stores) -> Coupon:
     """The box's default coupon draws on the account's whole life, a grant from its `granted_at`."""
     grant = stores.grant.load()
     since = None if grant is None else grant.granted_at
-    return Coupon(
-        face=face_of(grant, host=stores.identity.host),
-        spent=account_bill(stores.charges, since=since).host,
-    )
+    return Coupon(face=face_of(grant, host=stores.identity.host), spent=account_bill(stores.charges, since=since).host)
 
 
 def paying_key(keys: Mapping[str, HeldKey], provider: str) -> ProviderKey | None:
@@ -64,9 +61,7 @@ def account_stores(what: str) -> Stores:
     return held(bound_account(what), Stores)
 
 
-def cells_paid_by(
-    stores: Stores, connector: CellConnector, providers: Iterable[str | None]
-) -> KeySource:
+def cells_paid_by(stores: Stores, connector: CellConnector, providers: Iterable[str | None]) -> KeySource:
     """THE payer of *connector*'s cells sending on *providers*, by `sending_key`'s rule: a cell that
     is one send goes out on the box's keys; one keying its own sends pays each per `paying_key`,
     so the account pays it only where its own key pays each provider it names, and it names one."""
@@ -88,14 +83,10 @@ def sending_key(provider: str) -> ProviderKey:
     if key is None:
         raise send.unpaid()
     book = require_spend_book(what).root()
-    if (
-        draws_coupon(key.paid_by)
-        and (left := book.coupon_left()).run_out
-        and not book.reserve_is_own()
-    ):
-        raise AccountWallet(
-            read_coupon(stores), left.budget, grace_usd=settings.UNPRICED_GRACE_USD
-        ).refused(send, what="this account")
+    if draws_coupon(key.paid_by) and (left := book.coupon_left()).run_out and not book.reserve_is_own():
+        raise AccountWallet(read_coupon(stores), left.budget, grace_usd=settings.UNPRICED_GRACE_USD).refused(
+            send, what="this account"
+        )
     return key
 
 

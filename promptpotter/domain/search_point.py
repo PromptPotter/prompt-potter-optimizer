@@ -14,9 +14,7 @@ from promptpotter.shared.hashing import content_hash
 SHOTS_KEY: str = "shots"
 
 
-def missing_template_vars(
-    rendered: str, declared: list[str], *, fields: Collection[str]
-) -> list[str]:
+def missing_template_vars(rendered: str, declared: list[str], *, fields: Collection[str]) -> list[str]:
     """*fields* are excluded: the render assembles them, nothing substitutes them."""
     return [v for v in declared if v not in fields and "{{" + v + "}}" not in rendered]
 
@@ -51,13 +49,7 @@ class JobSearchPoint(FrozenModel):
 
 # Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
 FRAMING_FIELDS: frozenset[str] = frozenset(
-    {
-        "domain",
-        "pipeline_purpose",
-        "data_characteristics",
-        "optimization_goals",
-        "key_challenges",
-    }
+    {"domain", "pipeline_purpose", "data_characteristics", "optimization_goals", "key_challenges"}
 )
 
 # Enforced ONCE at mint, never at render: a render-time clip loses words the author never sees go.
@@ -105,9 +97,7 @@ class TaskDecomposition:
         if not over and total <= FRAMING_TOTAL_BUDGET:
             return
         detail = (
-            ", ".join(f"{k} is {n} chars" for k, n in sorted(over))
-            if over
-            else f"the five fields total {total} chars"
+            ", ".join(f"{k} is {n} chars" for k, n in sorted(over)) if over else f"the five fields total {total} chars"
         )
         budget = FRAMING_VALUE_BUDGET if over else FRAMING_TOTAL_BUDGET
         scope = "per-field" if over else "total"

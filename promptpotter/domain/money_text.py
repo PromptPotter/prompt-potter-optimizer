@@ -3,24 +3,14 @@ from __future__ import annotations
 from pydantic import Field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import (
-    Budget,
-    CeilingMeter,
-    SpendCount,
-    UserSpend,
-    bill_is_floor,
-    calls_rate_priced,
-)
+from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, bill_is_floor, calls_rate_priced
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
 RATE_PRICED_LABEL = "priced at our rate"
 
 CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
-    {
-        "bill": f"billed + {RATE_PRICED_LABEL}",
-        "search_incurred": "search incurred",
-    }
+    {"bill": f"billed + {RATE_PRICED_LABEL}", "search_incurred": "search incurred"}
 )
 
 
@@ -56,11 +46,7 @@ def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
     face = budget if on is None else on
     said = [
         *([usd_text(budget.usd)] if budget.usd is not None and face.usd is not None else []),
-        *(
-            [f"{budget.tokens:,} tokens"]
-            if budget.tokens is not None and face.tokens is not None
-            else []
-        ),
+        *([f"{budget.tokens:,} tokens"] if budget.tokens is not None and face.tokens is not None else []),
     ]
     return " / ".join(said) or "unbounded"
 
@@ -69,18 +55,9 @@ def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> s
     """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
     usd, tokens = on is None or on.usd is not None, on is not None and on.tokens is not None
-    parts = (
-        (count.billed, billed),
-        (count.unreported, "unreported"),
-        (count.set_aside, "set aside for the bench"),
-    )
+    parts = ((count.billed, billed), (count.unreported, "unreported"), (count.set_aside, "set aside for the bench"))
     return ", ".join(
-        " / ".join(
-            [
-                *([usd_text(part.usd_amount)] if usd else []),
-                *([f"{part.tokens:,} tokens"] if tokens else []),
-            ]
-        )
+        " / ".join([*([usd_text(part.usd_amount)] if usd else []), *([f"{part.tokens:,} tokens"] if tokens else [])])
         + f" {name}"
         for part, name in parts
         if (usd and part.usd) or (tokens and part.tokens)
@@ -111,10 +88,7 @@ class LifetimeSpend(StrictModel):
 
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:
-        floor, priced = (
-            bill_is_floor(spent.unpriced_tokens),
-            calls_rate_priced(spent.rate_priced_usd),
-        )
+        floor, priced = (bill_is_floor(spent.unpriced_tokens), calls_rate_priced(spent.rate_priced_usd))
         rate_priced = rate_priced_text(spent.rate_priced_usd, priced=priced)
         return cls(
             billed_tokens=spent.used_tokens,
@@ -127,10 +101,7 @@ class LifetimeSpend(StrictModel):
                         f"{level_text(spent.unpriced_tokens, 'tokens')} billed by a model with no "
                         "known price: the dollar figure undercounts, so the token unit binds.",
                     ),
-                    (
-                        priced,
-                        f"{rate_priced}: calls no provider reported a bill for, drawn at our rate.",
-                    ),
+                    (priced, f"{rate_priced}: calls no provider reported a bill for, drawn at our rate."),
                     (
                         spent.sends_unreported,
                         f"Up to {usd_text(spent.unreported_usd)} unreported: calls billed in "

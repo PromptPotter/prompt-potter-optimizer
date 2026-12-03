@@ -4,14 +4,7 @@ from pathlib import Path
 
 from promptpotter.application.views.render.primitives import BOLD, DIM, RESET, YELLOW
 
-_GLYPH_PLAIN = (
-    "      .-.",
-    "      | |",
-    "    _/   \\_",
-    "   (  .:@@ )",
-    "   | .:@@@ |",
-    "    \\_____/",
-)
+_GLYPH_PLAIN = ("      .-.", "      | |", "    _/   \\_", "   (  .:@@ )", "   | .:@@@ |", "    \\_____/")
 _SHADE = (None, None, None, ".:@@", ".:@@@", None)
 _GLYPH_WIDTH = max(len(row) for row in _GLYPH_PLAIN)
 _GLYPH_GUTTER = "   "

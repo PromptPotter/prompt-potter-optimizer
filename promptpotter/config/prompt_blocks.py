@@ -10,13 +10,7 @@ from typing import Self
 from pydantic import ValidationError
 
 from promptpotter.domain.pool import PoolEntry, entry_id
-from promptpotter.domain.prompt_block import (
-    BlockPack,
-    Cited,
-    Presumption,
-    Snippet,
-    snippet_id,
-)
+from promptpotter.domain.prompt_block import BlockPack, Cited, Presumption, Snippet, snippet_id
 from promptpotter.domain.refusal import Refusal
 from promptpotter.shared.errors import ConflictError, NotFoundError, validation_reason
 
@@ -36,14 +30,8 @@ class PackRefusalKind(enum.StrEnum):
         return kind
 
     INVALID = "block_pack_invalid", "is refused: its pack.json is no pack"
-    COLLISION = (
-        "block_pack_collision",
-        "is refused: the install and this account both hold a pack of this name",
-    )
-    REPEATS = (
-        "block_pack_repeats",
-        "is refused: an install pack before it in name order holds one of its texts",
-    )
+    COLLISION = ("block_pack_collision", "is refused: the install and this account both hold a pack of this name")
+    REPEATS = ("block_pack_repeats", "is refused: an install pack before it in name order holds one of its texts")
     SNIPPET_HELD = (
         "block_snippet_held",
         "skips a snippet: an install pack holds its text, so it serves as that pack's snippet",
@@ -52,9 +40,7 @@ class PackRefusalKind(enum.StrEnum):
 
 def shelf_refusal(kind: PackRefusalKind, name: str, facts: str) -> Refusal:
     """The shelf's one refusal: its row's head, then this instance's *facts*; `details` names the pack."""
-    return Refusal(
-        code=kind.value, message=f"block pack {name!r} {kind.said}{facts}", details={"pack": name}
-    )
+    return Refusal(code=kind.value, message=f"block pack {name!r} {kind.said}{facts}", details={"pack": name})
 
 
 def _parsed(name: str, file: Path) -> BlockPack | Refusal:
@@ -62,11 +48,7 @@ def _parsed(name: str, file: Path) -> BlockPack | Refusal:
     try:
         return BlockPack.model_validate_json(file.read_bytes())
     except ValidationError as exc:
-        return shelf_refusal(
-            PackRefusalKind.INVALID,
-            name,
-            f" ({validation_reason(exc, shown=3)}); fix or remove it",
-        )
+        return shelf_refusal(PackRefusalKind.INVALID, name, f" ({validation_reason(exc, shown=3)}); fix or remove it")
 
 
 def _found(root: Path) -> list[str]:
@@ -77,15 +59,8 @@ def _found(root: Path) -> list[str]:
 
 def _serving(pack: BlockPack, kept: list[Snippet]) -> BlockPack:
     """*pack* less the snippets it does not serve, and the works only those cited."""
-    cited = {
-        work
-        for s in kept
-        if isinstance(s.provenance, Cited)
-        for work in (s.provenance.work, *s.provenance.via)
-    }
-    return BlockPack(
-        works={k: w for k, w in pack.works.items() if k in cited}, snippets=tuple(kept)
-    )
+    cited = {work for s in kept if isinstance(s.provenance, Cited) for work in (s.provenance.work, *s.provenance.via)}
+    return BlockPack(works={k: w for k, w in pack.works.items() if k in cited}, snippets=tuple(kept))
 
 
 @dataclass(frozen=True)
@@ -148,9 +123,7 @@ class PackShelf:
                     if (sid := snippet_id(s.text)) in holder:
                         read.skipped.append(
                             shelf_refusal(
-                                PackRefusalKind.SNIPPET_HELD,
-                                name,
-                                f" (snippet {sid}, pack {holder[sid]!r}'s)",
+                                PackRefusalKind.SNIPPET_HELD, name, f" (snippet {sid}, pack {holder[sid]!r}'s)"
                             )
                         )
                     else:
@@ -208,9 +181,7 @@ class PackShelf:
             )
         return self.account / name / PACK_FILE
 
-    def entries(
-        self, names: Sequence[str], *, admits: frozenset[Presumption]
-    ) -> dict[str, PoolEntry]:
+    def entries(self, names: Sequence[str], *, admits: frozenset[Presumption]) -> dict[str, PoolEntry]:
         """By content id, one per part a snippet suits, in the packs' order, then each pack's own,
         then `PROMPT_FIELDS` order, less what the run cannot admit. A pack named but missing or
         refused holds none: `BlockPoolInitializer.refusal` names it."""

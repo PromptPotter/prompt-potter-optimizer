@@ -29,12 +29,7 @@ else:
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.embedded_run import DefinitionDocuments, run_campaign
-from promptpotter.connectors.dspy_module import (
-    PROGRAM_NODE,
-    SCORE_KEY,
-    DspyProgram,
-    dataset_pipeline,
-)
+from promptpotter.connectors.dspy_module import PROGRAM_NODE, SCORE_KEY, DspyProgram, dataset_pipeline
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationLayer
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.run_mode import RunMode
@@ -83,13 +78,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         self.export: PromptExport | None = None
 
     @override
-    def compile(
-        self,
-        student: Any,
-        *,
-        trainset: list[Any],
-        valset: list[Any] | None = None,
-    ) -> Any:
+    def compile(self, student: Any, *, trainset: list[Any], valset: list[Any] | None = None) -> Any:
         """``valset`` is contract parity only: with no ``dataset_split``, the trainset is the pool."""
         coro = self.acompile(student, trainset=trainset)
         try:
@@ -130,9 +119,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
             framing=TaskDecomposition(),
             origin={},
         )
-        session, result = await run_campaign(
-            definition, program=program, budget=Budget(), mode=RunMode()
-        )
+        session, result = await run_campaign(definition, program=program, budget=Budget(), mode=RunMode())
 
         if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
             return student

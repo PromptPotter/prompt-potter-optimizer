@@ -5,11 +5,7 @@ from collections.abc import Iterable, Mapping, Sequence
 
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
-from promptpotter.application.free_tier import (
-    free_fence,
-    outside_free_tier,
-    outside_free_tier_refusal,
-)
+from promptpotter.application.free_tier import free_fence, outside_free_tier, outside_free_tier_refusal
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Session
@@ -54,32 +50,22 @@ def _model_params_b(model_id: str) -> float | None:
     return float(match.group(1)) if match else None
 
 
-def _check_optimizer_below_target(
-    opt_model: str, target_models: tuple[str, ...]
-) -> OptimizerBelowTarget | None:
+def _check_optimizer_below_target(opt_model: str, target_models: tuple[str, ...]) -> OptimizerBelowTarget | None:
     opt_b = _model_params_b(opt_model)
     if opt_b is None:
         return None
-    bigger = sorted(
-        {m for m in target_models if (b := _model_params_b(m)) is not None and b > opt_b}
-    )
+    bigger = sorted({m for m in target_models if (b := _model_params_b(m)) is not None and b > opt_b})
     return OptimizerBelowTarget(optimizer=opt_model, bigger=tuple(bigger)) if bigger else None
 
 
-def _check_task_context_present(
-    config: CampaignConfig, framing: TaskDecomposition
-) -> Unframed | None:
+def _check_task_context_present(config: CampaignConfig, framing: TaskDecomposition) -> Unframed | None:
     if config.task_framing == "off":
         return Unframed(chosen=True)
     return None if framing else Unframed(chosen=False)
 
 
 def check_cap_funds_round(
-    res: Resolution,
-    cap: float | None,
-    search: int,
-    cell_usd: float | None,
-    measured_cell_usd: float | None,
+    res: Resolution, cap: float | None, search: int, cell_usd: float | None, measured_cell_usd: float | None
 ) -> CapUnderRound | None:
     """Whether *cap*, a run's own (`LaunchSpan.run_budget`) else *res*'s, funds not even the
     round's arm walks, at what a cell BILLED where the archive says; ``cell_usd`` alone warns."""
@@ -92,19 +78,11 @@ def check_cap_funds_round(
         return None
     billed = measured_cell_usd is not None
     return CapUnderRound(
-        optimizer=selected.name,
-        cap=cap,
-        need=need,
-        cells=cells,
-        search=search,
-        price=price,
-        billed=billed,
+        optimizer=selected.name, cap=cap, need=need, cells=cells, search=search, price=price, billed=billed
     )
 
 
-def _check_labels_have_ranker(
-    schema: PipelineSchema, bank: Bank, connector: Connector | None
-) -> NoRanker | None:
+def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Connector | None) -> NoRanker | None:
     """After the samples, never before: the invariant is about the schema AND the bank together."""
     if not schema.running_nodes or not bank.samples or schema.emits_ranking:
         return None
@@ -157,9 +135,7 @@ def run_preflight_checks(
     res, budget = session.bound_resolution, session.span.run_budget()
     selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
-    novel = (
-        instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
-    )
+    novel = instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     found = [
@@ -169,18 +145,12 @@ def run_preflight_checks(
         _check_task_context_present(config, framing),
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
         InstrumentNovel(
-            instrument=instrument,
-            campaigns=len(banked_instruments),
-            fingerprints=len(set(banked_instruments)),
+            instrument=instrument, campaigns=len(banked_instruments), fingerprints=len(set(banked_instruments))
         )
         if novel and instrument is not None
         else None,
-        _check_labels_have_ranker(
-            session.bound_resolution.chain, session.bank, session.backend_client.connector
-        ),
-        SurveyUnread(campaigns=tuple(unread), reason=str(next(iter(unread.values()))))
-        if unread
-        else None,
+        _check_labels_have_ranker(session.bound_resolution.chain, session.bank, session.backend_client.connector),
+        SurveyUnread(campaigns=tuple(unread), reason=str(next(iter(unread.values())))) if unread else None,
         *check_couplings(selected, config, budget),
     ]
     return tuple(note for note in found if note is not None)
@@ -204,11 +174,7 @@ def refuse_arm_below_round(
         return
     where = f"arm {arm.arm_key} of head-to-head {arm.head_to_head_id}"
     if cell_usd is None and measured_cell_usd is None:
-        bound = (
-            f"no rate on file prices {', '.join(unpriced)}"
-            if unpriced
-            else "the backend bounds no cell"
-        )
+        bound = f"no rate on file prices {', '.join(unpriced)}" if unpriced else "the backend bounds no cell"
         raise OperatorInputError(
             f"{where} cannot be shown to close one round under its {usd_text(cap)}: no archived run "
             f"prices a cell on these models and {bound}. Nothing was minted. Measure the origin "
@@ -279,8 +245,7 @@ def refuse_below_reasoning_floor(node_configs: Iterable[tuple[str, NodeCall]]) -
             )
     if refused:
         raise OperatorInputError(
-            "a model is configured with a reasoning_effort it refuses:"
-            "\n  - " + "\n  - ".join(refused),
+            "a model is configured with a reasoning_effort it refuses:\n  - " + "\n  - ".join(refused),
             code="reasoning_effort_refused",
         )
     if below_floor:
@@ -405,9 +370,7 @@ def _nested_definitions(
     served backend's declaration is read past its probe."""
     if dataset is None or not connector.owns_panel or connector.pipeline_declaration is None:
         return []
-    declared = parse_pipeline_response(
-        connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset))
-    )
+    declared = parse_pipeline_response(connector.pipeline_declaration(stores, experiment_outside_run(stores, dataset)))
     return [
         runnable_definition(resolve_dataset(stores, nested))
         for node in declared.declared_nodes

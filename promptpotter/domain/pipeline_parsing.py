@@ -166,17 +166,13 @@ def _derive_node_kind(node: PipelineNode) -> ViewKind:
 
 
 def derive_pipeline_view(
-    nodes: Mapping[str, PipelineNode],
-    pipelines: Mapping[str, Sequence[str]],
-    descriptions: Mapping[str, str],
+    nodes: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]], descriptions: Mapping[str, str]
 ) -> PipelineView:
     declared = list(nodes)
     chain = [n for n in (pipelines.get(DEFAULT_PIPELINE) or declared) if n in nodes]
     in_chain = set(chain)
     others = sorted(
-        (name, [s for s in seq if s in nodes])
-        for name, seq in pipelines.items()
-        if name != DEFAULT_PIPELINE
+        (name, [s for s in seq if s in nodes]) for name, seq in pipelines.items() if name != DEFAULT_PIPELINE
     )
     # Sharing no step with the chain makes a pipeline a PHASE, drawn ahead of it; sharing steps, an ALTERNATIVE.
     spine = [*(s for _n, seq in others if not (set(seq) & in_chain) for s in seq), *chain]
@@ -184,10 +180,7 @@ def derive_pipeline_view(
     placed: dict[str, tuple[int, int]] = {n: (0, i) for i, n in enumerate(spine)}
 
     # Shortest first: an alternative re-running another's steps is the deeper, so length is containment.
-    ordered = sorted(
-        ((name, seq) for name, seq in others if set(seq) & in_chain),
-        key=lambda kv: (len(kv[1]), kv[0]),
-    )
+    ordered = sorted(((name, seq) for name, seq in others if set(seq) & in_chain), key=lambda kv: (len(kv[1]), kv[0]))
     depth = 0
     introduced: list[tuple[list[str], list[str]]] = []
     for _name, seq in ordered:
@@ -197,21 +190,14 @@ def derive_pipeline_view(
         depth += 1
         for step in fresh:
             following = seq[seq.index(step) + 1 :]
-            placed[step] = (
-                depth,
-                next((rank_of[t] for t in following if t in rank_of), max(len(spine) - 1, 0)),
-            )
+            placed[step] = (depth, next((rank_of[t] for t in following if t in rank_of), max(len(spine) - 1, 0)))
         introduced.append((fresh, seq))
 
     view_nodes = [PipelineViewNode(id="input", kind="io", rank=-1)]
     for name, (tier, rank) in sorted(placed.items(), key=lambda kv: kv[1]):
         view_nodes.append(
             PipelineViewNode(
-                id=name,
-                description=descriptions[name],
-                kind=_derive_node_kind(nodes[name]),
-                tier=tier,
-                rank=rank,
+                id=name, description=descriptions[name], kind=_derive_node_kind(nodes[name]), tier=tier, rank=rank
             )
         )
     view_nodes.append(PipelineViewNode(id="output", kind="io", rank=len(spine)))
@@ -265,9 +251,7 @@ def _registered(
     return None if entry is None else _block(entry, f"{where}.{family}")
 
 
-def _infer_param_types(
-    opt: Mapping[str, Any], node_config: Mapping[str, Any], where: str
-) -> dict[str, str]:
+def _infer_param_types(opt: Mapping[str, Any], node_config: Mapping[str, Any], where: str) -> dict[str, str]:
     """Covers config-only keys too: the steer panel renders them, so their widget kind must resolve."""
     declared: dict[str, str] = dict(_block(opt.get("param_types"), f"{where}.param_types"))
     param_keys = _names(opt.get("param_keys"), f"{where}.param_keys")
@@ -283,9 +267,7 @@ def _infer_param_types(
     return declared
 
 
-def _check_member_structure(
-    parsed: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]]
-) -> None:
+def _check_member_structure(parsed: Mapping[str, PipelineNode], pipelines: Mapping[str, Sequence[str]]) -> None:
     def kind(name: str) -> NodeKind | None:
         node = parsed.get(name)
         return node.kind if node is not None else None
@@ -294,9 +276,7 @@ def _check_member_structure(
         return
     for pipeline, steps in pipelines.items():
         for i, step in enumerate(steps):
-            if kind(step) is NodeKind.ELIMINATOR and not any(
-                kind(s) is NodeKind.SAMPLER for s in steps[:i]
-            ):
+            if kind(step) is NodeKind.ELIMINATOR and not any(kind(s) is NodeKind.SAMPLER for s in steps[:i]):
                 _refuse(
                     f"pipeline {pipeline!r}: eliminator {step!r} has no sampler before it — a cut "
                     "decides between blocks, and only a sampler cuts the panel into blocks.",
@@ -338,13 +318,8 @@ def _wire_node(name: str, declared: object) -> _Node | None:
     if not declared:
         return None
     node = _block(declared, at := f"nodes.{name}")
-    opt, config = (
-        _block(node.get("optimizer"), f"{at}.optimizer"),
-        _block(node.get("config"), f"{at}.config"),
-    )
-    return _Node(
-        _node_kind(name, node.get("type")), opt, config, str(node.get("description") or ""), node
-    )
+    opt, config = (_block(node.get("optimizer"), f"{at}.optimizer"), _block(node.get("config"), f"{at}.config"))
+    return _Node(_node_kind(name, node.get("type")), opt, config, str(node.get("description") or ""), node)
 
 
 def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) -> PipelineSchema:
@@ -393,9 +368,7 @@ def _parsed(
             "kind": kind,
             "role": node.get("node_role") or None,
             "param_keys": pk,
-            "param_descriptions": dict(
-                _block(opt.get("param_descriptions"), f"{where}.optimizer.param_descriptions")
-            ),
+            "param_descriptions": dict(_block(opt.get("param_descriptions"), f"{where}.optimizer.param_descriptions")),
             "param_allowed_values": dict(
                 _block(opt.get("param_allowed_values"), f"{where}.optimizer.param_allowed_values")
             ),
@@ -407,12 +380,8 @@ def _parsed(
             step_kwargs["wire_keys"] = frozenset({*nc, *pk, *_names(node["accepts"], where)})
         if "nested_datasets" in node:
             if kind is not NodeKind.GATEWAY:
-                _refuse(
-                    f"node {name!r} names `nested_datasets`, which only a gateway runs.", node=name
-                )
-            step_kwargs["nested_datasets"] = _names(
-                node["nested_datasets"], f"{where}.nested_datasets"
-            )
+                _refuse(f"node {name!r} names `nested_datasets`, which only a gateway runs.", node=name)
+            step_kwargs["nested_datasets"] = _names(node["nested_datasets"], f"{where}.nested_datasets")
         if "fired_on" in node:
             fired_on = _names(node["fired_on"], f"{where}.fired_on")
             if unknown := sorted(set(fired_on) - set(pipelines)):
@@ -434,14 +403,10 @@ def _parsed(
         if mappings:
             step_kwargs["observation_mappings"] = mappings
 
-        resolved = _registered(
-            resolved_schemas, nc.get("schema_family"), nc.get("schema_version"), "resolved_schemas"
-        )
+        resolved = _registered(resolved_schemas, nc.get("schema_family"), nc.get("schema_version"), "resolved_schemas")
         if resolved is not None:
             step_kwargs["output_schema"] = parse_resolved_schema(resolved)
-        prompt = _registered(
-            resolved_prompts, nc.get("prompt_family"), nc.get("prompt_version"), "resolved_prompts"
-        )
+        prompt = _registered(resolved_prompts, nc.get("prompt_family"), nc.get("prompt_version"), "resolved_prompts")
         prompt_at = f"{where}.prompt_info"
         if prompt is not None:
             step_kwargs["prompt_info"] = _built(
@@ -451,9 +416,7 @@ def _parsed(
                 fields=_names(prompt.get("fields"), prompt_at),
             )
         elif "prompt_info" in node:
-            step_kwargs["prompt_info"] = _built(
-                NodePromptInfo, prompt_at, **_block(node["prompt_info"], prompt_at)
-            )
+            step_kwargs["prompt_info"] = _built(NodePromptInfo, prompt_at, **_block(node["prompt_info"], prompt_at))
         # A declared prompt field is open by its declaration: `param_keys` holds config axes alone.
         if (prompt_info := step_kwargs.get("prompt_info")) is not None:
             pk -= set(prompt_info.fields)
@@ -462,9 +425,7 @@ def _parsed(
 
         # Read from `config`, the declaration the connector forwards: never a display copy beside the wire copy.
         if "output_schema" not in step_kwargs and isinstance(nc.get("output_schema"), dict):
-            step_kwargs["output_schema"] = parse_resolved_schema(
-                {"json_schema": nc["output_schema"]}
-            )
+            step_kwargs["output_schema"] = parse_resolved_schema({"json_schema": nc["output_schema"]})
             # Checked at load: an undeclared field reads "" on every sample, and the run grades NO_RESULT.
             answer_fields = nc.get(ANSWER_FIELDS_KEY)
             props = step_kwargs["output_schema"].json_schema.get("properties") or {}
@@ -484,16 +445,11 @@ def _parsed(
         # Schema-driven, never a `param_keys` opt-in; the field NAME stays locked (`SCHEMA_OWNED_FIELDS`).
         out_schema = step_kwargs.get("output_schema")
         described = (
-            [description_key(p) for p in description_paths(out_schema.json_schema)]
-            if out_schema is not None
-            else []
+            [description_key(p) for p in description_paths(out_schema.json_schema)] if out_schema is not None else []
         )
         if described:
             step_kwargs["param_keys"] = pk | set(described)
-            step_kwargs["param_types"] = {
-                **step_kwargs["param_types"],
-                **dict.fromkeys(described, "string"),
-            }
+            step_kwargs["param_types"] = {**step_kwargs["param_types"], **dict.fromkeys(described, "string")}
 
         # Synthesized, never connector-declared: whether a request carries a schema is ours to decide.
         # Offered only where the node's door reads it: elsewhere every cell is a 400.
@@ -515,10 +471,7 @@ def _parsed(
             if out_schema and len(nc.get(ANSWER_FIELDS_KEY) or ()) > 1:
                 modes = [ANSWER_AS_JSON]
             step_kwargs["param_keys"] = step_kwargs["param_keys"] | {SCHEMA_TOGGLE_PARAM}
-            step_kwargs["param_allowed_values"] = {
-                **step_kwargs["param_allowed_values"],
-                SCHEMA_TOGGLE_PARAM: modes,
-            }
+            step_kwargs["param_allowed_values"] = {**step_kwargs["param_allowed_values"], SCHEMA_TOGGLE_PARAM: modes}
             # Operator-facing only: L1 reads this axis through `catalogues::_schema_toggle_block`.
             step_kwargs["param_descriptions"] = {
                 SCHEMA_TOGGLE_PARAM: (
@@ -530,9 +483,7 @@ def _parsed(
 
         # Refused at load: an axis with no type has no strict wire form, and its widget kind is a guess.
         if untyped := sorted(
-            step_kwargs["param_keys"]
-            - set(step_kwargs["param_types"])
-            - set(step_kwargs["param_allowed_values"])
+            step_kwargs["param_keys"] - set(step_kwargs["param_types"]) - set(step_kwargs["param_allowed_values"])
         ):
             _refuse(
                 f"node {name!r}: {untyped} name no type. Declare each in `optimizer.param_types`, "

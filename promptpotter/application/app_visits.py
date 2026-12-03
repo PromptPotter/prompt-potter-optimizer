@@ -17,10 +17,7 @@ from datetime import datetime
 from typing import Any, NamedTuple
 
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.visit_records import (
-    VisitRecord,
-    visit_record_store,
-)
+from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.shared.clock import duration_words, epoch_seconds, utcnow_iso
 
 OUTSIDE_REQUESTS = "requests"
@@ -59,16 +56,7 @@ _AGENT_NAME = re.compile(r"[A-Za-z][\w.-]*(?:bot|crawler|spider|indexer|Preview)
 
 
 def keep_visit(
-    root: Root,
-    *,
-    ip: str,
-    country: str,
-    method: str,
-    path: str,
-    query: str,
-    status: int,
-    ua: str,
-    referrer: str,
+    root: Root, *, ip: str, country: str, method: str, path: str, query: str, status: int, ua: str, referrer: str
 ) -> None:
     """A query is kept only where nothing answered: a served one may carry a sign-in code."""
     row = {
@@ -176,9 +164,7 @@ def _trend(days: list[list[VisitRecord]], *, now: float, began: float) -> str:
         for back in reversed(range(len(days)))
     ]
     said = f"People per day, oldest to today: {' · '.join(counts)}"
-    return (
-        f"{said} (counting began {_local(began)})" if began > now - len(days) * _WINDOW_S else said
-    )
+    return f"{said} (counting began {_local(began)})" if began > now - len(days) * _WINDOW_S else said
 
 
 def _scans(scanners: list[_Address], answered: list[str]) -> list[str]:
@@ -194,9 +180,7 @@ def _scans(scanners: list[_Address], answered: list[str]) -> list[str]:
     return lines
 
 
-def visits_digest(
-    records: Iterable[VisitRecord], *, day: str, now: float, began: float
-) -> VisitsDigest:
+def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began: float) -> VisitsDigest:
     """The last day read for its people first, beside a week of them; *records* may reach further
     back. *began* is when the store began counting (`VisitRecordStore.began`), never a record's."""
     days: list[list[VisitRecord]] = [[] for _ in range(_DAYS_SHOWN)]
@@ -235,9 +219,7 @@ def visits_digest(
         names: Counter[str] = Counter()
         for a in bots:
             names.update(a.agents.keys())
-        lines.append(
-            f"· Bots that say so (search engines, AI, tools): {len(bots)} — {_top(names, 6)}"
-        )
+        lines.append(f"· Bots that say so (search engines, AI, tools): {len(bots)} — {_top(names, 6)}")
     if fetchers := kinds["fetcher"]:
         lines.append(
             f"· Fetched a page no browser loaded (link previews, checkers, unnamed bots): "

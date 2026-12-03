@@ -18,15 +18,7 @@ from io import BytesIO
 from itertools import islice
 from operator import methodcaller
 from pathlib import Path
-from typing import (
-    Any,
-    ClassVar,
-    NamedTuple,
-    Protocol,
-    cast,
-    overload,
-    runtime_checkable,
-)
+from typing import Any, ClassVar, NamedTuple, Protocol, cast, overload, runtime_checkable
 
 from pydantic import TypeAdapter, ValidationError
 
@@ -89,12 +81,7 @@ from promptpotter.infrastructure.store.layout import (
     inner_cycle_ledgers,
 )
 from promptpotter.infrastructure.store.log import Log
-from promptpotter.shared.errors import (
-    FileKind,
-    FileUnreadableError,
-    NotFoundError,
-    validation_reason,
-)
+from promptpotter.shared.errors import FileKind, FileUnreadableError, NotFoundError, validation_reason
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -129,9 +116,7 @@ class Rows[R](NamedTuple):
     whole: bool
 
 
-def parse_rows[R](
-    path: Path, lines: Iterable[bytes], read: Callable[[bytes], R], *, at: int = 0
-) -> list[R]:
+def parse_rows[R](path: Path, lines: Iterable[bytes], read: Callable[[bytes], R], *, at: int = 0) -> list[R]:
     """*path*'s lines from byte *at*, a file that is no ledger: a line *read* refuses refuses them, by name."""
     rows: list[R] = []
     for raw in lines:
@@ -155,9 +140,7 @@ def read_rows[R](path: Path, read: Callable[[bytes], R]) -> list[R]:
     return read_rows_past(path, read, ABSENT).rows
 
 
-def read_file[R](
-    path: Path, read: Callable[[bytes], R], kind: FileKind = FileKind.STORE
-) -> R | None:
+def read_file[R](path: Path, read: Callable[[bytes], R], kind: FileKind = FileKind.STORE) -> R | None:
     """THE whole-file read of one that is no ledger: ``None`` where none is, and refused as a
     *kind* by its path where *read* refuses it."""
     raw = read_bytes_optional(path)
@@ -211,19 +194,12 @@ def line_dict(raw: bytes) -> dict[str, Any]:
     return rec
 
 
-def _refusal(
-    ledger: Path, offset: int, reason: str, kind: FileKind = FileKind.LEDGER
-) -> FileUnreadableError:
+def _refusal(ledger: Path, offset: int, reason: str, kind: FileKind = FileKind.LEDGER) -> FileUnreadableError:
     return FileUnreadableError(kind, path=str(ledger), reason=f"line {offset}: {reason}")
 
 
 def ledger_record[R](
-    validate: Callable[[bytes], R],
-    raw: bytes,
-    *,
-    ledger: Path,
-    offset: int,
-    kind: FileKind = FileKind.LEDGER,
+    validate: Callable[[bytes], R], raw: bytes, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER
 ) -> R | None:
     """Every line-file reader's one policy: a line it cannot take refuses the read, as its *kind*."""
     if not raw.strip():
@@ -234,9 +210,7 @@ def ledger_record[R](
         raise _refusal(ledger, offset, _reason(exc), kind) from exc
 
 
-def feed_fold[T](
-    fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER
-) -> None:
+def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind: FileKind = FileKind.LEDGER) -> None:
     """A fold that cannot take a line refuses as a line no model takes does: a writer's checkout and a
     refold then fail at one offset, where folding past it would serve a value missing that line."""
     try:
@@ -262,9 +236,7 @@ def _registered[K, I: _LedgerTail](registry: OrderedDict[K, I], key: K, make: Ca
         registry.move_to_end(key)
         return index
     # No fold outlives its ledger: a deleted tree's indexes leave before another joins; a pinned one stays.
-    for gone in [
-        held for held, tail in registry.items() if not (tail.pinned or tail._path.exists())
-    ]:
+    for gone in [held for held, tail in registry.items() if not (tail.pinned or tail._path.exists())]:
         del registry[gone]
     index = registry[key] = make()
     unpinned = [held for held, tail in registry.items() if not tail.pinned]
@@ -369,9 +341,7 @@ class _Feeder:
             return
         # The bytes go to pydantic's own parser: a `json.loads` first costs as much again.
         try:
-            record = ledger_record(
-                model.model_validate_json, raw, ledger=self._ledger, offset=offset
-            )
+            record = ledger_record(model.model_validate_json, raw, ledger=self._ledger, offset=offset)
         except FileUnreadableError as refusal:
             self.refused.setdefault(model, refusal)
             return
@@ -407,9 +377,7 @@ def _fold_lines(ledger: Path, feeder: _Feeder, until: int | None) -> None:
         return
 
 
-def folded[F: LedgerFold[Any, Any]](
-    ledger: Path, fold: Callable[[], F], *, start: F | None, until: int | None
-) -> F:
+def folded[F: LedgerFold[Any, Any]](ledger: Path, fold: Callable[[], F], *, start: F | None, until: int | None) -> F:
     """No index holds it, so nothing feeds it after: its caller alone owns what it folds on to."""
     made = _fresh(fold, start)
     feeder = _Feeder(ledger, {fold: made})
@@ -505,9 +473,7 @@ class LedgerIndex(_LedgerTail):
         """The roster every reader of a ledger declares its folds on, a `Projection` by subclassing."""
         with cls._registry_lock:
             cls._readers.extend(fold for fold in folds if fold not in cls._readers)
-            cls._screened.extend(
-                fold for fold in folds if not hasattr(fold, "drain") and fold not in cls._screened
-            )
+            cls._screened.extend(fold for fold in folds if not hasattr(fold, "drain") and fold not in cls._screened)
 
     @classmethod
     def check_every_arm_read(cls) -> None:
@@ -557,9 +523,7 @@ class LedgerIndex(_LedgerTail):
             del self._held[kind]
             return held
 
-    def shielded(
-        self, projection: Projection, call: Callable[[], None], at: int | None = None
-    ) -> None:
+    def shielded(self, projection: Projection, call: Callable[[], None], at: int | None = None) -> None:
         """Every call into a projection: a derived file that cannot land is one `derived_file_stale` warning,
         never a raise into the landed append, nothing held for a later one; io refuses it a gone cycle."""
         try:
@@ -617,9 +581,7 @@ class LedgerIndex(_LedgerTail):
                     model = None if kind is None else _ARM_MODELS.get(kind[1])
                     if model is None:
                         continue
-                    read = carried or ledger_record(
-                        model.model_validate_json, line, ledger=self._path, offset=at_line
-                    )
+                    read = carried or ledger_record(model.model_validate_json, line, ledger=self._path, offset=at_line)
                     fed = cast("CycleRecord", read)
                     for projection in held:
                         projection.at_offset, projection.told = at_line, told
@@ -650,15 +612,9 @@ class LedgerIndex(_LedgerTail):
     @overload
     def view[V](self, fold: Callable[[], LedgerFold[Any, V]], until: int | None = None) -> V: ...
     @overload
-    def view[F, T](
-        self, fold: Callable[[], F], until: int | None = None, *, read: Callable[[F], T]
-    ) -> T: ...
+    def view[F, T](self, fold: Callable[[], F], until: int | None = None, *, read: Callable[[F], T]) -> T: ...
     def view(
-        self,
-        fold: Callable[[], Any],
-        until: int | None = None,
-        *,
-        read: Callable[[Any], Any] = methodcaller("value"),
+        self, fold: Callable[[], Any], until: int | None = None, *, read: Callable[[Any], Any] = methodcaller("value")
     ) -> Any:
         with self._lock:
             return read(self._slot(fold, until))
@@ -702,11 +658,7 @@ class LedgerIndex(_LedgerTail):
 
     def _snapshot(self) -> Path | None:
         # Filed in the home the ledger sits in; a ledger in none this process opened keeps none.
-        if (
-            self._sig is None
-            or self._lines < SNAPSHOT_MIN_LINES
-            or not (home := home_of(self._path))
-        ):
+        if self._sig is None or self._lines < SNAPSHOT_MIN_LINES or not (home := home_of(self._path)):
             return None
         key = hashlib.sha256(f"{self._path.resolve()}|{self._sig}|{_fold_code()}".encode())
         return home / LEDGER_FOLDS_DIR / f"{key.hexdigest()[:32]}.pickle"
@@ -894,9 +846,7 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
     return [one for span in spans for one in (span, *enclosed_spans(span))]
 
 
-def line_walks(
-    cycle_dir: Path, *, moment: Moment | None
-) -> dict[str, list[IndividualWalk[WalkedCell]]]:
+def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[IndividualWalk[WalkedCell]]]:
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
     closed = standing.rounds
     walks = [walk for held in closed.values() for walk in held.walks()]
@@ -953,11 +903,7 @@ def charge_book_fold(raw: bytes) -> Money:
             continue
         if isinstance(record, Hold):
             seen.add(record.hold_id)
-        elif (
-            isinstance(record, Bill)
-            and record.hold_id in seen
-            and record.hold_id not in fold._holds
-        ):
+        elif isinstance(record, Bill) and record.hold_id in seen and record.hold_id not in fold._holds:
             raise ValueError(f"hold {record.hold_id}'s settle is split by another line")
         fold.feed(record)
     return fold.value()
@@ -966,9 +912,7 @@ def charge_book_fold(raw: bytes) -> Money:
 class LineIndex(_LedgerTail):
     """One per (ledger, roster): a line fold is fed every line, so it shares no screened index."""
 
-    _registry: ClassVar[OrderedDict[tuple[Path, tuple[type[LineFold[Any]], ...]], LineIndex]] = (
-        OrderedDict()
-    )
+    _registry: ClassVar[OrderedDict[tuple[Path, tuple[type[LineFold[Any]], ...]], LineIndex]] = OrderedDict()
     _registry_lock: ClassVar[threading.Lock] = threading.Lock()
 
     def __init__(self, path: Path, roster: tuple[type[LineFold[Any]], ...]) -> None:
@@ -984,9 +928,7 @@ class LineIndex(_LedgerTail):
 
     def _reset(self) -> None:
         super()._reset()
-        self._folds: dict[type[Any], LineFold[Any]] = {
-            type(fold): fold for fold in (make() for make in self._roster)
-        }
+        self._folds: dict[type[Any], LineFold[Any]] = {type(fold): fold for fold in (make() for make in self._roster)}
         self._placed = [fold for fold in self._folds.values() if isinstance(fold, Positioned)]
         self._refused: FileUnreadableError | None = None
 
@@ -1001,9 +943,7 @@ class LineIndex(_LedgerTail):
         for placed in self._placed:
             placed.at_offset = self._lines
         try:
-            line = ledger_record(
-                line_dict, raw, ledger=self._path, offset=self._lines, kind=self._kind
-            )
+            line = ledger_record(line_dict, raw, ledger=self._path, offset=self._lines, kind=self._kind)
         except FileUnreadableError as refusal:
             self._refused = self._refused or refusal
             return
@@ -1083,8 +1023,6 @@ def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwner
 def round_audits(cycle_dir: Path, round_nums: list[int]) -> list[RoundAudit | None]:
     ran = fork_line_owners(cycle_dir).candidates
     return [
-        LedgerIndex.of(CycleLayout(ran.get(n, cycle_dir)).ledger).view(
-            CycleState, read=methodcaller("audit", n)
-        )
+        LedgerIndex.of(CycleLayout(ran.get(n, cycle_dir)).ledger).view(CycleState, read=methodcaller("audit", n))
         for n in round_nums
     ]

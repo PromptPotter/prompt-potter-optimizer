@@ -21,19 +21,14 @@ def _validate(c: object, origin: str) -> Connector:
     where = f"connector {c.name!r} [{origin}]"
     if c.name != c.name.lower():
         raise RuntimeError(f"{where}: a connector's name is lowercase.")
-    hooks = {
-        "wire_adapter": c.wire_adapter,
-        "session_factory": c.session_factory,
-    }
+    hooks = {"wire_adapter": c.wire_adapter, "session_factory": c.session_factory}
     for hook, fn in hooks.items():
         if not callable(fn):
             raise RuntimeError(f"{where}: {hook} is not callable.")
     if c.owns_panel != (c.experiment_model is not None) or (
         (c.resolve_experiment or c.declared_panel_model) and not c.owns_panel
     ):
-        raise RuntimeError(
-            f"{where}: an owned panel, and only one, declares its experiment's and panel's models."
-        )
+        raise RuntimeError(f"{where}: an owned panel, and only one, declares its experiment's and panel's models.")
     valid_execution = set(typing.get_args(ConnectorExecution))
     if c.execution not in valid_execution:
         raise RuntimeError(f"{where}: execution {c.execution!r} not in {valid_execution}.")
@@ -77,15 +72,9 @@ CONNECTORS = Registry(ENTRY_POINT_GROUP, _builtins, _validate)
 def upload_connector() -> Connector:
     """What a fresh upload drafts against: the one built-in serving uploads; a check-in edit may
     name a plugin's."""
-    found = [
-        c
-        for n, c in CONNECTORS.table.items()
-        if c.serves_uploads and CONNECTORS.origins[n] == BUILT_IN
-    ]
+    found = [c for n, c in CONNECTORS.table.items() if c.serves_uploads and CONNECTORS.origins[n] == BUILT_IN]
     if len(found) != 1:
-        raise RuntimeError(
-            f"one built-in connector serves uploads, and {[c.name for c in found]} do."
-        )
+        raise RuntimeError(f"one built-in connector serves uploads, and {[c.name for c in found]} do.")
     return found[0]
 
 

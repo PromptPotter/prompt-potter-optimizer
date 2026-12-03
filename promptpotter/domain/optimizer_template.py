@@ -53,9 +53,7 @@ class OptimizerPromptTemplate(StrictModel):
         def fill(match: re.Match[str]) -> str:
             return str(values[match[1]]) if match[1] in values else match[0]
 
-        return self.model_copy(
-            update={f: TEMPLATE_TOKEN_RE.sub(fill, v) for f, v in self.prompt_fields().items()}
-        )
+        return self.model_copy(update={f: TEMPLATE_TOKEN_RE.sub(fill, v) for f, v in self.prompt_fields().items()})
 
     def compile_prompt(self, **kwargs: str | int) -> str:
         return self.filled(kwargs).render()

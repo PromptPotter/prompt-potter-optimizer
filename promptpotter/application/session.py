@@ -191,9 +191,7 @@ class Launch:
     @property
     def bound_resolution(self) -> Resolution:
         if self.resolution is None:
-            raise RuntimeError(
-                "this session is bound to no resolution: `bind_resolution` binds one."
-            )
+            raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
         return self.resolution
 
     @property
@@ -209,9 +207,7 @@ class Launch:
 
     @property
     def instrument_id(self) -> str:
-        return instrument_of(
-            self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity)
-        )
+        return instrument_of(self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -253,11 +249,7 @@ class Session(Launch):
         return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
 
     def points(self, framing: TaskDecomposition) -> PointContext:
-        return PointContext(
-            schema=self.bound_resolution.chain,
-            framing=framing,
-            demo=self.drawn.demo,
-        )
+        return PointContext(schema=self.bound_resolution.chain, framing=framing, demo=self.drawn.demo)
 
     @cached_property
     def scoring(self) -> ScorerSetup:

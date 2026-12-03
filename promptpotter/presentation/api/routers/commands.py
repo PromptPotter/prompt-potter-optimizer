@@ -11,18 +11,9 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
 from promptpotter.application.commands import workspace_edits
-from promptpotter.application.commands.dispatcher import (
-    CommandCall,
-    CommandDispatcher,
-    command_answer,
-)
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, command_answer
 from promptpotter.application.commands.launching import launched
-from promptpotter.application.cycle_reads import (
-    FEED_VERSIONS_HEADER,
-    FeedVersion,
-    feed_moves_said,
-    feed_versions,
-)
+from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, FeedVersion, feed_moves_said, feed_versions
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_effects import LaunchAnswer
@@ -34,24 +25,14 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     IngestUploadPayload,
 )
-from promptpotter.presentation.api.deps import (
-    IdempotencyKeyDep,
-    JobRegistryDep,
-    StoresDep,
-    bounded_read,
-)
+from promptpotter.presentation.api.deps import IdempotencyKeyDep, JobRegistryDep, StoresDep, bounded_read
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
 
-def refused_payload(
-    exc: RequestValidationError, model: type[BaseModel] | None = None
-) -> PayloadInvalidError:
+def refused_payload(exc: RequestValidationError, model: type[BaseModel] | None = None) -> PayloadInvalidError:
     """Located in the payload, as every other entry point's refusal of the same model is; *model*
     names the form a union field refuses in at every door (`validating`)."""
-    located = (
-        {**error, "loc": error["loc"][1:]} if error["loc"][:1] == ("body",) else error
-        for error in exc.errors()
-    )
+    located = ({**error, "loc": error["loc"][1:]} if error["loc"][:1] == ("body",) else error for error in exc.errors())
     return OperatorInputError.refusing(located, model=model)
 
 
@@ -77,11 +58,7 @@ class _CommandRoute(APIRoute):
 commands_router = APIRouter(prefix="/commands", tags=["Commands"], route_class=_CommandRoute)
 
 
-@commands_router.post(
-    f"/{CommandKind.INGEST_UPLOAD}",
-    response_model=DraftCampaignWire,
-    name=CommandKind.INGEST_UPLOAD,
-)
+@commands_router.post(f"/{CommandKind.INGEST_UPLOAD}", response_model=DraftCampaignWire, name=CommandKind.INGEST_UPLOAD)
 async def ingest_upload(
     response: Response,
     stores: StoresDep,
@@ -96,17 +73,11 @@ async def ingest_upload(
     slug: Annotated[str | None, Form(description="Optional slug override.")] = None,
 ) -> DraftCampaignWire:
     """The kind's payload as a form: the file is its ``blob`` and ``filename``."""
-    fields = {
-        "blob": await bounded_read(file),
-        "filename": file.filename or "",
-        "slug": slug,
-    }
+    fields = {"blob": await bounded_read(file), "filename": file.filename or "", "slug": slug}
     payload = OperatorInputError.validating(IngestUploadPayload, fields)
     dispatcher = CommandDispatcher(stores)
     stood = await _stood(dispatcher)
-    outcome = await dispatcher.answer(
-        workspace_edits.ingest_upload, CommandCall(payload, key, door=Door.API)
-    )
+    outcome = await dispatcher.answer(workspace_edits.ingest_upload, CommandCall(payload, key, door=Door.API))
     await _stamped(response, dispatcher, stood)
     return outcome.result
 
@@ -115,9 +86,7 @@ async def _stood(dispatcher: CommandDispatcher) -> dict[str, FeedVersion]:
     return await off_loop(feed_versions, dispatcher.stores, dispatcher.job_registry)
 
 
-async def _stamped(
-    response: Response, dispatcher: CommandDispatcher, stood: dict[str, FeedVersion]
-) -> None:
+async def _stamped(response: Response, dispatcher: CommandDispatcher, stood: dict[str, FeedVersion]) -> None:
     """The ack names the versions its write moved (`read-cache.ts::reached`)."""
     response.headers[FEED_VERSIONS_HEADER] = await off_loop(
         feed_moves_said, dispatcher.stores, dispatcher.job_registry, stood
@@ -126,9 +95,7 @@ async def _stamped(
 
 # The id a caller files under, so it names the act's `cancel` before the act answers; absent,
 # `CommandCall` mints one.
-CommandIdHeader = Annotated[
-    str | None, Header(alias="Command-Id", min_length=1, max_length=COMMAND_ID_CHARS)
-]
+CommandIdHeader = Annotated[str | None, Header(alias="Command-Id", min_length=1, max_length=COMMAND_ID_CHARS)]
 
 
 class _Dispatching:
@@ -146,9 +113,7 @@ class _Dispatching:
             inspect.Parameter("command_id", keyword, annotation=CommandIdHeader, default=None),
         ]
         self.answers = answers
-        self.__signature__ = inspect.Signature(
-            params, return_annotation=answers or CommandAcceptedBody
-        )
+        self.__signature__ = inspect.Signature(params, return_annotation=answers or CommandAcceptedBody)
 
     async def __call__(
         self,

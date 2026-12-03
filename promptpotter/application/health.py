@@ -17,17 +17,10 @@ from typing import ClassVar, NamedTuple
 import httpx
 
 from promptpotter import connectors
-from promptpotter.application.account import (
-    SignInRefusal,
-    record_refusal,
-    registered_or_default_identity,
-)
+from promptpotter.application.account import SignInRefusal, record_refusal, registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
 from promptpotter.application.preflight import probe_backend
-from promptpotter.config.paths import (
-    source_checkout_root,
-    webapp_static_root,
-)
+from promptpotter.config.paths import source_checkout_root, webapp_static_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
@@ -73,8 +66,7 @@ def _backend(connector: Connector, endpoint: str | None) -> Probe:
     return Probe(
         f"backend:{connector.name}" + (f":{endpoint}" if endpoint else ""),
         check,
-        connector.unconfigured(endpoint)
-        or f"bring {connector.name} up at {connector.base_url(endpoint)}",
+        connector.unconfigured(endpoint) or f"bring {connector.name} up at {connector.base_url(endpoint)}",
     )
 
 
@@ -87,12 +79,7 @@ def signin_probe(provider: str) -> str:
 _NOBODYS_CODE = "promptpotter-health-probe"
 _CLIENT_ACCEPTED = frozenset({"invalid_grant", "bad_verification_code"})
 _CLIENT_REFUSED = frozenset(
-    {
-        "invalid_client",
-        "unauthorized_client",
-        "incorrect_client_credentials",
-        "redirect_uri_mismatch",
-    }
+    {"invalid_client", "unauthorized_client", "incorrect_client_credentials", "redirect_uri_mismatch"}
 )
 
 
@@ -102,12 +89,8 @@ def _signin(provider: str, redeem: Callable[[], Awaitable[object]], oidc: Path) 
             await redeem()
         except CodeExchangeError as answer:
             if answer.error in _CLIENT_REFUSED:
-                return Reading(
-                    "broken", f"{provider} refused this server's client ({answer.error})"
-                )
-            return Reading(
-                "held" if answer.error in _CLIENT_ACCEPTED else "unverified", answer.error
-            )
+                return Reading("broken", f"{provider} refused this server's client ({answer.error})")
+            return Reading("held" if answer.error in _CLIENT_ACCEPTED else "unverified", answer.error)
         except httpx.HTTPError as exc:
             return Reading("unverified", f"unreachable: {type(exc).__name__}")
         return Reading("unverified", "a code nobody issued was redeemed")
@@ -120,15 +103,11 @@ def _llm_key(provider: str, spec: ProviderSpec, key: str) -> Probe:
     async def check() -> Reading:
         try:
             async with httpx.AsyncClient(timeout=10, verify=tls_context()) as client:
-                resp = await client.get(
-                    spec.base_url + spec.key_check, headers={"Authorization": f"Bearer {key}"}
-                )
+                resp = await client.get(spec.base_url + spec.key_check, headers={"Authorization": f"Bearer {key}"})
         except httpx.HTTPError as exc:
             return Reading("unverified", f"unreachable: {type(exc).__name__}")
         if resp.status_code in (401, 403):
-            return Reading(
-                "broken", f"{spec.display_name} refused this server's key (HTTP {resp.status_code})"
-            )
+            return Reading("broken", f"{spec.display_name} refused this server's key (HTTP {resp.status_code})")
         return Reading("held" if resp.is_success else "unverified", f"HTTP {resp.status_code}")
 
     fix = f"set {spec.api_key_attr} in the app's environment file, then restart the app"
@@ -320,9 +299,7 @@ _PROVIDER_ERRORS = frozenset(
 def provider_refused(root: Root, provider: str, error: str) -> SignInRefusal:
     """The provider's `?error=` on a flow that checked out, in the RFC's words or one fixed word."""
     word = error if error in _PROVIDER_ERRORS else "unrecognized_error"
-    return sign_in_refused(
-        root, provider, f"the provider returned {word}", "provider_returned_error"
-    )
+    return sign_in_refused(root, provider, f"the provider returned {word}", "provider_returned_error")
 
 
 class Checked(NamedTuple):
@@ -332,9 +309,7 @@ class Checked(NamedTuple):
     change: HealthRecord | None
 
 
-def _recorded(
-    projects_root: Path, probe: Probe, reading: Reading, last: HealthRecord | None
-) -> Checked:
+def _recorded(projects_root: Path, probe: Probe, reading: Reading, last: HealthRecord | None) -> Checked:
     """*reading* lands on the ledger where it changes *last*, its probe's standing; `unverified`
     never does."""
     was = last.state if last is not None else "held"
@@ -369,9 +344,7 @@ def poll_answered(projects_root: Path, token: str, refused: str | None) -> Check
     """The admin bot's poll is its channel's one reader, so what it was answered is the channel's
     standing: a refusal stands until a poll is answered, which holds the channel again."""
     reading = Reading(
-        "held" if refused is None else "broken",
-        "polled" if refused is None else f"refused: {refused}",
-        by="poll",
+        "held" if refused is None else "broken", "polled" if refused is None else f"refused: {refused}", by="poll"
     )
     last = standing(projects_root).get(_CHANNEL)
     return _recorded(projects_root, _operator_channel(token), reading, last)

@@ -10,18 +10,8 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import line_spans
 from promptpotter.application.datasets.authored import ConfigLayers
-from promptpotter.application.initialization.mint import (
-    ConfigDriftError,
-    CyclePlan,
-    resolve_cycle_plan,
-    resolve_resume,
-)
-from promptpotter.application.initialization.stages import (
-    HeldLaunch,
-    LaunchRequest,
-    MintAsk,
-    admit,
-)
+from promptpotter.application.initialization.mint import ConfigDriftError, CyclePlan, resolve_cycle_plan, resolve_resume
+from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest, MintAsk, admit
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.application.inner.tasks import (
     InnerTasks,
@@ -33,9 +23,7 @@ from promptpotter.application.inner.tasks import (
 from promptpotter.application.inner.transcript import inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import (
-    resolved_overrides,
-)
+from promptpotter.application.optimizer_manifest import resolved_overrides
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner.entry import run_held
 from promptpotter.application.session import InnerSpawnContext, Launch, Session
@@ -73,11 +61,7 @@ from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import write_text
-from promptpotter.infrastructure.store.layout import (
-    SandboxOwner,
-    dataset_id_prefix,
-    sandbox_owner_path,
-)
+from promptpotter.infrastructure.store.layout import SandboxOwner, dataset_id_prefix, sandbox_owner_path
 from promptpotter.infrastructure.store.stores import Stores, inner_sandbox_store, sandbox_store
 from promptpotter.shared.errors import (
     CellSendRefusedError,
@@ -125,14 +109,10 @@ class _InnerCell(NamedTuple):
     campaign_id: str
 
 
-def _resolve_inner_cell(
-    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]
-) -> _InnerCell:
+def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
     ctx: InnerSpawnContext | None = workload.spawn
     if ctx is None:
-        raise RuntimeError(
-            "promptpotter connector: this run has no cycle to spawn an inner campaign under"
-        )
+        raise RuntimeError("promptpotter connector: this run has no cycle to spawn an inner campaign under")
     cells = _cells(ctx)
     pinned = panel_cell(sample, cells.cells)
     arm = cells.own(pinned.cell, payload.get("optimizer_prompt_overrides") or {})
@@ -145,9 +125,7 @@ def claim_sandbox(ctx: InnerSpawnContext) -> Stores:
     """Inside a cell, never at `session.py::inner_spawn_of`, which fires for EVERY cycle."""
     owned_by = ctx.inside[-1]
     owner = SandboxOwner(
-        tenant_id=str(ctx.stores.tenant_id),
-        campaign_id=owned_by.campaign_id,
-        cycle_id=owned_by.cycle_id,
+        tenant_id=str(ctx.stores.tenant_id), campaign_id=owned_by.campaign_id, cycle_id=owned_by.cycle_id
     )
     sandbox = sandbox_store(ctx.stores, ctx.inside[-1])
     write_text(sandbox_owner_path(sandbox.projects_root), owner.model_dump_json())
@@ -164,25 +142,19 @@ def _seated(
     return cell, store, store.load_campaign(cell.campaign_id)
 
 
-def cell_envelope_s(
-    _workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams
-) -> None:
+def cell_envelope_s(_workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams) -> None:
     """No clock of its own: its inner run's rounds, spend, cells and calls bound it, and a second
     clock measures only the provider's speed."""
     return None
 
 
-def cell_hop(
-    workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams
-) -> CycleHop | None:
+def cell_hop(workload: InProcessWorkload, sample: Sample, pipeline_params: PipelineParams) -> CycleHop | None:
     """The hop holding the cell's campaign line, as the outer cell's heartbeat names it."""
     _, store, campaign = _seated(workload, sample, pipeline_params)
     return None if campaign is None else store.live_cycle(campaign.root_hop)
 
 
-def _continue_inner_campaign(
-    session: Launch, campaign: Campaign, train_data: Sequence[Sample]
-) -> CyclePlan:
+def _continue_inner_campaign(session: Launch, campaign: Campaign, train_data: Sequence[Sample]) -> CyclePlan:
     """``stop_reason_outcome`` governs scoring, never resumption."""
     store = session.store.campaigns
     # A rebase retires the root under `superseded_by`; the banked trajectory is its successor's.
@@ -190,9 +162,7 @@ def _continue_inner_campaign(
     run = session.store.campaigns.run_state(hop)
     if store.load(hop, moment=None) is None:
         raise CellUnscoreableError(
-            f"its campaign {campaign.campaign_id} names successor {hop.cycle_id}, which has no "
-            "index",
-            spent={},
+            f"its campaign {campaign.campaign_id} names successor {hop.cycle_id}, which has no index", spent={}
         )
     if not run.resumable:
         raise CellUnscoreableError(
@@ -225,20 +195,14 @@ def _seat_rows(session: Launch, dataset: str) -> list[Sample]:
     return rows
 
 
-def _laid_seat(
-    session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides
-) -> tuple[Launch, CampaignConfig]:
+def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, overrides: Overrides) -> tuple[Launch, CampaignConfig]:
     """*cell*'s instrument with the arm's edits laid last: what its seat runs, and its key reads."""
     instrument = inner_instrument_config(
-        cell,
-        cells.held(cell).campaign,
-        solver=session.pipeline_read.declared_schema().prompt_nodes(),
+        cell, cells.held(cell).campaign, solver=session.pipeline_read.declared_schema().prompt_nodes()
     )
     armed = instrument.overlaid(arm_layer(overrides))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
-    return laid_session(
-        session, ConfigLayers((), armed.model_dump(mode="json", exclude_unset=True))
-    )
+    return laid_session(session, ConfigLayers((), armed.model_dump(mode="json", exclude_unset=True)))
 
 
 async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str, Any]]:
@@ -261,9 +225,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
 
 
 @asynccontextmanager
-async def _open_seat(
-    cell: _InnerCell, store: Stores, spawner: Spawner
-) -> AsyncIterator[HeldLaunch]:
+async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> AsyncIterator[HeldLaunch]:
     ctx = cell.ctx
     # The campaign that exists decides, never an id its origin content derives: a drifted origin
     # reaches the drift refusal rather than a fresh root.
@@ -272,9 +234,7 @@ async def _open_seat(
         raise CellUnscoreableError(str(refused), spent={}) from refused
     dataset = ctx.definitions[cell.dataset]
     async with init_services(dataset, stores=store) as session:
-        session.span.control = RunControl(
-            commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting
-        )
+        session.span.control = RunControl(commands=store.commands, enclosing=ctx.enclosing, acting=ctx.acting)
         train_data = _seat_rows(session, cell.dataset)
         try:
             session, config = _laid_seat(session, _cells(ctx), cell.cell, cell.overrides)
@@ -299,9 +259,7 @@ async def _open_seat(
 
 
 async def _run_inner_campaign(
-    cell: _InnerCell,
-    minted: list[CycleHop],
-    spawned_by: dict[str, Any],
+    cell: _InnerCell, minted: list[CycleHop], spawned_by: dict[str, Any]
 ) -> tuple[CycleResult, list[Round], str]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone. The rounds are
     the ones its LINE spent (`bench.py::LineSpan.own`), a rebase's discarded ones included, and the
@@ -314,9 +272,7 @@ async def _run_inner_campaign(
             # The seat's run ends inside: its opening's exit is its END.
             unrun.push_async_exit(held.closing)
             session = held.opened()
-            session.store.campaigns.append(
-                session.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by))
-            )
+            session.store.campaigns.append(session.hop, SpawnedRecord(spawned_by=SpawnedBy.model_validate(spawned_by)))
             minted.append(session.hop)
             unrun.pop_all()
             ended, result = await run_held(held, readout_sink=None)
@@ -337,19 +293,12 @@ def _reclaim_forks_partial(cell: _InnerCell, hop: CycleHop) -> None:
         store.delete_campaign(cell.campaign_id, keep_results=False)
 
 
-async def run_inner_cycle(
-    workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]
-) -> dict[str, Any]:
+async def run_inner_cycle(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> dict[str, Any]:
     """One cell: an inner hop in the asker's sandbox, read by one law."""
     query = sample.query
     cell = _resolve_inner_cell(workload, sample, payload)
     minted: list[CycleHop] = []
-    fresh = (
-        sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns.load_campaign(
-            cell.campaign_id
-        )
-        is None
-    )
+    fresh = sandbox_store(cell.ctx.stores, cell.ctx.inside[-1]).campaigns.load_campaign(cell.campaign_id) is None
     # Captured in the OUTER task: the inner task's context copy rebinds the round.
     spawned_by = _spawn_provenance(cell.ctx, bound_round(), query)
 
@@ -359,8 +308,7 @@ async def run_inner_cycle(
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
         # The context binds no OUTER candidate, or inner optimizer calls bill under the outer cell's role.
         inner_task = asyncio.create_task(
-            _run_inner_campaign(cell, minted, spawned_by),
-            context=scope_context(measured=None),
+            _run_inner_campaign(cell, minted, spawned_by), context=scope_context(measured=None)
         )
         try:
             result, rounds, stopped = await inner_task
@@ -405,8 +353,7 @@ MAX_CELLS_IN_FLIGHT = 4
 def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> InnerCells:
     if experiment is None:
         raise OperatorInputError(
-            "an outer dataset's graph and identity derive from its panel, "
-            "which this box does not hold.",
+            "an outer dataset's graph and identity derive from its panel, which this box does not hold.",
             code="pipeline_config_invalid",
         )
     return experiment.resolved(stores)[0]
@@ -424,10 +371,7 @@ def _identity_config(
     return {cells.chain[0]: {INNER_ORIGIN_KEY: cells.estimator}}
 
 
-def promptpotter_wire_adapter(
-    sample: Sample,
-    pipeline_params: PipelineParams,
-) -> dict[str, Any]:
+def promptpotter_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict[str, Any]:
     payload: dict[str, Any] = {"query": sample.query}
     # Each inner node's prompt arrives as its field map (`NodePromptInfo.field_wise`), laid flat.
     optimizer_prompt_overrides = {}
@@ -449,9 +393,7 @@ async def _in_process_run(
 
 
 def _cell_transcript(
-    workload: InProcessWorkload,
-    sent: tuple[Sample, PipelineParams] | None,
-    pipeline: PipelineData,
+    workload: InProcessWorkload, sent: tuple[Sample, PipelineParams] | None, pipeline: PipelineData
 ) -> str | None:
     """The cell's inner campaign, read in THIS cycle's sandbox through its store."""
     scored, inner = outer_proxies_of(pipeline), inner_facts_of(pipeline)

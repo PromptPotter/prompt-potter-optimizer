@@ -76,13 +76,9 @@ class ResponseHeadersMiddleware:
                 headers.setdefault("x-frame-options", "DENY")
                 headers.setdefault("referrer-policy", "strict-origin-when-cross-origin")
                 if is_https:
-                    headers.setdefault(
-                        "strict-transport-security", "max-age=63072000; includeSubDomains"
-                    )
+                    headers.setdefault("strict-transport-security", "max-age=63072000; includeSubDomains")
                 headers.setdefault("content-security-policy", content_policy(path))
-                headers["cache-control"] = cache_policy(
-                    api=api, path=path, status=message["status"]
-                )
+                headers["cache-control"] = cache_policy(api=api, path=path, status=message["status"])
                 if api:
                     elapsed_ms = (time.perf_counter() - began) * 1000
                     headers["server-timing"] = f"app;dur={elapsed_ms:.1f}"

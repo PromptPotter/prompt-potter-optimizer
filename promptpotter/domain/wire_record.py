@@ -16,17 +16,7 @@ from dataclasses import MISSING, fields
 from functools import cached_property
 from math import isfinite
 from types import GenericAlias, NoneType, UnionType
-from typing import (
-    Any,
-    NamedTuple,
-    Required,
-    TypedDict,
-    Union,
-    get_args,
-    get_origin,
-    get_type_hints,
-    is_typeddict,
-)
+from typing import Any, NamedTuple, Required, TypedDict, Union, get_args, get_origin, get_type_hints, is_typeddict
 
 from pydantic import BaseModel, ConfigDict
 
@@ -145,9 +135,7 @@ def _crossing(hint: Any, where: str, scope: dict[str, object]) -> _Crossing:
         name = hint.__name__
         scope[f"read_{name}"] = hint.model_validate
         return _Crossing(
-            lambda held: f"read_{name}(_mapping({held}, {where!r}))",
-            lambda held: f"_dumped({held})",
-            hint,
+            lambda held: f"read_{name}(_mapping({held}, {where!r}))", lambda held: f"_dumped({held})", hint
         )
     if is_typeddict(hint):
         return _Crossing(lambda held: f"_mapping({held}, {where!r})", None, hint)
@@ -162,10 +150,7 @@ def _crossing(hint: Any, where: str, scope: dict[str, object]) -> _Crossing:
             (lambda held: f"_frozen(dict(_mapping({held}, {where!r})))")
             if each == "m"
             else (
-                lambda held: (
-                    f"_frozen({{k: {each} for k, m in _mapping({held}, {where!r}).items() "
-                    "if m is not None})"
-                )
+                lambda held: f"_frozen({{k: {each} for k, m in _mapping({held}, {where!r}).items() if m is not None}})"
             ),
             (lambda held: f"dict({held})")
             if put is None
@@ -175,12 +160,8 @@ def _crossing(hint: Any, where: str, scope: dict[str, object]) -> _Crossing:
     return _Crossing(
         (lambda held: f"tuple(_sequence({held}, {where!r}))")
         if each == "m"
-        else (
-            lambda held: f"tuple([{each} for m in _sequence({held}, {where!r}) if m is not None])"
-        ),
-        (lambda held: f"list({held})")
-        if put is None
-        else (lambda held: f"[{put('m')} for m in {held}]"),
+        else (lambda held: f"tuple([{each} for m in _sequence({held}, {where!r}) if m is not None])"),
+        (lambda held: f"list({held})") if put is None else (lambda held: f"[{put('m')} for m in {held}]"),
         GenericAlias(list, (one.declared,)),
     )
 
@@ -192,9 +173,7 @@ def _without_none(hint: Any) -> Any:
     return kept
 
 
-def typed_record(
-    name: str, doc: str, hints: Mapping[str, object], *, module: str, open: bool
-) -> type:
+def typed_record(name: str, doc: str, hints: Mapping[str, object], *, module: str, open: bool) -> type:
     """A key is optional unless its hint is ``Required``."""
     record: type = TypedDict(name, dict(hints), total=False)  # type: ignore[misc]
     record.__doc__ = doc
@@ -243,9 +222,7 @@ class WireRecord[T]:
                     hint = _without_none(parts[part])
                     hints[part] = hint if info.default is None else Required[hint]
                     one = _crossing(hint, f"{owner.__name__}.{part}", scope).read("v")
-                    laid.append(
-                        f"{part}={info.default!r} if (v := get({part!r})) is None else {one}"
-                    )
+                    laid.append(f"{part}={info.default!r} if (v := get({part!r})) is None else {one}")
                 reads.append(f"{f.name}={made}({', '.join(laid)}),")
                 always.append(f"**owner.{f.name}.model_dump(exclude_none=True),")
                 said.append(f"out.update(owner.{f.name}.model_dump(exclude_none=True))")
@@ -267,10 +244,7 @@ class WireRecord[T]:
                 absent = _absent(base, default, where, scope)
                 # Empty text is absent in both directions, so a sparse field never holds it.
                 unsaid = " or v == ''" if base is str and default is None else ""
-                reads.append(
-                    f"{f.name}={absent} if (v := get({key!r})) is None{unsaid} "
-                    f"else {crossing.read('v')},"
-                )
+                reads.append(f"{f.name}={absent} if (v := get({key!r})) is None{unsaid} else {crossing.read('v')},")
             if how == "always":
                 nullable = put is not None or resolved[f.name] != base
                 declared = crossing.declared
@@ -312,10 +286,7 @@ class WireRecord[T]:
                     ", ".join(["data", *(["*", *by_hand] if by_hand else [])]),
                     ["get = data.get", "return make(", *(f"    {r}" for r in reads), ")"],
                 ),
-                "write": (
-                    "owner",
-                    ["out = {", *(f"    {line}" for line in always), "}", *written, "return out"],
-                ),
+                "write": ("owner", ["out = {", *(f"    {line}" for line in always), "}", *written, "return out"]),
                 "said": ("owner", [f"out = {opened}", *said, "return out"]),
             },
             scope,
@@ -356,9 +327,7 @@ def _absent(base: Any, default: object, where: str, scope: dict[str, object]) ->
         if default:
             raise TypeError(f"{where} defaults to {default!r}, which an absent key cannot say")
         return repr(default)
-    empty: object = (
-        () if get_origin(base) is tuple else base.from_wire({}) if base in _RECORDS else _Frozen()
-    )
+    empty: object = () if get_origin(base) is tuple else base.from_wire({}) if base in _RECORDS else _Frozen()
     if empty != default:
         raise TypeError(f"{where} defaults to {default!r}, which an absent key cannot say")
     name = f"no_{where.rpartition('.')[2]}"

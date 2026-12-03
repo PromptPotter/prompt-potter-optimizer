@@ -48,7 +48,7 @@ class RowKnobs(StrictModel):
             "seats, off the δ ruler, never off the parent's own grade on the row), so a round reads "
             "rows outside its draw. It reverses the round order's stratified interleave, so it runs "
             "under ``paired_election.vote: overlap`` alone; any other selector is refused."
-        ),
+        )
     )
     refit: Annotated[Refit, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -56,7 +56,7 @@ class RowKnobs(StrictModel):
             "seated at the round's start. ``per_decision``: each survivor's in the field fit "
             "PoBB's last check made, moved onto that ruler's scale; the round's until a check "
             "first fits. Read under ``informative`` alone."
-        ),
+        )
     )
     shape: Annotated[RowShape, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -65,7 +65,7 @@ class RowKnobs(StrictModel):
             "(``block_size`` per survivor) go to the (candidate, row) pairs that tell PoBB's cut "
             "most, so each candidate answers rows of its own, none, one or several a block; the "
             "cut reads the field on the union of rows (``methods/candidate-elimination.md``)."
-        ),
+        )
     )
     dispatch: Annotated[Dispatch, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -73,7 +73,7 @@ class RowKnobs(StrictModel):
             "``rolling``: on every returned row, each decision sending as many new calls as the "
             "information then warrants, none where the calls out can settle the cut, never "
             "waiting for the rest; the in-flight press caps what is out at once."
-        ),
+        )
     )
     read_order: Annotated[ReadOrder, Knob(Estimand.SELECTION)] = Field(
         description=(
@@ -81,7 +81,7 @@ class RowKnobs(StrictModel):
             "sent, so a press moves the bill, never the record. ``arrival``: as they come, the "
             "record then hanging on timing, so a resume replays the order the run read. Read "
             "under ``rolling`` alone."
-        ),
+        )
     )
 
     @property
@@ -120,11 +120,7 @@ class RowGround[K: Hashable]:
 
 
 def send_rows[K: Hashable](
-    view: View[K],
-    stops: Mapping[K, StopSignal],
-    read: FieldRead[K] | None,
-    knobs: RowKnobs,
-    ground: RowGround[K],
+    view: View[K], stops: Mapping[K, StopSignal], read: FieldRead[K] | None, knobs: RowKnobs, ground: RowGround[K]
 ) -> Decision[K]:
     """Each survivor's sends and its rows' order. ``per_candidate``: every draw walk a block's
     rows, ``informative`` the most informative at one set of θ, so the survivors answer the same
@@ -156,12 +152,7 @@ def send_rows[K: Hashable](
     def hand_out(walks: Mapping[K, WalkView], calls: int | None) -> dict[K, int]:
         return _hand_out(
             {
-                key: _Walking(
-                    theta(key),
-                    rows[key][: walk.left],
-                    walk.out,
-                    ground.priors.get(key, 0) + len(walk.taken),
-                )
+                key: _Walking(theta(key), rows[key][: walk.left], walk.out, ground.priors.get(key, 0) + len(walk.taken))
                 for key, walk in walks.items()
             },
             read,
@@ -175,10 +166,7 @@ def send_rows[K: Hashable](
         calls = hand_out(live, None)
     elif knobs.shape == "per_round" and drawn:
         calls = hand_out({key: live[key] for key in drawn}, ground.block_size * len(drawn))
-    sends = {
-        key: rows[key][walk.out : min(calls.get(key, ground.block_size), walk.left)]
-        for key, walk in live.items()
-    }
+    sends = {key: rows[key][walk.out : min(calls.get(key, ground.block_size), walk.left)] for key, walk in live.items()}
     return Decision(stops, sends, rows)
 
 
@@ -215,10 +203,7 @@ def _hand_out[K: Hashable](
 
     handed = {key: walk.owed for key, walk in walks.items()}
     informed = {key: sum(info(key, at) for at in range(walk.owed)) for key, walk in walks.items()}
-    variance = {
-        key: read.variance[key] if read is not None and key in read.variance else 1.0
-        for key in walks
-    }
+    variance = {key: read.variance[key] if read is not None and key in read.variance else 1.0 for key in walks}
     for key, told in informed.items():
         if told:
             variance[key] = 1.0 / (1.0 / variance[key] + told)
@@ -243,9 +228,7 @@ def _hand_out[K: Hashable](
     return handed
 
 
-def _settles[K: Hashable](
-    read: FieldRead[K] | None, key: K, depth: int, out: int, informed: float, n_min: int
-) -> bool:
+def _settles[K: Hashable](read: FieldRead[K] | None, key: K, depth: int, out: int, informed: float, n_min: int) -> bool:
     """Whether the *out* calls a walk has out can settle the cut's decision on it, so a decision
     sends it none: they reach the depth the cut first reads it at, and its probit distance z from
     the bar lies within one preposterior sd of where their information *informed* moves it,

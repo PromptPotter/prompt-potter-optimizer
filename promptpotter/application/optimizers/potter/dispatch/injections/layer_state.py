@@ -18,11 +18,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
-from promptpotter.application.optimizers.potter.dispatch.layout import (
-    L1_LAYOUT_REGIONS,
-    NODE_LAYOUTS,
-    VOLATILE_REGION,
-)
+from promptpotter.application.optimizers.potter.dispatch.layout import L1_LAYOUT_REGIONS, NODE_LAYOUTS, VOLATILE_REGION
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.arm_reading import ArmSamples
@@ -31,13 +27,7 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_plural
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-    level_text,
-)
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_text
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -45,13 +35,7 @@ from promptpotter.domain.value_tree import visibility_of
 
 
 def _l3_says(
-    name: str,
-    header: str,
-    cap: int,
-    said: Callable[[L3Memory], str],
-    *,
-    kind: InjectionKind,
-    citable: bool,
+    name: str, header: str, cap: int, said: Callable[[L3Memory], str], *, kind: InjectionKind, citable: bool
 ) -> None:
     def render(b: PotterView) -> list[Item]:
         text = said(b.ctx.slice(L3Memory))
@@ -61,9 +45,7 @@ def _l3_says(
     signal(name, kind=kind, char_cap=cap + len(header), citable=citable)(render)
 
 
-_l3_says(
-    "plan", "PLAN:\n", L3_PLAN_MAX_CHARS, lambda m: m.plan, kind=InjectionKind.TRACE, citable=True
-)
+_l3_says("plan", "PLAN:\n", L3_PLAN_MAX_CHARS, lambda m: m.plan, kind=InjectionKind.TRACE, citable=True)
 _l3_says(
     "l3_to_l2_note",
     "L3 NOTE TO L2:\n",
@@ -105,10 +87,7 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
     ]
     if fields:
         sections.append(_TARGET_PROMPT_HEADER)
-        sections.extend(
-            f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}"
-            for locus, text, held in fields
-        )
+        sections.extend(f"[{locus}{HELD_PROMPT_FIELD_MARK if held else ''}]\n{text}" for locus, text, held in fields)
     return trusted("\n\n".join(sections))
 
 
@@ -184,9 +163,7 @@ def _r_critique_axes(b: PotterView) -> list[Item]:
     return trusted(", ".join(critique_axes(b)))
 
 
-def format_l1_critique_for_prompt(
-    critique: CritiqueReadout | None, axes: Collection[str] | None = None
-) -> str:
+def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collection[str] | None = None) -> str:
     if not critique:
         return ""
     parts: list[str] = []
@@ -204,9 +181,7 @@ def format_l1_critique_for_prompt(
     if sa:
         parts.append(f"Axes: {', '.join(sa)}")
     if fh := critique.get("failure_highlights"):
-        parts.append(
-            "Clusters (target ONE by its rows; the edit must hold for every row it spans):"
-        )
+        parts.append("Clusters (target ONE by its rows; the edit must hold for every row it spans):")
         for c in fh[:CLUSTERS_MAX]:
             ids = c["sample_ids"]
             # The panels' own mark, so a row this panel names is a row the generator may target.
@@ -261,8 +236,7 @@ def _r_rebase_capability(b: PotterView) -> list[Item]:
         return []
     schema = b.pipeline_schema
     unlockable = not b.generate.schema_field_rename and any(
-        SCHEMA_RENAME_PARAM in n.param_keys
-        and offers_param(schema, n, SCHEMA_RENAME_PARAM, schema_field_rename=True)
+        SCHEMA_RENAME_PARAM in n.param_keys and offers_param(schema, n, SCHEMA_RENAME_PARAM, schema_field_rename=True)
         for n in schema.nodes
     )
     directive = _REBASE_CAPABILITY_TEXT + (_SCHEMA_RENAME_UNLOCK_TEXT if unlockable else "")
@@ -286,8 +260,7 @@ _STAND_ON_TEXT = (
 )
 
 _STAND_ON_HEADER = (
-    "STAND ON — each label stand_on may name, read against the arm the line stands on now, on "
-    "the cells both hold:"
+    "STAND ON — each label stand_on may name, read against the arm the line stands on now, on the cells both hold:"
 )
 
 
@@ -329,8 +302,7 @@ def _election_line(row: ElectionRow, later: Sequence[Round]) -> str:
         parts = [f"r{rr.round}: elected {label[row.picked]}, {_how_won(rr, row.picked)}"]
     elif row.moved_to is not None:
         parts = [
-            f"r{rr.round}: none elected; moved on to {label[row.moved_to]} uncrowned, "
-            f"{_how_won(rr, row.moved_to)}"
+            f"r{rr.round}: none elected; moved on to {label[row.moved_to]} uncrowned, {_how_won(rr, row.moved_to)}"
         ]
     else:
         ref = None if rr.election is None else rr.election.parent
@@ -365,6 +337,4 @@ _TERMINATE_CAPABILITY_TEXT = (
 def _r_terminate_capability(b: PotterView) -> list[Item]:
     if (starved := b.terminate_offer) is None:
         return []
-    return trusted(
-        _TERMINATE_CAPABILITY_TEXT.format(node=starved, unit=unit_plural(b.target.measured_unit))
-    )
+    return trusted(_TERMINATE_CAPABILITY_TEXT.format(node=starved, unit=unit_plural(b.target.measured_unit)))
