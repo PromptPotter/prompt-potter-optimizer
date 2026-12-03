@@ -344,7 +344,7 @@ def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[st
     if "machine".startswith(named):
         machined = _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned())
         with machined.lock:
-            versions |= machined.counted(reader, named, {"machine": machine_version(stores, jobs)})
+            versions |= machined.counted(reader, named, {"machine": machine_version(jobs)})
     return versions
 
 

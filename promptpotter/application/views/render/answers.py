@@ -4,7 +4,9 @@ The host's install spend is said here too, the admin bot's own read."""
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
+from typing import Any
 
 from promptpotter.application.bulletins import AccountBulletins
 from promptpotter.application.caller import Caller
@@ -12,20 +14,26 @@ from promptpotter.application.command_reading import CommandReading
 from promptpotter.application.cycle_addressing import latest_launch
 from promptpotter.application.cycle_reads import write_export
 from promptpotter.application.evidence.read import Evidence
+from promptpotter.application.head_to_head_price import HeadToHeadPrice
 from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS
 from promptpotter.application.jobs.install_spend import InstallSpend
 from promptpotter.application.jobs.machine_status import MachineStatusResponse
+from promptpotter.application.jobs.quota import quota_status
+from promptpotter.application.path_patch import arm_request, arm_spec, spelled
 from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.evidence import evidence_lines
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.application.views.render.phase import acts_line
-from promptpotter.application.views.render.primitives import said_text
+from promptpotter.application.views.render.primitives import _table, said_text
+from promptpotter.domain.command_payloads import CommandPayload, HeadToHeadRequest, MintHeadToHeadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, HierarchyResponse
+from promptpotter.domain.layer_fold import UNBOUNDED, wire_value
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.phases import RUN_PHASE_INFO
 from promptpotter.shared.command_result import CommandResult
+from promptpotter.shared.errors import OperatorInputError, PotterError
 
 
 def bulletins(_params: ReadParams, read: AccountBulletins, _caller: Caller) -> CommandResult:
@@ -128,10 +136,10 @@ def dashboard(
     return CommandResult(data=dash.model_dump(mode="json"), human="\n".join(lines))
 
 
-def machine_status(_params: ReadParams, status: MachineStatusResponse, _caller: Caller) -> CommandResult:
+def machine_status(_params: ReadParams, status: MachineStatusResponse, caller: Caller) -> CommandResult:
     lines = [f"running {status.occupied} of {status.capacity} (ceiling {status.ceiling}), {status.queued} queued"]
-    said = status.model_dump()
-    lines += [SLOT_BOUND_WORDS[b].format(**said) for b in (status.bound, status.account_bound) if b]
+    quota = quota_status(stores=caller.stores, job_registry=caller.jobs)
+    lines += [SLOT_BOUND_WORDS[s.bound].format(**s.model_dump()) for s in (status, quota) if s.bound]
     notice = status.notice
     lines.append("a slot is free" if notice is None else said_text(notice))
     lines += [f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}" for slot in status.running]
@@ -139,7 +147,7 @@ def machine_status(_params: ReadParams, status: MachineStatusResponse, _caller: 
         f"queued #{entry.position}: {entry.job_id}  {entry.what}  since {entry.created_at}" for entry in status.queue
     ]
     lines += [
-        f"refused {refusal.released_at}: {refusal.job_id}  {refusal.what}  {refusal.reason}"
+        f"refused {refusal.released_at or 'at an unknown time'}: {refusal.job_id}  {refusal.what}  {refusal.reason}"
         for refusal in status.refused
     ]
     lines += [f"unswept {step}" for step in status.unswept]
@@ -180,3 +188,100 @@ def install_spend(spend: InstallSpend) -> str:
             f"{r.campaigns} campaigns / {r.cycles} cycles" + (f" · {'; '.join(flags)}" if flags else "")
         )
     return "\n".join(lines)
+
+
+def head_to_head_command(mint: MintHeadToHeadPayload) -> str:
+    """The `head-to-head` that dispatches *mint*, read back through its own grammar first."""
+    request = mint.head_to_head
+    specs = [arm_spec(arm) for arm in request.arms]
+    words = ["head-to-head", mint.dataset_name, "--head-to-head", request.head_to_head_id]
+    words += [word for spec in specs for word in ("--arm", spec)]
+    budget = request.budget
+    bounds = {axis: UNBOUNDED if (b := getattr(budget, axis)) is None else spelled(b) for axis in sorted(budget.named)}
+    words += [word for axis, bound in bounds.items() for word in (CommandPayload.cli_spelling(f"budget.{axis}"), bound)]
+    back = OperatorInputError.validating(
+        HeadToHeadRequest,
+        {
+            "head_to_head_id": request.head_to_head_id,
+            "arms": [arm_request(spec) for spec in specs],
+            "budget": {axis: wire_value(bound, text=False) for axis, bound in bounds.items()},
+        },
+    )
+
+    def declared(r: HeadToHeadRequest) -> list[tuple[str, dict[str, Any]]]:
+        return [(a.arm_key, r.declared_optimization(a)) for a in r.arms]
+
+    if mint.campaign_config is not None or declared(back) != declared(request):
+        raise PotterError(f"no terminal line spells {mint.model_dump()}")
+    return shlex.join(["python", "-m", "promptpotter", *words])
+
+
+def _clock(seconds: float | None) -> str:
+    if seconds is None:
+        return "--"
+    return f"{seconds / 3600:.1f} h" if seconds >= 3600 else f"{seconds / 60:.0f} min"
+
+
+def _priced(usd: float | None) -> str:
+    return "unpriced" if usd is None else usd_text(usd)
+
+
+_ARM_COLUMNS = (
+    ("  arm", "<36"),
+    ("optimizer", "<9"),
+    ("rounds", "<15"),
+    ("calls", ">13"),
+    ("cost", ">10"),
+    ("wall", ">9"),
+    ("  serial", "<14"),
+    ("", ""),
+)
+
+
+def head_to_head_price(_params: ReadParams, price: HeadToHeadPrice, _caller: Caller) -> CommandResult:
+    cell = price.cell
+    timed = "untimed" if cell.seconds is None else f"{cell.seconds:.1f}s"
+    head = (
+        f"bank {price.dataset_hash[:12]} · {price.search_rows} search rows, {price.bench_rows} "
+        f"held out · a cell {usd_text(cell.usd)} and {timed}, over the archive's {cell.cells} newest "
+        f"rows · {price.cells_in_flight} cells in flight"
+    )
+    carried = {d: {a.arm_key: a.optimizer for a in price.arms if a.treatment == d} for d in price.optimizers}
+    optimizers = [
+        f"  {d[:12]} {next(iter(carried[d].values())):<8} "
+        + (
+            "unpriced: no campaign of this treatment has run; its arms leave its own calls out"
+            if held is None
+            else f"{usd_text(held.usd)} and {held.seconds:.0f}s a round"
+            + ("" if held.cells is None else f", {held.cells:.0f} cells bought")
+            + f", over {held.rounds} rounds of {held.campaigns} campaign(s)"
+        )
+        + f" · arms {', '.join(sorted(carried[d]))}"
+        for d, held in price.optimizers.items()
+    ]
+    arms = [
+        (
+            f"  {arm.head_to_head_id}:{arm.arm_key}",
+            arm.optimizer,
+            f"{'?' if arm.rounds is None else arm.rounds} {arm.rounds_basis}",
+            f"{'?' if arm.search_cells is None else arm.search_cells} + {arm.bench_cells}",
+            _priced(arm.usd),
+            _clock(arm.wall_clock_s),
+            f"  ({_clock(arm.serial_s)})",
+            "" if arm.refused is None else f"  REFUSED: {arm.refused}",
+        )
+        for arm in price.arms
+    ]
+    mints = " && \\\n  ".join(head_to_head_command(head) for head in price.heads)
+    lines = [
+        head,
+        "Optimizer calls, as measured here:",
+        *optimizers,
+        "Arms (calls = search + held-out cells; a point's arms are held equal on search):",
+        *_table(_ARM_COLUMNS, arms),
+        f"Total {_priced(price.usd)} · {_clock(price.wall_clock_s)} "
+        f"({_clock(price.serial_s)} serial), every arm minted after the last.",
+        "Mint them, one head-to-head per budget point:",
+        f"  {mints}",
+    ]
+    return CommandResult(data=price.model_dump(mode="json"), human="\n".join(lines))

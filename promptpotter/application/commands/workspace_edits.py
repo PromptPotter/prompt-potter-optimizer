@@ -38,6 +38,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.infrastructure.data_root import strip_to_keepsake
 from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
+from promptpotter.shared.errors import OperatorInputError
 
 
 async def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> Applier[object]:
@@ -83,6 +84,11 @@ async def reopened(replaying: Replaying[Any]) -> DraftCampaignWire:
     if not isinstance(effect, DraftOpenedEffect):
         raise replaying.misread(f"a draft-open's ack names no draft, its effect is {effect.kind!r}")
     return await reread_draft_wire(stores, effect.draft_id)
+
+
+def upload_payload(blob: bytes, filename: str, slug: str | None) -> IngestUploadPayload:
+    """A file as every door sends it, refused as every door refuses it."""
+    return OperatorInputError.validating(IngestUploadPayload, {"blob": blob, "filename": filename, "slug": slug})
 
 
 async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> Applier[DraftCampaignWire]:

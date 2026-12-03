@@ -6,6 +6,8 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+from collections.abc import Callable
 from typing import IO, Any
 
 # Out of the spawner's process group, so its Ctrl+C or a service stop signal is the spawner's alone.
@@ -52,3 +54,8 @@ def tell_spawner() -> None:
     sys.stdout.buffer.write(_ADOPTED)
     sys.stdout.buffer.flush()
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
+
+
+def on_adoption(child: subprocess.Popen[bytes], job_id: str, then: Callable[[bool], object]) -> None:
+    """*then* told `adopted`'s answer on a daemon thread: an executor's holds the server's exit."""
+    threading.Thread(target=lambda: then(adopted(child)), name=f"job-{job_id}-adopt", daemon=True).start()

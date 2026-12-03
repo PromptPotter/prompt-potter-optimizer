@@ -26,7 +26,6 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
-    LaunchAsk,
     admit_arms,
     admitted_ask,
     campaign_sends,
@@ -50,7 +49,7 @@ from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_payloads import ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
-from promptpotter.domain.money_admit import Send
+from promptpotter.domain.money_admit import LaunchAsk, Send
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
@@ -212,7 +211,7 @@ class LaunchRequest:
         declared, sends = self.declares(stores)
         armed, requested = self.armed_budget(stores), self.budget
         at, campaign, step_rounds = self.at, self.campaign, self.step_rounds
-        return LaunchAsk(at, campaign, declared, armed, requested, step_rounds, sends, self.spawner)
+        return LaunchAsk(at, campaign, declared, sends, armed, requested, step_rounds, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
         """What it opens once admitted, under its admission's gate: itself, but a fork cut, its
@@ -466,7 +465,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
         return replace(request, openings=tuple(openings))
     match holder:
         case CampaignLaunch() if inline is not None and inline.claimed is not None:
-            opening = Opening.of(stores, job_registry, inline.claimed)
+            opening = Opening(stores, job_registry, inline.claimed)
             with ExitStack() as refused:
                 refused.push(opening)
                 # The slot door's claim held off an archive or a delete, never a moved definition.
@@ -478,7 +477,7 @@ def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) 
             (job,) = request_jobs(stores=stores, job_registry=job_registry, holder=holder, hop=hop)
             if job.queued and inline is not None and inline.no_wait:
                 refuse_as_busy(job_registry, job)
-            opening = Opening.of(stores, job_registry, job)
+            opening = Opening(stores, job_registry, job)
             if job.queued:
                 # Its own process, started when a slot frees, holds it and releases it; its ask is
                 # filed by the command it acts for (`launching.py::_admitted`).

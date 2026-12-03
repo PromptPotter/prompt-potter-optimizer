@@ -1,7 +1,6 @@
-"""ONE run's opening, from its admission to its one release: every launch, arm, slotless run and
-paid pass is one. It is entered once, where its job is created (`Opening.of`); from there its exit
-rides the stack that spans its next stretch (`push`, `push_async_exit`), and `pop_all` hands it on,
-so no start site spells a release."""
+"""Every launch, arm, slotless run and paid pass is one `Opening`: its exit rides the stack that
+spans its next stretch (`push`, `push_async_exit`), and `pop_all` hands it on, so no start site
+spells a release."""
 
 from __future__ import annotations
 
@@ -17,10 +16,10 @@ from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.job import EmbeddedRun, InnerRun, Job, LaunchMove, PaidCall, ScoringPass
-from promptpotter.domain.phases import RunPhase
+from promptpotter.domain.phases import RunPhase, StopReason
+from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
-from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
@@ -29,13 +28,10 @@ from promptpotter.shared.identity import acting_principal
 
 @dataclass(eq=False, slots=True)
 class Opening:
-    """A job's slot, from its admission to its one release. Its exit releases the job with what
-    ended it: the raise, or nothing (a run that declared its own stop, a pass that returned), unless the run's
-    own process took the job over (`hand_off`). Every hold the job holds ends with it, as it reads
-    released or its producer dead (`holders.py::in_flight`): its hold on the account, whose
-    `Release` it files as its own end; its claim of a cycle. A raise stamps the cycle
-    the job writes (`owns`), never an interrupt past the run's boundary (`running_on`), whose pause
-    the runner declared; a fork's cut not yet taken is withdrawn, once the job no longer holds it."""
+    """Its exit releases the job with what ended it, unless the run's own process took the job over
+    (`hand_off`); every hold the job holds ends with it (`holders.py::in_flight`). A raise stamps the
+    cycle the job writes (`owns`), never an interrupt past the run's boundary (`running_on`), whose
+    pause the runner declared; a fork's cut not yet taken is withdrawn."""
 
     stores: Stores
     job_registry: JobRegistry
@@ -47,21 +43,12 @@ class Opening:
     _stamps: CycleHop | None = None
     _running: bool = False
     _handed: bool = False
-    _entered: bool = False
-
-    @classmethod
-    def of(cls, stores: Stores, job_registry: JobRegistry, job: Job) -> Opening:
-        """*job*'s opening, entered: from here its exit is the job's one release."""
-        return cls(stores, job_registry, job).__enter__()
 
     @property
     def job_id(self) -> str:
         return self.job.job_id
 
     def __enter__(self) -> Self:
-        if self._entered:
-            raise RuntimeError(f"job {self.job_id}'s opening is entered once")
-        self._entered = True
         return self
 
     def __exit__(self, _type: type[BaseException] | None, exc: BaseException | None, _tb: TracebackType | None) -> None:
@@ -76,7 +63,14 @@ class Opening:
             and self._stamps is not None
             and not (self._running and launch_interrupted(exc))
         ):
-            self._stamp(exc, run_end(exc), self._stamps)
+            end = run_end(exc)
+            # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
+            try:
+                self.stores.campaigns.declare_stop(
+                    self._stamps, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
+                )
+            except Exception as fault:  # noqa: BLE001
+                exc.add_note(f"cycle {self._stamps.cycle_id}'s stop was not declared ({fault!r})")
         if exc is not None and self.cut is not None:
             self.cut.withdraw(self.stores, self.job_registry, exc)
 
@@ -128,15 +122,6 @@ class Opening:
         """The run's own process holds the job: it releases it there."""
         self._handed = True
 
-    def _stamp(self, exc: BaseException, end: RunEnd, stamps: CycleHop) -> None:
-        # A stamp fault never masks *exc*, which its caller re-raises: it rides it as a note.
-        try:
-            self.stores.campaigns.declare_stop(
-                stamps, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
-            )
-        except Exception as fault:  # noqa: BLE001
-            exc.add_note(f"cycle {stamps.cycle_id}'s stop was not declared ({fault!r})")
-
 
 def release_run(stores: Stores, hold_id: str) -> None:
     """The job's hold closes once, at its line's end or its job's release, as the job files its own
@@ -158,7 +143,7 @@ def slotless_opening(
         hop=hop,
         holder=holder,
     )
-    opening = Opening.of(stores, job_registry, job)
+    opening = Opening(stores, job_registry, job)
     if hop is not None:
         with ExitStack() as refused:
             refused.push(opening)
@@ -239,9 +224,9 @@ def refuse_taken_cycle(stores: Stores, hop: CycleHop) -> None:
         else stores.campaigns.run_state(hop).run_phase.value
     )
     raise CycleBusyError(
-        job_id="unregistered" if holder is None else holder.job_id,
+        job_id=None if holder is None else holder.job_id,
         status=status,
-        holder_user="" if holder is None else holder.user_id,
+        holder_user=None if holder is None else holder.user_id,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
         started_at=None if holder is None else holder.started_at,
@@ -259,8 +244,10 @@ class ForkCut:
 
     def take(self, stores: Stores) -> str:
         # An offshoot's parent keeps running, hence the DIRECTION.
+        # The relation always lands; the ending only where none stands, or it replaces why it ended.
         if self.direction is ForkDirection.SUPERSEDE:
-            stores.campaigns.mark_superseded(self.parent, self.child.cycle_id)
+            stores.campaigns.append(self.parent, CycleSupersededRecord(successor_cycle_id=self.child.cycle_id))
+            stores.campaigns.declare_ended(self.parent, StopReason.REBASED)
         return self.child.cycle_id
 
     def withdraw(self, stores: Stores, job_registry: JobRegistry, refusal: BaseException) -> None:

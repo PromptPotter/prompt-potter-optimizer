@@ -133,11 +133,11 @@ and `landing_key.py`; what it found is a row below).
   re-ran a round after the cut audits its re-run. **Re-test:** a fork's audit of a round below its cut is unchanged
   by the parent re-running that round.
 - **Single-caller store delegators stand where their caller sat outside the store chain** (x21-storeio, 12-03):
-  `campaign_store.py::CampaignStore`'s `arm_acts`, `write_export`, `declare_group`, `mark_superseded` and
-  `dataset_names` each have one caller (`evidence/head_to_head.py`, `bench/export.py`, `initialization/mint.py`, `jobs/launcher/opening.py`,
+  `campaign_store.py::CampaignStore`'s `arm_acts`, `write_export`, `declare_group` and
+  `dataset_names` each have one caller (`evidence/head_to_head.py`, `bench/export.py`, `initialization/mint.py`,
   `hierarchy_listing.py`). Root: each folds into its caller. **Re-test:**
-  `git grep -cE "def (arm_acts|write_export|declare_group|mark_superseded|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py`
-  5 → 0.
+  `git grep -cE "def (arm_acts|write_export|declare_group|dataset_names)\b" -- promptpotter/infrastructure/store/campaign_store.py`
+  4 → 0.
 - **The install scope's kinds are calls, not rows** (x21-storeio, 12-03): `data_root.py::INSTALL_KINDS` spells 34
   `Kind(...)` calls where every other scope is laid through `data_root.py::_rows`. **Re-test:**
   `git grep -c "Kind(" -- promptpotter/infrastructure/data_root.py` falls by 30.
@@ -399,10 +399,6 @@ bill.
   read: offline, $0.004 short of a $0.200 cap with 3 sends out, dearest bill $0.002 (2 of 2, timing-bound,
   so `potter/capped` lands its cells apart). **Re-test:** a cell's hold is within a small factor of its
   bill, and `potter/capped` stays green with `FakeBackend.lag` 1.
-- **Two ProviderSend builders in wallet.py** (x22-holds, 12-03): `infrastructure/llm/wallet.py::provider_send` and
-  `sending_key` each build `ProviderSend(provider, key.paid_by or None, host_key_attr(provider))` after one
-  `paying_key` read. Root: `provider_send` hands back no key, so `sending_key` cannot reuse it. **Re-test:**
-  `git grep -c "ProviderSend(" -- promptpotter/infrastructure/llm/wallet.py` == 1.
 
 ## 06 · Jobs, launch, commands
 
@@ -474,16 +470,15 @@ written under the gate.
   ignores the `(False, reason)` a refused or OSError stub delete returns, so a kept stub carries no note.
   Only a raise beyond OSError notes it. Root: the delete's answer is a value the withdrawal reports.
   **Re-test:** a refused stub delete under a withdrawal leaves a note naming the kept stub.
-- **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening._stamp`
+- **A failed claim stamp is swallowed into a note** (b5-refusal2, 11-29): `jobs/launcher/opening.py::Opening.__exit__`
   catches a failed stamp and writes it to a note, so the claim's file says nothing about it. This is the
   pattern `refusal-design.md` already names. Root: the stamp's failure is the opening's outcome. **Rides with:** E1.
   **Re-test:** a stamp that fails leaves the claim reading its failure.
-- **A kept refusal keeps a status the table owns** (x14-refuse, 12-02): `domain/command_events.py::KeptRefusal`'s
-  `http_status` and `raised()` repeat `shared/errors.py`'s served-status table, and `raised()` has no caller;
-  `jobs/quota.py`'s class `http_status` (and its docstring's statuses) is shadowed by the same table. Root: the
-  door serves the kept `Refusal` through `RefusalError`, and a status is the table's alone. Unverified beside
-  it: the dispatcher's `replay_of` may retry a command its kept refusal rejected. **Re-test:**
-  `git grep -c "http_status" -- promptpotter/domain/command_events.py promptpotter/application/jobs/quota.py` is 0.
+- **An admission gate is per registry instance, its OS lock per open file** (x23-box, 12-03):
+  `interlock.py::AdmissionGate` counts re-entry per instance, and `JobRegistry.attach` makes one per call (23
+  sites); a non-launching gate taken inside another instance's on the same jobs dir, in one thread, waits forever
+  on `flock`. No path does today (whole suite under a nesting probe: 0). Root: one gate per jobs dir per process.
+  **Re-test:** two `attach`es on one dir, nested, return.
 
 ## 07 · Config, pipeline, datasets
 
@@ -904,7 +899,7 @@ the served contract is generated and the browser derives nothing; mobile first.
   (`datasets/origin_resolve.py`), which moves when the call is paid. **Re-test:**
   `git grep -c "bench.task_context" -- promptpotter/application/initialization/mint.py` is 0.
 - **A check-in says nothing on the terminal until the readout opens** (x14-term, 12-02):
-  `presentation/cli/commands/launch.py::_hold_checkin` lost its progress lines with the stderr summary, so the
+  `presentation/cli/commands/launch.py::_checkin` lost its progress lines with the stderr summary, so the
   resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
   ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
 - **`.tone-live` and `.tone-success` are one green** (EP 08, 12-02): a live run and a finished one read alike.
@@ -1024,6 +1019,9 @@ the served contract is generated and the browser derives nothing; mobile first.
   tabs menu, anchored to its trigger (`components/ui/overlay.ts::useAnchored`), opens over "Open Spend", "Open Candidates" and
   "Open Leader". Root: an open menu claims the taps it covers (a scrim) or flips away from controls. **Re-test:**
   `npx playwright test e2e/walk/responsive.spec.ts:40 --project=touch` green.
+- **A head-to-head's end lines name no arm key** (x23-launchverbs, 12-03): `views/render/answers.py::command` says
+  each job by its `what` (campaign/cycle), so a terminal reader maps arms by campaign. Root: `LaunchedJob`/`Job.what`
+  carries no arm seat. **Re-test:** `head-to-head`'s end text names each arm key.
 
 ## 13 · Identity, accounts, access
 

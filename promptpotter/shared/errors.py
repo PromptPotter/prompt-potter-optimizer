@@ -256,7 +256,7 @@ class MachineBusyError(PotterError):
 
     code = "machine_busy"
 
-    def __init__(self, *, holding: str, holder_user: str, started_at: str | None) -> None:
+    def __init__(self, *, holding: str | None, holder_user: str | None, started_at: str | None) -> None:
         super().__init__(
             "Every run slot on this machine is taken. Try again once one finishes.",
             details={"holding": holding, "holder_user": holder_user, "started_at": started_at},
@@ -267,10 +267,17 @@ class CycleBusyError(PotterError):
     code = "cycle_busy"
 
     def __init__(
-        self, *, job_id: str, status: str, holder_user: str, campaign_id: str, cycle_id: str, started_at: str | None
+        self,
+        *,
+        job_id: str | None,
+        status: str,
+        holder_user: str | None,
+        campaign_id: str,
+        cycle_id: str,
+        started_at: str | None,
     ) -> None:
         super().__init__(
-            f"Cycle {cycle_id} of {campaign_id} already has a {status} run (job {job_id}, "
+            f"Cycle {cycle_id} of {campaign_id} already has a {status} run (job {job_id or 'unknown'}, "
             f"started {started_at or 'not yet'}). Pause or cancel it, or wait for it to finish.",
             details={
                 "job_id": job_id,

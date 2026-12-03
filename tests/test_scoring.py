@@ -1878,7 +1878,7 @@ def test_a_refused_ctrl_c_stop_is_said_while_the_run_goes_on(
             signal.raise_signal(signal.SIGINT)
             await asyncio.sleep(0)  # the handler's spawn of the stop lands on the loop
             await asyncio.gather(*asyncio.all_tasks() - {asyncio.current_task()})
-        return capsys.readouterr().out
+        return capsys.readouterr().err
 
     assert asyncio.run(_ctrl_c()).strip(), "a refused Ctrl+C stop said nothing"
 
