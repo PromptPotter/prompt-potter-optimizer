@@ -39,7 +39,7 @@ from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode
-from promptpotter.domain.records.money import TokenUsageRecord
+from promptpotter.domain.records.money import SentPart, TokenUsageRecord
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure import docker_host
 from promptpotter.infrastructure.backend import BackendClient
@@ -106,7 +106,7 @@ def _dspy_cell(program: dspy_module.DspyProgram, max_calls: int, ledger: Path) -
                 PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                 bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                 pairs=pairs,
-                billed=cell_billing(pipeline_schema([]), pairs, {}),
+                billed=cell_billing(pipeline_schema([]), pairs),
             )
 
     # A real clock: the student runs in a worker thread, which a jumping clock outruns.
@@ -163,7 +163,7 @@ def test_a_termnorm_reload_under_sixteen_cells_resends_the_terms_once_and_fails_
                 params,
                 bound=bound,
                 pairs={},
-                billed=cell_billing(pipeline_schema([]), {}, {"llm_only": bound}),
+                billed=cell_billing(pipeline_schema([]), {}),
             )
 
     async def in_flight() -> list[Any]:
@@ -431,7 +431,7 @@ def _dbllmbench_cell(
             PipelineParams().with_nodes({dbllmbench.WRITER_NODE: config}),
             bound=SendBound(input_tokens=100, output_tokens=100, usd=0.5),
             pairs=pairs,
-            billed=cell_billing(pipeline_schema([]), pairs, {}),
+            billed=cell_billing(pipeline_schema([]), pairs),
         )
     )
 
@@ -457,13 +457,16 @@ def test_a_dbllmbench_cell_sends_on_the_paying_key_and_files_its_bill_as_that_pa
         ledger = tmp_path / provider / "cell.jsonl"
         ledger.parent.mkdir()
         handed: list[Any] = []
-        with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book(1.0)):
+        book = spend_book(1.0)
+        with scoped(ledger=CycleEventLog(ledger)), scoped(book=book):
             _dbllmbench_cell(provider, ledger, monkeypatch, handed)
         assert handed == [{env: key}], f"{provider}: the container was handed another key"
-        bills = [r for r in ledger_records(ledger) if isinstance(r, TokenUsageRecord)]
-        # A replay's money is a price, keyed by no one.
+        # Each sent part's bill is the account's book's, keyed by who paid it.
+        parts = book.charges.money().parts
         filed = [
-            (b.input_tokens, b.output_tokens, getattr(b.money, "key_source", None)) for b in bills
+            (r.input_tokens, r.output_tokens, parts[r.money.hold_id, r.money.part].bill.key_source)
+            for r in ledger_records(ledger)
+            if isinstance(r, TokenUsageRecord) and isinstance(r.money, SentPart)
         ]
         assert filed == [(7, 3, payer)], f"{provider}: {filed}"
     # The box's key past the coupon: refused before any container is handed it.

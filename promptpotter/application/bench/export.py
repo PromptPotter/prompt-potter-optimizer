@@ -77,6 +77,6 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
         framing=campaign_framing(stores, res.cycle.config, dataset),
         demo=drawn.restored(bank.samples).demo,
         bench=bench,
-        spend=store.read(hop, LEDGER_SPEND).spend,
+        spend=store.spend(hop, LEDGER_SPEND).spend,
     )
     store.write_export(hop, export)

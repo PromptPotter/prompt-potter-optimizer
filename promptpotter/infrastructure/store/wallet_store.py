@@ -13,23 +13,24 @@ from pathlib import Path
 
 from pydantic import Field, SecretStr
 
-from promptpotter.config.paths import short_form
+from promptpotter.config.paths import jobs_dir, short_form
+from promptpotter.domain.money_fold import Money
 from promptpotter.domain.records.money import (
     BankedSpend,
     Bill,
     CallPrice,
     ChargeLine,
     Hold,
-    Lapse,
     Refund,
     Release,
 )
-from promptpotter.domain.spend import Budget, KeySource, TokenUsageKind
+from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
 from promptpotter.infrastructure.store.log import Log
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.read_model import money_on, read_file
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
@@ -188,7 +189,7 @@ class ChargeBook:
     reads a ledger to keep it; its verbs build every line it holds. A verb's lines land in one
     locked write, so no crash or other writer lands between them. A hold is fsynced before its
     send and a refund before its landing goes on, since either lost under-charges or re-bills; a
-    bill, release or lapse is flushed: lost to a crash, its hold is out while its job holds and
+    bill or release is flushed: lost to a crash, its hold is out while its job holds and
     costs nothing after, as a send with no bill does."""
 
     def __init__(self, account_dir: Path) -> None:
@@ -203,57 +204,33 @@ class ChargeBook:
     def path(self) -> Path:
         return self._log.path
 
-    def hold(
-        self,
-        hold_id: str,
-        bound: Budget,
-        *,
-        parent: str | None,
-        key_source: KeySource = "host",
-        resource: TokenUsageKind | None = None,
-        node: str | None = None,
-        ledger: str | None = None,
-    ) -> None:
-        self._log.append(
-            Hold(
-                hold_id=hold_id,
-                parent=parent,
-                key_source=key_source,
-                bound=bound,
-                resource=resource,
-                node=node,
-                ledger=ledger,
-            )
-        )
+    def money(self) -> Money:
+        """THE account's money now, every reader's: its lines folded, each hold of a job no longer
+        in flight dropped with every hold under it, its end filed or not (`Money.leased`)."""
+        jobs = jobs_dir(self.account_dir.parent)
+        return money_on(self.path).leased(lambda job_id: hold_released(jobs, job_id))
 
-    def restate(self, hold: Hold, bound: Budget) -> None:
-        self._log.append(hold.restated(bound))
+    def file(self, *holds: Hold) -> None:
+        """*holds* filed or restated in one write: an admission's hold, claim and reshare, a
+        set-limits' every move of a ceiling, its claims and its run's hold, a call's hold."""
+        if holds:
+            self._log.append(*holds)
 
     def settle(
-        self,
-        hold_id: str,
-        key_source: KeySource,
-        priced: Sequence[tuple[CallPrice, int]],
-        *,
-        unknown: Budget | None,
+        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]
     ) -> list[Bill]:
-        """A call's bills and its close: a lapse at *unknown*, a release where nothing billed."""
-        bills = [Bill(hold_id=hold_id, key_source=key_source, price=p, tokens=t) for p, t in priced]
-        close: list[Lapse | Release] = (
-            [Lapse(hold_id=hold_id, bound=unknown)]
-            if unknown is not None
-            else []
-            if bills
-            else [Release(hold_id=hold_id)]
-        )
-        self._log.append(*bills, *close)
+        """A call's close, in one append: its bills, each naming its part, or its release where
+        nothing billed."""
+        bills = [
+            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t)
+            for n, (p, t) in enumerate(priced)
+        ]
+        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
+        self._log.append(*closing)
         return bills
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))
-
-    def lapse(self, hold_id: str, bound: Budget) -> None:
-        self._log.append(Lapse(hold_id=hold_id, bound=bound))
 
     def refund(self, unit: Path, refunded: BankedSpend) -> None:
         self._log.append(Refund(unit=self.held_on(unit), refunded=refunded))

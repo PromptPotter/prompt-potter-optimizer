@@ -28,7 +28,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintHeadToHeadPayload
-from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND_BY_ROUND
+from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.head_to_head_plan import HeadToHeadPlan
 from promptpotter.domain.spend import Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -137,7 +137,7 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
     rounds = campaigns = 0
     bought: list[int] = []
     for campaign in ran[:_PRICED_CAMPAIGNS]:
-        by_round = stores.campaigns.read(campaign.root_hop, LINE_SPEND_BY_ROUND)
+        by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
         # The origin opens no round: what its init sent is no round's price.
         paid = {
             n: spent

@@ -23,7 +23,6 @@ from promptpotter.application.cycle_reads import cycle_event_frames
 from promptpotter.application.datasets.ingest import ingest_draft
 from promptpotter.application.embedded_run import run_campaign
 from promptpotter.application.jobs.machine_status import machine_status
-from promptpotter.application.jobs.quota import QuotaExceededError
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.library import LibraryAuthored, LibrarySnippet, library
@@ -80,7 +79,7 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.errors import OperatorInputError, QuotaExceededError
 from promptpotter.shared.identity import default_identity
 
 # 1. Every process that prices refreshes the rates before it sends, and no refresh outlives it

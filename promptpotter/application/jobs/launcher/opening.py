@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
 
-from promptpotter.application.jobs.holds import hold_on, release_run
+from promptpotter.application.jobs.holds import release_run
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
@@ -32,9 +32,9 @@ from promptpotter.shared.identity import acting_principal
 class Opening:
     """A job's slot, from its admission to its one release. Its exit releases the job with what
     ended it: the raise, or nothing (a run that declared its own stop, a pass that returned), unless the run's
-    own process took the job over (`hand_off`). Every hold the job holds closes with it: its hold on
-    the account by a `Release`, filed first so a crash before the job's stamp leaves an unreleased
-    job the reaper still ends; its claim of a cycle as it reads released. A raise stamps the cycle
+    own process took the job over (`hand_off`). Every hold the job holds ends with it, as it reads
+    released or its producer dead (`holders.py::in_flight`): its hold on the account, whose
+    `Release` it files as its own end; its claim of a cycle. A raise stamps the cycle
     the job writes (`owns`), never an interrupt past the run's boundary (`running_on`), whose pause
     the runner declared; a fork's cut not yet taken is withdrawn, once the job no longer holds it."""
 
@@ -98,8 +98,9 @@ class Opening:
         """Off the loop: the release waits on the admission gate."""
         await asyncio.to_thread(self.__exit__, _type, exc, tb)
 
-    async def abandon(self, exc: BaseException) -> None:
-        """Its exit on *exc*, where the act that admitted it raised before any run held it."""
+    async def withdraw(self, exc: BaseException) -> None:
+        """Its exit on *exc*, where the act that admitted it raised, or its asker left, before any
+        run held it."""
         await self.__aexit__(type(exc), exc, exc.__traceback__)
 
     @property
@@ -168,7 +169,7 @@ def slotless_opening(
     if hop is not None:
         with ExitStack() as refused:
             refused.push(opening)
-            hold_on(stores, hop, opening.job_id, Budget())
+            stores.campaigns.file_holder(hop, opening.job_id)
             refused.pop_all()
     return opening
 
@@ -177,10 +178,11 @@ def land_job(
     stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget
 ) -> None:
     """THE LAND of a launch onto a cycle it did not open on (a mint's, a fork's cut, a running one
-    onto its fork): its job's hop and its claim of the cycle at its *share* in one write under
+    onto its fork): its job's hop, its hold of the cycle and its claim of it at its *share* under
     the gate its caller holds, so no sibling reads the job on its campaign unshared."""
     job_registry.move(job_id, LaunchMove.LAND, hop=hop)
-    hold_on(stores, hop, job_id, share)
+    stores.campaigns.file_holder(hop, job_id)
+    stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
 
 
 def open_spend_book(

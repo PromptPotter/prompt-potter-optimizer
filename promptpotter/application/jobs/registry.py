@@ -184,7 +184,14 @@ class JobRegistry:
         the process it starts takes it."""
         while (claimed := self._claim_head()) is not None:
             job_id, ask = claimed
-            child = spawning.start(_QUEUED_LAUNCH_MODULE, ask, log=None)
+            try:
+                child = spawning.start(_QUEUED_LAUNCH_MODULE, ask, log=None)
+            except OSError as refused:
+                # Its claimer lives on, so no lease ends it: ended here, with why. The rest wait
+                # for the next promotion, as a start this machine refused it refuses again.
+                with self.admission_gate():
+                    self._end(job_id, ConflictError(f"its process did not start: {refused}"))
+                return
 
             def watch(job_id: str = job_id, child: subprocess.Popen[bytes] = child) -> None:
                 if not spawning.adopted(child):
@@ -271,9 +278,10 @@ class JobRegistry:
         return self._dir
 
     def adopt(self, job_id: str) -> Job | None:
-        """The job as this process adopted it; ``None`` where it was released first."""
+        """The job as this process adopted it; ``None`` where it is no longer in flight: a job
+        read dead held nothing from then on, so none comes back."""
         adopted = {"producer_id": this_producer(self._dir), "code_revision": CODE_REVISION}
-        return self._stamp(job_id, lambda job: None if job.released else adopted)
+        return self._stamp(job_id, lambda job: adopted if self.in_flight(job) else None)
 
     def landing(self) -> str | None:
         return self._gate.landing()
@@ -323,9 +331,8 @@ class JobRegistry:
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
         """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it;
-        ``None`` where any is unknown or another's launch. A live job whose producer is gone reads
-        released here before the sweep releases it: a reader never waits on one that will not
-        end."""
+        ``None`` where any is unknown or another's launch. Read as filed: whether one is still in
+        flight is `in_flight`'s."""
         jobs = [
             self.get(job_id) or self._read(holders.ended_path(self._dir, job_id))
             for job_id in job_ids
@@ -333,9 +340,6 @@ class JobRegistry:
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         if not job_ids or len(known) != len(jobs):
             return None
-        for job in known:
-            if not job.released and not self.in_flight(job):
-                job.released_at = utcnow_iso()
         return known
 
     def get(self, job_id: str) -> Job | None:
@@ -408,10 +412,6 @@ class JobRegistry:
         """`holders.py::in_flight` over this jobs dir: what every live listing reads, and the quota."""
         return in_flight(self._dir, job)
 
-    def list_unreaped(self, *, user_id: str | None = None) -> list[Job]:
-        """Each job the sweep has yet to release, its producer gone: named here, never released."""
-        return [j for j in self._indexed_jobs(user_id) if not self.in_flight(j)]
-
     def _live(self, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
         return [j for j in self._indexed_jobs(user_id) if wanted(j) and self.in_flight(j)]
 
@@ -453,14 +453,13 @@ class JobRegistry:
                     starts[job.holder.draft_id] = stage
         return starts
 
-    def reap_orphans(self) -> list[Job]:
-        """`holds.py::reap_dead_runs`'s alone: releases each job whose producer is gone, moves a
-        release launched before today among the ended, and deletes an
-        ended record released over `_ENDED_KEPT` ago. The jobs it released, as they stood. Its scans
-        are off the gate, which takes each orphan alone, asked again: an adoption made it live."""
+    def reap_orphans(self) -> None:
+        """The sweep's (`reaper.py::sweep`), the recorder of a death the lock observed when it
+        happened, which no reader waits on: files each dead producer's job ended and why, moves a
+        release launched before today among the ended, and deletes an ended record released over
+        `_ENDED_KEPT` ago. Its scans are off the gate, which takes each orphan alone, asked again."""
         today = utcnow_iso()[:10]
         kept_from = iso_z(datetime.now(UTC) - _ENDED_KEPT)
-        reaped: list[Job] = []
         for path in self._dir.joinpath(ENDED_JOBS_DIR).glob("*.json"):
             if (ended := self._read(path)) is not None and (ended.released_at or "") < kept_from:
                 unlink_robust(holders.refused_path(self._dir, ended.job_id))
@@ -476,14 +475,11 @@ class JobRegistry:
             if job.released or self.in_flight(job):
                 continue
             with self.admission_gate():
-                if self.in_flight(self.get(job.job_id) or job):
-                    continue
-                if self._end(job.job_id, _died(job)) is None:
-                    continue
-            reaped.append(job)
+                # Asked again: an adoption since the scan moved it to a live producer.
+                if not self.in_flight(self.get(job.job_id) or job):
+                    self._end(job.job_id, _died(job))
         # A slot a dead producer held, or a landing reopened, is the queue's head's.
         self.promote()
-        return reaped
 
     def _persist(self, job: Job) -> None:
         """A live job file is a survivor; an ended one is run data, filed among the ended once no

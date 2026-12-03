@@ -1001,13 +1001,15 @@ async def _never() -> httpx.Response:
 
 
 def openrouter_endpoints(model: str) -> dict[str, Any]:
-    """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to."""
+    """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
+    each named as a reply served by it names it (`completion`'s ``provider``)."""
     pinned = default_routes().get("openrouter", {}).get(normalize_model_id(model), [])
     return {
         "data": {
             "endpoints": [
                 {
-                    "tag": host,
+                    "tag": tag,
+                    "provider_name": name,
                     "pricing": {
                         "prompt": f"{OPENROUTER_RATE[0]:.10f}",
                         "completion": f"{OPENROUTER_RATE[1]:.10f}",
@@ -1016,7 +1018,7 @@ def openrouter_endpoints(model: str) -> dict[str, Any]:
                     "max_completion_tokens": 32000,
                     "context_length": 131072,
                 }
-                for host in ("offlinehost", *pinned)
+                for tag, name in (("offlinehost", "OfflineHost"), *((h, h) for h in pinned))
             ]
         }
     }

@@ -56,11 +56,11 @@ from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_payloads import ForkCyclePayload, HeadToHeadRequest
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, EmbeddedRun, InnerRun, Job
+from promptpotter.domain.money_admit import Send
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -332,7 +332,7 @@ class LaunchRequest:
                 if opening.job.queued:
                     await asyncio.to_thread(opening.job_registry.cancel_queued, opening.job_id)
                 else:
-                    await opening.abandon(exc)
+                    await opening.withdraw(exc)
 
     async def held(self) -> list[HeldLaunch]:
         """Each run held here: past the queue, the money admission and its cycle's session."""
@@ -385,9 +385,12 @@ class HeldLaunch:
 
     def job_spec(self) -> JobSpec:
         opening = self.opening
-        launched = launched_as(opening.stores, opening.job_registry.jobs_dir, opening.job_id)
+        stores = opening.stores
+        launched = launched_as(stores, opening.job_registry.jobs_dir, opening.job_id)
         mode, budget = self.request.mode, opening.granted
-        return JobSpec(**dict(launched), hop=self.hop, mode=mode, budget=budget)
+        return JobSpec(
+            **dict(launched), identity=stores.identity, hop=self.hop, mode=mode, budget=budget
+        )
 
     async def detach(self) -> asyncio.Task[None]:
         async with self.closing:

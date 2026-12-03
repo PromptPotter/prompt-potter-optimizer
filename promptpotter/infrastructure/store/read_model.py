@@ -69,7 +69,7 @@ from promptpotter.domain.records.rounds import stale_file_warning
 from promptpotter.domain.round import round_walks
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
-from promptpotter.domain.spend import NOTHING_PAID, Budget, CeilingMeter, PaidSpend
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.io import (
     ABSENT,
@@ -920,27 +920,19 @@ def line_walks(
     return by_individual(walks)
 
 
-class CycleMoney(NamedTuple):
-    """A cycle's ledger and its L4 inner cycles', as the cycle files them."""
-
-    spent: PaidSpend
-    metered: dict[CeilingMeter, Budget]
-    ledgers: tuple[Path, ...]
-
-
 def money_on(subject: Path, until: int | None = None) -> Money:
     """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
     return LedgerIndex.of(subject).view(MoneyFold, until)
 
 
-def cycle_money(ledger: Path) -> CycleMoney:
-    spans = [LedgerSpan(ledger), *enclosed_spans(LedgerSpan(ledger))]
-    spent, metered_by = NOTHING_PAID, NO_MONEY.metered
-    for span in spans:
+def replays_metered(ledger: Path) -> dict[CeilingMeter, Budget]:
+    """What a cycle's replays meter, its L4 inner cycles' as it files them; its sends' bills meter
+    on the account's book (`Money.filed`)."""
+    metered_by = NO_MONEY.metered
+    for span in [LedgerSpan(ledger), *enclosed_spans(LedgerSpan(ledger))]:
         own = filed(money_on(span.path), span.named)
-        spent = spent.plus(own.spent)
         metered_by = {meter: held.plus(own.metered[meter]) for meter, held in metered_by.items()}
-    return CycleMoney(spent, metered_by, tuple(span.path for span in spans))
+    return metered_by
 
 
 _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)

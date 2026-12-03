@@ -12,7 +12,6 @@ from pydantic import ConfigDict, Field, TypeAdapter, model_validator
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.identity import IdentityContext
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -208,12 +207,11 @@ class Job:
 
 
 class LaunchedAs(StrictModel):
-    """Everything a job's own process cannot read off disk: who admitted it, and which roots the
+    """Everything a job's own process cannot read off disk but who acts in it: which roots the
     admitting stores addressed. Carried as JSON alone, never rebuilt from a tenant name (that
     identity is the HOST's)."""
 
     job_id: str
-    identity: IdentityContext
     jobs_dir: Path
     projects_root: Path
     shared_root: Path

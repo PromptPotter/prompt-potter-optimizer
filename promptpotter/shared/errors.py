@@ -137,8 +137,8 @@ _SERVED_BY_STATUS = {
     "ledger_unreadable machine_busy manifest_unreadable no_holdout no_manifest no_selection "
     "origin_unscored pass_stopped producer_live quota_exceeded resolver_not_owed resume_diverged "
     "roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
-    "run_starting run_stopping selecting slug_collision task_uncancellable terms_version_stale "
-    "tokens_full version_conflict",
+    "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable "
+    "terms_version_stale tokens_full version_conflict",
     413: "too_large",
     422: "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit "
     "arm_unpriced budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host "
@@ -302,6 +302,30 @@ class CycleBusyError(PotterError):
                 "started_at": started_at,
             },
         )
+
+
+class QuotaExceededError(PotterError):
+    """A user-scoped limit refused a request — 409, a state a retry does not change, as against
+    ``PayloadInvalidError``'s 422 for a malformed or unowned request. Only a retryable refusal
+    serves 429 (`RateLimitedError`). Both map to one HTTP response through the ``PotterError`` seam."""
+
+    http_status = 409
+
+
+#: The act past every retryable refusal: the same ask, once its served wait passes.
+_RETRY = PlainAct(field="Retry-After", value="seconds to wait, then ask the same again")
+
+
+class RateLimitedError(QuotaExceededError):
+    """A refusal a retry after ``retry_after_s`` passes: it repeats as fast as it is asked, so the
+    trail banks none of it (`main.py::_bank_refusal`). It alone serves 429, with `Retry-After`."""
+
+    http_status = 429
+
+    def __init__(self, message: str, *, retry_after_s: float, code: str = "rate_limited") -> None:
+        super().__init__(code=code, message=message, next_acts=(_RETRY,))
+        self.retry_after_s = retry_after_s
+        self.details = {"retry_after_s": round(retry_after_s, 3)}
 
 
 class NoApiKeyError(SendRefusedError):

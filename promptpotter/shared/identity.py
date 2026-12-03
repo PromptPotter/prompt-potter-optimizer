@@ -174,3 +174,18 @@ def acting_principal(identity: IdentityContext) -> Principal:
     if isinstance(claimed, str) and claimed and claimed != identity.user_id:
         return Principal(claimed, claimed)
     return Principal(identity.user_id, display_name(identity.email) or identity.user_id)
+
+
+@dataclass(frozen=True)
+class Asker:
+    """Who asked an act kept past its request (a queued launch's): its principal, a delegate's own
+    account, and the door and token it came by, never what it was let do, which its account answers
+    again at the act (`identity/accounts.py::identity_of_asker`)."""
+
+    principal: str
+    carried_by: CarrierKind | None
+    token_id: str | None
+
+    @classmethod
+    def of(cls, identity: IdentityContext) -> Asker:
+        return cls(acting_principal(identity).id, identity.carried_by, identity.token_id)

@@ -178,7 +178,6 @@ from promptpotter.domain.hierarchy import (
     HierarchyRound,
     entries_under,
 )
-from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ReadingState
@@ -914,7 +913,7 @@ async def banked(
         raise SystemExit(f"offline run: arm {name} searched {beside} beside its prompt")
     stores.campaigns.update_campaign(session.campaign_id, label=LABEL)
     cycle = Path(stores.campaigns.cycle_dir(session.hop))
-    spend = stores.campaigns.read(session.hop, LEDGER_SPEND).spend
+    spend = stores.campaigns.spend(session.hop, LEDGER_SPEND).spend
     backend = harness.backend
     # Its two prices, its cells' and its OpenRouter sends': anything else answering with a cost, or
     # a bill counted twice or never, is a wrong world.
@@ -2321,16 +2320,47 @@ def filed_arms(
     return stand, displaced
 
 
+class WrittenBook(NamedTuple):
+    """The account's charge book as written: each bill by its call and part, each hold by id."""
+
+    bills: dict[tuple[str, int], dict[str, Any]]
+    holds: dict[str, dict[str, Any]]
+
+    @classmethod
+    def of(cls, lines: list[dict[str, Any]]) -> WrittenBook:
+        bills = [line for line in lines if line["record_type"] == "bill"]
+        return cls(
+            {(bill["hold_id"], bill["part"]): bill for bill in bills},
+            {line["hold_id"]: line for line in lines if line["record_type"] == "hold"},
+        )
+
+    def bill(self, send: dict[str, Any]) -> dict[str, Any] | None:
+        """A sent part's bill; ``None`` on a replay, which no wallet paid."""
+        money = send["money"]
+        # A replay's price carries no tag; a sent part's names its bill.
+        if money.get("record_type") != "sent":
+            return None
+        return self.bills[money["hold_id"], money["part"]]
+
+    def spawned_kind(self, hold_id: str) -> str:
+        """The kind the nearest spawned job hold above *hold_id* files its sends as."""
+        hold = self.holds[hold_id]
+        while not hold["spawned"]:
+            hold = self.holds[hold["parent"]]
+        return str(hold["resource"])
+
+
 class ServedCycle(NamedTuple):
     """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
     they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
-    its own) and those each L4 inner cycle of that chain filed."""
+    its own) and those each L4 inner cycle of that chain filed; and the account's book."""
 
     entry: HierarchyCycle
     dashboard: ServedDashboard | WarmingDashboard
     own: list[dict[str, Any]]
     chain: list[dict[str, Any]]
     nested: list[dict[str, Any]]
+    book: WrittenBook
 
     def arms(self) -> Iterator[tuple[str, FiledArm | None, ArmReading | None]]:
         """Each arm of it a door serves or its lines file, at each door: where, filed, served."""
@@ -2363,17 +2393,18 @@ class ServedCycle(NamedTuple):
             for reading in rows.get((n, key), [None]):
                 yield f"dashboard {address}/r{n}/{key}", stand.get((n, key)), reading
 
-    def sends(self) -> Iterator[tuple[int, str, dict[str, Any]]]:
-        """Each send its spend counts, as filed: the round, the kind, the line. An inner run's send
-        is its outer's under the round and kind its `root_filing` names."""
+    def sends(self) -> Iterator[tuple[int, str, dict[str, Any], dict[str, Any] | None]]:
+        """Each send its spend counts, as filed: the round, the kind, the line, and a sent call's
+        bill on the account's book. An inner run's send is its outer's in the round its
+        `root_filing` names, at its spawned job hold's kind, or a replay's the kind it names."""
         for line in self.chain:
             if line["record_type"] == "token_usage":
-                money = line["money"]
-                yield line["round"] or 0, money.get("price", money)["kind"], line
+                yield line["round"] or 0, line["money"]["kind"], line, self.book.bill(line)
         for line in self.nested:
             if line["record_type"] == "token_usage":
-                filing = line["root_filing"]
-                yield filing["round"] or 0, filing["kind"], line
+                filing, bill = line["root_filing"], self.book.bill(line)
+                kind = filing["kind"] if bill is None else self.book.spawned_kind(bill["hold_id"])
+                yield filing["round"] or 0, kind, line, bill
 
 
 @dataclass(frozen=True)
@@ -2396,6 +2427,7 @@ class ServedLeg:
             return held[ledger]
 
         cycles = []
+        book = WrittenBook.of(_jsonl(stores.charges.path))
         for campaign in stores.campaigns.list_campaigns(lifecycle="all"):
             tree = await answer_read(HierarchySubtreeParams(address=campaign.campaign_id), stores)
             assert isinstance(tree, HierarchyCampaign), "a campaign's address serves its entry"
@@ -2427,6 +2459,7 @@ class ServedLeg:
                             for inner in inner_cycle_ledgers(ledger)
                             for line in lines(inner)
                         ],
+                        book,
                     )
                 )
         home = Root.from_env().projects_root.parent
@@ -2508,13 +2541,13 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             continue
         billed: defaultdict[tuple[int, str], float] = defaultdict(float)
         tokens, unpriced = 0, False
-        for n, kind, send in cycle.sends():
+        for n, kind, send, bill in cycle.sends():
             billed[n, kind] += 0.0
-            if send["money"].get("record_type") == "bill":
-                price, sent = send["money"]["price"], send["input_tokens"] + send["output_tokens"]
-                billed[n, kind] += price["cost_usd"] or 0.0
+            if bill is not None:
+                price, sent = bill["price"], send["input_tokens"] + send["output_tokens"]
+                billed[n, kind] += price["usd"] if price["read"] == "reported" else 0.0
                 tokens += sent
-                unpriced |= sent > 0 and {price["cost_usd"], price["rate_priced_usd"]} == {None}
+                unpriced |= sent > 0 and price["read"] == "unread"
         by_round, metered = cycle.dashboard.spend_by_round, cycle.dashboard.spend_metered
         served: dict[tuple[int, str], float] = {
             (n, series.key): usd
@@ -3442,10 +3475,7 @@ def capped_leg(workspace: Path) -> bool:
                 out.append(key)
                 admitted.append(list(out))
             case "bill" if key in sends:
-                price = record["price"]
-                usd = (
-                    price["cost_usd"] if price["cost_usd"] is not None else price["rate_priced_usd"]
-                )
+                usd = record["price"]["usd"]
                 counts[key] = sends[key]["bound"]["usd"] if usd is None else usd
                 billed.append(0.0 if usd is None else usd)
                 out.remove(key)
@@ -3477,42 +3507,48 @@ def capped_leg(workspace: Path) -> bool:
 
 
 def unpriced_leg(workspace: Path) -> bool:
-    """`UNPRICED`, off its records: its sends billed with no price stand in its stop's count as
-    unreported, each at the bound it was held at (its account's charge book), its stop's bill reads
-    `≥`, a floor, and its readout names the unreported sum. Its served dashboard's floor is the
-    child's to hold (`round_bills_as_filed`), which fails on an unpriced send it bills plain."""
+    """`UNPRICED`, off its records: its OpenRouter sends report no cost, so each is priced at the
+    row of the host that served it on the route's listing, labelled so (`CallPrice.priced_by`) and
+    never billed: none stays held at its bound, its stop counts nothing unreported and bills plain,
+    never `≥`, and its readout names no unreported sum. Its served dashboard's bill is the child's
+    to hold (`round_bills_as_filed`), which fails on a rate-priced send it bills."""
     ended = [r for r in leg_ledger(workspace) if r.get("record_type") == "run_phase"][-1]
     stop = StopSpend.model_validate(ended["spend"])
     (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
-    bounds: dict[str, float] = {}
-    unpriced: list[float] = []
-    for record in _jsonl(book):
-        key = record["hold_id"]
-        match record["record_type"]:
-            case "hold" if record["node"] is not None:
-                bounds[key] = record["bound"]["usd"]
-            case "bill" if {record["price"]["cost_usd"], record["price"]["rate_priced_usd"]} == {
-                None
-            }:
-                unpriced.append(bounds[key])
+    # Its backend's cells report their cost, OpenRouter's sends none.
+    routed = [
+        price
+        for record in _jsonl(book)
+        if record["record_type"] == "bill"
+        and (price := record["price"])["provider"] == "openrouter"
+        and price["read"] != "reported"
+    ]
+    listed = [
+        price["usd"]
+        for price in routed
+        if price["read"] == "rate_priced"
+        and str(price["priced_by"]).endswith("on OpenRouter's listing")
+    ]
     unreported, bill = stop.cycle.unreported.usd_amount, stop.metered.bill
     (readout,) = data_root(workspace).glob(f"{PROJECTS_DIR}/*/campaigns/*/cycles/*/readout.log")
-    said = f"{usd_text(unreported)} unreported" in readout.read_text("utf-8")
-    floor = bool(unpriced) and isclose(unreported, sum(unpriced), abs_tol=1e-9)
-    metered = floor and bill.startswith("≥") and said
+    said = re.search(r"\$[\d.]+ unreported", readout.read_text("utf-8")) is not None
+    plain = not unreported and not bill.startswith("≥") and not said
+    priced = bool(routed) and len(listed) == len(routed) and plain
     print(
-        f"potter: a metered account, {len(unpriced)} sends billed with no price held "
-        f"${sum(unpriced):.4f}, its stop counting ${unreported:.4f} unreported and billing {bill}, "
-        f"its readout {'naming' if said else 'NOT naming'} it"
-        f"{'' if metered else ' -- NOT A FLOOR'}"
+        f"potter: a metered account, {len(listed)} of {len(routed)} OpenRouter sends that reported "
+        f"no cost priced ${sum(listed):.4f} off their host's listed row, its stop counting "
+        f"${unreported:.4f} unreported and billing {bill}, its readout "
+        f"{'NAMING' if said else 'naming no'} unreported sum"
+        f"{'' if priced else ' -- NOT PRICED OFF THE LISTING'}"
     )
-    return metered
+    return priced
 
 
 def bought(workspace: Path) -> tuple[int, int]:
-    """A leg's bills (each call's `money`) and the keys it priced, off its ledger."""
+    """A leg's sent parts (each call's `money`, billed on the account's book) and the keys it
+    priced, off its ledger."""
     ledger = leg_ledger(workspace)
-    bills = sum((record.get("money") or {}).get("record_type") == "bill" for record in ledger)
+    bills = sum((record.get("money") or {}).get("record_type") == "sent" for record in ledger)
     return bills, sum(record.get("record_type") == "priced_key" for record in ledger)
 
 

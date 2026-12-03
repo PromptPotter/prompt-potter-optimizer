@@ -1,9 +1,10 @@
-"""Money on a ledger: a hold (a run's or a call's, a campaign's ceiling, a cycle's share of it) and
-the charge book's lines, one answered send, and a cycle's standing budget."""
+"""Money on the account's book: a hold (a run's or a call's, a campaign's ceiling, a job's claim of
+a cycle at its share of it) and the book's other lines; on a ledger, the job holding its cycle,
+one answered send, and a cycle's standing budget."""
 
 from __future__ import annotations
 
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
     Field,
@@ -11,6 +12,7 @@ from pydantic import (
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
+    model_validator,
 )
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
@@ -22,13 +24,16 @@ from promptpotter.domain.spend import (
     KeySource,
     TokenUsageKind,
     UserSpend,
-    bill_or_rate_usd,
     cycle_axes_only,
     money_axes_only,
 )
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.measurement_context import MeasurementRole
+
+# How a call's money was read: the BILL its provider reported, OUR price of a call no bill reports
+# (it counts against ceilings, never spent), or neither, which its hold keeps at its bound.
+PriceRead = Literal["reported", "rate_priced", "unread"]
 
 
 class CallPrice(FrozenModel):
@@ -39,60 +44,148 @@ class CallPrice(FrozenModel):
     model: str | None
     # Who BILLED: a rate belongs to the (provider, model) pair; ``None`` ⇒ no rate prices the call.
     provider: str | None
-    # The BILL the provider reported, never filled from a rate; ``None`` on a hold, whose money is its bound.
-    cost_usd: float | None
-    # OUR rate's price of an unbilled call, stamped once: it counts against ceilings, never spent.
-    rate_priced_usd: float | None
+    read: PriceRead
+    # In USD, as *read* says, what a ceiling counts; ``None`` exactly where unread, which its hold
+    # keeps at its bound. Stamped once, so a re-rate moves nothing.
+    usd: NonNegativeWireFloat | None
+    # Who rate-priced it: a rate table's ``provider/model`` pair, or the row of the host that served
+    # it on OpenRouter's listing; ``None`` on a replay's stamp, which its row filed without one.
+    priced_by: str | None = None
+    # The cost a reply said that reads as none (below zero, not finite): kept, never counted.
+    said: str | None = None
+
+    @model_validator(mode="after")
+    def _read_as_said(self) -> Self:
+        if (self.usd is None) != (self.read == "unread"):
+            raise ValueError(f"a {self.read} price names {self.usd!r} USD")
+        if self.priced_by is not None and self.read != "rate_priced":
+            raise ValueError(f"a {self.read} price names a pricer")
+        if self.said is not None and self.read == "reported":
+            raise ValueError("a reported price keeps no unread figure")
+        return self
 
     @property
-    def bill_or_rate_usd(self) -> float | None:
-        return bill_or_rate_usd(self.cost_usd, self.rate_priced_usd)
+    def cost_usd(self) -> float | None:
+        return self.usd if self.read == "reported" else None
+
+    @property
+    def rate_priced_usd(self) -> float | None:
+        return self.usd if self.read == "rate_priced" else None
+
+
+# What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
+# or a cycle (a job's claim of it).
+HeldOn = Literal["account", "campaign", "cycle"]
 
 
 class Hold(CycleRecord):
-    """A hold, filed on the book of what it holds (a later hold of the same id restates its
-    bound): on the account's charge book a run's or a call's money, open until a bill or a release
-    closes it; on a campaign root's ledger, drawing on nothing, the campaign's ceiling; on a
-    cycle's ledger, drawing on its campaign's, a job's claim of the cycle at its share of that
-    ceiling, until its run declares itself or the job dies (`infrastructure/holders.py`). Both are
-    filed and moved through `jobs/holds.py::hold_on`."""
+    """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's
+    or a call's money, open until a bill or a release closes it; a campaign's ceiling, which stands;
+    a job's claim of a cycle at its share of that ceiling, held while its job's money is
+    (`Money.leased`). On a cycle's ledger, bound to nothing, the job holding the cycle, until its
+    run declares itself or the job dies (`infrastructure/holders.py`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
-    # The hold it draws on: a call's its run's, an inner run's its enclosing run's, a cycle's
-    # claim its campaign's ceiling; ``None`` draws on the account alone, or is that ceiling.
+    on: HeldOn
+    # The hold it draws on: a call's its run's, an inner run's its enclosing run's; ``None`` draws
+    # on the account alone, as a ceiling and a claim do.
     parent: str | None
     key_source: KeySource
     # The most it and every hold under it may draw; ``None`` on an axis nothing bounds.
     bound: Budget
-    # The kind a call's or a cell's hold binds, as its run's share files it, and a nested run's
+    # The kind a call's or a cell's hold binds, as its run's share files it, and a spawned run's
     # job's the kind its spawning pass files the run's sends as; ``None`` on any other job's.
     resource: TokenUsageKind | None
-    # The node a call or a cell sends for; ``None`` on a job's (a nested run's too).
+    # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
     node: str | None
-    # The ledger a call's sends land on, relative to the account; ``None`` on a job's or a cell's.
+    # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner
+    # files its sends on, the cycle's a claim claims, the campaign's directory a ceiling bounds;
+    # ``None`` on any other job's or a cell's.
     ledger: str | None
+    # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
+    spawned: bool = False
+    # The job claiming a cycle, on a hold on one alone.
+    job: str | None = None
+    # On a ceiling: what the operator asked of each money axis it names, above it only where the
+    # account's allowance clamped it (`money_admit.py::clamped`).
+    asked: Budget = Budget()
     timestamp: str = Field(default_factory=utcnow_iso)
 
+    _money_axes = field_validator("asked")(money_axes_only)
+
+    @model_validator(mode="after")
+    def _of_what_it_is_on(self) -> Self:
+        if (self.job is not None) != (self.on == "cycle"):
+            raise ValueError(f"a hold on a {self.on} names job {self.job!r}")
+        if self.asked.named and self.on != "campaign":
+            raise ValueError(f"a hold on a {self.on} asks {self.asked}")
+        if self.spawned and None in (self.parent, self.ledger, self.resource):
+            raise ValueError("a spawned job's hold names its spawner's hold, ledger and kind")
+        return self
+
     @classmethod
-    def unspent(
+    def account(
         cls,
         hold_id: str,
         bound: Budget,
         *,
         parent: str | None,
+        key_source: KeySource = "host",
         resource: TokenUsageKind | None = None,
+        node: str | None = None,
+        ledger: str | None = None,
+        spawned: bool = False,
     ) -> Hold:
-        """A hold no call sends under: a job's own (its sends draw on the box's key unless a
-        call's says), a campaign's ceiling, a cycle's claim."""
+        """A hold on the account's money: a job's, a call's, a cell's, the bench's set-aside."""
         return cls(
             hold_id=hold_id,
+            on="account",
             parent=parent,
-            key_source="host",
+            key_source=key_source,
             bound=bound,
             resource=resource,
+            node=node,
+            ledger=ledger,
+            spawned=spawned,
+        )
+
+    @classmethod
+    def ceiling(cls, campaign: str, bound: Budget, asked: Budget) -> Hold:
+        """The ceiling of the campaign whose directory is *campaign*, relative to the account."""
+        return cls._drawing_none(campaign, "campaign", bound, campaign, None, asked)
+
+    @classmethod
+    def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
+        """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
+        return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
+
+    @classmethod
+    def holder(cls, job_id: str) -> Hold:
+        """*job_id* holding the cycle whose ledger this lands on, its claim on the book."""
+        return cls._drawing_none(job_id, "cycle", Budget(), None, job_id, Budget())
+
+    @classmethod
+    def _drawing_none(
+        cls,
+        hold_id: str,
+        on: HeldOn,
+        bound: Budget,
+        ledger: str | None,
+        job: str | None,
+        asked: Budget,
+    ) -> Hold:
+        return cls(
+            hold_id=hold_id,
+            on=on,
+            parent=None,
+            key_source="host",
+            bound=bound,
+            resource=None,
             node=None,
-            ledger=None,
+            ledger=ledger,
+            job=job,
+            asked=asked,
         )
 
     def restated(self, bound: Budget) -> Hold:
@@ -100,32 +193,31 @@ class Hold(CycleRecord):
         return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
 
 
+def claim_id(job_id: str, ledger: str) -> str:
+    """One claim per job and cycle, so a fork's parent keeps what its run claimed of it."""
+    return f"{job_id}@{ledger}"
+
+
 class Bill(FrozenModel):
     """One answered part of a call, which closes the call's hold."""
 
     record_type: Literal["bill"] = "bill"
     hold_id: str
+    # Which of its call's parts it bills, as the call's ledger names it (`SentPart.part`).
+    part: int
     key_source: KeySource
-    # Both money fields ``None``: unpriced.
+    # Unread: unpriced, and its hold stays counted at its bound.
     price: CallPrice
     tokens: int
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class Release(FrozenModel):
-    """A hold closed with nothing more billed on it: a send never made, a run ended."""
+    """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
+    ended with no bill, a run ended."""
 
     record_type: Literal["release"] = "release"
     hold_id: str
-    timestamp: str = Field(default_factory=utcnow_iso)
-
-
-class Lapse(FrozenModel):
-    """A send that ended with no bill: it closes its call's hold and costs nothing."""
-
-    record_type: Literal["lapse"] = "lapse"
-    hold_id: str
-    bound: Budget
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
@@ -165,19 +257,29 @@ class Refund(FrozenModel):
 
 
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
-ChargeLine = Annotated[Hold | Bill | Release | Lapse | Refund, Field(discriminator="record_type")]
+ChargeLine = Annotated[Hold | Bill | Release | Refund, Field(discriminator="record_type")]
 
 
 class RootFiling(FrozenModel):
-    """How an L4 outer files a send its inner run filed: the kind of the pass that spawned the
-    run, in the outer's round."""
+    """How an L4 outer files a send its inner run filed: in the outer's round, and a replay at the
+    kind of the pass that spawned the run; a sent call's is its spawned hold's (`Hold.spawned`)."""
 
-    kind: TokenUsageKind
     round: int | None
+    kind: TokenUsageKind | None
+
+
+class SentPart(FrozenModel):
+    """One part of a sent call, whose bill is the account's book's alone (`Bill.part`)."""
+
+    record_type: Literal["sent"] = "sent"
+    hold_id: str
+    part: int
+    # As its run filed it, the call's hold's `resource`: what its cycle's clock buckets it by.
+    kind: TokenUsageKind
 
 
 class TokenUsageRecord(CycleRecord):
-    """ONE answered send, or a replay; a send that reported no usage writes none."""
+    """ONE answered send's part, or a replay; a send that reported no usage writes none."""
 
     record_type: Literal["token_usage"] = "token_usage"
     node: str
@@ -194,8 +296,9 @@ class TokenUsageRecord(CycleRecord):
     duration_s: float = 0.0
     # When a send was admitted, the span's start; ``None`` on a replay, which sent nothing.
     sent_at: str | None = None
-    # A send's bill; a replay's recorded price alone, which no wallet paid.
-    money: Bill | CallPrice
+    # A sent call's part, whose bill the account's book holds; a replay's recorded price alone,
+    # which no wallet paid.
+    money: SentPart | CallPrice
     # A nested run's send, filed once on its own ledger: how its root's folds file it.
     root_filing: RootFiling | None = None
     round: int | None = None
@@ -203,26 +306,29 @@ class TokenUsageRecord(CycleRecord):
     role: MeasurementRole | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
+    @model_validator(mode="after")
+    def _root_kind_of_a_replay_alone(self) -> Self:
+        filing = self.root_filing
+        if filing is not None and (filing.kind is None) != isinstance(self.money, SentPart):
+            raise ValueError(f"{self.node}: a replay's root names its kind, a send's its hold")
+        return self
+
     @property
-    def bill(self) -> Bill | None:
+    def sent(self) -> SentPart | None:
         """``None`` exactly on a replay."""
-        return self.money if isinstance(self.money, Bill) else None
-
-    @property
-    def price(self) -> CallPrice:
-        return self.money.price if isinstance(self.money, Bill) else self.money
-
-    def filed_as(self, kind: TokenUsageKind) -> TokenUsageRecord:
-        price = self.price.model_copy(update={"kind": kind})
-        money = price if self.bill is None else self.money.model_copy(update={"price": price})
-        return self.model_copy(update={"money": money})
+        return self.money if isinstance(self.money, SentPart) else None
 
     def filed_by_root(self) -> TokenUsageRecord:
-        """This nested send as its root's folds read it: its kind and round, its node marked."""
+        """This nested send as its root's folds read it: in its round, its node marked, a replay at
+        its root's kind (a sent call's is its spawned hold's)."""
         if (filing := self.root_filing) is None:
             raise ValueError(f"{self.node}: a send its own run filed has no root filing")
-        return self.filed_as(filing.kind).model_copy(
+        money = self.money
+        if isinstance(money, CallPrice) and filing.kind is not None:
+            money = money.model_copy(update={"kind": filing.kind})
+        return self.model_copy(
             update={
+                "money": money,
                 "node": f"{NESTED_NODE_PREFIX}{self.node}",
                 "round": filing.round,
                 "root_filing": None,
@@ -252,9 +358,6 @@ class StandingBudgetRecord(CycleRecord):
     record_type: Literal["standing_budget"] = "standing_budget"
     # The cycle axes an operator named; the money axes are the campaign's ceiling (`Hold`).
     budget: Budget = Budget()
-    # On a campaign's root: what the operator asked of each money axis its ceiling names, above
-    # the ceiling only where the account's allowance clamped it (`holds.py::clamped_change`).
-    asked: Budget = Budget()
     # RUN-scoped: the closed-round count at which the launch in flight pauses (``start-run {step_rounds}``).
     pause_at_round: int | None = None
     # On: a call holds its node's mean billed cost in the run, never its worst case (`SpendBook.expected`).
@@ -262,7 +365,6 @@ class StandingBudgetRecord(CycleRecord):
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
-    _money_axes = field_validator("asked")(money_axes_only)
 
     @model_serializer(mode="wrap")
     def _named_only(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
@@ -284,9 +386,7 @@ class StandingBudgetRecord(CycleRecord):
             for layer in (self, patch)
             for field in _PATCHED & layer.model_fields_set
         }
-        return StandingBudgetRecord(
-            budget=self.budget.over(patch.budget), asked=self.asked.over(patch.asked), **named
-        )
+        return StandingBudgetRecord(budget=self.budget.over(patch.budget), **named)
 
 
 _PATCHED = frozenset({"pause_at_round", "overshoot"})

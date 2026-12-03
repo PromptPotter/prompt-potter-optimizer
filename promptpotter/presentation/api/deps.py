@@ -14,7 +14,7 @@ from promptpotter.application.commands.dispatcher import MAX_IDEMPOTENCY_KEY_CHA
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import ReadParams
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import auth_is_open
 from promptpotter.domain.command_kinds import NextAct, ReadKind
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES, RequestBody
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
@@ -28,11 +28,6 @@ from promptpotter.shared.errors import (
     UnauthorizedError,
 )
 from promptpotter.shared.identity import IdentityContext
-
-
-def auth_is_open() -> bool:
-    """Only ever said: a box with no sign-in provider configured answers 401, never opens."""
-    return settings.PROMPTPOTTER_AUTH == "off"
 
 
 def served_root(request: Request) -> Root:

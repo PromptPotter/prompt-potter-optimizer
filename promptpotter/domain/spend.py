@@ -379,7 +379,7 @@ CAP_BOOK_WORDS: Worded[CapBook, str] = Worded(
     {"campaign": "campaign book", "cycle": "this cycle", "launch": "this launch"}
 )
 
-#: Why a cap is armed below what was asked: the account's allowance (`holds.py::clamped_change`).
+#: Why a cap is armed below what was asked: the account's allowance (`money_admit.py::clamped`).
 CapClamp = Literal["allowance"]
 
 CAP_CLAMP_WORDS: Worded[CapClamp, str] = Worded({"allowance": "allowance"})

@@ -28,13 +28,12 @@ from promptpotter.application.account import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER
 from promptpotter.application.datasets.startability import offer_faults
-from promptpotter.application.jobs.quota import RateLimitedError
 from promptpotter.application.jobs.reaper import periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import land_at_entry
 from promptpotter.config.logging import setup_logging, silence_proactor_disconnect_noise
 from promptpotter.config.paths import webapp_static_root
-from promptpotter.config.settings import APP_VERSION, non_utf8_encoding, settings
+from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
 from promptpotter.domain.refusal import Refusal
@@ -45,7 +44,6 @@ from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.presentation.api.deps import (
-    auth_is_open,
     build_stores_from_identity,
     mounted_caller,
     open_caller,
@@ -60,7 +58,13 @@ from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_route
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ContentTooLargeError, PotterError, graceful, served_status
+from promptpotter.shared.errors import (
+    ContentTooLargeError,
+    PotterError,
+    RateLimitedError,
+    graceful,
+    served_status,
+)
 
 setup_logging()
 logger = logging.getLogger(__name__)

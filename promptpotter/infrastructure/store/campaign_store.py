@@ -31,11 +31,11 @@ from promptpotter.domain.cycle_paths import (
 )
 from promptpotter.domain.cycle_state import (
     ARM_ACTS,
-    CAMPAIGN_METERED,
+    CAMPAIGN_REPLAYS_METERED,
     CYCLE_FACTS,
     CYCLE_HOLDS,
     CYCLE_INDEX,
-    CYCLE_METERED,
+    CYCLE_REPLAYS_METERED,
     OWN_ROUNDS,
     RESOLVED_RUN,
     RUN_LIMITS,
@@ -43,11 +43,15 @@ from promptpotter.domain.cycle_state import (
     STANDING_ROUNDS,
     CycleHolds,
     CycleState,
+    LedgerSpend,
+    SpentSpan,
     StandingRounds,
     moves_index,
+    spans_spend,
 )
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
+from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.error import ErrorRecord
@@ -57,7 +61,7 @@ from promptpotter.domain.records.lineage import (
     CycleMintedRecord,
     CycleSupersededRecord,
 )
-from promptpotter.domain.records.money import StandingBudgetRecord
+from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.records.run_wiring import (
@@ -148,6 +152,7 @@ class CampaignStore:
         base_dir: WorkspaceDir,
         jobs_dir: Path,
         commands: CommandLog,
+        charges: ChargeBook,
         inside: CyclePath = (),
         reaches: str | None = None,
     ):
@@ -156,6 +161,8 @@ class CampaignStore:
         self._jobs_dir = jobs_dir
         # The account's, shared by every sandbox under it: what was asked, of every subject.
         self._commands = commands
+        # The account's, shared alike: each campaign's ceiling and each claim of a cycle.
+        self._charges = charges
         # The L4 sandbox chain this store sits in, outermost first: ``()`` is the account's own.
         self.inside = inside
         # The one campaign a follower's account reads (`account.py::Account.reaches`); a
@@ -180,6 +187,7 @@ class CampaignStore:
             WorkspaceDir(sandbox / self._base_dir.name),
             self._jobs_dir,
             self._commands,
+            self._charges,
             (*self.inside, owner.hop),
         )
 
@@ -251,15 +259,15 @@ class CampaignStore:
     def campaign_root_dir(self, campaign_id: str) -> Path:
         return campaign_root_dir_for(self._base_dir, campaign_id)
 
-    def claim_campaign_id(self, dataset_name: str, charges: ChargeBook) -> str:
+    def claim_campaign_id(self, dataset_name: str) -> str:
         """A mint's first write: drawn again until it takes a campaign dir exclusively and names no
         deleted campaign nor one the account's charges name, which outlive every landing's wipe."""
         prefix = dataset_id_prefix(dataset_name) if dataset_name else "campaign"
         bank = workspace_bank(self._base_dir)
-        charged = {PurePosixPath(ledger) for ledger in money_on(charges.path).ledgers}
+        charged = {PurePosixPath(ledger) for ledger in money_on(self._charges.path).ledgers}
         while True:
             campaign_id = f"{prefix}__{secrets.token_hex(3)}"
-            held = charges.held_on(self.campaign_root_dir(campaign_id))
+            held = self._charges.held_on(self.campaign_root_dir(campaign_id))
             if bank.deleted(campaign_id) or any(ledger.is_relative_to(held) for ledger in charged):
                 continue
             try:
@@ -351,15 +359,33 @@ class CampaignStore:
         ]
 
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
-        """Each cycle's OWN appends once (a fork's prefix is its parent's), and what a deleted cycle metered."""
+        """Each bill filed under the campaign, a deleted cycle's too (`Money.filed`); each cycle's
+        OWN replays once (a fork's prefix is its parent's), and what a deleted cycle's metered."""
+        root = self.campaign_root_dir(campaign_id)
         bank = workspace_bank(self._base_dir)
-        counted = bank.metered.get((campaign_id, meter), NOTHING_METERED)
+        counted = self._billed_metered(root, meter).plus(
+            bank.replays_metered.get((campaign_id, meter), NOTHING_METERED)
+        )
         if bank.deleted(campaign_id):
             return counted
-        return read_line(self.campaign_root_dir(campaign_id), CAMPAIGN_METERED)[meter].plus(counted)
+        return read_line(root, CAMPAIGN_REPLAYS_METERED)[meter].plus(counted)
 
     def cycle_metered(self, hop: CycleHop, meter: CeilingMeter) -> Budget:
-        return self.read(hop, CYCLE_METERED)[meter]
+        billed = self._billed_metered(self.ledger(hop), meter)
+        return billed.plus(self.read(hop, CYCLE_REPLAYS_METERED)[meter])
+
+    def _billed_metered(self, root: Path, meter: CeilingMeter) -> Budget:
+        """What the bills filed under *root* meter, its L4 inner runs' by their spawner."""
+        held = self._charges.held_on(root)
+        return money_on(self._charges.path).filings_under(held).metered[meter]
+
+    def spend(
+        self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None
+    ) -> LedgerSpend:
+        """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
+        after the ledger: a send's bill is booked before its line lands."""
+        spans = self.read(hop, line, moment=moment)
+        return spans_spend(spans, money_on(self._charges.path))
 
     def iter_cycle_ledgers(self) -> list[Path]:
         return [ledger for at in self.iter_campaign_dirs() for ledger in cycle_ledgers(at)]
@@ -477,22 +503,24 @@ class CampaignStore:
         hops: list[CycleHop],
         *,
         subject: Subject,
-        metered: dict[CeilingMeter, Budget],
+        replays_metered: dict[CeilingMeter, Budget],
     ) -> None:
         bank_before_removal(
             workspace=self._base_dir,
             ledgers={hop: store.ledger(hop) for hop in hops},
             subject=subject,
-            metered=metered,
+            replays_metered=replays_metered,
         )
 
     def _campaign_metered_bank(self, campaign_id: str) -> None:
-        # What its rows metered, never the banked part: that is a tombstone already.
+        # What its rows' replays metered, never the banked part: that is a tombstone already.
         self._bank(
             self,
             self.campaign_cycle_hops(campaign_id),
             subject=Subject(campaign_id),
-            metered=read_line(self.campaign_root_dir(campaign_id), CAMPAIGN_METERED),
+            replays_metered=read_line(
+                self.campaign_root_dir(campaign_id), CAMPAIGN_REPLAYS_METERED
+            ),
         )
 
     def delete_campaign(
@@ -526,8 +554,9 @@ class CampaignStore:
 
     def delete_inner_sandbox(self, sandbox: Path, *, owner: SandboxOwner) -> None:
         """Each inner campaign banked inside *owner*, the cycle whose sandbox it is: inner ids are
-        content-addressed and repeat across sandboxes. Metered nothing of the outer ceiling: the
-        outer's metered line folded every inner call, and its delete banked it."""
+        content-addressed and repeat across sandboxes. Metered nothing of the outer ceiling: its
+        bills are filed on the outer's ledger (`Hold.spawned`), and the outer's replays line folded
+        every inner replay, which its delete banked."""
         if not sandbox.exists():
             return
         inner = self.in_sandbox(sandbox, owner)
@@ -536,7 +565,7 @@ class CampaignStore:
                 inner,
                 list(hops),
                 subject=Subject(campaign_id, inside=(owner.hop,)),
-                metered=CAMPAIGN_METERED.start(),
+                replays_metered=CAMPAIGN_REPLAYS_METERED.start(),
             )
         rmtree_robust(sandbox)
 
@@ -669,7 +698,7 @@ class CampaignStore:
             self,
             [hop],
             subject=Subject(hop.campaign_id, hop.cycle_id),
-            metered=self.read(hop, CYCLE_METERED),
+            replays_metered=self.read(hop, CYCLE_REPLAYS_METERED),
         )
         rmtree_robust(cycle_dir)
         return True, ""
@@ -722,10 +751,36 @@ class CampaignStore:
     def holds(self, hop: CycleHop) -> CycleHolds:
         return self.read(hop, CYCLE_HOLDS)
 
+    def file_holder(self, hop: CycleHop, job_id: str) -> None:
+        """THE job holding *hop*'s cycle, filed on its ledger unless it holds it already."""
+        held = self.holds(hop).holder
+        if held is None or held.hold_id != job_id:
+            self.append(hop, Hold.holder(job_id))
+
+    def cycle_claim(self, hop: CycleHop, job_id: str, share: Budget) -> Hold:
+        """*job_id*'s claim of *hop*'s cycle at *share*, the line the account's book files it as."""
+        return Hold.claim(job_id, self._charges.held_on(self.ledger(hop)), share)
+
+    def claim(self, hop: CycleHop, job_id: str) -> Hold | None:
+        """*job_id*'s claim of *hop*'s cycle at its latest bound on the account's book, held or
+        not: what its run's line claimed of its campaign's ceiling."""
+        claimed = claim_id(job_id, self._charges.held_on(self.ledger(hop)))
+        return money_on(self._charges.path).holds.get(claimed)
+
+    def ceiling_of(self, campaign_id: str) -> str:
+        """The hold a campaign that still stands files its ceiling as (`Hold.ceiling`), under the
+        admission gate every destroyer takes."""
+        return self._charges.held_on(self.campaign_root_dir(self.campaign(campaign_id).campaign_id))
+
+    def read_ceiling(self, campaign_id: str) -> Hold | None:
+        """The campaign's ceiling, which every cycle of it reads, off the account's book: keyed by
+        its directory, since an L4 sandbox's campaign ids repeat on its owner's book."""
+        root = self._charges.held_on(self.campaign_root_dir(campaign_id))
+        return money_on(self._charges.path).holds.get(root)
+
     def read_campaign_ceiling(self, campaign: Campaign) -> Budget:
-        """The money axes its ceiling names, off the campaign's root, which every cycle of it
-        reads; none names none."""
-        ceiling = self.holds(campaign.root_hop).ceiling
+        """The money axes its ceiling names; none names none."""
+        ceiling = self.read_ceiling(campaign.campaign_id)
         return Budget() if ceiling is None else ceiling.bound
 
     def campaign_cycle(self, hop: CycleHop) -> CampaignCycle:

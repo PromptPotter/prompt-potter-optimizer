@@ -97,11 +97,13 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     meter, budget = ceiling_meter(session.purpose), limits.budget
-    # The cycle's claim at its share, which its book reads live; none lands before admission's.
-    held = session.store.campaigns.holds(session.hop).claim
+    # Its job's claim of the cycle at its share, which its book reads live; none lands before
+    # admission's.
+    job = session.span.held
+    held = None if job is None else session.store.campaigns.claim(session.hop, job.job_id)
     cycle, campaign = spend_counts(session.store, session.hop, meter)
     spend = StopSpend(
-        spent=session.store.campaigns.read(session.hop, LEDGER_SPEND).spend,
+        spent=session.store.campaigns.spend(session.hop, LEDGER_SPEND).spend,
         meter=meter,
         cycle=cycle,
         campaign=campaign,
@@ -179,7 +181,7 @@ def close_cycle(
             clocks=round_clocks([] if cycle is None else [r for r in cycle.rounds if r.round > 0]),
             bench=bench,
             level_series=None if standing is None else standing.level_series,
-            spend=store.read(session.hop, LEDGER_SPEND).spend,
+            spend=store.spend(session.hop, LEDGER_SPEND).spend,
         )
         if not rebasing:
             # Before either declaration: a reader seeing the run stopped finds its clock banked.
@@ -187,8 +189,8 @@ def close_cycle(
                 session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases
             )
             # The line's end releases its job's hold: a reader seeing the stop finds it closed.
-            if (claim := store.holds(session.hop).claim) is not None:
-                release_run(session.store, claim.hold_id)
+            if (held := session.span.held) is not None:
+                release_run(session.store, held.job_id)
         if STOP_REASON_INFO[end.reason].outcome is not StopOutcome.PAUSED:
             # A pause leaves the cycle ACTIVE: the PAUSED it declares stays the last declaration read.
             store.append(session.hop, CycleFinalRecord(final=final))
@@ -417,7 +419,7 @@ async def run_held(
 
 async def run_job(spec: JobSpec) -> StopOutcome | None:
     """A detached launch's run, in the process `held.py::spawn_job` started."""
-    stores = stores_of(spec)
+    stores = stores_of(spec, spec.identity)
     job_registry = JobRegistry(spec.jobs_dir, capacity=resolve_run_capacity)
     # The job, its claim with it, now lives and dies with THIS process: a run killed before it
     # declares itself leaves the cycle free.

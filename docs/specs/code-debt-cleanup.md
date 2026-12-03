@@ -386,14 +386,6 @@ bill.
   where the backend holds the cell's admission, and a `holds_own_sends` connector bills in-module. Root:
   `CellUnscoreableError.spent` belongs to connectors whose cell is one send. **Re-test:** `git grep -n
   "spent=" -- promptpotter/connectors/dbllmbench.py` is empty.
-- **A lapse's bound is written and read by nothing** (11-30): a send that ends with no bill costs
-  nothing, so `domain/records/money.py::Lapse.bound`, `spend_book.py::ReportedSpend.unknown`,
-  `scoring/sample_measurement.py::_unreported_attempts` and `wallet_store.py::ChargeBook.settle`'s
-  `unknown` (the `Lapse` it writes) carry a bound no fold reads. `charges.jsonl` is folded whole at
-  a landing, so reshaping `Lapse` alone would drop every live account's book. Action: `Lapse` loses
-  `bound` (or becomes a `Release`) and the three carriers go. **Rides with:** backbone-v2 wave 2,
-  "one money position", under the counted charge-book wipe that reshape names. **Re-test:**
-  `git grep -n "unknown=\|_unreported_attempts\|bound=unknown" -- promptpotter` is empty.
 - **An outer's served overshoot shows its own calls alone** (wr4-money, 11-29): `domain/money_fold.py` keys
   `overshot` by `call.ledger`, and `served_dashboard.py` reads the cycle's own ledger key, so an inner call
   that passes its hold shows only on the inner's dashboard. Its money is counted; only the display misses it.
@@ -1060,13 +1052,13 @@ budgets.
 - **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
   about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
   (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
-  door reads the charge book and `read_model.py::cycle_money`: 1,855 `money_on` calls over 110 sends in `line`'s
+  door reads the charge book and `read_model.py::replays_metered`: 1,855 `money_on` calls over 110 sends in `line`'s
   build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
   process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
   reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
-  reads `cycle_money` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
+  reads `replays_metered` on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
   b10-book** (stopped, `wip/b10-book` at `f3a3278e6`, unlanded): folding each door to one charge-book read and one
-  `cycle_money` read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
+  ledger read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
   `fits` 3.2 (`turns.py::affordable`, from `launch`, each `fill` and each catch-up start), `exhausted` 1.8
   (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
   launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
@@ -1152,7 +1144,7 @@ budgets.
     owns an unpinned panel: the door is a `connector=` on `World.campaign`); a `campaign(knobs=)` layer per tier, so
     a knob fact names dataset and free_tier layers.
   - **A cycle mid-walk:** the authored-arms hold (it reads the live `Cycle`'s `PotterView`, `replay_priors` and
-    `L3Memory`); test_spend's mid-run ceiling through `StandingBudgetRecord` and `hold_on` (set-limits clamps to the
+    `L3Memory`); test_spend's mid-run ceiling through `StandingBudgetRecord` and a claim filed by hand (set-limits clamps to the
     account allowance); a pause during a scoring pass's bench pass, and a refusal after it (S8, S14); a Compare leg
     paused mid-walk and resumed (`search_incurred`; mutating `claim_price` leaves every leg green); a pause while a
     prior's catch-up is out past the sure rows (deleted at `af224d3bd`).

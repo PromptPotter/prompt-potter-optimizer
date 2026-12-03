@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import dataclasses
 import functools
 import json
 import logging
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 from pydantic import Field, TypeAdapter, ValidationError
 
@@ -292,18 +293,44 @@ ROUTE_ANSWERS_DIR = "route_ceilings"
 
 
 @dataclass(frozen=True)
+class ListedHost:
+    """One host's row on a route's listing: its tag, the name a reply gives the host that served
+    it (`ChatReply.served_by`, the listing's ``provider_name``), and its price; ``tiers`` ``None``
+    where the row's price bounds nothing (unlisted, or OpenRouter's "decided per request")."""
+
+    tag: str
+    name: str | None
+    tiers: tuple[PriceTier, ...] | None
+    per_request: float
+    max_output: int | None
+
+    def serves(self, pinned: tuple[str, ...]) -> bool:
+        """OpenRouter's own matching: a bare slug admits each of its endpoints, a tagged one only
+        itself."""
+        return any(self.tag == host or self.tag.startswith(f"{host}/") for host in pinned)
+
+
+@dataclass(frozen=True)
 class RouteAnswer:
-    """What a fetch of a route's hosts answered, and when: no ceiling where no host prices it, an
-    *outage* where none was fetched, keeping the last. It names its route and hosts, which the one
-    refresher reads back (`refresh_route_answers`), and *since*, its route's first answer of that
-    fate, which a re-fetch answering the same keeps."""
+    """What a fetch of a route's listing answered, and when: every host it lists, whatever a send
+    pins (``None`` where the gateway lists no such model, or no row a reader reads), an *outage*
+    where none was fetched, keeping the last. It names its route, which the one refresher reads
+    back (`refresh_route_answers`), and *since*, its route's first answer of that fate, which a
+    re-fetch answering the same keeps."""
 
     route: str
-    hosts: tuple[str, ...] | None
     at: float
     since: float
-    ceiling: RateCeiling | None
+    listed: tuple[ListedHost, ...] | None
     outage: str | None
+
+    def ceiling(self, pinned: tuple[str, ...] | None) -> RateCeiling | None:
+        return None if self.listed is None else _ceiling_of(self.listed, pinned)
+
+    @property
+    def priced(self) -> bool:
+        """Whether a host on its listing prices a send left unpinned: its fate."""
+        return self.ceiling(None) is not None
 
 
 ROUTE_ANSWER = TypeAdapter(RouteAnswer)
@@ -324,8 +351,8 @@ async def rate_ceiling(
     key = _route_model(model) if provider.lower() == "openrouter" else None
     if key is None:
         return route_ceiling(model, provider, hosts=hosts)
-    if (hit := _remembered(_memo_key(key, hosts))) is not _MISS:
-        return cast("RateCeiling | None", hit)
+    if (standing := _remembered(key)) is not None:
+        return standing.ceiling(hosts)
     return await asyncio.to_thread(route_ceiling, model, provider, hosts=hosts)
 
 
@@ -363,7 +390,7 @@ def remembered_priced(model: str, provider: str) -> bool | None:
     if key is None:
         return False
     answer = _route_answer(key)
-    return None if answer is None or answer.outage else answer.ceiling is not None
+    return None if answer is None or answer.outage else answer.priced
 
 
 def refresh_route_answers() -> list[str]:
@@ -381,25 +408,25 @@ def refresh_route_answers() -> list[str]:
             if time.time() - answer.since >= _TTL_SECONDS:
                 unlink_robust(path)
             elif time.time() - answer.at >= _stands_for(answer):
-                _openrouter_ceiling(answer.route, answer.hosts)
+                _openrouter_answer(answer.route)
         except (PriceListUnreachableError, OSError) as exc:
             said = fault_said(exc)[0]
             if answer is None:
                 left.append(f"{path.stem}: {said}")
                 continue
-            fate = "an unpriced" if answer.ceiling is None else "a priced"
+            fate = "a priced" if answer.priced else "an unpriced"
             age_h = (time.time() - answer.at) / 3600
             left.append(f"{answer.route}: {said}; keeping {fate} answer {age_h:.1f}h old")
     return left
 
 
-def _route_answer_path(memo_key: str) -> Path:
-    # Named by its digest: a route or a host pin set may run past what a file name holds.
-    return home_from_env() / ROUTE_ANSWERS_DIR / f"{stable_hash(memo_key)}.json"
+def _route_answer_path(route: str) -> Path:
+    # Named by its digest: a route may run past what a file name holds.
+    return home_from_env() / ROUTE_ANSWERS_DIR / f"{stable_hash(route)}.json"
 
 
-def _route_answer(memo_key: str) -> RouteAnswer | None:
-    return _read_answer(_route_answer_path(memo_key))
+def _route_answer(route: str) -> RouteAnswer | None:
+    return _read_answer(_route_answer_path(route))
 
 
 def _read_answer(path: Path) -> RouteAnswer | None:
@@ -420,47 +447,62 @@ def _route_model(model: str) -> str | None:
     return base if not suffix or suffix in _ROUTE_SORTS else None
 
 
-_MISS = object()
-
-
-def _memo_key(key: str, pinned: tuple[str, ...] | None) -> str:
-    return f"{key}@{','.join(pinned)}" if pinned else key
-
-
-def _remembered(memo_key: str) -> RateCeiling | None | object:
-    """``_MISS`` where only a fetch answers; an outage inside its window raises, in any process."""
-    answer = _route_answer(memo_key)
+def _remembered(route: str) -> RouteAnswer | None:
+    """The route's standing answer, ``None`` where only a fetch answers; an outage inside its
+    window raises, in any process."""
+    answer = _route_answer(route)
     if answer is None or time.time() - answer.at >= _stands_for(answer):
-        return _MISS
+        return None
     if answer.outage is not None:
         raise PriceListUnreachableError(answer.outage)
-    return answer.ceiling
+    return answer
 
 
 def _stands_for(answer: RouteAnswer) -> float:
     # An unpriced answer or an outage is re-asked sooner: a host may price the route since.
-    return _TTL_SECONDS if answer.ceiling is not None and answer.outage is None else _OUTAGE_MEMO_S
+    return _TTL_SECONDS if answer.priced and answer.outage is None else _OUTAGE_MEMO_S
 
 
 def _openrouter_ceiling(model: str, pinned: tuple[str, ...] | None) -> RateCeiling | None:
     key = _route_model(model)
-    if key is None:
-        return None
-    memo_key = _memo_key(key, pinned)
-    if (hit := _remembered(memo_key)) is not _MISS:
-        return cast("RateCeiling | None", hit)
-    held, outage = _route_answer(memo_key), None
+    return None if key is None else _openrouter_answer(key).ceiling(pinned)
+
+
+def _openrouter_answer(route: str) -> RouteAnswer:
+    if (standing := _remembered(route)) is not None:
+        return standing
+    held, outage = _route_answer(route), None
     try:
-        ceiling = _fetch_route_ceiling(key, pinned)
+        listed = _fetch_listing(route)
     except PriceListUnreachableError as exc:
-        ceiling, outage = (None if held is None else held.ceiling), exc
+        listed, outage = (None if held is None else held.listed), exc
     now = time.time()
-    since = held.since if held is not None and (held.ceiling is None) == (ceiling is None) else now
-    answer = RouteAnswer(key, pinned, now, since, ceiling, None if outage is None else str(outage))
-    write_bytes(_route_answer_path(memo_key), ROUTE_ANSWER.dump_json(answer))
+    answer = RouteAnswer(route, now, now, listed, None if outage is None else str(outage))
+    if held is not None and held.priced == answer.priced:
+        answer = dataclasses.replace(answer, since=held.since)
+    write_bytes(_route_answer_path(route), ROUTE_ANSWER.dump_json(answer))
     if outage is not None:
         raise outage
-    return ceiling
+    return answer
+
+
+def listed_price(
+    model: str, served_by: str, *, input_tokens: int, output_tokens: int
+) -> tuple[float, str] | None:
+    """What *served_by*'s row on *model*'s last fetched OpenRouter listing prices a send at, and
+    the row's tag, never a fetch; a host listing several rows reads its dearest. ``None`` where no
+    listing stands, it names no such host, or one of the host's rows prices nothing. An estimate:
+    every input token at its tier's input price, no cache discount read."""
+    key = _route_model(model)
+    answer = None if key is None else _route_answer(key)
+    rows = [h for h in (answer.listed or ()) if h.name == served_by] if answer is not None else []
+    if not rows or any(h.tiers is None for h in rows):
+        return None
+    tiers = [(h, _host_at(h.tiers or (), input_tokens)) for h in rows]
+    return max(
+        (h.per_request + input_tokens * tier.input + output_tokens * tier.output, h.tag)
+        for h, tier in tiers
+    )
 
 
 def _either(own: float | None, base: float | None) -> float | None:
@@ -509,14 +551,22 @@ class _Pricing(_Price):
 
 class _Endpoint(StrictModel):
     tag: str = ""
+    provider_name: str | None = None
     pricing: _Pricing = _Pricing()
     max_completion_tokens: int | None = None
     context_length: int | None = None
 
-    def serves(self, pinned: tuple[str, ...]) -> bool:
-        """OpenRouter's own matching: a bare slug admits each of its endpoints, a tagged one only
-        itself."""
-        return any(self.tag == host or self.tag.startswith(f"{host}/") for host in pinned)
+    def row(self) -> ListedHost:
+        reply = self.max_completion_tokens or self.context_length
+        try:
+            tiers, request = _host_tiers(self.pricing)
+        except ValueError:
+            return ListedHost(self.tag, self.provider_name, None, 0.0, reply)
+        # A negative price is OpenRouter's "decided per request" — a router, which no list bounds.
+        bounded = all(v >= 0 for tier in tiers for v in (tier.input, tier.output))
+        return ListedHost(
+            self.tag, self.provider_name, tuple(tiers) if bounded else None, request, reply
+        )
 
 
 class _Hosts(StrictModel):
@@ -524,12 +574,12 @@ class _Hosts(StrictModel):
 
 
 class _EndpointsPayload(StrictModel):
-    """OpenRouter's `/models/{model}/endpoints`, the fields a ceiling reads."""
+    """OpenRouter's `/models/{model}/endpoints`, the fields a listing's row reads."""
 
     data: _Hosts
 
 
-def _fetch_route_ceiling(model: str, pinned: tuple[str, ...] | None) -> RateCeiling | None:
+def _fetch_listing(model: str) -> tuple[ListedHost, ...] | None:
     url = OPENROUTER_ENDPOINTS_URL.format(model=model)
     try:
         with urllib.request.urlopen(url, timeout=_FETCH_TIMEOUT_S) as resp:
@@ -549,33 +599,35 @@ def _fetch_route_ceiling(model: str, pinned: tuple[str, ...] | None) -> RateCeil
     try:
         listed = _EndpointsPayload.model_validate(payload, extra="ignore").data.endpoints
     except ValidationError:
-        logger.warning("spend: %s lists hosts no ceiling can read", model)
+        logger.warning("spend: %s lists hosts no reader can read", model)
         return None
-    endpoints = [e for e in listed if not pinned or e.serves(pinned)]
-    if not endpoints:
-        logger.warning("spend: OpenRouter lists no host for %s among %s", model, pinned or "any")
+    rows = tuple(e.row() for e in listed)
+    if _ceiling_of(rows, None) is None:
+        logger.warning("spend: OpenRouter lists no host whose price bounds a send of %s", model)
+    return rows
+
+
+def _ceiling_of(
+    listed: tuple[ListedHost, ...], pinned: tuple[str, ...] | None
+) -> RateCeiling | None:
+    """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold;
+    none where no host is eligible, or one's price bounds nothing."""
+    eligible = [h for h in listed if not pinned or h.serves(pinned)]
+    hosts = [(tiers, h) for h in eligible if (tiers := h.tiers) is not None]
+    if not hosts or len(hosts) < len(eligible):
         return None
-    try:
-        hosts = [_host_tiers(e.pricing) for e in endpoints]
-    except ValueError:
-        logger.warning("spend: %s lists a price no ceiling can read", model)
-        return None
-    # A negative price is OpenRouter's "decided per request" — a router, which no list bounds.
-    if any(v < 0 for host, _ in hosts for tier in host for v in (tier.input, tier.output)):
-        return None
-    starts = sorted({tier.from_input_tokens for host, _ in hosts for tier in host})
-    tiers = tuple(
-        PriceTier(
-            start,
-            max(_host_at(host, start).input for host, _ in hosts),
-            max(_host_at(host, start).output for host, _ in hosts),
-        )
-        for start in starts
-    )
-    replies = [e.max_completion_tokens or e.context_length for e in endpoints]
+    starts = sorted({tier.from_input_tokens for tiers, _ in hosts for tier in tiers})
+    replies = [h.max_output for _, h in hosts]
     return RateCeiling(
-        tiers=tiers,
-        per_request=max(request for _, request in hosts),
+        tiers=tuple(
+            PriceTier(
+                start,
+                max(_host_at(tiers, start).input for tiers, _ in hosts),
+                max(_host_at(tiers, start).output for tiers, _ in hosts),
+            )
+            for start in starts
+        ),
+        per_request=max(h.per_request for _, h in hosts),
         max_output=None if None in replies else max(r for r in replies if r is not None),
     )
 
@@ -593,7 +645,7 @@ def _host_tiers(pricing: _Pricing) -> tuple[list[PriceTier], float]:
     return tiers, pricing.request
 
 
-def _host_at(tiers: list[PriceTier], input_tokens: int) -> PriceTier:
+def _host_at(tiers: Sequence[PriceTier], input_tokens: int) -> PriceTier:
     return max(
         (t for t in tiers if t.from_input_tokens <= input_tokens),
         key=lambda t: t.from_input_tokens,

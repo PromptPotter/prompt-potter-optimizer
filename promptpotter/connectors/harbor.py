@@ -985,7 +985,7 @@ def _step_tokens(
             usage,
             cost_usd=cost_usd,
             rate_priced_usd=rate_priced_usd(
-                usage, model=model, provider=provider, cost_usd=cost_usd
+                usage, model=model, provider=provider, served_by=None, cost_usd=cost_usd
             ),
             model=model,
             provider=provider,

@@ -38,7 +38,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.llm.telemetry import filed_kind
+from promptpotter.infrastructure.llm.telemetry import billing_ledger, filed_kind
 from promptpotter.infrastructure.run_scope import rescope, run_scope
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -356,6 +356,11 @@ def enter_inner_cell(
     """The archive stays the cell's CACHE, and MEMORY only for its campaign's walks: the scope it
     returns, beside its spawner, taken before the cell's run binds its own round: the root's."""
     # INSIDE the cell's own task, or the cleared bucket leaks to the spawner.
-    spawner = Spawner(require_spend_book("an inner cell"), filed_kind(CELL.kind), run_scope().round)
+    spawner = Spawner(
+        require_spend_book("an inner cell"),
+        filed_kind(CELL.kind),
+        run_scope().round,
+        billing_ledger("an inner cell").path,
+    )
     rescope(filed_as=None)
     return ArmOf(CampaignWalks(campaigns, campaign_id), ctx.ruler), spawner

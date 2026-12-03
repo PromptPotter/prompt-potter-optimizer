@@ -598,7 +598,7 @@ def _read(
     optimization = config.optimization
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = line_launches(stores, campaign)
-    cost = stores.campaigns.read(campaign.root_hop, LINE_SPEND) if launches else None
+    cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
     spend = None if cost is None else cost.spend
     windows = [
         (start, end)

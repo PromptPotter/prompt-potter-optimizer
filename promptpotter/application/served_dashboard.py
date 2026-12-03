@@ -27,7 +27,6 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     DASHBOARD,
     LEDGER_SPEND,
-    SPEND_BY_ROUND,
     VERIFY_LEDGER,
     LedgerSpend,
     VerifyLedger,
@@ -616,11 +615,11 @@ class _Present(NamedTuple):
 
 
 def _allotment(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
-    # The share the book opened over, or the reshare that last moved it; no run, no share.
-    if not run.producer.appending:
-        return None
-    held = stores.campaigns.holds(hop).claim
-    return None if held is None else held.bound
+    # The share the run's book opened over, or the reshare that last moved it; no run, no share.
+    held = stores.campaigns.holder(hop) if run.producer.appending else None
+    job = None if held is None else held.run
+    claim = None if job is None else stores.campaigns.claim(hop, job.job_id)
+    return None if claim is None else claim.bound
 
 
 def _caps(
@@ -663,10 +662,11 @@ def armed_caps(
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores, hop, meter)
+    ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
     caps = _caps(
         limits,
         meter,
-        asked=stores.campaigns.read_standing_budget(campaign.root_hop).asked,
+        asked=Budget() if ceiling is None else ceiling.asked,
         used={
             "rounds": rounds_closed,
             "wall_clock_s": None if started is None else max(0.0, time.time() - started),
@@ -825,7 +825,6 @@ def _serve(
     held_series: str | None,
     samples: frozenset[int] | None,
     spend: LedgerSpend,
-    spend_by_round: dict[int, SpendRollup],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
     *held_series* is the closed series' version its asker holds, which is not re-sent; *samples*
@@ -929,7 +928,7 @@ def _serve(
             state, run=run, standing=standing, in_flight=in_flight, allowed=allowed
         ),
         spend_metered=MeteredSpend.of(spend.spend, meter),
-        spend_by_round=SpendByRound.of(spend_by_round),
+        spend_by_round=SpendByRound.of(spend.by_round),
         metered_line=metered_line(
             meter,
             # A replay holds nothing: the bills it folded are its whole count.
@@ -1019,8 +1018,7 @@ def served_dashboard(
         )
     folded = stores.campaigns.run_limits(seat, offset=at)
     assert folded is not None, "a folded state stands on its wiring"
-    spend = stores.campaigns.read(hop, LEDGER_SPEND, moment=moment)
-    spend_by_round = stores.campaigns.read(hop, SPEND_BY_ROUND, moment=moment)
+    spend = stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment)
     if at is not None:
         return _serve(
             state,
@@ -1036,7 +1034,6 @@ def served_dashboard(
             held_series=series,
             samples=samples or None,
             spend=spend,
-            spend_by_round=spend_by_round,
         )
     config = cycle_config(stores, seat).config
     limits = next_launch_limits(stores, seat, config, run, folded)
@@ -1071,5 +1068,4 @@ def served_dashboard(
         held_series=series,
         samples=samples or None,
         spend=spend,
-        spend_by_round=spend_by_round,
     )

@@ -18,7 +18,6 @@ import yaml
 from factories import (
     arm_key,
     arm_state,
-    billed_call,
     cycle_result,
     election,
     jumping_clock,
@@ -26,6 +25,7 @@ from factories import (
     measurement,
     opened_round,
     pipeline_schema,
+    priced,
     round_result,
     samples,
     scorer_of,
@@ -87,7 +87,7 @@ from promptpotter.domain.ruler import (
     theta_caveat,
 )
 from promptpotter.domain.scoring import GradedCell
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend_rollup import Part, SpendRollup
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.errors import CellUnscoreableError
@@ -955,7 +955,8 @@ def test_an_inner_cell_names_each_node_its_ledger_banked_a_call_of() -> None:
     for nodes, called in walked:
         spend = SpendRollup()
         for node in nodes:
-            spend.bank(billed_call(node=node, input_tokens=10, output_tokens=5))
+            sent = Part(node, None, 10, 5, None, None, None)
+            spend.bank(sent, "optimizer", priced(), billed=True)
         facts = inner_cell_facts(replace(cycle_result([0.4], 0.3, []), spend=spend))
         assert facts.nodes_called == called, f"banked {nodes}, filed {facts.nodes_called}"
 

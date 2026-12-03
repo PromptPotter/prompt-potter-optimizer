@@ -24,7 +24,7 @@ class AccountHandle(Protocol):  # `stores.py::Stores`: the keys, coupon and rate
 
 
 class SpendHandle(Protocol):  # `spend_book.py::SpendBook`
-    def root_filing(self) -> RootFiling | None: ...
+    def root_filing(self, *, replay: bool) -> RootFiling | None: ...
 
 
 class SendBudgetHandle(Protocol):  # `send_pacing.py::SendBudget`
@@ -39,8 +39,10 @@ class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
 @dataclass(frozen=True)
 class Spawner:
     """An L4 inner cell's spawner (`tasks.py::enter_inner_cell`): its book, the kind it files the
-    cell's sends as, the ROOT's round. Its seat's job holds on it; the cell's run's book nests in it."""
+    cell's sends as, the ROOT's round, the ledger it files them on. Its seat's job holds on it
+    (`money_admit.py::job_hold`); the cell's run's book nests in it."""
 
     book: SpendHandle
     kind: TokenUsageKind
     root_round: int | None
+    ledger: Path

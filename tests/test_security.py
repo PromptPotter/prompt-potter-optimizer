@@ -40,8 +40,9 @@ from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from factories import (
     archive_row,
-    billed_call,
+    bill_of,
     booked,
+    claimed,
     cycle_result,
     declaration_of,
     fact_root,
@@ -50,12 +51,14 @@ from factories import (
     laid_ledger,
     minted_dataset,
     on_jumping_clock,
+    sent_call,
     workspace,
 )
 from fastapi import APIRouter, BackgroundTasks, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
+from offline_run import DATASET, campaign_config, stated
 from offline_world import Router
 from pydantic import SecretStr, TypeAdapter, ValidationError
 from starlette.applications import Starlette
@@ -119,9 +122,11 @@ from promptpotter.application.host_surface import (
 )
 from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
-from promptpotter.application.initialization.stages import Launched, MintAsk
+from promptpotter.application.initialization.stages import Launched, MintAsk, admit
 from promptpotter.application.jobs import quota, spawning
 from promptpotter.application.jobs import registry as registry_module
+from promptpotter.application.jobs.holds import account_wallet, admit_money, release_run
+from promptpotter.application.jobs.launcher import admission as admission_module
 from promptpotter.application.jobs.launcher.admission import (
     PassStoppedError,
     admitted,
@@ -181,6 +186,7 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.config.paths import (
     PRODUCERS_DIR,
     PROJECTS_DIR,
+    QUEUED_JOBS_DIR,
     install_datasets_root,
     jobs_dir,
     short_form,
@@ -255,12 +261,13 @@ from promptpotter.domain.hierarchy import (
     RunAdmission,
     entries_under,
 )
-from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, ScoringPass
+from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, LaunchMoveError, ScoringPass
 from promptpotter.domain.l4.proxies import (
     OuterSampleProxies,
     inner_cell_facts,
     inner_cell_report,
 )
+from promptpotter.domain.money_admit import BackendCells
 from promptpotter.domain.phases import (
     INNER_PAUSE_REFUSAL,
     PRODUCER_STATE_INFO,
@@ -280,7 +287,7 @@ from promptpotter.domain.prompt_block import (
     snippet_id,
 )
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.records.money import Bill, Hold, Lapse, PricedKeyRecord
+from promptpotter.domain.records.money import Hold, PricedKeyRecord
 from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
@@ -292,8 +299,11 @@ from promptpotter.infrastructure.data_root import Fate, classify
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
+    account_identity,
     build_identity_bundle,
+    derive_user_id,
     host_user_id,
+    identity_of_asker,
     identity_of_carrier,
     identity_of_session,
 )
@@ -319,9 +329,15 @@ from promptpotter.infrastructure.identity.oidc import (
     SessionData,
     load_provider_config,
 )
-from promptpotter.infrastructure.identity.tokens import MAX_LIVE_TOKENS, ApiToken, mint_token
+from promptpotter.infrastructure.identity.tokens import (
+    MAX_LIVE_TOKENS,
+    ApiToken,
+    mint_token,
+    revoke_token,
+)
 from promptpotter.infrastructure.identity.tokens import account_tokens as account_tokens_of
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.outbound import filed_notices
 from promptpotter.infrastructure.producer_lock import hold_cycle, release_cycle
 from promptpotter.infrastructure.run_state import derive_run_state
@@ -358,6 +374,7 @@ from promptpotter.infrastructure.store.layout import (
 )
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
+from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.session_pointer import (
     clear_active_pointer,
@@ -411,8 +428,10 @@ from promptpotter.shared.errors import (
     OperatorInputError,
     PayloadInvalidError,
     PotterError,
+    RateLimitedError,
     ServiceUnavailableError,
     TaskUncancellableError,
+    UnauthorizedError,
 )
 from promptpotter.shared.hashing import ADDRESS_HEX
 from promptpotter.shared.identity import (
@@ -426,6 +445,7 @@ from promptpotter.shared.identity import (
     OWNER_COMMAND_CAPABILITIES,
     SYSTEM_PRINCIPAL,
     TERMINAL_IDENTITY_ID,
+    Asker,
     Carrier,
     IdentityContext,
     TenantId,
@@ -856,7 +876,7 @@ def _ask(registry: JobRegistry, job: Job, root: Path) -> QueuedLaunch:
     """*job*'s ask as a queued launch files it."""
     return QueuedLaunch(
         job_id=job.job_id,
-        identity=default_identity(),
+        asker=Asker.of(default_identity()),
         jobs_dir=registry.jobs_dir,
         projects_root=root,
         shared_root=root,
@@ -878,6 +898,7 @@ def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[QueuedLaunch]:
         return subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE)
 
     monkeypatch.setattr(spawning, "start", start)
+    monkeypatch.setattr(queued_launch, "tell_spawner", lambda: None)
     return asks
 
 
@@ -919,6 +940,295 @@ def test_a_landing_closes_admission_once_no_live_job_runs_other_code_to_all_but_
     registry.close_for_landing(CODE_REVISION)
     registry.promote()
     assert [ask.job_id for ask in asks] == [waiting.job_id], "the target refused its own launches"
+
+
+# Cells on the box's keys: they draw the coupon.
+_HOST_CELLS = (BackendCells("termnorm", "host", priced=True),)
+
+
+def _metered(stores: Stores) -> Stores:
+    """*stores*' account, its coupon holding $0.30."""
+    stores.grant.set(Budget(usd=0.30), afresh=False, opened_at="2000-01-01T00:00:00Z")
+    return stores
+
+
+def _slot_of(stores: Stores, registry: JobRegistry, hop: CycleHop | None = None) -> Job:
+    user = str(stores.identity.user_id)
+    return registry.request_slot(
+        user_id=user,
+        principal_id=user,
+        workspace=stores.campaigns.workspace,
+        holder=CampaignLaunch("ds1"),
+        hop=hop,
+    )
+
+
+def _admit(stores: Stores, registry: JobRegistry, job: Job) -> None:
+    """*job* past its money admission, its reserve the whole coupon."""
+    with registry.admission_gate():
+        admit_money(
+            Budget(usd=0.15),
+            Budget(),
+            stores=stores,
+            job_registry=registry,
+            job=job,
+            campaign=None,
+            hop=None,
+            step_rounds=None,
+            sends=_HOST_CELLS,
+        )
+
+
+def _admitted_run(stores: Stores, registry: JobRegistry) -> Job:
+    _admit(stores, registry, job := _slot_of(stores, registry))
+    return job
+
+
+def _killed_holding(stores: Stores, hop: CycleHop) -> tuple[dict[str, bool], Job | None]:
+    """A job holding a slot, *hop* and its claim of it, the coupon and a set-aside, its producer
+    killed (as its exit lets its lock go) and no sweep since: whether each reads free, then its
+    adoption."""
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    job = _slot_of(stores, registry, hop)
+    _admit(stores, registry, job)
+    claimed(stores, hop, job.job_id, Budget(usd=0.10))
+    book = SpendBook(charges=stores.charges, hold_id=job.job_id, metered_on=None, meters="bill")
+    book.set_aside(0.05, 0, paid_by="host")
+    claim = stores.campaigns.claim(hop, job.job_id)
+    assert claim is not None and claim.hold_id in stores.charges.money().open, "vacuous: unclaimed"
+    producer_lock.retire_producer(stores.jobs_dir)
+    counted, money = book.count(), stores.charges.money()
+    freed = {
+        "its slot": not registry.list_running(),
+        "its hold of the cycle": stores.campaigns.holder(hop) is None,
+        "its money and its claim of the cycle, in one read": not money.job_holds((job.job_id,))
+        and claim.hold_id not in money.open,
+        "the account's wallet": account_wallet(stores).headroom.usd == pytest.approx(0.30),
+        "the count its ceiling binds on": not (counted.set_aside.usd or counted.out.usd),
+    }
+    return freed, registry.adopt(job.job_id)
+
+
+async def test_a_job_whose_producer_died_holds_nothing_in_the_same_read_and_none_adopts_it(
+    offline: Router, tmp_path: Path
+) -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    hop = await _mint(stores, offline, tmp_path)
+    freed, adopted = await asyncio.to_thread(_killed_holding, stores, hop)
+    assert all(freed.values()), f"a dead job held {[on for on, free in freed.items() if not free]}"
+    assert adopted is None, "a job read dead was adopted back, its holds with it"
+
+
+# A process start refused, as the memory pressure that killed the run would refuse it.
+def test_a_sweep_whose_promotion_fails_claims_no_launch(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    _admitted_run(stores, registry)
+    waiting = _slot_of(stores, registry)
+    registry.file_ask(_ask(registry, waiting, tmp_path))
+    producer_lock.retire_producer(stores.jobs_dir)
+
+    def refused(*_args: object, **_kwargs: object) -> subprocess.Popen[bytes]:
+        raise OSError("no memory to start a process")
+
+    monkeypatch.setattr(spawning, "start", refused)
+    sweep(stores.projects_root)
+    claimed = registry.get(waiting.job_id)
+    assert claimed is None or claimed.queued or claimed.released, (
+        "a queued launch stood claimed for a process that never started"
+    )
+
+
+class _HeldUp[T](NamedTuple):
+    """An act held at its start until `go`, its asker's cancel landing meanwhile: `gated` is set
+    once it reached its start, `landed` once it ended."""
+
+    act: Callable[..., T]
+    gated: threading.Event
+    go: threading.Event
+    landed: threading.Event
+
+    @classmethod
+    def of(cls, act: Callable[..., T]) -> _HeldUp[T]:
+        gated, go, landed = threading.Event(), threading.Event(), threading.Event()
+
+        def held(*args: Any, **kwargs: Any) -> T:
+            gated.set()
+            go.wait()
+            try:
+                return act(*args, **kwargs)
+            finally:
+                landed.set()
+
+        return cls(held, gated, go, landed)
+
+    async def cancelled(self, asking: asyncio.Task[Any]) -> None:
+        """*asking* cancelled at the act's start, then the act let go and run to its end."""
+        await asyncio.to_thread(self.gated.wait)
+        asking.cancel()
+        self.go.set()
+        with contextlib.suppress(asyncio.CancelledError):
+            await asking
+        await asyncio.to_thread(self.landed.wait)
+
+
+# The asker cancelled (a closed tab, a dropped connection) while its call is admitted off the loop.
+async def test_a_paid_call_whose_asker_is_cancelled_mid_admission_gives_its_hold_back(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    held = _HeldUp.of(admission_module._admit_call)
+    monkeypatch.setattr(admission_module, "_admit_call", held.act)
+    ran: list[bool] = []
+
+    async def calling() -> None:
+        async with paid_call(stores=stores, bucket="turn", provider="openrouter"):
+            ran.append(True)
+
+    await held.cancelled(asyncio.create_task(calling()))
+    assert not ran, "the call ran past its asker's cancel"
+    live = JobRegistry.attach(stores.jobs_dir).list_holding_spend(user_id="ada-id")
+    assert not live, "a call cancelled mid-admission left its job holding until a restart"
+    assert not money_on(stores.charges.path).open, "a call cancelled mid-admission left a hold"
+
+
+async def test_a_queued_launch_whose_asker_is_cancelled_mid_admission_leaves_nothing_queued(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant, offline: Router
+) -> None:
+    stores = host_tenant.caller.stores
+    hop = await _mint(stores, offline, tmp_path)
+    full = JobRegistry(stores.jobs_dir, capacity=lambda _live: 0)
+    held = _HeldUp.of(admit)
+    monkeypatch.setattr(launching, "admit", held.act)
+    step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
+    dispatcher = CommandDispatcher(stores, job_registry=full)
+    await held.cancelled(asyncio.create_task(dispatcher.dispatch(CommandCall(step, door=Door.API))))
+    assert not full.list_queued(), "a launch cancelled mid-admission stayed queued for a slot"
+    assert not list((full.jobs_dir / QUEUED_JOBS_DIR).glob("*.json")), "its ask stayed filed"
+
+
+async def test_a_paid_pass_whose_asker_is_cancelled_mid_admission_lets_its_cycle_go(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, host_tenant: _HostTenant, offline: Router
+) -> None:
+    stores = host_tenant.caller.stores
+    hop = await _mint(stores, offline, tmp_path)
+    held = _HeldUp.of(admission_module._open_pass)
+    monkeypatch.setattr(admission_module, "_open_pass", held.act)
+    ran: list[bool] = []
+
+    async def scoring() -> None:
+        at = stores.campaigns.campaign_cycle(hop)
+        async with paid_pass(
+            stores=stores, pass_kind=MeasurementRole.BENCH, at=at, declared=Budget(), sends=()
+        ):
+            ran.append(True)
+
+    await held.cancelled(asyncio.create_task(scoring()))
+    assert not ran, "the pass ran past its asker's cancel"
+    assert not JobRegistry.attach(stores.jobs_dir).list_running(), "its slot stayed taken"
+    assert stores.campaigns.holder(hop) is None, "its cycle stayed held by a pass no one runs"
+
+
+# Its word to its spawner refused, as a spawner that exited since refuses it.
+async def test_a_promoted_launch_whose_word_to_its_spawner_fails_releases_its_job(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    registry, _, held = await asyncio.to_thread(_held_slot, tmp_path)
+    waiting = await asyncio.to_thread(
+        registry.request_slot, user_id="ada-id", principal_id="ada-id",
+        workspace=WorkspaceDir(tmp_path), holder=CampaignLaunch("ds1"),
+    )  # fmt: skip
+    await asyncio.to_thread(registry.file_ask, _ask(registry, waiting, tmp_path))
+    asks = _promoted(monkeypatch)
+    await asyncio.to_thread(registry.release, held.job_id)
+    (ask,) = asks
+
+    def refused() -> None:
+        raise BrokenPipeError("its spawner's end of the pipe is closed")
+
+    monkeypatch.setattr(queued_launch, "tell_spawner", refused)
+    assert await queued_launch.act_queued(ask) is StopOutcome.FAILED
+    taken = registry.get(ask.job_id)
+    assert taken is None or taken.released, (
+        "a promoted launch's process died past taking its job, and left the job held"
+    )
+
+
+def test_one_accounts_unreadable_charge_book_holds_back_no_other_accounts_dead_run() -> None:
+    kept, torn = _metered(workspace(_who("ada-id"))), _metered(workspace(_who("eve-id")))
+    registry = JobRegistry(kept.jobs_dir, capacity=lambda _live: 2)
+    kept_run = _admitted_run(kept, registry)
+    # Admitted after, so listed first.
+    _admitted_run(torn, registry)
+    torn.charges.path.write_text('{"record_type": "hold"}\n', encoding="utf-8")
+    producer_lock.retire_producer(kept.jobs_dir)
+    sweep(kept.projects_root)
+    assert not kept.charges.money().job_holds((kept_run.job_id,)), (
+        "one account's unreadable charge book left another's dead run holding its coupon"
+    )
+
+
+# The opening's exit on a cancel, while the act it was opened for still admits it in a thread.
+def test_a_runs_release_racing_its_own_admission_leaves_no_hold_held(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    job = _slot_of(stores, registry)
+    opening = Opening.of(stores, registry, job)
+    gated, releasing = threading.Event(), threading.Event()
+    release = JobRegistry.release
+
+    def released(self: JobRegistry, job_id: str, ended: BaseException | None = None) -> bool:
+        releasing.set()
+        return release(self, job_id, ended)
+
+    def admitting() -> None:
+        with registry.admission_gate():
+            gated.set()
+            releasing.wait()
+            _admit(stores, registry, job)
+
+    monkeypatch.setattr(JobRegistry, "release", released)
+    admission = threading.Thread(target=admitting)
+    admission.start()
+    gated.wait()
+    cancelled = asyncio.CancelledError()
+    opening.__exit__(type(cancelled), cancelled, None)
+    admission.join()
+    assert not stores.charges.money().job_holds((job.job_id,)), (
+        "a run's release raced its own admission, and the hold it landed still held the coupon"
+    )
+
+
+# The other order: the opening's exit took the gate before the admission's thread did.
+def test_an_admission_reaching_the_gate_past_its_runs_release_holds_nothing() -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    job = _slot_of(stores, registry)
+    cancelled = asyncio.CancelledError()
+    Opening.of(stores, registry, job).__exit__(type(cancelled), cancelled, None)
+    with pytest.raises(LaunchMoveError):
+        _admit(stores, registry, job)
+    assert not stores.charges.money().job_holds((job.job_id,)), (
+        "an admission past its run's release held the coupon for a run nothing ends"
+    )
+
+
+def test_a_limit_moved_as_its_runs_line_ends_holds_nothing_once_its_job_ends() -> None:
+    stores = _metered(workspace(_who("ada-id")))
+    registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
+    job = _admitted_run(stores, registry)
+    # The set-limits read the run's hold; the run's line ended before its restate landed.
+    (read,) = stores.charges.money().job_holds((job.job_id,))
+    release_run(stores, job.job_id)
+    stores.charges.file(read.restated(read.bound.over(Budget(usd=0.10))))
+    registry.release(job.job_id)
+    assert not stores.charges.money().job_holds((job.job_id,)), (
+        "a limit moved as its run's line ended held the coupon past its job's end"
+    )
 
 
 @pytest.mark.usefixtures("offline")
@@ -1405,7 +1715,7 @@ def test_every_write_a_session_sends_is_metered_and_a_throttle_banks_no_trail_li
         return sum(line.what == "request_refused" for line in lines)
 
     assert label().status_code == 404 and refusals() == 1, "a refused write left no trail line"
-    with pytest.raises(quota.RateLimitedError):
+    with pytest.raises(RateLimitedError):
         while True:
             quota.refuse_request_rate(writer, read=False)
     throttled = label()
@@ -1450,7 +1760,7 @@ async def test_paid_asks_racing_on_one_rate_token_admit_exactly_one(
     ) -> bool:
         try:
             await door(build_stores(writer, root=fact_root()), racing)
-        except quota.RateLimitedError:
+        except RateLimitedError:
             return False
         return True
 
@@ -3496,20 +3806,16 @@ def test_a_landing_drops_a_charge_book_whose_settle_another_writer_split(
 ) -> None:
     def hold(hold_id: str) -> Hold:
         return Hold(
-            hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
+            hold_id=hold_id, on="account", parent=None, key_source="host", bound=Budget(usd=1.0),
             resource=None, node=None, ledger=None,
         )  # fmt: skip
 
-    def bill(hold_id: str) -> Bill:
-        bill = billed_call(0.1, hold_id=hold_id).money
-        assert isinstance(bill, Bill)
-        return bill
-
     book = ChargeBook(built_stores.campaigns.workspace)
-    booked(book, hold("whole"), bill("whole"), Lapse(hold_id="whole", bound=Budget(usd=0.1)))
+    booked(book, hold("whole"), bill_of("whole", 0.1), bill_of("whole", 0.1, part=1))
     assert not plan_landing(built_stores.root, reset=False).runs, "a whole settle dropped"
     # Written before one fact landed in one append: another writer's hold between a settle's parts.
-    for line in (hold("split"), bill("split"), hold("other"), bill("split")):
+    split = (hold("split"), bill_of("split", 0.1), hold("other"), bill_of("split", 0.1, part=1))
+    for line in split:
         booked(book, line)
     found = plan_landing(built_stores.root, reset=False)
     assert [one.path for one in found.runs] == [book.path], "a book that does not fold was kept"
@@ -3524,13 +3830,11 @@ def test_a_landing_that_drops_an_accounts_campaign_gives_its_coupon_back_what_it
     ledger = laid_ledger(campaigns.cycle_dir(hop))
     # A book as v0.8.21 wrote it: a call's hold on the dropped campaign's ledger, one off it.
     for hold_id, cost, on in (("in", 0.25, book.held_on(ledger.path)), ("off", 0.5, None)):
-        bill = billed_call(cost, hold_id=hold_id).money
-        assert isinstance(bill, Bill)
         hold = Hold(
-            hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
+            hold_id=hold_id, on="account", parent=None, key_source="host", bound=Budget(usd=1.0),
             resource="optimizer", node="l1_generate", ledger=on,
         )  # fmt: skip
-        booked(book, hold, bill)
+        booked(book, hold, bill_of(hold_id, cost))
     ledger.path.parent.mkdir(parents=True, exist_ok=True)
     ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
     before = account_bill(book).host.used_usd
@@ -3551,17 +3855,15 @@ def test_a_landings_plan_refunding_a_long_charge_book_writes_nothing(built_store
     campaigns, book = built_stores.campaigns, built_stores.charges
     hop = CycleHop(campaign_id="c__aaaaaa", cycle_id="x")
     ledger = laid_ledger(campaigns.cycle_dir(hop))
-    bill = billed_call(0.25, hold_id="in").money
-    assert isinstance(bill, Bill)
     on = {"in": book.held_on(ledger.path), **{f"o{n}": None for n in range(500)}}
     booked(
         book,
         *(
-            Hold(hold_id=hold_id, parent=None, key_source="host", bound=Budget(usd=1.0),
-                 resource="optimizer", node="l1_generate", ledger=at)
+            Hold(hold_id=hold_id, on="account", parent=None, key_source="host",
+                 bound=Budget(usd=1.0), resource="optimizer", node="l1_generate", ledger=at)
             for hold_id, at in on.items()
         ),
-        bill,
+        bill_of("in", 0.25),
     )  # fmt: skip
     ledger.path.parent.mkdir(parents=True, exist_ok=True)
     ledger.path.write_text('{"record_type": "retired_kind"}\n', encoding="utf-8")
@@ -3674,7 +3976,8 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     campaigns = built_stores.campaigns
     kept_hop = asyncio.run(_mint(built_stores, offline, tmp_path))
     torn_hop = CycleHop(campaign_id="c__bbbbbb", cycle_id="y")
-    laid_ledger(campaigns.cycle_dir(torn_hop)).append(billed_call(0.25))
+    torn = laid_ledger(campaigns.cycle_dir(torn_hop))
+    torn.append(sent_call(built_stores.charges, torn.path, 0.25))
     torn_dir = campaigns.campaign_root_dir(torn_hop.campaign_id)
     assert campaigns.iter_campaign_dirs() == [campaigns.campaign_root_dir(kept_hop.campaign_id)]
     # A mint's job names its cycle before the mint writes any of it.
@@ -4754,7 +5057,7 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     )  # fmt: skip
     step = StartRunPayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, step_rounds=1)
     asked = await CommandDispatcher(stores, job_registry=machine).dispatch(
-        CommandCall(step, door=Door.API)
+        CommandCall(step, door=Door.TERMINAL)
     )
     assert isinstance(asked.result, Launched) and not asked.result.held
     (queued,) = machine.list_queued()
@@ -4762,9 +5065,11 @@ async def test_a_step_queued_behind_a_running_cycle_runs_in_its_own_process_once
     await asyncio.to_thread(machine.release, running.job_id)
     (ask,) = asks
     assert ask.job_id == queued.job_id, "the freed slot promoted nothing"
-    dispatcher = await asyncio.to_thread(queued_launch.adopt, ask)
-    assert dispatcher is not None
-    outcome = await queued_launch.act_queued(ask, dispatcher)
+    # The terminal's ask, which no grant and no block names: neither file is read for it.
+    paths = IdentityPaths(fact_root().projects_root)
+    for torn in (paths.grants, paths.blocklist):
+        write_bytes(torn, b"")
+    outcome = await queued_launch.act_queued(ask)
     assert outcome is not StopOutcome.FAILED, "the promoted step failed"
     # A mint closes no round: the origin's round 0 is the step's.
     assert stores.campaigns.standing_rounds(hop, moment=None).last_closed == 0, (
@@ -5330,6 +5635,229 @@ def test_no_launched_jobs_spec_holds_the_credential_its_caller_came_by(
         )
 
 
+def _owned(paths: IdentityPaths, user_id: str, email: str | None = None) -> None:
+    """*user_id*'s account, opened, its email `{user_id}@x.com` unless named."""
+    UserStore(tenant_workspace(paths.projects_root, user_id)).save(
+        User(
+            user_id=user_id, tenant_id=user_id, email=email or f"{user_id}@x.com", created_at="2026"
+        )
+    )
+
+
+def _granted(
+    paths: IdentityPaths, *capabilities: str, by: str = "owner-9", to: str = "writer-1"
+) -> None:
+    """*to*'s grant, as `grant-delegation` leaves it."""
+    grant_principal(
+        paths.grants, sub_principal_user_id=to, delegated_by_user_id=by,
+        capabilities=frozenset(capabilities), note="", actor="h", audit_path=paths.grants_audit,
+    )  # fmt: skip
+
+
+def _ungranted(paths: IdentityPaths) -> None:
+    revoke_principal(
+        paths.grants, sub_principal_user_id="writer-1", actor="h", audit_path=paths.grants_audit
+    )
+
+
+def _blocked(paths: IdentityPaths, email: str) -> None:
+    block_email(paths.blocklist, email, actor="h", audit_path=paths.blocklist_audit)
+
+
+class _FullBox(NamedTuple):
+    """The token box's one-place machine, its place another account's, so a campaign its writer
+    asks for queues; each ask a freed slot promotes is kept, and acted here."""
+
+    box: _TokenBox
+    net: Router
+    asks: list[QueuedLaunch]
+    asked: dict[str, Any]
+
+    async def acts(
+        self, tenant: str, cut: Callable[[IdentityPaths], object], by: TestClient | None = None
+    ) -> tuple[StopOutcome | None, str | None, bool]:
+        """A campaign queued in *tenant* by *by* (the writer's browser unless named), acted once
+        *cut* ran and its slot freed: how its process ended, the refusal filed for its job, and
+        whether it sent, billed or minted anything."""
+        stores = account.local_stores(fact_root(), tenant=tenant)
+
+        def moved() -> tuple[object, ...]:
+            sent, minted = self.net.backend.sent, stores.campaigns.list_campaign_ids()
+            return len(sent), len(self.net.llm.sent), account_bill(stores.charges), minted
+
+        machine = cast(JobRegistry, app.state.job_registry)
+        held = await asyncio.to_thread(
+            machine.request_slot, user_id="eve-id", principal_id="eve-id",
+            workspace=WorkspaceDir(self.box.paths.root), holder=CampaignLaunch("ds1"),
+        )  # fmt: skip
+        pressed = _sent(by or self.box.browser, CommandKind.MINT_CAMPAIGN, self.asked)
+        assert pressed.status_code == 200, pressed.text
+        (queued,) = machine.list_queued()
+        before = moved()
+        cut(self.box.paths)
+        await asyncio.to_thread(machine.release, held.job_id)
+        ask = self.asks.pop()
+        assert ask.job_id == queued.job_id, "guard: the freed slot promoted another launch"
+        outcome = await queued_launch.act_queued(ask)
+        filed = machine.refusal(queued.job_id)
+        return outcome, None if filed is None else filed.code, moved() != before
+
+
+@pytest.fixture
+async def full_box(
+    token_box: _TokenBox, offline: Router, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> _FullBox:
+    """~2 s once a fact: owner-9's account and writer-1's (its session's email), each a campaign."""
+    for user_id, email in (("owner-9", None), ("writer-1", token_box.writer.email)):
+        _owned(token_box.paths, user_id, email)
+        await _mint(account.local_stores(fact_root(), tenant=user_id), offline, tmp_path / user_id)
+    config = stated(campaign_config("potter", 0, bench_trigger="at_end"))
+    asked = {
+        "dataset_name": DATASET,
+        "campaign_config": config.model_dump(mode="json", exclude_unset=True),
+        "step_rounds": 1,
+    }
+    return _FullBox(token_box, offline, _promoted(monkeypatch), asked)
+
+
+async def test_a_delegates_queued_launch_is_refused_once_its_grant_no_longer_holds_it(
+    full_box: _FullBox,
+) -> None:
+    # A row is what befell its grant before its slot freed; the last does not load, and says so.
+    _owned(paths := full_box.box.paths, "owner-8")
+    denied = {"delegated_by": "", "capabilities": [CAMPAIGN_CREATE_CAP], "note": ""}
+    for became, cut, code in (
+        ("gone", _ungranted, "not_found"),
+        ("narrowed", lambda paths: _granted(paths, CAMPAIGN_STEP_CAP), "not_found"),
+        ("another's", lambda paths: _granted(paths, CAMPAIGN_CREATE_CAP, by="owner-8"), "not_found"),
+        ("denied", lambda paths: write_json(paths.grants, {"grants": {"writer-1": denied}}), "not_found"),
+        ("torn", lambda paths: write_bytes(paths.grants, b""), "stored_config_invalid"),
+    ):  # fmt: skip
+        _granted(paths, CAMPAIGN_CREATE_CAP)
+        acted = await full_box.acts("owner-9", cut)
+        assert acted == (StopOutcome.FAILED, code, False), f"its grant {became}, it ended {acted}"
+
+
+async def test_a_delegates_queued_launch_whose_grant_grew_while_it_waited_runs(
+    full_box: _FullBox,
+) -> None:
+    _granted(full_box.box.paths, CAMPAIGN_CREATE_CAP)
+    acted = await full_box.acts(
+        "owner-9", lambda paths: _granted(paths, CAMPAIGN_CREATE_CAP, CAMPAIGN_RUN_CAP)
+    )
+    assert acted == (StopOutcome.SUCCESS, None, True), f"a delegate still granted ended {acted}"
+
+
+async def test_a_queued_launch_is_refused_once_its_account_or_token_no_longer_holds_it(
+    full_box: _FullBox,
+) -> None:
+    # A row is the tenant it queued in, by which door, and what befell its account there; a
+    # blocklist that does not load blocks everyone.
+    paths, browser = full_box.box.paths, full_box.box.browser
+    token = _minted(browser, "create", "run")
+    revoked = functools.partial(revoke_token, user_id="writer-1", token_id=token["token"]["id"])
+    for tenant, by, befell, cut, code in (
+        ("writer-1", browser, "blocked", lambda paths: _blocked(paths, "writer@x.com"), "not_found"),
+        ("writer-1", browser, "the list torn", lambda paths: write_bytes(paths.blocklist, b""), "not_found"),
+        ("writer-1", browser, "a delegate now", lambda paths: _granted(paths, CAMPAIGN_CREATE_CAP), "not_found"),
+        ("owner-9", browser, "its owner blocked", lambda paths: _blocked(paths, "owner-9@x.com"), "not_found"),
+        ("writer-1", _bearer(token["secret"]), "its token revoked", lambda paths: revoked(paths.tokens), "token_revoked"),
+    ):  # fmt: skip
+        paths.blocklist.unlink(missing_ok=True)
+        _ungranted(paths)
+        if tenant == "owner-9":
+            _granted(paths, CAMPAIGN_CREATE_CAP)
+        acted = await full_box.acts(tenant, cut, by)
+        assert acted == (StopOutcome.FAILED, code, False), f"{befell}, it ended {acted}"
+
+
+async def test_an_asker_reads_at_its_turn_as_its_door_reads_it(
+    sign_up: _SignUp, token_box: _TokenBox
+) -> None:
+    # The host, an owner and a delegate granted before its first sign-in (which opens no row of its
+    # own) read as their sessions do; then a right granted since applies, a token revoked since
+    # refuses, and the terminal's reads no grant or block.
+    paths, bundle = token_box.paths, cast(IdentityBundle, app.state.identity_bundle)
+
+    async def signed(who: str) -> IdentityContext:
+        _, session = await sign_up.sign_in(who)
+        came = None if session is None else identity_of_carrier(Carrier("cookie", session), bundle)
+        assert came is not None, f"guard: {who} signed in to no session"
+        return came
+
+    def read(who: IdentityContext) -> tuple[object, ...]:
+        principal = acting_principal(who).id
+        return who.user_id, who.tenant_id, principal, who.capabilities, who.access_state, who.host
+
+    host, owner = await signed("root"), await signed("owner")
+    delegate_id = derive_user_id("https://accounts.example", "dele")
+    _granted(paths, CAMPAIGN_CREATE_CAP, by=owner.user_id, to=delegate_id)
+    delegate = await signed("dele")
+    own_row = UserStore(tenant_workspace(paths.projects_root, delegate_id)).load()
+    assert own_row is None and host.host, "guard: not the host, an owner and a rowless delegate"
+    for came in (host, owner, delegate):
+        at_turn = identity_of_asker(Asker.of(came), Door.API, paths)
+        assert read(at_turn) == read(came), f"{acting_principal(came).id} moved by its turn"
+    _granted(paths, CAMPAIGN_CREATE_CAP, CAMPAIGN_RUN_CAP, by=owner.user_id, to=delegate_id)
+    grown = (
+        identity_of_asker(Asker.of(delegate), Door.API, paths).capabilities - delegate.capabilities
+    )
+    assert grown == frozenset({CAMPAIGN_RUN_CAP}), "a right granted since did not apply"
+    scopes = frozenset({CAMPAIGN_CREATE_CAP})
+    _, token = mint_token(paths.tokens, user_id=owner.user_id, name="ci", scopes=scopes)
+    bearer = Asker(owner.user_id, "bearer", token.id)
+    assert identity_of_asker(bearer, Door.API, paths).capabilities == scopes, (
+        "a token outgrew its scopes"
+    )
+    assert revoke_token(paths.tokens, user_id=owner.user_id, token_id=token.id)
+    with pytest.raises(UnauthorizedError) as refused:
+        identity_of_asker(bearer, Door.API, paths)
+    assert refused.value.code == "token_revoked", "a token revoked since still acted"
+    for torn in (paths.grants, paths.blocklist):
+        write_bytes(torn, b"")
+    terminal = default_identity("writer-1")
+    assert identity_of_asker(Asker.of(terminal), Door.TERMINAL, paths) == terminal, (
+        "a grant was read for it"
+    )
+
+
+def test_a_launch_asked_with_no_sign_in_acts_at_its_turn_only_where_its_door_still_admits_one(
+    token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A row is the door it was asked through, whether the API's auth is off at its turn, and
+    # whether it acts there as the tenant it names (the terminal is the box's own).
+    unsigned = Asker("eve-id", None, None)
+    for door, signing, acts in (
+        (Door.API, "on", False),
+        (Door.API, "off", True),
+        (Door.TERMINAL, "on", True),
+        (Door.HOST, "on", True),
+    ):
+        monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", signing)
+        try:
+            acted = identity_of_asker(unsigned, door, token_box.paths) == default_identity("eve-id")
+        except UnauthorizedError:
+            acted = False
+        assert acted is acts, f"asked through {door} with auth {signing}, it acted: {acted}"
+
+
+def test_a_delegates_token_dies_with_its_grant(token_box: _TokenBox) -> None:
+    paths = token_box.paths
+    _owned(paths, "owner-9")
+    _granted(paths, CAMPAIGN_STEP_CAP)
+    delegate = account_identity(token_box.writer, paths)
+    assert acting_principal(delegate).id != delegate.user_id, "guard: not a delegate"
+    secret = account.mint_token(build_stores(delegate, root=fact_root()), "ci", ["step"]).secret
+
+    def tenant() -> object:
+        me = _bearer(secret).get("/api/v1/auth/me")
+        return me.json().get("tenant_id") if me.status_code == 200 else me.status_code
+
+    assert tenant() == "owner-9", "a delegate's token did not act in its delegator's account"
+    _ungranted(paths)
+    assert tenant() != "owner-9", "a delegate's token outlived its grant in its delegator's account"
+
+
 async def test_a_hosts_token_is_refused_auth_on_or_off_and_two_credentials_at_once_are_refused(
     sign_up: _SignUp, token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -5438,16 +5966,17 @@ async def test_the_mcp_door_over_http_serves_a_session_to_the_bearer_that_opened
             assert refused.status_code in (401, 404), f"{who} was served a session it never opened"
 
 
-def _door_on_tokens(monkeypatch: pytest.MonkeyPatch, tokens: int) -> Any:
-    """An `HttpDoor` and the app mounting it, its caller the `x-who`'th of *tokens* tokens."""
+def _tokens(count: int) -> list[IdentityContext]:
+    return [dataclasses.replace(_who("ada"), token_id=f"tok-{i}") for i in range(count)]
+
+
+def _door_on(monkeypatch: pytest.MonkeyPatch, identities: list[IdentityContext]) -> Any:
+    """An `HttpDoor` and the app mounting it, its caller the `x-who`'th of *identities*."""
     from promptpotter.presentation.mcp.server import HttpDoor
 
     monkeypatch.setattr(settings_mod.settings, "ALLOWED_ORIGINS", "http://testserver")
     door = HttpDoor()
-    callers = [
-        Caller(workspace(dataclasses.replace(_who("ada"), token_id=f"tok-{i}")))
-        for i in range(tokens)
-    ]
+    callers = [Caller(workspace(identity)) for identity in identities]
 
     async def mounted(scope: Scope, receive: Receive, send: Send) -> None:
         scope["state"] = {"caller": callers[int(dict(scope["headers"])[b"x-who"])]}
@@ -5510,7 +6039,7 @@ async def _mcp_opened(http: httpx.AsyncClient, who: int) -> dict[str, str]:
 async def test_the_mcp_doors_managers_leave_once_their_sessions_end(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    door, mounted = _door_on_tokens(monkeypatch, 50)
+    door, mounted = _door_on(monkeypatch, _tokens(50))
     async with door.running(), _mcp_client(mounted) as http:
         for who in range(50):
             session = await _mcp_opened(http, who)
@@ -5522,7 +6051,7 @@ async def test_the_mcp_doors_managers_leave_once_their_sessions_end(
 async def test_an_mcp_session_the_sdk_expired_idle_leaves_the_doors_table(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    door, mounted = _door_on_tokens(monkeypatch, 2)
+    door, mounted = _door_on(monkeypatch, _tokens(2))
     async with door.running(), _mcp_client(mounted) as http:
         idle = await _mcp_opened(http, 0)
         [held] = door._managers.values()
@@ -5533,6 +6062,31 @@ async def test_an_mcp_session_the_sdk_expired_idle_leaves_the_doors_table(
         listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
         assert (await http.post("/", json=listing, headers=idle)).status_code == 404, (
             "the door dropped a session the SDK still serves"
+        )
+
+
+async def test_a_delegate_is_never_served_the_mcp_session_another_delegate_of_its_account_opened(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Signed in by cookie on equal grants, two delegates differ only in who acts.
+    delegates = [
+        dataclasses.replace(
+            _who("ada"),
+            carried_by="cookie",
+            capabilities=OWNER_COMMAND_CAPABILITIES,
+            claims={"principal": principal, "delegated_by": "ada"},
+        )
+        for principal in ("bob", "cy")
+    ]
+    door, mounted = _door_on(monkeypatch, delegates)
+    async with door.running(), _mcp_client(mounted) as http:
+        bobs = await _mcp_opened(http, 0)
+        initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+        await http.post("/", json=initialized, headers=bobs)
+        listing = {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}
+        borrowed = await http.post("/", json=listing, headers={**bobs, "x-who": "1"})
+        assert borrowed.status_code == 404, (
+            "a delegate was served another delegate's session, its acts filed as that delegate's"
         )
 
 

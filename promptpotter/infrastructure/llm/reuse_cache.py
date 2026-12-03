@@ -136,6 +136,7 @@ class LLMReuseCache:
                     usage,
                     model=banked.model or model,
                     provider=provider,
+                    served_by=banked.served_by,
                     cost_usd=banked.cost_usd,
                     recorded=None,
                 ),

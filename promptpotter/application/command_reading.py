@@ -80,10 +80,11 @@ def _on_cycle(
 ) -> tuple[tuple[TaskStatus, str, tuple[NextAct, ...]], ArmsHold | None]:
     """One job's task status, its words and the acts past them, with its cycle's hold while its
     run waits on an answer.
-    Released, it reads as its cycle's stop since its launch, else as the ending its release filed
-    (`JobRegistry.refusal`, what ended it unsaid by its run), else as returned."""
+    No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else
+    as the ending its release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its
+    producer's death included), else as returned."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
-    if not job.released:
+    if jobs.in_flight(job):
         if hop is None or state is None or state.run_phase is not RunPhase.GATE:
             return ("working", f"{job.what}: {job.stage}", ()), None
         held = f"{job.what}: holding at a gate for its answer"

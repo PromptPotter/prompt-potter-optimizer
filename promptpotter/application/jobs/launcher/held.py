@@ -20,6 +20,7 @@ from promptpotter.infrastructure.store.io import open_append
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.root import Root, SendPacings
 from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.shared.identity import IdentityContext
 
 # The module a detached run's process runs (`runner/entry.py::run_job`): a name, never an import,
 # since the run sits above its launch.
@@ -27,8 +28,10 @@ RUN_PROCESS = "promptpotter.application.runner.entry"
 
 
 class JobSpec(LaunchedAs):
-    """Admitted, held and its cycle on disk: the run its process opens (`run_job`)."""
+    """Admitted, held and its cycle on disk: the run its process opens (`run_job`) at once, as
+    who admitted it."""
 
+    identity: IdentityContext
     hop: CycleHop
     mode: RunMode
     budget: HeldBudget
@@ -38,7 +41,6 @@ def launched_as(stores: Stores, jobs_dir: Path, job_id: str) -> LaunchedAs:
     """*job_id* as *stores* would act it in a process of its own."""
     return LaunchedAs(
         job_id=job_id,
-        identity=stores.identity,
         jobs_dir=jobs_dir,
         projects_root=stores.projects_root,
         shared_root=stores.shared_root,
@@ -47,11 +49,11 @@ def launched_as(stores: Stores, jobs_dir: Path, job_id: str) -> LaunchedAs:
     )
 
 
-def stores_of(spec: LaunchedAs) -> Stores:
-    """The stores *spec*'s admitting process addressed, rebuilt in the job's own: its door, so its
-    sends pace under the install's caps as the server's do."""
+def stores_of(spec: LaunchedAs, identity: IdentityContext) -> Stores:
+    """The stores *spec*'s admitting process addressed, rebuilt in the job's own for *identity*:
+    its door, so its sends pace under the install's caps as the server's do."""
     return build_stores(
-        spec.identity,
+        identity,
         root=Root(spec.shared_root.parent, SendPacings(settings.RATE_LIMITS)),
         projects_root=spec.projects_root,
         install_datasets_root=spec.install_datasets_root,

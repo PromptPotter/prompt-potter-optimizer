@@ -5,7 +5,6 @@ import functools
 from collections.abc import Callable
 from pathlib import Path
 
-from promptpotter.application.jobs.holds import reap_dead_runs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import PRODUCERS_DIR, jobs_dir
 from promptpotter.connectors import CONNECTORS
@@ -103,12 +102,13 @@ def sweep_dead_cycles(projects_root: Path) -> None:
 
 
 def sweep(projects_root: Path) -> None:
-    """Every reclaim of what a dead producer left: no read stamps or deletes any of it, and only
-    this releases its runs (`reap_dead_runs`), then its containers and its lock."""
+    """Every reclaim of what a dead producer left: no read stamps or deletes any of it, nor waits
+    on it. This files its runs' ends (`JobRegistry.reap_orphans`), which held nothing from its
+    death on, then reclaims its containers and its lock."""
 
     def orphans() -> list[str]:
         undeleted = reclaim_orphan_sandboxes(projects_root)
-        reap_dead_runs(projects_root, JobRegistry.attach(jobs_dir(projects_root)))
+        JobRegistry.attach(jobs_dir(projects_root)).reap_orphans()
         # Off every loop: each door offloads the sweep.
         asyncio.run(
             reap_dead_producers(

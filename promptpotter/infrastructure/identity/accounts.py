@@ -6,8 +6,8 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from promptpotter.config.paths import ACCOUNTS_LOCK
-from promptpotter.config.settings import LOCK_TIMEOUT, settings
-from promptpotter.domain.command_kinds import NextAct
+from promptpotter.config.settings import LOCK_TIMEOUT, auth_is_open, settings
+from promptpotter.domain.command_kinds import Door, NextAct
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import (
     IdentityPaths,
@@ -26,7 +26,13 @@ from promptpotter.infrastructure.identity.oidc import (
     SignInClient,
     load_provider_config,
 )
-from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, token_of
+from promptpotter.infrastructure.identity.tokens import (
+    TOKEN_CHARS,
+    TOKEN_PREFIX,
+    ApiToken,
+    account_tokens,
+    token_of,
+)
 from promptpotter.infrastructure.store.io import held_lock, move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
@@ -36,10 +42,12 @@ from promptpotter.shared.identity import (
     OWNER_COMMAND_CAPABILITIES,
     TERMINAL_IDENTITY_ID,
     AccessState,
+    Asker,
     Carrier,
     IdentityContext,
     TenantId,
     UserId,
+    default_identity,
     safe_name,
 )
 
@@ -138,8 +146,8 @@ def build_identity_bundle(paths: IdentityPaths) -> IdentityBundle:
     )
 
 
-def resolve_access_state(email: str | None, bundle: IdentityBundle) -> AccessState:
-    return "blocked" if check_blocklist(bundle.paths.blocklist, email).blocked else "active"
+def resolve_access_state(email: str | None, paths: IdentityPaths) -> AccessState:
+    return "blocked" if check_blocklist(paths.blocklist, email).blocked else "active"
 
 
 def _session_capabilities(access_state: AccessState) -> frozenset[str]:
@@ -149,19 +157,15 @@ def _session_capabilities(access_state: AccessState) -> frozenset[str]:
 
 
 def _delegated_identity(
-    presented: IdentityContext, grant: PrincipalGrant, bundle: IdentityBundle
+    presented: IdentityContext, grant: PrincipalGrant, paths: IdentityPaths
 ) -> IdentityContext:
-    delegator = (
-        None
-        if grant.is_denied
-        else UserStore(tenant_workspace(bundle.paths.projects_root, grant.delegated_by)).load()
-    )
+    delegator = None if grant.is_denied else _user(paths, grant.delegated_by)
     if delegator is None:
         # A sub-principal's entitlement IS its grant, never the blocklist: revoked reads blocked,
         # and so does a grant onto no standing account, whose first act would open it.
         return replace(presented, access_state="blocked", capabilities=frozenset())
     # A delegate stands on its delegator's access: blocking the delegator blocks it (bl4.B7).
-    access_state = resolve_access_state(delegator.email, bundle)
+    access_state = resolve_access_state(delegator.email, paths)
     return replace(
         presented,
         user_id=UserId(grant.delegated_by),
@@ -176,20 +180,24 @@ def _delegated_identity(
     )
 
 
-def account_identity(presented: IdentityContext, bundle: IdentityBundle) -> IdentityContext:
-    """THE builder of who an account is, both doors': *presented* names the account as its door
+def account_identity(presented: IdentityContext, paths: IdentityPaths) -> IdentityContext:
+    """THE builder of who an account is, every door's: *presented* names the account as its door
     read it, and its grant, its delegated path, its access state and its host are read here."""
-    grant = read_grant(bundle.paths.grants, presented.user_id)
+    grant = read_grant(paths.grants, presented.user_id)
     if grant is not None:
         # A delegate is never the host, whoever delegated it.
-        return _delegated_identity(presented, grant, bundle)
-    access_state = resolve_access_state(presented.email, bundle)
+        return _delegated_identity(presented, grant, paths)
+    access_state = resolve_access_state(presented.email, paths)
     return replace(
         presented,
         access_state=access_state,
         capabilities=_session_capabilities(access_state),
         host=is_host_account(presented.user_id, presented.email),
     )
+
+
+def _user(paths: IdentityPaths, user_id: str) -> User | None:
+    return UserStore(tenant_workspace(paths.projects_root, user_id)).load()
 
 
 def identity_of_session(data: SessionData, bundle: IdentityBundle) -> IdentityContext:
@@ -201,7 +209,7 @@ def identity_of_session(data: SessionData, bundle: IdentityBundle) -> IdentityCo
             provider=data.provider,
             claims={"subject": data.subject},
         ),
-        bundle,
+        bundle.paths,
     )
 
 
@@ -212,21 +220,35 @@ _LIVE_TOKEN = NextAct(
 
 
 def _token_identity(carrier: Carrier, bundle: IdentityBundle) -> IdentityContext:
-    """The token's account as a session of it reads, narrowed to the token's scopes; never the
-    host's, whose exemption from every bucket never rides a bearer."""
     if not carrier.key.startswith(TOKEN_PREFIX) or len(carrier.key) != TOKEN_CHARS:
         raise UnauthorizedError(
             "That bearer is no PromptPotter token.",
             code="token_malformed",
             next_acts=(_LIVE_TOKEN,),
         )
-    token = token_of(bundle.paths.tokens, carrier.key)
-    user = (
-        None
-        if token is None
-        else UserStore(tenant_workspace(bundle.paths.projects_root, token.user_id)).load()
+    return _token_account(token_of(bundle.paths.tokens, carrier.key), bundle.paths)
+
+
+def _named(paths: IdentityPaths, principal: str) -> IdentityContext | None:
+    """*principal* as its door names it: by its own id, even a delegate's, whose sign-in opened no
+    row of its own (it arrives in its delegator's), with the email its row holds where it has one;
+    ``None`` where it is neither an account here nor granted into one."""
+    row = _user(paths, principal)
+    if row is None and read_grant(paths.grants, principal) is None:
+        return None
+    return IdentityContext(
+        user_id=UserId(principal),
+        tenant_id=TenantId(principal if row is None else row.tenant_id),
+        email=None if row is None else row.email,
     )
-    if token is None or user is None:
+
+
+def _token_account(token: ApiToken | None, paths: IdentityPaths) -> IdentityContext:
+    """The account of the principal that minted it as a session of it reads, narrowed to the
+    token's scopes: a delegate's dies with its grant. Never the host's, whose exemption from every
+    bucket never rides a bearer."""
+    named = None if token is None else _named(paths, token.user_id)
+    if token is None or named is None:
         raise UnauthorizedError(
             "That token names no account here.", code="token_unknown", next_acts=(_LIVE_TOKEN,)
         )
@@ -236,12 +258,7 @@ def _token_identity(carrier: Carrier, bundle: IdentityBundle) -> IdentityContext
             code="token_revoked",
             next_acts=(_LIVE_TOKEN,),
         )
-    account = account_identity(
-        IdentityContext(
-            user_id=UserId(user.user_id), tenant_id=TenantId(user.tenant_id), email=user.email
-        ),
-        bundle,
-    )
+    account = account_identity(named, paths)
     if account.host:
         raise UnauthorizedError(
             "The host acts through its own browser or terminal, never a bearer.",
@@ -260,6 +277,32 @@ def identity_of_carrier(carrier: Carrier, bundle: IdentityBundle) -> IdentityCon
         data = bundle.session_store.read(carrier.key)
         identity = None if data is None else identity_of_session(data, bundle)
     return None if identity is None else replace(identity, carried_by=carrier.kind)
+
+
+def identity_of_asker(asker: Asker, door: Door, paths: IdentityPaths) -> IdentityContext:
+    """THE door of an act kept past its request (a queued launch's, at its turn): its asker's
+    account as it stands now, read as its *door* reads it now, so a right granted since applies and
+    one cut since is gone, and a token revoked since refuses. With no carrier it is the box's own
+    process (the terminal, a host's), acting as the tenant it names; through the API only while
+    its auth is off, as `deps.py::resolve_identity` reads it, else refused."""
+    if asker.carried_by is None:
+        if door is Door.API and not auth_is_open():
+            raise UnauthorizedError(
+                "This launch was asked with no sign-in, which this server now requires.",
+                code="sign_in_required",
+            )
+        return default_identity(asker.principal)
+    if asker.token_id is not None:
+        token = next(
+            (t for t in account_tokens(paths.tokens, asker.principal) if t.id == asker.token_id),
+            None,
+        )
+        return replace(_token_account(token, paths), carried_by=asker.carried_by)
+    if (named := _named(paths, asker.principal)) is None:
+        raise UnauthorizedError(
+            f"The account {asker.principal!r} that asked is gone.", code="account_gone"
+        )
+    return replace(account_identity(named, paths), carried_by=asker.carried_by)
 
 
 def still_carried(opened: IdentityContext, carrier: Carrier, bundle: IdentityBundle) -> bool:

@@ -145,6 +145,8 @@ def build_stores(
     home = archive_home(identity, settings.SHARED_ARCHIVE, shared_root=shared)
     owner_dir = tenant_workspace(shared, identity.tenant_id)
     commands = CommandLog(owner_dir, root.jobs_dir)
+    # The account's, never a sandbox's: an L4 inner run spends from the wallet of its owner.
+    charges = ChargeBook(owner_dir)
     return Stores(
         base_dir=tenant_dir,
         account=open_account(identity, root, inside, reaches),
@@ -162,16 +164,15 @@ def build_stores(
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
         ruler=RulerStore(owner_dir),
-        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, inside, reaches),
+        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         drafts=DraftStore(tenant_dir),
         archive=MeasurementArchive.at(home.root),
         optimizer_reuse=LLMReuseCache(home.root, paths.OPTIMIZER_REUSE_DIR),
         judge_reuse=LLMReuseCache(home.root, paths.JUDGE_REUSE_DIR),
         users=UserStore(tenant_dir),
-        # The account's, never a sandbox's: an L4 inner run spends from the wallet of its owner.
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),
-        charges=ChargeBook(owner_dir),
+        charges=charges,
         commands=commands,
     )
 

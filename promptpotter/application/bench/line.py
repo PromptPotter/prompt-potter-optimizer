@@ -749,7 +749,7 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
     line = stores.campaigns.line(campaign.root_hop)
     closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
     return LineOutlay(
-        search_usd=stores.campaigns.read(campaign.root_hop, LINE_SPEND).spend.search_incurred_usd,
+        search_usd=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend.search_incurred_usd,
         worked_s=worked_seconds([*line_launches(stores, campaign), closing]),
     )
 
@@ -757,7 +757,7 @@ def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
 def _bench_counted(stores: Stores, hop: CycleHop) -> Budget:
     """The cycle's bench bucket as its own ledger folds it: the run's rollup is a snapshot each
     bank replaces, so two reads of one never move."""
-    spend = stores.campaigns.read(hop, CYCLE_SPEND).spend
+    spend = stores.campaigns.spend(hop, CYCLE_SPEND).spend
     bench = spend.by_kind["bench"]
     return Budget.amount(bench.incurred_usd, bench.input_tokens + bench.output_tokens)
 
@@ -880,7 +880,7 @@ def bench_line(
         held_out=len(drawn.bench_ids),
         instrument_id=drawn.instrument_id,
         run=run,
-        spend=stores.campaigns.read(campaign.root_hop, LINE_SPEND).spend,
+        spend=stores.campaigns.spend(campaign.root_hop, LINE_SPEND).spend,
         files=CommandKind.HELD_OUT in filable(stores.identity),
     )
 

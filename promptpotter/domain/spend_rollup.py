@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import get_args
+from typing import NamedTuple, get_args
 
 from pydantic import (
     Field,
@@ -22,10 +22,11 @@ from promptpotter.domain.money_text import (
     replay_text,
     usd_text,
 )
-from promptpotter.domain.records.money import TokenUsageRecord
+from promptpotter.domain.records.money import CallPrice, TokenUsageRecord
 from promptpotter.domain.spend import (
     METER_KINDS,
     NESTED_NODE_PREFIX,
+    NOTHING_METERED,
     SEARCH_KINDS,
     SPEND_KIND_LABELS,
     Budget,
@@ -97,25 +98,24 @@ class SpendBucket(StrictModel):
             return reading
         return reading.model_copy(update={"badge": f"{reading.badge} ·w{self.cache_write_tokens}"})
 
-    def bank(self, record: TokenUsageRecord) -> None:
-        price = record.price
-        usd = price.bill_or_rate_usd
-        in_tok = int(record.input_tokens)
-        out_tok = int(record.output_tokens)
+    def bank(self, part: Part, price: CallPrice, *, billed: bool) -> None:
+        usd = price.usd
+        in_tok = part.input_tokens
+        out_tok = part.output_tokens
 
         if usd is not None:
             self.incurred_usd = round(self.incurred_usd + usd, 6)
         elif in_tok or out_tok:
             self.incurred_unpriced_tokens += in_tok + out_tok
 
-        if record.bill is not None:
+        if billed:
             self.input_tokens += in_tok
             self.output_tokens += out_tok
             # A sum over the parts REPORTED: an unreported part adds nothing, so each is a lower bound.
-            self.reasoning_tokens += record.reasoning_tokens or 0
+            self.reasoning_tokens += part.reasoning_tokens or 0
             # Billed side only: a replay's cache tokens would report a prefix holding on calls never made.
-            self.cache_read_tokens += record.cache_read_tokens or 0
-            self.cache_write_tokens += record.cache_write_tokens or 0
+            self.cache_read_tokens += part.cache_read_tokens or 0
+            self.cache_write_tokens += part.cache_write_tokens or 0
             if price.cost_usd is not None:
                 self.used_usd = round(self.used_usd + price.cost_usd, 6)
             elif price.rate_priced_usd is not None:
@@ -136,15 +136,29 @@ def _bucket_per_kind() -> dict[TokenUsageKind, SpendBucket]:
     return {kind: SpendBucket() for kind in get_args(TokenUsageKind.__value__)}
 
 
-def _bank_into[K](buckets: dict[K, SpendBucket], key: K, record: TokenUsageRecord) -> None:
-    spend_slot(buckets, key, SpendBucket).bank(record)
+class Part(NamedTuple):
+    """One send's part or replay as a rollup banks it, its price aside: a sent part's is its bill's
+    on the account's book (`priced_spend`), a replay's its own."""
 
+    node: str
+    role: MeasurementRole | None
+    input_tokens: int
+    output_tokens: int
+    reasoning_tokens: int | None
+    cache_read_tokens: int | None
+    cache_write_tokens: int | None
 
-def _copied[K](buckets: dict[K, SpendBucket], key: K) -> dict[K, SpendBucket]:
-    out = dict(buckets)
-    if (bucket := out.get(key)) is not None:
-        out[key] = bucket.model_copy()
-    return out
+    @classmethod
+    def of(cls, record: TokenUsageRecord) -> Part:
+        return cls(
+            record.node,
+            record.role,
+            record.input_tokens,
+            record.output_tokens,
+            record.reasoning_tokens,
+            record.cache_read_tokens,
+            record.cache_write_tokens,
+        )
 
 
 def _absorb_into[K](buckets: dict[K, SpendBucket], other: Mapping[K, SpendBucket]) -> None:
@@ -182,24 +196,18 @@ class SpendRollup(StrictModel):
     ) -> dict[TokenUsageKind, SpendBucket]:
         return _bucket_per_kind() | held
 
-    def bank(self, record: TokenUsageRecord) -> None:
-        self.by_kind[record.price.kind].bank(record)
-        if record.node.startswith(NESTED_NODE_PREFIX):
-            _bank_into(self._by_nested_node, record.node.removeprefix(NESTED_NODE_PREFIX), record)
+    def bank(self, part: Part, kind: TokenUsageKind, price: CallPrice, *, billed: bool) -> None:
+        """*part* at *price*, filed as *kind*; *billed* where a bill closed it, not a replay."""
+        buckets = [self.by_kind[kind]]
+        if part.node.startswith(NESTED_NODE_PREFIX):
+            node = part.node.removeprefix(NESTED_NODE_PREFIX)
+            buckets.append(spend_slot(self._by_nested_node, node, SpendBucket))
         else:
-            _bank_into(self._by_node, record.node, record)
-            _bank_into(self._by_role, record.role, record)
+            buckets.append(spend_slot(self._by_node, part.node, SpendBucket))
+            buckets.append(spend_slot(self._by_role, part.role, SpendBucket))
+        for bucket in buckets:
+            bucket.bank(part, price, billed=billed)
         self._retotal()
-
-    def banked(self, record: TokenUsageRecord) -> SpendRollup:
-        """*record* banked into a copy whose touched buckets are copied first: the rest is shared."""
-        node = record.node.removeprefix(NESTED_NODE_PREFIX)
-        out = self.model_copy(update={"by_kind": _copied(self.by_kind, record.price.kind)})
-        out._by_role = _copied(self._by_role, record.role)
-        out._by_node = _copied(self._by_node, node)
-        out._by_nested_node = _copied(self._by_nested_node, node)
-        out.bank(record)
-        return out
 
     def absorb(self, other: SpendRollup) -> None:
         _absorb_into(self.by_kind, other.by_kind)
@@ -402,12 +410,13 @@ class StopSpend(FrozenModel):
         return lines
 
 
-def metered(record: TokenUsageRecord, meter: CeilingMeter) -> tuple[float | None, int]:
-    """ONE call as a ceiling of *meter* counts it: USD ``None`` where nothing prices it."""
-    price = record.price
-    if price.kind not in METER_KINDS[meter]:
-        return 0.0, 0
-    if record.bill is None:
-        return meter_usd(meter, sent=0.0, incurred=price.bill_or_rate_usd), 0
-    usd = price.bill_or_rate_usd
-    return meter_usd(meter, sent=usd, incurred=usd), record.input_tokens + record.output_tokens
+def metered(
+    kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool
+) -> Budget:
+    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: no
+    USD where nothing prices it (its hold's bound holds it, `Money.unpriced`), and a replay's
+    tokens none, which no wallet paid."""
+    if kind not in METER_KINDS[meter]:
+        return NOTHING_METERED
+    usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)
+    return Budget.amount(0.0 if usd is None else usd, tokens if billed else 0)

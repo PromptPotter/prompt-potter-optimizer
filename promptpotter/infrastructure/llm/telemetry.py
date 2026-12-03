@@ -1,10 +1,18 @@
 from __future__ import annotations
 
+import math
+
 from promptpotter.domain.cycle_state import PRICED_KEYS
-from promptpotter.domain.records.money import Bill, CallPrice, PricedKeyRecord, TokenUsageRecord
+from promptpotter.domain.records.money import (
+    CallPrice,
+    PricedKeyRecord,
+    PriceRead,
+    SentPart,
+    TokenUsageRecord,
+)
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
-from promptpotter.infrastructure.llm.pricing import compute_usd
+from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import write_lock
 from promptpotter.infrastructure.store.layout import CampaignLayout
@@ -36,19 +44,12 @@ def bound_round() -> int:
     return round_num
 
 
-def rate_priced_usd(
-    usage: TokenAccount,
-    *,
-    model: str | None,
-    provider: str | None,
-    cost_usd: float | None,
-    recorded: float | None = None,
-) -> float | None:
-    if cost_usd is not None:
-        return None
-    if recorded is not None:
-        return recorded
-    return compute_usd(
+def _at_our_rate(
+    usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None
+) -> tuple[float, str] | None:
+    """OUR price of a send no bill reports, and who priced it: its (provider, model) pair's rate,
+    else on OpenRouter the row of the host that served it on the route's listing."""
+    usd = compute_usd(
         model,
         usage.input,
         usage.output,
@@ -56,6 +57,16 @@ def rate_priced_usd(
         cache_read_tokens=usage.cache_read or 0,
         cache_write_tokens=usage.cache_write or 0,
     )
+    if usd is not None:
+        return usd, f"{provider}/{model}"
+    if model is None or served_by is None or (provider or "").lower() != "openrouter":
+        return None
+    listed = listed_price(model, served_by, input_tokens=usage.input, output_tokens=usage.output)
+    return None if listed is None else (listed[0], f"{listed[1]} on OpenRouter's listing")
+
+
+def _measured(usd: float | None) -> bool:
+    return usd is not None and math.isfinite(usd) and usd >= 0
 
 
 def call_price(
@@ -64,19 +75,53 @@ def call_price(
     *,
     model: str | None,
     provider: str | None,
+    served_by: str | None,
     cost_usd: float | None,
     recorded: float | None,
 ) -> CallPrice:
-    """Priced once, here: readers sum the stamp, so a rate refresh rewrites nothing."""
-    return CallPrice(
-        kind=filed_kind(kind),
+    """Priced once, here: readers sum the stamp, so a rate refresh rewrites nothing. *cost_usd* is
+    what the reply said it billed, *recorded* the rate a replayed row filed; a said cost that reads
+    as none (below zero, not finite) is kept as said and the call priced as one that reported none."""
+    said = None if cost_usd is None or _measured(cost_usd) else repr(cost_usd)
+
+    def priced(read: PriceRead, usd: float | None, priced_by: str | None = None) -> CallPrice:
+        return CallPrice(
+            kind=filed_kind(kind),
+            model=model,
+            provider=provider,
+            read=read,
+            usd=usd,
+            priced_by=priced_by,
+            said=said,
+        )
+
+    if _measured(cost_usd):
+        return priced("reported", cost_usd)
+    if _measured(recorded):
+        return priced("rate_priced", recorded)
+    rated = _at_our_rate(usage, model=model, provider=provider, served_by=served_by)
+    return priced("unread", None) if rated is None else priced("rate_priced", *rated)
+
+
+def rate_priced_usd(
+    usage: TokenAccount,
+    *,
+    model: str | None,
+    provider: str | None,
+    served_by: str | None,
+    cost_usd: float | None,
+) -> float | None:
+    """What a backend's step stamps on its row: the price `call_price` reads the step at, where
+    our rate prices it."""
+    return call_price(
+        "backend",
+        usage,
         model=model,
         provider=provider,
+        served_by=served_by,
         cost_usd=cost_usd,
-        rate_priced_usd=rate_priced_usd(
-            usage, model=model, provider=provider, cost_usd=cost_usd, recorded=recorded
-        ),
-    )
+        recorded=None,
+    ).rate_priced_usd
 
 
 def emit_replay_usage(
@@ -100,12 +145,13 @@ def token_usage_record(
     node: str,
     usage: TokenAccount,
     duration_s: float,
-    money: Bill | CallPrice,
+    money: SentPart | CallPrice,
     served_by: str | None,
     sent_at: str | None = None,
 ) -> TokenUsageRecord:
     """Filed once, on the ledger its run bound; a nested run's names how its root files it."""
     book = run_scope().book
+    replay = isinstance(money, CallPrice)
     return TokenUsageRecord(
         node=node,
         served_by=served_by,
@@ -118,7 +164,7 @@ def token_usage_record(
         duration_s=float(duration_s),
         sent_at=sent_at,
         money=money,
-        root_filing=None if book is None else book.root_filing(),
+        root_filing=None if book is None else book.root_filing(replay=replay),
         round=current_round(),
         role=cand.role if (cand := run_scope().measured) else None,
     )

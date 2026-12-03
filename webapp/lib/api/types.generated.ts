@@ -3724,7 +3724,7 @@ export interface DraftCampaignWire {
   dependencies: DraftDependency[];
   /** The server's mint gate, recomputed on every draft response. */
   readiness: OriginReadiness;
-  /** `admit_launch`'s refusal of Start at the declared budget, its
+  /** `launch_refusal`'s refusal of Start at the declared budget, its
    * `LaunchRefusalReason` in `details.reason`; null where it admits. */
   launch_refusal: Refusal | null;
   /** One plain sentence restating what this draft would run, for a surface to say. */
@@ -5832,7 +5832,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5240fb32056406be";
+export const SERVED_CONTRACT = "a446195216daae6c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

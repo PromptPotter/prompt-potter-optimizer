@@ -86,11 +86,16 @@ def in_flight(jobs_dir: Path, job: Job) -> bool:
 
 
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
-    """The job *hold* names is no longer in flight. A hold no job names (the cycle lock alone)
-    ends only at its run boundary's void."""
+    """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money
+    (`ChargeBook.money`) in the same read, its end filed or not. A hold no job names (the cycle
+    lock alone) ends only at its run boundary's void; one whose job does not load is held, as no
+    job is known dead for it (`JobRegistry.unloadable` names it)."""
     if hold is None:
         return False
-    job = read_job(job_path(jobs_dir, hold))
+    try:
+        job = read_job(job_path(jobs_dir, hold))
+    except FileUnreadableError:
+        return False
     return job is None or not in_flight(jobs_dir, job)
 
 
@@ -125,7 +130,7 @@ def holder_of(jobs_dir: Path, cycle_dir: Path) -> CycleHolder | None:
     """Who holds the cycle: the live job whose hold its ledger names last, until that job's run
     declares itself; from then on, while the cycle lock is held."""
     held = read_line(cycle_dir, CYCLE_HOLDS)
-    job = None if held.claim is None else read_job(job_path(jobs_dir, held.claim.hold_id))
+    job = None if held.holder is None else read_job(job_path(jobs_dir, held.holder.hold_id))
     job = job if job is not None and in_flight(jobs_dir, job) else None
     if job is not None and not held.declared:
         return CycleHolder(job, declared=False)

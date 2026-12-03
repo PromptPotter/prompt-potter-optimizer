@@ -210,6 +210,11 @@ class Settings(EnvBlock):
 settings = Settings()
 
 
+def auth_is_open() -> bool:
+    """Only ever said: a box with no sign-in provider configured answers 401, never opens."""
+    return settings.PROMPTPOTTER_AUTH == "off"
+
+
 def non_utf8_encoding() -> str | None:
     name = codecs.lookup(locale.getpreferredencoding(False)).name
     return None if "utf-8" in name else name
@@ -222,6 +227,7 @@ __all__ = [
     "TERMS_VERSION",
     "EnvBlock",
     "Settings",
+    "auth_is_open",
     "non_utf8_encoding",
     "settings",
 ]

@@ -361,7 +361,7 @@ class ReadoutProjection(Projection):
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
         hop, config = self._bound.hop, self._res.cycle.config
-        for line in render_spend_breakdown(self._campaigns.read(hop, LEDGER_SPEND).spend):
+        for line in render_spend_breakdown(self._campaigns.spend(hop, LEDGER_SPEND).spend):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round and may have no scorer either.
         standing = self._cycle.standing

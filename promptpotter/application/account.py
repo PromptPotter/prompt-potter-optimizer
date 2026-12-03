@@ -659,7 +659,8 @@ def _tokens_file(stores: Stores) -> Path:
 
 def mint_token(stores: Stores, name: str, scope_names: Iterable[str]) -> MintedToken:
     """Its scopes are what the account may delegate and holds, so a bearer never outranks it; the
-    host mints none, as every request would refuse it (`accounts.py::account_identity`)."""
+    host mints none, as every request would refuse it (`accounts.py::account_identity`). It is
+    filed under who acts, so a delegate's dies with its grant (`accounts.py::_token_account`)."""
     if stores.identity.host:
         raise BadRequestError(
             "The host acts through its own browser or terminal, never a bearer.",
@@ -680,18 +681,21 @@ def mint_token(stores: Stores, name: str, scope_names: Iterable[str]) -> MintedT
             code="token_scope_unheld",
             next_acts=(NextAct(field="scopes", value="only what your account holds"),),
         )
+    # Its first act opens the account, so the bearer names one.
+    account_of(stores)
     secret, token = tokens.mint_token(
-        _tokens_file(stores),
-        # Its first act opens the account, so the bearer names one.
-        user_id=account_of(stores).user_id,
-        name=name,
-        scopes=scopes,
+        _tokens_file(stores), user_id=_holder(stores), name=name, scopes=scopes
     )
     return MintedToken(token=_entry(token), secret=secret)
 
 
+def _holder(stores: Stores) -> str:
+    """Whose tokens a caller mints, lists and revokes: its own, a delegate's never its delegator's."""
+    return acting_principal(stores.identity).id
+
+
 def account_tokens(stores: Stores) -> AccountTokens:
-    held = tokens.account_tokens(_tokens_file(stores), str(stores.identity.user_id))
+    held = tokens.account_tokens(_tokens_file(stores), _holder(stores))
     return AccountTokens(
         tokens=[_entry(token) for token in held],
         # The host mints none (`mint_token`), so it is offered no scope to mint with.
@@ -702,9 +706,7 @@ def account_tokens(stores: Stores) -> AccountTokens:
 
 
 def revoke_token(stores: Stores, token_id: str) -> None:
-    if not tokens.revoke_token(
-        _tokens_file(stores), user_id=str(stores.identity.user_id), token_id=token_id
-    ):
+    if not tokens.revoke_token(_tokens_file(stores), user_id=_holder(stores), token_id=token_id):
         raise NotFoundError(
             f"No live token {token_id!r} on your account.",
             code="token_not_found",

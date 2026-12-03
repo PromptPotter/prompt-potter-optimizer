@@ -330,9 +330,10 @@ INSTALL_KINDS: tuple[Kind, ...] = (
     # Today's launches are what the daily quota counts, so a reset keeps them.
     Kind("job", _INSTALL, f"{JOBS_DIR}/*.json", _SURVIVOR, JOB_ADAPTER),
     Kind("live-jobs index", _INSTALL, f"{JOBS_DIR}/{LIVE_JOBS_INDEX}", _SURVIVOR, LIVE_JOB_IDS),
-    # A queued launch's ask: it survives a restart, which the queue outlives.
+    # A queued launch's ask is run data (decisions.md § 0011): one a landing drops leaves its job
+    # read dead with its producer (`holders.py::in_flight`), which the sweep ends.
     Kind(
-        "queued launch", _INSTALL, f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", _SURVIVOR, QUEUED_LAUNCH
+        "queued launch", _INSTALL, f"{JOBS_DIR}/{QUEUED_JOBS_DIR}/*.json", Fate.RUN, QUEUED_LAUNCH
     ),
     Kind("ended job", _INSTALL, f"{JOBS_DIR}/{ENDED_JOBS_DIR}/*.json", Fate.RUN, JOB_ADAPTER),
     # Run data, never the job's: a survivor's model holds no served words.

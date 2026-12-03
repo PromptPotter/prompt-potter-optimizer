@@ -190,7 +190,6 @@ from promptpotter.application.inner.tasks import (
     inner_instrument_config,
 )
 from promptpotter.application.intelligence.indexes.sample import SampleIndex
-from promptpotter.application.jobs.holds import hold_on
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_contract import (
@@ -4008,11 +4007,9 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
     enter_cycle(opened)
     with scoped(account=stores):
         book = spend_book(1.0, metered_on=ledger.path)
-    hold_on(stores, opened.hop, book.hold_id, Budget())
+    stores.campaigns.file_holder(opened.hop, book.hold_id)
     bound = Budget(usd=0.25, tokens=0)
-    priceless = CallPrice(
-        kind="backend", model=None, provider=None, cost_usd=None, rate_priced_usd=None
-    )
+    priceless = CallPrice(kind="backend", model=None, provider=None, read="unread", usd=None)
     for cell, parent, on in (
         ("priceless-cell", book.hold_id, ledger.path),
         ("sibling-cell", None, stores.campaigns.ledger(sibling)),
@@ -4021,6 +4018,7 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
             stores.charges,
             Hold(
                 hold_id=cell,
+                on="account",
                 parent=parent,
                 key_source="host",
                 bound=bound,
@@ -4028,7 +4026,7 @@ def test_a_stopped_runs_stop_record_counts_its_priceless_cells_and_its_set_aside
                 node="cell",
                 ledger=stores.charges.held_on(on),
             ),
-            Bill(hold_id=cell, key_source="host", price=priceless, tokens=0),
+            Bill(hold_id=cell, part=0, key_source="host", price=priceless, tokens=0),
         )
     book.set_aside(0.125, 0, paid_by="host")
     with scoped(book=book):

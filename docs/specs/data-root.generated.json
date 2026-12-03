@@ -3644,186 +3644,6 @@
         "type": "object"
       }
     },
-    "queued launch": {
-      "fate": "SURVIVOR",
-      "patterns": [
-        "jobs/queued/*.json"
-      ],
-      "shape": {
-        "$defs": {
-          "Door": {
-            "description": "Where a call is filed, which its kind's `Press` admits or refuses (`CommandKind.pressed_at`).",
-            "enum": [
-              "api",
-              "terminal",
-              "host"
-            ],
-            "title": "Door",
-            "type": "string"
-          },
-          "IdentityContext": {
-            "properties": {
-              "access_state": {
-                "default": "active",
-                "enum": [
-                  "active",
-                  "blocked"
-                ],
-                "title": "Access State",
-                "type": "string"
-              },
-              "capabilities": {
-                "items": {
-                  "type": "string"
-                },
-                "title": "Capabilities",
-                "type": "array",
-                "uniqueItems": true
-              },
-              "carried_by": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "cookie",
-                      "bearer"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Carried By"
-              },
-              "claims": {
-                "additionalProperties": true,
-                "title": "Claims",
-                "type": "object"
-              },
-              "email": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Email"
-              },
-              "host": {
-                "default": false,
-                "title": "Host",
-                "type": "boolean"
-              },
-              "provider": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Provider"
-              },
-              "tenant_id": {
-                "title": "Tenant Id",
-                "type": "string"
-              },
-              "token_id": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Token Id"
-              },
-              "user_id": {
-                "title": "User Id",
-                "type": "string"
-              }
-            },
-            "required": [
-              "user_id",
-              "tenant_id"
-            ],
-            "title": "IdentityContext",
-            "type": "object"
-          }
-        },
-        "additionalProperties": false,
-        "description": "A queued launch's ask, filed beside its job (`config/paths.py::QUEUED_JOBS_DIR`) once its\ncommand is acked: the act a free slot runs in its own process (`JobRegistry.promote`), its\nasker long gone or not. It lives while its job is queued, and holds no credential.",
-        "properties": {
-          "command_id": {
-            "title": "Command Id",
-            "type": "string"
-          },
-          "door": {
-            "$ref": "#/$defs/Door"
-          },
-          "identity": {
-            "$ref": "#/$defs/IdentityContext"
-          },
-          "install_datasets_root": {
-            "format": "path",
-            "title": "Install Datasets Root",
-            "type": "string"
-          },
-          "job_id": {
-            "title": "Job Id",
-            "type": "string"
-          },
-          "jobs_dir": {
-            "format": "path",
-            "title": "Jobs Dir",
-            "type": "string"
-          },
-          "projects_root": {
-            "format": "path",
-            "title": "Projects Root",
-            "type": "string"
-          },
-          "research_datasets_root": {
-            "anyOf": [
-              {
-                "format": "path",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Research Datasets Root"
-          },
-          "shared_root": {
-            "format": "path",
-            "title": "Shared Root",
-            "type": "string"
-          }
-        },
-        "required": [
-          "job_id",
-          "identity",
-          "jobs_dir",
-          "projects_root",
-          "shared_root",
-          "install_datasets_root",
-          "research_datasets_root",
-          "command_id",
-          "door"
-        ],
-        "title": "QueuedLaunch",
-        "type": "object"
-      }
-    },
     "route ceilings": {
       "fate": "CACHE",
       "patterns": [
@@ -3831,6 +3651,64 @@
       ],
       "shape": {
         "$defs": {
+          "ListedHost": {
+            "description": "One host's row on a route's listing: its tag, the name a reply gives the host that served\nit (`ChatReply.served_by`, the listing's ``provider_name``), and its price; ``tiers`` ``None``\nwhere the row's price bounds nothing (unlisted, or OpenRouter's \"decided per request\").",
+            "properties": {
+              "max_output": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Max Output"
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Name"
+              },
+              "per_request": {
+                "title": "Per Request",
+                "type": "number"
+              },
+              "tag": {
+                "title": "Tag",
+                "type": "string"
+              },
+              "tiers": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/PriceTier"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Tiers"
+              }
+            },
+            "required": [
+              "tag",
+              "name",
+              "tiers",
+              "per_request",
+              "max_output"
+            ],
+            "title": "ListedHost",
+            "type": "object"
+          },
           "PriceTier": {
             "properties": {
               "from_input_tokens": {
@@ -3853,62 +3731,19 @@
             ],
             "title": "PriceTier",
             "type": "object"
-          },
-          "RateCeiling": {
-            "properties": {
-              "max_output": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "title": "Max Output"
-              },
-              "per_request": {
-                "default": 0.0,
-                "title": "Per Request",
-                "type": "number"
-              },
-              "tiers": {
-                "items": {
-                  "$ref": "#/$defs/PriceTier"
-                },
-                "title": "Tiers",
-                "type": "array"
-              }
-            },
-            "required": [
-              "tiers"
-            ],
-            "title": "RateCeiling",
-            "type": "object"
           }
         },
-        "description": "What a fetch of a route's hosts answered, and when: no ceiling where no host prices it, an\n*outage* where none was fetched, keeping the last. It names its route and hosts, which the one\nrefresher reads back (`refresh_route_answers`), and *since*, its route's first answer of that\nfate, which a re-fetch answering the same keeps.",
+        "description": "What a fetch of a route's listing answered, and when: every host it lists, whatever a send\npins (``None`` where the gateway lists no such model, or no row a reader reads), an *outage*\nwhere none was fetched, keeping the last. It names its route, which the one refresher reads\nback (`refresh_route_answers`), and *since*, its route's first answer of that fate, which a\nre-fetch answering the same keeps.",
         "properties": {
           "at": {
             "title": "At",
             "type": "number"
           },
-          "ceiling": {
-            "anyOf": [
-              {
-                "$ref": "#/$defs/RateCeiling"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "hosts": {
+          "listed": {
             "anyOf": [
               {
                 "items": {
-                  "type": "string"
+                  "$ref": "#/$defs/ListedHost"
                 },
                 "type": "array"
               },
@@ -3916,7 +3751,7 @@
                 "type": "null"
               }
             ],
-            "title": "Hosts"
+            "title": "Listed"
           },
           "outage": {
             "anyOf": [
@@ -3940,10 +3775,9 @@
         },
         "required": [
           "route",
-          "hosts",
           "at",
           "since",
-          "ceiling",
+          "listed",
           "outage"
         ],
         "title": "RouteAnswer",

@@ -4,7 +4,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +19,7 @@ from promptpotter.domain.records.money import (
     CallPrice,
     Hold,
     RootFiling,
+    SentPart,
 )
 from promptpotter.domain.spend import (
     CYCLE_AXES,
@@ -46,7 +47,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     token_usage_record,
 )
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.read_model import cycle_money, money_on
+from promptpotter.infrastructure.store.read_model import replays_metered
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
@@ -90,10 +91,11 @@ FRAMING_TOKENS = 512
 
 
 class ReportedSpend(NamedTuple):
-    """``unknown`` is the bound of attempts inside the send that reported nothing; it costs nothing."""
+    """The parts a send's reply billed; *unread* where an attempt inside it left and reported
+    nothing, whose bill no one read."""
 
     parts: tuple[Billed, ...]
-    unknown: SendBound | None = None
+    unread: bool = False
 
 
 class SendOutcome(NamedTuple):
@@ -108,6 +110,10 @@ class SendOutcome(NamedTuple):
     # Said with ``PARAMETER_REFUSED`` alone: the request parameter whose value the endpoint refused.
     refused_parameter: str | None = None
     status: int | None = None
+
+
+# A send that left and whose bill no one read: its close books it at unknown.
+UNREAD_SEND = SendOutcome(sent=True, may_have_billed=True, reported=ReportedSpend((), unread=True))
 
 
 _NAMED_PARAMETER = {key: re.compile(rf"\b{key}\b") for key in sorted(PARAM_SCOPE_KEYS)}
@@ -201,12 +207,13 @@ class LiveCycle(NamedTuple):
     def overshoot(self) -> bool:
         return self.campaigns.read_standing_budget(self.hop).overshoot
 
-    def share(self) -> Budget:
-        """The most the cycle may have metered of its campaign's ceiling, which a reshare moves."""
-        share = self.campaigns.holds(self.hop).claim
-        if share is None:
-            raise RuntimeError(f"no share landed on {self.hop} before its book opened")
-        return share.bound
+    def share(self, job_id: str) -> Budget:
+        """The most the cycle may have metered of its campaign's ceiling, which a reshare moves:
+        *job_id*'s claim of it on the account's book."""
+        claim = self.campaigns.claim(self.hop, job_id)
+        if claim is None:
+            raise RuntimeError(f"no claim of {self.hop} was filed before its book opened")
+        return claim.bound
 
 
 _NO_BOUND = Budget()
@@ -214,9 +221,9 @@ _NO_BOUND = Budget()
 
 class SpendBook:
     """A job's sends counted on the ledger it meters, read off the one fold of money
-    (`money_fold.Money`), and a run's admission read at each send: its share off that ledger's
-    claim, its reserve off its job's hold on the account. A cycle no run holds is counted by a
-    book admitting nothing (`holds.py::spend_counts`)."""
+    (`money_fold.Money`), and a run's admission read at each send: its share off its claim of that
+    ledger's cycle, its reserve off its job's hold, both on the account's book. A cycle no run
+    holds is counted by a book admitting nothing (`holds.py::spend_counts`)."""
 
     def __init__(
         self,
@@ -234,8 +241,8 @@ class SpendBook:
         self.charges = charges
         # The job's hold every call and cell of this book draws on.
         self.hold_id = hold_id
-        # The cycle's ledger its share meters, with its L4 inner cycles' (`cycle_money`);
-        # ``None`` meters what its job's hold drew.
+        # The cycle's ledger its share meters, with its L4 inner cycles' (`Money.filed`,
+        # `replays_metered`); ``None`` meters what its job's hold drew.
         self.metered_on = metered_on
         self.meters = meters
         # The launch's own axis (`wall_clock_s`); money binds on the share and the reserve.
@@ -255,7 +262,7 @@ class SpendBook:
         self.root_round: int | None = None
 
     def _money(self) -> Money:
-        return money_on(self.charges.path)
+        return self.charges.money()
 
     def binds(self, kind: TokenUsageKind) -> bool:
         return kind in METER_KINDS[self.meters]
@@ -266,26 +273,29 @@ class SpendBook:
         return self._spent(self._money(), host=False)
 
     def _filed(self, money: Money, hold: Hold) -> TokenUsageKind | None:
-        """*hold*'s kind as this book files it; ``None`` where it draws on no hold of its job."""
+        """*hold*'s kind as this book files it; ``None`` where its kept holds miss its job."""
         kind, above = hold.resource, hold.parent
-        while above is not None and above != self.hold_id:
+        while above != self.hold_id and above in money.holds:
             parent = money.holds[above]
-            # A nested run's job files every send under it as the kind its spawner named.
-            if parent.node is None:
+            # A spawned run's job files every send under it as the kind its spawner named.
+            if parent.spawned:
                 kind = parent.resource
             above = parent.parent
-        return None if above is None else kind
+        return kind if above == self.hold_id else None
 
     def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
         """The unpriced bills whose bound the share (*host*: the reserve) counts: its job's sends
         of a kind it meters, and an earlier run's on its cycle."""
-        metered = () if self.metered_on is None else cycle_money(self.metered_on).ledgers
-        ledgers = {self.charges.held_on(ledger) for ledger in metered}
+        on = (
+            None
+            if self.metered_on is None
+            else money.filings_under(self.charges.held_on(self.metered_on))
+        )
 
         def mine(hold: Hold) -> bool:
             kind = self._filed(money, hold)
             if kind is None:
-                return hold.ledger in ledgers
+                return on is not None and hold.hold_id in on.unpriced
             return host or self.binds(kind)
 
         return [hold for hold in money.unpriced if mine(hold)]
@@ -296,11 +306,11 @@ class SpendBook:
         if self.metered_on is None:
             drawn = money.drawn.get(self.hold_id, NOTHING_PAID)
             return drawn.host if host else drawn.total
-        on = cycle_money(self.metered_on)
+        on = money.filings_under(self.charges.held_on(self.metered_on))
         left = still_held(self.unpriced(money, host=host))
         if host:
             return on.spent.host.plus(left.host)
-        metered = on.metered[self.meters]
+        metered = on.metered[self.meters].plus(replays_metered(self.metered_on)[self.meters])
         return UserSpend(metered.usd_amount, metered.token_amount, 0).plus(left.total)
 
     def _out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> tuple[float, int]:
@@ -348,7 +358,7 @@ class SpendBook:
 
     @property
     def allotment(self) -> Budget:
-        share = self.share if isinstance(self.share, Budget) else self.share.share()
+        share = self.share if isinstance(self.share, Budget) else self.share.share(self.hold_id)
         return share.only(MONEY_AXES)
 
     @property
@@ -360,7 +370,7 @@ class SpendBook:
 
     def nested_kind(self) -> TokenUsageKind:
         """What the book enclosing this one files its sends as: the kind its spawning pass named
-        on this run's job hold (`holds.py::hold_job`)."""
+        on this run's job hold (`money_admit.py::job_hold`)."""
         if (kind := self._money().holds[self.hold_id].resource) is None:
             raise RuntimeError(f"job {self.hold_id}'s hold names no kind its enclosing run files")
         return kind
@@ -438,18 +448,20 @@ class SpendBook:
     ) -> str:
         """THE door a call's or a cell's hold opens through: refused where a level has no room for
         it, then one write on the account, under its run's open cell or else its job."""
-        parent, money = draws_on(self), self._money()
+        parent = draws_on(self, money := self._money())
         for book, filed_as in self._levels(label.kind):
             book.refuse_unless_room(book._past_cells(money, bound, parent), filed_as, what, paid_by)
         hold_id = uuid.uuid4().hex
-        self.charges.hold(
-            hold_id,
-            bound.budget,
-            parent=parent,
-            key_source=paid_by,
-            resource=label.kind,
-            node=label.node,
-            ledger=ledger,
+        self.charges.file(
+            Hold.account(
+                hold_id,
+                bound.budget,
+                parent=parent,
+                key_source=paid_by,
+                resource=label.kind,
+                node=label.node,
+                ledger=ledger,
+            )
         )
         return hold_id
 
@@ -477,12 +489,12 @@ class SpendBook:
         share = reserve = bound
         above = parent
         while above != self.hold_id:
-            cell = money.holds[above]
+            # A hold the book let go between them is an ended run's job: no send draws on it.
+            if (cell := money.holds.get(above)) is None or cell.parent is None:
+                raise RuntimeError(f"hold {parent} draws on no hold of job {self.hold_id}")
             if cell.resource is not None:
                 share = _past(share, left := money.left(cell))
                 reserve = _past(reserve, left) if draws_coupon(cell.key_source) else reserve
-            if cell.parent is None:
-                raise RuntimeError(f"hold {parent} draws on no hold of job {self.hold_id}")
             above = cell.parent
         return share, reserve
 
@@ -565,24 +577,24 @@ class SpendBook:
     def set_aside(self, usd: float, tokens: int, *, paid_by: KeySource) -> None:
         """The bench's set-aside, a hold under the job on the key source its cells draw, so every
         door folds it and the coupon holds none of it for a run on the account's own keys."""
-        self.charges.hold(
-            self._aside_id,
-            Budget(usd=usd, tokens=tokens),
-            parent=self.hold_id,
-            key_source=paid_by,
-            resource="bench",
+        aside = Budget(usd=usd, tokens=tokens)
+        self.charges.file(
+            Hold.account(
+                self._aside_id, aside, parent=self.hold_id, key_source=paid_by, resource="bench"
+            )
         )
 
     def release_aside(self) -> None:
         if self._aside_id in self._money().open:
             self.charges.release(self._aside_id)
 
-    def root_filing(self) -> RootFiling | None:
-        """How the root files a send of this nested book: the spawner's kind, in the ROOT's round
-        (the nested run binds its own); ``None`` on a root book."""
+    def root_filing(self, *, replay: bool) -> RootFiling | None:
+        """How the root files a send of this nested book: in the ROOT's round (the nested run binds
+        its own), a *replay* at the spawner's kind, a sent call at its spawned hold's
+        (`MoneyFold._file`); ``None`` on a root book."""
         if self.enclosing is None:
             return None
-        return RootFiling(kind=self.nested_kind(), round=self.root_round)
+        return RootFiling(round=self.root_round, kind=self.nested_kind() if replay else None)
 
     def prices_sends(self) -> bool:
         """Whether ANY send is held in dollars here: a price list is then needed whoever pays."""
@@ -603,17 +615,17 @@ class SpendBook:
         """What the reserve still admits on the box's key, past what it counted and has out."""
         return self._left(self._money(), host=True, beside=None)
 
-    def money_left(self) -> Remainder:
-        """What the allotment still admits past spend and holds: an enclosed run's whole ceiling."""
-        return self._left(self._money(), host=False, beside=None)
+    def money_left(self, money: Money) -> Remainder:
+        """What the allotment still admits past spend and holds, as *money* stands: an enclosed
+        run's whole ceiling."""
+        return self._left(money, host=False, beside=None)
 
 
-def draws_on(book: SpendBook) -> str:
-    """The hold a new one under *book* draws on: its run's open cell reservation, else its job's."""
-    cell = run_scope().reservation
-    if cell is not None and money_on(book.charges.path).holds[cell].parent == book.hold_id:
-        return cell
-    return book.hold_id
+def draws_on(book: SpendBook, money: Money) -> str:
+    """The hold a new one under *book* draws on, as *money* stands: its run's cell reservation,
+    else its job's; a cell the book no longer names is none of its, so its job's end decides."""
+    cell = None if (at := run_scope().reservation) is None else money.holds.get(at)
+    return cell.hold_id if cell is not None and cell.parent == book.hold_id else book.hold_id
 
 
 def bound_book() -> SpendBook | None:
@@ -632,10 +644,10 @@ def filed(label: CallLabel) -> CallLabel:
 
 
 def reservation_left() -> SendBound:
-    if (cell := run_scope().reservation) is None:
+    if run_scope().reservation is None:
         raise RuntimeError("no cell reservation is open to bound this send")
-    money = money_on(require_spend_book("a cell's reservation").charges.path)
-    room = money.left(money.holds[cell]).budget
+    money = (book := require_spend_book("a cell's reservation")).charges.money()
+    room = money.left(money.holds[draws_on(book, money)]).budget
     return SendBound(
         input_tokens=0,
         output_tokens=0 if room.tokens is None else room.tokens,
@@ -660,14 +672,13 @@ def reserved(label: CallLabel, bound: SendBound, *, paid_by: KeySource) -> Itera
 
 class Billed(NamedTuple):
     usage: TokenAccount
-    # Only what the provider REPORTED; ``None`` is priced at our rate by ``call_price``.
+    # Only what the reply SAID it billed, as said; ``call_price`` reads it, or our rate prices it.
     cost_usd: float | None
     served_by: str | None = None
     model: str | None = None
     node: str | None = None
     provider: str | None = None
     duration_s: float | None = None
-    rate_priced_usd: float | None = None
 
 
 def booked_sum(*usd: float | None) -> float | None:
@@ -696,7 +707,6 @@ class Admission:
         self._book = book
         self._label = label
         self._paid_by = paid_by
-        self._bound = bound
         self._model = model
         self._provider = provider
         self._started = time.monotonic()
@@ -705,7 +715,7 @@ class Admission:
         # Its usage lands where the ledger was bound at admission, whatever a probe mutes after.
         self._ledger = billing_ledger(label.node)
         self.closed = False
-        # What the close booked: each reported bill; a send that ended with no bill books nothing.
+        # What the close booked: each reported bill; one no one read books no figure.
         self.booked_usd: float | None = None
         what = f"{label.node} on {model}" if model else label.node
         self._hold_id = book.hold(
@@ -722,8 +732,9 @@ class Admission:
             part.usage,
             model=part.model or self._model,
             provider=part.provider or self._provider,
+            served_by=part.served_by,
             cost_usd=part.cost_usd,
-            recorded=part.rate_priced_usd,
+            recorded=None,
         )
         return _Part(part, price, part.usage.input + part.usage.output)
 
@@ -735,43 +746,45 @@ class Admission:
             duration_s=(
                 time.monotonic() - self._started if part.duration_s is None else part.duration_s
             ),
-            money=bill,
+            money=SentPart(hold_id=bill.hold_id, part=bill.part, kind=bill.price.kind),
             served_by=part.served_by,
             sent_at=self._sent_at,
         )
         self._ledger.append(record)
 
     def close(self, outcome: SendOutcome) -> None:
-        if outcome.reported is not None:
-            self.settle(*outcome.reported.parts, unknown=outcome.reported.unknown)
-        elif outcome.may_have_billed:
-            self.unreported()
-        else:
-            self.settle()
+        """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
+        at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
+        cost."""
+        reported = outcome.reported
+        parts = [] if reported is None else [self._price(part) for part in reported.parts]
+        self._settled((*parts, *self._unread()) if reported and reported.unread else parts)
 
-    def settle(self, *parts: Billed, unknown: SendBound | None = None) -> None:
+    def settle(self, *parts: Billed) -> None:
+        self._settled([self._price(part) for part in parts])
+
+    def _unread(self) -> tuple[_Part]:
+        unread = CallPrice(
+            kind=self._label.kind,
+            model=self._model,
+            provider=self._provider,
+            read="unread",
+            usd=None,
+        )
+        return (_Part(Billed(TokenAccount(), None), unread, 0),)
+
+    def _settled(self, priced: Sequence[_Part]) -> None:
         """Every part is on the account, in one append, before any ledger write can raise."""
-        self._finish()
-        priced = [self._price(part) for part in parts]
+        if self.closed:
+            # A second close would close the hold twice and file a release nobody sent.
+            raise RuntimeError(f"{self._label.node}: an admission is closed once")
+        self.closed = True
         self.booked_usd = booked_sum(*(one.price.cost_usd for one in priced))
         bills = self._charges.settle(
-            self._hold_id,
-            self._paid_by,
-            [(one.price, one.tokens) for one in priced],
-            unknown=None if unknown is None else unknown.budget,
+            self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced]
         )
         for one, bill in zip(priced, bills, strict=True):
             self._write(one, bill)
-
-    def unreported(self) -> None:
-        self._finish()
-        self._charges.lapse(self._hold_id, self._bound.budget)
-
-    def _finish(self) -> None:
-        if self.closed:
-            # A second close would close the hold twice and file a lapse nobody sent.
-            raise RuntimeError(f"{self._label.node}: an admission is closed once")
-        self.closed = True
 
 
 @contextmanager
@@ -795,5 +808,6 @@ def admitted(
     try:
         yield admission
     finally:
+        # Left unclosed by a raise: whatever it sent, no one read what it billed.
         if not admission.closed:
-            admission.unreported()
+            admission.close(UNREAD_SEND)

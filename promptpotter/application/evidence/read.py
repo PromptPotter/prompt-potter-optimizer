@@ -87,7 +87,6 @@ from promptpotter.domain.cycle_paths import (
 )
 from promptpotter.domain.cycle_state import (
     LEDGER_SPEND,
-    SPEND_BY_ROUND,
     STANDING_ROUNDS,
     StandingArm,
     StandingRounds,
@@ -807,7 +806,8 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
     campaign, hop = at.campaign, at.hop
     scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
     standing, series = scanned.rounds, scanned.level_series
-    spend_by_round = stores.campaigns.read(hop, SPEND_BY_ROUND)
+    spent = stores.campaigns.spend(hop, LEDGER_SPEND)
+    spend_by_round = spent.by_round
     drawn = drawn_partition(stores.campaigns, hop)
     opt = cycle_config(stores, at).config.optimization
     scale = (
@@ -826,9 +826,7 @@ def _cycle_basis(stores: Stores, at: CampaignCycle) -> _CycleBasis:
         instrument_id=drawn.instrument_id,
         scale=scale,
         # No bill at all priced nothing (`None`); bills summing to 0 measured it.
-        spend_usd=stores.campaigns.read(hop, LEDGER_SPEND).spend.total_used_usd
-        if spend_by_round
-        else None,
+        spend_usd=spent.spend.total_used_usd if spend_by_round else None,
         rounds_scored=max(len(standing) - 1, 0),
         spend_to_round=_spend_to_round(spend_by_round),
     )

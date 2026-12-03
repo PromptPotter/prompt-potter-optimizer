@@ -5,10 +5,11 @@ import functools
 import selectors
 import shutil
 import time
+import uuid
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from itertools import count
 from pathlib import Path
 from statistics import fmean
 from types import EllipsisType
@@ -39,7 +40,7 @@ from promptpotter.application.initialization.stages import (
 )
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
-from promptpotter.application.jobs.holds import hold_job, hold_on
+from promptpotter.application.jobs.holds import spawned_of
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     bench_choice,
@@ -108,8 +109,9 @@ from promptpotter.domain.failures import (
 )
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkSpec
-from promptpotter.domain.job import CampaignLaunch, LaunchMove
+from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.l4.cells import InnerCell, InnerCells, PinnedCell, Seat
+from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState, StateSlice
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -135,7 +137,15 @@ from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, TokenUsageRecord
+from promptpotter.domain.records.money import (
+    Bill,
+    CallPrice,
+    ChargeLine,
+    Hold,
+    PriceRead,
+    SentPart,
+    TokenUsageRecord,
+)
 from promptpotter.domain.records.passes import Draw, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
@@ -401,12 +411,11 @@ def spend_book(
     spent.setdefault("opened", time.monotonic())
     account = account_stores("a test's book")
     charges = account.charges
-    job = f"job-{next(_JOBS)}"
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
-    if spawner is None:
-        hold_job(account, job, reserve)
-    else:
-        hold_job(account, job, Budget(), spawner=Spawner(spawner, kind, None))
+    # A job in flight in this process, admitted as `admit_money` admits it: a hold no live job
+    # names holds nothing. Asked off any loop, as its gate refuses one.
+    with ThreadPoolExecutor(1) as off_loop:
+        job = off_loop.submit(_admitted_job, account, reserve, spawner, kind).result()
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
         share=Budget(usd=usd_cap),
@@ -421,7 +430,33 @@ def spend_book(
     return book
 
 
-_JOBS = count()
+def _admitted_job(
+    account: Stores, reserve: Budget, spawner: SpendBook | None, kind: TokenUsageKind
+) -> str:
+    registry = JobRegistry.attach(account.jobs_dir)
+    job = registry.create(
+        user_id=str(account.identity.user_id),
+        principal_id=str(account.identity.user_id),
+        workspace=account.campaigns.workspace,
+        hop=None,
+        holder=PaidCall("turn"),
+    ).job_id
+    if spawner is None:
+        account.charges.file(job_hold(job, reserve, None))
+    else:
+        assert spawner.ledger is not None, "a spawner's run bills its ledger"
+        spawned = spawned_of(
+            account, Spawner(spawner, kind, None, spawner.ledger.path), spawner.charges.money()
+        )
+        account.charges.file(job_hold(job, Budget(), spawned))
+    registry.move(job, LaunchMove.ADMIT)
+    return job
+
+
+def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
+    """*job_id* holding *hop*'s cycle and claiming it at *share*, as a land files them."""
+    stores.campaigns.file_holder(hop, job_id)
+    stores.charges.file(stores.campaigns.cycle_claim(hop, job_id, share))
 
 
 class FakeEnv(EnvBlock, env_prefix="FAKE_"):
@@ -530,30 +565,86 @@ def filed(
     return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
 
 
-def billed_call(
+def priced(
     cost_usd: float | None = None,
     *,
     kind: TokenUsageKind = "optimizer",
     model: str | None = None,
     provider: str | None = None,
     rate_priced_usd: float | None = None,
-    key_source: KeySource = "host",
-    hold_id: str = "billed",
-    replay: bool = False,
-    **fields: Any,
-) -> TokenUsageRecord:
-    """One call billed *cost_usd*, or a *replay* priced at it; *fields* bend the rest of the record."""
-    price = CallPrice(
+) -> CallPrice:
+    """Billed *cost_usd*, else priced at *rate_priced_usd* by its pair, else unread."""
+    read: PriceRead = "reported" if cost_usd is not None else "rate_priced"
+    if cost_usd is None and rate_priced_usd is None:
+        read = "unread"
+    return CallPrice(
         kind=kind,
         model=model,
         provider=provider,
-        cost_usd=cost_usd,
-        rate_priced_usd=rate_priced_usd,
+        read=read,
+        usd=rate_priced_usd if cost_usd is None else cost_usd,
+        priced_by=f"{provider}/{model}" if read == "rate_priced" else None,
     )
+
+
+def bill_of(
+    hold_id: str, cost_usd: float | None = None, *, part: int = 0, tokens: int = 1, **price: Any
+) -> Bill:
+    """*hold_id*'s call's *part*, billed as `priced` prices it, on the host's key."""
+    return Bill(
+        hold_id=hold_id,
+        part=part,
+        key_source="host",
+        price=priced(cost_usd, **price),
+        tokens=tokens,
+    )
+
+
+def sent_call(
+    book: ChargeBook,
+    ledger: Path,
+    cost_usd: float | None = None,
+    *,
+    kind: TokenUsageKind = "optimizer",
+    key_source: KeySource = "host",
+    parent: str | None = None,
+    **fields: Any,
+) -> TokenUsageRecord:
+    """One call sent onto *ledger* (under *parent*'s hold), its hold and its bill laid on the
+    account's *book* as a settle files them, priced as `priced` prices *fields*' price terms; the
+    rest of *fields* bend its ledger line, which is returned for its caller to append."""
+    terms = {
+        term: fields.pop(term)
+        for term in ("model", "provider", "rate_priced_usd")
+        if term in fields
+    }
     record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
+    hold_id = uuid.uuid4().hex
+    call = Hold(
+        hold_id=hold_id,
+        on="account",
+        parent=parent,
+        key_source=key_source,
+        bound=Budget(),
+        resource=kind,
+        node=record["node"],
+        ledger=book.held_on(ledger),
+    )
     tokens = record["input_tokens"] + record["output_tokens"]
-    bill = Bill(hold_id=hold_id, key_source=key_source, price=price, tokens=tokens)
-    return TokenUsageRecord(money=price if replay else bill, **record)
+    bill = Bill(
+        hold_id=hold_id, part=0, key_source=key_source, price=priced(cost_usd, kind=kind, **terms),
+        tokens=tokens,
+    )  # fmt: skip
+    booked(book, call, bill)
+    return TokenUsageRecord(money=SentPart(hold_id=hold_id, part=0, kind=kind), **record)
+
+
+def replayed_call(
+    usd: float | None, *, kind: TokenUsageKind = "optimizer", **fields: Any
+) -> TokenUsageRecord:
+    """A replay priced *usd* off its row, which no wallet paid; *fields* bend its ledger line."""
+    record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
+    return TokenUsageRecord(money=priced(usd, kind=kind), **record)
 
 
 def booked(book: ChargeBook, *lines: ChargeLine) -> None:
@@ -790,7 +881,7 @@ def run_holding(stores: Stores, hop: CycleHop) -> str:
     )
     for move in (LaunchMove.ADMIT, LaunchMove.START):
         registry.move(job.job_id, move)
-    hold_on(stores, hop, job.job_id, Budget())
+    stores.campaigns.file_holder(hop, job.job_id)
     hold_cycle(stores.campaigns.cycle_dir(hop))
     return job.job_id
 
@@ -884,17 +975,23 @@ async def inner_seat(
     asked = Sample(id=0, query=cell_seat.id, ground_truth=None, source_pin=pin)
     # Under the outer run's book, as a cell's spawn reads it (`tasks.py::enter_inner_cell`).
     workload = InProcessWorkload(None, None, None, spawn=spawning)
-    outer = spend_book(1000.0)
-    with scoped(account=stores), scoped(book=outer), scoped(round=0):
-        cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
-        async with (
-            spawn._open_seat(
-                cell, spawn.claim_sandbox(spawning), Spawner(outer, "backend", 0)
-            ) as held,
-            held.closing,
-            launched(held, round_num=round_num) as ctx,
-        ):
-            return ctx
+    with scoped(account=stores):
+        # The outer run's book, on the account its spawn's runs are admitted on.
+        outer = spend_book(1000.0)
+        with scoped(book=outer), scoped(round=0):
+            cell = spawn._resolve_inner_cell(
+                workload, asked, {"optimizer_prompt_overrides": overrides}
+            )
+            async with (
+                spawn._open_seat(
+                    cell,
+                    spawn.claim_sandbox(spawning),
+                    Spawner(outer, "backend", 0, stores.campaigns.ledger(owner)),
+                ) as held,
+                held.closing,
+                launched(held, round_num=round_num) as ctx,
+            ):
+                return ctx
 
 
 def inner_cells(

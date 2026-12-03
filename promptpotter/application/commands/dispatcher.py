@@ -383,8 +383,7 @@ class CommandDispatcher:
         filed once every refusal before its act passed, which raises here. The rung is checked
         first, so a caller without it learns nothing of which addresses resolve."""
         kind = call.kind
-        acts_under = await asyncio.to_thread(_rung, self.stores, call.payload)
-        require_capability(self.stores.identity, acts_under, subject=f"command {kind.value!r}")
+        await self._require_rung(call.payload)
         acted = await asyncio.to_thread(addressed, self.stores, call.payload)
         if acted is not call.payload:
             call = replace(call, payload=acted)
@@ -420,11 +419,18 @@ class CommandDispatcher:
                 )
                 return await self._filed(WORKSPACE_SUBJECT, call, applier, recorded)
 
+    async def _require_rung(self, payload: CommandPayload) -> None:
+        acts_under = await asyncio.to_thread(_rung, self.stores, payload)
+        subject = f"command {payload.kind.value!r}"
+        require_capability(self.stores.identity, acts_under, subject=subject)
+
     async def act_claimed(self, record: CommandRecord, door: Door) -> Launched:
         """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its
         filing's handler run again, never filed again (its command was acked when it queued), on
-        the job `Inline.claimed` names. Its payload was addressed at its filing."""
+        the job `Inline.claimed` names. Its payload was addressed at its filing, its rung is asked
+        again: its asker's account may hold it no longer."""
         payload, command_id = record.payload, record.command_id
+        await self._require_rung(payload)
         dispatched: Dispatched[Any]
         match payload:
             case CyclePayload():

@@ -41,7 +41,7 @@ from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.hierarchy import MAX_STEP_LIMIT
-from promptpotter.domain.money_fold import Money, MoneyFold, filed
+from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import Narrated, NarratedRecord, Narration
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
@@ -67,6 +67,7 @@ from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCall
 from promptpotter.domain.records.money import (
     Hold,
     PricedKeyRecord,
+    SentPart,
     StandingBudgetRecord,
     TokenUsageRecord,
 )
@@ -120,7 +121,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 class _RunLimitsFold:
     """The limits patched in order of arrival, ``None`` before the first wiring; the campaign's
-    ceiling rides its root's ledger (`CampaignStore.run_limits`). ``standing`` is the patches
+    ceiling is on the account's book (`CampaignStore.read_ceiling`). ``standing`` is the patches
     alone, which no wiring resets: no record stands no axis, which the empty record says."""
 
     def __init__(self) -> None:
@@ -839,6 +840,7 @@ class ClosedBenchFold:
 
 class LedgerSpend(NamedTuple):
     spend: SpendRollup
+    by_round: dict[int, SpendRollup]
     calls: int
     worked_s: float
 
@@ -903,8 +905,10 @@ class _Timeline:
                 held.gates.append((at, isinstance(record.state, ArmsGate)))
             case RoundClosedRecord():
                 held.closes.append((at, record.round))
-            case TokenUsageRecord() if (sent := epoch_seconds(record.sent_at)) is not None:
-                held.calls.append((at, record.price.kind, record.node, sent))
+            case TokenUsageRecord(money=SentPart(kind=kind)) if (
+                sent := epoch_seconds(record.sent_at)
+            ) is not None:
+                held.calls.append((at, kind, record.node, sent))
             case SampleScoredRecord():
                 facts = record.result.facts
                 if not facts.cached and (seconds := facts.pipeline.unworked_s) is not None:
@@ -954,12 +958,10 @@ LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)
 
 
 class CycleHolds(NamedTuple):
-    """A cycle ledger's last holds (`Hold`): on a root, its campaign's ceiling, which every cycle of
-    it reads; the job that last claimed the cycle, at its share of that ceiling; and whether a run
-    declared itself since that claim."""
+    """A cycle ledger's last hold (`Hold.holder`): the job that last held the cycle, whose share
+    is its claim on the account's book, and whether a run declared itself since it took it."""
 
-    ceiling: Hold | None = None
-    claim: Hold | None = None
+    holder: Hold | None = None
     declared: bool = False
 
 
@@ -972,13 +974,11 @@ class _HoldsFold:
     def feed(self, record: Hold | RunPhaseRecord) -> None:
         match record:
             case RunPhaseRecord():
-                self._held = self._held._replace(declared=self._held.claim is not None)
-            case Hold() if record.parent is None:
-                self._held = self._held._replace(ceiling=record)
+                self._held = self._held._replace(declared=self._held.holder is not None)
             case Hold():
-                # A restated share is the same claim: what its run declared stands.
-                same = (claim := self._held.claim) is not None and claim.hold_id == record.hold_id
-                self._held = CycleHolds(self._held.ceiling, record, same and self._held.declared)
+                # The same job filed again is the same holder: what its run declared stands.
+                same = (held := self._held.holder) is not None and held.hold_id == record.hold_id
+                self._held = CycleHolds(record, same and self._held.declared)
             case _:
                 assert_never(record)
 
@@ -986,7 +986,7 @@ class _HoldsFold:
         return self._held
 
 
-# The cycle's OWN holds: a fork's claim and share are its own, never its parent's.
+# The cycle's OWN holder: a fork's is its own, never its parent's.
 CYCLE_HOLDS = Line(_HoldsFold, CycleHolds, lambda _held, own, _: own, CYCLE)
 
 
@@ -1275,21 +1275,43 @@ WALKED_ANSWERS = line_union(_Answers, CAMPAIGN_WALKS)
 PRICED_KEYS = line_union(_PricedKeys, CAMPAIGN)
 
 
-def _spend_then(held: LedgerSpend, own: Money, span: NamedSpan) -> LedgerSpend:
-    own = filed(own, span)
-    for rollup in own.by_round.values():
-        held.spend.absorb(rollup)
-    return LedgerSpend(held.spend, held.calls + own.calls, held.worked_s + own.worked_s)
+class SpentSpan(NamedTuple):
+    """One ledger's money as a line files it, and whether it is an L4 inner one its root files."""
+
+    money: Money
+    enclosed: bool
 
 
-# Each money line reads a cycle with its L4 inner cycles (`enclosing`): a send is filed once.
-LEDGER_SPEND: Line[Money, LedgerSpend] = Line(
-    MoneyFold, lambda: LedgerSpend(SpendRollup(), 0, 0.0), _spend_then, enclosing(CHAIN)
+# Each spend line reads a cycle with its L4 inner cycles (`enclosing`): a send is filed once, and
+# priced by its bill on the account's book (`spans_by_round`, `CampaignStore.spend`).
+LEDGER_SPEND: Line[Money, list[SpentSpan]] = Line(
+    MoneyFold,
+    list,
+    lambda held, own, span: [*held, SpentSpan(filed(own, span), span.enclosed)],
+    enclosing(CHAIN),
 )
 # Every cycle's spend read whole: what the line has paid.
 LINE_SPEND = replace(LEDGER_SPEND, over=enclosing(SUPERSEDE_LINE))
 # The cycle's own: a run's rollup is a snapshot each bank replaces, so two reads of one never move.
 CYCLE_SPEND = replace(LEDGER_SPEND, over=enclosing(CYCLE))
+
+
+def spans_spend(spans: list[SpentSpan], book: Money) -> LedgerSpend:
+    """A spend line's read, its sends priced off the account's *book*: its rounds not clamped by
+    a rewind, since a round measured twice cost money both times."""
+    by_round: dict[int, SpendRollup] = {}
+    for span in spans:
+        for n, rollup in priced_by_round(span.money, book, enclosed=span.enclosed).items():
+            spend_slot(by_round, n, SpendRollup).absorb(rollup)
+    spend = SpendRollup()
+    for rollup in by_round.values():
+        spend.absorb(rollup)
+    return LedgerSpend(
+        spend,
+        dict(sorted(by_round.items())),
+        sum(span.money.calls for span in spans),
+        sum(span.money.worked_s for span in spans),
+    )
 
 
 def _metered_then(
@@ -1299,29 +1321,15 @@ def _metered_then(
     return {meter: counted.plus(own.metered[meter]) for meter, counted in held.items()}
 
 
-# What the campaign's ceiling meters: each cycle's OWN appends once (a fork's prefix is its parent's).
-CAMPAIGN_METERED: Line[Money, dict[CeilingMeter, Budget]] = Line(
+# What the campaign's replays meter of its ceiling, each cycle's OWN appends once (a fork's prefix
+# is its parent's); its sends' bills meter on the account's book (`Money.filed`).
+CAMPAIGN_REPLAYS_METERED: Line[Money, dict[CeilingMeter, Budget]] = Line(
     MoneyFold,
     lambda: dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED),
     _metered_then,
     enclosing(CAMPAIGN),
 )
-CYCLE_METERED = replace(CAMPAIGN_METERED, over=enclosing(CYCLE))
-
-
-def _by_round_then(
-    held: dict[int, SpendRollup], own: Money, span: NamedSpan
-) -> dict[int, SpendRollup]:
-    for n, rollup in filed(own, span).by_round.items():
-        spend_slot(held, n, SpendRollup).absorb(rollup)
-    return dict(sorted(held.items()))
-
-
-# Not clamped by a rewind: a round measured twice cost money both times.
-SPEND_BY_ROUND: Line[Money, dict[int, SpendRollup]] = Line(
-    MoneyFold, dict, _by_round_then, enclosing(CHAIN)
-)
-LINE_SPEND_BY_ROUND = replace(SPEND_BY_ROUND, over=enclosing(SUPERSEDE_LINE))
+CYCLE_REPLAYS_METERED = replace(CAMPAIGN_REPLAYS_METERED, over=enclosing(CYCLE))
 
 
 # Like the spend beside it, a round measured twice bought its cells both times.

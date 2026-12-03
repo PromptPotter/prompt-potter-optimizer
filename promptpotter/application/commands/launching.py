@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import Awaitable, Callable
-from contextlib import AsyncExitStack
+from contextlib import AsyncExitStack, ExitStack
 from dataclasses import replace
 from typing import Any
 
@@ -32,6 +32,7 @@ from promptpotter.application.initialization.stages import (
     admit,
 )
 from promptpotter.application.jobs.holds import declare_run_budget, launch_money_refusal
+from promptpotter.application.jobs.launcher.admission import admitted_off_loop
 from promptpotter.application.jobs.launcher.held import launched_as
 from promptpotter.application.jobs.launcher.opening import ForkCut
 from promptpotter.application.jobs.registry import JobRegistry
@@ -89,7 +90,7 @@ from promptpotter.shared.errors import (
     OperatorInputError,
     TaskUncancellableError,
 )
-from promptpotter.shared.identity import acting_principal, require_capability
+from promptpotter.shared.identity import Asker, acting_principal, require_capability
 
 
 def _typed_steer(overlay: dict[str, Any], schema: PipelineSchema) -> dict[str, NodeCall]:
@@ -225,18 +226,32 @@ async def _admitted[P: CommandPayload](
     """*request*, held where its dispatcher holds it (`Inline`), planned (`LaunchRequest.planned`),
     then admitted for the command it acts, off the loop: its sweep and its admission wait on the
     gate. A refusal closes what its arms planned off. A queued one's ask names that command, which
-    its own process acts again (`QueuedLaunch`)."""
+    its own process acts again (`QueuedLaunch`), filed in the same act, so an asker gone meanwhile
+    leaves neither."""
     dispatcher = dispatched.dispatcher
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     request = await replace(request, inline=dispatcher.inline).planned(stores)
+
+    def admitted_and_asked() -> LaunchRequest:
+        admitted = admit(request, stores=stores, job_registry=jobs)
+        for job in (opening.job for opening in admitted.openings if opening.job.queued):
+            with ExitStack() as unasked:
+                unasked.callback(jobs.cancel_queued, job.job_id)
+                jobs.file_ask(
+                    QueuedLaunch(
+                        **dict(launched_as(stores, jobs.jobs_dir, job.job_id)),
+                        asker=Asker.of(stores.identity),
+                        command_id=dispatched.command_id,
+                        door=dispatched.door,
+                    )
+                )
+                unasked.pop_all()
+        return admitted
+
     async with AsyncExitStack() as refused:
         refused.push_async_exit(request.closing)
-        admitted = await asyncio.to_thread(admit, request, stores=stores, job_registry=jobs)
+        admitted = await admitted_off_loop(admitted_and_asked)
         refused.pop_all()
-    for job in (opening.job for opening in admitted.openings if opening.job.queued):
-        launch = launched_as(stores, jobs.jobs_dir, job.job_id)
-        ask = QueuedLaunch(**dict(launch), command_id=dispatched.command_id, door=dispatched.door)
-        await asyncio.to_thread(jobs.file_ask, ask)
     return admitted
 
 

@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from promptpotter.application.jobs.holds import cycle_share, fork_remainder, stand_held_budget
+from promptpotter.application.jobs.holds import fork_remainder, stand_held_budget
 from promptpotter.application.jobs.launcher.opening import ForkCut, land_job
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import (
@@ -239,7 +239,10 @@ def cut_run_fork(
             named=named,
             start=start,
         )
-        live = cycle_share(stores, job)
+        claim = stores.campaigns.claim(parent, job.job_id)
+        if claim is None:
+            raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
+        live = claim.bound
         spent = stores.campaigns.cycle_metered(parent, ceiling_meter(session.purpose))
         allotment = Budget(
             usd=None if live.usd is None else max(0.0, live.usd - spent.usd_amount),

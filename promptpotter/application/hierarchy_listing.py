@@ -69,12 +69,7 @@ from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import UserSpend, calls_rate_priced
 from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.infrastructure.run_state import producer_stamps
-from promptpotter.infrastructure.store.account_spend import (
-    billed_spend,
-    campaign_spend,
-    cycle_unreported,
-    unreported_under,
-)
+from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.dataset_access import definition_version
 from promptpotter.infrastructure.store.io import stamp_of
 from promptpotter.infrastructure.store.read_model import Moment
@@ -292,7 +287,7 @@ def cycle_entry(
         else limits.budget.rounds
     )
     spent = MeteredSpend.of(
-        stores.campaigns.read(hop, LEDGER_SPEND, moment=moment).spend,
+        stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment).spend,
         ceiling_meter(campaign.declaration.purpose),
     )
     mint: CycleMint = index.minted_as
@@ -350,7 +345,7 @@ def cycle_entry(
             cap,
             runs_with,
             on_live_cycle=hop == holder,
-            unreported_usd=cycle_unreported(stores.charges, cycle_dir).unreported_usd,
+            unreported_usd=spent_under(stores.charges, cycle_dir).total.unreported_usd,
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
             else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
@@ -529,9 +524,7 @@ def unstarted_entry(
     stores: Stores, draft: DraftFile, *, start: LaunchStage | None
 ) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
-    ledger = stores.drafts.ledger(draft.draft_id)
-    billed = billed_spend([ledger] if ledger.is_file() else [])
-    spent = billed.plus(unreported_under(stores.charges, ledger)).total
+    spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).total
     dataset = draft.dataset_name
     lifecycle = "unstarted" if start is None else start.value
     return UnstartedCampaign(

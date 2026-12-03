@@ -32,7 +32,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError
-from promptpotter.shared.identity import Principal
+from promptpotter.shared.identity import Asker, Principal
 
 CommandAckStatus = Literal["accepted", "applied", "rejected", "voided", "cancelled"]
 COMMAND_ACK_STATUSES: tuple[CommandAckStatus, ...] = get_args(CommandAckStatus)
@@ -118,8 +118,10 @@ class CommandRecord(FrozenModel):
 class QueuedLaunch(LaunchedAs):
     """A queued launch's ask, filed beside its job (`config/paths.py::QUEUED_JOBS_DIR`) once its
     command is acked: the act a free slot runs in its own process (`JobRegistry.promote`), its
-    asker long gone or not. It lives while its job is queued, and holds no credential."""
+    asker long gone or not. It lives while its job is queued, and holds who asked, never a
+    credential nor what the asker was let do."""
 
+    asker: Asker
     command_id: str
     door: Door
 

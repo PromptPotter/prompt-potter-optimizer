@@ -573,9 +573,7 @@ def _prompt_axes_only(
 
 
 def fresh_campaign_id(session: Launch) -> str:
-    return session.store.campaigns.claim_campaign_id(
-        session.measured_dataset, session.store.charges
-    )
+    return session.store.campaigns.claim_campaign_id(session.measured_dataset)
 
 
 def _minted(

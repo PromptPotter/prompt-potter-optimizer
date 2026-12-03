@@ -8,9 +8,8 @@ from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.records.run_phase import Ended, Paused
-from promptpotter.domain.spend import Budget, CeilingMeter, KeySource
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.clock import utcnow_iso
 
@@ -27,18 +26,17 @@ class BankedStop(FrozenModel):
 
 class TombstoneRecord(CycleRecord):
     """On the WORKSPACE ledger, a destroyer's one commit: deleting a campaign's cycle can neither
-    re-earn its ceiling nor delete that its run stopped. The account's charges are
-    `store/wallet_store.py::ChargeBook`'s, which no delete reaches."""
+    re-earn its ceiling nor delete that its run stopped. Its sends' bills are the account's
+    charges' (`store/wallet_store.py::ChargeBook`), filed by ledger, which no delete reaches."""
 
     record_type: Literal["tombstone"] = "tombstone"
     # Its subject's address: a cycle, or a whole campaign (no cycle), in its sandbox chain.
     campaign_id: str
     cycle_id: str = ""
     inside: CyclePath = ()
-    # By whose key paid it, so the campaign's row keeps what its deleted cycles cost.
-    spent: dict[KeySource, BankedSpend]
-    # What the campaign's ceiling counted of it in each meter, so a bank needs no manifest to name one.
-    metered: dict[CeilingMeter, Budget]
+    # What the campaign's ceiling counted of its replays in each meter, priced off their rows and
+    # on no charge, so a bank needs no manifest to name one.
+    replays_metered: dict[CeilingMeter, Budget]
     stops: tuple[BankedStop, ...] = ()
     timestamp: str = Field(default_factory=utcnow_iso)
 

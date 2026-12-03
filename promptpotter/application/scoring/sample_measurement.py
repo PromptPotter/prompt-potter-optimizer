@@ -121,6 +121,14 @@ def _reply_spend(data: Mapping[str, Any], pairs: Mapping[str, PricedPair]) -> Pi
     return replace(spent, step_tokens=_reported_usage(spent.step_tokens, pairs))
 
 
+def _billed_steps(step_tokens: Mapping[str, StepUsage]) -> dict[str, StepUsage]:
+    return {
+        node_name: usage
+        for node_name, usage in step_tokens.items()
+        if usage.tokens.total or usage.cost_usd
+    }
+
+
 def _step_parts(
     step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]
 ) -> list[Billed]:
@@ -133,10 +141,8 @@ def _step_parts(
             node=node_name,
             provider=usage.provider,
             duration_s=step_timings.get(node_name, 0.0),
-            rate_priced_usd=usage.rate_priced_usd,
         )
-        for node_name, usage in step_tokens.items()
-        if usage.tokens.total or usage.cost_usd
+        for node_name, usage in _billed_steps(step_tokens).items()
     ]
 
 
@@ -144,20 +150,21 @@ def emit_replayed_step_tokens(
     step_tokens: Mapping[str, StepUsage], step_timings: Mapping[str, float]
 ) -> None:
     """A replay states what the row RECORDED: its reported cost, else the rate stamped when measured."""
-    for part in _step_parts(step_tokens, step_timings):
+    for node_name, usage in _billed_steps(step_tokens).items():
         emit_replay_usage(
-            node=part.node or "backend",
-            usage=part.usage,
-            duration_s=part.duration_s or 0.0,
+            node=node_name,
+            usage=usage.tokens,
+            duration_s=step_timings.get(node_name, 0.0),
             price=call_price(
                 "backend",
-                part.usage,
-                model=part.model,
-                provider=part.provider,
-                cost_usd=part.cost_usd,
-                recorded=part.rate_priced_usd,
+                usage.tokens,
+                model=usage.model,
+                provider=usage.provider,
+                served_by=usage.served_by,
+                cost_usd=usage.cost_usd,
+                recorded=usage.rate_priced_usd,
             ),
-            served_by=part.served_by,
+            served_by=usage.served_by,
         )
 
 
@@ -166,37 +173,17 @@ def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | 
     return reached[-1] if reached else None
 
 
-def _unreported_attempts(
-    reported: Mapping[str, StepUsage], each: Mapping[str, SendBound]
-) -> SendBound | None:
-    input_tokens = output_tokens = 0
-    usd: float | None = 0.0
-    for name, entry in reported.items():
-        bound = each.get(name)
-        left = entry.unreported_attempts
-        if bound is None or not left:
-            continue
-        input_tokens += left * bound.input_tokens
-        output_tokens += left * (bound.output_tokens or 0)
-        usd = None if usd is None or bound.usd is None else usd + left * bound.usd
-    if not (input_tokens or output_tokens):
-        return None
-    return SendBound(input_tokens=input_tokens, output_tokens=output_tokens, usd=usd)
-
-
 def cell_billing(
-    pipeline_schema: PipelineSchema,
-    pairs: Mapping[str, PricedPair],
-    each: Mapping[str, SendBound],
+    pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]
 ) -> CellBilling[PipelineData]:
-    """``None`` where the reply reports no usage at all: the cell lapses, costing nothing."""
+    """``None`` where the reply reports no usage at all, closing at no cost; *unread* where a
+    step's attempt left and reported none, which closes at unknown."""
 
     def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, PipelineData]:
         spent = _reply_spend(data, pairs)
         if not isinstance(data.get("step_tokens"), dict):
             return None, spent
-        reported = spent.step_tokens
-        parts = _step_parts(reported, spent.step_timings)
+        parts = _step_parts(spent.step_tokens, spent.step_timings)
         web = data.get("web_cost")
         usd = web.get("usd") if isinstance(web, dict) else None
         if isinstance(usd, int | float) and not isinstance(usd, bool) and usd:
@@ -209,7 +196,8 @@ def cell_billing(
                 "web_search",
             )
             parts.append(Billed(TokenAccount(), float(usd), node=searched))
-        return ReportedSpend(tuple(parts), _unreported_attempts(reported, each)), spent
+        unread = any(usage.unreported_attempts for usage in spent.step_tokens.values())
+        return ReportedSpend(tuple(parts), unread=unread), spent
 
     return billed
 
@@ -240,15 +228,6 @@ def _node_spends(
         cfg = calls.get(node.name) or NodeCall()
         spends.append((node, cfg, client.node_spend_bound(node, cfg)))
     return spends
-
-
-async def attempt_bounds(session: Launch, calls: Mapping[str, NodeCall]) -> dict[str, SendBound]:
-    priced_as = session.backend_client.connector.priced_as
-    return {
-        node.name: await _attempt_bound(spend, cfg, priced_as(cfg))
-        for node, cfg, spend in _node_spends(session, calls)
-        if isinstance(spend, LLMSpendBound)
-    }
 
 
 _PRICED_RUNS = 32
@@ -351,14 +330,15 @@ def _reported_usage(
 
 
 def _at_our_rate(usage: StepUsage) -> StepUsage:
+    """Our price of the step is ours alone, never a figure its backend sent beside its bill."""
     return replace(
         usage,
         rate_priced_usd=rate_priced_usd(
             usage.tokens,
             model=usage.model,
             provider=usage.provider,
+            served_by=usage.served_by,
             cost_usd=usage.cost_usd,
-            recorded=usage.rate_priced_usd,
         ),
     )
 
@@ -567,11 +547,7 @@ async def _send_cell(
                     pipeline_params=wire_params,
                     bound=bound,
                     pairs=pairs,
-                    billed=cell_billing(
-                        session.bound_resolution.chain,
-                        pairs,
-                        await attempt_bounds(session, calls),
-                    ),
+                    billed=cell_billing(session.bound_resolution.chain, pairs),
                 )
             except FailedSendError as exc:
                 if (answered := _answered_nothing(exc.outcome.detail)) is None:

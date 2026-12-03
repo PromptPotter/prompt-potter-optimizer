@@ -148,8 +148,8 @@ def derive_run_state(
     holder = holder_of(jobs_dir, cycle_dir) if held else None
     hold = None if holder is None or holder.job is None else holder.job.job_id
     # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
-    claim = None if held else read_line(cycle_dir, CYCLE_HOLDS).claim
-    path = None if claim is None else refused_path(jobs_dir, claim.hold_id)
+    last_holder = None if held else read_line(cycle_dir, CYCLE_HOLDS).holder
+    path = None if last_holder is None else refused_path(jobs_dir, last_holder.hold_id)
     filed = None if path is None else read_file(path, Refusal.model_validate_json)
     return read_run_state(
         last=read_line(cycle_dir, last(RunPhaseRecord, CYCLE)),

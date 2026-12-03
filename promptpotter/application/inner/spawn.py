@@ -31,7 +31,7 @@ from promptpotter.application.inner.tasks import (
     panel_cell,
 )
 from promptpotter.application.inner.transcript import inner_transcript
-from promptpotter.application.jobs.launcher.admission import campaign_refusal
+from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import (
     resolved_overrides,
@@ -293,7 +293,7 @@ async def _open_seat(
         opens = MintAsk(campaign_id=cell.campaign_id) if at is None else at
         seat = LaunchRequest(dataset, Budget(), opens, spawner=spawner, plans=(plan,))
         jobs = JobRegistry.attach(store.jobs_dir)
-        admitted = await asyncio.to_thread(admit, seat, stores=store, job_registry=jobs)
+        admitted = await admitted_off_loop(lambda: admit(seat, stores=store, job_registry=jobs))
         (held,) = await admitted.held()
         yield held
 

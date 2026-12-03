@@ -41,6 +41,7 @@ from promptpotter.infrastructure.llm.send_pacing import (
     report_throttle_stall,
 )
 from promptpotter.infrastructure.llm.spend_book import (
+    UNREAD_SEND,
     Admission,
     CallLabel,
     ReportedSpend,
@@ -499,9 +500,9 @@ class BackendClient[C: CellConnector]:
             try:
                 result = await run(self.workload, sample, payload, pairs)
             except CellUnscoreableError as exc:
-                # `spent is None`: nobody learned what it paid, so the whole bound stays held.
+                # `spent is None`: nobody learned what it paid; it closes at unknown.
                 if admission is not None:
-                    reported = None
+                    reported = UNREAD_SEND.reported
                     if exc.spent is not None:
                         timings = dict.fromkeys(exc.spent, time.monotonic() - started)
                         paid = {"step_tokens": dict(exc.spent), "step_timings": timings}

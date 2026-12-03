@@ -77,7 +77,7 @@ def sign_in_oidc(
     host_admin = accounts.is_declared_host(verified.email)
     root, rings = bundle.paths.projects_root, list[str]()
     # A blocked account still gets a session: the session seam empties its capabilities per request.
-    blocked = resolve_access_state(verified.email, bundle) == "blocked"
+    blocked = resolve_access_state(verified.email, bundle.paths) == "blocked"
     if host_admin and not blocked:
         # The terminal's tree is the box's own, so who takes it is declared, never inferred from
         # arrival order.

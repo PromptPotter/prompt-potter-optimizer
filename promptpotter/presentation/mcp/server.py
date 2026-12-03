@@ -49,6 +49,7 @@ from promptpotter.config.settings import settings
 from promptpotter.domain.refusal import Refusal
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import PotterError
+from promptpotter.shared.identity import acting_principal
 
 TASKS_EXTENSION = "io.modelcontextprotocol/tasks"
 _ACCEPTS_TASKS = types.ClientCapabilities(extensions={TASKS_EXTENSION: {}})
@@ -427,7 +428,9 @@ class HttpDoor:
 
     async def _manager(self, caller: Caller) -> _Manager:
         who = caller.stores.identity
-        authority = (who.user_id, who.token_id, who.carried_by, who.capabilities)
+        # Who acts, a delegate in its delegator's account included: its session files its acts.
+        acting = acting_principal(who).id
+        authority = (who.user_id, acting, who.token_id, who.carried_by, who.capabilities)
         async with self._opening:
             if (opened := self._managers.get(authority)) is None:
                 assert self._serving is not None, "the door runs in the API's lifespan"

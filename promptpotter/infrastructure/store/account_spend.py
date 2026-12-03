@@ -1,5 +1,5 @@
-"""A campaign's spend is summed from its ledgers, never `dashboard.json`, whose spend is
-cumulative-from-seed and double-counts a fork; the account's is summed from its charges."""
+"""A campaign's spend is the bills the account's charges filed under it, never `dashboard.json`,
+whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 from typing import ClassVar, NamedTuple
 
-from promptpotter.domain.cycle_line import CAMPAIGN, CYCLE, RecordClasses, enclosing
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.money_fold import bill_paid, still_held
 from promptpotter.domain.records.money import Bill, Hold, Refund
@@ -24,7 +24,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
-from promptpotter.infrastructure.store.read_model import LedgerIndex, folded, money_on, scope_spans
+from promptpotter.infrastructure.store.read_model import LedgerIndex, folded, money_on
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
@@ -32,7 +32,6 @@ class _Tombstones:
     records: ClassVar[RecordClasses] = (TombstoneRecord,)
 
     def __init__(self) -> None:
-        self._by_campaign: dict[str, PaidSpend] = {}
         self._metered: dict[tuple[str, CeilingMeter], Budget] = {}
         self._subjects: set[Subject] = set()
 
@@ -40,23 +39,17 @@ class _Tombstones:
         # Filed under the top-level campaign: a sandbox's costs its owner's.
         owner = banked.subject.root_campaign_id
         self._subjects.add(banked.subject)
-        spent = NOTHING_PAID
-        for paid_by, part in banked.spent.items():
-            spent = spent.plus(PaidSpend.of(paid_by, part.spend))
-        for meter, counted in banked.metered.items():
+        for meter, counted in banked.replays_metered.items():
             key = (owner, meter)
             self._metered[key] = self._metered.get(key, NOTHING_METERED).plus(counted)
-        self._by_campaign[owner] = self._by_campaign.get(owner, NOTHING_PAID).plus(spent)
 
     def value(self) -> WorkspaceBank:
-        return WorkspaceBank(
-            dict(self._by_campaign), dict(self._metered), frozenset(self._subjects)
-        )
+        return WorkspaceBank(dict(self._metered), frozenset(self._subjects))
 
 
 class WorkspaceBank(NamedTuple):
-    spent: dict[str, PaidSpend]
-    metered: dict[tuple[str, CeilingMeter], Budget]
+    # What a deleted cycle's replays metered: its sends' bills are the account's charges'.
+    replays_metered: dict[tuple[str, CeilingMeter], Budget]
     subjects: frozenset[Subject]
 
     def deleted(self, campaign_id: str) -> bool:
@@ -135,46 +128,19 @@ class _Bills:
 LedgerIndex.readers(_Tombstones, _Bills)
 
 
-def billed_spend(ledgers: Iterable[Path]) -> PaidSpend:
-    """What the sends filed on *ledgers* billed, each filed once, on the ledger of its run."""
-    total = NOTHING_PAID
-    for ledger in ledgers:
-        total = total.plus(money_on(ledger).spent)
-    return total
-
-
-def unreported_under(charges: ChargeBook, root: Path) -> PaidSpend:
-    """What the unpriced bills of the account's sends that landed under *root* (a ledger, or a
-    campaign's dir) still hold (`Money.unpriced`): a deleted ledger's too."""
-    under = PurePosixPath(charges.held_on(root))
-
-    def on(hold: Hold) -> bool:
-        return hold.ledger is not None and PurePosixPath(hold.ledger).is_relative_to(under)
-
-    return still_held(filter(on, money_on(charges.path).unpriced))
-
-
-def cycle_unreported(charges: ChargeBook, cycle_dir: Path) -> UserSpend:
-    """What a cycle's unpriced bills still hold, its L4 inner cycles' too (`enclosing`)."""
-    spent = NOTHING_PAID
-    for span in scope_spans(enclosing(CYCLE), cycle_dir):
-        spent = spent.plus(unreported_under(charges, span.path))
-    return spent.total
+def spent_under(charges: ChargeBook, root: Path) -> PaidSpend:
+    """What the sends filed under *root* (a ledger, a cycle's or a campaign's directory) cost, its
+    L4 inner runs' by their spawner (`Money.filings_under`), and what its unpriced bills still
+    hold (`Money.unpriced`): no delete reaches it."""
+    money = money_on(charges.path)
+    filed = money.filings_under(charges.held_on(root))
+    return filed.spent.plus(still_held(h for h in money.unpriced if h.hold_id in filed.unpriced))
 
 
 def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: str) -> PaidSpend:
-    """What the campaign cost, its cycles' L4 inner runs included (`enclosing`); the account's
-    bill is :func:`account_bill`'s."""
-    bank = workspace_bank(workspace)
-    root = campaign_root_dir_for(workspace, campaign_id)
-    spent = bank.spent.get(campaign_id, NOTHING_PAID).plus(unreported_under(charges, root))
-    if bank.deleted(campaign_id):
-        return spent
-    spans = scope_spans(enclosing(CAMPAIGN), root)
-    for span in spans:
-        if span.enclosed:
-            spent = spent.plus(unreported_under(charges, span.path))
-    return billed_spend(span.path for span in spans).plus(spent)
+    """What the campaign cost, its cycles' L4 inner runs and its deleted cycles included; the
+    account's bill is :func:`account_bill`'s."""
+    return spent_under(charges, campaign_root_dir_for(workspace, campaign_id))
 
 
 def workspace_bank(workspace: WorkspaceDir) -> WorkspaceBank:

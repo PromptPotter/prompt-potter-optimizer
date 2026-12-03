@@ -5948,7 +5948,7 @@
                 "type": "null"
               }
             ],
-            "description": "`admit_launch`'s refusal of Start at the declared budget, its `LaunchRefusalReason` in `details.reason`; null where it admits."
+            "description": "`launch_refusal`'s refusal of Start at the declared budget, its `LaunchRefusalReason` in `details.reason`; null where it admits."
           },
           "mode": {
             "anyOf": [

@@ -10,13 +10,12 @@ from promptpotter.domain.command_events import draft_of, subject_of
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
-from promptpotter.domain.records.money import BankedSpend
 from promptpotter.domain.records.run_phase import Ended, Paused, RunPhaseRecord, declared_stop
 from promptpotter.domain.records.workspace import AccountEventRecord, BankedStop, TombstoneRecord
-from promptpotter.domain.spend import ZERO_SPEND, Budget, CeilingMeter, KeySource, UserSpend
+from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.store.account_spend import billed_spend, workspace_bank
+from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.io import DRAFTS_DIR
 from promptpotter.infrastructure.store.layout import (
     SandboxOwner,
@@ -142,27 +141,21 @@ def bank_before_removal(
     workspace: WorkspaceDir,
     ledgers: dict[CycleHop, Path],
     subject: Subject,
-    metered: dict[CeilingMeter, Budget],
+    replays_metered: dict[CeilingMeter, Budget],
 ) -> None:
     """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address,
     whose sandbox chain holds the *ledgers*; a tombstone already standing is a crashed delete's,
-    kept for the retry. Written at nothing spent too: it is the delete's commit
-    (`WorkspaceBank.deleted`)."""
+    kept for the retry. Written at nothing metered too: it is the delete's commit
+    (`WorkspaceBank.deleted`). Its sends' bills are the account's charges', which no delete
+    reaches."""
     if subject in workspace_bank(workspace).subjects:
         return
-    spent = billed_spend(ledgers.values())
-    by_payer: dict[KeySource, UserSpend] = {"host": spent.host, "user": spent.user}
     CycleEventLog.open_workspace(workspace).append(
         TombstoneRecord(
             campaign_id=subject.campaign_id,
             cycle_id=subject.cycle_id,
             inside=subject.inside,
-            spent={
-                paid_by: BankedSpend.of(part)
-                for paid_by, part in by_payer.items()
-                if part != ZERO_SPEND
-            },
-            metered=metered,
+            replays_metered=replays_metered,
             stops=tuple(
                 stop for hop, ledger in ledgers.items() for stop in _cycle_stops(hop, ledger)
             ),

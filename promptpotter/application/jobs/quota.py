@@ -12,13 +12,11 @@ from promptpotter.application.account import account_of, account_or_opening
 from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
-from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import (
     CampaignLaunch,
     EmbeddedRun,
     InnerRun,
-    Job,
     JobHolder,
     PaidCall,
     ScoringPass,
@@ -27,7 +25,12 @@ from promptpotter.domain.job import (
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
-from promptpotter.shared.errors import LaunchRefusalReason, OperatorInputError, PotterError
+from promptpotter.shared.errors import (
+    LaunchRefusalReason,
+    OperatorInputError,
+    QuotaExceededError,
+    RateLimitedError,
+)
 from promptpotter.shared.identity import (
     CAMPAIGN_BUDGET_CAP,
     IdentityContext,
@@ -35,15 +38,6 @@ from promptpotter.shared.identity import (
     has_capability,
 )
 from promptpotter.shared.worded import Worded
-
-
-class QuotaExceededError(PotterError):
-    """A user-scoped limit refused a request — 409, a state a retry does not change, as against
-    ``PayloadInvalidError``'s 422 for a malformed or unowned request. Only a retryable refusal
-    serves 429 (`RateLimitedError`). Both map to one HTTP response through the ``PotterError`` seam."""
-
-    http_status = 409
-
 
 # Per process: survives the request scope, not a restart, and each server grants a stranger its
 # own rate — abuse-bound, not audit-bound.
@@ -143,22 +137,6 @@ def slot_rate(
     now = time.monotonic()
     with _rate_lock:
         _rate_buckets[meter.bucket] = (_metered_held(meter, now) - asked, now)
-
-
-#: The act past every retryable refusal: the same ask, once its served wait passes.
-_RETRY = NextAct(field="Retry-After", value="seconds to wait, then ask the same again")
-
-
-class RateLimitedError(QuotaExceededError):
-    """A refusal a retry after ``retry_after_s`` passes: it repeats as fast as it is asked, so the
-    trail banks none of it (`main.py::_bank_refusal`). It alone serves 429, with `Retry-After`."""
-
-    http_status = 429
-
-    def __init__(self, message: str, *, retry_after_s: float, code: str = "rate_limited") -> None:
-        super().__init__(code=code, message=message, next_acts=(_RETRY,))
-        self.retry_after_s = retry_after_s
-        self.details = {"retry_after_s": round(retry_after_s, 3)}
 
 
 # Sized above a person working a check-in by hand: each committed edit is one write, none on a timer.
@@ -291,28 +269,6 @@ def quota_status(*, stores: Stores, job_registry: JobRegistry) -> QuotaStatus:
         bound=SlotBound.MACHINE if user.max_concurrent_cycles > ceiling else None,
         campaigns_today=campaigns_today(stores, job_registry, user.user_id),
         max_campaigns_per_day=user.max_campaigns_per_day,
-    )
-
-
-def launch_contended(subject: str) -> RateLimitedError:
-    """The ``request_slot``→ADMIT window: retryable, as an exhausted ceiling is not."""
-    return RateLimitedError(
-        f"Another launch on this account is still being admitted, so {subject} cannot be "
-        f"quoted yet. Retry in a moment.",
-        retry_after_s=_ADMISSION_WINDOW_S,
-        code="launch_contended",
-    )
-
-
-# One admission's slot-to-mark window holds no LLM call, so a second retries past it.
-_ADMISSION_WINDOW_S = 1.0
-
-
-def admitting_before(other: Job, mine: Job | None) -> bool:
-    """*other* is still at its gate, its hold unwritten: only one EARLIER than *mine* blocks, or two
-    simultaneous launches refuse each other."""
-    return not other.admitted and (
-        mine is None or (other.created_at, other.job_id) < (mine.created_at, mine.job_id)
     )
 
 

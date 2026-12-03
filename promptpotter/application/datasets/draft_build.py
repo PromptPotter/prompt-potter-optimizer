@@ -17,13 +17,9 @@ from promptpotter.application.datasets.origin_readiness import (
     OriginReadiness,
     origin_readiness,
 )
+from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.hierarchy_listing import draft_starts
-from promptpotter.application.jobs.holds import (
-    account_wallet,
-    draft_sends,
-    launch_bound,
-    launch_refusal,
-)
+from promptpotter.application.jobs.holds import account_wallet, draft_sends, launch_bound
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -43,6 +39,7 @@ from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, Setup
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.money_admit import launch_refusal
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.phases import LaunchStage
@@ -137,7 +134,7 @@ class DraftCampaignWire(StrictModel):
         description="The server's mint gate, recomputed on every draft response."
     )
     launch_refusal: Refusal | None = Field(
-        description="`admit_launch`'s refusal of Start at the declared budget, its "
+        description="`launch_refusal`'s refusal of Start at the declared budget, its "
         "`LaunchRefusalReason` in `details.reason`; null where it admits."
     )
     recap: str = Field(
@@ -325,12 +322,12 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
 def _launch(
     stores: Stores, draft: DraftFile, pipeline: Resolution
 ) -> tuple[Refusal | None, Budget]:
-    """The refusal this Start's press meets, ``admit_launch``'s then its mint's routes', then the
-    most it may declare."""
+    """The refusal this Start's press meets, `money_admit.py::launch_refusal`'s then its mint's
+    routes', then the most it may declare."""
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
     declared = pipeline.cycle.config.optimization.budget
     refused = launch_refusal(
-        wallet, declared, sends, stores=stores, refusing=None
+        wallet, declared, sends, tier=tier_ceiling(stores), refusing=None
     ) or route_refusal(pipeline, stores=stores)
     return (None if refused is None else Refusal.of(refused)), launch_bound(wallet, sends)
 

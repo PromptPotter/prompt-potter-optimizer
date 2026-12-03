@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Iterator, Sequence
-from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager
-from typing import NamedTuple, NoReturn, assert_never
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager, suppress
+from functools import partial
+from typing import Any, NamedTuple, NoReturn, Protocol, assert_never
 
 from promptpotter.application.account import account_of
 from promptpotter.application.datasets.authored import runnable_definition
@@ -14,7 +15,6 @@ from promptpotter.application.jobs.holds import (
     admit_call,
     admit_pass,
     campaign_sends,
-    hold_on,
     launch_money_refusal,
     next_launch_budget,
 )
@@ -49,11 +49,11 @@ from promptpotter.domain.job import (
     SlotHolder,
     launch_campaign,
 )
+from promptpotter.domain.money_admit import Send
 from promptpotter.domain.phases import PauseCause, RunState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import SpendBook
-from promptpotter.infrastructure.llm.wallet import Send
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_READ_ERRORS,
@@ -183,7 +183,7 @@ def request_jobs(
             for _ in range(count)
         ]
         if hop is not None:
-            hold_on(stores, hop, jobs[0].job_id, Budget())
+            stores.campaigns.file_holder(hop, jobs[0].job_id)
         return jobs
 
 
@@ -253,7 +253,45 @@ def _arm_openings(
             assert_never(holder)
 
 
-def _admit_call(stores: Stores, holder: PaidCall, provider: str) -> tuple[Opening, SpendBook]:
+class Withdrawable(Protocol):
+    async def withdraw(self, exc: BaseException) -> None:
+        """What an admission took, given back through its own exit, no run having held it."""
+        ...
+
+
+async def admitted_off_loop[W: Withdrawable](admit: Callable[[], W]) -> W:
+    """*admit* run off the loop to its end however its asker ends: a cancel landing meanwhile
+    waits it out, and what it admitted is withdrawn through its own door before the cancel goes
+    on (one that raised gave back on its way out), so no admission is held for an asker gone."""
+    admitting = asyncio.ensure_future(asyncio.to_thread(admit))
+    try:
+        return await asyncio.shield(admitting)
+    except asyncio.CancelledError as cancelled:
+        await _to_its_end(admitting)
+        if admitting.exception() is None:
+            withdrawing = asyncio.ensure_future(admitting.result().withdraw(cancelled))
+            await _to_its_end(withdrawing)
+            if (fault := withdrawing.exception()) is not None:
+                cancelled.add_note(f"what its admission held was not given back ({fault!r})")
+        raise
+
+
+async def _to_its_end(act: asyncio.Future[Any]) -> None:
+    # A second cancel waits as the first: it would cut the act in half.
+    while not act.done():
+        with suppress(asyncio.CancelledError):
+            await asyncio.wait([act])
+
+
+class _AdmittedCall(NamedTuple):
+    opening: Opening
+    book: SpendBook
+
+    async def withdraw(self, exc: BaseException) -> None:
+        await self.opening.withdraw(exc)
+
+
+def _admit_call(stores: Stores, holder: PaidCall, provider: str) -> _AdmittedCall:
     job_registry = JobRegistry.attach(stores.jobs_dir)
     with (
         job_registry.admission_gate(launching=True),
@@ -263,7 +301,7 @@ def _admit_call(stores: Stores, holder: PaidCall, provider: str) -> tuple[Openin
         refused.push(opening := slotless_opening(stores, job_registry, holder, None))
         book = admit_call(stores, provider, job_registry=job_registry, hold_id=opening.job_id)
         refused.pop_all()
-    return opening, book
+    return _AdmittedCall(opening, book)
 
 
 @asynccontextmanager
@@ -273,7 +311,9 @@ async def paid_call(
     """ONE LLM call on *provider*, on no cycle, slotless so a chat turn never queues behind
     campaigns: a job whose hold its sends draw on, closed with it or by its dead producer's reap."""
     # Offloaded: admission globs every cycle ledger.
-    opening, book = await asyncio.to_thread(_admit_call, stores, PaidCall(bucket), provider)
+    opening, book = await admitted_off_loop(
+        partial(_admit_call, stores, PaidCall(bucket), provider)
+    )
     async with AsyncExitStack() as closing:
         closing.push_async_exit(opening)
         with scoped(account=stores, book=book):
@@ -299,22 +339,21 @@ async def paid_pass(
     """Never queues: its caller waits on the answer. On a cycle it holds it, so the one pause stops
     it; *acting* is the command it acts for, whose `cancel` stops it too. Opened and closed off
     the loop: both wait on the gate."""
-    opening, holding, book = await asyncio.to_thread(
-        _open_pass,
-        stores=stores,
-        pass_kind=pass_kind,
-        at=at,
-        declared=declared,
-        sends=sends,
-        acting=acting,
+    opened = await admitted_off_loop(
+        partial(
+            _open_pass,
+            stores=stores,
+            pass_kind=pass_kind,
+            at=at,
+            declared=declared,
+            sends=sends,
+            acting=acting,
+        )
     )
+    holding, book = opened.holding, opened.book
     taken: tuple[PauseCause, str] | None = None
     try:
-        async with AsyncExitStack() as closing:
-            # The cycle let go last, past its job's release.
-            if holding is not None:
-                closing.push_async_callback(asyncio.to_thread, holding.release)
-            closing.push_async_exit(opening)
+        async with opened.closing():
             try:
                 with scoped(
                     account=stores,
@@ -339,6 +378,24 @@ async def paid_pass(
         raise
 
 
+class _OpenedPass(NamedTuple):
+    opening: Opening
+    # Its cycle held, where it scores on one.
+    holding: ProducerHold | None
+    book: SpendBook
+
+    def closing(self) -> AsyncExitStack:
+        """Its job's release, then its cycle let go."""
+        closing = AsyncExitStack()
+        if self.holding is not None:
+            closing.push_async_callback(asyncio.to_thread, self.holding.release)
+        closing.push_async_exit(self.opening)
+        return closing
+
+    async def withdraw(self, exc: BaseException) -> None:
+        await self.closing().__aexit__(type(exc), exc, exc.__traceback__)
+
+
 def _open_pass(
     *,
     stores: Stores,
@@ -347,7 +404,7 @@ def _open_pass(
     declared: Budget,
     sends: tuple[Send, ...],
     acting: str | None,
-) -> tuple[Opening, ProducerHold | None, SpendBook]:
+) -> _OpenedPass:
     job_registry = JobRegistry.attach(stores.jobs_dir)
     (job,) = request_jobs(
         stores=stores,
@@ -386,4 +443,4 @@ def _open_pass(
         )
         job_registry.move(job.job_id, LaunchMove.START)
         refused.pop_all()
-    return opening, holding, book
+    return _OpenedPass(opening, holding, book)
