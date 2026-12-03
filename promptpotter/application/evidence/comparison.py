@@ -328,9 +328,8 @@ def replicates(rows: list[SubjectReading]) -> list[ArmReplicate]:
 _SELECTION_VERDICT: dict[ComparabilityReason, tuple[bool | None, str]] = {
     "datasets_differ": (
         False,
-        "Comparability NO — this selection spans several datasets, which measure different "
-        "things. The values are not one quantity and no pairing rescues them; the roster and "
-        "spend still compare, the numbers do not.",
+        "Comparability NO — this selection spans several datasets, which measure different things. The values are not "
+        "one quantity and no pairing rescues them; the roster and spend still compare, the numbers do not.",
     ),
     "ruler_unstamped": (
         None,

@@ -141,9 +141,8 @@ class Fate(Enum):
     # Who an account is, what the install is configured with, what launched today, who the host is,
     # or what it told the accounts: kept, and one that does not load refuses a landing.
     SURVIVOR = "SURVIVOR"
-    # Kept while it loads, and dropped by a landing once it does not, which says so: what is
-    # content-keyed and paid for, or a sign-in its person makes again. A line file drops by the
-    # row (`Kind.drops_rows`), counted by why.
+    # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed and paid for,
+    # or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.
     CACHE = "CACHE"
     # Dropped by a reset. One a landing cannot prove (it does not load, or its fold refuses) goes
     # with its run unit (`run_unit`), which the landing says; one a live run reaches refuses it.

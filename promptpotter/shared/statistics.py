@@ -245,9 +245,8 @@ def discordance_e_value(wins: int, losses: int) -> float:
 
 
 def anytime_level_lower(total: float, n: int, alpha: float) -> float | None:
-    """A one-sided lower bound on the mean of *n* values in ``[0, 1]`` summing to *total*, valid at
-    every look: the least level a mixture e-process (uniform over the rates above it) keeps
-    under ``1/alpha``. ``None`` on no value."""
+    """A one-sided lower bound on the mean of *n* values in ``[0, 1]`` summing to *total*, valid at every look: the
+    least level a mixture e-process (uniform over the rates above it) keeps under ``1/alpha``. ``None`` on no value."""
     if n < 1:
         return None
     rest = n - total
@@ -267,8 +266,7 @@ def anytime_level_lower(total: float, n: int, alpha: float) -> float | None:
 
 
 def holm_adjusted(p_values: list[float]) -> list[float]:
-    """In INPUT order. What a claim gates on: it holds under any dependence, and pairs that SHARE
-    arms are dependent."""
+    """In INPUT order. What a claim gates on: it holds under any dependence, and pairs that SHARE arms are dependent."""
     m = len(p_values)
     if m == 0:
         return []

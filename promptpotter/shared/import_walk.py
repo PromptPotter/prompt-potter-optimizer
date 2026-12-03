@@ -1,6 +1,5 @@
-"""The package's import walk: which of its files a module imports, read off the source. Stdlib
-only and importing nothing of the package but its hashing, so a gate script reads it beside the
-landing key."""
+"""The package's import walk: which of its files a module imports, read off the source. Stdlib only and importing
+nothing of the package but its hashing, so a gate script reads it beside the landing key."""
 
 from __future__ import annotations
 

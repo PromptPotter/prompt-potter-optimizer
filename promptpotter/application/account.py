@@ -1,9 +1,8 @@
 """An account's life, written and read back.
 
-Each fact is stamped ONCE and written to the account's consent trail before ``user.json``, so no
-account exists without its record; a write that fails between the two repeats the record on the
-retry, which reads as the same fact twice and never as one missing. A terms acceptance is its
-consent line alone (`user_store.py::UserStore.accepted_terms`).
+Each fact is stamped ONCE and written to the account's consent trail before ``user.json``, so no account exists without
+its record; a write that fails between the two repeats the record on the retry, which reads as the same fact twice and
+never as one missing. A terms acceptance is its consent line alone (`user_store.py::UserStore.accepted_terms`).
 """
 
 from __future__ import annotations
@@ -322,8 +321,7 @@ def tenant_trail(stores: Stores) -> Trail:
 def _scanned(
     projects_root: Path, accounts: Iterable[AccountDir], unreadable: list[str]
 ) -> Iterator[tuple[AccountDir, list[TrailLine]]]:
-    """A ledger or file that will not read costs its own workspace and no other: it is named, then
-    skipped."""
+    """A ledger or file that will not read costs its own workspace and no other: it is named, then skipped."""
     for account in accounts:
         try:
             found = list(workspace_lines(tenant_stores(projects_root, account.workspace)))
@@ -385,8 +383,7 @@ class AccountTrail(NamedTuple):
 def trails_since(root: Root, since: float) -> tuple[list[AccountTrail], list[str]]:
     """The operator-admin read (decisions.md § 0004) of what EVERY account did from ``since`` (epoch) on.
 
-    One trail per workspace that has a line, whoever acted in it, then the workspaces that could
-    not be read.
+    One trail per workspace that has a line, whoever acted in it, then the workspaces that could not be read.
     """
     projects_root = root.projects_root
     accounts = read_accounts(projects_root)

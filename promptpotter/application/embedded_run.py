@@ -86,11 +86,10 @@ async def run_campaign(
     mode: RunMode,
 ) -> tuple[Session, CycleResult]:
     """*target* is a dataset (a host's, written past the one `enter`, since a landing drops a
-    definition written before it), whose campaign the run mints under *campaign_config* (the dataset's
-    own where none), or a cycle, which it resumes under its campaign's declaration and *mode*.
-    Filed as `mint-campaign` or `start-run` at the host's door, held here (`Hosted`). Answers the
-    session bound to the cycle the run ended on, whose backend client it closes on every exit.
-    Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
+    definition written before it), whose campaign the run mints under *campaign_config* (the dataset's own where none),
+    or a cycle, which it resumes under its campaign's declaration and *mode*. Filed as `mint-campaign` or `start-run` at
+    the host's door, held here (`Hosted`). Answers the session bound to the cycle the run ended on, whose backend client
+    it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
     ``arm_gate`` it blocks until ``submit-arms`` answers."""
     stores = await enter(stores)
     if isinstance(target, DefinitionDocuments):
@@ -125,10 +124,9 @@ async def run_head_to_head(
     stores: Stores | None = None,
     readout_sink: StatusFn | None = None,
 ) -> list[tuple[str, Session, CycleResult]]:
-    """Arms of one head-to-head on *dataset_name*, each answered by its key: filed as
-    `head-to-head` at the host's door, every arm planned and admitted before any is minted, then
-    run one after another in the host's loop, on the one backend client it closes on every exit.
-    Each arm is a mint, so no mode rewinds or diverges it.
+    """Arms of one head-to-head on *dataset_name*, each answered by its key: filed as `head-to-head` at the host's door,
+    every arm planned and admitted before any is minted, then run one after another in the host's loop, on the one
+    backend client it closes on every exit. Each arm is a mint, so no mode rewinds or diverges it.
 
     Raises what ``head-to-head`` refuses the browser's and the terminal's act on.
     """

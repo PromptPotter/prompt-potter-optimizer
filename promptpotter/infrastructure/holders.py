@@ -79,10 +79,9 @@ def in_flight(jobs_dir: Path, job: Job) -> bool:
 
 
 def hold_released(jobs_dir: Path, hold: str | None) -> bool:
-    """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money
-    (`ChargeBook.money`) in the same read, its end filed or not. A hold no job names (the cycle
-    lock alone) ends only at its run boundary's void; one whose job does not load is held, as no
-    job is known dead for it (`JobRegistry.unloadable` names it)."""
+    """The job *hold* names is no longer in flight: what frees its claim, its pauses and its money (`ChargeBook.money`)
+    in the same read, its end filed or not. A hold no job names (the cycle lock alone) ends only at its run boundary's
+    void; one whose job does not load is held, as no job is known dead for it (`JobRegistry.unloadable` names it)."""
     if hold is None:
         return False
     try:

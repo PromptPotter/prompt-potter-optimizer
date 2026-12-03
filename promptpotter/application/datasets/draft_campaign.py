@@ -150,8 +150,7 @@ def mint_draft_id() -> str:
 
 
 def default_slug_from_filename(filename: str) -> str:
-    """The file's stem in the dataset-name charset, so a derived slug is refused only where a typed
-    one would be."""
+    """The file's stem in the dataset-name charset, so a derived slug is refused only where a typed one would be."""
     stem = re.split(r"[/\\]", filename)[-1]
     stem = stem.rsplit(".", 1)[0] if "." in stem else stem
     cleaned = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "-" for c in stem.lower())

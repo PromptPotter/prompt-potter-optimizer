@@ -130,9 +130,8 @@ def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
 
 
 class ConfigLayers(NamedTuple):
-    """A run's config as a door hands it to the mint: its basis, the layers it is laid over
-    (`defaults.yaml`'s, then the dataset's), and the door's edit, the keys it SETS
-    (`pipeline_resolve.py::laid_config` lays them)."""
+    """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
+    dataset's), and the door's edit, the keys it SETS (`pipeline_resolve.py::laid_config` lays them)."""
 
     basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]

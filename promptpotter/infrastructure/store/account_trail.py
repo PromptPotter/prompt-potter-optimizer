@@ -137,11 +137,10 @@ def bank_before_removal(
     subject: Subject,
     replays_metered: dict[CeilingMeter, Budget],
 ) -> None:
-    """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address,
-    whose sandbox chain holds the *ledgers*; a tombstone already standing is a crashed delete's,
-    kept for the retry. Written at nothing metered too: it is the delete's commit
-    (`WorkspaceBank.deleted`). Its sends' bills are the account's charges', which no delete
-    reaches."""
+    """A campaign destroyer's one bank (archiving keeps the rows), filed at *subject*'s address, whose sandbox chain
+    holds the *ledgers*; a tombstone already standing is a crashed delete's, kept for the retry. Written at nothing
+    metered too: it is the delete's commit (`WorkspaceBank.deleted`). Its sends' bills are the account's charges', which
+    no delete reaches."""
     if subject in workspace_bank(workspace).subjects:
         return
     CycleEventLog.open_workspace(workspace).append(

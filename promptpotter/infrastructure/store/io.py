@@ -188,10 +188,9 @@ def _placed(at: str) -> tuple[str, str] | None:
 
 
 def _from_root(path: Path | str) -> tuple[str, str] | None:
-    """THE placer: the data root this process opened that *path* sits in, and *path* `/`-joined
-    from it; ``None`` off them (a scratch file, a definition's tier). Spelled lexically (a realpath
-    per write costs ~80 µs), resolved only where that lands off them: a link or an 8.3 name may
-    still spell a place on one."""
+    """THE placer: the data root this process opened that *path* sits in, and *path* `/`-joined from it; ``None`` off
+    them (a scratch file, a definition's tier). Spelled lexically (a realpath per write costs ~80 µs), resolved only
+    where that lands off them: a link or an 8.3 name may still spell a place on one."""
     at = _spelled(path)
     return _placed(at) or _placed(_spelled(os.path.realpath(at)))
 
@@ -242,9 +241,8 @@ def _stamped(name: str) -> int:
 
 
 def move_tree(src: Path, dst: Path) -> None:
-    """THE move of a directory a subject root may sit in: this process's stamps under it close
-    first, since Windows moves no directory a handle is open below (another process's refuses it,
-    a `PermissionError`)."""
+    """THE move of a directory a subject root may sit in: this process's stamps under it close first, since Windows
+    moves no directory a handle is open below (another process's refuses it, a `PermissionError`)."""
     under = _spelled(src) + os.sep
     with _STAMPS_LOCK:
         for name in [held for held in _STAMPS if _spelled(held).startswith(under)]:
@@ -346,8 +344,7 @@ def rmtree_robust(path: Path) -> None:
 def iter_files(root: Path, *, skip: frozenset[str] = frozenset()) -> Iterator[tuple[Path, os.stat_result]]:
     """Every file under *root*, past `MAX_PATH` too; one removed mid-walk is passed over.
 
-    No link is entered: a junction reads as a directory, and its target's files are not *root*'s
-    to count or delete."""
+    No link is entered: a junction reads as a directory, and its target's files are not *root*'s to count or delete."""
     stack = [root]
     first = True
     while stack:
@@ -891,10 +888,9 @@ def write_lock_name(name: str) -> str:
 
 @contextlib.contextmanager
 def write_lock(path: Path) -> Iterator[None]:
-    """The file's one write lock. Windows runs `O_APPEND` as seek-then-write, so two unlocked
-    appends overwrite one record; a read-and-rewrite holds it too, so two edits never both read
-    the file the other is about to replace. Held for that one write, so its wait is that write's,
-    never a gate's: the loop may take it."""
+    """The file's one write lock. Windows runs `O_APPEND` as seek-then-write, so two unlocked appends overwrite one
+    record; a read-and-rewrite holds it too, so two edits never both read the file the other is about to replace. Held
+    for that one write, so its wait is that write's, never a gate's: the loop may take it."""
     lock_path = path.with_name(write_lock_name(path.name))
     if (lock := _poll_lock(lock_path, LOCK_TIMEOUT)) is None:
         raise TimeoutError(f"{lock_path} stayed locked past {LOCK_TIMEOUT} s")
@@ -912,12 +908,11 @@ _APPENDED_HELD = 4096
 def append_line(path: Path, line: bytes, *, durable: bool = False) -> range:
     """Reopened per call, never held: a held handle blocks a stub fork's delete on Windows.
 
-    Under the lock no append is in flight, so an unterminated last line is a crashed one: it is cut
-    back to the last newline before this line lands. No reader counted those bytes (`complete_lines`,
-    `FileMark.end`), and the append that wrote them never returned. A file still ending where this
-    process's last append left it is opened append-only: it ends on a line written whole.
-    A durable row's line, or one its writer calls *durable*, is fsynced before it returns
-    (`write_bytes`); any other is flushed."""
+    Under the lock no append is in flight, so an unterminated last line is a crashed one: it is cut back to the last
+    newline before this line lands. No reader counted those bytes (`complete_lines`, `FileMark.end`), and the append
+    that wrote them never returned. A file still ending where this process's last append left it is opened append-only:
+    it ends on a line written whole. A durable row's line, or one its writer calls *durable*, is fsynced before it
+    returns (`write_bytes`); any other is flushed."""
     with appending(path, durable=durable) as put:
         return put(line)
 

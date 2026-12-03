@@ -110,8 +110,7 @@ class Money(NamedTuple):
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names
     # it; a claim for good, so a stop reads what its run's line claimed.
     holds: dict[str, Hold]
-    # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced
-    # bill's bound money.
+    # What was drawn under each kept hold, by every call beneath it: its bills and an unpriced bill's bound money.
     drawn: dict[str, PaidSpend]
     # The holds a bill closed in tokens alone, naming neither a provider's figure nor a rate's
     # price: the bound's money stays held.
@@ -221,10 +220,9 @@ class Money(NamedTuple):
 
 
 class MoneyFold:
-    """THE fold of money: a hold opens under its parent, each bill closes a call's and draws on
-    every hold above it, a release closes one and draws nothing, a replay is priced and
-    charges nothing. It keeps aggregates and the holds still named: a settle's lines land in one
-    append, so a closed call leaves at the first line naming another."""
+    """THE fold of money: a hold opens under its parent, each bill closes a call's and draws on every hold above it, a
+    release closes one and draws nothing, a replay is priced and charges nothing. It keeps aggregates and the holds
+    still named: a settle's lines land in one append, so a closed call leaves at the first line naming another."""
 
     records: ClassVar[RecordClasses] = get_args(MoneyRecord)
 
@@ -438,9 +436,8 @@ def filed(own: Money, span: NamedSpan) -> Money:
 
 def priced_by_round(own: Money, book: Money, *, enclosed: bool) -> dict[int, SpendRollup]:
     """*own*'s rounds (one ledger's, as `filed` files it): its replays at their own price, and
-    each sent part at its bill on the account's *book*, joined by its call and part, filed at the
-    bill's kind or, *enclosed*, its root's. A part the book bills nothing for is unread there, at
-    the kind its line names."""
+    each sent part at its bill on the account's *book*, joined by its call and part, filed at the bill's kind or,
+    *enclosed*, its root's. A part the book bills nothing for is unread there, at the kind its line names."""
     rounds = {n: held.model_copy(deep=True) for n, held in own.by_round.items()}
     for sent in own.sent:
         part = sent.part

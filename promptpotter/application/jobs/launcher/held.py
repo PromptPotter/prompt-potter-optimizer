@@ -27,8 +27,7 @@ RUN_PROCESS = "promptpotter.application.runner.entry"
 
 
 class JobSpec(LaunchedAs):
-    """Admitted, held and its cycle on disk: the run its process opens (`run_job`) at once, as
-    who admitted it."""
+    """Admitted, held and its cycle on disk: the run its process opens (`run_job`) at once, as who admitted it."""
 
     identity: IdentityContext
     hop: CycleHop

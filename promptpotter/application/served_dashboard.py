@@ -159,10 +159,9 @@ class SampleLookahead(StrictModel):
         description="What each call out holds of the ceiling; null where no book binds."
     )
     auto_refusal: LookaheadShut | None = Field(
-        description="Why the auto-arm switch is shut: `one_at_a_time` where holding calls ahead "
-        "does not apply to this backend at all, `settled` once the cycle has, `followed` where "
-        "an inner run follows its enclosing run's Max speed. A mode, not a press, so a paused run "
-        "takes it for its relaunch; null where offered."
+        description="Why the auto-arm switch is shut: `one_at_a_time` where holding calls ahead does not apply to this "
+        "backend at all, `settled` once the cycle has, `followed` where an inner run follows its enclosing run's Max "
+        "speed. A mode, not a press, so a paused run takes it for its relaunch; null where offered."
     )
     depths: list[LookaheadDepth] = Field(
         description="Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` exceeds 1."
@@ -309,9 +308,8 @@ class ServedDashboard(DashboardFacts):
         "left on and what said so (`RunState.stop`); null in every other phase."
     )
     overlap_line: OverlapReading | None = Field(
-        description="The newest overlap line that was read (its round's `panel_reading`) — the "
-        "one set of cells its members' rates may be set side by side on; served whole, `rounds` "
-        "elided or not."
+        description="The newest overlap line that was read (its round's `panel_reading`) — the one set of cells its "
+        "members' rates may be set side by side on; served whole, `rounds` elided or not."
     )
     bench_line_n: int | None = Field(
         description="The rows the line's bench passes send, where they all send one count; null "
@@ -500,9 +498,8 @@ def _caps(
 def armed_caps(
     stores: Stores, at: CampaignCycle, *, limits: RunLimits, run: RunState, rounds_closed: int
 ) -> tuple[ArmedCaps, SpendCount]:
-    """THE caps as they bind now, each against its own book: the campaign's spend count, this
-    cycle's rounds closed after the origin, the clock of the launch in flight; and this cycle's
-    spend count, its metered line's."""
+    """THE caps as they bind now, each against its own book: the campaign's spend count, this cycle's rounds closed
+    after the origin, the clock of the launch in flight; and this cycle's spend count, its metered line's."""
     campaign, hop = at.campaign, at.hop
     meter = ceiling_meter(campaign.declaration.purpose)
     held = stores.campaigns.holder(hop) if run.producer.appending else None

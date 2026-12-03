@@ -80,8 +80,7 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     meter, budget = ceiling_meter(session.purpose), limits.budget
-    # Its job's claim of the cycle at its share, which its book reads live; none lands before
-    # admission's.
+    # Its job's claim of the cycle at its share, which its book reads live; none lands before admission's.
     job = session.span.held
     held = None if job is None else session.store.campaigns.claim(session.hop, job.job_id)
     store = session.store
@@ -217,11 +216,10 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
 
 
 def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> ForkCut:
-    """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The
-    fork's cap is what its line has left; its working state is what the optimizer *learned* on
-    the line up to the fire that asked for the fork, since the cut rewinds the line, never that.
-    A re-election is the round it hangs from, so the line continues from the arm a layer named.
-    Untaken: `onto_fork` takes it."""
+    """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
+    its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
+    fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
+    from the arm a layer named. Untaken: `onto_fork` takes it."""
     parent = session.hop
     store = session.store.campaigns
     cut = rebase_req.fork_from_round

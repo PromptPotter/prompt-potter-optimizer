@@ -475,10 +475,9 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
 
 
 def account_version(stores: Stores) -> tuple[object, ...]:
-    """The `account` subject's: what the account filed (its command log and workspace state, a
-    grant), its drafts, and its own tree's writes (its charges and coupon, which a draft's Start
-    refusal reads). A run's appends to its campaign move none; a store reaching one campaign holds
-    none of it (`Stores.holds_account`)."""
+    """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
+    its own tree's writes (its charges and coupon, which a draft's Start refusal reads). A run's appends to its campaign
+    move none; a store reaching one campaign holds none of it (`Stores.holds_account`)."""
     if not stores.holds_account:
         return ()
     return tuple(stamp_of(d) for d in (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir))

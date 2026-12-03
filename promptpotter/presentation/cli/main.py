@@ -1,7 +1,6 @@
-"""The parser, every verb's row and the dispatch. Imports no ``promptpotter.application`` module and
-no verb's: a handler is NAMED and ``main()`` imports the one it dispatches, so ``--help`` and an
-argument error load no verb and no use case. A terminal launch is a ``CommandRecord`` like the
-browser's."""
+"""The parser, every verb's row and the dispatch. Imports no ``promptpotter.application`` module and no verb's: a
+handler is NAMED and ``main()`` imports the one it dispatches, so ``--help`` and an argument error load no verb and no
+use case. A terminal launch is a ``CommandRecord`` like the browser's."""
 
 from __future__ import annotations
 
@@ -103,18 +102,16 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ),
     ReadKind.HIERARCHY: ReadVerb(
         "cycles",
-        help="Every cycle of every active campaign you own that loads (`--lifecycle` for the "
-        "others), with its run state (`run_phase`) — derived at each read and written to "
-        "no file, so this is where a terminal reads which runs are live, then each head-to-head's "
-        "arms by key. Read-only, zero spend.",
+        help="Every cycle of every active campaign you own that loads (`--lifecycle` for the others), with its run "
+        "state (`run_phase`) — derived at each read and written to no file, so this is where a terminal reads which "
+        "runs are live, then each head-to-head's arms by key. Read-only, zero spend.",
         fields=HierarchyInput,
     ),
     ReadKind.CYCLE_EXPORT: ReadVerb(
         "export",
-        help="One reading of a cycle, chosen by what you do with it next — the same tiers the "
-        "webapp's copy and download offer and `GET …/cycles/{id}/export?tier=` serves. `chat` and "
-        "`report` print text to paste; `deploy` prints `export.json`; `notebook` and `package` "
-        "write a folder. Read-only, zero spend.",
+        help="One reading of a cycle, chosen by what you do with it next — the same tiers the webapp's copy and "
+        "download offer and `GET …/cycles/{id}/export?tier=` serves. `chat` and `report` print text to paste; `deploy` "
+        "prints `export.json`; `notebook` and `package` write a folder. Read-only, zero spend.",
         args=(
             Arg(
                 "--out",
@@ -129,10 +126,9 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
     ),
     ReadKind.CYCLE_DASHBOARD: ReadVerb(
         "dashboard",
-        help="One cycle's live dashboard, the body `GET …/cycles/{id}/dashboard` serves every "
-        "door: its run phase (derived at each read, not the file's `declared_phase`), why it is "
-        "paused, the verb its admission offers, its rounds and spend. `--json` prints the body. "
-        "Read-only, zero spend.",
+        help="One cycle's live dashboard, the body `GET …/cycles/{id}/dashboard` serves every door: its run phase "
+        "(derived at each read, not the file's `declared_phase`), why it is paused, the verb its admission offers, its "
+        "rounds and spend. `--json` prints the body. Read-only, zero spend.",
         fields=CycleDashboardInput,
     ),
     ReadKind.COMMAND: ReadVerb(
@@ -179,9 +175,8 @@ GLOBAL_ARGS = (
         "--tenant",
         default=None,
         help=(
-            "Tenant partition under .promptpotter/projects/. Unset → the "
-            "account HOST_ADMIN_EMAIL declares, once it signed in, else "
-            "'default'. Pass a slug to override."
+            "Tenant partition under .promptpotter/projects/. Unset → the account HOST_ADMIN_EMAIL declares, once it "
+            "signed in, else 'default'. Pass a slug to override."
         ),
     ),
     Arg("-v", "--verbose", action="store_true", help="Verbose logs (timestamps, module tags, every INFO line)"),
@@ -258,8 +253,7 @@ BUDGET_AXES = (
 
 
 def _cells_arg(raw: str) -> int | str:
-    """A count, or the word `LookaheadCells` or `LookaheadAbreast` names; the payload refuses any
-    other."""
+    """A count, or the word `LookaheadCells` or `LookaheadAbreast` names; the payload refuses any other."""
     return int(raw) if raw.isdigit() else raw
 
 
@@ -279,9 +273,8 @@ LOOKAHEAD_ARGS = (
         type=_cells_arg,
         default=None,
         metavar="N|all",
-        help="How many candidates send ahead at once beside `--lookahead`, counted from the one "
-        "deciding; `all` is every candidate still walking. `--lookahead max --abreast all` is "
-        "Max speed.",
+        help="How many candidates send ahead at once beside `--lookahead`, counted from the one deciding; `all` is "
+        "every candidate still walking. `--lookahead max --abreast all` is Max speed.",
     ),
     Arg(
         LaunchPayload.cli_spelling("lookahead.auto"),
@@ -321,11 +314,9 @@ def _declare(parser: argparse.ArgumentParser, args: Iterable[Arg]) -> None:
 def build_parser(verbs: Iterable[Verb]) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m promptpotter",
-        description=f"{settings.BRAND_SHORT_NAME} optimization CLI. Bare invocation runs "
-        "`resume` (continue the active session). `new [DATASET|FILE]` mints a "
-        "fresh campaign — from a dataset name or a raw file it ingests + "
-        "origin-resolves. Reads happen by opening the artifact tree "
-        "(campaigns/{campaign_id}/) directly.",
+        description=f"{settings.BRAND_SHORT_NAME} optimization CLI. Bare invocation runs `resume` (continue the active "
+        "session). `new [DATASET|FILE]` mints a fresh campaign — from a dataset name or a raw file it ingests + "
+        "origin-resolves. Reads happen by opening the artifact tree (campaigns/{campaign_id}/) directly.",
     )
     _declare(parser, GLOBAL_ARGS)
     # A global reads after the verb too; unsaid there, it leaves the one said before it.
@@ -463,13 +454,12 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 action="append",
                 default=[],
                 metavar=SET_GRAMMAR,
-                help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). "
-                "Both forms take the campaign knobs — `--set config.optimization.optimizer=capo`, "
-                "`--set config.optimization.nodes.<node>.config.<knob>=VALUE`; a launch's bound "
-                "is `--max-*`'s. The file form also confirms an origin field or the criterion, "
-                "e.g. `--set raw_task_description='map names to codes'`, "
-                "`--set column_query=input` or `--set config.scoring.matcher=exact`, applied "
-                "before the resolver runs.",
+                help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
+                "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
+                "config.optimization.nodes.<node>.config.<knob>=VALUE`; a launch's bound is `--max-*`'s. The file form "
+                "also confirms an origin field or the criterion, e.g. `--set raw_task_description='map names to "
+                "codes'`, `--set column_query=input` or `--set config.scoring.matcher=exact`, applied before the "
+                "resolver runs.",
             ),
             STEP_ROUNDS,
             NO_WAIT,
@@ -481,12 +471,11 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "head-to-head",
         "cli.commands.launch:cmd_head_to_head",
         unspelled={"campaign_config": "a terminal's arms run their dataset's own declaration; a host's state theirs"},
-        help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a "
-        "campaign on the same origin and bench set that searches prompts alone, and run them side "
-        "by side, each in its own process, until every arm ends. Every arm is planned, priced on "
-        "the budget axes below (each arm's own) and admitted before any is minted: a refused arm "
-        "leaves none behind. An id already declared takes these as further arms, held to its "
-        "record. `evidence` reads the result.",
+        help="Mint the arms of one controlled head-to-head on a dataset NAME in one act, each a campaign on the same "
+        "origin and bench set that searches prompts alone, and run them side by side, each in its own process, until "
+        "every arm ends. Every arm is planned, priced on the budget axes below (each arm's own) and admitted before "
+        "any is minted: a refused arm leaves none behind. An id already declared takes these as further arms, held to "
+        "its record. `evidence` reads the result.",
         args=(
             Arg("dataset", help="The dataset name every arm runs on."),
             Arg(
@@ -599,11 +588,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "reset",
         "cli.commands.writes:cmd_reset",
         terminal_only="it drops run data under the operator's own hand, which no tenant door may",
-        help="Drop the selected tenant's run data and every file no row of "
-        "`infrastructure/data_root.py` names; keep survivors (who an account is, what it "
-        "holds and was charged) and the caches, so the next `new` hits cache. Refused, exit 3, "
-        "while a run in reach is live or a draft is held. The escape hatch after a reshape of "
-        "run data.",
+        help="Drop the selected tenant's run data and every file no row of `infrastructure/data_root.py` names; keep "
+        "survivors (who an account is, what it holds and was charged) and the caches, so the next `new` hits cache. "
+        "Refused, exit 3, while a run in reach is live or a draft is held. The escape hatch after a reshape of run "
+        "data.",
         args=(
             Arg(
                 "--all-tenants",
@@ -628,10 +616,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.measure:cmd_verify",
         welcome=True,
         unspelled={"candidate_id": "the SUBJECT positional's last part, beside its campaign and cycle"},
-        help="Re-score one campaign candidate on search cells it has never met. It banks "
-        "the pass on its cycle's ledger. Use to doublecheck whether a confidence-locked "
-        "candidate's verdict generalises beyond the round's leader-locked sample budget. "
-        "Moves no round and no election.",
+        help="Re-score one campaign candidate on search cells it has never met. It banks the pass on its cycle's "
+        "ledger. Use to doublecheck whether a confidence-locked candidate's verdict generalises beyond the round's "
+        "leader-locked sample budget. Moves no round and no election.",
         args=(
             Arg(
                 "subject",
@@ -656,22 +643,17 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "compact-archive",
         "cli.commands.writes:cmd_compact_archive",
         terminal_only="`inventory` reads the archive's disk across every tenant, which no kind's mode carries",
-        help="Count what the archive holds (`inventory`), move the fields nothing reads out of "
-        "candidate measurement rows into a gzip cold store beside them (`compact`), put them back "
-        "(`restore`), delete the store (`purge-cold`), or delete one dataset's answers "
-        "(`reclaim`, which needs --dataset). `inventory` "
-        "writes nothing and refuses nothing: runs, cells, bytes and replay rate by dataset, "
-        "run-label family and age, plus "
-        "the index rows carrying no detail file, which is what makes every other count an upper "
-        "bound. It is what a reclaim is sized against, so it is taken BEFORE a bulk delete — the "
-        "delete destroys its own evidence. "
-        "A measurement row is paid LLM spend, so `compact` never drops a field — "
-        "it moves `hit`/`scored`/`objective` plus pipeline_data's `reasoning_trace`, "
-        "`result_ranking`, `final_ranking` and `total_time`, and stamps the run header with what "
-        "left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `parent` "
-        "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by default; "
-        "`purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, "
-        "zero spend.",
+        help="Count what the archive holds (`inventory`), move the fields nothing reads out of candidate measurement "
+        "rows into a gzip cold store beside them (`compact`), put them back (`restore`), delete the store "
+        "(`purge-cold`), or delete one dataset's answers (`reclaim`, which needs --dataset). `inventory` writes "
+        "nothing and refuses nothing: runs, cells, bytes and replay rate by dataset, run-label family and age, plus "
+        "the index rows carrying no detail file, which is what makes every other count an upper bound. It is what a "
+        "reclaim is sized against, so it is taken BEFORE a bulk delete — the delete destroys its own evidence. A "
+        "measurement row is paid LLM spend, so `compact` never drops a field — it moves `hit`/`scored`/`objective` "
+        "plus pipeline_data's `reasoning_trace`, `result_ranking`, `final_ranking` and `total_time`, and stamps the "
+        "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `parent` "
+        "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
+        "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
         args=(
             Arg("mode", choices=["inventory", *get_args(ArchiveMode.__value__)], help="Which step to run."),
             *_model_args(CompactArchivePayload, "mode"),
@@ -681,12 +663,11 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "held-out",
         "cli.commands.measure:cmd_held_out",
         welcome=True,
-        help="Grade the campaign's origin and its selection on the held-out bench rows and bank "
-        "the headline. It is the pass a `bench_trigger: manual` campaign (the default) sends only "
-        "when asked, on the cycle holding its line. Reuses a pass the line already holds; refuses "
-        "a line with a run in flight, a split holding nothing out and a selection already graded "
-        "— the served status's own answer (the cycle's `facts.bench.status`). Spends: two passes "
-        "over the bench rows.",
+        help="Grade the campaign's origin and its selection on the held-out bench rows and bank the headline. It is "
+        "the pass a `bench_trigger: manual` campaign (the default) sends only when asked, on the cycle holding its "
+        "line. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out "
+        "and a selection already graded — the served status's own answer (the cycle's `facts.bench.status`). Spends: "
+        "two passes over the bench rows.",
         args=(ACTIVE_CAMPAIGN,),
     ),
     Verb(
@@ -704,11 +685,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",
         lands_at_entry=False,
-        help="A landing's one write to the data root, under THIS code: load every "
-        "file under the data root as its row of `infrastructure/data_root.py` shapes it, and "
-        "drop each cache file that no longer loads only if nothing refuses. "
-        "A file no row names, or a survivor or run file that does not load, refuses: exit 3, "
-        "nothing written. Zero spend.",
+        help="A landing's one write to the data root, under THIS code: load every file under the data root as its row "
+        "of `infrastructure/data_root.py` shapes it, and drop each cache file that no longer loads only if nothing "
+        "refuses. A file no row names, or a survivor or run file that does not load, refuses: exit 3, nothing written. "
+        "Zero spend.",
         args=(
             Arg(
                 "--reset",
@@ -753,20 +733,18 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "mcp",
         "mcp.server:cmd_mcp",
         terminal_only="it is the host door, over this terminal's stdio",
-        help="Serve this workspace to a local host assistant over MCP stdio: every command and "
-        "read as a tool, campaigns and cycles as resources, the check-in as a prompt — each "
-        "call as this terminal's own principal. Runs until the host closes stdin. Needs the "
-        "`mcp` extra.",
+        help="Serve this workspace to a local host assistant over MCP stdio: every command and read as a tool, "
+        "campaigns and cycles as resources, the check-in as a prompt — each call as this terminal's own principal. "
+        "Runs until the host closes stdin. Needs the `mcp` extra.",
     ),
     Verb(
         "pin-roster",
         "cli.commands.writes:cmd_pin_roster",
         terminal_only="the one fetch of Harbor's registry, written into the package's resources",
         help="Pin a published Harbor dataset's task roster into the harbor connector's resources "
-        "(`harbor-roster.<dataset>@<version>.json`) — the ONE fetch of Harbor's registry, so no "
-        "run ever dials it. Refuses to overwrite a pin the registry has since moved: a panel is "
-        "never re-cut under the name it had; delete the file to re-cut on purpose. Needs the "
-        "`harbor` extra. Network only, zero LLM spend.",
+        "(`harbor-roster.<dataset>@<version>.json`) — the ONE fetch of Harbor's registry, so no run ever dials it. "
+        "Refuses to overwrite a pin the registry has since moved: a panel is never re-cut under the name it had; "
+        "delete the file to re-cut on purpose. Needs the `harbor` extra. Network only, zero LLM spend.",
         args=(
             Arg("dataset", help="The dataset's registry name (`harbor dataset list`)."),
             Arg("version", help="Its published version — a pin names one, never 'latest'."),
@@ -776,8 +754,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
 
 
 def read_verb(read: ReadKind) -> Verb:
-    """The read's terminal verb, its `READ_VERBS` row: its fields model's
-    flags, then the renderer's."""
+    """The read's terminal verb, its `READ_VERBS` row: its fields model's flags, then the renderer's."""
     said = READ_VERBS[read]
     fields = () if said.fields is None else _addressed(said.fields)
     args = (*fields, *said.args)
@@ -808,10 +785,9 @@ def _paths(model: type[BaseModel], prefix: str = "") -> dict[str, FieldInfo]:
 
 
 def _unsaid(verb: Verb) -> list[str]:
-    """What *verb* leaves unsaid: a payload field, nested ones too, with no `Arg` carrying the
-    whole spelling its payload declares (`CommandPayload.cli_spelling`, a positional or a flag) or
-    `unspelled` reason on it or a model holding it, or the reverse; so an act the terminal spells
-    is an argument it takes."""
+    """What *verb* leaves unsaid: a payload field, nested ones too, with no `Arg` carrying the whole spelling its
+    payload declares (`CommandPayload.cli_spelling`, a positional or a flag) or `unspelled` reason on it or a model
+    holding it, or the reverse; so an act the terminal spells is an argument it takes."""
     if verb.read is not None:
         return []
     models = [PAYLOAD_MODELS[kind] for kind in CommandKind if kind.cli_verb == verb.name]

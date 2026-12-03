@@ -86,9 +86,8 @@ CELL_BOUND_NAMES: frozenset[str] = frozenset(
 
 
 def misdeclared_connector_terms(terms: tuple[CellTerm, ...]) -> list[str]:
-    """Each declared term a dial would misread, as one sentence; asked once, at registration. A
-    name another owner binds is refused where every owner is known
-    (`scoring/evaluators.py::connector_name_refusals`)."""
+    """Each declared term a dial would misread, as one sentence; asked once, at registration. A name another owner binds
+    is refused where every owner is known (`scoring/evaluators.py::connector_name_refusals`)."""
     return [
         f"cell term {t.name!r} is anchored but not lower-is-better: a dial reads it against its origin level"
         for t in terms

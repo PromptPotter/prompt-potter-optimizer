@@ -408,9 +408,8 @@ async def _in_process_run(
         # Upstream's template from its `{{skills}}` slot down: the candidate replaces the rest.
         # The template path rides as `$1`, never spliced into the script: it is node config.
         cut = (
-            "sed -n '/{{skills}}/,$p' \"$1\" > /tmp/template.txt "
-            f"&& cp /tmp/template.txt {_WORK}/template.txt "
-            f"&& exec db-llm-bench {_WORK}/config.yml {_WORK}/out.json"
+            f"sed -n '/{{{{skills}}}}/,$p' \"$1\" > /tmp/template.txt && cp /tmp/template.txt {_WORK}/template.txt && "
+            f"exec db-llm-bench {_WORK}/config.yml {_WORK}/out.json"
         )
         args = ["--pull", "never"]
         for key in env:

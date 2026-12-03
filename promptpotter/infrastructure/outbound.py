@@ -1,7 +1,6 @@
-"""Notices this box sends out. A refusal is a non-2xx body, not an exception: ``post_json`` is the
-one place that reads it, so an unheard notice is never reported as heard. Every operator notice is
-filed with its outcome in the notice log, whoever it is about, so a skipped or refused one reads
-back, never a log line alone."""
+"""Notices this box sends out. A refusal is a non-2xx body, not an exception: ``post_json`` is the one place that reads
+it, so an unheard notice is never reported as heard. Every operator notice is filed with its outcome in the notice log,
+whoever it is about, so a skipped or refused one reads back, never a log line alone."""
 
 from __future__ import annotations
 
@@ -42,8 +41,7 @@ def post_json(url: str, body: dict[str, Any], *, what: str, headers: dict[str, s
 
 NoticeOutcome = Literal["sent", "refused", "skipped"]
 
-# The install's notice log: run data (`data_root.py`), neither who an account is nor what the
-# host told the accounts.
+# The install's notice log: run data (`data_root.py`), neither who an account is nor what the host told the accounts.
 NOTICES_FILE = "notices.jsonl"
 
 

@@ -119,9 +119,8 @@ class _ProgramCalls:
         if self.calls_left <= 0:
             raise self.end(
                 CellHaltedError(
-                    f"{self.what} was stopped: its program made more LM calls than the "
-                    f"`max_calls` nodes.{PROGRAM_NODE}.config declares, which is what its "
-                    "spend bound was sized on.",
+                    f"{self.what} was stopped: its program made more LM calls than the `max_calls` "
+                    f"nodes.{PROGRAM_NODE}.config declares, which is what its spend bound was sized on.",
                     spent=self.step_tokens(),
                 )
             )
@@ -210,9 +209,8 @@ class _ProgramCalls:
             asyncio.get_running_loop()
             raise self.end(
                 TypeError(
-                    f"{self.what}: the student called its LM synchronously on the event loop, "
-                    "which blocks every other task of the run — await `lm.acall(...)` in "
-                    "`aforward`."
+                    f"{self.what}: the student called its LM synchronously on the event loop, which blocks every other "
+                    "task of the run — await `lm.acall(...)` in `aforward`."
                 )
             )
         self._on_loop(self._count_call())

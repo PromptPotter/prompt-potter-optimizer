@@ -1,6 +1,5 @@
-"""The optimizer's review of its rounds as readout text: each round's checks at its close (its
-critique is the round block's note), the cycle's stats at its stop.
-``optimizer_contract.py::Reviewer`` reads; this words it."""
+"""The optimizer's review of its rounds as readout text: each round's checks at its close (its critique is the round
+block's note), the cycle's stats at its stop. ``optimizer_contract.py::Reviewer`` reads; this words it."""
 
 from __future__ import annotations
 

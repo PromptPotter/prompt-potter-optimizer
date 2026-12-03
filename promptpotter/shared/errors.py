@@ -82,8 +82,7 @@ def cell_failure(
 
 # OpenRouter's (402 / 403), Anthropic's (400), OpenAI's 429 by its code (Gemini's limits say quota).
 _PROVIDER_CREDIT_REFUSAL = re.compile(
-    r"requires more credits|[Ii]nsufficient credits|Key limit exceeded|credit balance is too low"
-    r"|insufficient_quota"
+    r"requires more credits|[Ii]nsufficient credits|Key limit exceeded|credit balance is too low|insufficient_quota"
 )
 
 
@@ -118,31 +117,27 @@ _SERVED_BY_STATUS = {
     "command_target_not_found draft_not_found not_found optimizer_unknown provider_not_configured "
     "provider_unknown snippet_not_found token_not_found",
     405: "method_not_allowed",
-    409: "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken "
-    "bank_unreadable banked_searchpoint_moved block_pack_collision block_pack_invalid "
-    "block_pack_repeats block_snippet_held campaign_ceiling_held campaign_ceiling_unshared "
-    "campaign_exists campaign_not_active campaign_roster_unreadable command_cancelled "
-    "command_id_reused command_log_unreadable command_rejected command_voided config_drift "
-    "connector_moved cycle_busy cycle_minted_otherwise definition_unread diagnostic_refused "
-    "draft_held export_unreadable file_unreadable graded head_to_head_busy held_elsewhere "
-    "host_undeletable idempotency_key_acting idempotency_key_reused in_flight inner job_unreadable "
-    "ledger_unreadable machine_busy manifest_unreadable no_holdout no_manifest no_selection "
-    "origin_unscored pass_stopped producer_live quota_exceeded resolver_not_owed resume_diverged "
-    "roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
-    "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable "
-    "terms_version_stale tokens_full version_conflict",
+    409: "account_running archive_writers arm_halt_refused arm_off_bench_set arm_taken bank_unreadable "
+    "banked_searchpoint_moved block_pack_collision block_pack_invalid block_pack_repeats block_snippet_held "
+    "campaign_ceiling_held campaign_ceiling_unshared campaign_exists campaign_not_active campaign_roster_unreadable "
+    "command_cancelled command_id_reused command_log_unreadable command_rejected command_voided config_drift "
+    "connector_moved cycle_busy cycle_minted_otherwise definition_unread diagnostic_refused draft_held "
+    "export_unreadable file_unreadable graded head_to_head_busy held_elsewhere host_undeletable idempotency_key_acting "
+    "idempotency_key_reused in_flight inner job_unreadable ledger_unreadable machine_busy manifest_unreadable "
+    "no_holdout no_manifest no_selection origin_unscored pass_stopped producer_live quota_exceeded resolver_not_owed "
+    "resume_diverged roster_unpinned ruler_unreadable run_declined run_detached run_ending run_held run_queued "
+    "run_starting run_stopping selecting slug_collision spawner_ended task_uncancellable terms_version_stale "
+    "tokens_full version_conflict",
     413: "too_large",
-    422: "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit "
-    "arm_unpriced budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host "
-    "campaign_config_invalid cell_unpriced concurrency_above_machine concurrency_set_by_host "
-    "coupling_refused dataset_not_found dataset_panel_invalid dataset_unstartable extra_missing "
-    "fold_unexpressible host_allowance_exhausted host_unsigned ingest_failed "
-    "inner_cycle_unaddressed model_below_reasoning_floor model_unlisted model_unpriced no_api_key "
-    "not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline "
-    "origin_incomplete pass_too_large payload_invalid pipeline_config_invalid "
-    "reasoning_effort_refused reclaim_names_no_dataset resume_declared search_split_below_round "
-    "search_split_holds_no_round snippet_unchanged source_incomplete spend_cap_below_round "
-    "token_scope_unheld token_scope_unknown unknown_provider wire_key_unknown",
+    422: "administered_by_host api_key_malformed archive_home_owned_by_install arm_bench_unsplit arm_unpriced "
+    "budget_unbounded budget_unenforceable budget_unpriced bulletin_posted_by_host campaign_config_invalid "
+    "cell_unpriced concurrency_above_machine concurrency_set_by_host coupling_refused dataset_not_found "
+    "dataset_panel_invalid dataset_unstartable extra_missing fold_unexpressible host_allowance_exhausted host_unsigned "
+    "ingest_failed inner_cycle_unaddressed model_below_reasoning_floor model_unlisted model_unpriced no_api_key "
+    "not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline origin_incomplete "
+    "pass_too_large payload_invalid pipeline_config_invalid reasoning_effort_refused reclaim_names_no_dataset "
+    "resume_declared search_split_below_round search_split_holds_no_round snippet_unchanged source_incomplete "
+    "spend_cap_below_round token_scope_unheld token_scope_unknown unknown_provider wire_key_unknown",
     429: "launch_contended rate_limited",
     500: "context_overflow data_root_exposed internal_error optimizer_prompt_invalid "
     "request_too_large sealed_keys_unopened stored_config_invalid",
@@ -295,9 +290,8 @@ class NoApiKeyError(SendRefusedError):
 
     def __init__(self, *, provider: str, key: str) -> None:
         message = (
-            f"No {provider} key is held by this account or this box. Add "
-            f"your own {provider} key to this account, or the box's operator sets {key} and "
-            "restarts the app."
+            f"No {provider} key is held by this account or this box. Add your own {provider} key to this account, or "
+            f"the box's operator sets {key} and restarts the app."
         )
         super().__init__(
             message,
@@ -319,9 +313,8 @@ class LaunchRefusalReason(enum.StrEnum):
 
 
 class BudgetUnenforceableError(SendRefusedError):
-    """Refused at the mint, so nothing is sent: a dollar ceiling binds a backend whose connector
-    bounds no cell's dollars (`Connector.cells_priced`). *binds* names that ceiling, and only the
-    run's own is one the run can drop."""
+    """Refused at the mint, so nothing is sent: a dollar ceiling binds a backend whose connector bounds no cell's
+    dollars (`Connector.cells_priced`). *binds* names that ceiling, and only the run's own is one the run can drop."""
 
     code = "budget_unenforceable"
 

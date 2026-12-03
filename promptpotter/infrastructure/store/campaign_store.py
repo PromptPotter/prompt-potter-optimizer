@@ -271,8 +271,7 @@ class CampaignStore:
         return read_file(path, model.model_validate_json, FileKind.MANIFEST)
 
     def load_campaign(self, campaign_id: str) -> Campaign | None:
-        """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest
-        says."""
+        """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest says."""
         if not self._reached(campaign_id):
             return None
         campaign = self._read_declared(self._manifest_path(campaign_id), Campaign)
@@ -368,8 +367,7 @@ class CampaignStore:
             lock.release()
 
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
-        """Read and replaced under the manifest's write lock: a label rename racing an archive
-        loses neither."""
+        """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
         with write_lock(path):
             write_json(path, self.campaign(campaign_id).model_copy(update=changes).model_dump(mode="json"))
@@ -481,10 +479,9 @@ class CampaignStore:
         return True
 
     def delete_inner_sandbox(self, sandbox: Path, *, owner: SandboxOwner) -> None:
-        """Each inner campaign banked inside *owner*, the cycle whose sandbox it is: inner ids are
-        content-addressed and repeat across sandboxes. Metered nothing of the outer ceiling: its
-        bills are filed on the outer's ledger (`Hold.spawned`), and the outer's replays line folded
-        every inner replay, which its delete banked."""
+        """Each inner campaign banked inside *owner*, the cycle whose sandbox it is: inner ids are content-addressed and
+        repeat across sandboxes. Metered nothing of the outer ceiling: its bills are filed on the outer's ledger
+        (`Hold.spawned`), and the outer's replays line folded every inner replay, which its delete banked."""
         if not sandbox.exists():
             return
         inner = self.in_sandbox(sandbox, owner)
@@ -702,8 +699,7 @@ class CampaignStore:
         return self.read_campaign_ceiling(at.campaign).over(self.read_standing_budget(at.hop).budget)
 
     def run_limits(self, at: CampaignCycle, *, offset: int | None = None) -> RunLimits | None:
-        """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first
-        wiring."""
+        """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first wiring."""
         moment = None if offset is None else Moment(self.ledger(at.hop), offset)
         folded = self.read(at.hop, RUN_LIMITS, moment=moment)
         if folded is None:

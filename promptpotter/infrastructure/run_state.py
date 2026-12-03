@@ -55,10 +55,9 @@ def read_run_state(
     pass_held: bool,
     graded: ProducerReading | None,
 ) -> RunState:
-    """THE precedence ladder, over what is declared (the ledger's last `RunPhaseRecord`, the
-    launch's claim, the pause asked) and the two locks' liveness alone. *graded* is a held
-    producer's clock grade (`_graded`): the clocks only grade attachment, so a quiet producer
-    reads WEDGED, still attached; ``None`` where no producer holds the cycle."""
+    """THE precedence ladder, over what is declared (the ledger's last `RunPhaseRecord`, the launch's claim, the pause
+    asked) and the two locks' liveness alone. *graded* is a held producer's clock grade (`_graded`): the clocks only
+    grade attachment, so a quiet producer reads WEDGED, still attached; ``None`` where no producer holds the cycle."""
     declared = None if last is None else last.state.run_phase
     terminal = declared is RunPhase.TERMINAL
     scoring = cycle_held and pass_held
@@ -124,8 +123,7 @@ def derive_run_state(
     cycle_dir: Path, inbox: Controls, jobs_dir: Path, *, own_hold: bool = False, own_job: str | None = None
 ) -> RunState:
     """*own_hold*: the reader holds the producer lock itself, so the hold is no producer's and a
-    run declared RUNNING with no live claim reads SILENT. *own_job*: the reader's, whose claim is
-    no other launch's."""
+    run declared RUNNING with no live claim reads SILENT. *own_job*: the reader's, whose claim is no other launch's."""
     held = not own_hold and cycle_held(cycle_dir)
     # The pause asked of the hold now on the cycle, as its loop takes it (`for_hold`): one asked of
     # a run whose lock is released and whose job has not ended yet stands for that run alone.
@@ -146,7 +144,6 @@ def derive_run_state(
 
 
 def producer_stamps(cycle_dir: Path, jobs_dir: Path) -> tuple[object, ...]:
-    """What moves `derive_run_state` that no write stamps: both locks' liveness (a producer's death
-    unlinks nothing), the beat's edge (a pass that dies writes nothing) and its claim, which ends
-    with its job's producer."""
+    """What moves `derive_run_state` that no write stamps: both locks' liveness (a producer's death unlinks nothing),
+    the beat's edge (a pass that dies writes nothing) and its claim, which ends with its job's producer."""
     return (cycle_held(cycle_dir), pass_held(cycle_dir), _beating(cycle_dir), _claimed(cycle_dir, jobs_dir))

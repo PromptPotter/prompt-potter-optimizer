@@ -134,8 +134,7 @@ class ReadoutProjection(Projection):
         # The round's opening, whose proposer and parent its population's table reads.
         self._opened: ProposeOpened | None = None
         self.measured_unit = session.backend_client.connector.measured_unit
-        # Whether this launch reached its rounds (INIT seated them, or one closed): a stop before
-        # it reviews nothing.
+        # Whether this launch reached its rounds (INIT seated them, or one closed): a stop before it reviews nothing.
         self._seated = False
         # The fold of `closed_rounds` over the statements it was read at.
         self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
@@ -201,8 +200,7 @@ class ReadoutProjection(Projection):
         try:
             append_line(self._readout, "\n".join(map(strip_terminal, lines)).encode("utf-8"))
         except (OSError, NotFoundError):
-            # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a
-            # run that stopped.
+            # Said once, as the ledger's `derived_file_stale`: a readout that just ends reads as a run that stopped.
             self._readout = None
             raise
 
@@ -264,9 +262,8 @@ class ReadoutProjection(Projection):
             and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
         ):
             self._write(
-                f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle "
-                f"{standing.cycle_id} measured: its roster stands, and this run's "
-                f"rows compare to none before · pin the backend's roster or start anew{RESET}"
+                f"  {YELLOW}{GLYPH['warn']} a DIFFERENT panel than cycle {standing.cycle_id} measured: its roster "
+                f"stands, and this run's rows compare to none before · pin the backend's roster or start anew{RESET}"
             )
 
     # A round is its LAST close in the fold, so one re-closed on a warmed ruler shows the θ that
@@ -424,9 +421,8 @@ class ReadoutProjection(Projection):
             hardest_tag, hardest_p = hardest_id[:6], hardest
         n = len(breakdown)
         self._write(
-            f"  {DIM}{record.member}:{RESET} P(best)={record.p_best:.1%} @ q{record.n_samples}  "
-            f"vs hardest={hardest_tag} (P(c>p)={hardest_p:.1%})  "
-            f"(of {n} prior{'' if n == 1 else 's'})"
+            f"  {DIM}{record.member}:{RESET} P(best)={record.p_best:.1%} @ q{record.n_samples}  vs "
+            f"hardest={hardest_tag} (P(c>p)={hardest_p:.1%})  (of {n} prior{'' if n == 1 else 's'})"
         )
 
     def on_sample_order(self, sample_order: list[int], n_priors: int) -> None:
@@ -437,14 +433,12 @@ class ReadoutProjection(Projection):
         prior_s = "" if n_priors == 1 else "s"
         head = ", ".join(sample_tag(sid) for sid in sample_order[:3])
         self._write(
-            f"  {DIM}shared order:{RESET} {head}, …  "
-            f"({len(sample_order)} samples, win-opportunities first; "
-            f"{n_priors} candidate prior{prior_s})"
+            f"  {DIM}shared order:{RESET} {head}, …  ({len(sample_order)} samples, win-opportunities first; {n_priors} "
+            f"candidate prior{prior_s})"
         )
 
     def _render_block_lines(self) -> list[str]:
-        # An arm is filed at its seat, not as the field narrows: a later block races what the
-        # blocks before it left.
+        # An arm is filed at its seat, not as the field narrows: a later block races what the blocks before it left.
         lines, left = [], 0
         for n in sorted({*self._block_racing, *self._block_decided}):
             racing = self._block_racing.get(n, left)
@@ -453,8 +447,7 @@ class ReadoutProjection(Projection):
             cut = [label for label, was_cut in decided if was_cut]
             settled = " · settled" if len(cut) < len(decided) else ""
             lines.append(
-                f"block {n}/{self._blocks_of}: {racing} raced · "
-                f"{'cut ' + ', '.join(cut) if cut else 'none cut'} · "
+                f"block {n}/{self._blocks_of}: {racing} raced · {'cut ' + ', '.join(cut) if cut else 'none cut'} · "
                 f"{racing - len(cut)} survive{settled}"
             )
         return lines

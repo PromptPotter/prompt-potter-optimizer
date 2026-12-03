@@ -41,9 +41,8 @@ PathComponent = Annotated[str, AfterValidator(validate_path_component)]
 # Admit `~` or `:` into the charset and a deep path splits into a DIFFERENT well-formed address.
 if any(ID_COMPONENT_RE.fullmatch(ch) for ch in HOP_SEP + UNIT_SEP):
     raise RuntimeError(
-        f"cycle-path grammar is not round-trippable: a separator in {HOP_SEP + UNIT_SEP!r} "
-        f"matches the id charset {ID_COMPONENT_PATTERN!r}, so encode/decode would silently "
-        "resolve one address as another."
+        f"cycle-path grammar is not round-trippable: a separator in {HOP_SEP + UNIT_SEP!r} matches the id charset "
+        f"{ID_COMPONENT_PATTERN!r}, so encode/decode would silently resolve one address as another."
     )
 
 

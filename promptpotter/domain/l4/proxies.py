@@ -285,9 +285,8 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
 class PanelPrecision(FrozenModel):
     """How sharply each cell was measured, against how far apart the cells landed."""
 
-    # In headline points on the held-out rows, never fitness: a cell's precision cannot cross the
-    # user-editable scoring formula. sqrt(mean over cells of (se_variant² + se_origin²)): the
-    # spread if every cell had ONE true value.
+    # In headline points on the held-out rows, never fitness: a cell's precision cannot cross the user-editable scoring
+    # formula. sqrt(mean over cells of (se_variant² + se_origin²)): the spread if every cell had ONE true value.
     estimation_sd: float
     # Sample SD (n−1) of the per-cell paired diffs. Contains `estimation_sd` plus any real spread.
     observed_sd: float

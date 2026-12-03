@@ -217,8 +217,7 @@ class SpendRollup(StrictModel):
         share = self.search_replay_share
         replayed = "" if share is None else f" · {replay_text(share)}"
         return (
-            f"billed {usd_text(self.total_used_usd)} · "
-            f"{RATE_PRICED_LABEL} {usd_text(self.total_rate_priced_usd)} · "
+            f"billed {usd_text(self.total_used_usd)} · {RATE_PRICED_LABEL} {usd_text(self.total_rate_priced_usd)} · "
             f"incurred {usd_text(self.total_incurred_usd)}{replayed}"
         )
 
@@ -353,9 +352,8 @@ class StopSpend(FrozenModel):
 
 
 def metered(kind: TokenUsageKind, price: CallPrice, tokens: int, meter: CeilingMeter, *, billed: bool) -> Budget:
-    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: no
-    USD where nothing prices it (its hold's bound holds it, `Money.unpriced`), and a replay's
-    tokens none, which no wallet paid."""
+    """ONE call's part (*billed*) or replay, filed as *kind*, as a ceiling of *meter* counts it: no USD where nothing
+    prices it (its hold's bound holds it, `Money.unpriced`), and a replay's tokens none, which no wallet paid."""
     if kind not in METER_KINDS[meter]:
         return NOTHING_METERED
     usd = meter_usd(meter, sent=price.usd if billed else 0.0, incurred=price.usd)

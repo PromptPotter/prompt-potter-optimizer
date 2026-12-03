@@ -1,10 +1,9 @@
 """One n8n eval-harness execution per cell: a webhook holding a copy of a production LLM node.
 
-The wire is the harness's, not ``/matches``: a POST to the dataset's ``N8N_HARNESS_ENDPOINTS`` URL with
-``{case_id, input, expected, prompt, params}`` answers ``{case_id, answer, raw}``; a row value that
-is JSON object text rides as the object. The model is the n8n node's own, so the graph declares no
-model and the wire sends none; n8n reports no usage, so a cell is unbounded and unpriced, and only
-its round trip is measured.
+The wire is the harness's, not ``/matches``: a POST to the dataset's ``N8N_HARNESS_ENDPOINTS`` URL with ``{case_id,
+input, expected, prompt, params}`` answers ``{case_id, answer, raw}``; a row value that is JSON object text rides as the
+object. The model is the n8n node's own, so the graph declares no model and the wire sends none; n8n reports no usage,
+so a cell is unbounded and unpriced, and only its round trip is measured.
 """
 
 from __future__ import annotations

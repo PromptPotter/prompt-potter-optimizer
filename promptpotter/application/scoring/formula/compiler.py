@@ -209,8 +209,7 @@ def compile_expression(formula: str, *, source: str) -> CompiledExpression:
 
 
 def _unit(value: float) -> float:
-    """Of an evaluation, finite by `compile_expression`: ``min(1.0, nan)`` is 1.0, scoring a
-    ``0/0`` as PERFECT."""
+    """Of an evaluation, finite by `compile_expression`: ``min(1.0, nan)`` is 1.0, scoring a ``0/0`` as PERFECT."""
     return max(0.0, min(1.0, value))
 
 

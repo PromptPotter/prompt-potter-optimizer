@@ -491,8 +491,7 @@ class CellSheet:
     """A cell's STANDING row is its last scored row, else its last; statistics read the scored."""
 
     scorer_id: str
-    # Its scorer's scale (`Scorer.two_valued`, `Scorer.fitness_unit`): every reader past the scorer
-    # reads it here.
+    # Its scorer's scale (`Scorer.two_valued`, `Scorer.fitness_unit`): every reader past the scorer reads it here.
     two_valued: frozenset[RowGrade]
     fitness_unit: MeasurandUnit
     cells: tuple[GradedCell, ...] = ()
@@ -656,8 +655,7 @@ RowGrade = Literal["fitness", "objective", "hit"]
 
 DEFAULT_SCORER_ID = "default_hit"
 
-# Every pass size — a definition's, a derived default's, a request's — is bounded here:
-# docs/decisions.md § 0010.
+# Every pass size — a definition's, a derived default's, a request's — is bounded here: docs/decisions.md § 0010.
 MAX_PASS_ROWS: int = 150
 
 HIT_THRESHOLD: float = 1.0

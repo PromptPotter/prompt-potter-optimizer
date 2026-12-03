@@ -68,9 +68,8 @@ GUARD_STATE_INFO: Worded[GuardState, GuardStateInfo] = Worded(
     {
         GuardState.CONTROLLED: GuardStateInfo(
             "controlled",
-            "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, "
-            "split, held-out rows, scorer, target model, origin and budget, with one optimizer model "
-            "set and no operator's steer.",
+            "One quantity, as declared: every campaign is an arm of one head-to-head, on its bank, split, held-out "
+            "rows, scorer, target model, origin and budget, with one optimizer model set and no operator's steer.",
         ),
         GuardState.UNCONTROLLED: GuardStateInfo(
             "not controlled",
@@ -289,9 +288,8 @@ class ArmContrast(StrictModel):
         description="The paired per-row differences, by `Sample.key`: every figure below is read off them."
     )
     lift: MeasuredLift | None = Field(
-        description="Their mean, its Student-t interval and test over rows: an SE clustered by "
-        "row, so one row's replicates never count as rows. `family.p_adjusted` is Holm's across "
-        "the matrix. Null under two rows."
+        description="Their mean, its Student-t interval and test over rows: an SE clustered by row, so one row's "
+        "replicates never count as rows. `family.p_adjusted` is Holm's across the matrix. Null under two rows."
     )
     q_value: float | None = Field(
         description="Benjamini-Hochberg's q over `lift.family`: the false-discovery reading, "
@@ -357,9 +355,8 @@ def comparison_grader(campaigns: list[tuple[Stores, Campaign]]) -> Grader:
     graders = {scorer.id: scorer for scorer in (resolved(stores, c.root_cycle).scorer for stores, c in campaigns)}
     if len(graders) > 1:
         raise BadRequestError(
-            f"These subjects are graded under {len(graders)} scorers ({', '.join(sorted(graders))}) "
-            "and share none, so no column reads them as one quantity. Compare subjects one "
-            "formula grades."
+            f"These subjects are graded under {len(graders)} scorers ({', '.join(sorted(graders))}) and share none, so "
+            "no column reads them as one quantity. Compare subjects one formula grades."
         )
     (scorer,) = graders.values()
     return Grader(scorer, _declared(campaigns))
@@ -648,9 +645,8 @@ def _notes(
         notes.append(f"Read against head-to-head {guard.head_to_head_id}'s declared bench set and budget.")
     if guard.head_to_head_id is not None and uncontrolled:
         notes.append(
-            f"NOT CONTROLLED: {', '.join(uncontrolled)}. Ran as no arm of head-to-head "
-            f"{guard.head_to_head_id}, so its search could read other campaigns' measurements "
-            "and take an operator's steer."
+            f"NOT CONTROLLED: {', '.join(uncontrolled)}. Ran as no arm of head-to-head {guard.head_to_head_id}, so its "
+            "search could read other campaigns' measurements and take an operator's steer."
         )
     if verdict is True:
         notes.append("Every contrast below is read on the same rows.")
@@ -661,9 +657,8 @@ def _notes(
         )
     if elected_apart:
         notes.append(
-            f"{', '.join(elected_apart)} elected its pick on another column than the bench's "
-            f"{BENCH_HEADLINE}: quote each election on its `election.reads_on`, every contrast "
-            f"on {BENCH_HEADLINE}."
+            f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
+            f"each election on its `election.reads_on`, every contrast on {BENCH_HEADLINE}."
         )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in guard.differs_on]
     if n_outside > 0:
@@ -673,9 +668,8 @@ def _notes(
         )
     if concurrent:
         notes.append(
-            f"{', '.join(concurrent)} ran concurrently on one content-addressed cache: the first "
-            "to reach a cell paid and the rest replayed it, so the bill and the clock split by "
-            "arrival. The USD ratios price INCURRED spend, which counts a replay as paid; the "
-            "worked-seconds ratio stays confounded."
+            f"{', '.join(concurrent)} ran concurrently on one content-addressed cache: the first to reach a cell paid "
+            "and the rest replayed it, so the bill and the clock split by arrival. The USD ratios price INCURRED "
+            "spend, which counts a replay as paid; the worked-seconds ratio stays confounded."
         )
     return notes

@@ -44,9 +44,8 @@ class InnerCellFacts(FrozenModel):
         description="The best round's level less the origin's; null where `series_reason` names why"
     )
     mean_round_delta: float | None = Field(
-        description="The mean level less the origin's, the last level held forward to the round "
-        "budget: the in-sample θ lift, a column, never a ranked term; null where `series_reason` "
-        "names why"
+        description="The mean level less the origin's, the last level held forward to the round budget: the in-sample "
+        "θ lift, a column, never a ranked term; null where `series_reason` names why"
     )
     series_reason: ThetaCaveat | SeriesGap | None = Field(
         description="Why the level series differences nothing; null where it does"

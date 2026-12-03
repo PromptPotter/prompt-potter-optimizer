@@ -127,9 +127,8 @@ _SPLICE_FIELDS = ("upstream_context", "downstream_context")
 
 
 def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
-    """A slot for each prompt field a node declares, so a chain bearing none offers the model none;
-    the splice framing only where ONE node declares its target (`scored_prompts`). A hidden slot
-    keeps its place and reads empty."""
+    """A slot for each prompt field a node declares, so a chain bearing none offers the model none; the splice framing
+    only where ONE node declares its target (`scored_prompts`). A hidden slot keeps its place and reads empty."""
     declared = list(prompt_fields)
     offered = tuple(f for f in PROMPT_FIELDS if f in declared)
     if offered == PROMPT_FIELDS and declared.count("problem_description") == 1:

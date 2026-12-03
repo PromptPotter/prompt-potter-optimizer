@@ -206,10 +206,9 @@ class JobRegistry:
             return None if self._end(job_id, withdrawn) is None else job
 
     def move(self, job_id: str, move: LaunchMove, *, hop: CycleHop | None = None) -> Job | None:
-        """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND
-        onto *hop*. ``None`` where the job is gone, or an END finds it ended (stamped once: a
-        queue waiter waking on a job already ended raises into a second release); an undeclared
-        move raises `LaunchMoveError`."""
+        """THE one writer of a launch's phase, every door's: *move* by its `LAUNCH_MOVES` row, a LAND onto *hop*.
+        ``None`` where the job is gone, or an END finds it ended (stamped once: a queue waiter waking on a job already
+        ended raises into a second release); an undeclared move raises `LaunchMoveError`."""
         sources, targets = LAUNCH_MOVES[move]
         stamp: dict[str, Any]
         match move:
@@ -302,9 +301,8 @@ class JobRegistry:
         return Refusal.of(_died(job))
 
     def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
-        """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it;
-        ``None`` where any is unknown or another's launch. Read as filed: whether one is still in
-        flight is `in_flight`'s."""
+        """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it; ``None`` where any
+        is unknown or another's launch. Read as filed: whether one is still in flight is `in_flight`'s."""
         jobs = [self.get(job_id) or read_job(holders.ended_path(self.jobs_dir, job_id)) for job_id in job_ids]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         if not job_ids or len(known) != len(jobs):
@@ -431,9 +429,8 @@ class JobRegistry:
         self.promote()
 
     def _persist(self, job: Job) -> None:
-        """A live job file is a survivor; an ended one is run data, filed among the ended once no
-        count reads it: every release but today's campaign launches, which the daily quota counts
-        off the jobs dir under the gate."""
+        """A live job file is a survivor; an ended one is run data, filed among the ended once no count reads it: every
+        release but today's campaign launches, which the daily quota counts off the jobs dir under the gate."""
         ended = job.released and not _counted_on(job, utcnow_iso()[:10])
         path = holders.ended_path(self.jobs_dir, job.job_id) if ended else self._path(job.job_id)
         write_json(path, JOB_ADAPTER.dump_python(job, mode="json"))
