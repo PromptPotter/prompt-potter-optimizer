@@ -11,7 +11,7 @@ from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.pipeline_schema import KnobLayer, PipelineSchema
+from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
@@ -107,7 +107,7 @@ class MintLaid(FrozenModel):
     free_tier_overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
     # Per knob by its dotted config path, a bench knob's or an optimizer node's, the last layer
     # that set it; `default` where none did.
-    stamps: dict[str, KnobLayer] = Field(default_factory=dict)
+    stamps: dict[str, ParamLayer] = Field(default_factory=dict)
 
 
 class PipelineRead(FrozenModel):

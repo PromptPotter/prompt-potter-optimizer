@@ -856,23 +856,37 @@
             "title": "Refused"
           },
           "rounds": {
-            "description": "Rounds closed after the origin: the point's `rounds`, or what its `usd` buys first.",
-            "title": "Rounds",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rounds closed after the origin: the point's `rounds`, or what its `usd` buys first; null where `usd` binds an unmeasured arm.",
+            "title": "Rounds"
           },
           "rounds_basis": {
-            "description": "What a round's cells are read at: its treatment's measured `cells`, or the optimizer's round ceiling where no round of it has closed here.",
+            "description": "Whether a round's cells are its treatment's measured `cells`, or unknown because no round of it has closed here.",
             "enum": [
               "measured",
-              "ceiling"
+              "unmeasured"
             ],
             "title": "Rounds Basis",
             "type": "string"
           },
           "search_cells": {
-            "description": "Cells the search measures, the origin's included: what the point's `usd`, the one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm.",
-            "title": "Search Cells",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cells the search measures, the origin's included: what the point's `usd`, the one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; null where the arm is unmeasured.",
+            "title": "Search Cells"
           },
           "serial_s": {
             "anyOf": [
@@ -883,7 +897,7 @@
                 "type": "null"
               }
             ],
-            "description": "One cell at a time, the look-ahead's default.",
+            "description": "One cell at a time; null as `wall_clock_s` is.",
             "title": "Serial S"
           },
           "treatment": {
@@ -900,7 +914,7 @@
                 "type": "null"
               }
             ],
-            "description": "Search and bench at the measured cell price, plus its treatment's measured round price for every round it opens; null where no campaign of its treatment has run.",
+            "description": "Search and bench at the measured cell price, plus its treatment's measured round price for every round it opens; null where the arm is unmeasured.",
             "title": "Usd"
           },
           "wall_clock_s": {
@@ -912,7 +926,7 @@
                 "type": "null"
               }
             ],
-            "description": "At `cells_in_flight`; null where no priced cell carried a timing.",
+            "description": "At `cells_in_flight`; null where the arm is unmeasured or no priced cell carried a timing.",
             "title": "Wall Clock S"
           }
         },
@@ -2647,6 +2661,7 @@
               },
               "type": "array"
             },
+            "description": "Per node, its typed config rows — an llm node's call config and prompt fields, a member's knobs; valueless on a declared read: what its graph and node detail draw",
             "title": "Node Config Schema",
             "type": "object"
           },
@@ -2683,6 +2698,8 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeReach"
             },
+            "description": "Where the search reaches per node, summed off `node_config_schema`",
+            "readOnly": true,
             "title": "Reach",
             "type": "object"
           },
@@ -2699,10 +2716,13 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The graph topology"
           }
         },
         "required": [
+          "view",
+          "node_config_schema",
           "campaign_id",
           "cycle_id",
           "dataset_name",
@@ -2711,14 +2731,12 @@
           "optimizer",
           "optimizer_setup",
           "params",
-          "node_config_schema",
-          "view",
           "node_output_schema",
           "model_capabilities",
-          "reach",
           "nests",
           "is_single_node",
-          "cell_terms"
+          "cell_terms",
+          "reach"
         ],
         "title": "CampaignPipelineResponse",
         "type": "object"
@@ -4238,59 +4256,6 @@
         "title": "Compare",
         "type": "object"
       },
-      "ConfigCoupling": {
-        "additionalProperties": false,
-        "properties": {
-          "active": {
-            "description": "True when this campaign's config is in the violating combination",
-            "title": "Active",
-            "type": "boolean"
-          },
-          "consequence": {
-            "description": "What goes wrong when the combination is violated",
-            "title": "Consequence",
-            "type": "string"
-          },
-          "labels": {
-            "description": "Short display names for those knobs",
-            "items": {
-              "type": "string"
-            },
-            "title": "Labels",
-            "type": "array"
-          },
-          "name": {
-            "description": "Coupling id",
-            "title": "Name",
-            "type": "string"
-          },
-          "relation": {
-            "description": "The relationship rule, plain language",
-            "title": "Relation",
-            "type": "string"
-          },
-          "severity": {
-            "description": "refused (no run may take it) | collision (soundness) | inert (wasted knob)",
-            "enum": [
-              "refused",
-              "collision",
-              "inert"
-            ],
-            "title": "Severity",
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "labels",
-          "relation",
-          "consequence",
-          "severity",
-          "active"
-        ],
-        "title": "ConfigCoupling",
-        "type": "object"
-      },
       "ConfigEdit": {
         "additionalProperties": false,
         "description": "A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move\nanything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold.",
@@ -4519,9 +4484,9 @@
             "type": "string"
           },
           "knobs": {
-            "description": "Knobs that move this estimand, in declared order",
+            "description": "Knobs that move this estimand, in declared order, each keyed by its dotted CampaignConfig path; `value` null where an opt-in submodel is off, `source` the layer that laid it, `unset` on an optimizer node's knob none laid, as its manifest declares it",
             "items": {
-              "$ref": "#/components/schemas/ConfigKnob"
+              "$ref": "#/components/schemas/NodeConfigParam"
             },
             "title": "Knobs",
             "type": "array"
@@ -4577,54 +4542,22 @@
         "title": "ConfigKeys",
         "type": "object"
       },
-      "ConfigKnob": {
-        "additionalProperties": false,
-        "properties": {
-          "label": {
-            "description": "Short display name (prefix-stripped)",
-            "title": "Label",
-            "type": "string"
-          },
-          "path": {
-            "description": "Dotted CampaignConfig path (or const.<NAME> for a hardcoded floor)",
-            "title": "Path",
-            "type": "string"
-          },
-          "source": {
-            "description": "The layer that laid the value: default (`defaults.yaml`, or no layer) | dataset | campaign (the operator's edit) | free_tier | start (a steer); manifest on an optimizer node's knob no layer set, as its manifest declares it",
-            "enum": [
-              "default",
-              "dataset",
-              "campaign",
-              "free_tier",
-              "start",
-              "manifest"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "value": {
-            "description": "Effective value in this campaign's frozen config",
-            "title": "Value"
-          }
-        },
-        "required": [
-          "path",
-          "label",
-          "value",
-          "source"
-        ],
-        "title": "ConfigKnob",
-        "type": "object"
-      },
       "ConfigMapResponse": {
         "additionalProperties": false,
         "description": "Built off the couplings the pre-run preflight warning reads, so no surface disagrees with\nthe engine on which knobs collide.",
         "properties": {
+          "active": {
+            "description": "The names of `couplings` this campaign's config is in the violating combination of: what the preflight notes",
+            "items": {
+              "type": "string"
+            },
+            "title": "Active",
+            "type": "array"
+          },
           "couplings": {
             "description": "Declared couplings in reading order: the ones this config violates first, then gravest severity first, declaration order within a severity",
             "items": {
-              "$ref": "#/components/schemas/ConfigCoupling"
+              "$ref": "#/components/schemas/Coupling"
             },
             "title": "Couplings",
             "type": "array"
@@ -4640,39 +4573,10 @@
         },
         "required": [
           "groups",
-          "couplings"
+          "couplings",
+          "active"
         ],
         "title": "ConfigMapResponse",
-        "type": "object"
-      },
-      "ConfigNodeKnobs": {
-        "additionalProperties": false,
-        "properties": {
-          "kind": {
-            "description": "The node's type: sampler | eliminator | selector | …",
-            "title": "Kind",
-            "type": "string"
-          },
-          "knobs": {
-            "description": "Its knobs' rows of `node_config_schema[node]`, in declared order",
-            "items": {
-              "$ref": "#/components/schemas/NodeConfigParam"
-            },
-            "title": "Knobs",
-            "type": "array"
-          },
-          "node": {
-            "description": "The manifest node that owns these knobs",
-            "title": "Node",
-            "type": "string"
-          }
-        },
-        "required": [
-          "node",
-          "kind",
-          "knobs"
-        ],
-        "title": "ConfigNodeKnobs",
         "type": "object"
       },
       "ConfigOverrides": {
@@ -4833,6 +4737,55 @@
         ],
         "title": "CostAbsence",
         "type": "string"
+      },
+      "Coupling": {
+        "additionalProperties": false,
+        "description": "Knobs whose combination a run cannot honour, as declared, served and noted at preflight.\n\n``predicate`` is True in the VIOLATING combination. A member declares it over its own knobs\n(``knobs`` their names; ``(config | None, knobs, declared, selected)``, the manifest file's\nknobs third), and `config_map.py::declared_couplings` binds it to the run (``knobs`` dotted\npaths; ``(config, budget)``). One read back off a record carries none: it is what the preflight\nfound, never re-asked.",
+        "properties": {
+          "check": {
+            "const": "config_coupling",
+            "default": "config_coupling",
+            "title": "Check",
+            "type": "string"
+          },
+          "consequence": {
+            "title": "Consequence",
+            "type": "string"
+          },
+          "knobs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Knobs",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "relation": {
+            "title": "Relation",
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "refused",
+              "collision",
+              "inert"
+            ],
+            "title": "Severity",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "severity",
+          "knobs",
+          "relation",
+          "consequence"
+        ],
+        "title": "Coupling",
+        "type": "object"
       },
       "CouponStatus": {
         "additionalProperties": false,
@@ -5586,7 +5539,7 @@
               },
               "type": "array"
             },
-            "description": "Every param each node carries, valueless — what `reach` is summed over",
+            "description": "Per node, its typed config rows — an llm node's call config and prompt fields, a member's knobs; valueless on a declared read: what its graph and node detail draw",
             "title": "Node Config Schema",
             "type": "object"
           },
@@ -5594,6 +5547,8 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeReach"
             },
+            "description": "Where the search reaches per node, summed off `node_config_schema`",
+            "readOnly": true,
             "title": "Reach",
             "type": "object"
           },
@@ -5605,15 +5560,16 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "The graph topology"
           }
         },
         "required": [
-          "connector",
           "view",
           "node_config_schema",
-          "reach",
-          "nests"
+          "connector",
+          "nests",
+          "reach"
         ],
         "title": "DatasetPipelineResponse",
         "type": "object"
@@ -9331,27 +9287,18 @@
         "title": "KindSpend",
         "type": "object"
       },
-      "KnobRef": {
-        "additionalProperties": false,
-        "description": "One knob of one optimizer node, written to `optimization.nodes.{node}.config.{knob}`.",
-        "properties": {
-          "knob": {
-            "description": "The knob's name under `nodes.{node}.config`",
-            "title": "Knob",
+      "KnobAt": {
+        "maxItems": 2,
+        "minItems": 2,
+        "prefixItems": [
+          {
             "type": "string"
           },
-          "node": {
-            "description": "The manifest node that owns the knob",
-            "title": "Node",
+          {
             "type": "string"
           }
-        },
-        "required": [
-          "node",
-          "knob"
         ],
-        "title": "KnobRef",
-        "type": "object"
+        "type": "array"
       },
       "LaunchAnswer": {
         "additionalProperties": false,
@@ -11827,6 +11774,7 @@
           "source": {
             "default": "unset",
             "enum": [
+              "default",
               "dataset",
               "campaign",
               "free_tier",
@@ -12961,17 +12909,20 @@
             "type": "integer"
           },
           "knobs": {
-            "description": "Every member taking a knob, in declared order, but a pool initializer: its knobs are its `pools` row",
-            "items": {
-              "$ref": "#/components/schemas/ConfigNodeKnobs"
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
             },
+            "description": "Every member taking a knob, in declared order, to its knobs' keys in declared order, but a pool initializer: its knobs are its `pools` row. Each key's row is in `node_config_schema[node]`, with the layer that laid it",
             "title": "Knobs",
-            "type": "array"
+            "type": "object"
           },
           "main": {
             "description": "The knobs a setup surface leads with, in order",
             "items": {
-              "$ref": "#/components/schemas/KnobRef"
+              "$ref": "#/components/schemas/KnobAt"
             },
             "title": "Main",
             "type": "array"
@@ -12999,7 +12950,7 @@
               },
               "type": "array"
             },
-            "description": "Per optimizer node, its typed config rows at this config — an llm node's call config and prompt fields, a member's knobs: what its pipeline graph and node detail draw",
+            "description": "Per node, its typed config rows — an llm node's call config and prompt fields, a member's knobs; valueless on a declared read: what its graph and node detail draw",
             "title": "Node Config Schema",
             "type": "object"
           },
@@ -13045,7 +12996,8 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeReach"
             },
-            "description": "Where the search reaches per optimizer node at this config, summed off `node_config_schema`",
+            "description": "Where the search reaches per node, summed off `node_config_schema`",
+            "readOnly": true,
             "title": "Reach",
             "type": "object"
           },
@@ -13058,11 +13010,12 @@
                 "type": "null"
               }
             ],
-            "description": "The graph topology — the same shape a campaign pipeline serves"
+            "description": "The graph topology"
           }
         },
         "required": [
           "view",
+          "node_config_schema",
           "measurement_node",
           "node_output_schema",
           "model_capabilities",
@@ -13072,7 +13025,6 @@
           "arms_per_round",
           "proposers",
           "pools",
-          "node_config_schema",
           "reach"
         ],
         "title": "OptimizerSetup",
@@ -14079,7 +14031,7 @@
             "type": "array"
           },
           "switch": {
-            "$ref": "#/components/schemas/KnobRef",
+            "$ref": "#/components/schemas/KnobAt",
             "description": "The knob that sets `access`"
           }
         },
@@ -15904,6 +15856,7 @@
           },
           "source": {
             "enum": [
+              "default",
               "dataset",
               "campaign",
               "free_tier",

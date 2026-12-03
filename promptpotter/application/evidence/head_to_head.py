@@ -22,6 +22,7 @@ from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import (
     MemberRows,
+    RoundPairs,
     grade_measurands,
     in_family,
     read_arms,
@@ -541,13 +542,13 @@ def _overlapped(a: _Entry, b: _Entry) -> bool:
 def _read_alike(a: _Entry, b: _Entry, scorer: Scorer) -> bool:
     if a.origin is None or b.origin is None:
         return True
-    gap = pair_on_bench(
-        a.origin,
-        b.origin,
-        scorer=scorer,
-        sample_keys=a.sample_keys,
+    pairs = RoundPairs(
+        path=a.origin.address.path,
         instrument_id=a.origin.instrument_id,
+        dataset_hash=None,
+        measurands=tuple(grade_measurands(scorer)),
     )
+    gap = pair_on_bench(pairs, a.origin, b.origin, sample_keys=a.sample_keys)
     return gap.state is not ReadingState.READ or not gap.headline.separated
 
 

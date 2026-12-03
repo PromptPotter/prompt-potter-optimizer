@@ -73,6 +73,10 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         cells = self.cells
         return contract.RoundSamples(cells=cells, order=[], block_size=max(len(cells), 1))
 
+    def parent_read(self, _panel: contract.DrawSize, _arms: int = 0) -> int:
+        """Proposer and selector both: round 0 has no parent to read."""
+        return 0
+
     def opening(self, _ctx: NodeContext, bench: contract.RoundOpening) -> contract.RoundOpening:
         return replace(bench, arms=0)
 

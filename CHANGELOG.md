@@ -12,7 +12,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **`cycles` takes `--dataset` and `--depth`, and `dashboard` takes `--series` and `--samples`**: every read's
   terminal flags now match the API's query, with the same help.
 
+### Changed
+
+- **One way to print a duration, a fitness and a bench headline** everywhere: durations read `12m` or `4.2s`,
+  fitness two places, and `verify` prints one line.
+- **Served config knobs have one shape.** The config map's knobs and a setup's node rows are the pipeline's own
+  param rows: a knob's `path` is its `key`, a coupling is one `Coupling`, and a pipeline read serves every node's
+  rows, optimizer nodes included, in one `node_config_schema`.
+
 ### Fixed
+
+- **A head-to-head arm no round of its optimizer has measured is priced as unknown**, not at a bound.
 
 - **A fork resumed below its cut shows the rounds it re-ran as its own**; its dashboard line had dropped them.
 - **A rewound or forked round no longer shows its parent's last LLM calls** on the dashboard, and a run's error clears

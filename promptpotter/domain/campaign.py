@@ -12,7 +12,7 @@ from promptpotter.domain.bench import DatasetSplit, PassRefusal
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
-from promptpotter.domain.pipeline_schema import ParamSource
+from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -210,7 +210,7 @@ class RunsWithParam(StrictModel):
     node: str
     key: str = Field(description="The config grid's own param key (`NodeConfigParam.key`)")
     value: Any
-    source: ParamSource
+    source: ParamLayer
 
 
 class VendorModels(StrictModel):

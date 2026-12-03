@@ -413,7 +413,7 @@ class Narration:
         replayed = bool(payload.get("cached"))
         bits: list[str] = []
         if (duration := _num(payload.get("duration_s"))) is not None:
-            bits.append(f"{duration:.1f}s")
+            bits.append(duration_words(duration))
         if (usage := record.usage) is not None:
             if usage.total > 0:
                 bits.append(f"{usage.total} tok")

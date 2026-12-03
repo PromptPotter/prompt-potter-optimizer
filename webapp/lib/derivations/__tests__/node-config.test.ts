@@ -128,6 +128,7 @@ describe("configRows (search-space mode)", () => {
           key: "max_tokens",
           kind: "number",
           value: 900,
+          movable_by: [],
         }),
       ],
     };
@@ -267,6 +268,7 @@ describe("configRows (values mode)", () => {
       value: ["answer"],
       kind: "nested",
       never_axis: "schema_owned",
+      movable_by: [],
       source: "dataset",
     });
     const withOwned = { llm_only: [...schema.llm_only!, owned] };

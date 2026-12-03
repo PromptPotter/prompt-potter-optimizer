@@ -14,12 +14,11 @@ from promptpotter.application.views.render.primitives import (
     YELLOW,
     _dbox_block,
     _node_line,
-    bench_readout,
     fmt_coverage,
     fmt_field_accuracy,
-    fmt_fitness,
     overlap_series,
     render_pipeline_overlay,
+    said_text,
 )
 from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
 from promptpotter.domain.command_kinds import NextAct
@@ -43,6 +42,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, LevelSeries
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.stop import CycleResult
+from promptpotter.shared.clock import duration_words
 
 
 def _spelled(act: NextAct) -> str:
@@ -87,15 +87,6 @@ def stop_lines(
     return [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
 
 
-def fmt_elapsed(seconds: float) -> str:
-    s = int(seconds)
-    if s < 60:
-        return f"{s}s"
-    if s < 3600:
-        return f"{s // 60}m {s % 60:02d}s"
-    return f"{s // 3600}h {(s % 3600) // 60:02d}m"
-
-
 def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
     if not rounds:
         return ""
@@ -120,7 +111,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
         row = (
             f"  {rr.round!s:<5s} {fold_fitness_text(fold):>8s} "
             f"{0 if fold is None else fold.total:>5d} "
-            f"{fmt_fitness(None if fold is None else fold.composite_fitness):>9s} "
+            f"{level_text(None if fold is None else fold.composite_fitness, 'score'):>9s} "
             f"{th_str:>10s} {trend:>9s}"
         )
         lines.append(_node_line(row))
@@ -268,7 +259,7 @@ def render_completion(
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     fields: list[str] = [
         *stop_lines(result.end.reason, detail=result.end.detail),
-        f"Bench        {bench_readout(result.bench)}",
+        f"Bench        {said_text(result.bench.said)}",
         headline,
     ]
     # The stop's line above already says the error's message (`run_stop.py::run_end`'s detail).
@@ -306,13 +297,9 @@ def render_completion(
     return "\n".join(out)
 
 
-def _minutes(seconds: float | None) -> str:
-    return "—" if seconds is None else f"{seconds / 60.0:.1f} min"
-
-
 def _by_node(by_kind: Mapping[str, Mapping[str, float]]) -> list[str]:
     rows = [(s, f"`{n}` ({kind})") for kind, by_node in by_kind.items() for n, s in by_node.items()]
-    return [f"{name} {_minutes(s)}" for s, name in sorted(rows, key=lambda row: -row[0])]
+    return [f"{name} {duration_words(s)}" for s, name in sorted(rows, key=lambda row: -row[0])]
 
 
 def render_cycle_final(final: CycleFinal, clocks: RoundClocks) -> list[str]:
@@ -321,20 +308,22 @@ def render_cycle_final(final: CycleFinal, clocks: RoundClocks) -> list[str]:
     clock = final.wall_clock
 
     def rounds(n: int | None) -> str:
-        return "—" if n is None else f"{n} ({_minutes(clock.round_ended_s.get(str(n)))})"
+        return "—" if n is None else f"{n} ({duration_words(clock.round_ended_s.get(str(n)))})"
 
     phases = sorted(clock.phase_s.items(), key=lambda kv: -kv[1])
     # `None` (no fresh cell measured) and 0.0 are opposite readings.
-    unworked = "no fresh cell measured" if clock.unworked_s is None else _minutes(clock.unworked_s)
+    unworked = (
+        "no fresh cell measured" if clock.unworked_s is None else duration_words(clock.unworked_s)
+    )
     lines = [
         f"rounds_to_separable {rounds(clocks.rounds_to_separable)} · rounds_to_improved (a new "
         f"best selected, no interval) {rounds(clocks.rounds_to_improved)}",
         " · ".join(
             [
-                f"wall clock: elapsed {_minutes(clock.elapsed_s)}",
-                *(f"{phase} {_minutes(s)}" for phase, s in phases),
-                f"a gate {_minutes(clock.gate_s)}",
-                f"unattributed {_minutes(clock.unattributed_s)}",
+                f"wall clock: elapsed {duration_words(clock.elapsed_s)}",
+                *(f"{phase} {duration_words(s)}" for phase, s in phases),
+                f"a gate {duration_words(clock.gate_s)}",
+                f"unattributed {duration_words(clock.unattributed_s)}",
                 f"cells not ALLOWED to spend {unworked}",
             ]
         ),

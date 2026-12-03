@@ -518,9 +518,10 @@ def _priced(usd: float | None) -> str:
 def _arm_line(arm: ArmPrice) -> str:
     address = f"{arm.head_to_head_id}:{arm.arm_key}"
     refused = "" if arm.refused is None else f"  REFUSED: {arm.refused}"
+    rounds, search = ("?" if n is None else n for n in (arm.rounds, arm.search_cells))
     return (
-        f"  {address:<34} {arm.optimizer:<8} {arm.rounds:>3} {arm.rounds_basis} rounds"
-        f"  {arm.search_cells:>5} + {arm.bench_cells:<4} calls  {_priced(arm.usd):>8}"
+        f"  {address:<34} {arm.optimizer:<8} {rounds:>3} {arm.rounds_basis} rounds"
+        f"  {search:>5} + {arm.bench_cells:<4} calls  {_priced(arm.usd):>8}"
         f"  {_clock(arm.wall_clock_s):>7} ({_clock(arm.serial_s)} serial){refused}"
     )
 

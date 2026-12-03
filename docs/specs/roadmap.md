@@ -84,8 +84,8 @@ digest and reads the cells that treatment bought (`head_to_head_price.py::optimi
 treatment no campaign ran prices unknown.
 - **INVESTIGATE — a CAPO arm is admitted on its arm walks' bound** (`preflight.py::check_cap_funds_round`
   over `round_walk_cells_ceiling`, now a bound on every offline leg), which its race rarely spends, so a
-  budget point must fund the worst case to mint CAPO at all. The head-to-head price reads measured cells; an
-  unmeasured arm still reads the bound (code-debt row). *Re-test:* a finished real CAPO round's cells against
+  budget point must fund the worst case to mint CAPO at all. The head-to-head price reads measured cells, and
+  an unmeasured arm reads unknown. *Re-test:* a finished real CAPO round's cells against
   its bound (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
 - **A declared bench is not the held-out count**: `{bench: 100}` held out 162 rows on the box's
   `hotpotqa-closedbook`. No shipped recipe adds a `held_out` tail and the loader dedups rows, so the 62

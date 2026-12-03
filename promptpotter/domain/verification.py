@@ -5,8 +5,15 @@ from typing import Annotated, Literal, get_args
 from pydantic import Field
 
 from promptpotter.domain.bench import OwnLevel, PassStop
-from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading
+from promptpotter.domain.paired_reading import (
+    READING_STATE_INFO,
+    ArmName,
+    Estimate,
+    PairedReading,
+    ReadPair,
+)
 from promptpotter.domain.pass_kinds import IndividualWalk
+from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -165,3 +172,29 @@ class VerifyReading(FrozenModel):
         "`None`: `hard` picks sit below the level whatever the candidate is worth, and a side too "
         "short for that band (no cell two-valued, under two graded) has none; read `vs_origin` there."
     )
+
+    @property
+    def said(self) -> Said:
+        """THE verify reading's text on every surface: recorded → fresh, whether it held, and the
+        lift over C0 it is a check on."""
+        pair = self.vs_origin
+        over = (
+            f"lift over C0 on {pair.coverage.scored} shared cells: "
+            + ", ".join(
+                f"{m.measurand.key} {m.estimate.text}" for m in (pair.headline, *pair.beside)
+            )
+            if isinstance(pair, ReadPair)
+            else f"lift over C0: {READING_STATE_INFO[pair.state].label}"
+        )
+        held = None if self.held is None else "held" if self.held else "DROPPED"
+        return Said(
+            key="verify",
+            tone="warn" if self.held is False else "quiet",
+            label=f"verify {self.label}",
+            value="fitness "
+            + " → ".join(
+                "—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)
+            ),
+            sub=f"{self.fresh.n} unseen cells, {VERIFY_STRATEGY_LABELS[self.strategy]}",
+            detail="; ".join(part for part in (held, over) if part is not None),
+        )

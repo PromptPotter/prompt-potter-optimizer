@@ -2985,21 +2985,23 @@ export const SERVED: ServedValues = {
    "buckets_line": "billed + priced at our rate: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00"
   },
   NodeConfigParam: {
-   "key": "sp_budget_round",
-   "value": 20,
-   "declared": 20,
-   "kind": "number",
-   "integer": true,
+   "key": "persona",
+   "value": null,
+   "declared": null,
+   "kind": "prompt",
+   "integer": false,
    "nullable": false,
-   "minimum": 1.0,
+   "minimum": null,
    "exclusive_minimum": null,
-   "maximum": 150.0,
+   "maximum": null,
    "exclusive_maximum": null,
    "options": [],
-   "description": "Per-round eval budget — how many cells each candidate is scored on per round. The search split is the bank; each round draws this many cells from it at random. Not the pool's size.",
-   "summary": "Per-round eval budget — how many cells each candidate is scored on per round.",
+   "description": "",
+   "summary": "",
    "never_axis": "",
-   "movable_by": [],
+   "movable_by": [
+    "proposer"
+   ],
    "held": false,
    "source": "unset",
    "permitted": [],
@@ -3007,7 +3009,7 @@ export const SERVED: ServedValues = {
    "role": "",
    "pickable": "any",
    "axis": [],
-   "lockable": true
+   "lockable": false
   },
   OverlapReading: {
    "positions": [],

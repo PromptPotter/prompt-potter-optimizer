@@ -383,10 +383,10 @@ class ManifestSelection:
 
     def _walk_ceiling(self, search: int, pipeline: str, walk: tuple[Proposer, ...]) -> int:
         panel = self.round_panel(search, pipeline)
-        read = self.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
         arms = self.walk_arms(walk)
-        # Parent reads: a union inside one panel, then each pool row an arm's race took past it.
-        return arms * panel.cells + min(read, panel.cells) + min(arms * panel.cells, panel.pool)
+        read = self.selector.parent_read(panel, arms) + sum(p.parent_read(panel) for p in walk)
+        # The parent's reads are a union inside the panel's cells and its pool rows.
+        return arms * panel.cells + min(read, panel.cells + panel.pool)
 
     def node_config(self, name: str) -> NodeCall:
         """An llm node's config; any other node runs no call."""
@@ -765,7 +765,7 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
         for member in selected.members
         for c in member.couplings
         if c.severity == "refused"
-        and c.predicate(
+        and c.violated(
             None, selected.knobs(member.name), selected.declared_knobs(member.name), selected
         )
     ]

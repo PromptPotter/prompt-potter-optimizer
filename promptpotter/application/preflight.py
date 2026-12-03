@@ -23,7 +23,6 @@ from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
-    CouplingActive,
     InstrumentNovel,
     NoRanker,
     OptimizerBelowTarget,
@@ -182,16 +181,7 @@ def run_preflight_checks(
         SurveyUnread(campaigns=tuple(unread), reason=str(next(iter(unread.values()))))
         if unread
         else None,
-        *(
-            CouplingActive(
-                name=c.name,
-                severity=c.severity,
-                knobs=c.knobs,
-                relation=c.relation,
-                consequence=c.consequence,
-            )
-            for c in check_couplings(selected, config, budget)
-        ),
+        *check_couplings(selected, config, budget),
     ]
     return tuple(note for note in found if note is not None)
 

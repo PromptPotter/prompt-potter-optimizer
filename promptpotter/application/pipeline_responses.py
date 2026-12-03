@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import typing
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import replace
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from pydantic import Field
 
@@ -18,7 +19,6 @@ from promptpotter.application.free_tier import free_fence, free_tier
 from promptpotter.application.optimizer_contract import (
     MANIFESTS,
     NODE_MEMBERS,
-    CouplingSeverity,
     KnobDraw,
     MintFacts,
 )
@@ -52,7 +52,6 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import (
     CampaignConfig,
     Estimand,
-    knob_label,
 )
 from promptpotter.domain.cell_terms import CellTerm
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
@@ -60,6 +59,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Folded
 from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
 from promptpotter.domain.pipeline_overlay import (
     SteerOutside,
@@ -70,14 +70,12 @@ from promptpotter.domain.pipeline_params import laid_calls
 from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     CapabilityMenu,
-    KnobLayer,
     NestedPipelineRef,
     NodeConfigParam,
     NodeOutputSchema,
-    NodeReach,
+    ParamLayer,
+    PipelineGraph,
     PipelineSchema,
-    PipelineView,
-    reach_map,
     with_axes,
 )
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
@@ -105,17 +103,14 @@ if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Initializer
 
 
-class KnobRef(StrictModel):
-    """One knob of one optimizer node, written to `optimization.nodes.{node}.config.{knob}`."""
-
-    node: str = Field(description="The manifest node that owns the knob")
-    knob: str = Field(description="The knob's name under `nodes.{node}.config`")
+# One knob of one optimizer node, `(node, knob)`: its row is `node_config_schema[node]`'s `knob`.
+type KnobAt = tuple[str, str]
 
 
 class PoolDraw(StrictModel):
     """The nodes that read a pool under one knob: one knob, one access, however many readers."""
 
-    switch: KnobRef = Field(description="The knob that sets `access`")
+    switch: KnobAt = Field(description="The knob that sets `access`")
     access: Access = Field(
         description="How they draw under this config: `off` not at all, `open` a window to "
         "suggest from, `closed` an entry's id only"
@@ -194,13 +189,10 @@ class ProposerRow(StrictModel):
     makes: str = Field(description="What its arms are, in plain words: the manifest node's `makes`")
 
 
-class OptimizerSetup(StrictModel):
+class OptimizerSetup(PipelineGraph):
     """What the selected optimizer runs under a config, derived once for check-in and campaign:
     its graph, knobs, prompts and pools as that config selects them."""
 
-    view: PipelineView | None = Field(
-        description="The graph topology — the same shape a campaign pipeline serves"
-    )
     measurement_node: str = Field(
         description="The node of `view` that runs the measurement — where a campaign's pipeline "
         "nests under this graph, as each `nests[].node` names it per campaign"
@@ -210,10 +202,11 @@ class OptimizerSetup(StrictModel):
         description="Optimizer-LOCKED is not unpriced: the model is fixed, but which effort rungs "
         "it accepts and what a round costs are the facts every other node's rows need too"
     )
-    main: list[KnobRef] = Field(description="The knobs a setup surface leads with, in order")
-    knobs: list[ConfigNodeKnobs] = Field(
-        description="Every member taking a knob, in declared order, but a pool initializer: its "
-        "knobs are its `pools` row"
+    main: list[KnobAt] = Field(description="The knobs a setup surface leads with, in order")
+    knobs: dict[str, list[str]] = Field(
+        description="Every member taking a knob, in declared order, to its knobs' keys in "
+        "declared order, but a pool initializer: its knobs are its `pools` row. Each key's row is "
+        "in `node_config_schema[node]`, with the layer that laid it"
     )
     prompts: dict[str, OptimizerNodePrompt] = Field(
         description="By node, each node running a prompt; a node naming no `prompt_family` has "
@@ -225,18 +218,9 @@ class OptimizerSetup(StrictModel):
         "that opens or adds arms and adds none here is off, and absent"
     )
     pools: list[PoolRow] = Field(description="What the members draw from")
-    node_config_schema: dict[str, list[NodeConfigParam]] = Field(
-        description="Per optimizer node, its typed config rows at this config — an llm node's "
-        "call config and prompt fields, a member's knobs: what its pipeline graph and node detail "
-        "draw"
-    )
-    reach: dict[str, NodeReach] = Field(
-        description="Where the search reaches per optimizer node at this config, summed off "
-        "`node_config_schema`"
-    )
 
 
-class CampaignPipelineResponse(StrictModel):
+class CampaignPipelineResponse(PipelineGraph):
     """One campaign's pipeline at one searchpoint — the body of ``GET /campaigns/{id}/pipeline``.
     The peer of ``resolve_dataset`` one question up: that seam answers which bytes are on disk,
     this one which values a campaign runs (``architecture.md`` § Two resolution seams)."""
@@ -265,13 +249,10 @@ class CampaignPipelineResponse(StrictModel):
         description="Resolved config as the engine holds it — the bytes each arm of a round file "
         "carries as `resolved_params`, which makes that field this endpoint's check"
     )
-    node_config_schema: dict[str, list[NodeConfigParam]]
-    view: PipelineView | None
     node_output_schema: dict[str, NodeOutputSchema | None]
     model_capabilities: CapabilityMenu = Field(
         description="Keyed by the provider and model each node's rows carry AT this searchpoint"
     )
-    reach: dict[str, NodeReach]
     nests: list[NestedPipelineRef] = Field(
         description="The inner pipelines this chain nests, one per dataset its cells measure — "
         "the L4 drill-in, on this read"
@@ -327,18 +308,13 @@ class ForkPreviewResponse(StrictModel):
     )
 
 
-class DatasetPipelineResponse(StrictModel):
+class DatasetPipelineResponse(PipelineGraph):
     """One dataset's pipeline as DECLARED — the body of ``GET /datasets/{name}/pipeline``. Topology
     only: the level a ``nests`` pointer names, which no campaign has to have run."""
 
     connector: str = Field(
         description="The connector the definition declares, as `CampaignPipelineResponse.connector` names it"
     )
-    view: PipelineView | None
-    node_config_schema: dict[str, list[NodeConfigParam]] = Field(
-        description="Every param each node carries, valueless — what `reach` is summed over"
-    )
-    reach: dict[str, NodeReach]
     nests: list[NestedPipeline] = Field(
         description="The pipelines this one nests in turn, one per dataset its cells measure, "
         "each read whole down to its innermost: the only wire naming them before a cell has spawned"
@@ -379,10 +355,9 @@ def _pool_draws(selected: ManifestSelection, pool: type[Pool]) -> list[PoolDraw]
     for member in selected.members:
         if not isinstance(draw := member.draws.get(pool), KnobDraw):
             continue
-        ref = KnobRef(node=selected.knob_owner(member, draw.knobs), knob=draw.knob)
+        at = (selected.knob_owner(member, draw.knobs), draw.knob)
         held = grouped.setdefault(
-            (ref.node, ref.knob),
-            PoolDraw(switch=ref, access=selected.access(member, pool), nodes=[]),
+            at, PoolDraw(switch=at, access=selected.access(member, pool), nodes=[])
         )
         held.nodes.append(member.name)
     return list(grouped.values())
@@ -470,30 +445,40 @@ def optimizer_setup(
     selected: ManifestSelection,
     mint: MintFacts | None,
     target: PipelineSchema,
+    stamps: Mapping[tuple[str, ...], ParamLayer],
 ) -> OptimizerSetup:
+    """*stamps*: the run config's fold (`Resolution.stamps`); a knob none laid is its manifest's."""
     opened = _opened_parts(target)
     schema = selected.schema
+    laid: dict[tuple[str, ...], ParamLayer] = {
+        (p[2], p[4]): layer for p, layer in stamps.items() if p[:2] == NODES_PATH and len(p) == 5
+    }
     # An optimizer node's config is no steer: nothing binds its rows.
     menu = resolve_schema_menu(schema)
     rows = with_axes(
-        schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded()), menu
+        schema.node_config_schema(
+            selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid)
+        ),
+        menu,
     )
+    initializers = {initializer.name for initializer in selected.plan.initializers}
     return OptimizerSetup(
         view=schema.view,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
         model_capabilities=menu,
-        main=[
-            KnobRef(node=node, knob=knob)
-            for node, _, knob in (ref.partition(".") for ref in selected.manifest.main)
-        ],
-        knobs=node_knobs(selected, rows),
+        main=[(node, knob) for node, _, knob in (r.partition(".") for r in selected.manifest.main)],
+        knobs={
+            node: [k for k in keys if any(r.key == k for r in rows.get(node, ()))]
+            for node in selected.member_nodes
+            if node not in initializers
+            and (keys := list(NODE_MEMBERS.get(node).knobs.model_fields))
+        },
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
         pools=[_pool_row(selected, i, mint, opened) for i in selected.plan.initializers],
         node_config_schema=rows,
-        reach=reach_map(rows),
     )
 
 
@@ -603,13 +588,12 @@ def _response(
         self_optimization=connector.self_optimization,
         cell_terms=list(connector.cell_terms),
         optimizer=res.cycle.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered),
+        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),
         node_config_schema=rows,
         view=filtered.view,
         node_output_schema=resolved_output_schemas(filtered, res.params),
         model_capabilities=menu,
-        reach=reach_map(rows),
         nests=_nests(res.declared),
         is_single_node=filtered.is_single_node,
     )
@@ -698,7 +682,6 @@ async def resolve_pipeline_for_dataset(
         connector=source.connector.name,
         view=res.schema.view,
         node_config_schema=rows,
-        reach=reach_map(rows),
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )
 
@@ -800,52 +783,30 @@ def _vendor_of(model: str) -> str:
     return normalize_model_id(model).partition("/")[0]
 
 
-# The layer that laid a knob last, read off the fold's stamp; an unset optimizer-node knob is its manifest's.
-KnobSource = Literal[KnobLayer, "manifest"]
-
-
-# How a changed knob names the layer that set it; null where no layer did.
-KNOB_SOURCE_SET_BY: Worded[KnobSource, str | None] = Worded(
+# How a changed value names the layer that set it; null where none set it over its default.
+LAYER_SET_BY: Worded[ParamLayer, str | None] = Worded(
     {
         "default": None,
         "dataset": "by the dataset",
         "campaign": "by this campaign",
         "free_tier": "by the free tier",
         "start": "by a steer",
-        "manifest": None,
+        "model_floor": "by the model's floor",
+        "evolved": "by the search",
+        "origin_prompt": "by the origin's prompt",
+        "output_contract": "by the output contract",
+        "unset": None,
     }
 )
-
-
-class ConfigKnob(StrictModel):
-    path: str = Field(
-        description="Dotted CampaignConfig path (or const.<NAME> for a hardcoded floor)"
-    )
-    label: str = Field(description="Short display name (prefix-stripped)")
-    value: Any = Field(description="Effective value in this campaign's frozen config")
-    source: KnobSource = Field(
-        description="The layer that laid the value: default (`defaults.yaml`, or no layer) | "
-        "dataset | campaign (the operator's edit) | free_tier | start (a steer); manifest on an "
-        "optimizer node's knob no layer set, as its manifest declares it"
-    )
 
 
 class ConfigEstimandGroup(StrictModel):
     key: str = Field(description="Estimand key (selection, difficulty, ability, …)")
     label: str = Field(description="Human-readable estimand name")
-    knobs: list[ConfigKnob] = Field(description="Knobs that move this estimand, in declared order")
-
-
-class ConfigCoupling(StrictModel):
-    name: str = Field(description="Coupling id")
-    labels: list[str] = Field(description="Short display names for those knobs")
-    relation: str = Field(description="The relationship rule, plain language")
-    consequence: str = Field(description="What goes wrong when the combination is violated")
-    severity: CouplingSeverity = Field(
-        description="refused (no run may take it) | collision (soundness) | inert (wasted knob)"
-    )
-    active: bool = Field(
-        description="True when this campaign's config is in the violating combination"
+    knobs: list[NodeConfigParam] = Field(
+        description="Knobs that move this estimand, in declared order, each keyed by its dotted "
+        "CampaignConfig path; `value` null where an opt-in submodel is off, `source` the layer "
+        "that laid it, `unset` on an optimizer node's knob none laid, as its manifest declares it"
     )
 
 
@@ -854,33 +815,14 @@ class ConfigMapResponse(StrictModel):
     the engine on which knobs collide."""
 
     groups: list[ConfigEstimandGroup] = Field(description="Estimand groups, in declared order")
-    couplings: list[ConfigCoupling] = Field(
+    couplings: list[Coupling] = Field(
         description="Declared couplings in reading order: the ones this config violates first, "
         "then gravest severity first, declaration order within a severity"
     )
-
-
-class ConfigNodeKnobs(StrictModel):
-    node: str = Field(description="The manifest node that owns these knobs")
-    kind: str = Field(description="The node's type: sampler | eliminator | selector | …")
-    knobs: list[NodeConfigParam] = Field(
-        description="Its knobs' rows of `node_config_schema[node]`, in declared order"
+    active: list[str] = Field(
+        description="The names of `couplings` this campaign's config is in the violating "
+        "combination of: what the preflight notes"
     )
-
-
-def node_knobs(
-    selected: ManifestSelection, rows: dict[str, list[NodeConfigParam]]
-) -> list[ConfigNodeKnobs]:
-    initializers = {initializer.name for initializer in selected.plan.initializers}
-    return [
-        ConfigNodeKnobs(
-            node=node,
-            kind=str(selected.node(node).kind),
-            knobs=[row for key in keys for row in rows.get(node, ()) if row.key == key],
-        )
-        for node in selected.member_nodes
-        if node not in initializers and (keys := NODE_MEMBERS.get(node).knobs.model_fields)
-    ]
 
 
 _MISSING = object()
@@ -895,32 +837,26 @@ def _at(data: Any, path: tuple[str, ...]) -> Any:
     return cur
 
 
-def _knob_rows(res: Resolution) -> list[tuple[ConfigKnob, frozenset[Estimand]]]:
-    """``value`` is ``None`` where an opt-in submodel is off, not merely unset; ``source`` is the
-    layer that laid it, read off the fold's stamps (`Resolution.stamps`), an optimizer node's
-    key its manifest's where no layer set it."""
+def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estimand]]]:
+    """``source`` read off the fold's stamps (`Resolution.stamps`)."""
     config, selected, stamps = res.cycle.config, res.optimizer, res.stamps
     dumped = config.model_dump(mode="json")
-    authored = config.model_dump(mode="json", exclude_defaults=True)
     nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
     dumped["optimization"]["nodes"] = {n: {"config": v} for n, v in nodes.items()}
-    rows: list[tuple[ConfigKnob, frozenset[Estimand]]] = []
     bench = {p: d for p, d in KNOBS.items() if p != NODES_PATH}
-    for path, decl in {**bench, **node_decls(selected)}.items():
-        value = _at(dumped, path)
-        source: KnobSource
-        if path[: len(NODES_PATH)] != NODES_PATH:
-            source = stamps[path]
-        else:
-            source = stamps[path[:5]] if _at(authored, path) is not _MISSING else "manifest"
-        knob = ConfigKnob(
-            path=decl.dotted,
-            label=knob_label(decl.dotted),
-            value=None if value is _MISSING else value,
-            source=source,
+    return [
+        (
+            NodeConfigParam(
+                key=decl.dotted,
+                value=None if (value := _at(dumped, path)) is _MISSING else value,
+                kind=decl.kind,
+                source=stamps.get(path[:5] if path[:2] == NODES_PATH else path, "unset"),
+                pickable="any",
+            ),
+            frozenset(decl.knob.estimands),
         )
-        rows.append((knob, frozenset(decl.knob.estimands)))
-    return rows
+        for path, decl in {**bench, **node_decls(selected)}.items()
+    ]
 
 
 def config_map(res: Resolution) -> ConfigMapResponse:
@@ -934,22 +870,15 @@ def config_map(res: Resolution) -> ConfigMapResponse:
         )
         for estimand in Estimand
     ]
-    active = {c.name for c in check_couplings(selected, config, config.optimization.budget)}
-    couplings = [
-        ConfigCoupling(
-            name=c.name,
-            labels=[knob_label(k) for k in c.knobs],
-            relation=c.relation,
-            consequence=c.consequence,
-            severity=c.severity,
-            active=c.name in active,
-        )
-        for c in declared_couplings(selected)
-    ]
+    active = [c.name for c in check_couplings(selected, config, config.optimization.budget)]
     severities = typing.get_args(CouplingSeverity)
     return ConfigMapResponse(
         groups=[g for g in groups if g.knobs],
-        couplings=sorted(couplings, key=lambda c: (not c.active, severities.index(c.severity))),
+        couplings=sorted(
+            declared_couplings(selected),
+            key=lambda c: (c.name not in active, severities.index(c.severity)),
+        ),
+        active=active,
     )
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, Literal, NamedTuple, Self
+from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, model_validator
 
@@ -23,6 +23,7 @@ from promptpotter.domain.paired_reading import (
     UnreadState,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
+from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import CellGrade
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import SERVED_STATUS
@@ -553,6 +554,32 @@ class BenchScore(FrozenModel):
 
     def lift(self, column: BenchColumn) -> MeasuredLift | None:
         return self.vs_origin.lift(COLUMN_GRADE[column])
+
+    @property
+    def said(self) -> Said:
+        """THE headline's text on every surface: both levels, each column's lift (`—` where the
+        selection is the origin: one pass read twice compares nothing), whom and on how many rows."""
+        graded = self.graded
+        if graded is None:
+            info = READING_STATE_INFO[self.status.state]
+            tone: Tone = "warn" if info.fault else "quiet"
+            return Said(
+                key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence
+            )
+        origin, selected = graded
+        lifts = [
+            f"{column} {lift.estimate.text}"
+            for column in get_args(BenchColumn)
+            if (lift := self.lift(column)) is not None
+        ]
+        return Said(
+            key="bench",
+            tone="quiet",
+            label=f"bench {self.headline}",
+            value=" → ".join("—" if r.level is None else r.level.point for r in (origin, selected)),
+            sub=f"lift {' · '.join(lifts) or '—'}",
+            detail=f"origin → {selected.graded_text}, {selected.n} of {self.bench_size} held-out rows",
+        )
 
 
 class BenchCurve(FrozenModel):

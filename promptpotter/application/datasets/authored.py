@@ -26,7 +26,7 @@ from promptpotter.domain.layer_fold import (
     untyped_rule,
 )
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
-from promptpotter.domain.pipeline_schema import KnobLayer
+from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import (
@@ -168,7 +168,7 @@ class ConfigLayers(NamedTuple):
     (`defaults.yaml`'s, then the dataset's), and the door's edit, the keys it SETS
     (`pipeline_resolve.py::laid_config` lays them)."""
 
-    basis: tuple[Layer[KnobLayer], ...]
+    basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]
 
     @classmethod
@@ -193,7 +193,7 @@ class ConfigLayers(NamedTuple):
         ]
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers).document)
 
-    def folded(self) -> Folded[KnobLayer]:
+    def folded(self) -> Folded[ParamLayer]:
         return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
 
     def block(self) -> dict[str, Any]:
@@ -224,7 +224,7 @@ class DatasetDefinition(ResolvedDataset):
 
     pipeline: dict[str, Any]
     # Root first, `defaults.yaml`'s stamped `default`; folded by `campaign_config.py::CAMPAIGN_RULE`.
-    campaign_layers: tuple[Layer[KnobLayer], ...]
+    campaign_layers: tuple[Layer[ParamLayer], ...]
     source: Source | None
     panel: dict[str, Any] | None
     # The deepest layer declaring a panel key: a local path the panel names resolves against it.
@@ -321,7 +321,7 @@ def parse_definition(
     A layer that is no definition layer raises ``FileUnreadableError`` by its path."""
     top: dict[str, Any] = {}
     nodes: dict[str, Any] = {}
-    campaign: list[Layer[KnobLayer]] = []
+    campaign: list[Layer[ParamLayer]] = []
     defaults = install_datasets_root() / DEFAULTS_FILE
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
@@ -330,7 +330,7 @@ def parse_definition(
         pipeline = definition_section(layer, "pipeline")
         nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})
         top |= {k: v for k, v in pipeline.items() if k != "nodes"}
-        stamp: KnobLayer = "default" if path == defaults else "dataset"
+        stamp: ParamLayer = "default" if path == defaults else "dataset"
         campaign.append(Layer(stamp, definition_section(layer, "campaign")))
         sources.append(Layer("source", definition_section(layer, "source")))
         if "panel" in layer:

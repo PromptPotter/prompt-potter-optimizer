@@ -3,10 +3,10 @@ import { CopyButton, HoverCard } from "@/components/ui";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { campaignStorageRead, configMapRead } from "@/lib/api";
 import {
-  KNOB_SOURCE_SET_BY,
-  type ConfigKnob,
+  LAYER_SET_BY,
   type ConfigMapResponse,
   type HierarchyRow,
+  type NodeConfigParam,
   type UnstartedCampaign,
 } from "@/lib/api/types";
 import { LeafSplit } from "@/components/account/LeafSplit";
@@ -15,12 +15,12 @@ import { entryAlone } from "@/lib/derivations";
 import { fmtAgo, fmtBytes, fmtDateTime, fmtValue, PLACEHOLDER } from "@/lib/format";
 
 // A knob moving several estimands is listed under each, so the path dedupes it.
-function declaredKnobs(map: ConfigMapResponse): ConfigKnob[] {
-  const byPath = new Map<string, ConfigKnob>();
+function declaredKnobs(map: ConfigMapResponse): NodeConfigParam[] {
+  const byPath = new Map<string, NodeConfigParam>();
   for (const group of map.groups) {
     for (const knob of group.knobs) {
       const scalar = knob.value == null || typeof knob.value !== "object";
-      if (KNOB_SOURCE_SET_BY[knob.source] !== null && scalar) byPath.set(knob.path, knob);
+      if (LAYER_SET_BY[knob.source] !== null && scalar) byPath.set(knob.key, knob);
     }
   }
   return [...byPath.values()];
@@ -122,8 +122,8 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
           {knobs && (
             <dl className="rowhover-facts">
               {knobs.map((k) => (
-                <Fragment key={k.path}>
-                  <dt>{k.label}</dt>
+                <Fragment key={k.key}>
+                  <dt>{k.key}</dt>
                   <dd>{fmtValue(k.value)}</dd>
                 </Fragment>
               ))}

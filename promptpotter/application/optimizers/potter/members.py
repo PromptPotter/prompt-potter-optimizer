@@ -122,6 +122,7 @@ from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
 from promptpotter.domain.phase_acts import (
     CountFact,
+    Coupling,
     SettingsFact,
     StepClosed,
     StepOpened,
@@ -621,7 +622,7 @@ class Escalation(optimizer_contract.Controller):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
-    couplings: ClassVar[tuple[optimizer_contract.MemberCoupling, ...]] = LADDER
+    couplings: ClassVar[tuple[Coupling, ...]] = LADDER
     priced_surface: ClassVar[Mapping[str, int]] = {"escalation_rules": len(ESCALATION_RULES)}
 
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:

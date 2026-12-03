@@ -2,16 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
-from promptpotter.application.optimizer_contract import MemberCoupling
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, EscalationKnobs
-from promptpotter.domain.campaign_config import Estimand
+from promptpotter.domain.phase_acts import Coupling
 
 POBB = (
-    MemberCoupling(
+    Coupling(
         name="epsilon_floor_inverted",
         knobs=("epsilon_floor", "epsilon"),
-        bench_knobs=(),
-        estimand=Estimand.STOPPING,
         relation=(
             "epsilon_floor is the bar at elimination_n_min, ramping UP to epsilon "
             "by twice that depth — being a floor, it belongs at or below epsilon."
@@ -24,11 +21,9 @@ POBB = (
         severity="inert",
         predicate=lambda _c, k, _d, _s: k.epsilon_floor > k.epsilon,
     ),
-    MemberCoupling(
+    Coupling(
         name="epsilon_at_a_tied_share",
         knobs=("epsilon",),
-        bench_knobs=(),
-        estimand=Estimand.STOPPING,
         relation=(
             "p_best is each member's share of one P(best) over the parent and every arm standing; "
             "the shares sum to 1, so a round the parent and k arms open is tied at 1/(k+1)."
@@ -40,11 +35,9 @@ POBB = (
         severity="collision",
         predicate=lambda _c, k, _d, s: k.epsilon * (s.arms_per_round + 1) >= 1,
     ),
-    MemberCoupling(
+    Coupling(
         name="informative_rows_without_overlap",
         knobs=("row_choice",),
-        bench_knobs=(),
-        estimand=Estimand.SELECTION,
         relation=(
             "row_choice=informative takes each block's rows by expected information, which reverses "
             "the round order's stratified interleave (verdict-resolution.md); the election then "
@@ -63,11 +56,9 @@ POBB = (
             )
         ),
     ),
-    MemberCoupling(
+    Coupling(
         name="refit_without_informative_rows",
         knobs=("refit", "row_choice"),
-        bench_knobs=(),
-        estimand=Estimand.SELECTION,
         relation="refit is the θ row_choice=informative chooses rows on.",
         consequence=(
             "refit is set off the manifest's value, but row_choice=random chooses no row, so the "
@@ -95,11 +86,9 @@ def _unread(
 
 
 LADDER = tuple(
-    MemberCoupling(
+    Coupling(
         name=f"{knob}_above_the_ladder",
         knobs=(knob, "escalation_ladder"),
-        bench_knobs=(),
-        estimand=Estimand.CONTROLLER,
         relation=f"{knob} is read only on a rung `escalation_ladder` climbs to.",
         consequence=(
             f"{knob} is set off the manifest's value, but the ladder never climbs to the rung "

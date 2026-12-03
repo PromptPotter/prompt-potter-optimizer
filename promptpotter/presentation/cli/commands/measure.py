@@ -11,13 +11,12 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
-from promptpotter.application.views.render.primitives import bench_readout
+from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
 from promptpotter.presentation.cli.commands.writes import given_fields
@@ -80,12 +79,8 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> graded", graded)
     return CommandResult(
-        data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {bench_readout(score)}"
+        data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said_text(score.said)}"
     )
-
-
-def _level(level: Estimate | None) -> str:
-    return "—" if level is None else level.text
 
 
 async def cmd_verify(args: argparse.Namespace) -> CommandResult:
@@ -114,20 +109,4 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
         return CommandResult(human=f"{spec.candidate_id}: {said}")
     reading = graded.reading
     assert isinstance(reading, VerifyReading), "a graded verify pass reads under its scorer"
-
-    verdict = {True: " — held", False: " — DROPPED", None: ""}[reading.held]
-    lines = [
-        f"{reading.label}: fitness {_level(reading.recorded.fitness)} on its round's "
-        f"{reading.recorded.n} cells → {_level(reading.fresh.fitness)} on {reading.fresh.n} "
-        f"unseen ({reading.strategy}){verdict}",
-        f"  composite {_level(reading.recorded.composite)} → {_level(reading.fresh.composite)}",
-    ]
-    pair = reading.vs_origin
-    if pair.state is not ReadingState.READ:
-        lines.append(f"  lift over C0: {READING_STATE_INFO[pair.state].sentence}")
-    else:
-        lifts = ", ".join(
-            f"{lift.measurand.key} {lift.estimate.text}" for lift in (pair.headline, *pair.beside)
-        )
-        lines.append(f"  lift over C0, paired on {pair.coverage.scored} shared cells: {lifts}")
-    return CommandResult(data=reading.model_dump(mode="json"), human="\n".join(lines))
+    return CommandResult(data=reading.model_dump(mode="json"), human=said_text(reading.said))

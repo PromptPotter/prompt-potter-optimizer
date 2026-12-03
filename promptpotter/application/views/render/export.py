@@ -10,14 +10,11 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
-from promptpotter.application.views.render.primitives import bench_readout
+from promptpotter.application.views.render.primitives import said_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    PairedReading,
-    ReadingState,
     level_text,
 )
 from promptpotter.domain.treatment import Treatment
@@ -188,8 +185,10 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     )
     out.append(f"  {walk}{cells} · {fitness}{composite}")
 
-    if r.vs_reference is not None:
-        out.append(f"  {_pair_line(r.vs_reference, unit)}")
+    if (pair := r.vs_reference) is not None:
+        member = pair.a
+        arm = None if member is None else member.address.arm
+        out.append(f"  vs {'parent' if arm is None else arm.label}: {pair.decided_text}")
 
     loci = list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci))
     description = " ".join(r.changes_description.split())
@@ -214,28 +213,6 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
-
-
-def _pair_line(pair: PairedReading, unit: MeasuredUnit) -> str:
-    member = pair.a
-    against = "parent" if member is None or member.address.arm is None else member.address.arm.label
-    if pair.state is not ReadingState.READ:
-        return f"vs {against}: {READING_STATE_INFO[pair.state].label}"
-    lift, coverage = pair.headline, pair.coverage
-
-    level_unit = lift.measurand.unit
-    estimate = lift.estimate
-    # The flips ride the one measurand declared binary, whichever column the headline is.
-    flips = next((m.flips for m in (lift, *pair.beside) if m.measurand.binary), None)
-    return " · ".join(
-        [
-            f"vs {against} {level_text(lift.rate_a, level_unit)} → "
-            f"{level_text(lift.rate_b, level_unit)}",
-            f"lift {estimate.text} {lift.side}",
-            *([f"flips +{flips.gained} -{flips.lost} ={flips.unchanged}"] if flips else []),
-            f"on {unit_count(coverage.scored, unit)} both scored",
-        ]
-    )
 
 
 def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -314,17 +291,10 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
     )
 
 
-def _bench_readout(export: PromptExport) -> tuple[str, str]:
-    reading = export.bench.vs_origin
-    if reading.state is not ReadingState.READ:
-        return READING_STATE_INFO[reading.state].label, "—"
-    return reading.headline.estimate.point, reading.headline.estimate.band or "—"
-
-
 def skill_md(export: PromptExport, p: ExportProvenance) -> str:
     """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    lift, ci = _bench_readout(export)
+    bench = said_text(export.bench.said)
     m = export.measurement
     description = (
         f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "
@@ -335,8 +305,7 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
         "dataset": export.dataset_name,
         "dataset_hash": export.dataset_hash,
         "scorer": export.bench.scorer_id,
-        "bench_lift": lift,
-        "bench_ci": ci,
+        "bench": bench,
         "campaign_id": export.campaign_id,
         "cycle_id": export.cycle_id,
         "tool_version": export.tool_version,
@@ -369,7 +338,7 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
             "",
             f"- its own level, round {m.round}, under `{m.formula or '—'}`: fitness {level} "
             f"n={m.own.n}, on the rows that chose it — not an estimate",
-            f"- held out: {bench_readout(export.bench)}",
+            f"- held out: {bench}",
             "",
             "## Files",
             "",

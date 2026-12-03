@@ -51,6 +51,7 @@ export function fmtSecs(s: number | null | undefined): string {
 
 export function fmtDuration(sec: number | null): string {
   if (sec == null || !Number.isFinite(sec) || sec < 0) return PLACEHOLDER;
+  if (sec < 10) return `${sec.toFixed(1)}s`;
   if (sec < 90) return `${Math.round(sec)}s`;
   const m = Math.round(sec / 60);
   if (m < 90) return `${m}m`;

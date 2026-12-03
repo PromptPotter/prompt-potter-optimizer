@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.domain.bench import BenchSubject
 from promptpotter.domain.cell_fold import CellFold
@@ -83,13 +85,33 @@ class OptimizerBelowTarget(_Note):
         )
 
 
-class CouplingActive(_Note):
+# Gravest first: a pairing no run may take, an ill-defined statistic, a silent waste.
+CouplingSeverity = Literal["refused", "collision", "inert"]
+
+
+class Coupling(_Note):
+    """Knobs whose combination a run cannot honour, as declared, served and noted at preflight.
+
+    ``predicate`` is True in the VIOLATING combination. A member declares it over its own knobs
+    (``knobs`` their names; ``(config | None, knobs, declared, selected)``, the manifest file's
+    knobs third), and `config_map.py::declared_couplings` binds it to the run (``knobs`` dotted
+    paths; ``(config, budget)``). One read back off a record carries none: it is what the preflight
+    found, never re-asked.
+    """
+
     check: Literal["config_coupling"] = "config_coupling"
     name: str
-    severity: str
+    severity: CouplingSeverity
     knobs: tuple[str, ...]
     relation: str
     consequence: str
+    predicate: SkipJsonSchema[Callable[..., bool] | None] = Field(
+        default=None, exclude=True, repr=False
+    )
+
+    def violated(self, *facts: object) -> bool:
+        assert self.predicate is not None, f"{self.name} is a record's: it asks nothing"
+        return self.predicate(*facts)
 
     @property
     def title(self) -> str:
@@ -255,7 +277,7 @@ class SurveyUnread(_Note):
 PreflightNote = Annotated[
     RoundOverBank
     | OptimizerBelowTarget
-    | CouplingActive
+    | Coupling
     | Unframed
     | CapUnderRound
     | OriginAlreadyRun

@@ -32,9 +32,9 @@ from promptpotter.domain.origin_panel import NotSeparatedStall
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NodeCall, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import (
-    KnobLayer,
     ManifestNodeOverlay,
     NodeSearchNarrowing,
+    ParamLayer,
 )
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
@@ -541,10 +541,10 @@ class CycleConfig(FrozenModel):
             for span in self.spans
         )
 
-    def stamps(self, recorded: Mapping[str, KnobLayer]) -> dict[tuple[str, ...], KnobLayer]:
+    def stamps(self, recorded: Mapping[str, ParamLayer]) -> dict[tuple[str, ...], ParamLayer]:
         """The layer that last set each knob, by its config path: a start of the line, else the
         one *recorded* at the mint (`run_wiring.py::MintLaid.stamps`)."""
-        starts: dict[tuple[str, ...], KnobLayer] = dict.fromkeys(self.start_laid, "start")
+        starts: dict[tuple[str, ...], ParamLayer] = dict.fromkeys(self.start_laid, "start")
         laid = {path: layer for path, layer in starts.items() if is_node_knob(path)}
         for dotted, layer in recorded.items():
             path = tuple(dotted.split("."))

@@ -3,10 +3,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, NoReturn
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
-from promptpotter.domain.pipeline_params import PipelineParams, resolved_key
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams, resolved_key
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
@@ -14,6 +15,7 @@ from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
     MEMBER_KINDS,
     OUTPUT_CONTRACT_KEYS,
+    OUTPUT_SCHEMA_KEY,
     SCHEMA_TOGGLE_PARAM,
     THINKING_KINDS,
     NodeKind,
@@ -29,30 +31,26 @@ from promptpotter.domain.pipeline_schema import (
     ViewKind,
     description_key,
     description_paths,
+    json_type_of,
 )
 from promptpotter.domain.search_point import missing_template_vars
 from promptpotter.shared.errors import OperatorInputError
 
+
+def _call_type(annotation: object) -> str:
+    """A `NodeCall` field's JSON type: its one non-null arm, `number` where it admits a float."""
+    schema = TypeAdapter(annotation).json_schema()
+    arms = [a["type"] for a in schema.get("anyOf") or [schema] if a["type"] != "null"]
+    return "number" if "number" in arms else arms[0]
+
+
+# Typed, not inferred from a value: the call keys, the prompt fields and the output contract, which
+# must resolve on a node declaring NO schema.
 WELL_KNOWN_PARAM_TYPES: dict[str, str] = {
-    "temperature": "number",
-    "top_p": "number",
-    "max_tokens": "integer",
-    "max_completion_tokens": "integer",
-    "thinking_budget": "integer",
-    "seed": "integer",
-    "model": "string",
-    "provider": "string",
-    "reasoning_effort": "string",
-    "route_order": "array",
-    "persona": "string",
-    "task_intent": "string",
-    "problem_description": "string",
-    "instruction": "string",
-    "thinking_style": "string",
-    "answer_format": "string",
-    # Typed, not inferred: both must resolve on a node declaring NO schema.
-    "output_schema": "object",
-    "answer_fields": "array",
+    **{key: _call_type(field.annotation) for key, field in NodeCall.model_fields.items()},
+    **dict.fromkeys(PROMPT_FIELDS, "string"),
+    OUTPUT_SCHEMA_KEY: "object",
+    ANSWER_FIELDS_KEY: "array",
 }
 
 # Every other key replaces wholesale: a shallow-merged `output_schema` keeps a `required` naming a dropped property.
@@ -266,17 +264,6 @@ def _registered(
     return None if entry is None else _block(entry, f"{where}.{family}")
 
 
-# Order matters: `isinstance(True, int)` is True, so bool must be matched first.
-_PY_TO_JSON_TYPE: dict[type, str] = {
-    bool: "boolean",
-    int: "integer",
-    float: "number",
-    str: "string",
-    dict: "object",
-    list: "array",
-}
-
-
 def _infer_param_types(
     opt: Mapping[str, Any], node_config: Mapping[str, Any], where: str
 ) -> dict[str, str]:
@@ -290,12 +277,8 @@ def _infer_param_types(
         if param in WELL_KNOWN_PARAM_TYPES:
             declared[param] = WELL_KNOWN_PARAM_TYPES[param]
             continue
-        if param in node_config:
-            val = node_config[param]
-            for py_type, json_type in _PY_TO_JSON_TYPE.items():
-                if isinstance(val, py_type):
-                    declared[param] = json_type
-                    break
+        if param in node_config and (json_type := json_type_of(node_config[param])):
+            declared[param] = json_type
     return declared
 
 

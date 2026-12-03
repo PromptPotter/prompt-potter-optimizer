@@ -104,6 +104,7 @@ from promptpotter.application.datasets.draft_campaign import new_draft, owned_dr
 from promptpotter.application.datasets.draft_patch import apply_draft_patch, plan_draft_patch
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.head_to_head_price import (
+    _search_bought,
     arm_treatment,
     optimizer_round_price,
     priced_head_to_head,
@@ -2216,57 +2217,6 @@ def test_a_planned_head_to_heads_arms_are_minted_on_their_budget_points(
         c.optimization.budget.only(point.named) == point
         for c, point in zip(configs, points, strict=True)
     ), "an arm was minted on another budget than its point's"
-
-
-def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
-    built_stores: Stores, offline: Router
-) -> None:
-    bank = _minted(built_stores, offline)
-    cell = _archived_cell(built_stores, bank)
-    held = _billed_optimizer(built_stores, bank.hop)
-    plan, configs, _ = _planned_arms(built_stores)
-    armed = [bank.bound_resolution.configured_as(c) for c in configs]
-    digests = [arm_treatment(built_stores, res).digest for res in armed]
-    price = priced_head_to_head(
-        plan.heads(),
-        list(zip(armed, digests, strict=True)),
-        dataset_hash=bank.bank.dataset_hash,
-        search=30,
-        bench=10,
-        cell=cell,
-        optimizers={d: held if d == digests[0] else None for d in digests},
-        cells_in_flight=4,
-    )
-    for arm, config in zip(price.arms, configs, strict=True):
-        point = config.optimization.budget
-        assert point.usd is not None
-        per_round = select_optimizer(config.optimization, fact_root()).round_walk_cells_ceiling(30)
-        if point.rounds is not None and arm.rounds == point.rounds:
-            assert arm.search_cells == 20 + point.rounds * per_round, "a round cap bought another"
-        elif arm.usd is None:
-            assert price.optimizers[arm.treatment] is None, "a priced treatment's arm read unpriced"
-        else:
-            searched = arm.usd - arm.bench_cells * cell.usd
-            # Within one send of the ceiling: a cell, or the optimizer call opening a round.
-            send = max(cell.usd, (price.optimizers[arm.treatment] or cell).usd)
-            assert point.usd - send - 1e-9 <= searched <= point.usd + 1e-9, (
-                f"{arm.optimizer} at ${point.usd}: priced ${searched} of search, where its meter "
-                "stops the arm within a send of its ceiling"
-            )
-        assert (arm.refused is None) == (point.usd >= per_round * cell.usd), (
-            f"{arm.optimizer} at ${point.usd}: priced as if its mint ran, or refused one it runs"
-        )
-        assert arm.serial_s is not None and arm.wall_clock_s is not None and cell.seconds
-        assert arm.serial_s - arm.wall_clock_s == pytest.approx(
-            (arm.search_cells + arm.bench_cells) * cell.seconds * (1 - 1 / 4)
-        ), "the wall clock read the cells at another concurrency than the connector's"
-    assert price.usd is None and {arm.optimizer for arm in price.arms if arm.usd is None} == {
-        "capo"
-    }, "an unpriced arm was summed as $0, or a priced one went unpriced"
-    potter_over, capo_over = price.arms[4], price.arms[6]
-    assert (potter_over.rounds, capo_over.rounds) == (2, 1), (
-        "$1.20 buys potter its two capped rounds and capo one 450-cell round, cut where it ends"
-    )
 
 
 # 4. What a send is held at
@@ -6690,15 +6640,11 @@ def test_a_round_is_priced_at_the_cells_its_treatment_bought_where_one_closed(wo
         optimizers={digest: held, "unrun": None},
         cells_in_flight=1,
     )
-    origin, ceiling = (
-        min(res.cycle.config.sp_budget_origin, 30),
-        res.optimizer.round_walk_cells_ceiling(30),
-    )
-    assert held.cells < ceiling, "vacuous: the world bought every round its whole ceiling"
+    origin = min(res.cycle.config.sp_budget_origin, 30)
     assert [(arm.rounds_basis, arm.search_cells) for arm in price.arms] == [
         ("measured", origin + 2 * round(held.cells)),
-        ("ceiling", origin + 2 * ceiling),
-    ], "a ceiling-priced round read as measured, or a measured one at its ceiling"
+        ("unmeasured", None),
+    ], "an unmeasured round was priced at a bound, or a measured one off its cells"
 
 
 # A provider's `error` stop, cut or whole, is a prefix as `length`'s is: a cut one was JSON-repaired
@@ -6779,3 +6725,29 @@ def test_the_terminals_head_to_head_exits_on_a_crashed_arm_naming_it(
         said
     )
     assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.ROUNDS_BUDGET) == 0
+
+
+# 8. A price is what was measured
+
+
+def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_where_unmeasured() -> (
+    None
+):
+    # Origin 2 cells; a measured round 4 cells at $0.25 and $1 of optimizer calls: $2 a round.
+    rows: list[tuple[Budget, int | None, tuple[int, int, int] | None]] = [
+        (Budget(usd=10.0), 4, (4, 5, 20)),  # the fifth round opens and is cut 2 cells in
+        (Budget(rounds=3), 4, (3, 3, 14)),
+        (Budget(usd=10.0, rounds=2), 4, (2, 2, 10)),
+        (Budget(usd=0.25), 4, (0, 0, 1)),  # the origin is cut where the usd runs out
+        (Budget(usd=9.0), 4, (4, 4, 18)),  # $0.50 left opens no round its call would overrun
+        (Budget(rounds=3), None, None),
+        (Budget(usd=10.0), None, None),
+    ]
+    for point, per_round, bought in rows:
+        assert (
+            _search_bought(point, origin=2, per_round=per_round, cell_usd=0.25, optimizer_usd=1.0)
+            == bought
+        ), f"{point} at {per_round} cells a round"
+    with pytest.raises(OperatorInputError) as refused:
+        _search_bought(Budget(), origin=2, per_round=None, cell_usd=0.25, optimizer_usd=1.0)
+    assert refused.value.code == "budget_unbounded", "an unmeasured arm escaped its point's refusal"

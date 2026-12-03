@@ -28,7 +28,6 @@ from promptpotter.application.optimizer_contract import (
     CycleRead,
     Draw,
     Lineage,
-    MemberCoupling,
     NodeContext,
     Parent,
     Progress,
@@ -61,7 +60,7 @@ from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phase_acts import RowsRan
+from promptpotter.domain.phase_acts import Coupling, RowsRan
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import Pool
 from promptpotter.domain.records.decision import ReplayContext, Replayed
@@ -93,9 +92,7 @@ class Race:
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
 
-    def __init__(
-        self, name: str, test: type[Test], couplings: tuple[MemberCoupling, ...] = ()
-    ) -> None:
+    def __init__(self, name: str, test: type[Test], couplings: tuple[Coupling, ...] = ()) -> None:
         self.name, self.test, self.couplings = name, test, couplings
         self.knobs, self.reads, self.sees = test.knobs, test.reads, test.sees
         self.consults, self.abort_lenses = test.consults, test.abort_lenses

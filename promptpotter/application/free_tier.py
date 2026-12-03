@@ -15,7 +15,7 @@ from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, Bounds, FreeTi
 from promptpotter.domain.judges import JudgeStage
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import KnobLayer, PipelineNode, PipelineSchema
+from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
 from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
@@ -73,7 +73,7 @@ def free_fence(stores: Stores, connector: Connector) -> FreeFence | None:
     )
 
 
-def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[Layer[KnobLayer]]:
+def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[Layer[ParamLayer]]:
     """The tier's layer where anything the run sends draws the coupon, plus per fenced task node
     of *schema* each searched axis narrowed to its model's bounds within what the node permits
     (the model axis to the tier's models). ``None`` reads no node; what an unset param launches
@@ -81,7 +81,7 @@ def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[La
     if not fence.task and not fence.providers:
         return []
     tier = fence.tier
-    layers: list[Layer[KnobLayer]] = [Layer("free_tier", tier.campaign)]
+    layers: list[Layer[ParamLayer]] = [Layer("free_tier", tier.campaign)]
     if schema is not None and fence.task:
         layers.append(Layer("free_tier", functools.partial(_bounded_narrowing, schema, tier)))
     return layers

@@ -9,8 +9,13 @@ SUSPEND_GRACE_S = 60.0
 late never reads as a suspend."""
 
 
-def duration_words(seconds: float) -> str:
-    """Must match the browser's ``fmtDuration``."""
+def duration_words(seconds: float | None) -> str:
+    """THE duration text, the browser's ``fmtDuration``: a tenth under ten seconds, so a short
+    call or a fast rate never reads as zero; `—` where none was measured."""
+    if seconds is None:
+        return "—"
+    if seconds < 10:
+        return f"{seconds:.1f}s"
     if seconds < 90:
         return f"{round(seconds)}s"
     minutes = round(seconds / 60)

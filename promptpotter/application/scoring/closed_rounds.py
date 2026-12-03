@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
@@ -45,6 +45,13 @@ def walked_rows(stores: Stores, cells: Sequence[WalkedCell], scorer: Scorer) -> 
     )
 
 
+def walks_sheet(
+    stores: Stores, walks: Iterable[IndividualWalk[WalkedCell]], scorer: Scorer, scope: RoleScope
+) -> CellSheet:
+    """One individual's graded rows over its *walks* in *scope*, one per sample."""
+    return walked_rows(stores, individual_cells(walks, scope), scorer).standing()
+
+
 class LineCells:
     """A line's graded cells per individual, over its walks as `line_walks` keyed them."""
 
@@ -54,8 +61,7 @@ class LineCells:
         self._stores, self._scorer, self._walks = stores, scorer, walks
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
-        measured = individual_cells(self._walks.get(individual_id, ()), scope)
-        return walked_rows(self._stores, measured, self._scorer).standing()
+        return walks_sheet(self._stores, self._walks.get(individual_id, ()), self._scorer, scope)
 
 
 def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:

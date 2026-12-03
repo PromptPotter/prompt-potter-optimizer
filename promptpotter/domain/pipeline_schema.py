@@ -54,6 +54,29 @@ SCHEMA_OWNED_FIELDS: frozenset[str] = frozenset(
 # `pipeline_overlay.py::node_rule` merges an `object` one level; an `array` replaces wholesale.
 NESTED_PARAM_TYPES: frozenset[str] = frozenset({"object", "array"})
 
+# Each JSON Schema type a param declares, to the Python values it admits.
+JSON_TYPES: dict[str, tuple[type, ...]] = {
+    "boolean": (bool,),
+    "integer": (int,),
+    "number": (int, float),
+    "string": (str,),
+    "object": (dict,),
+    "array": (list,),
+}
+
+
+def json_type_admits(declared: str, value: object) -> bool:
+    """A type no table row names admits anything; a boolean is no integer, though `isinstance`."""
+    if (admitted := JSON_TYPES.get(declared)) is None:
+        return True
+    return declared == "boolean" if isinstance(value, bool) else isinstance(value, admitted)
+
+
+def json_type_of(value: object) -> str | None:
+    """The first type admitting *value*, `JSON_TYPES`' order; ``None`` for a value none admits."""
+    return next((t for t in JSON_TYPES if json_type_admits(t, value)), None)
+
+
 # The one nested param a campaign must UNLOCK before L1 may emit it (potter's `schema_field_rename`).
 SCHEMA_RENAME_PARAM: str = "output_schema_field_names"
 
@@ -687,12 +710,15 @@ class PipelineNode(FrozenModel):
             return "model"
         if key in self.param_allowed_values:
             return "enum"
-        t = self.param_types.get(key, "string")
-        return "number" if t in ("number", "integer") else "bool" if t == "boolean" else "string"
+        declared = self.param_types.get(key, "string")
+        return knob_kind(declared) if declared in JSON_TYPES else "string"
 
 
-# Declared in fold order: a later layer wins (`pipeline_resolve.py::ParamLayers`).
+# The layer that laid a value, stamped BY a fold, never diffed against it; declared in fold order,
+# a later layer winning. A run's config folds `default` (`defaults.yaml`) through `start`, a
+# target's params `dataset` on (`pipeline_resolve.py::PARAM_LAYERS`); `unset` where none laid it.
 ParamLayer = Literal[
+    "default",
     "dataset",
     "campaign",
     "free_tier",
@@ -701,11 +727,8 @@ ParamLayer = Literal[
     "evolved",
     "origin_prompt",
     "output_contract",
+    "unset",
 ]
-# The layers a run's config folds, `defaults.yaml`'s first; a target's params lay the others.
-KnobLayer = Literal["default", "dataset", "campaign", "free_tier", "start"]
-# Stamped BY the fold, never diffed against it.
-ParamSource = Literal[ParamLayer, "unset"]
 
 # The call fact a surface keys a control on; a model row is `kind`'s.
 ParamRole = Literal["", "provider", "effort", "answer_format", "schema_family"]
@@ -784,7 +807,7 @@ class NodeConfigParam(FrozenModel):
     movable_by: list[MovableAgent] = Field(default_factory=list)
     held: bool = False
     # "unset" on a DATASET-scoped read, which has no campaign to attribute to.
-    source: ParamSource = "unset"
+    source: ParamLayer = "unset"
     # The ticks an axis draws; `[]` on one is "nothing may be picked", never "not stated".
     permitted: list[str] = Field(default_factory=list)
     permitted_stated: bool = False
@@ -846,7 +869,7 @@ def with_axes(
     return out
 
 
-def _knob_kind(json_type: object) -> ParamKind:
+def knob_kind(json_type: object) -> ParamKind:
     match json_type:
         case "boolean":
             return "bool"
@@ -900,7 +923,7 @@ def _knob_row(row: NodeConfigParam, node: "PipelineNode") -> NodeConfigParam:
     return row.model_copy(
         update={
             "declared": prop["default"],
-            "kind": _knob_kind(json_type) if valued else "enum",
+            "kind": knob_kind(json_type) if valued else "enum",
             "integer": kind.get("type") == "integer",
             "nullable": any(o.get("type") == "null" for o in options),
             "minimum": kind.get("minimum"),
@@ -962,8 +985,22 @@ def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     )
 
 
-def reach_map(rows: dict[str, list[NodeConfigParam]]) -> dict[str, NodeReach]:
-    return {node: node_reach(node_rows) for node, node_rows in rows.items()}
+class PipelineGraph(StrictModel):
+    """One pipeline's graph block, as every pipeline read serves it: its topology and each node's
+    typed config rows, with where the search reaches summed off them."""
+
+    view: PipelineView | None = Field(description="The graph topology")
+    node_config_schema: dict[str, list[NodeConfigParam]] = Field(
+        description="Per node, its typed config rows — an llm node's call config and prompt "
+        "fields, a member's knobs; valueless on a declared read: what its graph and node detail draw"
+    )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="Where the search reaches per node, summed off `node_config_schema`"
+    )
+    @property
+    def reach(self) -> dict[str, NodeReach]:
+        return {node: node_reach(rows) for node, rows in self.node_config_schema.items()}
 
 
 class NestedPipelineRef(StrictModel):

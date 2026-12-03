@@ -21,7 +21,7 @@ from promptpotter.infrastructure.store.visit_records import (
     VisitRecord,
     visit_record_store,
 )
-from promptpotter.shared.clock import epoch_seconds, utcnow_iso
+from promptpotter.shared.clock import duration_words, epoch_seconds, utcnow_iso
 
 OUTSIDE_REQUESTS = "requests"
 # One row per day told, by its local date: what was said, and that it was.
@@ -141,12 +141,6 @@ def _addresses(records: Iterable[VisitRecord]) -> list[_Address]:
     return list(by_ip.values())
 
 
-def _span(seconds: float) -> str:
-    if seconds < 120:
-        return f"{seconds:.0f} s"
-    return f"{seconds / 60:.0f} min" if seconds < 7200 else f"{seconds / 3600:.0f} h"
-
-
 def _plural(n: int, one: str, many: str) -> str:
     return f"{n} {one if n == 1 else many}"
 
@@ -192,7 +186,7 @@ def _scans(scanners: list[_Address], answered: list[str]) -> list[str]:
     lines = [f"· Attack scans, robots trying known weak spots: {len(scanners)}, {verdict}"]
     lines += [
         f"   ↳ {c.ip} ({c.country}): {_plural(c.requests, 'try', 'tries')} in "
-        f"{_span(c.last - c.first)}, after {', '.join(label for label, _ in c.hunts.most_common(3))}"
+        f"{duration_words(c.last - c.first)}, after {', '.join(label for label, _ in c.hunts.most_common(3))}"
         for c in scanners[:5]
     ]
     if len(scanners) > 5:

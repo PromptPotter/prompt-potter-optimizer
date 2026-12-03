@@ -60,27 +60,29 @@ class ArmPrice(StrictModel):
         description="Its selection's `Treatment.digest`, as its mint hashes it: the key its "
         "optimizer's round price is read by."
     )
-    rounds: int = Field(
+    rounds: int | None = Field(
         description="Rounds closed after the origin: the point's `rounds`, or what its `usd` "
-        "buys first."
+        "buys first; null where `usd` binds an unmeasured arm."
     )
-    rounds_basis: Literal["measured", "ceiling"] = Field(
-        description="What a round's cells are read at: its treatment's measured `cells`, or the "
-        "optimizer's round ceiling where no round of it has closed here."
+    rounds_basis: Literal["measured", "unmeasured"] = Field(
+        description="Whether a round's cells are its treatment's measured `cells`, or unknown "
+        "because no round of it has closed here."
     )
-    search_cells: int = Field(
+    search_cells: int | None = Field(
         description="Cells the search measures, the origin's included: what the point's `usd`, the "
-        "one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm."
+        "one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; "
+        "null where the arm is unmeasured."
     )
     bench_cells: int = Field(description="The origin's and the selection's held-out passes.")
     usd: float | None = Field(
         description="Search and bench at the measured cell price, plus its treatment's measured "
-        "round price for every round it opens; null where no campaign of its treatment has run."
+        "round price for every round it opens; null where the arm is unmeasured."
     )
     wall_clock_s: float | None = Field(
-        description="At `cells_in_flight`; null where no priced cell carried a timing."
+        description="At `cells_in_flight`; null where the arm is unmeasured or no priced cell "
+        "carried a timing."
     )
-    serial_s: float | None = Field(description="One cell at a time, the look-ahead's default.")
+    serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
     refused: str | None = Field(
         description="What this arm's mint refuses (`spend_cap_below_round`): its budget closes no "
         "round."
@@ -283,43 +285,47 @@ def _arm_price(
     if (unfit := check_search_split_holds_round(res, search)) is not None:
         raise OperatorInputError(unfit, code="search_split_holds_no_round")
     config, selected = res.cycle.config, res.optimizer
-    held = optimizers[treatment]
-    # An unpriced treatment's rounds are read at its cells alone; its dollars are unknown.
-    optimizer_usd = 0.0 if held is None else held.usd
-    measured = None if held is None or held.cells is None else round(held.cells)
-    rounds, opened, search_cells = _search_bought(
-        config.optimization.budget,
+    budget, held = config.optimization.budget, optimizers[treatment]
+    bought = _search_bought(
+        budget,
         origin=min(config.sp_budget_origin, search),
-        per_round=selected.round_walk_cells_ceiling(search) if measured is None else measured,
+        per_round=None if held is None or held.cells is None else round(held.cells),
         cell_usd=cell.usd,
-        optimizer_usd=optimizer_usd,
+        optimizer_usd=0.0 if held is None else held.usd,
     )
-    cells = search_cells + 2 * bench
-    calls_s = 0.0 if held is None else opened * held.seconds
-    refusal = check_cap_funds_round(res, config.optimization.budget.usd, search, None, cell.usd)
+    refusal = check_cap_funds_round(res, budget.usd, search, None, cell.usd)
+    # Unmeasured: a usd point's rounds hang on the cells a round buys, which nothing measured.
+    rounds, search_cells = (budget.rounds if budget.usd is None else None), None
+    usd = wall_clock_s = serial_s = None
+    if bought is not None and held is not None:
+        rounds, opened, search_cells = bought
+        cells, calls_s = search_cells + 2 * bench, opened * held.seconds
+        usd = cells * cell.usd + opened * held.usd
+        if cell.seconds is not None:
+            wall_clock_s = cells * cell.seconds / cells_in_flight + calls_s
+            serial_s = cells * cell.seconds + calls_s
     return ArmPrice(
         head_to_head_id=head_to_head_id,
         arm_key=arm_key,
         optimizer=selected.name,
         treatment=treatment,
         rounds=rounds,
-        rounds_basis="ceiling" if measured is None else "measured",
+        rounds_basis="unmeasured" if usd is None else "measured",
         search_cells=search_cells,
         bench_cells=2 * bench,
-        usd=None if held is None else cells * cell.usd + opened * held.usd,
-        wall_clock_s=None
-        if cell.seconds is None
-        else cells * cell.seconds / cells_in_flight + calls_s,
-        serial_s=None if cell.seconds is None else cells * cell.seconds + calls_s,
+        usd=usd,
+        wall_clock_s=wall_clock_s,
+        serial_s=serial_s,
         refused=None if refusal is None else refusal.title,
     )
 
 
 def _search_bought(
-    budget: Budget, *, origin: int, per_round: int, cell_usd: float, optimizer_usd: float
-) -> tuple[int, int, int]:
-    """(rounds closed, rounds whose optimizer calls were sent, cells): `usd` is read as the
-    search-incurred ceiling a `compare` arm meters, so the round it runs out in is cut there."""
+    budget: Budget, *, origin: int, per_round: int | None, cell_usd: float, optimizer_usd: float
+) -> tuple[int, int, int] | None:
+    """(rounds closed, rounds whose optimizer calls were sent, cells), or None where a round's
+    cells were never measured (*per_round* None): `usd` is read as the search-incurred ceiling a
+    `compare` arm meters, so the round it runs out in is cut there. A refusal is the point's."""
     if unread := sorted(
         axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None
     ):
@@ -329,15 +335,17 @@ def _search_bought(
             code="budget_unpriced",
         )
     cap = budget.rounds
-    round_usd = per_round * cell_usd + optimizer_usd
-    if budget.usd is None or round_usd <= 0:
+    round_usd = None if per_round is None else per_round * cell_usd + optimizer_usd
+    if budget.usd is None or (round_usd is not None and round_usd <= 0):
         if cap is None:
             raise OperatorInputError(
                 "this budget point bounds no round: name `rounds`, or a `usd` a cell costs "
                 "against.",
                 code="budget_unbounded",
             )
-        return cap, cap, origin + cap * per_round
+        return None if per_round is None else (cap, cap, origin + cap * per_round)
+    if per_round is None or round_usd is None:
+        return None
     left = budget.usd - origin * cell_usd
     if left < 0:
         return 0, 0, math.floor(budget.usd / cell_usd)

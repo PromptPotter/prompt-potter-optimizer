@@ -2849,10 +2849,10 @@ def test_an_optimizer_knob_names_the_layer_its_mint_recorded_behind_it(
         if dotted.startswith("optimization.nodes.l1_generate.")
     }
     sources = {
-        knob.path.rsplit(".", 1)[-1]: knob.source
+        knob.key.rsplit(".", 1)[-1]: knob.source
         for group in campaign_config_map(stores, root.campaign.campaign_id).groups
         for knob in group.knobs
-        if ".l1_generate." in knob.path
+        if ".l1_generate." in knob.key
     }
     keys = sources.keys() & recorded.keys()
     assert "n_variants" in keys, "guard: the upgraded knob is one the mint recorded"

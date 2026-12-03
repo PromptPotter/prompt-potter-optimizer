@@ -215,10 +215,6 @@ class Climb(NamedTuple):
         )
 
 
-def _per_unit_time(seconds: float) -> str:
-    return f"{seconds:.1f}s" if seconds < 10 else duration_words(seconds)
-
-
 def _climb(standing: RunStanding) -> Climb | None:
     pair, tested = standing.vs_origin, standing.candidates_tested
     if pair.state is not ReadingState.READ:
@@ -270,7 +266,7 @@ def _climb(standing: RunStanding) -> Climb | None:
                 "time_per_lift",
                 f"Time per {fmt.lift_name}",
                 f"per {fmt.lift_name}",
-                _per_unit_time(worked / gained) if worked and gained > 0 else None,
+                duration_words(worked / gained) if worked and gained > 0 else None,
                 "no lift to time"
                 if gained <= 0
                 else "no launch's clock parsed"

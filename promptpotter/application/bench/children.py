@@ -6,28 +6,13 @@ from typing import Any
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS, PipelineParams
-from promptpotter.domain.pipeline_schema import SCHEMA_OWNED_FIELDS, PipelineSchema
+from promptpotter.domain.pipeline_schema import (
+    SCHEMA_OWNED_FIELDS,
+    PipelineSchema,
+    json_type_admits,
+)
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
-
-_JSON_TYPE_TO_PY: dict[str, tuple[type, ...]] = {
-    "string": (str,),
-    "integer": (int,),
-    "number": (int, float),
-    "boolean": (bool,),
-    "object": (dict,),
-    "array": (list,),
-}
-
-
-def _matches_declared_type(value: Any, declared: str) -> bool:
-    py_types = _JSON_TYPE_TO_PY.get(declared)
-    if py_types is None:
-        return True
-    # JSON Schema booleans are NOT integers, though `isinstance(True, int)`.
-    if isinstance(value, bool):
-        return declared == "boolean"
-    return isinstance(value, py_types)
 
 
 def _off_carrier(locus: Locus, value: object, allowed: list[str]) -> ValidationFailure:
@@ -153,11 +138,7 @@ def overlay_failures(
                 )
                 continue
             declared_type = node_types.get(param)
-            if (
-                declared_type
-                and value is not None
-                and not _matches_declared_type(value, declared_type)
-            ):
+            if declared_type and value is not None and not json_type_admits(declared_type, value):
                 failures.append(
                     ValidationFailure(
                         axis=f"{node_name}.{param}",

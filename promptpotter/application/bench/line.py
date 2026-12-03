@@ -11,15 +11,12 @@ from typing import TYPE_CHECKING, NamedTuple
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
-from promptpotter.application.scoring.closed_rounds import (
-    closed_rounds,
-    walked_rows,
-)
+from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
 from promptpotter.application.scoring.paired import (
     MemberRows,
+    RoundPairs,
     grade_measurands,
     mean_lift,
-    read_pair,
 )
 from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, WalkOpening
@@ -52,7 +49,7 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
     CYCLE_FACTS,
@@ -69,12 +66,11 @@ from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
     CellSetName,
-    MemberAddress,
     PairedReading,
     ReadingState,
     UnreadPair,
 )
-from promptpotter.domain.pass_kinds import PASSES, individual_cells
+from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason
 from promptpotter.domain.records.lineage import LaunchClockRecord
@@ -86,7 +82,13 @@ from promptpotter.domain.scoring import ROW_GRADES, CellSheet, Scorer, WalkedCel
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.domain.verification import BenchPass, BenchPasses
+from promptpotter.domain.verification import (
+    BenchPass,
+    BenchPasses,
+    NoiseBand,
+    VerificationPass,
+    VerifyReading,
+)
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.producer_lock import pass_held
@@ -151,8 +153,7 @@ def _read_pass(
     """A pass refused, stopped short, or past *tolerance* unscored rows, reads NOTHING, never a
     level over fewer rows. *reelection* is its arm's round's (`Election.reelection`)."""
     expected = len(bench_pass.sample_keys)
-    held_out = individual_cells([bench_pass.walk()], RoleScope.BENCH)
-    sheet = walked_rows(stores, held_out, scorer).standing()
+    sheet = walks_sheet(stores, [bench_pass.walk()], scorer, RoleScope.BENCH)
     scored = len(sheet.scoreable)
 
     def unread(state: ReadingState) -> _PassReading:
@@ -318,47 +319,29 @@ def read_curve(
     )
 
 
-def _bench_member(path: CyclePath, read: _PassReading, *, instrument_id: str) -> MemberRows | None:
+def _bench_member(pairs: RoundPairs, read: _PassReading) -> MemberRows | None:
     """A pass that read nothing is no member."""
     if read.reading is None:
         return None
     bench_pass = read.bench_pass
-    return MemberRows(
-        address=MemberAddress(
-            path=path,
-            individual_id=bench_pass.arm.key,
-            arm=None,
-            pass_role=MeasurementRole.BENCH,
-        ),
-        sheet=read.sheet,
-        bought=sum(1 for *_, replayed in bench_pass.cells if not replayed),
+    return pairs.member(
+        bench_pass.arm.key,
+        read.sheet,
+        name=None,
+        role=MeasurementRole.BENCH,
         cut=False,
-        scope=RoleScope.BENCH,
-        instrument_id=instrument_id,
-        dataset_hash=None,
+        report=sum(1 for *_, replayed in bench_pass.cells if not replayed),
         cell_set_id=bench_split(bench_pass.sample_keys).id,
     )
 
 
 def pair_on_bench(
-    a: MemberRows,
-    b: MemberRows,
-    *,
-    scorer: Scorer,
-    sample_keys: Sequence[str],
-    instrument_id: str,
+    pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_keys: Sequence[str]
 ) -> PairedReading:
-    """*b* over *a*, under *scorer*'s grades: a member graded under another formula is refused."""
-    return read_pair(
-        a=a,
-        b=b,
-        cell_set=CellSetName.BENCH_SPLIT,
-        cells=sample_keys,
-        masked=False,
-        dataset_hash=None,
-        measurands=grade_measurands(scorer),
-        scope=RoleScope.BENCH,
-        instrument_id=instrument_id,
+    """*b* over *a* on the bench split, under *pairs*' grades: a member graded under another
+    formula is refused."""
+    return pairs.read(
+        a, b, cell_set=CellSetName.BENCH_SPLIT, cells=sample_keys, measurands=pairs.measurands
     )
 
 
@@ -430,7 +413,13 @@ def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: Bench
     read = partial(
         _read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused
     )
-    member = partial(_bench_member, (line.hop,), instrument_id=instrument_id)
+    pairs = RoundPairs(
+        path=(line.hop,),
+        instrument_id=instrument_id,
+        dataset_hash=None,
+        measurands=tuple(grade_measurands(scorer)),
+    )
+    member = partial(_bench_member, pairs)
     origin = read(passes.origin, reelection=None)
     a = member(origin)
     standing = line.run.selection if line.run.rounds_closed else None
@@ -446,9 +435,7 @@ def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: Bench
     b = member(selected)
     if a is None or b is None:
         return _Graded(origin, selected, (a, b), None)
-    vs_origin = pair_on_bench(
-        a, b, scorer=scorer, sample_keys=passes.origin.sample_keys, instrument_id=instrument_id
-    )
+    vs_origin = pair_on_bench(pairs, a, b, sample_keys=passes.origin.sample_keys)
     return _Graded(origin, selected, (a, b), vs_origin)
 
 
@@ -571,18 +558,38 @@ def graded(
         tolerance=tolerance,
         refused=() if refusal is None else (bench_pass.arm.key,),
     )
-    append_record(
-        PassGradedRecord(
-            verification=bench_pass,
-            subject=subject,
-            tolerance=tolerance,
-            reserve_usd=None if reserve is None else reserve.usd_amount,
-            reserve_tokens=None if reserve is None else reserve.token_amount,
-            reading=read.reading,
-            state=read.outcome.state,
-            refusal=refusal,
-        )
+    file_graded(
+        bench_pass,
+        read.reading,
+        read.outcome.state,
+        refusal=refusal,
+        bench=(subject, tolerance, reserve),
     )
+
+
+def file_graded(
+    verification: VerificationPass,
+    reading: VerifyReading | BenchReading | NoiseBand | None,
+    state: ReadingState,
+    *,
+    refusal: str | None = None,
+    bench: tuple[BenchSubject, int, Budget | None] | None = None,
+) -> PassGradedRecord:
+    """The one filer of a graded pass: a bench pass's *bench* is its place on the line, its
+    tolerance and the reserve set aside for it; a verify or a noise floor has none."""
+    subject, tolerance, reserve = (None, None, None) if bench is None else bench
+    record = PassGradedRecord(
+        verification=verification,
+        subject=subject,
+        tolerance=tolerance,
+        reserve_usd=None if reserve is None else reserve.usd_amount,
+        reserve_tokens=None if reserve is None else reserve.token_amount,
+        reading=reading,
+        state=state,
+        refusal=refusal,
+    )
+    append_record(record)
+    return record
 
 
 def _adoptions(

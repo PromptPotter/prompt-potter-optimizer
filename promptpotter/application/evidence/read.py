@@ -71,7 +71,7 @@ from promptpotter.application.scoring.closed_rounds import (
     cycle_bank,
 )
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
-from promptpotter.application.scoring.paired import MemberRows, as_family
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.candidate_diff import (
@@ -97,7 +97,6 @@ from promptpotter.domain.paired_reading import (
     ArmName,
     Measurand,
     MeasurandUnit,
-    MemberAddress,
     PairedReading,
     ReadingState,
     level_text,
@@ -598,21 +597,9 @@ def _member(spec: Subject, head: _Head, cycle: _CycleBasis) -> SubjectMember:
 
 
 def _member_rows(path: CyclePath, arm: ArmName, sheet: CellSheet, instrument_id: str) -> MemberRows:
-    return MemberRows(
-        address=MemberAddress(
-            path=path,
-            individual_id=arm.key,
-            arm=arm,
-            pass_role=None,
-        ),
-        sheet=sheet,
-        bought=0,
-        cut=False,
-        scope=RoleScope.REPORT,
-        instrument_id=instrument_id,
-        dataset_hash=None,
-        cell_set_id=None,
-    )
+    """A read of what its campaigns already paid for: a report member that bought nothing."""
+    pairs = RoundPairs(path=path, instrument_id=instrument_id, dataset_hash=None, measurands=())
+    return pairs.member(arm.key, sheet, name=arm, role=None, cut=False, report=0)
 
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:

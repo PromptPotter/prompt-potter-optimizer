@@ -30,8 +30,9 @@ from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     CellSet,
     Estimate,
-    PairedReading,
+    MeasuredLift,
     ReadingState,
+    ReadPair,
     level_text,
     lift_text,
 )
@@ -470,23 +471,35 @@ def _arm_text(arm: ContrastArm) -> str:
     return f"{arm.optimizer[:9]}:{arm.treatment_digest[:6]}({len(arm.replicates)})"
 
 
-def _contrast_row(c: ArmContrast) -> Row:
-    head = (_mark(c.guard.state is GuardState.DIFFERS), f"{_arm_text(c.a)} -> {_arm_text(c.b)}")
-    lift = c.lift
-    if lift is None:
-        return (*head, *(_ABSENT,) * 8)
-    family = lift.family
+def _measured_lift_row(
+    head: Row, lift: MeasuredLift, rows: int, *, between: Row = (), after: Row = ()
+) -> Row:
+    """THE table row of a measured lift: its estimate, its rows, the columns between, its p
+    (`*` where the sign-test floor binds) and its Holm p, then the columns after."""
     floored = "*" if lift.floor_binds else " "
+    holm = None if lift.family is None else lift.family.p_adjusted
     return (
         *head,
         lift.estimate.text,
-        str(len(c.differences)),
+        str(rows),
+        *between,
+        f"{fmt_pvalue(lift.p_value)}{floored}",
+        fmt_pvalue(holm),
+        *after,
+    )
+
+
+def _contrast_row(c: ArmContrast) -> Row:
+    head = (_mark(c.guard.state is GuardState.DIFFERS), f"{_arm_text(c.a)} -> {_arm_text(c.b)}")
+    if c.lift is None:
+        return (*head, *(_ABSENT,) * 8)
+    spread = (
         _num(c.se_clustered, "{:.4f}"),
         _num(c.se_naive, "{:.4f}"),
         _num(c.design_effect, "{:.2f}"),
-        f"{fmt_pvalue(lift.p_value)}{floored}",
-        fmt_pvalue(None if family is None else family.p_adjusted),
-        fmt_pvalue(c.q_value),
+    )
+    return _measured_lift_row(
+        head, c.lift, len(c.differences), between=spread, after=(fmt_pvalue(c.q_value),)
     )
 
 
@@ -655,20 +668,6 @@ _PAIRS = (
 )
 
 
-def _pair_row(label: str, pair: PairedReading) -> Row:
-    if pair.state is not ReadingState.READ:
-        return (label, READING_STATE_INFO[pair.state].sentence, *(_ABSENT,) * 3)
-    lift = pair.headline
-    floored = "*" if lift.floor_binds else " "
-    return (
-        label,
-        lift.estimate.text,
-        str(pair.coverage.scored),
-        f"{fmt_pvalue(lift.p_value)}{floored}",
-        fmt_pvalue(None if lift.family is None else lift.family.p_adjusted),
-    )
-
-
 def _pairwise_lines(ev: Evidence) -> list[str]:
     m = ev.metric
     if not m.pairwise:
@@ -677,7 +676,13 @@ def _pairwise_lines(ev: Evidence) -> list[str]:
         "",
         *_table(
             _PAIRS,
-            (_pair_row(f"{p.subject_a[-8:]} -> {p.subject_b[-8:]}", p.reading) for p in m.pairwise),
+            (
+                _measured_lift_row((label,), r.headline, r.coverage.scored)
+                if isinstance(r := p.reading, ReadPair)
+                else (label, READING_STATE_INFO[r.state].sentence, *(_ABSENT,) * 3)
+                for p in m.pairwise
+                for label in (f"{p.subject_a[-8:]} -> {p.subject_b[-8:]}",)
+            ),
         ),
         "",
         f"Holm corrects across the {m.n_tests} comparison(s) in this table. It does NOT correct "

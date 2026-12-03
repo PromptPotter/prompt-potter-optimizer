@@ -708,7 +708,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -3632,24 +3632,24 @@ export interface ArmPrice {
    * optimizer's round price is read by. */
   treatment: string;
   /** Rounds closed after the origin: the point's `rounds`, or what its `usd` buys
-   * first. */
-  rounds: number;
-  /** What a round's cells are read at: its treatment's measured `cells`, or the
-   * optimizer's round ceiling where no round of it has closed here. */
-  rounds_basis: 'measured' | 'ceiling';
+   * first; null where `usd` binds an unmeasured arm. */
+  rounds: number | null;
+  /** Whether a round's cells are its treatment's measured `cells`, or unknown
+   * because no round of it has closed here. */
+  rounds_basis: 'measured' | 'unmeasured';
   /** Cells the search measures, the origin's included: what the point's `usd`, the
    * one axis a head-to-head holds equal (`Budget`), buys this arm, so it
-   * differs by arm. */
-  search_cells: number;
+   * differs by arm; null where the arm is unmeasured. */
+  search_cells: number | null;
   /** The origin's and the selection's held-out passes. */
   bench_cells: number;
   /** Search and bench at the measured cell price, plus its treatment's measured
-   * round price for every round it opens; null where no campaign of its
-   * treatment has run. */
+   * round price for every round it opens; null where the arm is unmeasured. */
   usd: number | null;
-  /** At `cells_in_flight`; null where no priced cell carried a timing. */
+  /** At `cells_in_flight`; null where the arm is unmeasured or no priced cell
+   * carried a timing. */
   wall_clock_s: number | null;
-  /** One cell at a time, the look-ahead's default. */
+  /** One cell at a time; null as `wall_clock_s` is. */
   serial_s: number | null;
   /** What this arm's mint refuses (`spend_cap_below_round`): its budget closes no
    * round. */
@@ -3985,6 +3985,12 @@ export interface LivesConfig {
  * up: that seam answers which bytes are on disk, this one which values a
  * campaign runs (``architecture.md`` § Two resolution seams). */
 export interface CampaignPipelineResponse {
+  /** The graph topology */
+  view: PipelineView | null;
+  /** Per node, its typed config rows — an llm node's call config and prompt fields,
+   * a member's knobs; valueless on a declared read: what its graph and node
+   * detail draw */
+  node_config_schema: Record<string, NodeConfigParam[]>;
   campaign_id: string;
   cycle_id: string;
   dataset_name: string;
@@ -4006,12 +4012,9 @@ export interface CampaignPipelineResponse {
    * carries as `resolved_params`, which makes that field this endpoint's
    * check */
   params: Record<string, unknown>;
-  node_config_schema: Record<string, NodeConfigParam[]>;
-  view: PipelineView | null;
   node_output_schema: Record<string, NodeOutputSchema | null>;
   /** Keyed by the provider and model each node's rows carry AT this searchpoint */
   model_capabilities: Record<string, Record<string, ModelCapability>>;
-  reach: Record<string, NodeReach>;
   /** The inner pipelines this chain nests, one per dataset its cells measure — the
    * L4 drill-in, on this read */
   nests: NestedPipelineRef[];
@@ -4020,42 +4023,7 @@ export interface CampaignPipelineResponse {
    * ones, each a key of the connector's cell report a criterion, dial or lens
    * may name */
   cell_terms: CellTerm[];
-}
-
-/** What the selected optimizer runs under a config, derived once for check-in and
- * campaign: its graph, knobs, prompts and pools as that config selects them. */
-export interface OptimizerSetup {
-  /** The graph topology — the same shape a campaign pipeline serves */
-  view: PipelineView | null;
-  /** The node of `view` that runs the measurement — where a campaign's pipeline
-   * nests under this graph, as each `nests[].node` names it per campaign */
-  measurement_node: string;
-  node_output_schema: Record<string, NodeOutputSchema | null>;
-  /** Optimizer-LOCKED is not unpriced: the model is fixed, but which effort rungs
-   * it accepts and what a round costs are the facts every other node's rows
-   * need too */
-  model_capabilities: Record<string, Record<string, ModelCapability>>;
-  /** The knobs a setup surface leads with, in order */
-  main: KnobRef[];
-  /** Every member taking a knob, in declared order, but a pool initializer: its
-   * knobs are its `pools` row */
-  knobs: ConfigNodeKnobs[];
-  /** By node, each node running a prompt; a node naming no `prompt_family` has no
-   * entry */
-  prompts: Record<string, OptimizerNodePrompt>;
-  /** Arms each round tests */
-  arms_per_round: number;
-  /** The nodes making each round's arms under this config, in walk order: one that
-   * opens or adds arms and adds none here is off, and absent */
-  proposers: ProposerRow[];
-  /** What the members draw from */
-  pools: PoolRow[];
-  /** Per optimizer node, its typed config rows at this config — an llm node's call
-   * config and prompt fields, a member's knobs: what its pipeline graph and
-   * node detail draw */
-  node_config_schema: Record<string, NodeConfigParam[]>;
-  /** Where the search reaches per optimizer node at this config, summed off
-   * `node_config_schema` */
+  /** Where the search reaches per node, summed off `node_config_schema` */
   reach: Record<string, NodeReach>;
 }
 
@@ -4081,6 +4049,101 @@ export interface PipelineViewEdge {
   from: string;
   to: string;
   kind: 'forward' | 'loop' | 'directive' | 'alternative';
+}
+
+/** One param a node carries, in the COMPLETE per-node list a reader sums
+ * `movable_by` over. */
+export interface NodeConfigParam {
+  key: string;
+  value: unknown;
+  /** The value the manifest declares — a campaign's floor */
+  declared: unknown;
+  kind: 'model' | 'enum' | 'number' | 'bool' | 'string' | 'prompt' | 'description' | 'nested';
+  /** A `number` row takes whole numbers only */
+  integer: boolean;
+  /** Whether null is a legal value (an opt-in knob, off) */
+  nullable: boolean;
+  /** The least legal value, itself legal; null when none */
+  minimum: number | null;
+  /** A bound every legal value lies strictly above; null when none */
+  exclusive_minimum: number | null;
+  /** The greatest legal value, itself legal; null when none */
+  maximum: number | null;
+  /** A bound every legal value lies strictly below; null when none */
+  exclusive_maximum: number | null;
+  options: string[];
+  description: string;
+  /** The description's first sentence, cut at its first clause where that runs
+   * long: the one line a setup surface shows before the whole text */
+  summary: string;
+  never_axis: '' | 'cost_lever' | 'schema_owned';
+  movable_by: ('proposer' | 'optimizer')[];
+  held: boolean;
+  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  permitted: string[];
+  permitted_stated: boolean;
+  /** `provider` the route's host, `effort` the reasoning ladder a model answers,
+   * `answer_format` the text/json toggle, `schema_family` a registry schema
+   * the backend owns */
+  role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
+  /** What its reader may steer it to without the babysit act: `any` value; only a
+   * `permitted` one (a model); `none` (a cost lever, which any move steers
+   * outside). A steer binds only a campaign read by an account without
+   * `campaign.babysit`; a declaration binds none */
+  pickable: 'any' | 'permitted' | 'none';
+  /** A `model`/`enum` row's values in drawing order, what the node runs first, each
+   * flagged against its node's served model (`with_axes`); empty on every
+   * other kind */
+  axis: AxisValue[];
+  /** SERVED: a free value a lock holds at origin or opens to tuning, one row at a
+   * time; an axis locks by its ticks, a prompt in the prompt editor, a never-
+   * axis never */
+  lockable: boolean;
+}
+
+export interface AxisValue {
+  value: string;
+  /** The node's model answers this axis and refuses the value: listed, never run */
+  inert: boolean;
+  /** Neither the declaration nor the node's model offers it: the campaign added it */
+  user_added: boolean;
+}
+
+/** What the selected optimizer runs under a config, derived once for check-in and
+ * campaign: its graph, knobs, prompts and pools as that config selects them. */
+export interface OptimizerSetup {
+  /** The graph topology */
+  view: PipelineView | null;
+  /** Per node, its typed config rows — an llm node's call config and prompt fields,
+   * a member's knobs; valueless on a declared read: what its graph and node
+   * detail draw */
+  node_config_schema: Record<string, NodeConfigParam[]>;
+  /** The node of `view` that runs the measurement — where a campaign's pipeline
+   * nests under this graph, as each `nests[].node` names it per campaign */
+  measurement_node: string;
+  node_output_schema: Record<string, NodeOutputSchema | null>;
+  /** Optimizer-LOCKED is not unpriced: the model is fixed, but which effort rungs
+   * it accepts and what a round costs are the facts every other node's rows
+   * need too */
+  model_capabilities: Record<string, Record<string, ModelCapability>>;
+  /** The knobs a setup surface leads with, in order */
+  main: [string, string][];
+  /** Every member taking a knob, in declared order, to its knobs' keys in declared
+   * order, but a pool initializer: its knobs are its `pools` row. Each key's
+   * row is in `node_config_schema[node]`, with the layer that laid it */
+  knobs: Record<string, string[]>;
+  /** By node, each node running a prompt; a node naming no `prompt_family` has no
+   * entry */
+  prompts: Record<string, OptimizerNodePrompt>;
+  /** Arms each round tests */
+  arms_per_round: number;
+  /** The nodes making each round's arms under this config, in walk order: one that
+   * opens or adds arms and adds none here is off, and absent */
+  proposers: ProposerRow[];
+  /** What the members draw from */
+  pools: PoolRow[];
+  /** Where the search reaches per node, summed off `node_config_schema` */
+  reach: Record<string, NodeReach>;
 }
 
 /** The structured output a target pipeline node produces, parsed from ``GET
@@ -4132,82 +4195,6 @@ export interface ModelCapability {
   output_usd_per_mtok: number | null;
   modality: string;
   fetched_at: string;
-}
-
-/** One knob of one optimizer node, written to
- * `optimization.nodes.{node}.config.{knob}`. */
-export interface KnobRef {
-  /** The manifest node that owns the knob */
-  node: string;
-  /** The knob's name under `nodes.{node}.config` */
-  knob: string;
-}
-
-export interface ConfigNodeKnobs {
-  /** The manifest node that owns these knobs */
-  node: string;
-  /** The node's type: sampler | eliminator | selector | … */
-  kind: string;
-  /** Its knobs' rows of `node_config_schema[node]`, in declared order */
-  knobs: NodeConfigParam[];
-}
-
-/** One param a node carries, in the COMPLETE per-node list a reader sums
- * `movable_by` over. */
-export interface NodeConfigParam {
-  key: string;
-  value: unknown;
-  /** The value the manifest declares — a campaign's floor */
-  declared: unknown;
-  kind: 'model' | 'enum' | 'number' | 'bool' | 'string' | 'prompt' | 'description' | 'nested';
-  /** A `number` row takes whole numbers only */
-  integer: boolean;
-  /** Whether null is a legal value (an opt-in knob, off) */
-  nullable: boolean;
-  /** The least legal value, itself legal; null when none */
-  minimum: number | null;
-  /** A bound every legal value lies strictly above; null when none */
-  exclusive_minimum: number | null;
-  /** The greatest legal value, itself legal; null when none */
-  maximum: number | null;
-  /** A bound every legal value lies strictly below; null when none */
-  exclusive_maximum: number | null;
-  options: string[];
-  description: string;
-  /** The description's first sentence, cut at its first clause where that runs
-   * long: the one line a setup surface shows before the whole text */
-  summary: string;
-  never_axis: '' | 'cost_lever' | 'schema_owned';
-  movable_by: ('proposer' | 'optimizer')[];
-  held: boolean;
-  source: 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
-  permitted: string[];
-  permitted_stated: boolean;
-  /** `provider` the route's host, `effort` the reasoning ladder a model answers,
-   * `answer_format` the text/json toggle, `schema_family` a registry schema
-   * the backend owns */
-  role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
-  /** What its reader may steer it to without the babysit act: `any` value; only a
-   * `permitted` one (a model); `none` (a cost lever, which any move steers
-   * outside). A steer binds only a campaign read by an account without
-   * `campaign.babysit`; a declaration binds none */
-  pickable: 'any' | 'permitted' | 'none';
-  /** A `model`/`enum` row's values in drawing order, what the node runs first, each
-   * flagged against its node's served model (`with_axes`); empty on every
-   * other kind */
-  axis: AxisValue[];
-  /** SERVED: a free value a lock holds at origin or opens to tuning, one row at a
-   * time; an axis locks by its ticks, a prompt in the prompt editor, a never-
-   * axis never */
-  lockable: boolean;
-}
-
-export interface AxisValue {
-  value: string;
-  /** The node's model answers this axis and refuses the value: listed, never run */
-  inert: boolean;
-  /** Neither the declaration nor the node's model offers it: the campaign added it */
-  user_added: boolean;
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4277,7 +4264,7 @@ export interface PoolOffer {
  * readers. */
 export interface PoolDraw {
   /** The knob that sets `access` */
-  switch: KnobRef;
+  switch: [string, string];
   /** How they draw under this config: `off` not at all, `open` a window to suggest
    * from, `closed` an entry's id only */
   access: 'off' | 'open' | 'closed';
@@ -4642,7 +4629,10 @@ export interface ConfigMapResponse {
   groups: ConfigEstimandGroup[];
   /** Declared couplings in reading order: the ones this config violates first, then
    * gravest severity first, declaration order within a severity */
-  couplings: ConfigCoupling[];
+  couplings: Coupling[];
+  /** The names of `couplings` this campaign's config is in the violating
+   * combination of: what the preflight notes */
+  active: string[];
 }
 
 export interface ConfigEstimandGroup {
@@ -4650,37 +4640,22 @@ export interface ConfigEstimandGroup {
   key: string;
   /** Human-readable estimand name */
   label: string;
-  /** Knobs that move this estimand, in declared order */
-  knobs: ConfigKnob[];
+  /** Knobs that move this estimand, in declared order, each keyed by its dotted
+   * CampaignConfig path; `value` null where an opt-in submodel is off,
+   * `source` the layer that laid it, `unset` on an optimizer node's knob none
+   * laid, as its manifest declares it */
+  knobs: NodeConfigParam[];
 }
 
-export interface ConfigKnob {
-  /** Dotted CampaignConfig path (or const.<NAME> for a hardcoded floor) */
-  path: string;
-  /** Short display name (prefix-stripped) */
-  label: string;
-  /** Effective value in this campaign's frozen config */
-  value: unknown;
-  /** The layer that laid the value: default (`defaults.yaml`, or no layer) |
-   * dataset | campaign (the operator's edit) | free_tier | start (a steer);
-   * manifest on an optimizer node's knob no layer set, as its manifest
-   * declares it */
-  source: 'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'manifest';
-}
-
-export interface ConfigCoupling {
-  /** Coupling id */
+/** Knobs whose combination a run cannot honour, as declared, served and noted at
+ * preflight. */
+export interface Coupling {
+  check: 'config_coupling';
   name: string;
-  /** Short display names for those knobs */
-  labels: string[];
-  /** The relationship rule, plain language */
-  relation: string;
-  /** What goes wrong when the combination is violated */
-  consequence: string;
-  /** refused (no run may take it) | collision (soundness) | inert (wasted knob) */
   severity: 'refused' | 'collision' | 'inert';
-  /** True when this campaign's config is in the violating combination */
-  active: boolean;
+  knobs: string[];
+  relation: string;
+  consequence: string;
 }
 
 /** One campaign tree on disk, every byte in exactly one leaf;
@@ -4782,17 +4757,21 @@ export interface DatasetIndexEntry {
  * /datasets/{name}/pipeline``. Topology only: the level a ``nests`` pointer
  * names, which no campaign has to have run. */
 export interface DatasetPipelineResponse {
+  /** The graph topology */
+  view: PipelineView | null;
+  /** Per node, its typed config rows — an llm node's call config and prompt fields,
+   * a member's knobs; valueless on a declared read: what its graph and node
+   * detail draw */
+  node_config_schema: Record<string, NodeConfigParam[]>;
   /** The connector the definition declares, as `CampaignPipelineResponse.connector`
    * names it */
   connector: string;
-  view: PipelineView | null;
-  /** Every param each node carries, valueless — what `reach` is summed over */
-  node_config_schema: Record<string, NodeConfigParam[]>;
-  reach: Record<string, NodeReach>;
   /** The pipelines this one nests in turn, one per dataset its cells measure, each
    * read whole down to its innermost: the only wire naming them before a cell
    * has spawned */
   nests: NestedPipeline[];
+  /** Where the search reaches per node, summed off `node_config_schema` */
+  reach: Record<string, NodeReach>;
 }
 
 export interface NestedPipeline {
@@ -5853,7 +5832,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e2c9c268f1a789a2";
+export const SERVED_CONTRACT = "5240fb32056406be";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6438,14 +6417,18 @@ export const ABORT_LENS_LABELS: Record<string, string> = {
   "abort:all_off": "No early abort",
 };
 
-// Mirror of application/pipeline_responses.py::KNOB_SOURCE_SET_BY, in display order.
-export const KNOB_SOURCE_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'manifest', string | null> = {
+// Mirror of application/pipeline_responses.py::LAYER_SET_BY, in display order.
+export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
   "default": null,
   "dataset": "by the dataset",
   "campaign": "by this campaign",
   "free_tier": "by the free tier",
   "start": "by a steer",
-  "manifest": null,
+  "model_floor": "by the model's floor",
+  "evolved": "by the search",
+  "origin_prompt": "by the origin's prompt",
+  "output_contract": "by the output contract",
+  "unset": null,
 };
 
 // Mirror of application/pipeline_responses.py::STEER_OUTSIDE_INFO, in display order.
@@ -6968,7 +6951,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
   [SCORE_LENS_LABELS, ["score:fitness"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
-  [KNOB_SOURCE_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "manifest"]],
+  [LAYER_SET_BY, ["default", "dataset", "campaign", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
   [CELL_TERM_META, ["fitness", "ground_truth_rank", "latency", "unworked", "cost", "tokens", "target_prompt_chars", "errored", "degraded", "cached", "retrieval_shortfall"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],

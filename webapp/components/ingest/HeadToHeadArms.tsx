@@ -4,11 +4,11 @@ import {
   type HeadToHeadPlan,
   type StartCheckinOptions,
 } from "@/lib/api";
-import type { ConfigNodeKnobs, ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
+import type { ManifestNodeOverlay, OptimizerSetup } from "@/lib/api/types";
 import { fmtDuration, fmtUsd } from "@/lib/format";
 import { useRead } from "@/lib/hooks/useRead";
 import { Button, CommitInput, ReadState, SegmentedControl } from "@/components/ui";
-import { KnobItem } from "@/components/pipeline/NodeKnobsPanel";
+import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
 /** One arm as declared: what it runs unlike the setup above, and nothing else. */
 export interface ArmDraft {
@@ -93,7 +93,11 @@ function nextKey(base: string, arms: ArmDraft[]): string {
 }
 
 // *patch* laid on the arm, kept sparse: a knob set back to the setup's value leaves the arm.
-function moved(arm: ArmDraft, patch: Record<string, ManifestNodeOverlay>, groups: ConfigNodeKnobs[]) {
+function moved(
+  arm: ArmDraft,
+  patch: Record<string, ManifestNodeOverlay>,
+  groups: ReturnType<typeof knobGroups>,
+) {
   let nodes = arm.nodes;
   for (const [node, { config }] of Object.entries(patch)) {
     const rows = groups.find((g) => g.node === node)?.knobs;
@@ -119,7 +123,7 @@ function ArmKnobs({
   onArm: (arm: ArmDraft) => void;
 }) {
   const count = Object.values(arm.nodes).reduce((n, o) => n + Object.keys(o.config).length, 0);
-  const groups = setup.knobs;
+  const groups = knobGroups(setup);
   return (
     <details className="mech-all">
       <summary>
@@ -136,7 +140,8 @@ function ArmKnobs({
               <KnobItem
                 key={`${g.node}.${knob.key}`}
                 node={g.node}
-                knob={{ ...knob, declared: knob.value, value: runs }}
+                // An arm's move is no layer's: it is named against the setup alone.
+                knob={{ ...knob, declared: knob.value, value: runs, source: "unset" }}
                 declaredLabel="the setup's"
                 showNode
                 onChange={onChange}

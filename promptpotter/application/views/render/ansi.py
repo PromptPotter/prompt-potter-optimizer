@@ -15,8 +15,7 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     _scoreboard,
-    fmt_coverage,
-    fmt_fitness,
+    said_line,
 )
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
@@ -28,7 +27,7 @@ from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collap
 from promptpotter.domain.money_text import RATE_PRICED_LABEL, usd_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.paired_reading import READING_STATE_INFO, ReadingState, level_text
+from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
 from promptpotter.domain.phase_acts import (
     CellFormula,
     CountFact,
@@ -49,7 +48,7 @@ from promptpotter.domain.phase_acts import (
 )
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
+from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
@@ -70,7 +69,7 @@ def _render_init_enter(v: InitOpened) -> str:
 
 def _render_init_exit(v: InitClosed) -> str:
     out = [
-        f"  {GREEN}✓{RESET} Initialized  origin fitness={fmt_fitness(v.origin_fitness)}  "
+        f"  {GREEN}✓{RESET} Initialized  origin fitness={level_text(v.origin_fitness, 'score')}  "
         f"cycle={v.cycle_id[:12]}  samples={v.samples}  bench={v.bench_samples} held out"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
@@ -276,7 +275,7 @@ def _fact_text(fact: StepFact) -> str:
         case CountFact():
             return str(fact.value)
         case FitnessFact(value=value, unit=unit):
-            return fmt_fitness(value) if unit is None else level_text(value, unit)
+            return level_text(value, unit or "score")
         case TextFact():
             return fact.value.replace("\n", " ") or "(none given)"
         case SettingsFact():
@@ -392,7 +391,7 @@ def _render_pass_enter(v: PassOpened) -> str:
 def render_pass_graded(v: PassGradedRecord) -> str:
     reading = v.reading
     if isinstance(reading, VerifyReading):
-        return _render_verify_graded(reading)
+        return said_line(reading.said)
     if isinstance(reading, NoiseBand):
         return f"  {DIM}{render_noise_band(v)}{RESET}"
     if v.refusal is not None:
@@ -421,42 +420,6 @@ def render_noise_band(v: PassGradedRecord) -> str:
         f"noise floor {v.verification.arm.label}: k={len(band.raw)} composite "
         f"{band.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
         f"the same rows {'—' if recorded is None else recorded.point}"
-    )
-
-
-def _render_verify_graded(r: VerifyReading) -> str:
-    levels = " → ".join(
-        "—" if (level := side.fitness) is None else level.point for side in (r.recorded, r.fresh)
-    )
-    verdict = {True: " — held", False: f" — {YELLOW}dropped{RESET}{DIM}", None: ""}[r.held]
-    lift = ""
-    pair = r.vs_origin
-    if pair.state is ReadingState.READ:
-        lift = f", lift over C0 {pair.headline.estimate.text} on {fmt_coverage(pair.coverage)}"
-    return (
-        f"  {DIM}verify {r.label}: fitness {levels} on {r.fresh.n} unseen cells"
-        f"{lift}{verdict}{RESET}"
-    )
-
-
-def render_bench_scored(v: BenchScoredRecord) -> str:
-    bench = v.bench
-    column = bench.headline
-    graded = bench.graded
-    if graded is None:
-        # Loud only where a pass or the run broke; a bench still waiting is no fault.
-        info = READING_STATE_INFO[bench.status.state]
-        return f"  {YELLOW if info.fault else DIM}bench: no headline — {info.sentence}{RESET}"
-    selected = graded.selected
-    levels = " → ".join(
-        "—" if (level := reading.of(column)) is None else level.point for reading in graded
-    )
-    band = ""
-    if (lift := bench.lift(column)) is not None:
-        band = f", lift {lift.estimate.text}"
-    return (
-        f"  bench: {column} {levels} (origin → {selected.graded_text}, "
-        f"{selected.n} held-out rows{band})"
     )
 
 

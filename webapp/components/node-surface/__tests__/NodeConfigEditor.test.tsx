@@ -52,6 +52,8 @@ describe("NodeConfigEditor — a steer edit keys on its base's content", () => {
                 key: "temperature",
                 kind: "number",
                 value: served,
+                movable_by: [],
+                lockable: true,
               }),
             ],
           },

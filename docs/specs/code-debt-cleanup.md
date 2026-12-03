@@ -556,6 +556,15 @@ sole route for a backend tunable.
   `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
   catalogue the check-in already loaded. **Re-test:** `git grep -c "shots_without_demo_pool" -- promptpotter` is 0
   and `_stamps` names no catalogue file.
+- **A manifest node is typed twice** (x20-knobrow, 12-03): `optimizer_manifest.py::_parse` dumps `ManifestNode` into
+  a dict for `pipeline_parsing.py::parse_pipeline_response`. Root: the parse takes the typed node. **Re-test:** the
+  dump in `_parse` is gone.
+- **The config fold and the param fold are two folds over one layer literal** (x20-knobrow, 12-03, a symptom):
+  `pipeline_resolve.py::ParamLayers._layer` raises on `default` and `unset` now that `ParamLayer` is the one literal,
+  fenced by `PARAM_LAYERS = get_args(ParamLayer)[1:-1]`; `optimizer_manifest.py::_refuse_couplings` spells the node
+  prefix `config_map.py::_node_prefix` owns; the three `pipeline_responses.py` builders each call `with_axes(rows,
+  resolve_schema_menu(...))`. Root: one fold over the literal; `PipelineGraph` builds itself. **Re-test:**
+  `git grep -n "optimization.nodes.{" -- promptpotter` 2 → 1.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -856,19 +865,23 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's
   slug names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the
   draft's hash. **Re-test:** a draft's arms are priced before it is committed.
-- **An arm no campaign measured is priced at a bound that bounds no round** (x19-ceiling, 12-03):
-  `head_to_head_price.py::_arm_price` reads `round_walk_cells_ceiling` for an unmeasured arm, `rounds_basis`
-  "ceiling", and its origin-panel reads ride on top. Root: an unmeasured arm's price is unknown past what was
-  measured (basis "unmeasured", `usd` and `search_cells` `None`). **Re-test:** `tests/test_spend.py`'s unrun arm
-  reads `("unmeasured", None)`.
-- **A round's origin-panel reads are unbounded before the walk** (x19-ceiling, 12-03): `panel_cells` rides
-  outside `round_walk_cells_ceiling`. Root: the origin panel's cells, the benchmark count and the line length are
-  not on `SelectedOptimizer`. **Re-test:** `price-head-to-head <plan.yaml>` bounds a finished cycle's
-  `rounds/round_NNNN.json` `panel_cells`.
-- **The walk bound's pool term is the optimizer's, not its selector's** (x19-ceiling, 12-03, a symptom):
-  `optimizer_manifest.py::_walk_ceiling` adds the pool term whatever the selector reads; true only while every
-  pooled selector reads the parent on `read_on` (potter). Suspected root: `Selector.parent_read(panel)` takes no
-  arm count. **Re-test:** the pool term is the selector's.
+- **The head-to-head grades each arm's bench twice** (x20-pairrows, 12-03): `evidence/head_to_head.py::_read`
+  calls both `read_bench` and `bench_members`, and each runs `bench/line.py::_grade_line`. Root: `read_bench`
+  returns its members with its score. **Re-test:** `_grade_line` runs once per arm per read.
+- **`BenchLine` cannot carry its draw** (x20-pairrows, 12-03): `_read` re-reads `drawn_partition` because
+  `tests/factories.py::bench_line` fixes `BenchLine`'s fields. Root: `BenchLine.drawn` replaces `held_out` and
+  `instrument_id`. **Re-test:** `git grep -c drawn_partition -- promptpotter/application/evidence/head_to_head.py` = 0.
+- **An individual's walks are folded twice** (x20-pairrows, 12-03, a symptom): `domain/round.py::InRunCells.sheet`
+  in memory and `scoring/closed_rounds.py::walks_sheet` off the archive; `comparison.py` still calls `read_pair`
+  beside `RoundPairs.read`. **Re-test:** `git grep -cE "individual_cells\(" -- promptpotter` 2 → 1.
+- **The tree's bench figure words the bench beside `BenchScore.said`** (x20-onetext, 12-03):
+  `hierarchy_listing.py::_bench_row` composes its own sentence, graded text and row count. Root: the figure lays
+  out `bench.said`; a missing bench reads its state's `Said`. **Re-test:** `_bench_row` builds no string.
+- **Money and fitness are still formatted by hand in places** (x20-onetext, 12-03): `maintenance/landing.py`'s
+  refund lines print `${usd:.4f}` beside `usd_text` (a `test_security` fact pins `$0.2500`), and
+  `shared/composite.py`, `render/ansi.py` and `optimizers/levi/members.py` format a composite fitness at `:.4f`
+  beside `level_text(.., "score")`, which `shared/` cannot import. Root: the score unit's format sits below
+  `domain/`. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` holds only the head-to-head spend lines.
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
   `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request
@@ -967,6 +980,11 @@ survivor.
 **Target:** A fact is proven through a door of the offline world, never a hand-seated record; a guard at one
 choke point is tested once; the behaviour keys name decisions; the gate answers from what changed and fits its
 budgets.
+
+- **`p_served` counts a read only at a path roster** (x20-onetext, 12-03): `complexity_ledger.py::_read_names`
+  reads `_CLI` and `_TERMINAL_VIEWS`, so a served value worded by its own `domain/` model (`ReadPair.beside` in
+  `domain/verification.py`) counts as unread, and moving a text onto its value raises the row. Root: a read is any
+  site outside the declaring module. **Re-test:** `p_served` falls by one with `ReadPair.beside` unmoved.
 
 - **A steered fork is refused while its paused sibling's hold stands** (x14-gate, 12-02): `cold/launch.spec.ts:34`
   went red 1 in 3 `--web` runs, the fork refused `campaign_ceiling_held` with $0.0236 of a $0.0250 ceiling still

@@ -7,7 +7,7 @@ from __future__ import annotations
 import functools
 import json
 import typing
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -33,7 +33,7 @@ from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, arm_end
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import ArmGateMode, CampaignConfig, Estimand, Knob
+from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
@@ -47,7 +47,7 @@ from promptpotter.domain.paired_reading import (
     ReadPair,
     UnreadPair,
 )
-from promptpotter.domain.phase_acts import StepFact
+from promptpotter.domain.phase_acts import Coupling, StepFact
 from promptpotter.domain.pipeline_params import lay_nodes
 from promptpotter.domain.pipeline_schema import (
     INITIAL_POPULATION,
@@ -87,29 +87,6 @@ if TYPE_CHECKING:
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
     from promptpotter.domain.value_tree import Delivery
-
-# Gravest first: a pairing no run may take, an ill-defined statistic, a silent waste.
-CouplingSeverity = Literal["refused", "collision", "inert"]
-
-
-@dataclass(frozen=True)
-class MemberCoupling:
-    """``predicate`` is True in the VIOLATING combination; its third argument is the manifest file's knobs, before any overlay, its fourth the roster they run in. A ``refused`` one reads no bench knob, so every selection asks it (`optimizer_manifest.py::_select`), its config ``None``."""
-
-    name: str
-    knobs: tuple[str, ...]
-    bench_knobs: tuple[str, ...]
-    estimand: Estimand
-    relation: str
-    consequence: str
-    severity: CouplingSeverity
-    predicate: Callable[[CampaignConfig | None, Any, Any, SelectedOptimizer], bool]
-
-    def __post_init__(self) -> None:
-        assert self.severity != "refused" or not self.bench_knobs, (
-            f"{self.name}: a refused coupling is asked at the selection, which reads no bench knob"
-        )
-
 
 # How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
 PromptArity = Literal["none", "one", "each"]
@@ -487,7 +464,7 @@ class NodeMember(Protocol):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset()
     # The pools it draws from, each under the draw that sets its access; read only through `NodeContext.drawn`.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
-    couplings: ClassVar[tuple[MemberCoupling, ...]] = ()
+    couplings: ClassVar[tuple[Coupling, ...]] = ()
     # `{row: count}` of declared surface no manifest shows, which `complexity_ledger` sums.
     priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
 
@@ -711,7 +688,7 @@ class DrawSize:
 
     cells: int
     block_size: int
-    # The most rows of ``RoundSamples.pool`` a race may take past ``order``, as ``pool`` defaults.
+    # The most rows of ``RoundSamples.pool`` a race may take past ``order``: ``Selector.parent_read`` reads them.
     pool: int = 0
 
 
@@ -885,9 +862,9 @@ class Selector(NodeMember, Protocol):
         """The cells the bench re-scores the parent on: all an arm's lift against it can pair on."""
         return panel.read_on(rows)
 
-    def parent_read(self, panel: DrawSize) -> int:
-        """The most of *panel*'s cells ``parent_cells`` names that no arm's walk buys."""
-        return panel.cells
+    def parent_read(self, panel: DrawSize, arms: int) -> int:
+        """The most cells ``parent_cells`` names that no arm's walk buys: the panel, then each pool row *arms* races take."""
+        return panel.cells + min(arms * panel.cells, panel.pool)
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
         """The ``P(θ_arm > θ_parent)`` ``select`` promotes at, which a race's leader lock-in stops at; ``None`` locks none in."""

@@ -2,13 +2,11 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from typing import Any, get_args
+from typing import Any
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.bench import BenchColumn, BenchReading, BenchScore
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
 from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
     Coverage,
     MeasuredLift,
     level_text,
@@ -17,7 +15,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.said import Said
+from promptpotter.domain.said import Said, pins
 from promptpotter.shared.terminal_text import strip_terminal
 
 
@@ -28,26 +26,9 @@ def said_text(row: Said) -> str:
     return text if row.detail is None else f"{text} — {row.detail}"
 
 
-def bench_readout(bench: BenchScore) -> str:
-    """The bench headline on one terminal line: both levels, each column's lift, the rows."""
-    graded = bench.graded
-    if graded is None:
-        return READING_STATE_INFO[bench.status.state].sentence
-
-    def level(reading: BenchReading) -> str:
-        return "—" if reading.level is None else reading.level.point
-
-    # `—` where the selection is the origin: one pass read twice compares nothing.
-    read = bench.lift(bench.headline)
-    lift = "—" if read is None else lift_text(read.estimate.value, read.measurand.unit)
-    for column in get_args(BenchColumn):
-        beside = bench.lift(column)
-        if column != bench.headline and beside is not None:
-            lift += f" ({column} {lift_text(beside.estimate.value, beside.measurand.unit)})"
-    return (
-        f"{bench.headline} {level(graded.selected)} selected ({graded.selected.graded_text}) · "
-        f"{level(graded.origin)} origin · lift {lift} · {bench.bench_size} held-out rows"
-    )
+def said_line(row: Said) -> str:
+    """A served row as one indented readout line, loud where its tone pins."""
+    return f"  {YELLOW if pins(row.tone) else DIM}{said_text(row)}{RESET}"
 
 
 def fmt_coverage(coverage: Coverage) -> str:
@@ -87,10 +68,6 @@ def overlap_series(overlap: OverlapReading) -> str:
 
 def fmt_field_accuracy(shares: dict[str, float]) -> str:
     return "fields: " + " · ".join(f"{name} {share:.0%}" for name, share in shares.items())
-
-
-def fmt_fitness(score: float | None) -> str:
-    return "—" if score is None else f"{score:.4f}"
 
 
 def fmt_pvalue(p: float | None) -> str:
@@ -269,7 +246,7 @@ def _scoreboard(ranked: Sequence[ArmReading]) -> str:
         fitness_str = "—" if fitness is None else fitness.point
         row = (
             f"{i:<4d}{label:<8s}{cells:>7s}   {fitness_str:>8s}   {ci_str:>16s}   "
-            f"{fmt_fitness(None if composite is None else composite.value):>9s}   "
+            f"{level_text(None if composite is None else composite.value, 'score'):>9s}   "
             f"{delta_str:>12s}{winner_mark}"
         )
         lines.append(f"  {_box_line(row, width=w)}")

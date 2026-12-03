@@ -92,7 +92,7 @@ from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.difficulty import (
     JudgingRuler,
 )
-from promptpotter.application.bench.held_out import verify_member, verify_reading
+from promptpotter.application.bench.held_out import verify_reading
 from promptpotter.application.bench.line import (
     LineSpan,
     bench_selection,
@@ -3951,7 +3951,12 @@ def test_c0_is_topped_up_on_a_scope_the_line_drew_never_paired_on_its_own_scope_
         benchmark_of=dict(enumerate("aabb")),
         size=2,
     ) == [0, 1, 2, 3], "a scope the line drew and C0 never sat was left off the panel"
+    reader = dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s")
+    pairs = RoundPairs(
+        path=(), instrument_id="i", dataset_hash=None, measurands=tuple(grade_measurands(reader))
+    )
     on_bench = pair_on_bench(
+        pairs,
         member_rows(
             "c0",
             measurements([0.0, 1.0, 0.0, 0.0]),
@@ -3967,8 +3972,6 @@ def test_c0_is_topped_up_on_a_scope_the_line_drew_never_paired_on_its_own_scope_
             dataset_hash=None,
         ),
         sample_keys=[s.key for s in seated],
-        scorer=dataclasses.replace(scorer_of(per_cell="0.6 * fitness"), id="s"),
-        instrument_id="i",
     ).lift("fitness")
     assert on_bench is not None and on_bench.estimate.value == pytest.approx(0.5), (
         "the lift lost its pairing"
@@ -4016,15 +4019,21 @@ def _verify_rig() -> _VerifyRig:
         reader: Scorer = scorer,
     ) -> Any:
         arm = c0 if pass_.arm.round == 0 else pass_.arm
+        pairs = RoundPairs(
+            path=(hop,),
+            instrument_id="bank",
+            dataset_hash=None,
+            measurands=tuple(grade_measurands(reader)),
+        )
         return verify_reading(
             pass_,
-            scorer=reader,
+            pairs=pairs,
             fresh=fresh_rows,
             recorded=recorded,
-            measured=verify_member(
-                hop, arm, recorded.merged(fresh_rows), bought=10, instrument_id="bank"
+            measured=pairs.member(
+                arm.key, recorded.merged(fresh_rows), name=arm, role=None, cut=False, report=10
             ),
-            origin=verify_member(hop, c0, c0_rows, bought=0, instrument_id="bank"),
+            origin=pairs.member(c0.key, c0_rows, name=c0, role=None, cut=False, report=0),
         )
 
     return _VerifyRig(scorer, keyed, verified)

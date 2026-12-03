@@ -13,10 +13,7 @@ from promptpotter.application.bench.difficulty import (
     ruler_clock,
     session_ruler_scope,
 )
-from promptpotter.application.bench.line import (
-    cycle_verify,
-    own_level,
-)
+from promptpotter.application.bench.line import cycle_verify, file_graded, own_level
 from promptpotter.application.initialization.scoring_scope import (
     diagnostic_pass,
     open_diagnostic,
@@ -24,8 +21,8 @@ from promptpotter.application.initialization.scoring_scope import (
 )
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_stop import budget_stop
-from promptpotter.application.scoring.closed_rounds import walked_rows
-from promptpotter.application.scoring.paired import MemberRows, grade_measurands, read_pair
+from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.application.scoring.search_point_scorer import drive_pass, pass_bracket
 from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
@@ -42,10 +39,9 @@ from promptpotter.domain.paired_reading import (
     CellSetName,
     Estimate,
     MeasurandUnit,
-    MemberAddress,
     ReadingState,
 )
-from promptpotter.domain.pass_kinds import PASSES, individual_cells
+from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.pipeline_params import laid_chain
 from promptpotter.domain.records.passes import PassGradedRecord
@@ -59,7 +55,6 @@ from promptpotter.domain.verification import (
     VerifyReading,
     VerifyStrategy,
 )
-from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import line_walks
@@ -131,64 +126,36 @@ def _held(strategy: VerifyStrategy, difference: Estimate | None) -> bool | None:
     return difference.ci_hi >= 0.0
 
 
-def verify_member(
-    hop: CycleHop,
-    arm: ArmName,
-    sheet: CellSheet,
-    *,
-    bought: int,
-    instrument_id: str,
-) -> MemberRows:
-    return MemberRows(
-        address=MemberAddress(
-            path=(hop,),
-            individual_id=arm.key,
-            arm=arm,
-            # A fold over every pass report scope may see, so no one pass names it.
-            pass_role=None,
-        ),
-        sheet=sheet,
-        bought=bought,
-        cut=False,
-        scope=RoleScope.REPORT,
-        instrument_id=instrument_id,
-        dataset_hash=None,
-        cell_set_id=None,
-    )
-
-
 def verify_reading(
     banked: VerifyPass,
     *,
-    scorer: Scorer,
+    pairs: RoundPairs,
     fresh: CellSheet,
     recorded: CellSheet,
     measured: MemberRows,
     origin: MemberRows,
 ) -> VerifyReading:
-    """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds."""
-    unit = scorer.fitness_unit
+    """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds.
+    *pairs* reads under the verify's scorer, which grades its first measurand."""
+    scorer_id = pairs.measurands[0].scorer_id
+    unit = pairs.measurands[0].unit
     fresh_level, recorded_level = own_level(fresh), own_level(recorded)
     difference = _difference(fresh, recorded, "fitness", unit)
     strategy = banked.strategy
     return VerifyReading(
         label=banked.arm.label,
-        scorer_id=scorer.id,
+        scorer_id=scorer_id,
         strategy=strategy,
         fresh=fresh_level,
         recorded=recorded_level,
         fitness_difference=difference,
         composite_difference=_difference(fresh, recorded, "composite", "score"),
-        vs_origin=read_pair(
-            a=origin,
-            b=measured,
+        vs_origin=pairs.read(
+            origin,
+            measured,
             cell_set=CellSetName.MEASURED_BY_BOTH,
             cells=None,
-            masked=False,
-            dataset_hash=None,
-            measurands=grade_measurands(scorer),
-            scope=RoleScope.REPORT,
-            instrument_id=measured.instrument_id,
+            measurands=pairs.measurands,
         ),
         held=_held(strategy, difference),
     )
@@ -199,13 +166,8 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
     walks = line_walks(stores.campaigns.cycle_dir(hop), moment=None)
     walks.setdefault(banked.arm.key, []).append(banked.walk())
 
-    def rows(cells: list[WalkedCell]) -> CellSheet:
-        return walked_rows(stores, cells, scorer)
-
-    def folded(individual_id: str, scope: RoleScope) -> CellSheet:
-        return rows(individual_cells(walks.get(individual_id, ()), scope)).standing()
-
-    fresh = rows(list(banked.walk().cells))
+    folded = LineCells(stores, walks, scorer).sheet
+    fresh = walked_rows(stores, list(banked.walk().cells), scorer)
     if not fresh:
         raise DiagnosticError(
             f"the verify pass of {banked.arm.label} holds no answer in the archive."
@@ -216,28 +178,27 @@ def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, scorer: Score
             f"{hop.campaign_id}/{hop.cycle_id} holds no closed round 0, so {banked.arm.label} has "
             "no origin to be read over."
         )
-    instrument_id = drawn_partition(stores.campaigns, hop).instrument_id
+    pairs = RoundPairs(
+        path=(hop,),
+        instrument_id=drawn_partition(stores.campaigns, hop).instrument_id,
+        dataset_hash=None,
+        measurands=tuple(grade_measurands(scorer)),
+    )
     c0 = standing[0].origin
     origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
-    measured = banked.arm.key
+    measured = banked.arm if origin.key != banked.arm.key else origin
+    bought = sum(1 for *_, replayed in banked.cells if not replayed)
     return verify_reading(
         banked,
-        scorer=scorer,
+        pairs=pairs,
         fresh=fresh,
-        recorded=folded(measured, RoleScope.DECISION),
-        measured=verify_member(
-            hop,
-            banked.arm if origin.key != measured else origin,
-            folded(measured, RoleScope.REPORT),
-            bought=sum(1 for *_, replayed in banked.cells if not replayed),
-            instrument_id=instrument_id,
+        recorded=folded(measured.key, RoleScope.DECISION),
+        # A fold over every pass report scope may see, so no one pass names it.
+        measured=pairs.member(
+            measured.key, folded(measured.key), name=measured, role=None, cut=False, report=bought
         ),
-        origin=verify_member(
-            hop,
-            origin,
-            folded(origin.key, RoleScope.REPORT),
-            bought=0,
-            instrument_id=instrument_id,
+        origin=pairs.member(
+            origin.key, folded(origin.key), name=origin, role=None, cut=False, report=0
         ),
     )
 
@@ -381,18 +342,7 @@ async def verify_candidate(
                     f"the fresh cells of {label!r} produced no scoreable sample — there is "
                     "nothing to read beside the recorded measurement."
                 )
-            graded = PassGradedRecord(
-                verification=banked,
-                subject=None,
-                tolerance=None,
-                reserve_usd=None,
-                reserve_tokens=None,
-                reading=reading,
-                state=ReadingState.READ,
-                refusal=None,
-            )
-            append_record(graded)
-        return graded
+            return file_graded(banked, reading, ReadingState.READ)
 
 
 async def verify_on_saturation(
@@ -438,18 +388,7 @@ async def verify_on_saturation(
             strategy="random",
             seed=seed,
         )
-        append_record(
-            PassGradedRecord(
-                verification=refused,
-                subject=None,
-                tolerance=None,
-                reserve_usd=None,
-                reserve_tokens=None,
-                reading=None,
-                state=ReadingState.MEMBER_UNSCOREABLE,
-                refusal=str(exc),
-            ),
-        )
+        file_graded(refused, None, ReadingState.MEMBER_UNSCOREABLE, refusal=str(exc))
 
 
 async def measure_noise_floor(
@@ -526,8 +465,8 @@ async def measure_noise_floor(
                 recorded=recorded,
             )
         )
-        graded = PassGradedRecord(
-            verification=NoiseFloorPass(
+        return file_graded(
+            NoiseFloorPass(
                 arm=arm,
                 sp_hash=sp_hash,
                 cells=cells,
@@ -535,12 +474,8 @@ async def measure_noise_floor(
                 stop=None,
                 scorer_id=scorer.id,
             ),
-            subject=None,
-            tolerance=None,
-            reserve_usd=None,
-            reserve_tokens=None,
-            reading=reading,
-            state=ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ,
+            reading,
+            ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ,
             refusal=(
                 f"{len(composites)} of {k} replicates and "
                 f"{'no' if recorded.composite is None else 'a'} recorded composite read on its "
@@ -549,8 +484,6 @@ async def measure_noise_floor(
             if reading is None and not cells
             else None,
         )
-        append_record(graded)
-    return graded
 
 
 def refuse_unverifiable(stores: Stores, at: CampaignCycle) -> None:

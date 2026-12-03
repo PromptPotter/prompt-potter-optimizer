@@ -82,7 +82,6 @@ from promptpotter.domain.pipeline_parsing import (
 from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     REPLY_FORM_FIELD,
-    KnobLayer,
     NodeOutputSchema,
     NodeSearchNarrowing,
     ParamLayer,
@@ -122,7 +121,8 @@ from promptpotter.shared.errors import (
 )
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 
-PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)
+# The layers a target's params fold, in `ParamLayer`'s order.
+PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)[1:-1]
 
 
 @dataclass(frozen=True)
@@ -173,6 +173,8 @@ class ParamLayers:
                 return self.origin_prompt
             case "output_contract":
                 return output_contract(params.laid_nodes, self.schema)
+            case "default" | "unset":
+                raise AssertionError(f"{source} is no layer of a target's params (PARAM_LAYERS)")
             case _:
                 assert_never(source)
 
@@ -636,7 +638,7 @@ class Resolution:
         return select_optimizer(self.cycle.config.optimization, self.root)
 
     @functools.cached_property
-    def stamps(self) -> dict[tuple[str, ...], KnobLayer]:
+    def stamps(self) -> dict[tuple[str, ...], ParamLayer]:
         return self.cycle.stamps(self.read.laid.stamps)
 
     @functools.cached_property

@@ -15,7 +15,6 @@ from promptpotter.application.served_dashboard import lookahead_axes
 from promptpotter.application.session import Session
 from promptpotter.application.views.measurement_log import cycle_hard_samples
 from promptpotter.application.views.render.ansi import (
-    render_bench_scored,
     render_pass_graded,
     render_population,
     render_round_start,
@@ -31,7 +30,6 @@ from promptpotter.application.views.render.candidate import (
 from promptpotter.application.views.render.heatmap import render_hard_sample_heatmap
 from promptpotter.application.views.render.phase import (
     acts_line,
-    fmt_elapsed,
     render_advance_status,
     render_cycle_final,
     render_holds,
@@ -55,6 +53,7 @@ from promptpotter.application.views.render.primitives import (
     _node_top,
     _round_rule,
     display_tags,
+    said_line,
     said_text,
 )
 from promptpotter.application.views.render.review import (
@@ -130,6 +129,7 @@ from promptpotter.domain.said import GLYPH
 from promptpotter.infrastructure.store.io import append_line
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
+from promptpotter.shared.clock import duration_words
 from promptpotter.shared.composite import render_composite_fitness_block
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -419,7 +419,7 @@ class ReadoutProjection(Projection):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
-        self._write(render_bench_scored(record))
+        self._write(said_line(record.bench.said))
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:
@@ -600,7 +600,7 @@ class ReadoutProjection(Projection):
         elapsed_label = ""
         if self._round_started_at is not None:
             elapsed = time.monotonic() - self._round_started_at
-            elapsed_label = f" — {fmt_elapsed(elapsed)}"
+            elapsed_label = f" — {duration_words(elapsed)}"
         self._round_started_at = None
         # Round 0 is the origin's read, no election's verdict.
         verdict = rn > 0

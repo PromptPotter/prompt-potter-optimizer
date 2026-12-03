@@ -1,9 +1,7 @@
 import { useState } from "react";
 import { readGap, readyData, shownData, useRead } from "@/lib/hooks/useRead";
-import { configMapRead, optimizerRosterRead } from "@/lib/api";
+import { optimizerRosterRead } from "@/lib/api";
 import {
-  type ConfigKnob,
-  type ConfigMapResponse,
   type DraftCampaignWire,
   type DraftPatch,
   type ManifestNodeOverlay,
@@ -13,7 +11,7 @@ import {
   type PoolFill,
   type PoolOffer,
   type PoolRow,
-  KNOB_SOURCE_SET_BY,
+  LAYER_SET_BY,
   POOL_SOURCE_INFO,
 } from "@/lib/api/types";
 import {
@@ -89,8 +87,6 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
   const { viewed } = useWorkspace();
   const campaignId = viewed?.root.campaignId ?? null;
   const rosterRead = useRead(optimizerRosterRead());
-  // A campaign's knobs name the layer that set them; a draft's setup serves no such map.
-  const mapRead = useRead(!editable && campaignId ? configMapRead(campaignId) : null);
 
   if (!editable && !campaignId) {
     return <Empty className="mech-empty">Select a campaign to see its optimizer&apos;s knobs.</Empty>;
@@ -113,7 +109,6 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
       optimizer={served.optimizer}
       setup={served.optimizer_setup}
       entry={readyData(rosterRead)?.optimizers.find((o) => o.name === served.optimizer)}
-      setBy={knobLayers(readyData(mapRead))}
       onChange={onChange}
       onReset={onReset}
       onToggle={onToggle}
@@ -121,14 +116,12 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
   );
 }
 
-type KnobSource = ConfigKnob["source"];
-
-function knobLayers(map: ConfigMapResponse | null | undefined): Map<string, KnobSource> {
-  const out = new Map<string, KnobSource>();
-  for (const group of map?.groups ?? []) {
-    for (const knob of group.knobs) out.set(knob.path, knob.source);
-  }
-  return out;
+// Each member's knob rows, in `knobs`' order: the rows of `node_config_schema` it names.
+export function knobGroups(setup: OptimizerSetup): { node: string; knobs: NodeConfigParam[] }[] {
+  return Object.entries(setup.knobs).map(([node, keys]) => {
+    const rows = setup.node_config_schema[node] ?? [];
+    return { node, knobs: keys.flatMap((key) => rows.filter((r) => r.key === key)) };
+  });
 }
 
 function declaredLabel(entry: OptimizerRoster["optimizers"][number] | undefined): string {
@@ -139,7 +132,6 @@ function KnobGroups({
   optimizer,
   setup,
   entry,
-  setBy,
   onChange,
   onReset,
   onToggle,
@@ -147,21 +139,18 @@ function KnobGroups({
   optimizer: string;
   setup: OptimizerSetup;
   entry: OptimizerRoster["optimizers"][number] | undefined;
-  setBy: Map<string, KnobSource>;
   onChange: OnChange;
   onReset: OnReset;
   onToggle: OnToggle;
 }) {
   const declared = declaredLabel(entry);
-  const layerOf = (node: string, key: string) =>
-    setBy.get(`optimization.nodes.${node}.config.${key}`);
-  const groups = setup.knobs;
+  const groups = knobGroups(setup);
   const isMain = (node: string, key: string) =>
-    setup.main.some((ref) => ref.node === node && ref.knob === key);
+    setup.main.some(([n, k]) => n === node && k === key);
   // Served in `main`'s order; the server refuses a manifest whose `main` names no member's knob.
-  const main = setup.main.flatMap((ref) => {
-    const row = groups.find((g) => g.node === ref.node)?.knobs.find((k) => k.key === ref.knob);
-    return row ? [{ node: ref.node, knob: row }] : [];
+  const main = setup.main.flatMap(([node, key]) => {
+    const row = groups.find((g) => g.node === node)?.knobs.find((k) => k.key === key);
+    return row ? [{ node, knob: row }] : [];
   });
   const rest = groups
     .map((g) => ({ ...g, knobs: g.knobs.filter((k) => !isMain(g.node, k.key)) }))
@@ -188,7 +177,6 @@ function KnobGroups({
                 node={node}
                 knob={knob}
                 declaredLabel={declared}
-                setBy={layerOf(node, knob.key)}
                 showNode
                 onChange={onChange}
                 onReset={onReset && (() => onReset(node, knob.key))}
@@ -228,7 +216,6 @@ function KnobGroups({
             <section key={group.node} className="mech-group">
               <h3 className="mech-card-title">
                 <code className="mech-code">{group.node}</code>
-                <small className="mech-row-node">{group.kind}</small>
               </h3>
               <ul className="mech-list">
                 {group.knobs.map((k) => (
@@ -237,7 +224,6 @@ function KnobGroups({
                     node={group.node}
                     knob={k}
                     declaredLabel={declared}
-                    setBy={layerOf(group.node, k.key)}
                     onChange={onChange}
                     onReset={onReset && (() => onReset(group.node, k.key))}
                   />
@@ -256,7 +242,6 @@ export function KnobItem({
   node,
   knob: k,
   declaredLabel,
-  setBy,
   showNode = false,
   onChange,
   onReset,
@@ -264,8 +249,6 @@ export function KnobItem({
   node: string;
   knob: NodeConfigParam;
   declaredLabel: string;
-  // The config map's layer behind a campaign's value; a draft's setup has none.
-  setBy?: KnobSource | undefined;
   showNode?: boolean;
   onChange: OnChange;
   onReset: (() => void) | undefined;
@@ -314,7 +297,7 @@ export function KnobItem({
         <p className="mech-row-default">
           <span>
             Changed from {declaredLabel} {fmtValue(k.declared)}
-            {setBy && KNOB_SOURCE_SET_BY[setBy] ? ` ${KNOB_SOURCE_SET_BY[setBy]}` : null}
+            {LAYER_SET_BY[k.source] ? ` ${LAYER_SET_BY[k.source]}` : null}
           </span>
           {onReset ? (
             <Button variant="ghost" className="mech-reset" onClick={onReset}>
@@ -411,11 +394,11 @@ function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) 
           <PoolPicker pool={pool} onToggle={onToggle} />
           <ul className="mech-pool-readers" aria-label="Read by">
             {pool.drawn_by.map((d) => (
-              <li key={`${d.switch.node}.${d.switch.knob}`}>
+              <li key={d.switch.join(".")}>
                 <span className="mech-pool-access">{d.access}</span>
                 <span>{d.nodes.join(", ")}</span>
                 <small className="mech-row-node">
-                  set by {d.switch.node}.{d.switch.knob}
+                  set by {d.switch.join(".")}
                 </small>
               </li>
             ))}

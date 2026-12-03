@@ -25,8 +25,8 @@ function knob(key: string, value: number): NodeConfigParam {
 }
 
 const SETUP: OptimizerSetup = {
-  main: [{ node: "blocks", knob: "max_blocks" }],
-  knobs: [{ node: "blocks", kind: "proposer", knobs: [knob("max_blocks", 8)] }],
+  main: [["blocks", "max_blocks"]],
+  knobs: { blocks: ["max_blocks"] },
   prompts: {},
   arms_per_round: 4,
   proposers: [],

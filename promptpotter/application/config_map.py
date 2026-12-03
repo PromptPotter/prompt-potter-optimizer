@@ -3,15 +3,17 @@ from __future__ import annotations
 import functools
 import types
 import typing
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob, CouplingSeverity
+from promptpotter.application.optimizer_contract import NODE_MEMBERS, CountKnob
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
+from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
+from promptpotter.domain.pipeline_schema import ParamKind, knob_kind
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import Budget
@@ -20,7 +22,6 @@ from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
-    from promptpotter.application.optimizer_contract import MemberCoupling
     from promptpotter.application.optimizer_manifest import ManifestSelection
 
 
@@ -28,10 +29,18 @@ if TYPE_CHECKING:
 class KnobDecl:
     path: tuple[str, ...]
     knob: Knob
+    annotation: object
 
     @property
     def dotted(self) -> str:
         return ".".join(self.path)
+
+    @functools.cached_property
+    def kind(self) -> ParamKind:
+        """Read off its first typed arm, as a member's knob row reads it (`_knob_row`)."""
+        schema = TypeAdapter(self.annotation).json_schema()
+        arm = next(a for a in schema.get("anyOf") or [schema] if a.get("type") != "null")
+        return "enum" if {"enum", "const"} & arm.keys() else knob_kind(arm.get("type", "object"))
 
 
 def _unwrap_optional(annotation: object) -> object:
@@ -49,7 +58,7 @@ def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[Knob
         path = (*prefix, name)
         knob = next((m for m in field.metadata if isinstance(m, Knob)), None)
         if knob is not None:
-            out.append(KnobDecl(path=path, knob=knob))
+            out.append(KnobDecl(path=path, knob=knob, annotation=field.annotation))
             continue
         inner = _unwrap_optional(field.annotation)
         if isinstance(inner, type) and issubclass(inner, BaseModel):
@@ -132,20 +141,8 @@ COUPLING_SEVERITY_INFO: Worded[CouplingSeverity, CouplingSeverityInfo] = Worded(
 )
 
 
-@dataclass(frozen=True)
-class Coupling:
-    """``predicate`` is True in the VIOLATING combination, of a config and the budget it runs
-    under: a run's own (`LaunchSpan.run_budget`), else the one it declares."""
-
-    name: str
-    knobs: tuple[str, ...]
-    estimand: Estimand
-    relation: str
-    consequence: str
-    severity: CouplingSeverity
-    predicate: Callable[[CampaignConfig, Budget], bool]
-
-
+# Bound to the run: ``predicate`` reads a config and the budget it runs under, a run's own
+# (`LaunchSpan.run_budget`), else the one it declares.
 COUPLINGS: tuple[Coupling, ...] = (
     Coupling(
         name="fatal_fastpath_needs_degradation",
@@ -153,7 +150,6 @@ COUPLINGS: tuple[Coupling, ...] = (
             "optimization.degradation_fatal_fastpath",
             "optimization.degradation_threshold",
         ),
-        estimand=Estimand.STOPPING,
         relation="The fatal fast-path only runs while the degradation check is armed (degradation_threshold > 0).",
         consequence=(
             "degradation_fatal_fastpath is ON but degradation_threshold is 0, so the "
@@ -167,7 +163,6 @@ COUPLINGS: tuple[Coupling, ...] = (
     Coupling(
         name="lives_no_headroom",
         knobs=("optimization.lives.start", "optimization.budget"),
-        estimand=Estimand.STOPPING,
         relation=(
             "lives stops a stalling run early, but only when the bank can empty before the "
             "calendar cap does."
@@ -195,28 +190,21 @@ def _member_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
             if ghosts := sorted(set(mc.knobs) - set(type(knobs).model_fields)):
                 raise RuntimeError(f"{node}: coupling {mc.name!r} names unknown knobs {ghosts}.")
             yield Coupling(
-                name=mc.name,
-                knobs=(
-                    *(".".join((*_node_prefix(node), k)) for k in mc.knobs),
-                    *mc.bench_knobs,
-                ),
-                estimand=mc.estimand,
-                relation=mc.relation,
-                consequence=mc.consequence,
-                severity=mc.severity,
+                **mc.model_dump(exclude={"knobs"}),
+                knobs=tuple(".".join((*_node_prefix(node), k)) for k in mc.knobs),
                 predicate=functools.partial(_member_predicate, mc, knobs, declared, selected),
             )
 
 
 def _member_predicate(
-    coupling: MemberCoupling,
+    coupling: Coupling,
     knobs: object,
     declared: object,
     selected: ManifestSelection,
     config: CampaignConfig,
     _budget: Budget,
 ) -> bool:
-    return coupling.predicate(config, knobs, declared, selected)
+    return coupling.violated(config, knobs, declared, selected)
 
 
 def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
@@ -228,7 +216,6 @@ def _draw_couplings(selected: ManifestSelection) -> Iterator[Coupling]:
         yield Coupling(
             name=f"{member.name}.shots_without_demo_pool",
             knobs=(".".join((*_node_prefix(member.name), draw.knob)), "dataset_split"),
-            estimand=Estimand.SEARCH,
             relation="An individual's shots are drawn from the demo pool `dataset_split.demo` "
             "holds out.",
             consequence=f"The campaign holds out no demo pool, so {member.name} writes no shot "
@@ -249,7 +236,7 @@ def declared_couplings(selected: ManifestSelection) -> list[Coupling]:
 def check_couplings(
     selected: ManifestSelection, config: CampaignConfig, budget: Budget
 ) -> list[Coupling]:
-    return [c for c in declared_couplings(selected) if c.predicate(config, budget)]
+    return [c for c in declared_couplings(selected) if c.violated(config, budget)]
 
 
 # A coupling naming a knob that does not exist points the operator at one they cannot set.
