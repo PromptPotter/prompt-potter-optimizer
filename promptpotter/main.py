@@ -53,7 +53,7 @@ from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_route
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ContentTooLargeError, PotterError, RateLimitedError, graceful, served_status
+from promptpotter.shared.errors import PotterError, RateLimitedError, graceful, served_status
 
 setup_logging()
 logger = logging.getLogger(__name__)
@@ -406,7 +406,7 @@ class BodyBoundMiddleware:
             message = await receive()
             counted += len(message.get("body", b""))
             if counted > MAX_REQUEST_BYTES:
-                raise ContentTooLargeError(_TOO_LARGE)
+                raise PotterError(_TOO_LARGE, code="too_large")
             return message
 
         await self.app(scope, bounded, send)
@@ -417,9 +417,7 @@ _TOO_LARGE = f"A request body holds at most {MAX_REQUEST_BYTES} bytes."
 
 def _too_large(scope: Scope) -> JSONResponse:
     return _error_response(
-        Request(scope),
-        Refusal(code=ContentTooLargeError.code, message=_TOO_LARGE, details={}),
-        status=served_status(ContentTooLargeError.code),
+        Request(scope), Refusal(code="too_large", message=_TOO_LARGE, details={}), status=served_status("too_large")
     )
 
 

@@ -125,6 +125,8 @@ class CycleFacts(NamedTuple):
     superseded_by: str | None = None
     error: ErrorRecord | None = None
     spawned_by: SpawnedBy | None = None
+    # The last bench a run declared: its close's, which carries the run's own word on its ending.
+    bench: BenchScore | None = None
     updated_at: str = ""
 
     @property
@@ -147,6 +149,7 @@ _CycleFact = (
     | PhaseRecord
     | RoundClosedRecord
     | ErrorRecord
+    | BenchScoredRecord
 )
 _LIMITS = (RunWiringRecord, StandingBudgetRecord)
 _Audited = LLMCallRecord | RoundClosedRecord | RoundWarningRecord | RunPhaseRecord
@@ -189,6 +192,8 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
             held = held._replace(superseded_by=record.successor_cycle_id)
         case SpawnedRecord():
             held = held._replace(spawned_by=record.spawned_by)
+        case BenchScoredRecord():
+            held = held._replace(bench=record.bench)
         case ArmActRecord() | PhaseRecord() | RoundClosedRecord():
             pass
         case _:
@@ -513,6 +518,7 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
+        # A declared bench carries the line's readings, graded off passes a fork's own ledger never holds.
         benched = (
             (record.bench.origin, record.bench.selected)
             if isinstance(record, BenchScoredRecord)
@@ -776,21 +782,6 @@ class VerifyLedger(NamedTuple):
 
 # Every graded held-out pass of either kind, oldest first; a reader keys it `(kind, arm.key)`.
 _Verification = EachOf(PassGradedRecord)
-
-
-class ClosedBenchFold:
-    """The last bench a run declared: its close's, which carries the run's own word on its ending."""
-
-    records: ClassVar[RecordClasses] = (BenchScoredRecord,)
-
-    def __init__(self) -> None:
-        self._bench: BenchScore | None = None
-
-    def feed(self, record: BenchScoredRecord) -> None:
-        self._bench = record.bench
-
-    def value(self) -> BenchScore | None:
-        return self._bench
 
 
 class LedgerSpend(NamedTuple):

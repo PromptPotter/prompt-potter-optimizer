@@ -10,6 +10,7 @@ from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
 from promptpotter.domain.arm_reading import DISPLAY_METRIC_INFO
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
+    CandidateFacts,
     CycleDeep,
     HierarchyCampaign,
     HierarchyCandidate,
@@ -22,6 +23,7 @@ from promptpotter.domain.hierarchy import (
     RankMove,
     entries_under,
     lens_top,
+    map_entries,
 )
 from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmName
@@ -123,10 +125,15 @@ class _Overlay:
                     for cand in rnd_rec.candidates:
                         self.readings[(cycle, rnd_rec.round, cand.key)] = cand.reading
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
+        # Each candidate's lensed facts, stamped by its cycle, taken by the map when it reaches it.
+        self._stamped: dict[str, CandidateFacts] = {}
 
-    def apply(self, entry: HierarchyEntry) -> HierarchyEntry:
+    def __call__(self, entry: HierarchyEntry) -> dict[str, object]:
+        """The lens's fields on *entry*: a cycle stamps its own candidates' before the map reaches them."""
+        if isinstance(entry, HierarchyCandidate):
+            return {"facts": self._stamped.pop(entry.address)}
         if not isinstance(entry, HierarchyCycle):
-            return entry.model_copy(update={"children": [self.apply(c) for c in entry.children]})
+            return {}
         path, deep = Subject.parse_address(entry.address).path, entry.facts.deep
         assert deep is not None, "a lens reads the subtree, which serves every cycle deep"
         # The cycle's own candidates, never an inner campaign's under them.
@@ -142,31 +149,20 @@ class _Overlay:
         fork = (
             LensFork.at(min(parted), parts=True) if parted else LensFork.at(entry.facts.rounds_closed + 1, parts=False)
         )
-        moved = {
-            address: c.model_copy(update={"facts": c.facts.model_copy(update={"lens_rank_move": moves[address]})})
-            for address, c in read.items()
+        self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
+        return {
+            "facts": entry.facts.model_copy(
+                update={
+                    "deep": CycleDeep(
+                        lens_criterion=self.criteria.get(path),
+                        lens_shift=shift,
+                        lens_fork=fork,
+                        origin=deep.origin,
+                        from_candidate=deep.from_candidate,
+                    )
+                }
+            )
         }
-        return entry.model_copy(
-            update={
-                "children": [
-                    rnd.model_copy(update={"children": [moved[c.address] for c in rnd.children]})
-                    if isinstance(rnd, HierarchyRound)
-                    else self.apply(rnd)
-                    for rnd in entry.children
-                ],
-                "facts": entry.facts.model_copy(
-                    update={
-                        "deep": CycleDeep(
-                            lens_criterion=self.criteria.get(path),
-                            lens_shift=shift,
-                            lens_fork=fork,
-                            origin=deep.origin,
-                            from_candidate=deep.from_candidate,
-                        )
-                    }
-                ),
-            }
-        )
 
     def _candidate(self, cycle: CyclePath, c: HierarchyCandidate) -> HierarchyCandidate:
         arm = c.facts.reading.arm
@@ -175,7 +171,6 @@ class _Overlay:
         lensed = self.criteria.get(cycle) is not None
         return c.model_copy(
             update={
-                "children": [self.apply(k) for k in c.children],
                 "facts": c.facts.model_copy(
                     update={
                         # On the crowned candidate: the winner is who the lens would have replaced.
@@ -183,7 +178,7 @@ class _Overlay:
                         "divergent": key in self.dimmed,
                         "lens_value": reading.composite_fitness if reading and lensed else None,
                     }
-                ),
+                )
             }
         )
 
@@ -211,6 +206,6 @@ def lensed(
         if lens is not None and lens.kind == "abort"
         else make_scoring_verdict()
     )
-    out = _Overlay(_mask_records(stores, root, samples, lens), verdict).apply(root)
+    out = map_entries(root, _Overlay(_mask_records(stores, root, samples, lens), verdict))
     assert isinstance(out, HierarchyCampaign)
     return out

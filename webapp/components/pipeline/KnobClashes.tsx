@@ -4,7 +4,7 @@ import { configMapRead } from "@/lib/api";
 import {
   type ConfigMapResponse,
   type Coupling,
-  COUPLING_SEVERITY_INFO,
+  COUPLING_SEVERITY_TONE,
 } from "@/lib/api/types";
 import { useWorkspace } from "@/lib/state/workspace";
 import { Badge, ReadState } from "@/components/ui";
@@ -40,7 +40,7 @@ export function KnobClashes() {
               {active.map((c) => (
                 <li key={c.name} className="knob-clash">
                   <div className="knob-clash-head">
-                    <Badge tone={COUPLING_SEVERITY_INFO[c.severity].tone}>{c.severity}</Badge>
+                    <Badge tone={COUPLING_SEVERITY_TONE[c.severity]}>{c.severity}</Badge>
                     <span className="knob-clash-knobs">{c.knobs.join(" × ")}</span>
                   </div>
                   <p className="knob-clash-consequence">{c.consequence}</p>

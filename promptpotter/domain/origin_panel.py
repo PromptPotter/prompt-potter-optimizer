@@ -236,7 +236,7 @@ class OverlapReading(FrozenModel):
         return cls.of(
             ending,
             positions=(),
-            lead=UnreadPair.of(state),
+            lead=UnreadPair(state=state),
             earlier=(),
             triggered=(),
             vs_previous_pick=None,

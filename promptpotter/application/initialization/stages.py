@@ -1,7 +1,5 @@
-"""A launch, one object through its stages: its request (`LaunchRequest`, one run or a
-head-to-head's N arms), admitted (its ``openings``), and each opening held (`HeldLaunch`),
-answered as one `Launched` however many it ran: held here, detached to its own process, or
-queued."""
+"""A launch, one object through its stages: requested (`LaunchRequest`), admitted (its ``openings``),
+held (`HeldLaunch`), answered as one `Launched`: held here, detached to its own process, or queued."""
 
 from __future__ import annotations
 
@@ -39,7 +37,13 @@ from promptpotter.application.jobs.launcher.held import JobSpec, launched_as, sp
 from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import ServedPipeline, cycle_config, draft_config, laid_config
+from promptpotter.application.pipeline_resolve import (
+    ServedPipeline,
+    cycle_config,
+    draft_source,
+    laid_config,
+    source_config,
+)
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.session import Session
 from promptpotter.connectors import CONNECTORS
@@ -60,8 +64,7 @@ from promptpotter.infrastructure.store.stores import Stores
 
 @dataclass(frozen=True, slots=True)
 class ForkAsk:
-    """An operator's fork of *parent*, admitted on its parent's campaign before any cut: its
-    request's `stand` cuts the child, so a refused fork writes nothing."""
+    """Admitted on its parent's campaign before any cut, so a refused fork writes nothing."""
 
     parent: CampaignCycle
     payload: ForkCyclePayload
@@ -70,9 +73,8 @@ class ForkAsk:
 
 @dataclass(frozen=True, slots=True)
 class MintAsk:
-    """A cycle its open mints, or a head-to-head's *arms*: on *layers*; a check-in's Start on its
-    draft, under its *claim* (which refuses every edit until the mint closes) and on *checkin*, its
-    one backend read; an L4 inner seat landing back on the *campaign_id* it ran."""
+    """A cycle its open mints, or a head-to-head's *arms*; a check-in's Start under its *claim*, on
+    *checkin*, its one backend read; an L4 inner seat landing back on the *campaign_id* it ran."""
 
     layers: ConfigLayers | None = None
     task_text: str | None = None
@@ -86,8 +88,7 @@ class MintAsk:
 
 @dataclass(frozen=True, slots=True)
 class Inline:
-    """A launch answered held in this process: a person's terminal, a host's run (*hosted*), which
-    the launch kinds open slotless, or a queued launch's own process, its job *claimed* for it."""
+    """Held in this process: a person's terminal, a host's run, or a queued launch's own process."""
 
     no_wait: bool = False
     hosted: Hosted | None = None
@@ -96,12 +97,9 @@ class Inline:
 
 @dataclass(frozen=True, slots=True)
 class LaunchRequest:
-    """What every launch states, all `hold` reads, its admission's half as data (`ask`): the
-    *cycle* it opens, a campaign's, a fork its `stand` cuts, or one its open mints. *plans* are
-    set where it planned before admission (a *spawner*'s L4 inner seat, a head-to-head's arms off
-    their source), and its open then plans nothing. Admitted (`admit`), it carries its
-    *openings*: each holding its slot, or, for one run alone, its place in the queue; nothing of
-    any cycle is written yet."""
+    """What every launch states, its admission's half as data (`ask`). *plans* are set where it
+    planned before admission (an L4 inner seat, a head-to-head's arms); admitted, it carries its
+    *openings*, and nothing of any cycle is written yet."""
 
     # Resolved and read once, where the request is built (`commands/launching.py`); a check-in's
     # definition is its draft's, read at its open.
@@ -143,8 +141,7 @@ class LaunchRequest:
         return None if self.at is None else self.at.campaign
 
     def armed_budget(self, stores: Stores) -> Budget:
-        """The axes an operator named: its campaign's money and its cycle's own; a fork inherits
-        no standing budget of its parent's cycle."""
+        """A fork inherits no standing budget of its parent's cycle."""
         if isinstance(self.cycle, ForkAsk):
             return stores.campaigns.read_campaign_ceiling(self.cycle.parent.campaign)
         return Budget() if self.at is None else stores.campaigns.armed_budget(self.at)
@@ -186,8 +183,7 @@ class LaunchRequest:
         return self.cycle.checkin
 
     def declares(self, stores: Stores) -> tuple[Budget, tuple[Send, ...]]:
-        """The budget its config declares and what that config sends, read once; a spawner's run
-        sends nothing of its own: each send is admitted by its book AND the ROOT's."""
+        """A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's."""
         if self.spawner is not None:
             return self.plans[0].cycle.config.optimization.budget, ()
         match self.cycle:
@@ -198,7 +194,9 @@ class LaunchRequest:
                 config = fork_config(stores, parent, operator_start(stores, payload, start)).config
             case MintAsk(claim=DraftClaim() as claim):
                 draft = owned_draft(stores, claim.draft_id)
-                return draft_config(stores, draft).optimization.budget, draft_sends(stores, draft)
+                return source_config(stores, draft_source(stores, draft)).optimization.budget, draft_sends(
+                    stores, draft
+                )
             case MintAsk(layers=ConfigLayers() as layers):
                 # Bound to no node: what the mint admits and sends reads no pipeline.
                 config = laid_config(stores, layers, connector=self.connector, schema=None)[0]
@@ -207,16 +205,13 @@ class LaunchRequest:
         return config.optimization.budget, sends_on(stores, config, self.connector)
 
     def ask(self, stores: Stores) -> LaunchAsk:
-        """What its admission reads, as data, in the process its run holds in."""
         declared, sends = self.declares(stores)
         armed, requested = self.armed_budget(stores), self.budget
         at, campaign, step_rounds = self.at, self.campaign, self.step_rounds
         return LaunchAsk(at, campaign, declared, sends, armed, requested, step_rounds, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
-        """What it opens once admitted, under its admission's gate: itself, but a fork cut, its
-        share landed on the child, so no sibling admitted after it reads the campaign without that
-        share, and a refusal before here cut nothing."""
+        """Under its admission's gate: a fork cut, its share landed on the child before any sibling reads it."""
         if not isinstance(fork := self.cycle, ForkAsk):
             return self
         # Its exit withdraws the cut until the fork takes it.
@@ -230,8 +225,7 @@ class LaunchRequest:
             self.cycle.claim.release()
 
     async def _plans(self, stores: Stores, stack: AsyncExitStack) -> list[CyclePlan]:
-        """Its plans off its source opened on *stack*, every refusal each owes asked before its
-        draft lands: a head-to-head's arms, else its one cycle's."""
+        """Every refusal each plan owes is asked before its draft lands."""
         cycle = self.cycle
         assert isinstance(cycle, MintAsk), "a mint plans; a campaign's cycle resumes"
         hosted = None if cycle.arms is not None else self.hosted
@@ -248,8 +242,7 @@ class LaunchRequest:
         return plans
 
     async def planned(self, stores: Stores) -> LaunchRequest:
-        """A head-to-head's arms planned before any is admitted, its source closing on a raise
-        here, else with its admission's act; any other plans past its slot."""
+        """A head-to-head's arms planned before any is admitted; any other plans past its slot."""
         if self.arms is None:
             return self
         await refuse_unreachable(stores, self.dataset, self.connector, self.endpoint)
@@ -262,10 +255,8 @@ class LaunchRequest:
 
     @asynccontextmanager
     async def open(self) -> AsyncIterator[list[Session]]:
-        """Its cycles, one per opening, in the process its run runs in: a campaign's bound and
-        drift-checked, a mint's past its plans' refusals, so a refused one writes nothing; a mint
-        lands each job on its cycle once its ledger exists (`Opening.land`). Nothing before the
-        slot is HELD touches a lone check-in's draft: it plans, lands, mints and closes here."""
+        """Its cycles, one per opening: a campaign's bound and drift-checked, a mint's past its plans'
+        refusals; nothing before the slot is HELD touches a lone check-in's draft."""
         if self.spawner is not None:
             # On the span every fork of the run shares, which its book arms nested in.
             self.plans[0].session.span.spawner = self.spawner
@@ -295,12 +286,10 @@ class LaunchRequest:
 
     @property
     def answer(self) -> Launched:
-        """Its launch answered admitted, handed on past its ack."""
         return Launched(self.launches, admitted=self)
 
     async def withdraw(self, exc: BaseException) -> None:
-        """Each slot or place given back, where the act that admitted it raised before any run
-        held it."""
+        """Each slot or place given back, where the act that admitted it raised before any run held it."""
         async with self.closing:
             for opening in self.openings:
                 if opening.job.queued:
@@ -309,22 +298,18 @@ class LaunchRequest:
                     await opening.withdraw(exc)
 
     async def held(self) -> list[HeldLaunch]:
-        """Each run held here: past the queue, the money admission and its cycle's session."""
         return await hold(self, here=True)
 
     async def handed(self) -> list[HeldLaunch]:
-        """Held for where each run goes: inline, its session opened here; else in its own process."""
         return await hold(self, here=self._here)
 
     async def run_here[T](self, act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
-        """*act* on each run held here, in order, inside what opened them (a host's arms)."""
         async with self.closing:
             return await run_each(await self.held(), act)
 
     async def launched(self, holding: Coroutine[Any, Any, list[HeldLaunch]] | None = None) -> Launched:
-        """*holding* — `handed`, or a held step that acts once the runs are held (a fork's cut on
-        its parent, a press) — awaited where the runs go: inline or detached. A queued one answers
-        its place: its own process holds it once a slot frees (`JobRegistry.promote`)."""
+        """*holding* (`handed`, or a step acting once the runs are held) awaited where the runs go;
+        a queued one answers its place (`JobRegistry.promote`)."""
         if any(opening.job.queued for opening in self.openings):
             if holding is not None:
                 holding.close()
@@ -339,10 +324,8 @@ class LaunchRequest:
 
 @dataclass(frozen=True, slots=True)
 class HeldLaunch:
-    """A launch past its admission, its cycle on disk: what is left is the run-invocation, an entry
-    point's ONE act. *session* is its cycle opened here (`opened`), ``None`` where :meth:`detach`
-    hands it to its own process, which opens it (`runner/entry.py::run_job`); each act closes its
-    opening's exit (*closing*). It runs as its *request* asks (`LaunchRequest.mode`)."""
+    """A launch past its admission, its cycle on disk. *session* is ``None`` where :meth:`detach`
+    hands it to its own process (`runner/entry.py::run_job`)."""
 
     request: LaunchRequest
     opening: Opening
@@ -371,8 +354,7 @@ class HeldLaunch:
 
 
 async def run_each[T](held: list[HeldLaunch], act: Callable[[HeldLaunch], Awaitable[T]]) -> list[T]:
-    """*act* on each held launch in order, each closing its own (`HeldLaunch.closing`); a raise
-    closes every one after it, whose share no other process would ever hand back."""
+    """A raise closes every launch after it, whose share no other process would ever hand back."""
     async with AsyncExitStack() as unrun:
         for launch in held:
             # One *act* closed is empty here: the stack closes only the launches it never reached.
@@ -382,11 +364,8 @@ async def run_each[T](held: list[HeldLaunch], act: Callable[[HeldLaunch], Awaita
 
 @dataclass(frozen=True, slots=True)
 class Launched:
-    """Every launch kind's one answer, one run's or a head-to-head's N arms, each job as its ack
-    records it in its request's order: ``held`` the runs held here (`Inline`), ``exits`` ending as
-    each detached run's process does. A queued run, or a retry under its key, holds and watches
-    none. A Start, and a host's head-to-head, answer at their *admitted* stage, handed on past
-    the ack (`launching.py::launched`, `LaunchRequest.run_here`)."""
+    """Every launch kind's one answer: ``held`` the runs held here, ``exits`` ending as each detached
+    run's process does; a Start answers at its *admitted* stage (`launching.py::launched`)."""
 
     launches: list[LaunchedJob]
     held: list[HeldLaunch] = field(default_factory=list)
@@ -394,15 +373,12 @@ class Launched:
     admitted: LaunchRequest | None = None
 
     async def withdraw(self, exc: BaseException) -> None:
-        """What its admission holds given back, where the act raised past its answer."""
         if self.admitted is not None:
             await self.admitted.withdraw(exc)
 
 
 async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequest:
-    """The request's money admission, in the process its run holds in, past the launch probe:
-    its ask's share and its stand under one gate, what it was granted held on *opening*, answered
-    with what it opens (`LaunchRequest.stand`)."""
+    """The money admission in the process its run holds in: its share and its stand under one gate."""
     stores = opening.stores
     await refuse_unreachable(stores, request.dataset, request.connector, request.endpoint)
     ask = request.ask(stores)
@@ -416,12 +392,8 @@ async def admit_and_hold(request: LaunchRequest, opening: Opening) -> LaunchRequ
 
 
 async def hold(request: LaunchRequest, *, here: bool) -> list[HeldLaunch]:
-    """THE way into held runs: past the queue and a lone run's money admission (arms were granted
-    theirs at `admit`), then the request's cycles opened through the one mint, each opening's exit
-    riding its held run's ``closing``. One with no hop yet mints it, so a refusal before then
-    leaves nothing written and one after stamps every cycle minted; an existing one is never
-    stamped, and is opened only *here*, never twice: a detached run opens it in its own process.
-    A check-in's claim ends with this hold however it ends."""
+    """THE way into held runs: past the queue and a lone run's money admission, then the cycles
+    opened through the one mint; an existing one is opened only *here*, never twice."""
     openings = request.openings
     closings = [AsyncExitStack() for _ in openings]
     try:
@@ -448,12 +420,8 @@ async def hold(request: LaunchRequest, *, here: bool) -> list[HeldLaunch]:
 
 
 def admit(request: LaunchRequest, *, stores: Stores, job_registry: JobRegistry) -> LaunchRequest:
-    """Call AFTER everything a person types: a slot held across an interactive check-in is lost.
-    Every slotted launch first reclaims what a dead producer left, so the machine it counts is
-    live; its sweep and its admission wait on the gate, so every async door offloads it once. A
-    queued one waits on disk; its process asks its campaign again. A
-    head-to-head's arms, planned (`LaunchRequest.planned`), take slots and money under one gate,
-    all or none, never queued: each binds on what it declared alone, and none is held inline."""
+    """Call AFTER everything a person types: a slot held across an interactive check-in is lost. It
+    waits on the gate, so every async door offloads it; a head-to-head's arms are all or none."""
     hop = None if request.at is None else request.at.hop
     holder, inline = request.holder, request.inline
     if request.arms is not None:

@@ -65,7 +65,7 @@ from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
 from promptpotter.application.evidence.comparison import ComparabilityReason, comparability, replicates
-from promptpotter.application.evidence.grid import levels_by_subject
+from promptpotter.application.evidence.grid import factors, levels_by_subject
 from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells, resolve_metric, scale_refusal
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
@@ -2947,3 +2947,22 @@ def test_a_fork_rewound_below_its_cut_addresses_the_rounds_it_reran_as_its_own(w
     assert reran and all(a.startswith(own) for a in reran), (
         "a round the fork re-ran below its cut is addressed on its parent, so off its line"
     )
+
+
+# 12. A pool's cell count is the cells it read
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_refused_pools_cell_count_is_the_cells_it_read(line: Shared) -> None:
+    # A pool its θ scales refused served `n_cells=0` beside cells it had read.
+    hop, _ = line.made
+    with line.reading() as stores:
+        [read] = select_evidence(stores, subjects=[Subject(hop.campaign_id)]).subjects
+    assert read.values and read.n_cells == len(read.values), "guard: the subject read its cells"
+    lift, _ = resolve_metric("final_lift", frozenset({"final_lift"}))
+    rows = [
+        read.model_copy(update={"key": key, "scales": dict.fromkeys(read.values, scale)})
+        for key, scale in (("a", "1PL"), ("b", "2PL"))
+    ]
+    for level in factors(rows, {"a": {"x.k": "one"}, "b": {"x.k": "two"}}, lift)[0].levels:
+        assert (level.estimate, level.n_cells) == (None, len(read.values)), f"{level.level}: {level.n_cells}"

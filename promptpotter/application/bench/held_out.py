@@ -327,14 +327,8 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             else NoiseBand(
                 raw=composites,
                 band=Estimate(value=band[0], ci_lo=band[1], ci_hi=band[2], n=k, se=band[4], unit="score", form="level"),
-                fresh_fitness=Estimate(
-                    value=sum(fitnesses) / len(fitnesses),
-                    ci_lo=None,
-                    ci_hi=None,
-                    n=len(fitnesses),
-                    se=None,
-                    unit=scorer.fitness_unit,
-                    form="level",
+                fresh_fitness=Estimate.unbanded(
+                    sum(fitnesses) / len(fitnesses), n=len(fitnesses), unit=scorer.fitness_unit
                 ),
                 recorded=recorded,
             )

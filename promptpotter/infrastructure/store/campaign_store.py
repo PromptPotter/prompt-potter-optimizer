@@ -367,9 +367,6 @@ class CampaignStore:
         finally:
             lock.release()
 
-    def declare_group(self, group: Group) -> None:
-        write_json(group_path(self._base_dir, group.group_id), group.model_dump(mode="json"))
-
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive
         loses neither."""
@@ -547,10 +544,6 @@ class CampaignStore:
     def rewind_to_round(self, hop: CycleHop, after_round: int) -> None:
         entered = self.rewind_enters(hop, after_round)
         self.append(hop, RoundEnteredRecord(round=entered, rewound=True))
-
-    def write_export(self, hop: CycleHop, export: PromptExport) -> None:
-        """`bench/export.py::ExportProjection` writes it off the ledger as the run drains."""
-        write_text(self.layout(hop).export, export.to_json())
 
     def read_export(self, hop: CycleHop) -> PromptExport | None:
         """An export this build does not read is refused as one, by its path."""

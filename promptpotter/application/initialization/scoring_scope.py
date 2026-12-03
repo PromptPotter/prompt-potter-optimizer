@@ -32,8 +32,7 @@ if TYPE_CHECKING:
 
 
 def run_memory(session: Session) -> MemoryScope:
-    """What a run on *session* remembers, by its purpose; an L4 cell keeps the scope its spawner
-    opened (`inner/spawn.py::_run_inner_campaign`)."""
+    """An L4 cell keeps the scope its spawner opened (`inner/spawn.py::_run_inner_campaign`)."""
     if isinstance(cell := run_scope().memory, ArmOf):
         return cell
     walks = CampaignWalks(session.store.campaigns, session.campaign_id)
@@ -50,9 +49,7 @@ def run_memory(session: Session) -> MemoryScope:
 
 @contextmanager
 def session_scope(session: Session) -> Iterator[RunScope]:
-    """The scope's fields a session lays, spelled once for a run (`runner/entry.py::run_optimization`)
-    and a pass outside one: what it remembers; and on its client, for the block, the spawn its
-    cells take."""
+    """The scope's fields a session lays, for a run and a pass outside one."""
     client = session.backend_client
     held = client.workload
     # Entered under the memory just scoped: its ruler reads it.
@@ -66,7 +63,6 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 
 @contextmanager
 def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
-    """The pass's scoring, under the scope a run on *session* would take, for the block."""
     # A run is refused at its mint (`initialization/mint.py::refuse_unrunnable`); a pass outside one, here.
     refuse_below_reasoning_floor(session.pipeline_params.nodes.items())
     with session_scope(session):
@@ -89,9 +85,7 @@ class OpenedDiagnostic:
 async def open_diagnostic(
     stores: Stores, at: CampaignCycle, *, acting: str | None = None
 ) -> AsyncIterator[OpenedDiagnostic]:
-    """The one opener of every verb that scores a cycle's points outside its loop: its scope is
-    the block's, so a pass the loop runs leaves the loop's own standing. *acting* is the command
-    the pass acts for, whose `cancel` stops it."""
+    """The one opener of every verb that scores a cycle's points outside its loop; *acting*'s `cancel` stops it."""
     hop = at.hop
     cycle = cycle_config(stores, at)
     config = cycle.config
@@ -122,18 +116,13 @@ async def diagnostic_pass(scoring: Awaitable[DrivenPass[ArmKey]], session: Sessi
             raise halt
         return driven
     if (stopped := driven.only.stopped) is not None:
-        raise DiagnosticError(
-            f"Scoring stopped after {len(driven.only.sheet)} cell(s): {stopped}. A reading "
-            "over part of the pass would describe the stop, not the configuration."
-        )
+        raise DiagnosticError(f"scoring stopped after {len(driven.only.sheet)} cell(s): {stopped}")
     return driven
 
 
 @contextmanager
 def verb_ledger(stores: Stores, hop: CycleHop) -> Iterator[CycleEventLog]:
-    """*hop*'s, opened only where no scope is bound, asked before it opens: a second handle on one
-    file is a second appender. A muted scope, or one bound on another ledger, is refused: a muted
-    pass sends nothing, and the verb would land there."""
+    """Opened only where no scope is bound: a second handle on one file is a second appender."""
     path = stores.campaigns.ledger(hop)
     if isinstance(bound := run_scope().ledger, MutedLog):
         raise RuntimeError(f"a verb on {path} runs under a muted scope")

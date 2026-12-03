@@ -2868,7 +2868,7 @@ def test_no_pair_to_read_stands_alone_and_a_pair_owed_refused_or_unlanded_is_no_
         ReadingState.INSTRUMENT_DIFFERS: no_evidence,
     }
     for state, advance in promoted_on.items():
-        pair = lead if state is ReadingState.READ else UnreadPair.of(state)
+        pair = lead if state is ReadingState.READ else UnreadPair(state=state)
         assert round_advance(RoundEnding.CROWNED, pair) is advance, state
         assert round_advance(RoundEnding.HELD, pair) is RoundAdvance.HELD, state
         assert round_advance(RoundEnding.MOVED, pair) is RoundAdvance.MOVED_UNCROWNED, state
@@ -3258,7 +3258,7 @@ def test_a_tables_pairs_share_one_holm_correction() -> None:
     assert reading.state is ReadingState.READ and clear.state is ReadingState.READ
     p_wide, p_clear = reading.headline.p_value, clear.headline.p_value
     assert 2 * p_clear < p_wide
-    spanning, unheld, tight = as_family([reading, UnreadPair.of(ReadingState.PENDING), clear], "table")
+    spanning, unheld, tight = as_family([reading, UnreadPair(state=ReadingState.PENDING), clear], "table")
     assert unheld.state is not ReadingState.READ, "a pair nobody read is no test"
     assert spanning.state is ReadingState.READ and spanning.headline.family is not None
     assert tight.state is ReadingState.READ and tight.headline.family is not None
@@ -3677,7 +3677,7 @@ def test_a_run_stands_on_its_selection_read_against_the_origin_it_was_promoted_f
     at_c0 = stands(run[:1])
     assert at_c0.selection is not None
     assert at_c0.selection.label == "C0"
-    assert at_c0.vs_origin == UnreadPair.of(ReadingState.SAME_INDIVIDUAL)
+    assert at_c0.vs_origin == UnreadPair(state=ReadingState.SAME_INDIVIDUAL)
     held = stands(run[:3])
     assert held.selection is not None
     assert held.selection.label == "C1.1", "a held round keeps the selection before it"

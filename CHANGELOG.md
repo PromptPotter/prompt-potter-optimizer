@@ -15,6 +15,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.
 - **`--step-rounds` on a fork or a check-in is refused up front.**
 - **An incomplete origin's refusal names its kept check-in once.**
+- **Init's refusals are one short sentence naming what to do** (a drifted `resume`, a head-to-head arm, a panel's `axes:`/`tasks:`, a pipeline); the details carry the rest.
+- **The optimizer setup's model row is an ordinary model row**: listed in order, and shown movable by the optimizer where the optimizer steers the model.
+- **Config map knobs show their bounds, options and descriptions.**
+
+### Fixed
+
+- **A refused pool's cell count is the cells it read, never 0**; a count nobody measured shows `?`.
+- **A queued launch whose account was deleted is refused 401**, not served as an internal error.
 
 ## [0.9.1] — 2026-12-03
 

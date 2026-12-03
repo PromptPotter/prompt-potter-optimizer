@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Literal
 
@@ -499,6 +499,11 @@ def entries_under(entry: HierarchyEntry) -> Iterator[HierarchyEntry]:
     yield entry
     for child in entry.children:
         yield from entries_under(child)
+
+
+def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mapping[str, object]]) -> HierarchyEntry:
+    """*entry* copied with *fields*' answer for it, asked before its children are mapped beneath it."""
+    return entry.model_copy(update={**fields(entry), "children": [map_entries(c, fields) for c in entry.children]})
 
 
 class UnstartedCampaign(_HierarchyEntry):

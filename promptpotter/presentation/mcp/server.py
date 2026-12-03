@@ -104,6 +104,14 @@ def _refused(exc: PotterError) -> MCPError:
     return MCPError(code=_rpc_code(exc), message=refused.message, data=refused.model_dump(mode="json"))
 
 
+async def _rpc_answer[A](session: HostSession, request: host_surface.HostRequest[A]) -> A:
+    """Every request but a call answers a refusal as its JSON-RPC error."""
+    try:
+        return await session.answer(request)
+    except PotterError as exc:
+        raise _refused(exc) from exc
+
+
 def refusal_result(exc: PotterError) -> types.CallToolResult:
     """A refusal is the tool's answer, so the model reading it can correct its call."""
     return types.CallToolResult(content=_text(Refusal.of(exc).model_dump(mode="json")), is_error=True)
@@ -153,13 +161,9 @@ class UpdateTaskParams(types.RequestParams):
 
 
 async def _update(session: HostSession, _ctx: Ctx, params: UpdateTaskParams) -> types.EmptyResult:
-    try:
-        task = await session.answer(host_surface.TaskStatusOf(params.task_id))
-        for held in task.holds:
-            if answer := _accepted(held, params.input_responses.get(held.key)):
-                await session.answer(answer)
-    except PotterError as exc:
-        raise _refused(exc) from exc
+    for held in (await _rpc_answer(session, host_surface.TaskStatusOf(params.task_id))).holds:
+        if answer := _accepted(held, params.input_responses.get(held.key)):
+            await _rpc_answer(session, answer)
     return types.EmptyResult()
 
 
@@ -201,40 +205,27 @@ def host_server(session: HostSession) -> Server[Any]:
         return types.CallToolResult(content=_text({"task": task}), structured_content={"task": task})
 
     async def get_task(ctx: Ctx, params: types.GetTaskRequestParams) -> Any:
-        try:
-            task = await session.answer(host_surface.TaskStatusOf(params.task_id))
-        except PotterError as exc:
-            raise _refused(exc) from exc
-        return _task_read(ctx, task)
+        return _task_read(ctx, await _rpc_answer(session, host_surface.TaskStatusOf(params.task_id)))
 
     async def task_result(ctx: Ctx, params: types.GetTaskPayloadRequestParams) -> types.CallToolResult:
         # A client declaring no elicitation is never asked, nor a 2026-era wire, whose input
         # requests ride `tasks/get`: its result waits past every hold.
         asks = not _modern(ctx) and ctx.session.check_client_capability(_ELICITS)
         asked: set[str] = set()
-        try:
-            while isinstance(
-                outcome := await session.answer(host_surface.TaskResultOf(params.task_id, frozenset(asked))), HostHold
-            ):
-                asked.add(outcome.key)
-                if asks and (answer := await _asked(ctx, outcome)) is not None:
-                    await session.answer(answer)
-        except PotterError as exc:
-            raise _refused(exc) from exc
+        while isinstance(
+            outcome := await _rpc_answer(session, host_surface.TaskResultOf(params.task_id, frozenset(asked))), HostHold
+        ):
+            asked.add(outcome.key)
+            if asks and (answer := await _asked(ctx, outcome)) is not None:
+                await _rpc_answer(session, answer)
         return _answered(*outcome)
 
     async def cancel_task(_ctx: Ctx, params: types.CancelTaskRequestParams) -> types.CancelTaskResult:
-        try:
-            task = await session.answer(host_surface.CancelTask(params.task_id))
-        except PotterError as exc:
-            raise _refused(exc) from exc
+        task = await _rpc_answer(session, host_surface.CancelTask(params.task_id))
         return types.CancelTaskResult(**_task(task).model_dump())
 
     async def list_resources(_ctx: Ctx, _params: types.PaginatedRequestParams | None) -> types.ListResourcesResult:
-        try:
-            listed = await session.answer(host_surface.ListResources())
-        except PotterError as exc:
-            raise _refused(exc) from exc
+        listed = await _rpc_answer(session, host_surface.ListResources())
         return types.ListResourcesResult(
             resources=[
                 types.Resource(uri=r.uri, name=r.name, description=r.description, mime_type="application/json")
@@ -254,11 +245,7 @@ def host_server(session: HostSession) -> Server[Any]:
         return types.ListResourceTemplatesResult(resource_templates=[template])
 
     async def read_resource(_ctx: Ctx, params: types.ReadResourceRequestParams) -> types.ReadResourceResult:
-        try:
-            value = await session.answer(host_surface.ReadResource(params.uri))
-        except PotterError as exc:
-            raise _refused(exc) from exc
-        text = json.dumps(value, ensure_ascii=False)
+        text = json.dumps(await _rpc_answer(session, host_surface.ReadResource(params.uri)), ensure_ascii=False)
         return types.ReadResourceResult(
             contents=[types.TextResourceContents(uri=params.uri, mime_type="application/json", text=text)]
         )
@@ -276,10 +263,7 @@ def host_server(session: HostSession) -> Server[Any]:
         )
 
     async def get_prompt(_ctx: Ctx, params: types.GetPromptRequestParams) -> types.GetPromptResult:
-        try:
-            text = await session.answer(host_surface.RenderPrompt(params.name, params.arguments or {}))
-        except PotterError as exc:
-            raise _refused(exc) from exc
+        text = await _rpc_answer(session, host_surface.RenderPrompt(params.name, params.arguments or {}))
         return types.GetPromptResult(
             description=host_surface.HOST_PROMPTS[params.name].description,
             messages=[types.PromptMessage(role="user", content=types.TextContent(text=text))],

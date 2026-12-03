@@ -9,10 +9,9 @@ import httpx
 from pydantic import Field, SecretStr
 
 from promptpotter.config.settings import EnvBlock
-from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of
+from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import STEPS_KEY, PipelineParams
-from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)
 
@@ -99,13 +98,6 @@ class TermNormSession:
         return f"{detail.get('error_code')}: {detail.get('message')}"
 
 
-async def _termnorm_preflight(backend_url: str) -> str | None:
-    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()) as http:
-        # Reachability, not health: a 5xx past the connect surfaces later on the ledger.
-        await http.get(f"{backend_url}/status")
-    return None
-
-
 async def _termnorm_version_check(http: httpx.AsyncClient, base_url: str) -> str | None:
     resp = await http.get(f"{base_url}/status")
     resp.raise_for_status()
@@ -135,7 +127,8 @@ CONNECTOR = Connector(
     session_factory=TermNormSession,
     expected_revision=_EXPECTED_REVISION,
     version_check=_termnorm_version_check,
-    preflight=_termnorm_preflight,
+    # A 5xx past the connect surfaces later on the ledger.
+    preflight=lambda backend_url: reached(f"{backend_url}/status"),
     endpoint=Endpoint(env_block),
     auth_token=_termnorm_auth_token,
     # The knee on `llm_only`: past it the wall clock stops falling and the call tail grows.
