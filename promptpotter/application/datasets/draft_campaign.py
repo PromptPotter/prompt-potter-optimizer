@@ -71,13 +71,8 @@ class DraftCriterion(StrictModel):
     """The criterion a draft runs, read off its laid ``config.scoring``: what a check-in picks from,
     and sends back as ``EditDraftPatch.config.scoring``."""
 
-    matcher: str | None = Field(
-        description="The matcher the per-sample formula calls; null where it calls none or several."
-    )
-    dials: str = Field(
-        description="The composite's weights, `term=weight` joined by commas: the declared dials, "
-        "or a pinned formula's own; empty scores correctness alone."
-    )
+    matcher: str | None = Field(description="The matcher the per-sample formula calls; null for none or several.")
+    dials: str = Field(description="The composite's `term=weight` dials, comma-joined; empty scores correctness alone.")
 
 
 def draft_criterion(scoring: str | dict[str, str] | None, terms: Mapping[str, CellTerm]) -> DraftCriterion:

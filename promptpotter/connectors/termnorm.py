@@ -112,11 +112,6 @@ async def _termnorm_version_check(http: httpx.AsyncClient, base_url: str) -> str
 # `None` opts out of the drift WARN until TermNorm's `GET /status` reports a stable revision.
 _EXPECTED_REVISION: str | None = None
 
-
-def _termnorm_auth_token() -> str | None:
-    return env_block.TOKEN.get_secret_value() or None
-
-
 CONNECTOR = Connector(
     name="termnorm",
     wire_adapter=termnorm_wire_adapter,
@@ -130,7 +125,7 @@ CONNECTOR = Connector(
     # A 5xx past the connect surfaces later on the ledger.
     preflight=lambda backend_url: reached(f"{backend_url}/status"),
     endpoint=Endpoint(env_block),
-    auth_token=_termnorm_auth_token,
+    auth_token=lambda: env_block.TOKEN.get_secret_value() or None,
     # The knee on `llm_only`: past it the wall clock stops falling and the call tail grows.
     max_cells_in_flight=16,
     uploads=UploadDefaults(

@@ -33,17 +33,12 @@ RECENT_STEP_S = 9 * HEARTBEAT_INTERVAL_S
 WEDGED_AFTER_S = 30 * HEARTBEAT_INTERVAL_S
 
 
-def _beat_stale_after(cycle_dir: Path) -> float | None:
+def _beating(cycle_dir: Path) -> bool:
     try:
         beat = file_stat(CycleLayout(cycle_dir).ledger).st_mtime
     except OSError:
-        return None
-    return beat + RUN_FRESH_S
-
-
-def _beating(cycle_dir: Path) -> bool:
-    edge = _beat_stale_after(cycle_dir)
-    return edge is not None and time.time() < edge
+        return False
+    return time.time() < beat + RUN_FRESH_S
 
 
 def read_run_state(

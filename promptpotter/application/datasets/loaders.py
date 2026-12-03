@@ -141,13 +141,8 @@ def _columns(src: Source) -> BankLoader:
     text}` replaces a struct column of parallel lists with its `"{title}: {text}"` paragraphs before the template is
     formatted. `stratum` cuts the split per stratum (`_stratified`), and `held_per_stratum` appends that held cut as the
     bench tail."""
-    query, truth, prefix, where, paragraphs = (
-        src["query"],
-        src["truth"],
-        src.get("truth_prefix", ""),
-        src.get("where"),
-        src.get("paragraphs"),
-    )
+    query, truth, prefix = src["query"], src["truth"], src.get("truth_prefix", "")
+    where, paragraphs = src.get("where"), src.get("paragraphs")
 
     def rows() -> list[Row]:
         files = {"data_files": src["data_files"]} if "data_files" in src.params else {}
@@ -184,7 +179,6 @@ def _columns(src: Source) -> BankLoader:
 
 
 def _table(src: Source) -> BankLoader:
-    """An uploaded table's two columns, in file order."""
     path = Path(src.repo)
 
     def rows() -> list[Row]:
@@ -352,12 +346,11 @@ def archive_entry(
     cell_identity: Mapping[str, Mapping[str, Any]],
 ) -> ArchiveEntry:
     """*search_point* filed under *cell_identity* (`PipelineParams.keyed_by`): its id is what it sends."""
-    sp_h = pipeline_schema.sp_hash(search_point.pipeline_params)
     params = search_point.pipeline_params
     node_configs = pipeline_schema.node_configs(params.keyed_by(cell_identity))
     return ArchiveEntry(
         config_key=config_key(node_configs),
-        prompt_fields_id=sp_h,
+        prompt_fields_id=pipeline_schema.sp_hash(params),
         node_configs=node_configs,
         pipeline_params=params,
         dataset_hash=dataset_hash,

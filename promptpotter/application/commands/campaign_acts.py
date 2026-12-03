@@ -43,13 +43,7 @@ from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
 from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
-from promptpotter.shared.errors import (
-    ConflictError,
-    OperatorInputError,
-    OptimizerTimeoutError,
-    PotterError,
-    ServiceUnavailableError,
-)
+from promptpotter.shared.errors import ConflictError, OperatorInputError, OptimizerTimeoutError, PotterError
 
 
 async def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> Applier[object]:
@@ -141,7 +135,7 @@ async def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> Applier[
     async def _apply() -> None:
         stores.drafts.discard(stores.drafts.hold(draft_id))
 
-    return Applier.silent(_apply)
+    return Applier(_apply)
 
 
 # The refusal of a turn no draft owes: a door that sent an empty answer reads it as "no turn".
@@ -201,7 +195,7 @@ async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) ->
             raise
         except Exception as exc:
             cause = TurnFailure.of(exc)
-            raise ServiceUnavailableError(
+            raise PotterError(
                 f"{cause.said} It set nothing up; re-run the check-in to buy another turn.",
                 code="resolver_failed",
                 details={"cause": cause},

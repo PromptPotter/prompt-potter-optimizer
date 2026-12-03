@@ -10,10 +10,6 @@ from promptpotter.domain.pipeline_schema import PipelineNode
 from promptpotter.shared.errors import InputAuthor, OperatorInputError
 
 
-def has_dataset_prompts(dataset: DatasetDefinition) -> bool:
-    return bool(dataset.origin)
-
-
 def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) -> dict[str, str]:
     if not isinstance(authored, dict) or not all(
         isinstance(k, str) and isinstance(v, str) for k, v in authored.items()
@@ -27,7 +23,6 @@ def _authored_fields(dataset: DatasetDefinition, node: str, authored: object) ->
 
 
 def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
-    """Every starting prompt ``origin.yaml`` authors on a node of *steps*, as authored."""
     origin = dataset.origin
     return {node: NodePrompt(fields=_authored_fields(dataset, node, origin[node])) for node in steps if node in origin}
 

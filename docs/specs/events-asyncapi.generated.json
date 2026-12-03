@@ -158,16 +158,16 @@
                 "type": "null"
               }
             ],
-            "description": "How a selected arm advanced, read off the election's electable count; null on every arm the election did not select.",
+            "description": "How a selected arm advanced; null on every arm not selected.",
             "title": "Crown"
           },
           "held": {
-            "description": "The arm's round has held its election. `selected: false` reads the same on a round still scoring and on one that crowned nobody; only this tells them apart.",
+            "description": "The round has held its election: what tells a crownless round from a scoring one.",
             "title": "Held",
             "type": "boolean"
           },
           "leading": {
-            "description": "The ONE arm its round is read off, as the selector named it (`Election.leading`); false until the election.",
+            "description": "The ONE arm its round is read off (`Election.leading`); false until then.",
             "title": "Leading",
             "type": "boolean"
           },
@@ -190,12 +190,12 @@
         "description": "One arm of the run: its key, and where it was walked (a re-read: its latest walk).",
         "properties": {
           "key": {
-            "description": "THE join: the individual's content id, or the slot hash of a proposal rejected before it cost a cell.",
+            "description": "THE join: the content id, or the slot hash of a proposal rejected before a cell.",
             "title": "Key",
             "type": "string"
           },
           "label": {
-            "description": "`C0` or `C{round}.{n}`, off the slot it was walked in: a display name, never a join.",
+            "description": "`C0` or `C{round}.{n}`, off its slot: a display name, never a join.",
             "title": "Label",
             "type": "string"
           },
@@ -215,7 +215,7 @@
       },
       "ArmReading": {
         "additionalProperties": false,
-        "description": "One arm of one round, read: the one carrier every surface that lists or ranks arms embeds.\n\nEach part lands when its fact exists, so an arm in flight is this type with fewer parts set.",
+        "description": "One arm of one round, read: every part lands when its fact exists, so an arm in flight sets fewer.",
         "properties": {
           "arm": {
             "$ref": "#/components/schemas/ArmName",
@@ -230,7 +230,7 @@
                 "type": "null"
               }
             ],
-            "description": "This arm's individual on the held-out bench set; null unless a pass graded it."
+            "description": "On the held-out bench set; null unless a pass graded it."
           },
           "changes_description": {
             "title": "Changes Description",
@@ -256,14 +256,14 @@
                 "type": "null"
               }
             ],
-            "description": "How its walk ended short of its panel: cut against it (`invalid` refused it before a cell), or `locked_in` — settled FOR it by the eliminator. Null on a walk still running and one that ran its panel.",
+            "description": "How its walk ended short of its panel; null while running or run whole.",
             "title": "End"
           },
           "fitness_terms": {
             "additionalProperties": {
               "type": "number"
             },
-            "description": "The round mean of each term the scoring formula reads, `fitness` aside, over the cells that answered it: an L4 outer arm's `held_out_lift` and `floored` share.",
+            "description": "Round mean of each formula term, `fitness` aside.",
             "title": "Fitness Terms",
             "type": "object"
           },
@@ -276,7 +276,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its individual's rate on the origin panel, as the newest overlap reading holds it: the one level two arms of different rounds may be differenced on. Null for an arm neither on the best-so-far line nor triggered, and where it does not hold the whole panel."
+            "description": "Its rate on the origin panel, per the newest overlap reading."
           },
           "own": {
             "anyOf": [
@@ -287,7 +287,7 @@
                 "type": "null"
               }
             ],
-            "description": "The arm's own level on its round's cells: fitness with the band the gateway folds per cell, the composite beside it, over `n` rows carrying a verdict. Null before the first row is graded, and on an `invalid` arm, which holds no cell."
+            "description": "Its own level on its round's cells; null before a grade, or `invalid`."
           },
           "prefix": {
             "anyOf": [
@@ -298,7 +298,7 @@
                 "type": "null"
               }
             ],
-            "description": "The provider's prefix-cache reading of `tokens.input`; null beside a null `tokens`."
+            "description": "The prefix-cache reading of `tokens.input`; null beside `tokens`."
           },
           "refused_parameter": {
             "anyOf": [
@@ -309,11 +309,11 @@
                 "type": "null"
               }
             ],
-            "description": "The request parameter the endpoint refused, where `end` is `refused`; null on every other arm.",
+            "description": "The parameter the endpoint refused, where `end` is `refused`.",
             "title": "Refused Parameter"
           },
           "role": {
-            "description": "What the arm IS in this round: its origin, one of its proposals, or a `parent` re-read on its cells as a reference — never one of the round's proposals, whatever round `arm` names.",
+            "description": "The origin, a proposal, or a `parent` re-read as a reference on its cells.",
             "enum": [
               "origin",
               "panel",
@@ -326,12 +326,12 @@
             "$ref": "#/components/schemas/ArmSamples"
           },
           "sp_hash": {
-            "description": "This arm's id, what it sends (the archive's `prompt_fields_id`; its address is `config_key`). Not a key: a re-proposed configuration shares it across rounds. Empty before it is measured.",
+            "description": "What it sends; not a key, a re-proposal shares it. Empty before measured.",
             "title": "Sp Hash",
             "type": "string"
           },
           "state": {
-            "description": "Where the arm's walk stands: proposed, being measured, or ended — cut short against it, or measured.",
+            "description": "Where the arm's walk stands: proposed, being measured, or ended.",
             "enum": [
               "proposed",
               "measuring",
@@ -350,7 +350,7 @@
                 "type": "null"
               }
             ],
-            "description": "What measuring it consumed, the BACKEND bucket alone, replayed rows excluded; null until its score report folds an account."
+            "description": "The BACKEND bucket, replays excluded; null until a report folds."
           },
           "verify": {
             "anyOf": [
@@ -372,7 +372,7 @@
                 "type": "null"
               }
             ],
-            "description": "This arm (`b`) over the individual it was judged against (`a`), on the cells both scored. Null on the origin and until the election stamps it."
+            "description": "Over the individual it was judged against; null on C0."
           },
           "vs_reference_name": {
             "anyOf": [
@@ -383,12 +383,12 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `vs_reference`'s lift named: over the parent, on the cells its own reading was read on. Null beside a null `vs_reference`.",
+            "description": "SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`.",
             "readOnly": true,
             "title": "Vs Reference Name"
           },
           "walked_short": {
-            "description": "`end` names a stop of its walk, for it or against it: false on an `invalid` arm, which never started one.",
+            "description": "`end` names a stop of its walk; false on `invalid`, which never started.",
             "title": "Walked Short",
             "type": "boolean"
           }
@@ -419,7 +419,7 @@
       },
       "ArmSamples": {
         "additionalProperties": false,
-        "description": "The cells one arm holds, beside the walk its round asked of it: its own walk's, and those\nits race caught it up on, as its lines drew them. The one owner of its count sentence.",
+        "description": "The cells one arm holds beside the walk its round asked of it; the one owner of its count sentence.",
         "properties": {
           "cached": {
             "anyOf": [
@@ -430,7 +430,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of `scored`, how many were replayed from the archive rather than measured. Null on an arm never measured.",
+            "description": "Of `scored`, those replayed from the archive; null if never measured.",
             "title": "Cached"
           },
           "cached_share": {
@@ -442,7 +442,7 @@
                 "type": "null"
               }
             ],
-            "description": "`cached` over `scored`. Null where either is, and on a walk holding no cell.",
+            "description": "`cached` over `scored`; null where either is, or `scored` is 0.",
             "title": "Cached Share"
           },
           "caught": {
@@ -454,7 +454,7 @@
                 "type": "null"
               }
             ],
-            "description": "Of `scored`, the cells its race caught it up on past its own walk, as their lines drew them. Null on an arm never measured: unknown, never 0.",
+            "description": "Of `scored`, the cells its race caught it up on; null if never measured.",
             "title": "Caught"
           },
           "count": {
@@ -466,7 +466,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its count sentence: `value` the caption, `detail` the sentence. Null where its own walk took all it was asked and nothing was caught up, and on an arm never measured. Never whether a stop ended the walk (`walked_short`)."
+            "description": "Its count sentence: `value` the caption, `detail` the sentence."
           },
           "expected": {
             "anyOf": [
@@ -501,7 +501,7 @@
                 "type": "null"
               }
             ],
-            "description": "Cells the arm holds, those its race caught it up on past its own walk included. Null on an arm with no score report — never measured, which is not a walk of zero cells.",
+            "description": "Cells the arm holds, catch-ups included; null on an arm never measured.",
             "title": "Scored"
           }
         },
@@ -519,7 +519,7 @@
       },
       "ArmedCaps": {
         "additionalProperties": false,
-        "description": "Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order: the dashboard's, and what\n`set-limits` answers at every door once it applied.",
+        "description": "Every cap of a cycle as it binds, in `CAP_AXIS_INFO` order.",
         "properties": {
           "caps": {
             "items": {
@@ -676,7 +676,7 @@
                 "type": "null"
               }
             ],
-            "description": "Under the reading scorer's formula, which charges cost and length — so it is never the change in the hit rate."
+            "description": "Under the formula, which charges cost and length: never hit rate."
           },
           "fitness": {
             "anyOf": [
@@ -687,7 +687,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1 — in the reading scorer's unit: a `rate` where its formula is one matcher's call."
+            "description": "Mean per-row fitness in the reading scorer's unit."
           },
           "headline": {
             "description": "Which column the headline reads.",
@@ -707,10 +707,10 @@
                 "type": "null"
               }
             ],
-            "description": "The headline: this reading in its `headline` column, chosen here so no surface selects a column of its own. Stamped by :meth:`read` alone."
+            "description": "The headline: this reading in its `headline` column, chosen here."
           },
           "n": {
-            "description": "Rows carrying a verdict — a miss the prompt caused included: the population both columns are read over.",
+            "description": "Rows carrying a verdict, a prompt-caused miss included: both columns' population.",
             "title": "N",
             "type": "integer"
           },
@@ -723,7 +723,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where a layer re-elected `arm` onto its round after its selector closed it: who, and why. Null on an arm its selector picked."
+            "description": "Who re-elected `arm` past its selector, and why; else null."
           },
           "sp_hash": {
             "description": "The searchpoint scored — the archive's `prompt_fields_id`.",
@@ -838,7 +838,7 @@
       },
       "CapReading": {
         "additionalProperties": false,
-        "description": "One cap as it binds, read against its OWN book (`CAP_AXIS_INFO[axis].book`), every figure\nin the axis's wire unit.",
+        "description": "One cap as it binds, read against its own book, every figure in the axis's wire unit.",
         "properties": {
           "armed": {
             "anyOf": [
@@ -861,7 +861,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the operator asked; it differs from `armed` only where `clamped_by` says why. Null asked no cap.",
+            "description": "What the operator asked; null asked no cap.",
             "title": "Asked"
           },
           "axis": {
@@ -888,7 +888,7 @@
                 "type": "null"
               }
             ],
-            "description": "A money axis's book by part, the count its stop reads (`used` is its `counted`); null on rounds, the clock, and a replay."
+            "description": "A money axis's book by part; null on rounds, the clock and a replay."
           },
           "fill": {
             "anyOf": [
@@ -899,7 +899,7 @@
                 "type": "null"
               }
             ],
-            "description": "`used` over `armed`, where both stand (a cap of 0 is full): the one meter a surface draws.",
+            "description": "`used` over `armed`, where both stand: the one meter a surface draws.",
             "title": "Fill"
           },
           "meter": {
@@ -927,7 +927,7 @@
                 "type": "null"
               }
             ],
-            "description": "What the axis's book has used; null where it reads nothing now (no launch in flight for the clock, a replay).",
+            "description": "What the axis's book has used; null where it reads nothing now.",
             "title": "Used"
           }
         },
@@ -1006,7 +1006,7 @@
         "type": "string"
       },
       "CommandKind": {
-        "description": "A command kind: the `/commands/{kind}` path and the command log's key, one `Row` of every\nfact about it.",
+        "description": "A command kind: the `/commands/{kind}` path and the command log's key, one `Row`.",
         "enum": [
           "pause",
           "submit-arms",
@@ -1125,10 +1125,10 @@
               }
             ],
             "default": null,
-            "description": "The inner cycle an open cell runs, where a cell is a whole campaign (L4), in this cycle's sandbox; null where no open cell has named one."
+            "description": "The inner cycle an open L4 cell runs, or null."
           },
           "measurement_node": {
-            "description": "The optimizer node every scoring pass of the run runs as — origin, round, bench and verify alike — as its wiring declares it.",
+            "description": "The optimizer node every scoring pass of the run runs as.",
             "title": "Measurement Node",
             "type": "string"
           },
@@ -1199,7 +1199,7 @@
               }
             ],
             "default": null,
-            "description": "How many of `input_tokens` the PROVIDER served off its own prefix cache — a SUBSET, never an addition, and distinct from `cached`, which says OUR archive answered. Null where no breakdown was reported; 0 where one was and there was no hit.",
+            "description": "Input tokens the provider served off its prefix cache; null where unreported.",
             "title": "Cache Read Tokens"
           },
           "cached": {
@@ -1218,7 +1218,7 @@
               }
             ],
             "default": null,
-            "description": "Seconds producing this row COST, summed off `step_timings` — what the cell took when it was measured, which survives the cache stamp where a replay's own clock reads 0.0. Null where the row recorded no per-node timing.",
+            "description": "Seconds producing this row cost, summed off `step_timings`; null without them.",
             "title": "Cost S"
           },
           "fitness": {
@@ -1231,17 +1231,17 @@
               }
             ],
             "default": null,
-            "description": "The graded per-cell score `status` is the verdict OF — the same number `CellRow.fitness` carries, so a live cell shades a partial grade `status` rounds to HIT or MISS. Null on an errored row, which was never graded.",
+            "description": "The graded per-cell score `status` is the verdict of; null on an errored row.",
             "title": "Fitness"
           },
           "ground_truth": {
             "default": "",
-            "description": "Ground truth, trimmed for display. EMPTY declares a VERIFIER-GRADED row: the backend answered with a number its own verifier decided (a Harbor task's tests/test.sh, L4's outer proxies), so there is no truth for `predicted` to match and `status` carries the whole verdict. A client tells that from a broken extraction by the pair: both empty is verifier-graded, `NO_RESULT` beside a real truth is extraction.",
+            "description": "Ground truth, trimmed for display; empty declares a verifier-graded row.",
             "title": "Ground Truth",
             "type": "string"
           },
           "ground_truth_text": {
-            "description": "`ground_truth` as a surface shows it: itself, or the one sentence for a verifier-graded row (`domain/scoring.py::ground_truth_text`).",
+            "description": "`ground_truth` as a surface shows it (`scoring::ground_truth_text`).",
             "title": "Ground Truth Text",
             "type": "string"
           },
@@ -1270,13 +1270,13 @@
             "title": "Output Tokens"
           },
           "position": {
-            "description": "The sample's slot in the bank the cycle drew, which diverges from the row's position in the walk once the hard-sample sorter drives the order.",
+            "description": "The sample's slot in the bank the cycle drew, not its place in the walk.",
             "title": "Position",
             "type": "integer"
           },
           "predicted": {
             "default": "",
-            "description": "Prediction, trimmed for display. EMPTY on a verifier-graded row (see ground_truth) — the pair is both halves of a comparison nobody made there.",
+            "description": "Prediction, trimmed for display; empty on a verifier-graded row.",
             "title": "Predicted",
             "type": "string"
           },
@@ -1312,7 +1312,7 @@
               }
             ],
             "default": null,
-            "description": "The deepest pipeline node the row reached; the tape badges it. Null where the row names none.",
+            "description": "The deepest pipeline node the row reached; null where it names none.",
             "title": "Terminal Node"
           }
         },
@@ -1372,7 +1372,7 @@
       },
       "Estimate": {
         "additionalProperties": false,
-        "description": "THE estimate off cells — a level or a lift, in its unit, with its two-sided 95% interval.\nIt holds facts alone, so a stored or hashed estimate never reads a word; a surface words it\nwhere it prints it (`text`, or `band`, the interval alone), never a bound of its own.",
+        "description": "THE estimate off cells, a level or a lift in its unit with its 95% band: facts alone, worded by `text`.",
         "properties": {
           "ci_hi": {
             "anyOf": [
@@ -1394,7 +1394,7 @@
                 "type": "null"
               }
             ],
-            "description": "The 95% interval on `value`; both bounds are null where the estimate has no spread (under two cells).",
+            "description": "The 95% interval on `value`; both bounds null with no spread.",
             "title": "Ci Lo"
           },
           "form": {
@@ -1451,7 +1451,7 @@
       },
       "EstimatorSpec": {
         "additionalProperties": false,
-        "description": "How a lift's two-sided interval and test were taken, against no change; the estimate is the\nmean paired difference. The test is the measurand's: exact sign where it is declared binary.",
+        "description": "How a lift's two-sided interval and test were taken against no change: exact sign on a binary measurand.",
         "properties": {
           "alpha": {
             "title": "Alpha",
@@ -1609,7 +1609,7 @@
       },
       "ForkRemainder": {
         "additionalProperties": false,
-        "description": "What a cycle's rounds cap has left, which an offshoot takes as its own. Spend is no\nremainder: the ceiling is the campaign's, and its book already counts every cycle's.",
+        "description": "What a cycle's rounds cap has left, which an offshoot takes as its own.",
         "properties": {
           "parent_rounds": {
             "anyOf": [
@@ -1824,7 +1824,7 @@
             "description": "The same, of its held-out bench pass."
           },
           "in_flight": {
-            "description": "Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a closed round.",
+            "description": "Whether a cell of it is out now; false on a closed round.",
             "title": "In Flight",
             "type": "boolean"
           },
@@ -1837,7 +1837,7 @@
                 "type": "null"
               }
             ],
-            "description": "The bar's overlap: its rate on the read's pinned `samples=` subset where one is pinned, else `reading.on_origin_panel`. Null where it did not answer that whole set: unknown, never 0."
+            "description": "Overlap on the pinned subset, else the origin panel, or null."
           },
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
@@ -1851,7 +1851,7 @@
                 "type": "null"
               }
             ],
-            "description": "This arm's latest verify pass on the cycle's ledger, in flight or ended."
+            "description": "This arm's latest verify pass, in flight or ended."
           }
         },
         "required": [
@@ -1912,7 +1912,7 @@
             "default": null
           },
           "open_cells": {
-            "description": "The positions of this arm's cells out now, oldest first: arms walking abreast each carry their own; empty between its walks.",
+            "description": "The positions of this arm's cells out now, oldest first; empty between its walks.",
             "items": {
               "type": "integer"
             },
@@ -1948,7 +1948,7 @@
               }
             ],
             "default": null,
-            "description": "`OptSearchPoint.prompts`; with the resolved params, what a steered fork seeds from. Null until the candidate is announced.",
+            "description": "`OptSearchPoint.prompts`; null until the candidate is announced.",
             "title": "Prompts"
           },
           "reading": {
@@ -2018,7 +2018,7 @@
             "type": "string"
           },
           "pickable": {
-            "description": "Whether a press of this count is admitted now: the control applies and the run admits `set-sample-lookahead`.",
+            "description": "Whether a press of this count is admitted now.",
             "title": "Pickable",
             "type": "boolean"
           }
@@ -2064,7 +2064,7 @@
                 "type": "null"
               }
             ],
-            "description": "`full` where that many calls are out now, `part` where the gauge allows that many; null past both.",
+            "description": "`full`: that many out now; `part`: the gauge allows it.",
             "title": "Fill"
           },
           "hint": {
@@ -2078,7 +2078,7 @@
             "type": "string"
           },
           "pickable": {
-            "description": "Whether a press of this depth is admitted now: the control applies, the run admits `set-sample-lookahead` and the next walk can take that many.",
+            "description": "Whether a press of this depth is admitted now.",
             "title": "Pickable",
             "type": "boolean"
           }
@@ -2174,12 +2174,12 @@
             "$ref": "#/components/schemas/Measurand"
           },
           "p_floor": {
-            "description": "The smallest p an exact sign test can reach on the cells that differ from the null. Above the spec's `alpha`, `side` is `spans` whatever the interval says.",
+            "description": "The least p an exact sign test reaches on the differing cells.",
             "title": "P Floor",
             "type": "number"
           },
           "p_value": {
-            "description": "The Student-t p, never below `p_floor`: where the two are equal the floor binds, and the cells that differ are what limits the claim.",
+            "description": "The Student-t p, never below `p_floor`.",
             "title": "P Value",
             "type": "number"
           },
@@ -2380,7 +2380,7 @@
       },
       "NextAct": {
         "additionalProperties": false,
-        "description": "A remedy past a stop or a refusal: a *kind* a door presses and the one payload field it\nfills (dotted into a model); with no kind, a declared *field* the operator sets; or a file it\n*reads*. *value* is the JSON scalar a `start-run`'s field takes, sent as typed; any other act's\ndescribes what goes in the field. Each door words its own spelling from it:\nthe terminal its verb and flag (`views/render/phase.py::acts_line`), the API and the webapp the\nkind, MCP the tool of that name; so no sentence beside it names a verb or a flag. A field its\nkind's payload lacks is refused by the gate's refusal-words check.",
+        "description": "A remedy past a stop or refusal: a kind and its one payload field, a field, or a file it reads.",
         "properties": {
           "field": {
             "default": "",
@@ -2416,13 +2416,13 @@
         "description": "One optimizer node's call in one round: what it was asked, what it answered and what that cost.",
         "properties": {
           "asked_model": {
-            "description": "The model the call asked for, its routing suffix kept: `config`'s, else the provider's echo; empty where neither names one",
+            "description": "The model the call asked for, suffix kept; empty where none names one.",
             "title": "Asked Model",
             "type": "string"
           },
           "config": {
             "additionalProperties": true,
-            "description": "The config the call ASKED for — the only place a model's routing suffix survives.",
+            "description": "The config the call asked for: its model's routing suffix kept.",
             "title": "Config",
             "type": "object"
           },
@@ -2460,7 +2460,7 @@
                 "type": "null"
               }
             ],
-            "description": "The provider's echo of the model that answered, which a gateway returns without its routing suffix.",
+            "description": "The provider's echo of the model that answered, suffix dropped.",
             "title": "Model"
           },
           "output": {
@@ -2475,10 +2475,10 @@
                 "type": "null"
               }
             ],
-            "description": "The provider's prefix-cache reading of `usage` — `replayed` where our own reuse cache answered and the counts are the banked call's."
+            "description": "The provider's prefix-cache reading of `usage`, or `replayed`."
           },
           "schema_repair_errors": {
-            "description": "Each attempt re-asked past; non-empty means a second round-trip was paid.",
+            "description": "Each attempt re-asked past; non-empty paid twice.",
             "items": {
               "$ref": "#/components/schemas/RepairAttempt"
             },
@@ -2498,7 +2498,7 @@
                 "type": "null"
               }
             ],
-            "description": "`usage`'s input and output tokens summed; null where the provider reported none",
+            "description": "`usage`'s input plus output tokens; null where unreported.",
             "title": "Tokens Total"
           },
           "usage": {
@@ -2587,7 +2587,7 @@
                 "type": "null"
               }
             ],
-            "description": "The model's own thinking, where the provider returned one. For a human reader only: nothing derives, scores, sorts or gates on it.",
+            "description": "The model's own thinking, where returned; for a human reader only.",
             "title": "Reasoning"
           },
           "response": {
@@ -2726,7 +2726,7 @@
             "$ref": "#/components/schemas/RoundAdvance"
           },
           "earlier": {
-            "description": "Each earlier pick on the line over C0 on the same panel, oldest first.",
+            "description": "Each earlier pick over C0 on the panel, oldest first.",
             "items": {
               "$ref": "#/components/schemas/PairedReading"
             },
@@ -2735,7 +2735,7 @@
           },
           "lead": {
             "$ref": "#/components/schemas/PairedReading",
-            "description": "The standing pick (`b`) over C0 (`a`) on the origin panel, in report scope. `bought` on each member is what this round paid to put it back on the whole panel."
+            "description": "The standing pick (`b`) over C0 (`a`) on the origin panel."
           },
           "positions": {
             "items": {
@@ -2746,10 +2746,10 @@
           },
           "stall": {
             "$ref": "#/components/schemas/StallEffect",
-            "description": "What `advance` does to the stall clock L1 patience, `rounds_without_advance` and the life bank read, stamped at the close under `not_separated_stall`."
+            "description": "What `advance` does to the stall clock, under `not_separated_stall`."
           },
           "triggered": {
-            "description": "Every arm off the line a `PanelTrigger` fired for this cycle, by first walk. It moves no `advance`.",
+            "description": "Arms off the line a trigger fired for; no `advance`.",
             "items": {
               "$ref": "#/components/schemas/TriggeredReading"
             },
@@ -2765,7 +2765,7 @@
                 "type": "null"
               }
             ],
-            "description": "The standing pick (`b`) over the pick before it on the line (`a`), on the same panel: the cells it gained and lost against the last pick it displaced. Null where that pick is C0, which `lead` reads, or where the line went unread. It moves no `advance`."
+            "description": "The pick (`b`) over the one before it (`a`)."
           }
         },
         "required": [
@@ -2815,7 +2815,7 @@
                 "type": "null"
               }
             ],
-            "description": "Under the reading scorer's formula, which charges cost and length — so it is never the change in the hit rate."
+            "description": "Under the formula, which charges cost and length: never hit rate."
           },
           "fitness": {
             "anyOf": [
@@ -2826,10 +2826,10 @@
                 "type": "null"
               }
             ],
-            "description": "Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1 — in the reading scorer's unit: a `rate` where its formula is one matcher's call."
+            "description": "Mean per-row fitness in the reading scorer's unit."
           },
           "n": {
-            "description": "Rows carrying a verdict — a miss the prompt caused included: the population both columns are read over.",
+            "description": "Rows carrying a verdict, a prompt-caused miss included: both columns' population.",
             "title": "N",
             "type": "integer"
           }
@@ -2928,7 +2928,7 @@
         "type": "object"
       },
       "PanelTrigger": {
-        "description": "Why an arm off the line is read on the origin panel: a monitoring call, except under the\nelection's ``vote: overlap``, where it is the verdict: only an arm it seats there is electable.",
+        "description": "Why an arm off the line is read on the origin panel; under ``vote: overlap`` it seats the electable.",
         "enum": [
           "n_min"
         ],
@@ -3009,7 +3009,7 @@
       },
       "ProducerReading": {
         "additionalProperties": false,
-        "description": "One cycle's producer as served: its state and its two server-measured clocks. Its words are\n`PRODUCER_STATE_INFO[state]`, pinned where its tone is loud enough (`producer_row`).",
+        "description": "One cycle's producer as served: its state and its two server-measured clocks.",
         "properties": {
           "appending": {
             "description": "That process is walking the loop, so the transient indicators are live.",
@@ -3017,7 +3017,7 @@
             "type": "boolean"
           },
           "attached": {
-            "description": "A process holds this cycle — running it, or launching it (`claimed`) — so the cycle is neither deleted, compacted, resumed nor billed by a second party.",
+            "description": "A process holds this cycle, running or launching it.",
             "title": "Attached",
             "type": "boolean"
           },
@@ -3030,7 +3030,7 @@
                 "type": "null"
               }
             ],
-            "description": "Seconds since the last ledger record that was not a heartbeat; null unless appending.",
+            "description": "Seconds since the last non-heartbeat record, or null.",
             "title": "Silent For S"
           },
           "state": {
@@ -3186,13 +3186,13 @@
             "type": "object"
           },
           "message": {
-            "description": "The sentence an operator reads, naming its remedy and the Account tab it lives in, where it names one; never a verb or a flag, which its acts carry.",
+            "description": "The sentence an operator reads, naming its remedy; never a verb or flag.",
             "title": "Message",
             "type": "string"
           },
           "next_acts": {
             "default": [],
-            "description": "The acts past it, as a stop's: each door spells one its own way (the terminal's verb and flag, the browser's control, the MCP tool its kind names).",
+            "description": "The acts past it, as a stop's; each door spells its own.",
             "items": {
               "$ref": "#/components/schemas/NextAct"
             },
@@ -3201,7 +3201,7 @@
           },
           "notes": {
             "default": [],
-            "description": "What the refusal's path left past its sentence, each line as said (a fork stub its withdrawal kept, the datasets a name could have been).",
+            "description": "What the refusal's path left past its sentence, each line as said.",
             "items": {
               "type": "string"
             },
@@ -3252,7 +3252,7 @@
                 "type": "null"
               }
             ],
-            "description": "Its own account: ``reasoning`` beside ``output`` tells reasoning that spent the budget from a runaway answer. Null where the provider reported none."
+            "description": "Its own token account; null where the provider reported none."
           }
         },
         "required": [
@@ -3293,7 +3293,7 @@
         "description": "The rounds a round-scoped surface may show.",
         "properties": {
           "completed": {
-            "description": "Rounds that closed WITH measurements, in round order. A round that closed before it measured anything has no searchpoint to show and is not listed.",
+            "description": "Rounds that closed WITH measurements, in round order.",
             "items": {
               "type": "integer"
             },
@@ -3309,7 +3309,7 @@
                 "type": "null"
               }
             ],
-            "description": "The round in flight; null where no producer is appending, on a replay, and once that round is in `completed` — `current_round` lingers after a stop.",
+            "description": "The round in flight; null with no producer appending, or once completed.",
             "title": "Live"
           },
           "unfiled": {
@@ -3321,7 +3321,7 @@
                 "type": "null"
               }
             ],
-            "description": "`current_round` while no round file holds it (its arms are its candidates).",
+            "description": "`current_round` while no round file holds it.",
             "title": "Unfiled"
           }
         },
@@ -3334,7 +3334,7 @@
         "type": "object"
       },
       "RoundEnding": {
-        "description": "How a round's election ended: on the origin round 0 adopts, on the arm it crowned, on its\nuncrowned leader the line moved to, held on its parent, or on the arm a layer re-elected.",
+        "description": "How a round's election ended: adopted origin, crowned, moved uncrowned, held, or re-elected by a layer.",
         "enum": [
           "adopted",
           "crowned",
@@ -3368,7 +3368,7 @@
                 "type": "null"
               }
             ],
-            "description": "How round 0 reads as a start: no reply right, no reply wrong, else read paired against its constant-answer floor, `warn` where the floor is above it. Null on every later round, on a fitness no cell reads right on, and where answers are no repeated label."
+            "description": "Round 0 read against its constant-answer floor; null where none."
           },
           "reading": {
             "anyOf": [
@@ -3379,7 +3379,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the grade is not healthy, in words; null on `healthy` and on `unmeasured`."
+            "description": "Why the grade is not healthy; null if `healthy`/`unmeasured`."
           }
         },
         "required": [
@@ -3392,7 +3392,7 @@
       },
       "RunAdmission": {
         "additionalProperties": false,
-        "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its\nreader's kinds joined.",
+        "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its reader's kinds.",
         "properties": {
           "label": {
             "anyOf": [
@@ -3430,7 +3430,7 @@
               },
               "type": "object"
             },
-            "description": "What the offered start or resume sends beside the address, as served.",
+            "description": "What the offered start or resume sends, as served.",
             "title": "Payload",
             "type": "object"
           },
@@ -3454,10 +3454,10 @@
                 "type": "null"
               }
             ],
-            "description": "How the last claim ended before any run; null once a later job claims it."
+            "description": "How the last claim ended before a run; null once a job claims."
           },
           "stop_acts": {
-            "description": "The acts past the stop its reader files; no `start-run` where launch refuses.",
+            "description": "Acts past the stop its reader files, `start-run` if admitted.",
             "items": {
               "$ref": "#/components/schemas/NextAct"
             },
@@ -3478,7 +3478,7 @@
       },
       "RunLimits": {
         "additionalProperties": false,
-        "description": "A cycle's limits: its launch's wiring and every standing patch, folded in order of arrival\n(`CycleState.limits`).",
+        "description": "A cycle's limits: its launch's wiring and every standing patch, folded in arrival order.",
         "properties": {
           "budget": {
             "$ref": "#/components/schemas/Budget",
@@ -3493,7 +3493,7 @@
           },
           "overshoot": {
             "default": false,
-            "description": "Whether a call holds its node's mean billed cost in the run rather than its worst case, a bill past it drawn on the run's hold (`set-limits --overshoot`).",
+            "description": "Whether a call holds its node's mean billed cost rather than its worst case.",
             "title": "Overshoot",
             "type": "boolean"
           }
@@ -3583,7 +3583,7 @@
         "description": "Every sample a closed round measured, in id order: the set a sample-set picker offers.",
         "properties": {
           "first_measured": {
-            "description": "The same samples in the order the rounds first measured them: a trajectory's columns.",
+            "description": "The same samples in the order the rounds first measured them.",
             "items": {
               "type": "integer"
             },
@@ -3613,14 +3613,14 @@
       },
       "SampleLookahead": {
         "additionalProperties": false,
-        "description": "The sample look-ahead: the depth per candidate and the candidates at once in force, the\ngauge of calls held ahead, and what its control offers. A replay takes no armed control, so it\nreads one at a time and nothing armed.",
+        "description": "The sample look-ahead in force, its gauge of calls held ahead, and what its control offers.",
         "properties": {
           "abreast": {
             "$ref": "#/components/schemas/LookaheadAbreast",
-            "description": "How many candidates send ahead at once, counted from the one deciding: a count, or `all`."
+            "description": "How many candidates send ahead at once: a count, or `all`."
           },
           "abreasts": {
-            "description": "Each count of candidates at once the control draws, 1 to `ceiling`, then `all` where `ceiling` exceeds 1.",
+            "description": "Each count drawn, 1 to `ceiling`, then `all`.",
             "items": {
               "$ref": "#/components/schemas/LookaheadAbreastStep"
             },
@@ -3636,7 +3636,7 @@
                 "type": "null"
               }
             ],
-            "description": "How many more cells the spend limits admit, worded, where money and not the armed depth holds the walk; null where it does not.",
+            "description": "More cells the spend limits admit, where money holds the walk.",
             "title": "Affordable"
           },
           "allowed": {
@@ -3663,7 +3663,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the auto-arm switch is shut: `one_at_a_time` where holding calls ahead does not apply to this backend at all, `settled` once the cycle has, `followed` where an inner run follows its enclosing run's Max speed. A mode, not a press, so a paused run takes it for its relaunch; null where offered.",
+            "description": "Why the auto-arm switch is shut; null where offered.",
             "title": "Auto Refusal"
           },
           "ceiling": {
@@ -3680,11 +3680,11 @@
                 "type": "null"
               }
             ],
-            "description": "What each call out holds of the ceiling; null where no book binds.",
+            "description": "What each call out holds of the ceiling; null if unbound.",
             "title": "Cell Reserve Usd"
           },
           "depths": {
-            "description": "Each depth the control draws, 1 to `ceiling`, then `max` where `ceiling` exceeds 1.",
+            "description": "Each depth the control draws, 1 to `ceiling`, then `max`.",
             "items": {
               "$ref": "#/components/schemas/LookaheadDepth"
             },
@@ -3692,17 +3692,17 @@
             "type": "array"
           },
           "flight": {
-            "description": "The look-ahead now in one line: calls out, both axes in force and their scope, the calls cut so far.",
+            "description": "The look-ahead now in one line.",
             "title": "Flight",
             "type": "string"
           },
           "in_flight": {
-            "description": "Calls out now on the backend, every run's in this process; 0 once no producer is appending.",
+            "description": "Calls out now on the backend, every run's in this process.",
             "title": "In Flight",
             "type": "integer"
           },
           "max_speed": {
-            "description": "Both axes at their right end, `max` per candidate and `all` candidates: the Max speed switch, which no press stores apart from them.",
+            "description": "Both axes at their right end: the Max speed switch.",
             "title": "Max Speed",
             "type": "boolean"
           },
@@ -3718,7 +3718,7 @@
           },
           "pressed": {
             "$ref": "#/components/schemas/LookaheadCells",
-            "description": "The depth the control shows pressed: `max` where the ceiling is armed by name, else the armed request bounded by `ceiling`."
+            "description": "The depth shown pressed, bounded by `ceiling`."
           },
           "scope": {
             "anyOf": [
@@ -3729,11 +3729,11 @@
                 "type": "null"
               }
             ],
-            "description": "What the depth in force holds and until when; null where the auto-arm switch is shut (`auto_refusal` says why).",
+            "description": "What the depth in force holds and until when; null where auto is shut.",
             "title": "Scope"
           },
           "scoring_now": {
-            "description": "Whether a walk holds or admits any call now; otherwise `most` speaks for the next round alone.",
+            "description": "Whether a walk holds or admits any call now.",
             "title": "Scoring Now",
             "type": "boolean"
           },
@@ -3746,7 +3746,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why no deeper press than `depth` is admitted now, worded: the backend's ceiling, the cycle settled, an enclosing run's Max speed, no run to hold calls for, money, or the stop rules; null where a deeper one is.",
+            "description": "Why no deeper press is admitted now, worded; null where one is.",
             "title": "Shallow"
           }
         },
@@ -3801,10 +3801,10 @@
       },
       "SampleWalk": {
         "additionalProperties": false,
-        "description": "The scoring walk of the arm being measured, plus a cursor: the cells it took, then those\nout. A race re-chooses its untaken rows at each decision, so nothing past the cells out is\nserved as promised.",
+        "description": "The measured arm's walk: the cells it took, then those out; nothing past them is promised.",
         "properties": {
           "cursor": {
-            "description": "Where the walk stands in `ids`: the cell in flight, else the one after the last taken.",
+            "description": "The cell in flight in `ids`, else the one after the last taken.",
             "title": "Cursor",
             "type": "integer"
           },
@@ -3872,7 +3872,7 @@
                 "type": "null"
               }
             ],
-            "description": "Seconds until the cooldown ends; 0 once it has, where one send probes.",
+            "description": "Seconds until the cooldown ends; 0 once it has.",
             "title": "Resumes In S"
           }
         },
@@ -3887,7 +3887,7 @@
       },
       "ServedDashboard": {
         "additionalProperties": false,
-        "description": "A cycle's dashboard as it is SERVED: the fold's facts, and beside them what only the\nserving seam can say — the run phase and its producer, the controls armed now, the campaign's\nown meter, and every reading a surface would otherwise decide for itself. Nothing here reaches\ndisk, and every field is required: one builder (``_serve``) states them all, for the head and\nfor a replay alike. What the banked state holds as an INPUT to one of those readings\n(``LiveDashboard``'s own fields) is not served beside it.",
+        "description": "A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required.",
         "properties": {
           "active": {
             "anyOf": [
@@ -3898,11 +3898,11 @@
                 "type": "null"
               }
             ],
-            "description": "The node running now: the newest open call's, else the newest open phase's; null unless the cycle is appending."
+            "description": "The node running now; null unless the cycle is appending."
           },
           "admission": {
             "$ref": "#/components/schemas/RunAdmission",
-            "description": "The verb the run control offers now, its campaign's refusal joined (`admission.py::admitted`), or the sentence where it offers none."
+            "description": "The verb the run control offers now, or why it offers none."
           },
           "at_offset": {
             "default": -1,
@@ -3940,7 +3940,7 @@
                 "type": "null"
               }
             ],
-            "description": "The rows the line's bench passes send, where they all send one count; null where none ran or they differ.",
+            "description": "The rows every bench pass sends; null where none ran or they differ.",
             "title": "Bench Line N"
           },
           "campaign_id": {
@@ -3948,7 +3948,7 @@
             "type": "string"
           },
           "cap_lines": {
-            "description": "Beside `metered_line`: the rows of `caps` a money cap bounds, its book's count by part; empty where nothing is capped and on a replay.",
+            "description": "The rows of `caps` a money cap bounds; empty where none is.",
             "items": {
               "type": "string"
             },
@@ -3957,7 +3957,7 @@
           },
           "caps": {
             "$ref": "#/components/schemas/ArmedCaps",
-            "description": "Every cap of `run_limits.budget` read against its own book (`armed_caps`); on a replay, the caps it stood under and no book read."
+            "description": "Every cap of `run_limits.budget` read against its own book."
           },
           "composite_fitness_anchors": {
             "anyOf": [
@@ -3971,7 +3971,7 @@
                 "type": "null"
               }
             ],
-            "description": "The level each anchored dial in it is read against, by term.",
+            "description": "Each anchored dial's level, by term.",
             "title": "Composite Fitness Anchors"
           },
           "composite_fitness_formula": {
@@ -3998,7 +3998,7 @@
                 "type": "null"
               }
             ],
-            "description": "`composite_fitness_formula` as `{term: weight}`, where it IS an anchored criterion — what a scoring form's dials seed from. Null says the formula cannot carry them, so the form opens on its expression rather than guessing.",
+            "description": "An anchored formula's `{term: weight}`.",
             "title": "Composite Fitness Weights"
           },
           "current_query_payload": {
@@ -4044,7 +4044,7 @@
                 "type": "null"
               }
             ],
-            "description": "What an offshoot of this cycle starts under; null on a replay."
+            "description": "What an offshoot of this cycle starts under."
           },
           "held_call": {
             "anyOf": [
@@ -4055,10 +4055,10 @@
                 "type": "null"
               }
             ],
-            "description": "The call holding the walk and for how long (`held_call`); null until a call has run past `CALL_HOLDS_AFTER_S`, and where its cell is unknown."
+            "description": "The call holding the walk and for how long (`held_call`)."
           },
           "line": {
-            "description": "The cycle's candidate line, read across its fork chain: every closed round's arms in round order, then the round in flight's while no round file holds it; an arm the tree tags `superseded` is off it. The bars, the tree strip and the chart are views of it.",
+            "description": "The cycle's candidate line, read across its fork chain.",
             "items": {
               "$ref": "#/components/schemas/LineArm"
             },
@@ -4067,14 +4067,14 @@
           },
           "line_count": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The masthead's CANDIDATES figure: the proposals of `line` scored so far, counted over the whole line whether or not `series_held` elides its closed arms."
+            "description": "The masthead's CANDIDATES figure over the whole line."
           },
           "line_replayed": {
             "$ref": "#/components/schemas/Figure",
-            "description": "The arms of `line` carrying a replayed cell, as N of its M; no value at none."
+            "description": "The arms of `line` carrying a replayed cell, as N of its M."
           },
           "live": {
-            "description": "Whether a producer is appending to the cycle now; false on a replay at a moment (`at`). The one liveness: `active`, `walk` and `round_axis.live` follow it.",
+            "description": "Whether a producer is appending now: the one liveness the others follow.",
             "title": "Live",
             "type": "boolean"
           },
@@ -4090,7 +4090,7 @@
             "type": "string"
           },
           "metered_line": {
-            "description": "This cycle's spend in the campaign's meter, capped or not, a replay included — `domain/money_text.py::metered_line`, the CLI's stop line.",
+            "description": "This cycle's spend in the campaign's meter, the CLI's stop line.",
             "title": "Metered Line",
             "type": "string"
           },
@@ -4103,7 +4103,7 @@
                 "type": "null"
               }
             ],
-            "description": "The arm a surface following the run shows (`_observed`); null before any arm exists."
+            "description": "The arm a surface following the run shows (`_observed`)."
           },
           "overlap_line": {
             "anyOf": [
@@ -4114,7 +4114,7 @@
                 "type": "null"
               }
             ],
-            "description": "The newest overlap line that was read (its round's `panel_reading`) — the one set of cells its members' rates may be set side by side on; served whole, `rounds` elided or not."
+            "description": "The newest overlap line that was read, served whole."
           },
           "overshot": {
             "anyOf": [
@@ -4125,10 +4125,10 @@
                 "type": "null"
               }
             ],
-            "description": "The cycle's calls billed past their hold (`run_limits.overshoot`), off the account's charge book; null on a replay, which reads none."
+            "description": "The cycle's calls billed past their hold; null on a replay."
           },
           "pausing_note": {
-            "description": "What a pause asked now waits on, as one sentence: the optimizer's step by its served name, else the loop's `phase` worded (`PHASE_PAUSE_WORDS`).",
+            "description": "What a pause asked now waits on, as one sentence.",
             "title": "Pausing Note",
             "type": "string"
           },
@@ -4164,11 +4164,11 @@
           },
           "run_limits": {
             "$ref": "#/components/schemas/RunLimits",
-            "description": "What binds the cycle (`CampaignStore.run_limits`): its launch's limits, its standing budget and its campaign's ceiling laid over; a next launch's budget where none runs."
+            "description": "What binds the cycle (`CampaignStore.run_limits`)."
           },
           "run_phase": {
             "$ref": "#/components/schemas/RunPhase",
-            "description": "The cycle's phase, derived at the read (`derive_run_state`) — never the runner's own `declared_phase`, which says `running` forever after a kill."
+            "description": "The cycle's phase, derived at the read, never the runner's declared one."
           },
           "said": {
             "anyOf": [
@@ -4179,23 +4179,23 @@
                 "type": "null"
               }
             ],
-            "description": "The run's pinned line (`run_said`), its producer among the rows; null where nothing needs the operator."
+            "description": "The run's pinned line (`run_said`); null where nothing needs the operator."
           },
           "sample_coverage": {
             "$ref": "#/components/schemas/SampleCoverage"
           },
           "series_held": {
-            "description": "The asker named this `series_version` as the one it holds: `rounds` is empty and `line` holds the round in flight's arms alone, so no frame re-sends a closed round.",
+            "description": "The asker holds this `series_version`: closed rounds are not re-sent.",
             "title": "Series Held",
             "type": "boolean"
           },
           "series_version": {
-            "description": "The closed series' version: `rounds`, their arms of `line` and the ids of the pinned `samples=` set, never the rates read on it, so a held series reads no subset.",
+            "description": "The closed series' version, never the rates read on it.",
             "title": "Series Version",
             "type": "string"
           },
           "skip_refusal": {
-            "description": "Why `skip-searchpoint` is refused, off the run (`RunState`), which no campaign moves, and its reader (`command_kinds.py::filable`); empty where it is admitted.",
+            "description": "Why `skip-searchpoint` is refused; empty where it is admitted.",
             "title": "Skip Refusal",
             "type": "string"
           },
@@ -4204,7 +4204,7 @@
           },
           "spend_metered": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "The cycle's spend under the campaign's ceiling meter, a manifest fact no ledger record carries."
+            "description": "The cycle's spend under the campaign's ceiling meter."
           },
           "stop": {
             "anyOf": [
@@ -4215,7 +4215,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the cycle reads `paused` or `terminal` — what caused it, the stop it was left on and what said so (`RunState.stop`); null in every other phase."
+            "description": "Why the cycle reads `paused` or `terminal`; null otherwise."
           },
           "successor": {
             "anyOf": [
@@ -4226,7 +4226,7 @@
                 "type": "null"
               }
             ],
-            "description": "The fork a supersede moved this cycle's line to, its cycle id the `value`: what runs now runs there. Null where the line is its own."
+            "description": "The fork a supersede moved this line to; null where it is its own."
           },
           "walk": {
             "anyOf": [
@@ -4237,7 +4237,7 @@
                 "type": "null"
               }
             ],
-            "description": "The scoring walk in flight; null where no producer is appending, and on a replay."
+            "description": "The scoring walk in flight; null with no producer appending."
           }
         },
         "required": [
@@ -4286,7 +4286,7 @@
       },
       "ServedRound": {
         "additionalProperties": false,
-        "description": "A closed round as a dashboard serves it, read off its close: its arms, its election and its\nhealth, each number an arm's own, and every reading derived across the line beside them.",
+        "description": "A closed round as a dashboard serves it: its arms, its election and its health.",
         "properties": {
           "candidates": {
             "items": {
@@ -4305,7 +4305,7 @@
               }
             ],
             "default": null,
-            "description": "The reading the round was decided on, worded (`decided_text`): its pair, or the rule a ranking selector ranked by; null where its selector banks no reading.",
+            "description": "The reading the round was decided on, worded; null where none is banked.",
             "title": "Decided On"
           },
           "ending": {
@@ -4317,7 +4317,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the round ended on `leading` (`Election.ending`); `adopted` at round 0; null where the round holds no election."
+            "description": "How the round ended on `leading`; null where it holds no election."
           },
           "health": {
             "$ref": "#/components/schemas/RoundHealth"
@@ -4331,7 +4331,7 @@
                 "type": "null"
               }
             ],
-            "description": "This round's promotion over the parent it beat, each read on every row it met in the cycle on the `LevelSeries`' one scale, its later rows as parent included: the lift that held beside the one it was crowned on. Null on a round that promoted nothing."
+            "description": "This round's promotion read on every row it met; null if none."
           },
           "leading": {
             "anyOf": [
@@ -4342,7 +4342,7 @@
                 "type": "null"
               }
             ],
-            "description": "The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the leader the line moved to, on a held round the challenger `decided_on` reads, at round 0 the origin. `panel_precision` is measured on it. Null where the selector could read no arm."
+            "description": "The one arm this round is read off, as its selector named it."
           },
           "measured": {
             "description": "The samples `selection` holds, each once, in id order.",
@@ -4383,7 +4383,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which lever `panel_precision` calls for, null where it is.",
+            "description": "The lever `panel_precision` calls for.",
             "title": "Panel Precision Verdict"
           },
           "panel_reading": {
@@ -4401,7 +4401,7 @@
             "type": "array"
           },
           "selection_movement": {
-            "description": "How each sample of `selection` moved against the round before it that measured any, position for position with `selection` (`sample_movements`).",
+            "description": "How each `selection` sample moved since measured.",
             "items": {
               "enum": [
                 "new",
@@ -4979,7 +4979,7 @@
         "description": "An L1 output that broke a parse-time invariant, scoring its candidate a synthetic zero.",
         "properties": {
           "allowed": {
-            "description": "The accept-set the validator checked against. Empty list when the failure is mode-based (parse error, forbidden axis) rather than membership-based.",
+            "description": "The accept-set checked against; empty on a mode-based failure.",
             "items": {
               "type": "string"
             },
@@ -4995,14 +4995,14 @@
                 "type": "null"
               }
             ],
-            "description": "The parameter path that failed, ``{node_name}.{param}`` (e.g. ``llm_only.model``), or ``l1_generate.output`` for a parse or shape failure of the generator's own output; null on a whole-candidate verdict (a no-op, duplicate or repeat mutation), which no one axis carries.",
+            "description": "The failed path ``{node}.{param}``; null on a whole-candidate verdict.",
             "title": "Axis"
           },
           "reason": {
             "$ref": "#/components/schemas/ValidationReason"
           },
           "value": {
-            "description": "The offending value as rendered for the prompt; truncated to ≤300 chars for raw LLM output. Always a string — original type is encoded into the rendering when relevant.",
+            "description": "The offending value as rendered for the prompt, at most 300 characters.",
             "title": "Value",
             "type": "string"
           }
@@ -5068,7 +5068,7 @@
                 "type": "null"
               }
             ],
-            "description": "How a `failed` pass reads, so why it ended without a reading; null otherwise."
+            "description": "How a `failed` pass reads; null otherwise."
           },
           "kind": {
             "$ref": "#/components/schemas/MeasurementRole"
@@ -5082,7 +5082,7 @@
                 "type": "null"
               }
             ],
-            "description": "Fitness over the rows scored: the running value, unbanded, while `running`; the pass's reading once `done`. Null before the first row, and on a `failed` pass, which reads nothing."
+            "description": "Fitness over the rows scored; null before a row and on a failed pass."
           },
           "rows": {
             "description": "Rows the pass sends.",
@@ -5129,7 +5129,7 @@
                 "type": "null"
               }
             ],
-            "description": "`fresh` minus `recorded` on the composite, with its band under the same rule."
+            "description": "`fresh` minus `recorded` on the composite."
           },
           "fitness_difference": {
             "anyOf": [
@@ -5140,7 +5140,7 @@
                 "type": "null"
               }
             ],
-            "description": "`fresh` minus `recorded`, hit rate, with the band `held` reads. Unpaired — the two are different cells."
+            "description": "`fresh` minus `recorded`, hit rate; unpaired cells."
           },
           "fresh": {
             "$ref": "#/components/schemas/OwnLevel",
@@ -5155,7 +5155,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether the fresh cells leave the recorded hit rate standing: the 95% band of fresh minus recorded reaches 0 (Newcombe's under a two-valued fitness; a graded one reads Welch's where both sides spread, else Newcombe's construction over each side's band, a constant side's SE floored at 1/(4n)). `None`: `hard` picks sit below the level whatever the candidate is worth, and a side too short for that band (no cell two-valued, under two graded) has none; read `vs_origin` there.",
+            "description": "Whether the 95% band of fresh minus recorded reaches 0.",
             "title": "Held"
           },
           "label": {
@@ -5164,15 +5164,15 @@
           },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
-            "description": "The level on every cell a round's decision read this candidate on — its own walk and each re-score as a parent — re-read under this scorer: the number the fresh cells are a check on."
+            "description": "The level on every cell a round's decision read it on, re-read here."
           },
           "scorer_id": {
-            "description": "The grader every number here was read under. A stored copy is a cache of that reading: a reader under another grader reads the pass again, never this.",
+            "description": "The grader every number here was read under; another grader re-reads.",
             "title": "Scorer Id",
             "type": "string"
           },
           "strategy": {
-            "description": "How the fresh cells were picked: `random` from the unmeasured search split, or `hard` — its highest-δ cells first, which read BELOW the level by construction.",
+            "description": "`random` from the unmeasured split, or `hard`: highest-δ first.",
             "enum": [
               "random",
               "hard"
@@ -5182,7 +5182,7 @@
           },
           "vs_origin": {
             "$ref": "#/components/schemas/PairedReading",
-            "description": "This candidate over the campaign origin, on every cell the cycle measured both on outside the bench — the fresh ones and the overlap pass's included. `same_individual` on the origin itself."
+            "description": "Over the campaign origin, on every non-bench cell both measured."
           }
         },
         "required": [
@@ -5201,7 +5201,7 @@
       },
       "WarmingDashboard": {
         "additionalProperties": false,
-        "description": "What a cycle with no dashboard state serves, at 200 rather than 404 so a surface renders\n\"initialising\" instead of appearing offline: a cycle replayed to a moment inside the check-in\nits draft's ledger brought in has declared nothing to stand a state on (``RunWiringRecord``),\nand no other cycle is without one. The run phase is served here as everywhere — a body with none is\nwhat lets a browser invent one.",
+        "description": "A cycle with no dashboard state (replayed inside its check-in), served 200 so a surface renders \"initialising\".",
         "properties": {
           "admission": {
             "$ref": "#/components/schemas/RunAdmission"

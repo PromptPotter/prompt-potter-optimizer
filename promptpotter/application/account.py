@@ -204,17 +204,12 @@ class MeResponse(StrictModel):
     connected_accounts: list[ConnectedAccount]
     available_providers: list[str]
     capabilities: list[str]
-    filable: list[CommandKind] = Field(
-        description="The kinds this account may file (`command_kinds.py::filable`): what an act "
-        "on the account (its campaigns' lifecycle, its usage, its keys) is drawn by."
-    )
+    filable: list[CommandKind] = Field(description="The kinds this account may file (`command_kinds.py::filable`).")
     filable_refusal: Said = Field(description="What a control for a kind outside `filable` says.")
     access_state: AccessState
     terms_version: str
     terms_accepted_version: str | None
-    deletable: bool = Field(
-        description="Whether this account may delete itself: an opened account, never the host's (`delete_account`)."
-    )
+    deletable: bool = Field(description="Whether this account may delete itself: opened, never the host's.")
 
 
 def me(stores: Stores, user: User | None, *, configured: Iterable[str]) -> MeResponse:

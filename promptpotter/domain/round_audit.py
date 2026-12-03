@@ -24,10 +24,7 @@ class NodeOutput(FrozenModel):
     """What a node's call answered."""
 
     response: Any
-    reasoning: str | None = Field(
-        description="The model's own thinking, where the provider returned one. For a human "
-        "reader only: nothing derives, scores, sorts or gates on it."
-    )
+    reasoning: str | None = Field(description="The model's own thinking, where returned; for a human reader only.")
     error: str | None = Field(description="Why the call failed; null on an answered call.")
 
 
@@ -35,10 +32,7 @@ class RepairAttempt(FrozenModel):
     """One attempt a call's repair ladder re-asked past: why it stopped, what it spent, never its text."""
 
     finish_reason: str | None = Field(description="``length`` is a ``max_tokens`` hit.")
-    usage: TokenAccount | None = Field(
-        description="Its own account: ``reasoning`` beside ``output`` tells reasoning that spent "
-        "the budget from a runaway answer. Null where the provider reported none."
-    )
+    usage: TokenAccount | None = Field(description="Its own token account; null where the provider reported none.")
     chars: int = Field(description="The length of its visible content.")
     broke: str = Field(description="The schema rules it broke, and the head of what it emitted.")
 
@@ -49,30 +43,15 @@ class NodeBlock(FrozenModel):
     input: NodeInput
     output: NodeOutput
     timestamp: str
-    config: dict[str, Any] = Field(
-        description="The config the call ASKED for — the only place a model's routing suffix survives."
-    )
-    model: str | None = Field(
-        description="The provider's echo of the model that answered, which a gateway returns "
-        "without its routing suffix."
-    )
-    asked_model: str = Field(
-        description="The model the call asked for, its routing suffix kept: `config`'s, else "
-        "the provider's echo; empty where neither names one"
-    )
+    config: dict[str, Any] = Field(description="The config the call asked for: its model's routing suffix kept.")
+    model: str | None = Field(description="The provider's echo of the model that answered, suffix dropped.")
+    asked_model: str = Field(description="The model the call asked for, suffix kept; empty where none names one.")
     usage: TokenAccount | None
-    tokens_total: int | None = Field(
-        description="`usage`'s input and output tokens summed; null where the provider reported none"
-    )
-    prefix: PrefixReading | None = Field(
-        description="The provider's prefix-cache reading of `usage` — `replayed` where our own "
-        "reuse cache answered and the counts are the banked call's."
-    )
+    tokens_total: int | None = Field(description="`usage`'s input plus output tokens; null where unreported.")
+    prefix: PrefixReading | None = Field(description="The provider's prefix-cache reading of `usage`, or `replayed`.")
     duration_s: float | None
     finish_reason: str | None
-    schema_repair_errors: list[RepairAttempt] = Field(
-        description="Each attempt re-asked past; non-empty means a second round-trip was paid."
-    )
+    schema_repair_errors: list[RepairAttempt] = Field(description="Each attempt re-asked past; non-empty paid twice.")
 
 
 class RoundAudit(StrictModel):
@@ -82,9 +61,7 @@ class RoundAudit(StrictModel):
     started_at: str | None = Field(description="Null where the calls landed before the round's entry.")
     finished_at: str | None = Field(description="Null until the round closes.")
     nodes: dict[str, NodeBlock]
-    warnings: list[RoundWarningRecord] = Field(
-        description="Each self-heal the round continued past, served as its ledger record."
-    )
+    warnings: list[RoundWarningRecord] = Field(description="Each self-heal the round continued past, as its record.")
 
 
 def build_node_block(record: LLMCallRecord) -> NodeBlock:

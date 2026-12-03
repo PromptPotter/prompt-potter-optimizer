@@ -107,14 +107,6 @@ async def _preflight(backend_url: str) -> str | None:
     return await reached(backend_url)
 
 
-def _auth_token() -> str | None:
-    return settings.N8N_WEBHOOK_SECRET.get_secret_value() or None
-
-
-def _auth_scheme() -> AuthScheme:
-    return AuthScheme(N8N_WEBHOOK_HEADER, "")
-
-
 CONNECTOR = Connector(
     name="n8n",
     wire_adapter=n8n_wire_adapter,
@@ -130,6 +122,6 @@ CONNECTOR = Connector(
     identity_config=_identity_config,
     preflight=_preflight,
     endpoint=Endpoint(env_block),
-    auth_token=_auth_token,
-    auth_scheme=_auth_scheme,
+    auth_token=lambda: settings.N8N_WEBHOOK_SECRET.get_secret_value() or None,
+    auth_scheme=lambda: AuthScheme(N8N_WEBHOOK_HEADER, ""),
 )

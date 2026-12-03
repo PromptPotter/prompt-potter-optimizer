@@ -102,14 +102,6 @@ class Endpoint:
 PromptDelivery = Callable[["PipelineParams"], Delivery]
 
 
-def _in_the_request(_pipeline_params: PipelineParams) -> Delivery:
-    return "request"
-
-
-def _none_two_valued(_experiment: BaseModel | None) -> frozenset[str]:
-    return frozenset()
-
-
 def cell_envelope_of(seconds: float) -> CellEnvelopeSeconds:
     """One envelope for every cell of a backend whose cells do not vary in length."""
 
@@ -133,7 +125,7 @@ async def container_send[R](
     provider: str,
     run: Callable[[], Awaitable[R]],
     tokens: Callable[[R], TokenAccount | None],
-) -> R:
+) -> tuple[R, TokenAccount | None]:
     """One send settled on what the container reports it spent: its every attempt is the container's."""
     with admitted(label, reservation_left(), model=model, provider=provider, paid_by=key.paid_by) as admission:
         try:
@@ -143,7 +135,7 @@ async def container_send[R](
             raise
         usage = tokens(ran)
         admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
-    return ran
+    return ran, usage
 
 
 @dataclass(frozen=True)
@@ -258,11 +250,11 @@ class Connector:
     measured_unit: MeasuredUnit = "sample"
     """Declared, never sniffed off a row."""
 
-    two_valued_observations: Callable[[BaseModel | None], frozenset[str]] = _none_two_valued
+    two_valued_observations: Callable[[BaseModel | None], frozenset[str]] = lambda _experiment: frozenset()
     """Per experiment, the observation keys only 0 or 1 ever answer; filed on the draw
     (`PartitionRecord.two_valued_observations`). Unobserved is graded, never two-valued."""
 
-    prompt_delivery: PromptDelivery = _in_the_request
+    prompt_delivery: PromptDelivery = lambda _pipeline_params: "request"
     """Per run, off the params it hashes; ``artifact_body`` may never ARRIVE and owes an observation."""
 
     required_observation_keys: tuple[str, ...] = ()
@@ -388,8 +380,6 @@ class Connector:
             return unset
         if self.preflight is None:
             return None
-        import httpx
-
         base_url = self.base_url(endpoint)
         try:
             return await self.preflight(base_url)

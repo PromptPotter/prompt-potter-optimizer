@@ -53,8 +53,7 @@ async def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> Applier[ac
 
 async def terms_accepted(replaying: Replaying[AcceptTermsPayload]) -> account.TermsConsent:
     # One consent line per act: a retry writes none.
-    version = replaying.payload.version
-    return account.TermsConsent(terms_version=TERMS_VERSION, terms_accepted_version=version)
+    return account.TermsConsent(terms_version=TERMS_VERSION, terms_accepted_version=replaying.payload.version)
 
 
 async def set_api_key(dispatched: Dispatched[SetApiKeyPayload]) -> Applier[AccountKey]:

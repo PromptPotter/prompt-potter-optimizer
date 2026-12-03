@@ -119,27 +119,14 @@ class MachineStatusResponse(StrictModel):
     ceiling: int = Field(description="The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.")
     bound: SlotBound | None = Field(description="`throttle` while `capacity` is below `ceiling`; else null.")
     occupied: int = Field(description="Slots held machine-wide, whoever holds them; `running` may list fewer.")
-    running: list[MachineSlot] = Field(
-        description="The held slots this caller may see, oldest first: every slot under `MACHINE_STATUS_SCOPE=all` "
-        "or to the host, else the caller's own."
-    )
+    running: list[MachineSlot] = Field(description="Its own held slots, oldest first; all to the host or scope `all`.")
     queued: int = Field(description="Launches waiting for a slot, machine-wide; `queue` lists the caller's own.")
     busy: bool = Field(description="True iff `occupied` reaches `capacity`: a launch then queues.")
-    queue: list[MachineQueueEntry] = Field(
-        default_factory=list, description="The CALLER's own waiting launches, oldest first."
-    )
-    refused: list[MachineRefusal] = Field(
-        default_factory=list, description="The CALLER's own launches refused today, newest first."
-    )
-    unloadable: list[str] = Field(
-        default_factory=list, description="Each job file no count includes, with why it does not load."
-    )
-    unswept: list[str] = Field(
-        default_factory=list, description="Each periodic step whose last pass left a fault, with what."
-    )
-    notice: Said | None = Field(
-        description="A landing, `busy` or the caller's place in `queue`: a fact about the NEXT launch; else null."
-    )
+    queue: list[MachineQueueEntry] = Field(default_factory=list, description="Caller's waiting launches, oldest first.")
+    refused: list[MachineRefusal] = Field(default_factory=list, description="Caller's refusals today, newest first.")
+    unloadable: list[str] = Field(default_factory=list, description="Each job file no count includes, and why.")
+    unswept: list[str] = Field(default_factory=list, description="Each periodic step whose last pass left a fault.")
+    notice: Said | None = Field(description="The NEXT launch's fact: a landing, `busy` or the caller's queue place.")
 
 
 def machine_version(jobs: JobRegistry) -> tuple[object, ...]:

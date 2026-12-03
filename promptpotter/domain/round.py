@@ -60,23 +60,11 @@ _PANEL_ROLES = frozenset({MeasurementRole.OVERLAP})
 
 
 class Election(FrozenModel):
-    """What a round's selector decided over its arms, by key: its `leading` arm and how the round
-    ended on it."""
+    """What a round's selector decided over its arms: its `leading` arm and how the round ended."""
 
-    leading: ArmKey | None = Field(
-        description="The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the "
-        "leader the line moved to, on a held round the challenger that came closest on the selector's own objective, "
-        "at round 0 the origin. Rank 1 of `RoundView.candidates`. `null` where the selector could read no arm."
-    )
-    ending: RoundEnding = Field(
-        description="`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: "
-        "the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on "
-        "this round's cells; `reelected`: a layer moved the line onto `leading` after the close (`reelection`)."
-    )
-    parent: RoundArm | None = Field(
-        description="The candidate the line stood on entering the round, re-read on its cells: the arm every arm was "
-        "read against, which a held round ends on; round 0's is the origin it read."
-    )
+    leading: ArmKey | None = Field(description="The one arm this round is read off, as its selector named it, or null.")
+    ending: RoundEnding = Field(description="How the round ended on `leading`, its selector or a reelection.")
+    parent: RoundArm | None = Field(description="The candidate the line stood on entering the round, on its cells.")
     # Arms that entered the election. Zero says the proposer made no testable variant, not a stall.
     electable: int
     # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
@@ -84,11 +72,7 @@ class Election(FrozenModel):
     # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
     elects_on: DisplayMetric
     deciding_pair: PairedReading | None = Field(
-        default=None,
-        description="The reading the round was decided on: `leading` (`b`) over `parent` (`a`) "
-        "on the cells its selector paired them on; on a re-election, `leading` over the arm the "
-        "line stood on, on the cells both hold; `ranked` where its selector ranked its arms by "
-        "its own rule, which it names. Null where the selector banks none.",
+        default=None, description="The reading the round was decided on; null where none."
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None

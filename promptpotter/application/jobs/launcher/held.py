@@ -36,7 +36,6 @@ class JobSpec(LaunchedAs):
 
 
 def launched_as(stores: Stores, jobs_dir: Path, job_id: str) -> LaunchedAs:
-    """*job_id* as *stores* would act it in a process of its own."""
     return LaunchedAs(
         job_id=job_id,
         jobs_dir=jobs_dir,

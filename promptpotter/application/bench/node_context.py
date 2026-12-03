@@ -209,8 +209,6 @@ def _parents(cycle: Cycle, child: OptSearchPoint) -> list[OptSearchPoint]:
 
 
 class _BenchRead:
-    """The bench's side of a ``CycleRead``: the round it reads and the member reading it."""
-
     def __init__(self, round_: RoundContext, member: NodeMember) -> None:
         self._round = round_
         self._cycle = round_.cycle
@@ -368,8 +366,6 @@ class BenchBounds(_BenchRead, Bounds):
 
 
 class BenchTarget(_BenchRead, Target):
-    """The pipeline the run measures, as the bench resolved it."""
-
     def __init__(self, round_: RoundContext, member: NodeMember) -> None:
         super().__init__(round_, member)
         self._inner_runs: dict[str, str | None] = {}
@@ -691,8 +687,6 @@ _IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
 
 
 class BenchContext(NodeContext):
-    """The bench's ``NodeContext``, over the round it runs in."""
-
     def __init__(self, round_: RoundContext, member: NodeMember) -> None:
         self._round = round_
         self._member = member

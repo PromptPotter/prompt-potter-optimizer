@@ -160,8 +160,7 @@ def declared_selection[R: Round](rounds: Sequence[R]) -> R:
 
 
 class LineOutlay(FrozenModel):
-    """What the campaign's line had paid when a round closed, which its close stamps: the
-    denominators of its climb, the one input of the standing no close states."""
+    """What the line had paid when a round closed, stamped by its close: the denominators of its climb."""
 
     search_usd: float | None
     worked_s: float | None
@@ -181,8 +180,7 @@ class ClimbRate(NamedTuple):
 
 
 class Climb(NamedTuple):
-    """What the selection gained over C0, priced by what the line paid, and over the pick it
-    displaced; each lift's name (`lift_versus`) says the sheet its own reading was read on."""
+    """The selection's lift over C0, priced by what the line paid, and over the pick it displaced."""
 
     candidate: str
     lift: str
@@ -258,53 +256,24 @@ def _climb(standing: RunStanding) -> Climb | None:
 
 
 class RunStanding(FrozenModel):
-    """Where the run stands after a round: its selection, over whom, and how it reads against C0,
-    folded off the line's closes alone; its life bank is its reader's (`StandingRounds.lives`)."""
+    """Where the run stands after a round: its selection and how it reads against C0, off the line's closes alone."""
 
     rounds_without_advance: int
-    selection: ArmName | None = Field(
-        description="The optimizer's declared pick (`declared_selection`), as the arm it was "
-        "first measured as: the origin until a round selects. Null before round 0 closes."
-    )
+    selection: ArmName | None = Field(description="The declared pick, as first measured; null before round 0 closes.")
     reelection: Reelection | None = Field(
-        description="How a layer re-elected `selection` onto the round that picked it last; null "
-        "where that round's selector picked it."
+        description="How a layer re-elected `selection`; null where its selector did."
     )
-    changes: str = Field(
-        description="What `selection` changed, in its proposer's words (its lineage's "
-        "`changes_description`). Empty while it is the origin, which changed nothing."
-    )
-    vs_origin: PairedReading = Field(
-        description="`selection` (`b`) over C0 (`a`) on the origin panel — the newest overlap reading of that pair. "
-        "The state says why where there is none: `same_individual` while the selection is the origin."
-    )
-    vs_previous_pick: PairedReading | None = Field(
-        description="`selection` (`b`) over the declared pick it displaced (`a`), which its lineage parent is only "
-        "where the line never moved uncrowned between them, on the origin panel, from the round reading `vs_origin` "
-        "comes from (`OverlapReading.vs_previous_pick`); `vs_origin` itself where the previous pick is C0. Null while "
-        "the selection is the origin, or where that reading pairs no such two."
-    )
+    changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
+    vs_origin: PairedReading = Field(description="`selection` (`b`) over C0 (`a`): the newest origin-panel reading.")
+    # From the round reading `vs_origin` comes from (`OverlapReading.vs_previous_pick`); `vs_origin` itself where
+    # the previous pick is C0; null on the origin, or where that reading pairs no such two.
+    vs_previous_pick: PairedReading | None = Field(description="`selection` (`b`) over the pick it displaced (`a`).")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
-    improved: int = Field(
-        description="Of those, how many PROMOTED an arm. A bare point estimate (lift > 0, no "
-        "interval), so it is the promotion clock and never a result; read `advanced`."
-    )
-    advanced: int = Field(
-        description="Of those, how many closed `advanced`: their pick separated from C0 on the "
-        "origin panel — the verdict clock. Never summed with `improved`."
-    )
-    candidates_tested: int = Field(
-        description="The lift-per-candidate denominator: the proposals those rounds scored "
-        "(`Round.candidates_scored`), a re-read leader once per read."
-    )
-    search_usd: float | None = Field(
-        description="USD the SEARCH had incurred at this close, every cycle of the line read "
-        "whole (`SpendRollup.search_incurred_usd`); null on unpriced search tokens."
-    )
-    worked_s: float | None = Field(
-        description="Worked seconds of the line's launches to this close (`domain/campaign.py::worked_seconds`), the "
-        "closing launch's to now; null where no launch's endpoints parsed."
-    )
+    improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
+    advanced: int = Field(description="Of those, how many separated from C0 on the origin panel; never summed.")
+    candidates_tested: int = Field(description="Proposals those rounds scored, a re-read leader once per read.")
+    search_usd: float | None = Field(description="USD the SEARCH had incurred at this close; null on unpriced tokens.")
+    worked_s: float | None = Field(description="Worked seconds of the line's launches; null where none parsed.")
 
     @property
     def selection_name(self) -> str:
@@ -332,7 +301,7 @@ class RunStanding(FrozenModel):
 
     @property
     def climb(self) -> Climb | None:
-        """The selection's lift over C0 per search dollar, per candidate tested and per unit of worked time; ``None`` with no pair."""
+        """The selection's lift over C0 per search dollar, per candidate and per worked time; ``None`` with no pair."""
         return _climb(self)
 
     @classmethod

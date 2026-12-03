@@ -44,10 +44,7 @@ class PipelineMode(StrictModel):
 
     name: str
     steps: list[str]
-    pickable: bool = Field(
-        description="Whether `EditDraftPatch.mode` takes it: always on an upload, on a reused "
-        "dataset where its chain holds the steps."
-    )
+    pickable: bool = Field(description="`EditDraftPatch.mode` takes it: on any upload, or where its chain holds them.")
 
 
 class DraftCampaignWire(StrictModel):
@@ -55,43 +52,28 @@ class DraftCampaignWire(StrictModel):
 
     draft_id: str
     slug: str
-    sample_preview: list[dict[str, str]] = Field(
-        description="The upload's head, keyed by the RAW headers: render against `headers`."
-    )
+    sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
     n_samples: int
     scoring_matchers: list[str] = Field(description="The matchers a check-in may pick between.")
     criterion: DraftCriterion = Field(description="`config.scoring` read as the matcher and dials a check-in picks.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
-    pipeline: CampaignPipelineResponse = Field(
-        description="`GET /campaigns/{id}/pipeline`'s answer, computed from the draft."
-    )
+    pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     raw_task_description: str | None = Field(description="The task; null until one is set.")
     headers: list[str]
     column_query: str | None = Field(description="The input header; null until one is set.")
     column_ground_truth: str | None = Field(description="The target header; null until one is set.")
-    field_provenance: dict[str, Provenance] = Field(
-        description="By checklist field id. Nothing reaches mint until `confirmed`."
-    )
-    origin_prompts: dict[str, dict[str, str]] = Field(
-        description="Per active step, its starting prompt's fields by name."
-    )
+    field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
+    origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
     created_at: str
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
-    mode: str | None = Field(
-        description="The mode whose steps are `active_steps`; null where its chain is none of them."
-    )
+    mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
     dependencies: list[DraftDependency]
     readiness: OriginReadiness = Field(description="The server's mint gate, recomputed per read.")
-    launch_refusal: Refusal | None = Field(
-        description="`launch_refusal`'s refusal of Start at the declared budget; null if it admits."
-    )
+    launch_refusal: Refusal | None = Field(description="Start's refusal at the declared budget; null if it admits.")
     recap: str = Field(description="One plain sentence restating what this draft would run.")
-    setup_schema: dict[str, Any] = Field(
-        description="JSON Schema (2020-12) of the check-in's settings, a property per step, each "
-        "leaf keyed by its `EditDraftPatch` path; a `writeOnly` subtree is sent with Start only."
-    )
+    setup_schema: dict[str, Any] = Field(description="JSON Schema of the settings; a `writeOnly` subtree rides Start.")
 
 
 async def read_draft_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
@@ -121,16 +103,9 @@ class DraftReopenResponse(StrictModel):
     """A re-opened check-in: its draft and what the last resolver turn left."""
 
     draft: DraftCampaignWire
-    resolution: OriginResolution = Field(
-        description="What the last resolver turn left, as `resolve-origin` answered it."
-    )
-    resolution_pending: bool = Field(
-        description="Its task is on file and no resolver turn ever set it up: the one case a "
-        "surface sends `resolve-origin` unasked."
-    )
-    start: HeldStart | None = Field(
-        description="The Start that holds it, at its stage; set, a reopen offers no second Start."
-    )
+    resolution: OriginResolution = Field(description="What the last resolver turn left, as `resolve-origin` answered.")
+    resolution_pending: bool = Field(description="Task on file, never set up: the one case a surface resolves unasked.")
+    start: HeldStart | None = Field(description="The Start holding it; set, a reopen offers no second Start.")
 
 
 async def reopen_draft(stores: Stores, draft_id: str) -> DraftReopenResponse:

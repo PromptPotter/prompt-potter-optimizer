@@ -112,8 +112,7 @@ def _letter_judge(name: str, description: str, rubric: str, labels: tuple[str, .
                 "this cell carries no answer text — grading the absence as ungrounded would "
                 "score the sentinel, so the term is omitted instead.",
             )
-        question = judge_question(result)
-        prompt = rubric.format(question=question, predicted_answer=answer or "", trace=trace)
+        prompt = rubric.format(question=judge_question(result), predicted_answer=answer or "", trace=trace)
         return await graded(spec.stages[0], prompt, judge=name, parse=parse, to_score=to_score)
 
     return Judge(

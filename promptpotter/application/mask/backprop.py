@@ -15,8 +15,7 @@ NodeKey = tuple[str, int]
 
 @dataclass(frozen=True)
 class NodeStats:
-    """``visits`` is the size of the subtree rooted here, across every fork; ``valued`` the nodes
-    in it whose θ differences."""
+    """``visits``: the subtree rooted here, across every fork; ``valued``: its nodes whose θ differences."""
 
     cycle_id: str
     round: int
@@ -100,9 +99,8 @@ def _ancestors(stats: dict[NodeKey, NodeStats], spine: list[SpineCycle], node: N
 def select_branch_round(
     spine: list[SpineCycle], *, cycle_id: str, current_round: int, origin_id: str, changing: bool
 ) -> int | ForkDecline:
-    """The node a fork stands on, the current one or an ancestor, in the current cycle's
-    coordinates, else why none may. A fork carrying no change stands only on a promoted
-    individual the line does not stand on now: anything else replays what it left."""
+    """The node a fork stands on (current or an ancestor, in this cycle's coordinates), else why none may. A
+    change-less fork stands only on a promoted individual the line does not stand on now, else it replays."""
     stats = accumulate_node_stats(spine)
     qs = {key: q for key, s in stats.items() if (q := s.q) is not None}
     node: NodeKey = (cycle_id, current_round)

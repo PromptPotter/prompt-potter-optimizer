@@ -11,7 +11,7 @@ from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
+from promptpotter.domain.ruler import ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
@@ -136,17 +136,12 @@ def outer_proxies_of(pipeline: PipelineData) -> OuterSampleProxies | None:
     return OuterSampleProxies.model_validate({key: report.get(key) for key in OUTER_PROXY_KEYS})
 
 
-def unread_rounds(result: CycleResult) -> list[int]:
-    series = result.level_series
-    return [] if series is None else [r for r in series.rounds if series.levels[r] is None]
-
-
 def series_reason(result: CycleResult) -> ThetaCaveat | SeriesGap | None:
     """Why the search split's θ trajectory differences nothing; ``None`` where it does."""
     series = result.level_series
     if series is None:
         return SeriesGap.NEVER_STARTED
-    if unread_rounds(result):
+    if any(series.levels[r] is None for r in series.rounds):
         return SeriesGap.UNREAD_ROUND
     for rnd in series.rounds:
         read = series.levels[rnd]
@@ -157,27 +152,20 @@ def series_reason(result: CycleResult) -> ThetaCaveat | SeriesGap | None:
     return None
 
 
-def _trajectory(result: CycleResult) -> tuple[AbilityReading, list[AbilityReading]] | None:
+def parent_levels(result: CycleResult) -> tuple[float, list[float]] | None:
+    """``None`` where the series differences nothing (`series_reason` names why)."""
     series = result.level_series
     if series is None or series_reason(result) is not None:
         return None
-    levels = [level for rnd in series.rounds if (level := series.level(rnd)) is not None]
+    levels = [level.theta for rnd in series.rounds if (level := series.level(rnd)) is not None]
     return levels[0], levels[1:]
-
-
-def parent_levels(result: CycleResult) -> tuple[float, list[float]] | None:
-    """``None`` where the series differences nothing (`series_reason` names why)."""
-    trajectory = _trajectory(result)
-    if trajectory is None:
-        return None
-    return trajectory[0].theta, [level.theta for level in trajectory[1]]
 
 
 def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     held = parent_levels(result)
     origin = None if held is None else held[0]
     levels = [] if held is None else held[1]
-    padded = parent_level_series(result)
+    padded = _held_forward(levels, result)
     series, curve = result.level_series, result.final.curve
     bench_origin = None if curve is None else curve.origin
     bench_last = curve.levels[-1] if curve is not None and curve.levels else None
@@ -212,11 +200,6 @@ def _held_forward(levels: Sequence[float], result: CycleResult) -> list[float]:
         return []
     budget = max(result.final.round_budget, len(levels))
     return [*levels, *([levels[-1]] * (budget - len(levels)))]
-
-
-def parent_level_series(result: CycleResult) -> list[float]:
-    held = parent_levels(result)
-    return [] if held is None else _held_forward(held[1], result)
 
 
 def _spoiled(rnd: Round) -> bool:

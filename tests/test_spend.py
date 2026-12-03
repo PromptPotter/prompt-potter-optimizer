@@ -328,15 +328,13 @@ from promptpotter.shared.errors import (
     FileUnreadableError,
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
-    MachineBusyError,
     NoApiKeyError,
     NotFoundError,
     OperatorInputError,
     PayloadInvalidError,
-    QuotaExceededError,
+    PotterError,
     RateLimitedError,
     SendRefusedError,
-    ServiceUnavailableError,
 )
 from promptpotter.shared.identity import (
     SYSTEM_PRINCIPAL,
@@ -1072,14 +1070,14 @@ async def test_a_seat_its_admission_refuses_mints_no_campaign_and_opens_no_obser
     monkeypatch.setattr(run_entry, "enter_cycle", lambda *a, **_kw: opened.append(a))
 
     def _refused(*_a: object, **_kw: object) -> NoReturn:
-        raise MachineBusyError(holding="", holder_user="", started_at=None)
+        raise PotterError("busy", code="machine_busy", details={"holding": "", "holder_user": "", "started_at": None})
 
     monkeypatch.setattr(spawn, "admit", _refused)
     with (
         scoped(account=built_stores),
         scoped(ledger=CycleEventLog(tmp_path / "outer.jsonl")),
         scoped(book=spend_book(1000.0), round=0),
-        pytest.raises(MachineBusyError),
+        pytest.raises(PotterError, check=lambda e: e.code == "machine_busy"),
     ):
         await spawn.run_inner_cycle(workload, cell, {})
     asked = spawn.inner_campaign_id(LAUNCHED_DATASET, seats.cells[0], {})
@@ -1693,7 +1691,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
                 at = _at(built_stores, fork)
                 ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
                 held = admit_money(ask, stores=built_stores, job_registry=shared, job=job)
-        except QuotaExceededError as exc:
+        except PotterError as exc:
             shared.release(job.job_id, exc)
             raise
         return job, held
@@ -1750,7 +1748,7 @@ def test_a_third_fork_is_refused_while_its_siblings_hold_the_ceiling_whole(
     world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:
     _, fork_c, _, _ = _forks_a_and_b_admitted(world, ran_24, shared_ceiling)
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         shared_ceiling.launch(fork_c, 1.0)
 
 
@@ -1833,7 +1831,7 @@ def test_an_embedded_run_holds_a_share_at_admission_and_gives_it_back_at_its_exi
             held = await asyncio.to_thread(admit_embedded, opening)
             await held_embedded(held)
 
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         asyncio.run(embedded())
     shared.release(job_b.job_id)
     asyncio.run(embedded())
@@ -1866,12 +1864,12 @@ def test_a_raised_ceiling_is_reshared_over_every_live_cycle_never_handed_whole_t
         f"A's live book binds on another share than it holds: {count}"
     )
     # One campaign's money axis binds every live cycle or none, whichever arrived first.
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_unshared"):
         launch(unminted, None)
     for job in (job_a, job_b6):
         shared.release(job.job_id)
     open_c, _ = launch(pair_c, None)
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_unshared"):
         launch(unminted, 1.0)
     shared.release(open_c.job_id)
 
@@ -1915,7 +1913,7 @@ def test_a_launch_landing_mid_reshare_waits_it_out(
     def launch_b() -> None:
         try:
             landed.append(launch(race[1], 3.0))
-        except QuotaExceededError as exc:
+        except PotterError as exc:
             landed.append(exc)
 
     raiser = threading.Thread(target=_raise_ceiling, args=(built_stores, shared, race[0], 3.0))
@@ -1944,7 +1942,7 @@ def test_a_ceiling_its_campaign_has_spent_admits_nothing(
     _, launch, _, bill = shared_ceiling
     race = _line(world, 1, ran_24)
     bill(race[0], 3.0)
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         launch(race[1], 3.0)
 
 
@@ -2015,7 +2013,7 @@ def test_a_busy_admission_gate_refuses_a_launch_and_never_a_running_jobs_stamp(
 
     monkeypatch.setattr(interlock, "LOCK_TIMEOUT", 0.0)
     with JobRegistry(jobs, capacity=lambda _live: 4).admission_gate():
-        with pytest.raises(ServiceUnavailableError) as refused:
+        with pytest.raises(PotterError, check=lambda e: e.code == "admission_gate_stuck") as refused:
             request_jobs(
                 stores=built_stores,
                 job_registry=JobRegistry(jobs, capacity=lambda _live: 4),
@@ -2957,7 +2955,7 @@ def test_a_run_spawned_under_a_cell_the_book_let_go_is_decided_by_its_spawners_j
                 spawner = Spawner(book, "bench", None, book.ledger.path)
                 ask = LaunchAsk(None, None, Budget(), (), spawner=spawner)
                 admit_money(ask, stores=stores, job_registry=registry, job=job)
-        except QuotaExceededError as error:
+        except PotterError as error:
             refused = error.code
         filed = money_on(stores.charges.path).holds.get(job.job_id)
         drew = None if filed is None else filed.parent
@@ -4142,7 +4140,7 @@ def _doors() -> tuple[_Door, ...]:
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
         _Door(_UNBOUNDED, (0.0, 0), _WEB, sends=_OWN_ONLY, running=unadmitted),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, running={"admitted": True, "reserve": full}),
-        _Door(QuotaExceededError, issuer=_WEB, running=unadmitted),
+        _Door(RateLimitedError, issuer=_WEB, running=unadmitted),
         _Door(_UNBOUNDED, (settings.UNPRICED_GRACE_USD, _FACE.token_amount - 500_000), _WEB, full, spent=_UNPRICEABLE),
         _Door(_UNBOUNDED, _UNBOUNDED),
         _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
@@ -5013,7 +5011,7 @@ def test_of_two_set_limits_raises_the_second_reads_the_wallet_after_the_firsts_r
         return gate_of()
 
     def raise_on(at: CycleHop) -> None:
-        with contextlib.suppress(QuotaExceededError):
+        with contextlib.suppress(PotterError):
             change_budget(Budget(usd=0.20), stores=racer, job_registry=racing, at=_at(racer, at), sends=_CELLS)
 
     first = threading.Thread(target=raise_on, args=(raced[0],))
@@ -5407,7 +5405,7 @@ def test_a_head_to_head_past_the_accounts_concurrent_ceiling_mints_none_of_its_a
     _split_bench(duel)
     minted = _campaigns(stores)
     trio = _asked("duel-3", {"a": "capo", "b": "capo", "c": "capo"}, Budget(usd=50.0, rounds=1))
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "quota_exceeded"):
         _dispatched(stores, trio)
     assert _campaigns(stores) == minted, "an arm past the account's ceiling minted a campaign"
     assert not JobRegistry.attach(stores.jobs_dir).list_running(), "a refused arm kept its slot"
@@ -6572,7 +6570,7 @@ def test_a_search_buys_what_its_point_funds_at_a_measured_round_and_nothing_wher
 
 def test_a_full_machine_no_job_holds_names_its_holder_unknown(built_stores: Stores) -> None:
     full = JobRegistry(built_stores.jobs_dir, capacity=lambda _live: 0)
-    with pytest.raises(MachineBusyError) as busy:
+    with pytest.raises(PotterError, check=lambda e: e.code == "machine_busy") as busy:
         request_jobs(stores=built_stores, job_registry=full, holder=CampaignLaunch("ds1"), count=2)
     assert (busy.value.details["holding"], busy.value.details["holder_user"]) == (None, None), (
         "a slot no job holds was served as held by an empty name, not by no one known"

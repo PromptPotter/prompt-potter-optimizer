@@ -74,7 +74,7 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
-from promptpotter.shared.errors import OperatorInputError, QuotaExceededError
+from promptpotter.shared.errors import OperatorInputError, PotterError
 from promptpotter.shared.identity import default_identity
 
 # 1. Every process that prices refreshes the rates before it sends, and no refresh outlives it
@@ -303,7 +303,7 @@ async def _stops_on_its_count(world: World, axis: str, budget: Budget, cell_usd:
     filed = getattr(spend.cycle.billed, axis)
     assert float(named[1].replace(",", "")) == round(filed, 2), f"served {said}, filed {filed}"
     before = world.net.backend.cells
-    with pytest.raises(QuotaExceededError):
+    with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         await run_campaign(
             ran.hop,
             stores=world.stores,

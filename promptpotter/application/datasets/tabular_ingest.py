@@ -305,12 +305,10 @@ def _records_to_table(records: Iterable[dict[Any, Any]]) -> Table:
         if len(raw_rows) >= MAX_SAMPLES:
             raise IngestError(reason="too_large", message=f"Upload exceeds the per-file cap of {MAX_SAMPLES} rows.")
         raw_rows.append(cells)
-
     if not keys:
         raise IngestError(reason="empty", message="No rows found in the upload.")
     if not raw_rows:
         raise IngestError(reason="empty", message="Upload parsed but has zero data rows.")
-
     headers = _unique_headers(keys)
     rows = tuple({h: row.get(k, "") for h, k in zip(headers, keys, strict=True)} for row in raw_rows)
     return Table(headers=tuple(headers), rows=rows)
@@ -458,18 +456,14 @@ def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) 
                     f"{label} column {col!r} is not one of the uploaded headers {list(table.headers) or '<none>'}."
                 ),
             )
-
     # Validated in FILE order so a rejection quotes the operator's own row number.
-    pairs: list[tuple[str, str]] = []
+    samples: list[Sample] = []
     for ordinal, row in enumerate(table.rows, start=1):
-        query = row.get(query_col, "")
-        ground_truth = row.get(ground_truth_col, "")
-        if not query:
-            raise IngestError(reason="missing_value", message=f"Row {ordinal}: empty {query_col!r} cell.")
-        if not ground_truth:
-            raise IngestError(reason="missing_value", message=f"Row {ordinal}: empty {ground_truth_col!r} cell.")
-        pairs.append((query, ground_truth))
-    return [Sample(id=i, query=query, ground_truth=ground_truth) for i, (query, ground_truth) in enumerate(pairs)]
+        for col in (query_col, ground_truth_col):
+            if not row.get(col, ""):
+                raise IngestError(reason="missing_value", message=f"Row {ordinal}: empty {col!r} cell.")
+        samples.append(Sample(id=ordinal - 1, query=row[query_col], ground_truth=row[ground_truth_col]))
+    return samples
 
 
 def _dedup_terms(values: Iterable[str]) -> tuple[str, ...]:
@@ -498,27 +492,19 @@ def _library_terms(blob: bytes, filename: str) -> tuple[str, ...]:
 
 def read_answer_terms_file(dataset_dir: Path) -> tuple[str, ...]:
     path = dataset_dir / ANSWER_TERMS_FILE
-    if not path.is_file():
-        return ()
-    return _dedup_terms(path.read_text(encoding="utf-8").splitlines())
+    return _dedup_terms(path.read_text(encoding="utf-8").splitlines()) if path.is_file() else ()
 
 
 def answer_terms_from_rows(rows: Iterable[dict[str, Any]], column: str) -> tuple[str, ...]:
     return _dedup_terms(str(row.get(column, "")) for row in rows)
 
 
+# Above it a target column reads as open-ended (free text, an id), not a taxonomy worth enumerating into the prompt.
 MAX_ENUMERATED_LABELS = 40
-"""Upper bound on a closed label set. Above this the target column reads as
-open-ended (free text / high-cardinality id), not a fixed taxonomy worth
-enumerating verbatim into the origin prompt."""
 
 
-def closed_label_set(
-    values: Iterable[str], *, n_rows: int, max_enum: int = MAX_ENUMERATED_LABELS
-) -> tuple[str, ...] | None:
+def closed_label_set(values: Iterable[str], *, n_rows: int) -> tuple[str, ...] | None:
     distinct = sorted({v.strip() for v in values if v and v.strip()})
-    if not 2 <= len(distinct) <= max_enum:
-        return None
-    if len(distinct) > n_rows // 2:
+    if not 2 <= len(distinct) <= MAX_ENUMERATED_LABELS or len(distinct) > n_rows // 2:
         return None
     return tuple(distinct)

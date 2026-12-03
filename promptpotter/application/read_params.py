@@ -70,8 +70,8 @@ from promptpotter.application.maintenance.storage_report import (
 from promptpotter.application.origin_listing import (
     DatasetIndexResponse,
     OriginListResponse,
-    dataset_index,
-    origin_index,
+    list_datasets,
+    list_origins,
 )
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.pipeline_responses import (
@@ -282,24 +282,16 @@ class ProviderRoute(StrictModel):
     """Who pays this account's sends on one provider."""
 
     provider: str
-    payer: KeySource | None = Field(
-        description="`user` where the account holds a key for it, else `host` where the box "
-        "does, under the allowance; null where neither does, so a send on it is refused."
-    )
+    payer: KeySource | None = Field(description="Whose key pays a send on it; null where none does: refused.")
     key: account.AccountKey | None = Field(description="The account's own key for it, if it holds one.")
 
 
 class CouponStatus(StrictModel):
     """The host's allowance for this account, and who pays a send on each provider."""
 
-    headline: Said = Field(
-        description="The allowance in one line: its state's label, what the box's keys drew of "
-        "the face on the unit drawn nearest it (else the state's word), and the providers the "
-        "account's own keys pay."
-    )
+    headline: Said = Field(description="The allowance in one line: its state, what is drawn, who pays past it.")
     used_share: float | None = Field(
-        description="What is drawn over the face on the unit drawn nearest it, at most 1; null "
-        "where no unit is bounded."
+        description="Drawn over face on the nearest-drawn unit, at most 1; null: unbounded"
     )
     host_key_spend: LifetimeSpend = Field(description="What the box's keys paid for this account.")
     own_key_spend: LifetimeSpend = Field(description="What this account's own keys paid.")
@@ -837,7 +829,7 @@ class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets"):
     """Every dataset this identity may read: its own tenant origins, then install content."""
 
     def answer(self, caller: Caller) -> DatasetIndexResponse:
-        return dataset_index(caller.stores)
+        return DatasetIndexResponse(datasets=list_datasets(caller.stores))
 
 
 class DatasetPipelineParams(ReadParams, read=ReadKind.DATASET_PIPELINE, route="/datasets/{name:path}/pipeline"):
@@ -958,7 +950,8 @@ class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins"):
     """
 
     def answer(self, caller: Caller) -> OriginListResponse:
-        return origin_index(caller.stores)
+        origins = list_origins(caller.stores)
+        return OriginListResponse(origins=origins, total=len(origins))
 
 
 # The last model is declared above, so a row answered by none fails right here.

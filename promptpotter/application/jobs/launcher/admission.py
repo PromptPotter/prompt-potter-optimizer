@@ -83,7 +83,7 @@ from promptpotter.infrastructure.store.account_spend import campaign_spend
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_version, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, MachineBusyError, PotterError
+from promptpotter.shared.errors import ConflictError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -195,12 +195,16 @@ def refuse_as_busy(job_registry: JobRegistry, job: Job) -> NoReturn:
     raise _machine_busy(job_registry)
 
 
-def _machine_busy(job_registry: JobRegistry) -> MachineBusyError:
+def _machine_busy(job_registry: JobRegistry) -> PotterError:
     oldest = next(iter(job_registry.list_running()), None)
-    return MachineBusyError(
-        holding=None if oldest is None else oldest.what,
-        holder_user=None if oldest is None else oldest.user_id,
-        started_at=None if oldest is None else oldest.started_at,
+    return PotterError(
+        "Every run slot on this machine is taken. Try again once one finishes.",
+        code="machine_busy",
+        details={
+            "holding": None if oldest is None else oldest.what,
+            "holder_user": None if oldest is None else oldest.user_id,
+            "started_at": None if oldest is None else oldest.started_at,
+        },
     )
 
 

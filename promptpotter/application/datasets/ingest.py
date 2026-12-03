@@ -84,7 +84,6 @@ async def draft_from_dataset(
         return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
     bank = checkin_bank(stores, dataset)
     rows = labelled_rows(bank.samples)
-
     cc = load_dataset_campaign_config(dataset)
     task = dataset.framing.description or None
     # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
@@ -94,16 +93,13 @@ async def draft_from_dataset(
         config = declared.model_dump(
             mode="json", exclude_unset=True, include={"pipeline_overlay", "optimizer_narrowing"}
         )
-
-    slug = dataset_name.lower()
     # The check-in model reads the preview's labels, so no bench row may reach it.
     preview = [
         {"query": s.query, "ground_truth": str(s.ground_truth)}
         for s in partition_bank(bank.samples, cc.dataset_split, seed=cc.run_seed).search
     ]
-
     draft = new_draft(
-        slug=slug,
+        slug=dataset_name.lower(),
         basis=DatasetBasis(dataset=dataset_name),
         n_samples=len(rows),
         sample_preview=preview,

@@ -249,10 +249,9 @@ class _ScoringPhase[K: Hashable]:
 
     def affordable(self) -> int:
         # Calls out are counted here, not read off the book: a cell launched this step holds nothing yet.
-        book, cell = self.book, self.cell
-        if book is None or cell is None or self.unbounded:
+        if self.book is None or self.cell is None or self.unbounded:
             return sys.maxsize
-        return book.fits(cell, paid_by=self.payer, kind=self.label.kind) - self.out()
+        return self.book.fits(self.cell, paid_by=self.payer, kind=self.label.kind) - self.out()
 
     def racing(self) -> dict[int, Walk]:
         return {i: walk for i, walk in enumerate(self.walks) if walk is not None and walk.outcome is None}
@@ -472,10 +471,9 @@ class _ScoringPhase[K: Hashable]:
 
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
-            session = self.session
-            if session.span.control.spend_skip():
+            if self.session.span.control.spend_skip():
                 # Stamped where a searchpoint is actually cut, never at the press.
-                session.act(ArmAct.SKIP)
+                self.session.act(ArmAct.SKIP)
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")
@@ -570,13 +568,12 @@ class _ScoringPhase[K: Hashable]:
             await self.client.freed.wait()
 
     async def wait(self, walk: Walk, armed: Armed) -> None:
-        book, cell = self.book, self.cell
         calls = self.outstanding()
         full = self.client.room(self) <= 0
         if not calls and not full:
-            if book is not None and cell is not None and self.affordable() == 0:
+            if self.book is not None and self.cell is not None and self.affordable() == 0:
                 # Raises the refusal `hold` would, naming the ceiling that binds, and holds nothing.
-                book.refuse_unless_room((cell, cell), self.label.kind, NEXT_CELL, self.payer)
+                self.book.refuse_unless_room((self.cell, self.cell), self.label.kind, NEXT_CELL, self.payer)
             at = f"{len(walk.results)}/{walk.budget}"
             raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
         watched = set[asyncio.Future[Any]](calls)
@@ -696,7 +693,6 @@ class _ScoringPhase[K: Hashable]:
             self.gauge.close()
 
     def reading(self) -> Flight:
-        book, cell = self.book, self.cell
         racing = self.racing()
         parts = [
             walk.flight(_armed(self.session, walk.ctx.kind).cells, self.owed(i), self.trigger)
@@ -722,8 +718,7 @@ class _ScoringPhase[K: Hashable]:
             # A walk writing no sample record holds no cell a reader can name.
             if held is not None and (recorded := holder.ctx.recorded) is not None:
                 since = holder.launched_at[held.id]
-                who = recorded.individual_id
-                waiting = FlightWaiting(individual_id=who, position=held.id, since=since)
+                waiting = FlightWaiting(individual_id=recorded.individual_id, position=held.id, since=since)
         # The machine's calls out, every run's on it: what its ceiling bounds.
         others = self.others()
         return Flight(
@@ -732,5 +727,5 @@ class _ScoringPhase[K: Hashable]:
             most,
             waiting,
             affordable=None if (room := self.affordable()) == sys.maxsize else max(0, room),
-            cell_usd=None if book is None or cell is None else cell.usd,
+            cell_usd=None if self.book is None or self.cell is None else self.cell.usd,
         )
