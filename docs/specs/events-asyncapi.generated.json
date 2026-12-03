@@ -4750,6 +4750,7 @@
           "diverged",
           "optimizer_abort",
           "optimizer_exhausted",
+          "nothing_kept",
           "hard_cap_reached",
           "target_hit",
           "spend_budget",

@@ -601,7 +601,7 @@ export interface HierarchyState {
 export interface RunStatus {
   run_phase: 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'terminal';
   /** Null while the run has not stopped. */
-  stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
+  stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
   /** A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived. */
   glyph: string;
   tone: 'quiet' | 'success' | 'live' | 'attention' | 'warn' | 'danger';
@@ -612,7 +612,7 @@ export interface RunStatus {
  * reached. */
 export interface StopReading {
   /** Null on an accepted pause the loop has yet to reach. */
-  stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
+  stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
   /** What paused it; null on a run that ended. */
   cause: 'command' | 'enclosing' | 'interrupt' | 'cancelled' | 'step' | 'owed' | null;
   /** Who asked, or what its raiser said, in its own words. */
@@ -1147,7 +1147,7 @@ export interface BenchStatus {
 export interface PassStop {
   /** The walk's own end, or the run stop that cut the pass: a pause mid-walk, a
    * spent budget before it was sent. */
-  cause: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors';
+  cause: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors';
   /** The backend's dominant warning, where errors ended the pass. */
   warning: string | null;
 }
@@ -5855,7 +5855,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "e3cdc7d4b391c08f";
+export const SERVED_CONTRACT = "de87944cc4e2d533";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6168,7 +6168,7 @@ export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | '
 export type CampaignPhase = 'init' | 'origin' | 'propose' | 'measure' | 'select' | 'adapt' | 'bench' | 'verify';
 
 // promptpotter.domain.phases::StopReason
-export type StopReason = 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused';
+export type StopReason = 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused';
 
 // promptpotter.domain.phases::StopOutcome
 export type StopOutcome = 'success' | 'halted' | 'failed' | 'paused';
@@ -6808,6 +6808,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "lives_exhausted": { label: "Out of lives", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "hard_cap_reached": { label: "Arm cap", outcome: "success", category: "limit", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
   "optimizer_exhausted": { label: "Optimizer out of moves", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: true, next_acts: [] },
+  "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "Every round the run closed past the origin ended on its parent, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null }, { field: "", value: "", reads: "", kind: "mint-campaign" }, { field: "", value: "", reads: "", kind: "start-run" }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run" }] },
   "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its category and error: resuming re-measures them. The panel gate off elects on the holed panel.", grades_selection: true, next_acts: [{ field: "optimization.panel_gate", value: "off", reads: "", kind: null }, { field: "", value: "", reads: "", kind: "start-run" }] },
@@ -7026,7 +7027,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],
-  [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
+  [STOP_REASON_INFO, ["rounds_budget", "target_hit", "lives_exhausted", "hard_cap_reached", "optimizer_exhausted", "nothing_kept", "rebased_to_fork", "paused", "panel_hole", "adapter_output_owed", "optimizer_abort", "spend_budget", "token_budget", "host_allowance", "wall_clock", "origin_gate", "backend_unreachable", "backend_hole", "provider_credit_exhausted", "provider_throttled", "price_list_unreachable", "no_rate", "crashed", "input_refused", "optimizer_output_refused", "backend_answer_refused", "producer_vanished", "render_error", "diverged", "optimizer_timeout"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
   [POOL_SOURCE_INFO, ["packs", "partition"]],

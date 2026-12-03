@@ -155,13 +155,23 @@ read standing rounds off the ledger.
 - **An arm's label is reused across a fork's branches** (EP 08, 12-02): `domain/arms.py::arm_name` labels
   `C{round}.{index}` by position in the cycle, so two branches of one line both hold a "C11.3". Root: a label is
   unique per line, not per cycle. **Re-test:** no two arms of one line share a label.
-- **A run that ran and kept nothing reads SUCCESS** (EP 08, 12-02): a capo run kept 0 of 16 offspring and ended
-  SUCCESS; where SUCCESS is decided is [U]. Root: a run's ending names what it kept. **Re-test:** a run whose
-  rounds keep no child ends on a stop that says so.
 - **A spend halt after a round's arms are measured closes no election** (EP 08, 12-02): a levi run halted on its
   cap after all of round 2's arms were measured; no SELECTED or HELD line was filed, and the stop's hard samples
-  named only round 1's cells, so round 2's spend appears nowhere in the stop. Owner [U]. Root: a halt closes the
-  round it stopped in. **Re-test:** a halt after the last arm is measured files the round's election and its cells.
+  named only round 1's cells, so round 2's spend appears nowhere in the stop. x19-endings swept levi over 17 caps
+  and gepa over 14 on the offline world: every cut inside a pass left a walk short, and a cut just past the last
+  arm's last cell already closes the round at base (`loop.py`'s boundary reads `budget_stop`). So its fix
+  (`turns.py::run_walks` keeping a cut once every walk is decided) is held, unproven. Owner [U]. **Re-test:** a
+  real capped levi or gepa run's `rounds/round_NNNN.json` against its `round_entered` records.
+- **`StopOutcome.SUCCESS` names two facts** (x19-endings, 12-03): "concluded on its own terms", which seven
+  readers read (`l4/proxies.py`, `bench/cycle.py`, `command_reading.py`, the teleprompter, `domain/bench.py`,
+  `account_trail.py`, `views/readout.py`), and "found something". `NOTHING_KEPT` is the first and not the second,
+  so its warn tone is `phases.py::stop_mark`'s one per-reason exception. Root: split the outcome once a second stop
+  needs that shape. **Re-test:** `git grep -n "is StopReason.NOTHING_KEPT" -- promptpotter` stays at 1.
+- **A pass's kept cut is said in two places and can be dropped** (x19-endings, 12-03, a symptom):
+  `turns.py::run_walks`' keep reads `keep_cut` OR'd with the pass kind's `keeps` in `drive_pass`, and
+  `bench/node_context.py` and `bench/held_out.py` drop `DrivenPass.end`, leaning on the boundary's `budget_stop` or
+  the next send's refusal. Root: the pass kind owns "keeps a cut" whole, and `DrivenPass` makes a dropped stop
+  unrepresentable. **Re-test:** one keep input; no caller discards `.end`.
 
 **Unexamined:** `runner/round.py`, `initialization/scoring_scope.py`, `embedded_run.py`,
 `session.py`, `bench/export.py`, `domain/activity.py`,
@@ -624,10 +634,6 @@ entry-point registry, so a third party ships one with no edit here; its working 
 (`application/optimizer_contract.py`) sits below the bench; outside `optimizers/` only the landing's loader
 imports an optimizer package.
 
-- **An L2 steer the selection refuses crashes the run** (x13-author, 12-02):
-  `application/optimizer_manifest.py::steered_selection` raises `ValueError` for a steer it refuses (its docstring
-  calls it the optimizer's fault), so the run ends `crashed`. Root: the refusal is an `OptimizerOutputError` there.
-  **Re-test:** a refused steer stops `optimizer_output_refused`.
 - **Dataset-derived text still ships as `TrustedText`** (x17-small, 12-03): `layer_state.py::_r_task_context`,
   `_r_rendered_prompt`, `catalogues.py::_r_pipeline_param_catalogue`, `_r_block_pool` / `_pool_items` and
   `panels.py::_r_answer_distribution` (`top_label`, a reply's answer) render text a dataset or a reply wrote, unfenced.
@@ -807,10 +813,6 @@ the served contract is generated and the browser derives nothing; mobile first.
   `presentation/cli/commands/launch.py::_hold_checkin` lost its progress lines with the stderr summary, so the
   resolver's turn is silent. Root: a check-in has no readout of its own, though its turn bills the draft's cycle
   ledger. **Re-test:** a launch's resolver turn leaves lines in the draft's readout.
-- **A head-to-head with a crashed arm prints nothing and exits 0** (EP 08, 12-02):
-  `cli/commands/launch.py::_head_to_head` drops an arm whose `launch.hop is None` and returns each arm's phase as
-  text; no exit code reads it. Root: the verb's result is its arms' typed ends. **Re-test:** a head-to-head whose
-  arm crashes exits non-zero, naming the arm.
 - **`.tone-live` and `.tone-success` are one green** (EP 08, 12-02): a live run and a finished one read alike.
   Root: design (`/design`). **Re-test:** the two tones differ.
 - **EP 08 wording** (12-02), each [U]: a JSON `--set` refusal's wording; the stop box prints the `repr` of

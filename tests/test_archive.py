@@ -2930,7 +2930,7 @@ def test_a_resume_takes_the_origin_the_gate_halted_past_it_and_every_later_launc
     # Still refused: the resume is the operator's override, paused before round 1 closes, so the
     # next launch asks the gate again, after an ending the gate never made.
     run.net.backend.down = True
-    for step, ending in ((0, StopReason.PAUSED), (None, StopReason.ROUNDS_BUDGET)):
+    for step, ending in ((0, StopReason.PAUSED), (None, StopReason.NOTHING_KEPT)):
         launch = run.resume(hop, step_rounds=step)
         ended = asyncio.run(launch).result.end.reason
         assert ended is ending, f"a launch stepping {step} ended {ended}, not {ending}"

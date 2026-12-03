@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.origin import origin_gate
-from promptpotter.application.run_stop import RUN_ENDS, budget_stop, run_end
+from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
 from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
 from promptpotter.application.session import Session
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND
@@ -44,7 +44,13 @@ async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
 
 
 async def run_round_loop(cycle: Cycle) -> RunEnd:
-    """The members initialize, then rounds run on: round 0, a closed one's replay past it."""
+    """The members initialize, then rounds run on: round 0, a closed one's replay past it; a
+    concluding stop reads what the closed rounds kept."""
+    end = await _rounds(cycle)
+    return kept_end(cycle.closed_rounds, end)
+
+
+async def _rounds(cycle: Cycle) -> RunEnd:
     round_num = cycle.session.store.campaigns.read(cycle.session.hop, RESUMED_FROM_ROUND)
     # Round 0 counts toward no cap and no step pause.
     clean_rounds = round_num - 1

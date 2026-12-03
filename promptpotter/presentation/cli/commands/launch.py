@@ -66,7 +66,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.phases import stop_reason_outcome
+from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.stop import CycleResult
@@ -587,26 +587,31 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
         )
     answer = outcome.answer
     assert isinstance(answer, LaunchAnswer), "a launch kind answers its LaunchAnswer"
-    arms = [
-        (arm.arm_key, launch.hop)
-        for arm, launch in zip(payload.head_to_head.arms, answer.launches, strict=True)
-        if launch.hop is not None
-    ]
+    arms = list(zip(payload.head_to_head.arms, answer.launches, strict=True))
+    hops = [launch.hop for _, launch in arms if launch.hop is not None]
     logger.info(
         "Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm."
     )
     pauses = [
         PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
-        for _, hop in arms
+        for hop in hops
     ]
     with ctrl_c_pauses(dispatcher, pauses):
         # A terminal head-to-head is detached.
         await asyncio.gather(*outcome.result.exits)
-    ended = [
-        f"  {arm_key}: {hop.campaign_id} — {dispatcher.stores.campaigns.run_state(hop).run_phase.value}"
-        for arm_key, hop in arms
-    ]
-    subjects = " ".join(f"--subject campaign:{hop.campaign_id}" for _, hop in arms)
+    # Every arm the request named, in its order: each one's end as its stop words it, or why none.
+    ended: list[str] = []
+    outcomes: list[StopOutcome | None] = []
+    for arm, launch in arms:
+        stop = None if launch.hop is None else stores.campaigns.run_state(launch.hop).stop
+        reason = None if stop is None else stop.stop_reason
+        outcomes.append(None if reason is None else stop_reason_outcome(reason))
+        if launch.hop is None:
+            ended.append(f"  {arm.arm_key}: queued, no cycle minted yet (job {launch.job_id})")
+        else:
+            said = "no end filed" if stop is None or reason is None else stop.said
+            ended.append(f"  {arm.arm_key}: {launch.hop.campaign_id} — {said}")
+    subjects = " ".join(f"--subject campaign:{hop.campaign_id}" for hop in hops)
     return CommandResult(
         data=answer.model_dump(mode="json"),
         human="\n".join(
@@ -617,6 +622,7 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
                 f"Read it: python -m promptpotter evidence {subjects}",
             ]
         ),
+        exit_code=worst_exit(outcomes),
     )
 
 

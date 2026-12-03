@@ -205,7 +205,7 @@ from promptpotter.application.optimizers.variation.members import (
 )
 from promptpotter.application.pipeline_resolve import drawn_partition, graded_scorer, resolved
 from promptpotter.application.run_phase_control import RunControl
-from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
+from promptpotter.application.run_stop import kept_end, panel_gate_tripped, standing_tripped
 from promptpotter.application.runner.round import (
     announce_opening,
     close_round,
@@ -352,11 +352,13 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
     PauseCause,
     RunPhase,
     StopOutcome,
     StopReason,
     WalkEnd,
+    stop_mark,
     stop_reason_outcome,
 )
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
@@ -405,7 +407,7 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.stop import CycleResult, StopLoop
+from promptpotter.domain.stop import CycleResult, RunEnd, StopLoop
 from promptpotter.domain.verification import (
     BenchPass,
     BenchPasses,
@@ -5674,3 +5676,28 @@ def test_a_pairs_charged_and_deprecated_rows_are_its_misses_and_a_hole_is_counte
         "a charged or deprecated row left the pair as a hole, or a hole was graded a miss"
     )
     assert coverage.state is CoverageState.PARTIAL, "a pair thinned by a hole read complete"
+
+
+# 14. A run that concluded keeping nothing ends on a stop that says so
+
+
+def test_a_concluding_stop_over_rounds_that_elected_no_child_reads_nothing_kept() -> None:
+    # A run whose every round ended on its parent read `Rounds budget reached`, drawn as a success.
+    origin_arm = arm_state("C0", position=ArmPosition(round=0, idx=0, total=1))
+    origin = round_result(0, arms=[origin_arm], cells={})
+
+    def ended(child: bool, closed: int, reason: StopReason) -> StopReason:
+        line = [origin, *(round_result(n, improved=child and n == 1) for n in range(1, closed + 1))]
+        return kept_end(line, RunEnd(reason)).reason
+
+    for row, expected, why in (
+        ((False, 2, StopReason.ROUNDS_BUDGET), StopReason.NOTHING_KEPT, "every round held"),
+        ((True, 2, StopReason.ROUNDS_BUDGET), StopReason.ROUNDS_BUDGET, "a child was kept"),
+        ((False, 0, StopReason.ROUNDS_BUDGET), StopReason.ROUNDS_BUDGET, "no round past C0 ran"),
+        ((False, 2, StopReason.SPEND_BUDGET), StopReason.SPEND_BUDGET, "a halt is no conclusion"),
+        ((False, 2, StopReason.REBASED), StopReason.REBASED, "a rebase grades no selection"),
+    ):
+        assert ended(*row) is expected, why
+    # Concluded on its own terms: an L4 cell reads a run that kept nothing as a measured zero lift.
+    assert STOP_REASON_INFO[StopReason.NOTHING_KEPT].outcome is StopOutcome.SUCCESS
+    assert stop_mark(StopReason.NOTHING_KEPT)[1] == "warn" != stop_mark(StopReason.ROUNDS_BUDGET)[1]

@@ -240,7 +240,14 @@ from promptpotter.domain.l4.proxies import (
 from promptpotter.domain.layer_fold import UNBOUNDED, Layer, fold_layers
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.phases import CampaignPhase, PauseCause, StopReason
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    CampaignPhase,
+    PauseCause,
+    StopOutcome,
+    StopReason,
+    worst_exit,
+)
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineNode, PipelineSchema
@@ -1529,7 +1536,8 @@ async def test_a_launch_sweeps_no_ceiling_its_cycle_declared(world: World) -> No
     )
     await CommandDispatcher(world.stores).dispatch(CommandCall(capped, door=Door.HOST))
     resumed = await world.resume(hop)
-    assert resumed.result.end.reason is StopReason.ROUNDS_BUDGET
+    # 24 rows elect no child: the run ends on its round cap, keeping nothing.
+    assert resumed.result.end.reason is StopReason.NOTHING_KEPT
     assert world.stores.campaigns.standing_rounds(hop, moment=None).last_closed == 1, (
         "a launch swept the ceiling: its run went on past the declared round cap"
     )
@@ -1542,7 +1550,7 @@ async def test_a_launch_admitted_below_its_declared_cap_reads_one_budget(world: 
     limits = stores.campaigns.run_limits(at)
     assert limits is not None
     read = (limits.budget.rounds, ran.result.final.round_budget, ran.result.end.reason)
-    assert read == (1, 1, StopReason.ROUNDS_BUDGET), f"a launch admitted at 1 round read {read}"
+    assert read == (1, 1, StopReason.NOTHING_KEPT), f"a launch admitted at 1 round read {read}"
     assert stores.campaigns.standing_rounds(ran.hop, moment=None).last_closed == 1
     assert cycle_config(stores, at).config.optimization.budget.rounds == 3, (
         "the run's admitted cap was written onto the config, which keeps the one it declared"
@@ -5495,6 +5503,8 @@ class _Duel(NamedTuple):
     definition: Path
     pipeline: dict[str, Any]
     detached: list[JobSpec]
+    # The stop each next arm's process files, in launch order; past them, its round cap.
+    ends: list[StopReason]
 
 
 _DUEL_CAMPAIGN: dict[str, Any] = {"optimization": {"degradation_threshold": 0.4}}
@@ -5515,16 +5525,19 @@ def duel(monkeypatch: pytest.MonkeyPatch) -> _Duel:
     stores.tenant_datasets.put_bank(bank)
     stores.tenant_datasets.relabel("duel", bank.dataset_hash)
     detached: list[JobSpec] = []
+    ends: list[StopReason] = []
 
     async def ran_elsewhere(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
-        """The arm's own process, run and exited: its slot handed back, nothing spent."""
+        """The arm's own process, run and exited: its stop filed, its slot handed back."""
         detached.append(spec)
+        stop = RunPhaseRecord.stop(ends.pop(0) if ends else StopReason.ROUNDS_BUDGET)
+        await asyncio.to_thread(stores.campaigns.declare_stop, spec.hop, stop)
         await asyncio.to_thread(opening.job_registry.release, spec.job_id)
         opening.hand_off()
         return asyncio.create_task(asyncio.sleep(0))
 
     monkeypatch.setattr(stages, "spawn_job", ran_elsewhere)
-    return _Duel(stores, definition, pipeline, detached)
+    return _Duel(stores, definition, pipeline, detached, ends)
 
 
 def _split_bench(duel: _Duel) -> None:
@@ -6718,3 +6731,51 @@ async def test_an_errored_reply_is_re_asked_never_repaired_into_an_answer(
     assert banked == [("keep", ["error"], "stop")] * 2, (
         "an errored reply was banked as an answer, or its re-ask lost the errored attempt"
     )
+
+
+# 7. A head-to-head ends on its arms' ends
+
+
+def test_several_runs_exit_on_their_worst_end() -> None:
+    ok, paused, halted, failed = (
+        StopOutcome.SUCCESS,
+        StopOutcome.PAUSED,
+        StopOutcome.HALTED,
+        StopOutcome.FAILED,
+    )
+    for ends, code, why in (
+        ([failed, ok], 1, "a failed arm fails the act"),
+        ([ok, paused], 130, "a paused arm is no completion"),
+        ([ok, None], 130, "an arm with no end filed is unobserved, never a success"),
+        ([ok, halted], 0, "a halt concluded"),
+        ([], 0, "nothing ran, nothing failed"),
+    ):
+        assert worst_exit(ends) == code, why
+
+
+@pytest.mark.usefixtures("run_bound", "offline")
+def test_the_terminals_head_to_head_exits_on_a_crashed_arm_naming_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], duel: _Duel
+) -> None:
+    # It printed each arm's phase word, `terminal`, whatever its stop, and exited 0.
+    _split_bench(duel)
+
+    def ended_on(*stops: StopReason) -> int:
+        duel.ends[:] = stops
+        h2h = f"duel-{len(duel.detached)}"
+        argv = ["promptpotter", "head-to-head", "duel", "--head-to-head", h2h, "--arm", "a=capo"]
+        argv += ["--arm", "b=capo,nodes.blocks.config.max_blocks=3", "--max-usd", "50"]
+        monkeypatch.setattr(sys, "argv", [*argv, "--max-rounds", "1"])
+        try:
+            cli_main.main()
+        except SystemExit as exc:
+            return int(exc.code or 0)
+        return 0
+
+    assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.CRASHED) == 1, "a crashed arm exited 0"
+    said = capsys.readouterr().out
+    crashed = STOP_REASON_INFO[StopReason.CRASHED].label
+    assert any(line.strip().startswith("b:") and crashed in line for line in said.splitlines()), (
+        said
+    )
+    assert ended_on(StopReason.ROUNDS_BUDGET, StopReason.ROUNDS_BUDGET) == 0

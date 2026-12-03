@@ -41,7 +41,13 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, SnippetVersion
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation, VariationMode
-from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    PauseCause,
+    StopCategory,
+    StopReason,
+    stop_mark,
+)
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
     ModelCapability,
@@ -631,3 +637,17 @@ async def test_a_cycle_streams_snapshot_serves_the_dashboard_and_a_record_frame_
     assert snapshot.kind == "stream_snapshot" and isinstance(snapshot.payload, ServedDashboard)
     assert record.kind == "priced_key" and record.payload is None, record
     assert record.sequence == snapshot.sequence, "the frame the snapshot parked on"
+
+
+# 10. A run that concluded keeping nothing is filed and drawn as what happened
+
+
+async def test_a_campaign_whose_rounds_elect_no_child_ends_on_nothing_kept(world: World) -> None:
+    # GEPA on the synthetic bank holds both rounds on C0: the run read `Rounds budget reached` (✓).
+    ran = await world.campaign(optimizer="gepa", rounds=2, rows=48)
+    assert ran.result.end.reason is StopReason.NOTHING_KEPT, ran.result.end
+    stop = world.stores.campaigns.run_state(ran.hop).stop
+    assert stop is not None and stop.stop_reason is StopReason.NOTHING_KEPT
+    assert "none elected" in stop.said, f"the filed stop counts no rounds: {stop.said}"
+    assert _served_stop(world, ran.hop).startswith(stop.said), "the dashboard words another stop"
+    assert stop_mark(StopReason.NOTHING_KEPT)[1] == "warn"

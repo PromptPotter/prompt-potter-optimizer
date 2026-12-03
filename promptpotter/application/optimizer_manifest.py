@@ -78,6 +78,7 @@ from promptpotter.shared.errors import (
     FileUnreadableError,
     NotFoundError,
     OperatorInputError,
+    OptimizerOutputError,
     PayloadInvalidError,
     PotterError,
     unknown_slots_said,
@@ -1161,13 +1162,16 @@ def steered_selection(
     base: ManifestSelection, choice: OptimizerChoice, steer: Steer
 ) -> ManifestSelection:
     """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's. Its
-    writer judged the steer where it wrote it, so a refusal here is the optimizer's own fault,
-    never the operator's input."""
+    writer judged the steer where it wrote it, so a refusal here is the optimizer's."""
     stated = llm_nodes()
     bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
     laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
-    return _chosen(choice.model_copy(update={"nodes": nodes}), base.root)
+    steered = choice.model_copy(update={"nodes": nodes})
+    try:
+        return _chosen(steered, base.root)
+    except ValueError as exc:
+        raise OptimizerOutputError(f"{choice.optimizer!r} refused its steer: {exc}") from exc
 
 
 def _files_hash(roots: Iterable[Path]) -> str:

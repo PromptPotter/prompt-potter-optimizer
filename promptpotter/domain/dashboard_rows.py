@@ -22,7 +22,7 @@ from promptpotter.domain.origin_panel import (
     overlap_line,
 )
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
-from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState
+from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
@@ -664,9 +664,8 @@ def run_said(
     # ahead of its fault, whose message a failed stop's words carry.
     if (stop := run.stop) is not None and stop.stop_reason is not None:
         info = STOP_REASON_INFO[stop.stop_reason]
-        rows.append(
-            Said(key="run_stop", tone=info.outcome.mark[1], label=stop.said, detail=info.next_step)
-        )
+        tone = stop_mark(stop.stop_reason)[1]
+        rows.append(Said(key="run_stop", tone=tone, label=stop.said, detail=info.next_step))
     if error is not None:
         rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
     # A run holding for the operator says why on its own card.

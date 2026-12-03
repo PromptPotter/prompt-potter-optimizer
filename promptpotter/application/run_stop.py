@@ -20,6 +20,7 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.records.error import ErrorRecord
+from promptpotter.domain.run_standing import pick_line
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.telemetry import current_round
@@ -34,6 +35,7 @@ from promptpotter.shared.statistics import anytime_level_lower
 
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
+    from promptpotter.domain.round import Round
     from promptpotter.domain.run_standing import LivesReading, RunStanding
     from promptpotter.domain.scoring import GradedCell
 
@@ -90,6 +92,20 @@ def run_end(exc: BaseException) -> RunEnd:
         cause=PauseCause.CANCELLED if cancelled else PauseCause.INTERRUPT,
         owed=exc if cancelled else None,
     )
+
+
+def kept_end(rounds: Sequence[Round], end: RunEnd) -> RunEnd:
+    """*end*, unless it concludes a search whose closed *rounds* past the origin each ended on
+    their parent: then `NOTHING_KEPT`, counting what they measured."""
+    info = STOP_REASON_INFO[end.reason]
+    past = [rr for rr in rounds if rr.round > 0]
+    if info.outcome is not StopOutcome.SUCCESS or not info.grades_selection or not past:
+        return end
+    if len(pick_line(rounds)) > 1:
+        return end
+    arms = sum(len(rr.proposed) for rr in past)
+    said = f"{arms} arm(s) over {len(past)} closed round(s) past the origin, none elected"
+    return RunEnd(StopReason.NOTHING_KEPT, detail=f"{said} ({info.label.lower()})")
 
 
 def is_budget_stop(reason: StopReason) -> bool:

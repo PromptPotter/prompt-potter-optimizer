@@ -12,6 +12,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A run whose rounds kept nothing ends "nothing kept"**, drawn as a warning, instead of reading as a plain success.
+- **A steer the optimizer's selection refuses stops the run as a refused optimizer output**, not as a crash.
+- **A terminal head-to-head prints each arm's own end and exits on the worst of them**: 1 when an arm failed, 130 when one paused or filed no end.
 - **What the run reports as unknown or refused is shown**: the spend cap's book by part, with a send no provider billed reading "price unknown" rather than nothing; tokens incurred at no price; a model's refused and indistinct reasoning efforts; the provider cache's reads and writes ("not reported" where it said nothing); and the rows a comparison left out as unscored or faulted.
 - **dbllmbench cells run, and are paid by the key that sends them**: every dbllmbench cell had been refused before it ran (its `schema` setting was read as the wrong thing); a cell now sends on the account's own key where it holds one, and is billed to that payer; a dspy or harbor node naming `anthropic` is refused where it is admitted, not mid-run.
 - **A reply the provider stopped on an error is asked again**, as one cut at its token limit is, never patched into an answer with its missing fields filled.

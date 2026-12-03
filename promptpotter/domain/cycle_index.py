@@ -11,11 +11,11 @@ from promptpotter.domain.dashboard_rows import RoundHealth
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
-    STOP_REASON_INFO,
     RunPhase,
     RunState,
     StopReason,
     run_phase_label,
+    stop_mark,
 )
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.run_standing import RunStanding, closed_after_origin
@@ -98,7 +98,7 @@ class RunStatus(FrozenModel):
         if lifecycle == "archived":
             glyph, tone, label = "▫", "quiet", LIFECYCLE_STATUS_LABELS["archived"]
         elif stop_reason is not None:
-            glyph, tone = STOP_REASON_INFO[stop_reason].outcome.mark
+            glyph, tone = stop_mark(stop_reason)
         return cls(
             run_phase=run_phase, stop_reason=stop_reason, glyph=glyph, tone=tone, label=label
         )

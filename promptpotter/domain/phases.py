@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import enum
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Literal, NamedTuple
 
 from pydantic import Field, computed_field
@@ -58,6 +58,8 @@ class StopReason(enum.StrEnum):
     DIVERGED = "diverged"
     OPTIMIZER_ABORT = "optimizer_abort"
     OPTIMIZER_EXHAUSTED = "optimizer_exhausted"
+    # A concluding stop's, where every round closed past the origin ended on its parent.
+    NOTHING_KEPT = "nothing_kept"
     HARD_CAP = "hard_cap_reached"
     TARGET_HIT = "target_hit"
     SPEND_BUDGET = "spend_budget"
@@ -374,7 +376,7 @@ class RunPhaseInfo(NamedTuple):
     """What one run phase is, for every surface that names or tests it."""
 
     label: str
-    # The mark drawn beside a run's row; a terminal run's is its stop outcome's (`StopOutcome.mark`).
+    # The mark drawn beside a run's row; a terminal run's is its stop's (`stop_mark`).
     glyph: str
     tone: Tone
     walks: bool
@@ -507,17 +509,6 @@ class StopOutcome(enum.StrEnum):
         """All a shell, a CI wrapper or a spawning server reads; a pause exits as an interrupt does."""
         return {StopOutcome.FAILED: 1, StopOutcome.PAUSED: 130}.get(self, 0)
 
-    @property
-    def mark(self) -> tuple[str, Tone]:
-        """The glyph and tone a run this outcome ended is drawn with; a pause's is its phase's."""
-        marks: dict[StopOutcome, tuple[str, Tone]] = {
-            StopOutcome.SUCCESS: ("✓", "success"),
-            StopOutcome.HALTED: ("■", "warn"),
-            StopOutcome.FAILED: ("✕", "danger"),
-            StopOutcome.PAUSED: ("‖", "warn"),
-        }
-        return marks[self]
-
 
 class StopCategory(enum.StrEnum):
     SEARCH = "search"
@@ -575,6 +566,22 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "",
             True,
             (),
+        ),
+        # SUCCESS read as "concluded on its own terms": an L4 cell measures a run that kept nothing.
+        StopReason.NOTHING_KEPT: StopReasonInfo(
+            "Nothing kept",
+            StopOutcome.SUCCESS,
+            StopCategory.SEARCH,
+            False,
+            "Every round the run closed past the origin ended on its parent, so the origin stands. "
+            "Read the review for why its arms fell short, then start a campaign that searches "
+            "otherwise or resume this one.",
+            True,
+            (
+                NextAct(reads="readout.log"),
+                NextAct(kind=CommandKind.MINT_CAMPAIGN),
+                NextAct(kind=CommandKind.START_RUN),
+            ),
         ),
         StopReason.REBASED: StopReasonInfo(
             "Rebased to fork", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", False, ()
@@ -872,6 +879,28 @@ assert REFUSAL_STOPS.keys() == set(InputAuthor)
 
 def stop_reason_outcome(reason: StopReason) -> StopOutcome:
     return STOP_REASON_INFO[reason].outcome
+
+
+def worst_exit(ends: Iterable[StopOutcome | None]) -> int:
+    """The exit code of several runs: any failure's; else a pause's or an unfiled end's (an end
+    unobserved is no success); else success's."""
+    codes = {StopOutcome.PAUSED.exit_code if end is None else end.exit_code for end in ends}
+    return 1 if 1 in codes else max(codes, default=0)
+
+
+_OUTCOME_MARKS: dict[StopOutcome, tuple[str, Tone]] = {
+    StopOutcome.SUCCESS: ("✓", "success"),
+    StopOutcome.HALTED: ("■", "warn"),
+    StopOutcome.FAILED: ("✕", "danger"),
+    StopOutcome.PAUSED: ("‖", "warn"),
+}
+
+
+def stop_mark(reason: StopReason) -> tuple[str, Tone]:
+    """The glyph and tone a run *reason* ended is drawn with: its outcome's (a pause's is its
+    phase's), a run that concluded keeping nothing in the warning's tone."""
+    glyph, tone = _OUTCOME_MARKS[STOP_REASON_INFO[reason].outcome]
+    return glyph, "warn" if reason is StopReason.NOTHING_KEPT else tone
 
 
 def stop_refused(reason: StopReason, *, unmeasured: int | None = None) -> DiagnosticError:

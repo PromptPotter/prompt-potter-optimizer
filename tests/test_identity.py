@@ -280,6 +280,7 @@ from promptpotter.application.pipeline_responses import (
 )
 from promptpotter.application.preflight import refuse_off_contract
 from promptpotter.application.read_params import DatasetCellsParams
+from promptpotter.application.run_stop import run_end
 from promptpotter.application.runner.entry import (
     completing,
     declare_run_stop,
@@ -468,6 +469,7 @@ from promptpotter.shared.errors import (
     DatasetAccessError,
     FileKind,
     FileUnreadableError,
+    OptimizerOutputError,
     PayloadInvalidError,
     PotterError,
     SlugTakenError,
@@ -5724,3 +5726,22 @@ def test_an_upload_on_a_connector_serving_no_uploads_is_refused_where_it_resolve
     on_n8n = UploadBasis(connector=ConnectorName("n8n"), kept="x")
     with pytest.raises(PayloadInvalidError):
         basis_source(built_stores, on_n8n, {})
+
+
+# 2. A steer its selection refuses stops on its author
+
+
+def test_a_steer_the_selection_refuses_stops_the_run_as_the_optimizers_output() -> None:
+    # A banked steer re-laid under a selection that moved raised a bare ValueError: `crashed`.
+    earned_only = ManifestNodeOverlay(config={"active": [f"persona/{EARNED_SOURCE}"]})
+    choice = OptimizerChoice(
+        arm_gate="off",
+        call_target=BENCH_TARGET,
+        optimizer="potter",
+        nodes={"block_pool": earned_only},
+    )
+    base = select_optimizer(choice, fact_root())
+    steer = Steer().onto("l1_generate", {"block_access": "closed"})
+    with pytest.raises(OptimizerOutputError) as refused:
+        steered_selection(base, choice, steer)
+    assert run_end(refused.value).reason is StopReason.OPTIMIZER_OUTPUT_REFUSED

@@ -12,7 +12,13 @@ from promptpotter.domain.fitness_fold import FoldBasis, level_band
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.paired_reading import ArmKey, MeasurandUnit, level_text
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
-from promptpotter.domain.phases import STOP_REASON_INFO, CampaignPhase, StopOutcome, stop_said
+from promptpotter.domain.phases import (
+    STOP_REASON_INFO,
+    CampaignPhase,
+    StopOutcome,
+    stop_mark,
+    stop_said,
+)
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
@@ -372,10 +378,9 @@ class Narration:
         self._held.clear()
         if (stop := record.stop_reading) is not None:
             assert stop.stop_reason is not None, "a declared stop names its reason"
-            outcome = STOP_REASON_INFO[stop.stop_reason].outcome
-            if outcome is StopOutcome.FAILED:  # said by its error record
+            if STOP_REASON_INFO[stop.stop_reason].outcome is StopOutcome.FAILED:  # its error's
                 return None
-            tone: Tone = outcome.mark[1]
+            tone = stop_mark(stop.stop_reason)[1]
             label = stop_said(stop.stop_reason, cause=stop.cause, detail="")
             return _Line(tone, label, stop.detail or None, "run")
         if (gate := self.gate) is None:
