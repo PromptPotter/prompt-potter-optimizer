@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 102916,
+    "package_lines": 102827,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 135,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -86,7 +86,7 @@ BASELINE = {
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
     "p_unread_fields": 18,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
-    "p_command": 15,
+    "p_command": 13,
     # The rows each file naming most of them leaves out.
     "p_command_drift": 0,
     # What every optimizer member is handed: `NodeContext`'s public members, inherited ones included,

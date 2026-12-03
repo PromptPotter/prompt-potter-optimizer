@@ -95,7 +95,7 @@ from promptpotter.application.bench.fork import cut_operator_fork, declare_steer
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.bench.node_context import BenchContext
 from promptpotter.application.bench.task_context import CheckinOutput, OriginFinding, checkin_output
-from promptpotter.application.commands import launching, origin_resolving
+from promptpotter.application.commands import campaign_acts, launching
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Opened
 from promptpotter.application.commands.launching import dispatch_launch, fork_preview, parse_cycle_start
 from promptpotter.application.config_map import bench_defaults_pin
@@ -2124,7 +2124,7 @@ def test_an_empty_answer_buys_a_turn_only_where_one_is_owed(
                 CommandCall(ResolveOriginPayload(draft_id=authored.draft_id), door=Door.HOST)
             )
         )
-    assert unowed.value.code == origin_resolving.RESOLVER_NOT_OWED
+    assert unowed.value.code == campaign_acts.RESOLVER_NOT_OWED
     with monkeypatch.context() as cli:
         cli.setattr(sys, "argv", ["promptpotter", "--json", "new", "--draft", authored.draft_id])
         capsys.readouterr()

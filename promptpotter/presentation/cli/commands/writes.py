@@ -10,9 +10,9 @@ from typing import Any
 from pydantic import BaseModel
 
 from promptpotter.application.account import local_stores, registered_or_default_identity
-from promptpotter.application.commands import archive_compaction
+from promptpotter.application.commands import campaign_acts
+from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.loop_commands import read_payload_file
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.startability import offer_extras
 from promptpotter.application.maintenance.archive_maintenance import (
@@ -172,7 +172,7 @@ async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
         return CommandResult(data=inventory.model_dump(mode="json"), human=render_inventory(inventory, dataset=dataset))
     payload = OperatorInputError.validating(CompactArchivePayload, given_fields(args, CompactArchivePayload))
     sent = await CommandDispatcher(stores).answer(
-        archive_compaction.compact_archive, CommandCall(payload, door=Door.TERMINAL)
+        campaign_acts.compact_archive, CommandCall(payload, door=Door.TERMINAL)
     )
     report = sent.result
     return CommandResult(
