@@ -91,11 +91,10 @@ def main() -> int:
 
     assert cache_path().is_relative_to(home_path), f"rates cache = {cache_path()}, expected under {home_path}"
 
-    from promptpotter.application.maintenance.landing import complete_registries
+    from promptpotter.application.maintenance.landing import complete_registries, landing_key
     from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
 
     complete_registries()
-    from promptpotter.application.maintenance.landing_key import landing_key
 
     assert landing_key(), "the wheel ships no landing key"  # absent, it raises
     potter = select_optimizer(bench_choice("potter"), root)

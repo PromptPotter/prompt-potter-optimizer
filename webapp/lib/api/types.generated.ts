@@ -5413,7 +5413,7 @@ export type SlotBound = 'throttle' | 'machine';
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
 
-// promptpotter.shared.account_tabs::AccountTab
+// promptpotter.shared.errors::AccountTab
 export type AccountTab = 'profile' | 'usage' | 'keys' | 'activity' | 'preferences' | 'storage' | 'about';
 
 // promptpotter.domain.arm_reading::DisplayMetric

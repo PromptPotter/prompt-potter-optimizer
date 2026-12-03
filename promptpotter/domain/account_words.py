@@ -5,8 +5,7 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
-from promptpotter.shared.account_tabs import AccountTab
-from promptpotter.shared.errors import SendRefusedError
+from promptpotter.shared.errors import AccountTab, SendRefusedError
 from promptpotter.shared.worded import Worded
 
 

@@ -146,10 +146,10 @@ from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.runner import loop
 from promptpotter.application.runner import round as round_walk
 from promptpotter.application.runner.loop import round_bounds
-from promptpotter.application.scoring.cell_envelope import CellEnvelope
 from promptpotter.application.scoring.judges import call as judge_call
 from promptpotter.application.scoring.judges.registry import build_evaluators
 from promptpotter.application.scoring.sample_measurement import (
+    CellEnvelope,
     cell_billing,
     cell_budget_s,
     emit_replayed_step_tokens,
