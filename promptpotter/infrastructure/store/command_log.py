@@ -1,9 +1,8 @@
 """The account's command log, ``.workspace/commands.jsonl`` under the account beside its grants and
 charges: every door files on it, and no ledger move or delete reaches it (`domain/command_events.py`).
 
-A read is its `LineIndex` fold, fed from the last byte it read: its
-state only grows, every value versioned by the line that set it, so a book is that state read at
-one line and no later line moves what it reads."""
+A read is its `LineIndex` fold, fed from the last byte it read: its state only grows, every value versioned by the line
+that set it, so a book is that state read at one line and no later line moves what it reads."""
 
 from __future__ import annotations
 
@@ -343,9 +342,8 @@ class CommandBook:
         return HeldLookahead(UNARMED)
 
     def untaken(self, subject: Subject, *, sparing: str | None = None) -> list[str]:
-        """The loop commands on *subject* accepted and never taken, less an ``auto`` look-ahead,
-        which is a mode, and less those standing for the hold *sparing* names: what a run
-        boundary voids."""
+        """The loop commands on *subject* accepted and never taken, less an ``auto`` look-ahead, which is a mode, and
+        less those standing for the hold *sparing* names: what a run boundary voids."""
         kept = self.controls(subject).lookahead
         keep = kept.command_id if kept is not None and kept.press.auto else None
         return [
@@ -366,10 +364,9 @@ class CommandBook:
     def keyed(
         self, subject: str, kind: str, act_digest: str, idempotency_key: str
     ) -> tuple[CommandRecord, CommandAckRecord | None] | None:
-        """The act a retry under *idempotency_key* names on *subject*, matched on (kind, act, key):
-        its accepted end, or ``None`` while its filer still acts on it. A key *subject* holds for
-        another act is refused, never replayed. A command never accepted satisfies no key; one
-        accepted answers its retry after a void too."""
+        """The act a retry under *idempotency_key* names on *subject*, matched on (kind, act, key): its accepted end, or
+        ``None`` while its filer still acts on it. A key *subject* holds for another act is refused, never replayed. A
+        command never accepted satisfies no key; one accepted answers its retry after a void too."""
         found: tuple[CommandRecord, CommandAckRecord | None] | None = None
         asked: dict[str, CommandRecord] = {}
         for event in self.subject_events(subject):

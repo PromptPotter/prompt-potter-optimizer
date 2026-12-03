@@ -199,10 +199,9 @@ class DatasetItem(StrictModel):
     query: str
     ground_truth: str | None = Field(
         default=None,
-        description="The row's label, or `null` where the cell is VERIFIER-GRADED — a harbor "
-        "episode graded by its own task verifier, an L4 inner cycle graded by its proxies. Same "
-        "declaration `Sample.ground_truth` makes; a placeholder string would read as a miss on "
-        "every row of such a bank.",
+        description="The row's label, or `null` where the cell is VERIFIER-GRADED — a harbor episode graded by its own "
+        "task verifier, an L4 inner cycle graded by its proxies. Same declaration `Sample.ground_truth` makes; a "
+        "placeholder string would read as a miss on every row of such a bank.",
     )
     hard_sample_rank: int = Field(
         description="1-based position in the served hard-sample ranking under this response's "
@@ -231,11 +230,10 @@ class DatasetItem(StrictModel):
         default=None, description="Mean graded fitness over those cells; null when none."
     )
     hit_spread: HitSpread = Field(
-        description="How often the headline's graded cells got the sample right: `never`, "
-        "`partly` or `always` — `unmeasured` where they hold none of it. In cycle scope the "
-        "headline is the individual the latest election ended on (`Election.ended_on`), so a "
-        "sample only an earlier parent saw is no miss of it; in dataset scope, every "
-        "configuration. Served, because the two thresholds are the scorer's."
+        description="How often the headline's graded cells got the sample right: `never`, `partly` or `always` — "
+        "`unmeasured` where they hold none of it. In cycle scope the headline is the individual the latest election "
+        "ended on (`Election.ended_on`), so a sample only an earlier parent saw is no miss of it; in dataset scope, "
+        "every configuration. Served, because the two thresholds are the scorer's."
     )
 
 
@@ -253,11 +251,10 @@ class CellsResponse(StrictModel):
         "holds no `pick_score` to rank on. Echoed so a client labels what it is showing."
     )
     ruler: RulerStanding = Field(
-        description="The ONE δ ruler every `delta` and `pick_score` below is read on: "
-        "the ruler of the cycle the scope reads, whose walks `cells` are — the requested cycle in "
-        "cycle scope, the one campaign scope names "
-        "(`application/views/measurement_log.py::campaign_scope_cycle`); in dataset scope one "
-        "anchored per request on the dataset's archived cells, which no θ was read on."
+        description="The ONE δ ruler every `delta` and `pick_score` below is read on: the ruler of the cycle the scope "
+        "reads, whose walks `cells` are — the requested cycle in cycle scope, the one campaign scope names "
+        "(`application/views/measurement_log.py::campaign_scope_cycle`); in dataset scope one anchored per request on "
+        "the dataset's archived cells, which no θ was read on."
     )
     samples: list[DatasetItem]
     candidates: list[CellCandidate]

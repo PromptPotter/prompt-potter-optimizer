@@ -14,9 +14,8 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, ledger_rec
 
 
 class CycleLedgerTail:
-    """Synchronous file I/O: a caller on an event loop uses ``asyncio.to_thread``. Its activity is the
-    ledger index's, as a reader filing *kinds* reads it: the index validated every line, so the
-    tail re-validates none."""
+    """Synchronous file I/O: a caller on an event loop uses ``asyncio.to_thread``. Its activity is the ledger index's,
+    as a reader filing *kinds* reads it: the index validated every line, so the tail re-validates none."""
 
     def __init__(self, cycle_dir: Path, cycle_id: str, kinds: Collection[CommandKind]) -> None:
         self._cycle_id = cycle_id

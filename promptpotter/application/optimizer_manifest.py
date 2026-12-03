@@ -230,16 +230,14 @@ def _round_plan(
         if misplaced := [p.name for at, p in enumerate(walked) if p.proposes == ("edits" if at == 0 else "opens")]:
             raise _walk_refused(
                 name,
-                f"`{pipeline}` must walk a proposer that makes or adds arms first, and only ones "
-                f"adding or editing arms after — {misplaced} of {[p.name for p in walked]} are "
-                "out of place.",
+                f"`{pipeline}` must walk a proposer that makes or adds arms first, and only ones adding or editing "
+                f"arms after — {misplaced} of {[p.name for p in walked]} are out of place.",
             )
     if bool(initial) != (seeds_walk is not None):
         raise _walk_refused(
             name,
-            f"a manifest walking `{INITIAL_POPULATION}` declares `initial_population_walks`, and "
-            f"only such a manifest does — it walks {[p.name for p in initial]} and declares "
-            f"{seeds_walk!r}.",
+            f"a manifest walking `{INITIAL_POPULATION}` declares `initial_population_walks`, and only such a manifest "
+            f"does — it walks {[p.name for p in initial]} and declares {seeds_walk!r}.",
         )
     initializers = [NODE_MEMBERS.get(n) for n in schema.pipelines.get(RUN_INIT, ())]
     if strays := [m.name for m in initializers if not isinstance(m, Initializer)]:
@@ -1053,14 +1051,13 @@ def _files_hash(roots: Iterable[Path]) -> str:
 
 
 def behaviour_key(name: str, members: Sequence[NodeMember], manifests: Sequence[Path]) -> str:
-    """L4 identity (architecture §0.5): a built-in's fingerprint on the offline world and the
-    world's version, so a rename on a line the world ran, or of a module an import names (a
-    scope's imports key the set of names they bind), re-keys nothing; an edit to a line it never ran does. A manifest outside the package has no trace, so it keys by all it can run: its
-    plugin members' top packages and its manifest directories as they stand, and the package code
-    their imports and this module's reach (the run every optimizer takes), so an edit to code a
-    plugin can reach re-keys it and an edit to a built-in it never imports never does. A built-in
-    missing from `BEHAVIOUR_KEYS_FILE` raises: a stale key is a refused commit, never a second
-    identity."""
+    """L4 identity (architecture §0.5): a built-in's fingerprint on the offline world and the world's version, so a
+    rename on a line the world ran, or of a module an import names (a scope's imports key the set of names they bind),
+    re-keys nothing; an edit to a line it never ran does. A manifest outside the package has no trace, so it keys by all
+    it can run: its plugin members' top packages and its manifest directories as they stand, and the package code their
+    imports and this module's reach (the run every optimizer takes), so an edit to code a plugin can reach re-keys it
+    and an edit to a built-in it never imports never does. A built-in missing from `BEHAVIOUR_KEYS_FILE` raises: a stale
+    key is a refused commit, never a second identity."""
     keys = BehaviourKeys.held()
     if not all(directory.is_relative_to(PACKAGE_ROOT) for directory in manifests):
         tops = {Path(str(sys.modules[type(m).__module__.split(".")[0]].__file__)).parent for m in members}

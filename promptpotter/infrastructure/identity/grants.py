@@ -1,8 +1,7 @@
 """The operator's identity files: where they live, the delegation grants and the blocklist.
 
-Grants are sealed: the tenant's own API cannot write them, so a delegate can never self-escalate.
-The blocklist is the operator's revoke, a courtesy control and no security boundary: a blocked
-person signs up again from another address."""
+Grants are sealed: the tenant's own API cannot write them, so a delegate can never self-escalate. The blocklist is the
+operator's revoke, a courtesy control and no security boundary: a blocked person signs up again from another address."""
 
 from __future__ import annotations
 
@@ -125,9 +124,8 @@ def grant_principal(
     actor: str,
     audit_path: Path,
 ) -> None:
-    """Refuses a sub-principal AS delegator and a delegator as a sub-principal, the read-time
-    ceiling walking one level only, and an account as its own delegate, which would hand it its
-    delegator's tenant as a grant (bl4.B8)."""
+    """Refuses a sub-principal AS delegator and a delegator as a sub-principal, the read-time ceiling walking one level
+    only, and an account as its own delegate, which would hand it its delegator's tenant as a grant (bl4.B8)."""
     if sub_principal_user_id == delegated_by_user_id:
         raise ValueError(f"cannot delegate {delegated_by_user_id!r} to itself")
     # Read and rewritten under the file's write lock: two edits never both read it (bl2.B10). The

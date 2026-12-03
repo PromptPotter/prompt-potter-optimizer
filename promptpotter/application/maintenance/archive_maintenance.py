@@ -109,9 +109,8 @@ class ArchiveReport(StrictModel):
     applied: bool = False
     notes: tuple[str, ...] = Field(
         default=(),
-        description="What the counts mean where they are not a plain success — the refusal while "
-        "a cycle can still append, files refused, answers already purged — worded once for the "
-        "terminal and the browser.",
+        description="What the counts mean where they are not a plain success — the refusal while a cycle can still "
+        "append, files refused, answers already purged — worded once for the terminal and the browser.",
     )
 
     @computed_field  # type: ignore[prop-decorator]
@@ -143,9 +142,8 @@ def _blocked(writers: list[str]) -> ArchiveReport:
 
 def _writing(writers: list[str]) -> str:
     return (
-        f"{len(writers)} cycle(s) can still append to the shared archive ({'; '.join(writers)}), so "
-        "nothing was read or written — a rewrite could lose a row one is landing. Pause and try "
-        "again."
+        f"{len(writers)} cycle(s) can still append to the shared archive ({'; '.join(writers)}), so nothing was read "
+        "or written — a rewrite could lose a row one is landing. Pause and try again."
     )
 
 
@@ -197,9 +195,8 @@ class _Tally:
 class ArchiveInventory(StrictModel):
     """What the archive HOLDS, cut three ways — never what a pass would do to it.
 
-    Apart from :class:`ArchiveReport` because the two answer different questions: that one is a
-    plan over the answers a mode is eligible to touch, this one is a census over every answer
-    there is."""
+    Apart from :class:`ArchiveReport` because the two answer different questions: that one is a plan over the answers a
+    mode is eligible to touch, this one is a census over every answer there is."""
 
     by_dataset: list[InventoryRow]
     by_role: list[InventoryRow]
@@ -507,8 +504,7 @@ def _reclaimed(
 
 
 def reclaim_dataset(stores: Stores, *, dataset: str | None, apply: bool = False) -> ArchiveReport:
-    """Deletes every answer *dataset* measured, hot and cold, then the index rows left standing on
-    nothing."""
+    """Deletes every answer *dataset* measured, hot and cold, then the index rows left standing on nothing."""
     if dataset is None:
         raise OperatorInputError(
             "A reclaim deletes ONE dataset's answers, and this one is scoped to none: name the dataset it deletes.",

@@ -49,8 +49,7 @@ def derive_verify_samples(*, round_cell_budget: int, rounds_unverified: int, unm
 
 
 def _verified(stores: Stores, hop: CycleHop) -> list[int]:
-    """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not
-    its assurance."""
+    """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not its assurance."""
     stores.campaigns.ledger(hop)
     graded = stores.campaigns.read(hop, VERIFY_LEDGER).graded.values()
     return [banked.arm.round for banked, _ in graded]
@@ -204,11 +203,10 @@ async def verify_candidate(
         )
         if samples is not None and samples > budget:
             raise DiagnosticError(
-                f"{samples} samples is above this candidate's verify budget of {budget} "
-                f"({round_cells} cells per candidate per round, lifted by the "
-                f"rounds run since the last verification, capped at {len(unmeasured)} unmeasured "
-                f"and at {MAX_PASS_ROWS} per pass). "
-                "Ask for fewer, or verify again after more rounds.",
+                f"{samples} samples is above this candidate's verify budget of {budget} ({round_cells} cells per "
+                "candidate per round, lifted by the rounds run since the last verification, capped at "
+                f"{len(unmeasured)} unmeasured and at {MAX_PASS_ROWS} per pass). Ask for fewer, or verify again after "
+                "more rounds.",
                 next_acts=(NextAct(kind=CommandKind.VERIFY_CANDIDATE, field="samples", value=f"{budget} or fewer"),),
             )
         # The ruler the campaign's elections read now, less the candidate under verification.
@@ -345,9 +343,8 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             reading,
             ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ,
             refusal=(
-                f"{len(composites)} of {k} replicates and "
-                f"{'no' if recorded.composite is None else 'a'} recorded composite read on its "
-                "rows: a band would describe the outage, not the backend."
+                f"{len(composites)} of {k} replicates and {'no' if recorded.composite is None else 'a'} recorded "
+                "composite read on its rows: a band would describe the outage, not the backend."
             )
             if reading is None and not cells
             else None,
@@ -355,8 +352,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
 
 
 def refuse_unverifiable(stores: Stores, at: CampaignCycle) -> None:
-    """An asked verify is admitted exactly where the served answer says so
-    (`CycleEntryFacts.verify`), read before its own pass holds the cycle; the loop's own verify
-    runs under the loop's hold and asks nothing."""
+    """An asked verify is admitted exactly where the served answer says so (`CycleEntryFacts.verify`), read before its
+    own pass holds the cycle; the loop's own verify runs under the loop's hold and asks nothing."""
     if (refusal := cycle_verify(stores, at).refusal) is not None:
         raise DiagnosticError(PASS_REFUSAL_INFO[refusal])

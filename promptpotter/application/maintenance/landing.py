@@ -194,9 +194,8 @@ _NAMED = 3
 class Landing(NamedTuple):
     # Asked with `--reset`: every account's run data, whether it loads or not.
     reset: ResetPlan | None
-    # What the landing drops unasked: each cache file that does not load, each line cache's rows
-    # that do not, and each run that does not, its campaign or draft whole where the file is one of
-    # its records (`data_root.run_unit`).
+    # What the landing drops unasked: each cache file that does not load, each line cache's rows that do not, and each
+    # run that does not, its campaign or draft whole where the file is one of its records (`data_root.run_unit`).
     caches: tuple[Unloadable, ...]
     rows: tuple[RowDrops, ...]
     runs: tuple[Unloadable, ...]
@@ -207,9 +206,8 @@ class Landing(NamedTuple):
     # What refuses the landing: a file no row names, a survivor that does not load, a live run's.
     unknown: tuple[Path, ...]
     unloadable: tuple[Unloadable, ...]
-    # What the act found a run or a pass took since the plan, or a mint it planned torn that wrote
-    # its manifest since, so it kept (`apply_landing`): the stamp then names no key, and the next
-    # entry lands the root again.
+    # What the act found a run or a pass took since the plan, or a mint it planned torn that wrote its manifest since,
+    # so it kept (`apply_landing`): the stamp then names no key, and the next entry lands the root again.
     kept: tuple[Unloadable, ...]
     # A definition swap committed and not yet laid (`dataset_access.py::complete_definition_swap`).
     swaps: tuple[Path, ...]
@@ -329,8 +327,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
             why_at[path] = None
         elif found is not None and found.kind.fate is not Fate.RUN:
             why_at[path] = unloadable_why(path, found) or _shadow_why(root, path, found)
-    # A survivor that does not load refuses the landing whole; a reset is planned over survivors
-    # that load.
+    # A survivor that does not load refuses the landing whole; a reset is planned over survivors that load.
     survivor_refuses = any(
         why is not None and (found := found_at[path]) is not None and found.kind.fate is Fate.SURVIVOR
         for path, why in why_at.items()
@@ -416,9 +413,8 @@ def _release(version: str) -> tuple[int, ...]:
 
 
 def _newer(projects_root: Path) -> str | None:
-    """The version that landed the root, where this code's is older: its landing would drop what
-    the newer code wrote. Read off the raw stamp, never `LandedStamp`, whose shape that newer
-    release may have moved."""
+    """The version that landed the root, where this code's is older: its landing would drop what the newer code wrote.
+    Read off the raw stamp, never `LandedStamp`, whose shape that newer release may have moved."""
     try:
         landed = _LandedVersion.model_validate_json(read_text_optional(_stamp(projects_root)))
     except ValidationError:
@@ -473,10 +469,9 @@ def _refusal(data_root: Path, refused: LandingRefusal) -> ConflictError:
 
 
 class LandedStamp(FrozenModel):
-    """The root's last landing: the record schema it landed under (``None`` where it kept what
-    moved since its plan, so the next entry lands it again), the package version that landed it
-    (older code refuses to land the root again), when, and what it wrote, dropped and kept
-    (`Landing.said`)."""
+    """The root's last landing: the record schema it landed under (``None`` where it kept what moved since its plan, so
+    the next entry lands it again), the package version that landed it (older code refuses to land the root again),
+    when, and what it wrote, dropped and kept (`Landing.said`)."""
 
     key: str | None
     version: str
@@ -550,8 +545,7 @@ def _stamp(projects_root: Path) -> Path:
 
 
 def last_landing(projects_root: Path) -> LandedStamp | None:
-    """``None`` where the root never landed, or under a stamp this build cannot read, which lands
-    it again."""
+    """``None`` where the root never landed, or under a stamp this build cannot read, which lands it again."""
     raw = read_text_optional(_stamp(projects_root))
     try:
         return LandedStamp.model_validate_json(raw) if raw.strip() else None

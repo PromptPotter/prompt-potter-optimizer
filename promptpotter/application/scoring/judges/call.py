@@ -21,10 +21,9 @@ from promptpotter.shared.errors import CellSendRefusedError, SendRefusedError, U
 async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
     """``(reply, error)``, exactly one non-empty: a provider's failure is the error half, any other raises.
 
-    The REPLY is cached, never the verdict — keyed by ``hash_call`` over the rendered prompt and
-    model / provider / temperature / max_tokens, so a changed ``_parse`` or ``to_score`` re-derives.
-    The cache replays, meters and keeps it (`LLMReuseCache.answer`): the bound account's
-    `judge_reuse`, whose keys the judge sends on.
+    The REPLY is cached, never the verdict — keyed by ``hash_call`` over the rendered prompt and model / provider /
+    temperature / max_tokens, so a changed ``_parse`` or ``to_score`` re-derives. The cache replays, meters and keeps it
+    (`LLMReuseCache.answer`): the bound account's `judge_reuse`, whose keys the judge sends on.
     """
     started = time.monotonic()
     cache = account_stores(f"judge {judge}").judge_reuse

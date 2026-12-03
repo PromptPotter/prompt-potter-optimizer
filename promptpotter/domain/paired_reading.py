@@ -97,9 +97,8 @@ class ReadingState(StrEnum):
 
 
 class ReadingStateInfo(NamedTuple):
-    """``label`` and ``sentence`` are SERVED on every scope a pair is read in, the bench's
-    included: no surface words a state of its own. ``fault``: something owed the reading broke,
-    so a surface sounds it rather than waiting on it."""
+    """``label`` and ``sentence`` are SERVED on every scope a pair is read in, the bench's included: no surface words a
+    state of its own. ``fault``: something owed the reading broke, so a surface sounds it rather than waiting on it."""
 
     label: str
     sentence: str

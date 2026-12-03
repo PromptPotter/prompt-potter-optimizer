@@ -67,9 +67,8 @@ _Verb = Callable[[argparse.Namespace, CommandDispatcher], Coroutine[Any, Any, Co
 
 
 def _launch_verb(verb: _Verb) -> Callable[[argparse.Namespace], Coroutine[Any, Any, CommandResult]]:
-    """Its preamble runs BEFORE the loop exists: a prompt or refusal here never meets a run's Ctrl+C
-    handler. A `--json` caller is a program, asked nothing: a launch no key pays refuses at its
-    admission."""
+    """Its preamble runs BEFORE the loop exists: a prompt or refusal here never meets a run's Ctrl+C handler. A `--json`
+    caller is a program, asked nothing: a launch no key pays refuses at its admission."""
 
     @functools.wraps(verb)
     def preamble(args: argparse.Namespace) -> Coroutine[Any, Any, CommandResult]:
@@ -83,8 +82,7 @@ def _launch_verb(verb: _Verb) -> Callable[[argparse.Namespace], Coroutine[Any, A
 
 
 def ctrl_c_stops_pass(dispatcher: CommandDispatcher, call: CommandCall[Any]) -> contextlib.AbstractContextManager[None]:
-    """A paid pass's Ctrl+C: the `cancel` of *call*'s command, as every other door's; the second
-    press force-quits."""
+    """A paid pass's Ctrl+C: the `cancel` of *call*'s command, as every other door's; the second press force-quits."""
     return _ctrl_c(dispatcher, [CancelPayload(command_id=call.command_id)])
 
 
@@ -129,9 +127,8 @@ async def _launch(dispatcher: CommandDispatcher, payload: CommandPayload) -> Com
 
 
 async def _watch(dispatcher: CommandDispatcher, launched: Launched) -> CommandResult:
-    """The run held here, watched to its end, Ctrl+C pausing it; a launch queued on a full machine
-    says its place in line, as `machine-status` words it, and ends this process: its own starts it
-    when a slot frees."""
+    """The run held here, watched to its end, Ctrl+C pausing it; a launch queued on a full machine says its place in
+    line, as `machine-status` words it, and ends this process: its own starts it when a slot frees."""
     if not launched.held:
         (launch,) = launched.launches
         status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
@@ -327,8 +324,7 @@ async def cmd_head_to_head(args: argparse.Namespace, dispatcher: CommandDispatch
 
 
 def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkCyclePayload:
-    """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a
-    `--steer` cuts a fork."""
+    """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--steer` cuts a fork."""
     shared = {
         "campaign_id": hop.campaign_id,
         "cycle_id": hop.cycle_id,
@@ -362,9 +358,8 @@ def _steer_overlay(specs: list[str]) -> dict[str, dict[str, str]]:
 
 
 def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, overlay: dict[str, dict[str, object]]) -> None:
-    """C0 is INHERITED; a steer to a non-PERMITTED model needs ``campaign.babysit``, the dispatcher's
-    gate: this only warns. The cap is the authorization; the prompt is a courtesy, and a non-TTY run
-    (None) proceeds on the cap."""
+    """C0 is INHERITED; a steer to a non-PERMITTED model needs ``campaign.babysit``, the dispatcher's gate: this only
+    warns. The cap is the authorization; the prompt is a courtesy, and a non-TTY run (None) proceeds on the cap."""
     preview = fork_preview(dispatcher.stores, hop, overlay)
     if preview.steer == "clean":
         return

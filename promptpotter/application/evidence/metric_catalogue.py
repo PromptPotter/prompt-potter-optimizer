@@ -120,9 +120,8 @@ _ENTRIES: tuple[MetricSpec, ...] = (
         form="lift",
         higher_is_better=True,
         description=(
-            "Where the seed's inner campaign ENDED, against its own origin — not the mean over "
-            "its round budget that the loop scores, so a run which peaked early and gave it back "
-            "reads differently here."
+            "Where the seed's inner campaign ENDED, against its own origin — not the mean over its round budget that "
+            "the loop scores, so a run which peaked early and gave it back reads differently here."
         ),
     ),
     MetricSpec(
@@ -175,11 +174,10 @@ _ENTRIES: tuple[MetricSpec, ...] = (
         form="level",
         higher_is_better=False,
         description=(
-            "Seconds the cell was blocked rather than working — the machine suspended, or queued "
-            "behind the rate limiter another cell was using — and handed back to its deadline. "
-            "Read it beside a slow cell: it separates one that was slow from a box that was "
-            "oversubscribed while it ran. Blank where the backend declares no envelope, which is "
-            "no reading rather than a clean one."
+            "Seconds the cell was blocked rather than working — the machine suspended, or queued behind the rate "
+            "limiter another cell was using — and handed back to its deadline. Read it beside a slow cell: it "
+            "separates one that was slow from a box that was oversubscribed while it ran. Blank where the backend "
+            "declares no envelope, which is no reading rather than a clean one."
         ),
     ),
     MetricSpec(
@@ -202,9 +200,8 @@ _ENTRIES: tuple[MetricSpec, ...] = (
         form="level",
         higher_is_better=False,
         description=(
-            "Dollars per cell. On the recursion that is the seed's whole inner campaign; elsewhere "
-            "it is the sample's own priced steps. Unavailable rather than free where nothing "
-            "priced it."
+            "Dollars per cell. On the recursion that is the seed's whole inner campaign; elsewhere it is the sample's "
+            "own priced steps. Unavailable rather than free where nothing priced it."
         ),
     ),
     MetricSpec(

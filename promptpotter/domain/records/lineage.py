@@ -40,25 +40,22 @@ class CycleStart(FrozenModel):
     )
     origin_params: dict[str, dict[str, Any]] | None = Field(
         default=None,
-        description="The params twin of `origin_prompts`: a fork off a candidate runs that "
-        "candidate's record (`resolved_params`), laid under `pipeline_overlay`, the operator's "
-        "edit. None on a start off no candidate.",
+        description="The params twin of `origin_prompts`: a fork off a candidate runs that candidate's record "
+        "(`resolved_params`), laid under `pipeline_overlay`, the operator's edit. None on a start off no candidate.",
     )
     pipeline_overlay: dict[str, NodeCall] = Field(default_factory=dict)
     optimizer_narrowing: dict[str, NodeSearchNarrowing] = Field(
         default_factory=dict,
-        description="Per-fork search-space lock edits, laid on its parent's by part "
-        "(`NodeSearchNarrowing`'s fields): `param_keys` subsets, `prompt_fields_held` joins, "
-        "`param_allowed_values` replaces per param. Empty for an unedited fork or a "
-        "campaign-from-origin start.",
+        description="Per-fork search-space lock edits, laid on its parent's by part (`NodeSearchNarrowing`'s fields): "
+        "`param_keys` subsets, `prompt_fields_held` joins, `param_allowed_values` replaces per param. Empty for an "
+        "unedited fork or a campaign-from-origin start.",
     )
     config_overrides: ConfigOverrides = Field(default_factory=ConfigOverrides)
     origin_source: OriginSource = Field(
         default=OriginSource.REPLAYED,
         description=(
-            "Which act started C0 — 'fork_start' | 'campaign_origin', naming its lineage's "
-            "`changes_description`; empty when the start carries no origin (an L2/L3 rebase "
-            "replays its own)."
+            "Which act started C0 — 'fork_start' | 'campaign_origin', naming its lineage's `changes_description`; "
+            "empty when the start carries no origin (an L2/L3 rebase replays its own)."
         ),
     )
 

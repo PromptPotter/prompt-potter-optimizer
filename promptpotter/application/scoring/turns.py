@@ -73,9 +73,8 @@ def _armed(session: Session, kind: MeasurementRole) -> Armed:
 
 @dataclass(frozen=True)
 class Turn:
-    """What a phase files of a walk at its turn: its rows through its budget, taken then untaken
-    (``None``: no walk), the block it walks in where its race's decisions close blocks, and how
-    many walks race."""
+    """What a phase files of a walk at its turn: its rows through its budget, taken then untaken (``None``: no walk),
+    the block it walks in where its race's decisions close blocks, and how many walks race."""
 
     order: Sequence[Sample] | None
     block: int | None
@@ -621,8 +620,7 @@ class _ScoringPhase[K: Hashable]:
         return self.prior_scored[key]
 
     def owed_catch_ups(self, sample: Sample) -> list[ArmKey]:
-        """The race's priors owed *sample*: a prior holds a cell it SCORED, so an errored one is
-        caught up again."""
+        """The race's priors owed *sample*: a prior holds a cell it SCORED, so an errored one is caught up again."""
         if self.catch_ups is None:
             return []
         return [

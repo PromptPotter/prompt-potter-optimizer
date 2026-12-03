@@ -58,9 +58,8 @@ class WorkspaceBank(NamedTuple):
 
 
 class _Bills:
-    """An account's bills, the ledger each hold's sends land on, and its refunds: for the activity
-    windows, a coupon's (`account_bill`'s *since*) and a landing's refund (`billed_under`);
-    opened by those reads alone, never by a send."""
+    """An account's bills, the ledger each hold's sends land on, and its refunds: for the activity windows, a coupon's
+    (`account_bill`'s *since*) and a landing's refund (`billed_under`); opened by those reads alone, never by a send."""
 
     records: ClassVar[RecordClasses] = (Bill, Hold, Refund)
 

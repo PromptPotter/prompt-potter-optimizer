@@ -32,8 +32,7 @@ CHARGES_FILE = "charges.jsonl"
 
 
 class CouponGrant(FrozenModel):
-    """The host's coupon for one account (`account.py::set_coupon`), replacing the box's default
-    face in both units."""
+    """The host's coupon for one account (`account.py::set_coupon`), replacing the box's default face in both units."""
 
     face: Budget = Field(description="The coupon's face per unit; an axis left unset is unbounded on the box's keys.")
     granted_at: str = Field(
@@ -171,11 +170,10 @@ class TenantApiKeyStore:
 
 
 class ChargeBook:
-    """Written at the send by `spend_book.py::Admission`, so no delete and no reshape of run data
-    reads a ledger to keep it; its verbs build every line it holds. A verb's lines land in one
-    locked write, so no crash or other writer lands between them. A hold is fsynced before its
-    send and a refund before its landing goes on, since either lost under-charges or re-bills; a
-    bill or release is flushed: lost to a crash, its hold is out while its job holds and
+    """Written at the send by `spend_book.py::Admission`, so no delete and no reshape of run data reads a ledger to keep
+    it; its verbs build every line it holds. A verb's lines land in one locked write, so no crash or other writer lands
+    between them. A hold is fsynced before its send and a refund before its landing goes on, since either lost
+    under-charges or re-bills; a bill or release is flushed: lost to a crash, its hold is out while its job holds and
     costs nothing after, as a send with no bill does."""
 
     def __init__(self, account_dir: Path) -> None:
@@ -203,8 +201,7 @@ class ChargeBook:
             self._log.append(*holds)
 
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
-        """A call's close, in one append: its bills, each naming its part, or its release where
-        nothing billed."""
+        """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
         bills = [
             Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
         ]

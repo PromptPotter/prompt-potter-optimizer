@@ -6623,7 +6623,7 @@
       },
       "ErrorEnvelope": {
         "additionalProperties": false,
-        "description": "What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by\nits log line.",
+        "description": "What every refusal and failure answers, whatever raised it: a refusal's `Refusal`, named by its log line.",
         "properties": {
           "code": {
             "description": "The code a client branches on: the refusal's kind.",
@@ -7262,7 +7262,7 @@
       },
       "FeedVersion": {
         "additionalProperties": false,
-        "description": "Only moves forward: `n` is its owner's count of moves at the subject's last, so a subject a\nwalk finds again resumes past every version it was served; another `process` is a restart,\nnever older.",
+        "description": "Only moves forward: `n` is its owner's count of moves at the subject's last, so a subject a walk finds again\nresumes past every version it was served; another `process` is a restart, never older.",
         "properties": {
           "n": {
             "title": "N",

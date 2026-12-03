@@ -294,10 +294,9 @@ def _unenforceable(
 def launch_refusal(
     wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
 ) -> SendRefusedError | None:
-    """THE answer to a launch declaring *declared* and sending *sends*: `admit` raises it and a
-    check-in serves it. A provider no key pays, then cells no rate bounds under a dollar ceiling,
-    then the coupon, which a run drawing none of, or a contended read, refuses nothing; each
-    refusal names the first send it binds."""
+    """THE answer to a launch declaring *declared* and sending *sends*: `admit` raises it and a check-in serves it. A
+    provider no key pays, then cells no rate bounds under a dollar ceiling, then the coupon, which a run drawing none
+    of, or a contended read, refuses nothing; each refusal names the first send it binds."""
     for send in sends:
         if isinstance(send, ProviderSend) and send.payer is None:
             return send.unpaid()
@@ -427,11 +426,10 @@ def _held(share: Budget, own: Budget) -> Budget:
 
 
 def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on: Landed | None) -> Budget:
-    """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the
-    hold tree: the ceiling less the campaign's metered spend and what each other live cycle's claim
-    still holds (a fork's parent holds its share until its line ends), past this cycle's own
-    metered spend. A fork not cut yet (*on* ``None``) is shared beside every live cycle, and an
-    axis binds every live cycle or none."""
+    """THE share of the campaign's *ceiling* a claim of *on*'s cycle is admitted at, read off the hold tree: the ceiling
+    less the campaign's metered spend and what each other live cycle's claim still holds (a fork's parent holds its
+    share until its line ends), past this cycle's own metered spend. A fork not cut yet (*on* ``None``) is shared beside
+    every live cycle, and an axis binds every live cycle or none."""
     beside, hop = NOTHING_METERED, None if on is None else on.hop
     for other in campaign.landed:
         if other.job.job_id == job.job_id or other.hop == hop:
@@ -449,10 +447,9 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job, on:
                 raise QuotaExceededError(
                     code="campaign_ceiling_unshared",
                     message=(
-                        f"Only one of this launch and cycle {cycle} holds a {axis} "
-                        f"ceiling ({unbounded} runs with none), and a campaign's {axis} ceiling "
-                        "binds every live cycle or none. Pause the other one, or move the "
-                        "campaign's ceiling."
+                        f"Only one of this launch and cycle {cycle} holds a {axis} ceiling ({unbounded} runs with "
+                        f"none), and a campaign's {axis} ceiling binds every live cycle or none. Pause the other one, "
+                        "or move the campaign's ceiling."
                     ),
                     next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}"),),
                 )

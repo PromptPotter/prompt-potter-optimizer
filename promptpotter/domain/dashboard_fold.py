@@ -181,9 +181,8 @@ class DashboardFacts(StrictModel):
 
     defaults_drift: DefaultsDrift | None = Field(
         default=None,
-        description="Set where the bench defaults or the treatment the campaign's declaration is a "
-        "delta over moved since it was declared, under an unchanged origin: this launch runs "
-        "today's values.",
+        description="Set where the bench defaults or the treatment the campaign's declaration is a delta over moved "
+        "since it was declared, under an unchanged origin: this launch runs today's values.",
     )
     backend_revision: BackendRevision | None = Field(
         default=None,

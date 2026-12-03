@@ -64,22 +64,18 @@ class Election(FrozenModel):
     ended on it."""
 
     leading: ArmKey | None = Field(
-        description="The ONE arm this round is read off, as its selector named it and never "
-        "re-ranked: the crown, the leader the line moved to, on a held round the challenger that "
-        "came closest on the selector's own objective, at round 0 the origin. Rank 1 of "
-        "`RoundView.candidates`. `null` where the selector could read no arm."
+        description="The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the "
+        "leader the line moved to, on a held round the challenger that came closest on the selector's own objective, "
+        "at round 0 the origin. Rank 1 of `RoundView.candidates`. `null` where the selector could read no arm."
     )
     ending: RoundEnding = Field(
-        description="`adopted`: round 0 adopted the origin `leading`; `crowned`: the round "
-        "crowned `leading`; `moved`: "
-        "the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on "
-        "`parent`, re-read on this round's cells; `reelected`: a layer moved the line onto "
-        "`leading` after the close (`reelection`)."
+        description="`adopted`: round 0 adopted the origin `leading`; `crowned`: the round crowned `leading`; `moved`: "
+        "the line moved to `leading` uncrowned (potter's `next_parent`); `held`: it stands on `parent`, re-read on "
+        "this round's cells; `reelected`: a layer moved the line onto `leading` after the close (`reelection`)."
     )
     parent: RoundArm | None = Field(
-        description="The candidate the line stood on entering the round, re-read on its cells: the "
-        "arm every arm was read against, which a held round ends on; round 0's is the origin it "
-        "read."
+        description="The candidate the line stood on entering the round, re-read on its cells: the arm every arm was "
+        "read against, which a held round ends on; round 0's is the origin it read."
     )
     # Arms that entered the election. Zero says the proposer made no testable variant, not a stall.
     electable: int

@@ -99,9 +99,8 @@ def _sibling_id(root_cycle_id: str, parent: CycleHop, payload: ForkSpec) -> str:
 
 
 def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) -> RoundArm:
-    """The parent CANDIDATE a fork branches from: *named* — a round's re-read named as the
-    candidate it re-read — else the pick the parent's line stood on going into *cut_round*: its
-    origin until an election crowned another."""
+    """The parent CANDIDATE a fork branches from: *named* — a round's re-read named as the candidate it re-read — else
+    the pick the parent's line stood on going into *cut_round*: its origin until an election crowned another."""
     if named is not None:
         arm = standing.arms.get((named.round, named.arm))
         if arm is None:

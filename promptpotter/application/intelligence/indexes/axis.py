@@ -57,8 +57,7 @@ class AxisImpact:
 
 
 class AxisIndex:
-    """Ranks the loci of the cycle's own measured arms; its failure readings remember as its
-    sample index does."""
+    """Ranks the loci of the cycle's own measured arms; its failure readings remember as its sample index does."""
 
     def __init__(self, sample_index: SampleIndex, schema: PipelineSchema, fitness_unit: MeasurandUnit) -> None:
         self.sample_index = sample_index

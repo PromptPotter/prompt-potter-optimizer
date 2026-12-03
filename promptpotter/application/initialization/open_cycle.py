@@ -70,8 +70,7 @@ async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Conclude
     session.span.held = budget
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
     declare_run_wiring(session, session.span.run_budget())
-    # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the
-    # loop, under the gate.
+    # A fresh mint was admitted before its campaign existed: its ceiling is stored here, off the loop, under the gate.
     await asyncio.to_thread(
         move_campaign_money,
         budget.standing,

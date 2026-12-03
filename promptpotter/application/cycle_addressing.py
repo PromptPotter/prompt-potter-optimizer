@@ -21,9 +21,8 @@ from promptpotter.shared.errors import BadRequestError, NotFoundError
 
 def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:
     """The cycle the latest run held (a mint's, a fork's or a resume's: the pointer moves where
-    `initialization/open_cycle.py::enter_cycle` holds it), and so what a verb naming no cycle acts on.
-    ``None`` where nothing ran or the workspace was cleared — a steady state; a pointer outliving
-    its cycle dir names nothing."""
+    `initialization/open_cycle.py::enter_cycle` holds it), and so what a verb naming no cycle acts on. ``None`` where
+    nothing ran or the workspace was cleared — a steady state; a pointer outliving its cycle dir names nothing."""
     stores = descend_store(stores, inside)
     hop = read_active_pointer(stores.base_dir)
     if hop is None or not stores.campaigns.cycle_dir(hop).is_dir():
@@ -154,8 +153,7 @@ def resolve_subject(stores: Stores, subject: Subject) -> Subject:
 
 
 def resolve_cycle(stores: Stores, subject: Subject) -> Subject:
-    """`resolve_subject`, then the cycle id prefix in the campaign it resolved, by the
-    same rule."""
+    """`resolve_subject`, then the cycle id prefix in the campaign it resolved, by the same rule."""
     leaf_stores, resolved = _leaf(stores, subject)
     campaign_id, needle = resolved.campaign_id, resolved.cycle_id
     if campaign_id not in leaf_stores.campaigns.list_campaign_ids():

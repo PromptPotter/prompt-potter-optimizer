@@ -96,9 +96,8 @@ def producer_path(jobs_dir: Path, producer_id: str) -> Path:
 
 
 def this_producer(jobs_dir: Path) -> str:
-    """This process's token for *jobs_dir*'s home, minted on first ask and held until it retires
-    (`retire_producer`): what admits a job (`Job.producer_id`) and labels a container
-    (`docker_host.py::claim_machine`)."""
+    """This process's token for *jobs_dir*'s home, minted on first ask and held until it retires (`retire_producer`):
+    what admits a job (`Job.producer_id`) and labels a container (`docker_host.py::claim_machine`)."""
     key = jobs_dir.resolve()
     with _minting:
         if (producer_id := minted_producer(jobs_dir)) is not None:

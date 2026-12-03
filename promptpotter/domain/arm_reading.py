@@ -113,9 +113,8 @@ class ArmSamples(FrozenModel):
     its race caught it up on, as its lines drew them. The one owner of its count sentence."""
 
     scored: int | None = Field(
-        description="Cells the arm holds, those its race caught it up on past its own walk "
-        "included. Null on an arm with no score report — never measured, which is not a walk of "
-        "zero cells."
+        description="Cells the arm holds, those its race caught it up on past its own walk included. Null on an arm "
+        "with no score report — never measured, which is not a walk of zero cells."
     )
     expected: int | None = Field(description="The walk's length; null until its first cell announces it.")
     cached: int | None = Field(
@@ -248,14 +247,12 @@ class ArmReading(FrozenModel):
 
     arm: ArmName = Field(description="THE key, and where the arm was walked.")
     role: ArmRole = Field(
-        description="What the arm IS in this round: its origin, one of its proposals, or a "
-        "`parent` re-read on its cells as a reference — never one of the round's proposals, "
-        "whatever round `arm` names."
+        description="What the arm IS in this round: its origin, one of its proposals, or a `parent` re-read on its "
+        "cells as a reference — never one of the round's proposals, whatever round `arm` names."
     )
     sp_hash: str = Field(
-        description="This arm's id, what it sends (the archive's `prompt_fields_id`; its address "
-        "is `config_key`). Not a key: a re-proposed configuration shares it across rounds. Empty "
-        "before it is measured."
+        description="This arm's id, what it sends (the archive's `prompt_fields_id`; its address is `config_key`). Not "
+        "a key: a re-proposed configuration shares it across rounds. Empty before it is measured."
     )
     changes_description: str
     state: ArmStateKind = Field(
@@ -263,9 +260,8 @@ class ArmReading(FrozenModel):
         "short against it, or measured."
     )
     end: ArmEnd | None = Field(
-        description="How its walk ended short of its panel: cut against it (`invalid` refused it "
-        "before a cell), or `locked_in` — settled FOR it by the eliminator. Null on a walk still "
-        "running and one that ran its panel."
+        description="How its walk ended short of its panel: cut against it (`invalid` refused it before a cell), or "
+        "`locked_in` — settled FOR it by the eliminator. Null on a walk still running and one that ran its panel."
     )
     walked_short: bool = Field(
         description="`end` names a stop of its walk, for it or against it: false on an `invalid` "
@@ -301,10 +297,9 @@ class ArmReading(FrozenModel):
     )
     verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
     on_origin_panel: LineRate | None = Field(
-        description="Its individual's rate on the origin panel, as the newest overlap reading "
-        "holds it: the one level two arms of different rounds may be differenced on. Null for an "
-        "arm neither on the best-so-far line nor triggered, and where it does not hold the whole "
-        "panel."
+        description="Its individual's rate on the origin panel, as the newest overlap reading holds it: the one level "
+        "two arms of different rounds may be differenced on. Null for an arm neither on the best-so-far line nor "
+        "triggered, and where it does not hold the whole panel."
     )
 
     @computed_field(  # type: ignore[prop-decorator]

@@ -405,10 +405,9 @@ def _ods_records(blob: bytes) -> Iterator[dict[str, Any]]:
                 raise IngestError(reason="unreadable", message=f"OpenDocument parse failed: {exc}") from None
 
 
-# Streamed: every element is dropped once read, so memory holds one open path and one cell.
-# A repeat count is the file's claim, and blank tails repeat to the sheet's edge: blanks expand
-# only once a value follows, a valued row streams to the row cap, a row stops one past the
-# column cap, and a blank row yields once whatever it declares.
+# Streamed: every element is dropped once read, so memory holds one open path and one cell. A repeat count is the file's
+# claim, and blank tails repeat to the sheet's edge: blanks expand only once a value follows, a valued row streams to
+# the row cap, a row stops one past the column cap, and a blank row yields once whatever it declares.
 def _ods_rows(source: IO[bytes]) -> Iterator[list[str]]:
     rows_repeated = f"{_TABLE_NS}number-rows-repeated"
     columns_repeated = f"{_TABLE_NS}number-columns-repeated"

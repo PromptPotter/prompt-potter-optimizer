@@ -1,6 +1,5 @@
-"""Every launch, arm, slotless run and paid pass is one `Opening`: its exit rides the stack that
-spans its next stretch (`push`, `push_async_exit`), and `pop_all` hands it on, so no start site
-spells a release."""
+"""Every launch, arm, slotless run and paid pass is one `Opening`: its exit rides the stack that spans its next stretch
+(`push`, `push_async_exit`), and `pop_all` hands it on, so no start site spells a release."""
 
 from __future__ import annotations
 
@@ -37,8 +36,7 @@ class Opening:
     job_registry: JobRegistry
     job: Job
     cut: ForkCut | None = None
-    # What its admission granted it, its share of its campaign's ceiling included, which its LAND
-    # files on its cycle.
+    # What its admission granted it, its share of its campaign's ceiling included, which its LAND files on its cycle.
     held: HeldBudget | None = None
     _stamps: CycleHop | None = None
     _running: bool = False
@@ -84,8 +82,7 @@ class Opening:
         await asyncio.to_thread(self.__exit__, _type, exc, tb)
 
     async def withdraw(self, exc: BaseException) -> None:
-        """Its exit on *exc*, where the act that admitted it raised, or its asker left, before any
-        run held it."""
+        """Its exit on *exc*, where the act that admitted it raised, or its asker left, before any run held it."""
         await self.__aexit__(type(exc), exc, exc.__traceback__)
 
     @property
@@ -100,9 +97,8 @@ class Opening:
         self._stamps = hop
 
     def land(self, hop: CycleHop) -> None:
-        """Its job onto the cycle a mint wrote, once its ledger exists and before its campaign is
-        listed, or onto a fork's cut, with the share its admission granted (`land_job`), under the
-        admission gate its caller holds."""
+        """Its job onto the cycle a mint wrote, once its ledger exists and before its campaign is listed, or onto a
+        fork's cut, with the share its admission granted (`land_job`), under the admission gate its caller holds."""
         self.owns(hop)
         land_job(self.stores, self.job_registry, self.job_id, hop, self.granted.share)
 
@@ -133,9 +129,8 @@ def release_run(stores: Stores, hold_id: str) -> None:
 def slotless_opening(
     stores: Stores, job_registry: JobRegistry, holder: EmbeddedRun | InnerRun | PaidCall, hop: CycleHop | None
 ) -> Opening:
-    """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a
-    paid call): its job ASKED and entered, claiming *hop*'s cycle where it names one. Its
-    admission is `admission.py::admit_money`'s."""
+    """THE door with no slot, the declared exemption (an embedded host's run, an inner seat, a paid call): its job ASKED
+    and entered, claiming *hop*'s cycle where it names one. Its admission is `admission.py::admit_money`'s."""
     job = job_registry.create(
         user_id=str(stores.identity.user_id),
         principal_id=acting_principal(stores.identity).id,
@@ -185,10 +180,9 @@ def open_spend_book(
 def destroying(
     stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
 ) -> Iterator[None]:
-    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's
-    cut, a landing's torn mint): under the admission gate, no cycle it destroys is taken, so no
-    launch or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every
-    cycle of *campaign_id*, listed under the gate."""
+    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's cut, a landing's torn
+    mint): under the admission gate, no cycle it destroys is taken, so no launch or pass is admitted between the check
+    and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*, listed under the gate."""
     with job_registry.admission_gate():
         cycle_ids = (
             [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)] if cycle_id is None else [cycle_id]

@@ -5,12 +5,11 @@ sealed keys without what opens them: at `settings.BOX_KEY_FILE` (on the box, the
 credential), else a per-user config file; a path inside the data root refuses. Only the landing
 makes it, or a first seal on an install holding no sealed file: a lost key refuses, never replaced.
 
-A seal is encrypt-then-MAC with HMAC-SHA256 as both the counter-mode keystream and the tag, under
-subkeys derived from the box key: the stdlib alone, since core reads a key on every send and carries
-no cipher package (decisions § 0006). Each seal says its format and the box key's id, and its tag
-binds the fields it is *bound* to (its account, slot and date), so a seal copied to another slot or
-account refuses; `file_tag` binds a file's whole map, so a dropped or swapped entry refuses. Deleting
-the whole file, or rolling it back to an older copy, needs state outside it to refuse."""
+A seal is encrypt-then-MAC with HMAC-SHA256 as both the counter-mode keystream and the tag, under subkeys derived from
+the box key: the stdlib alone, since core reads a key on every send and carries no cipher package (decisions § 0006).
+Each seal says its format and the box key's id, and its tag binds the fields it is *bound* to (its account, slot and
+date), so a seal copied to another slot or account refuses; `file_tag` binds a file's whole map, so a dropped or swapped
+entry refuses. Deleting the whole file, or rolling it back to an older copy, needs state outside it to refuse."""
 
 from __future__ import annotations
 

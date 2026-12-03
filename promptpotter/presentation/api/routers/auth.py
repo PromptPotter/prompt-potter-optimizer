@@ -69,8 +69,7 @@ def _parent_domain(host: str) -> str | None:
 def _mark_owner_device(response: Response, request: Request) -> None:
     """On the parent domain (`app.example.com` → `example.com`), where the public site reads it.
 
-    Script-readable, because the site's `?self=0` takes it off. A bare name or an address keeps it on
-    this host.
+    Script-readable, because the site's `?self=0` takes it off. A bare name or an address keeps it on this host.
     """
     response.set_cookie(
         key=OWNER_DEVICE_COOKIE_NAME,

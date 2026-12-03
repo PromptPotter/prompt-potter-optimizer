@@ -154,10 +154,9 @@ def list_populations(stores: Stores, bank: Bank) -> list[ArchiveEntry]:
 
 
 def signed_populations(stores: Stores, bank: Bank) -> list[tuple[ArchiveEntry, list[list[Any]]]]:
-    """Each configuration beside what moves its population: its cell files and, for a task
-    remembering its own walks, how many of them sit in each (a replay moves no file), or, for one
-    leaving out what its walks bought and none took, how many of those sit in each, negated.
-    A configuration in none of a task's walks is left out unread."""
+    """Each configuration beside what moves its population: its cell files and, for a task remembering its own walks,
+    how many of them sit in each (a replay moves no file), or, for one leaving out what its walks bought and none took,
+    how many of those sit in each, negated. A configuration in none of a task's walks is left out unread."""
     sigs = stores.archive.cell_signatures()
     own: Counter[str] | None = None
     left: Counter[str] = Counter()

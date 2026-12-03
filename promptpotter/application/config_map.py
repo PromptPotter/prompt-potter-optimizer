@@ -61,9 +61,8 @@ def _walk(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[Knob
             out.extend(_walk(inner, path))
             continue
         raise RuntimeError(
-            f"config leaf {'.'.join(path)!r} carries no Knob(...) — an undeclared "
-            "knob is invisible to the config map and keys every campaign's measured "
-            "address. Declare its estimand(s) on the field itself: "
+            f"config leaf {'.'.join(path)!r} carries no Knob(...) — an undeclared knob is invisible to the config map "
+            "and keys every campaign's measured address. Declare its estimand(s) on the field itself: "
             "`Annotated[<type>, Knob(Estimand.STOPPING)]`."
         )
     return out
@@ -137,9 +136,8 @@ COUPLINGS: tuple[Coupling, ...] = (
         knobs=("optimization.lives.start", "optimization.budget"),
         relation=("lives stops a stalling run early, but only when the bank can empty before the calendar cap does."),
         consequence=(
-            "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on "
-            "the calendar. Lower lives.start to brake a stalling run early, or raise "
-            "budget.rounds to give it room."
+            "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on the calendar. Lower "
+            "lives.start to brake a stalling run early, or raise budget.rounds to give it room."
         ),
         severity="inert",
         predicate=lambda c, budget: (

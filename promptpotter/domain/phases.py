@@ -322,8 +322,7 @@ class RunState(NamedTuple):
 
     @property
     def _walking(self) -> bool:
-        # A skip and a look-ahead are spent by a walk: accepted anywhere else, the next launch
-        # would drop them.
+        # A skip and a look-ahead are spent by a walk: accepted anywhere else, the next launch would drop them.
         return RUN_PHASE_INFO[self.run_phase].walks and self.producer.appending
 
     @property
@@ -528,9 +527,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.SUCCESS,
             StopCategory.SEARCH,
             False,
-            "Every round the run closed past the origin ended on its parent, so the origin stands. "
-            "Read the review for why its arms fell short, then start a campaign that searches "
-            "otherwise or resume this one.",
+            "Every round the run closed past the origin ended on its parent, so the origin stands. Read the review for "
+            "why its arms fell short, then start a campaign that searches otherwise or resume this one.",
             True,
             (
                 NextAct(reads="readout.log"),
@@ -695,9 +693,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "Nothing was sent and the backend is untouched: the gateway's host price list did not "
-            "answer, so no send under the USD ceiling could be priced. Resume once it answers; a "
-            "refused cell is a hole it re-measures.",
+            "Nothing was sent and the backend is untouched: the gateway's host price list did not answer, so no send "
+            "under the USD ceiling could be priced. Resume once it answers; a refused cell is a hole it re-measures.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

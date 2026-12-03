@@ -503,15 +503,13 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
         return
     running = list(schema.running)
     _refuse(
-        f"dataset {dataset!r} ships starting prompts but no running node in {running} "
-        f"declares `prompt_info`, so the rendered prompt is dropped before the wire and "
-        f"every cell runs with an empty system prompt. An LLM node must declare it, in "
-        f"GET /pipeline or in the dataset's `dataset.yaml::pipeline`."
+        f"dataset {dataset!r} ships starting prompts but no running node in {running} declares `prompt_info`, so the "
+        "rendered prompt is dropped before the wire and every cell runs with an empty system prompt. An LLM node must "
+        "declare it, in GET /pipeline or in the dataset's `dataset.yaml::pipeline`."
         if ships_prompts
-        else f"dataset {dataset!r}: no running node in {running} declares `prompt_info`, and "
-        f"this backend sends a node only its prompt, so every candidate scores as the same "
-        f"no-skill call and the round reports a tie it never measured. Declare `prompt_info` "
-        f"with its `fields` on the node the prompt is meant for."
+        else f"dataset {dataset!r}: no running node in {running} declares `prompt_info`, and this backend sends a node "
+        "only its prompt, so every candidate scores as the same no-skill call and the round reports a tie it never "
+        "measured. Declare `prompt_info` with its `fields` on the node the prompt is meant for."
     )
 
 
@@ -521,12 +519,10 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str
     declared = node.prompt_info.template_variables
     if missing := missing_template_vars(rendered, declared, fields=node.prompt_fields):
         _refuse(
-            f"Dataset {dataset!r} prompt for node {node.name!r} is missing required "
-            f"template variables {missing} — the backend injects these by literal "
-            f"{{{{name}}}} substitution, so without them the query / research / output "
-            f"schema never reach the model. Add the placeholders to "
-            f"{dataset}'s origin.yaml under `{node.name}` "
-            f"(node declares: {declared})."
+            f"Dataset {dataset!r} prompt for node {node.name!r} is missing required template variables {missing} — the "
+            "backend injects these by literal {{name}} substitution, so without them the query / research / output "
+            f"schema never reach the model. Add the placeholders to {dataset}'s origin.yaml under `{node.name}` (node "
+            f"declares: {declared})."
         )
 
 

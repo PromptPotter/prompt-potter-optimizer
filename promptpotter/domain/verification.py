@@ -129,9 +129,8 @@ class VerifyReading(FrozenModel):
     )
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(
-        description="The level on every cell a round's decision read this candidate on — its own "
-        "walk and each re-score as a parent — re-read under this scorer: the number the fresh "
-        "cells are a check on."
+        description="The level on every cell a round's decision read this candidate on — its own walk and each "
+        "re-score as a parent — re-read under this scorer: the number the fresh cells are a check on."
     )
     fitness_difference: Estimate | None = Field(
         description="`fresh` minus `recorded`, hit rate, with the band `held` reads. Unpaired — "
@@ -141,17 +140,15 @@ class VerifyReading(FrozenModel):
         description="`fresh` minus `recorded` on the composite, with its band under the same rule."
     )
     vs_origin: PairedReading = Field(
-        description="This candidate over the campaign origin, on every cell the cycle measured "
-        "both on outside the bench — the fresh ones and the overlap pass's included. "
-        "`same_individual` on the origin itself."
+        description="This candidate over the campaign origin, on every cell the cycle measured both on outside the "
+        "bench — the fresh ones and the overlap pass's included. `same_individual` on the origin itself."
     )
     held: bool | None = Field(
-        description="Whether the fresh cells leave the recorded hit rate standing: the 95% band of "
-        "fresh minus recorded reaches 0 (Newcombe's under a two-valued fitness; a graded one reads "
-        "Welch's where both sides spread, else Newcombe's construction over each side's band, a "
-        "constant side's SE floored at 1/(4n)). "
-        "`None`: `hard` picks sit below the level whatever the candidate is worth, and a side too "
-        "short for that band (no cell two-valued, under two graded) has none; read `vs_origin` there."
+        description="Whether the fresh cells leave the recorded hit rate standing: the 95% band of fresh minus "
+        "recorded reaches 0 (Newcombe's under a two-valued fitness; a graded one reads Welch's where both sides "
+        "spread, else Newcombe's construction over each side's band, a constant side's SE floored at 1/(4n)). `None`: "
+        "`hard` picks sit below the level whatever the candidate is worth, and a side too short for that band (no cell "
+        "two-valued, under two graded) has none; read `vs_origin` there."
     )
 
     @property

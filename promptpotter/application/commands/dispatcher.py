@@ -67,10 +67,9 @@ MAX_IDEMPOTENCY_KEY_CHARS = 256
 
 @dataclass(frozen=True, slots=True)
 class CommandCall[P: CommandPayload]:
-    """A remote door passes the key its caller retries under, and a retry under it answers the
-    first act; an in-process sender sends once, under a fresh one. Its command id is minted here,
-    so a door names what it filed (its `cancel`) before the act answers. *door* is where it was
-    pressed, named by every caller."""
+    """A remote door passes the key its caller retries under, and a retry under it answers the first act; an in-process
+    sender sends once, under a fresh one. Its command id is minted here, so a door names what it filed (its `cancel`)
+    before the act answers. *door* is where it was pressed, named by every caller."""
 
     payload: P
     idempotency_key: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -127,10 +126,9 @@ class Applier[R]:
     run: Callable[[], Awaitable[R]]
     effect_fn: Callable[[R], CommandEffect] | None = None
     ack: CommandAckStatus = "applied"
-    # Set where what `run` answers carries the act on past its ack (a Start's admitted launch holds
-    # its slot, and the draft's claim, to its mint): how that answer is given back where the act
-    # raises after `run` answered it. A draft command's claim is otherwise the dispatcher's until
-    # the act ends, and released on every raise.
+    # Set where what `run` answers carries the act on past its ack (a Start's admitted launch holds its slot, and the
+    # draft's claim, to its mint): how that answer is given back where the act raises after `run` answered it. A draft
+    # command's claim is otherwise the dispatcher's until the act ends, and released on every raise.
     rides: Callable[[R, BaseException], Awaitable[None]] | None = None
     # Set where `run` erases the log the command was filed in (an account's own deletion): its end
     # is filed nowhere, as nothing of the account may stay.
@@ -219,9 +217,8 @@ type Handler[R] = Callable[[Any], Awaitable[Applier[R]]]
 
 def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
     """*payload* as the dispatcher acts on it: its addressed campaign id and a cycle command's
-    cycle id — the leaf's, below its ``descend`` chain — resolved from the prefixes any door sent
-    by the one rule every read takes (`resolve_subject`). A door that tracks what it sent holds
-    this."""
+    cycle id — the leaf's, below its ``descend`` chain — resolved from the prefixes any door sent by the one rule every
+    read takes (`resolve_subject`). A door that tracks what it sent holds this."""
     if not isinstance(payload, CampaignPayload):
         return payload
     if isinstance(payload, CyclePayload):
@@ -403,10 +400,9 @@ class CommandDispatcher:
         require_capability(self.stores.identity, acts_under, subject=subject)
 
     async def act_claimed(self, record: CommandRecord, door: Door) -> Launched:
-        """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its
-        filing's handler run again, never filed again (its command was acked when it queued), on
-        the job `Inline.claimed` names. Its payload was addressed at its filing, its rung is asked
-        again: its asker's account may hold it no longer."""
+        """A queued launch's act, in the process its promoted job runs in (`queued_launch.py`): its filing's handler run
+        again, never filed again (its command was acked when it queued), on the job `Inline.claimed` names. Its payload
+        was addressed at its filing, its rung is asked again: its asker's account may hold it no longer."""
         payload, command_id = record.payload, record.command_id
         await self._require_rung(payload)
         dispatched: Dispatched[Any]
