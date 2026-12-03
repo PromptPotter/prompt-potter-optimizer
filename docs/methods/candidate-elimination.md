@@ -59,7 +59,7 @@ official rules. Potter's crown statistic is `paired_election` `crown`
 (`domain/crowning_bar.py::CrowningBar`, potter's alone), read over every readable arm of the round at
 once, the round's crown and lead the arm it ranks first (`CrowningBar.rank`, signed: zero is level
 with the parent; `CrowningBar.lost` is `rank < 0`). Each arm's evidence is the bench's one pairing
-(`scoring/paired.py::read_pair`) of the arm over its parent on the fitness verdict alone, on the
+(`scoring/paired.py::RoundPairs.read`) of the arm over its parent on the fitness verdict alone, on the
 vote's cells (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
 `FlipCounts` the cells won and lost; an arm read on fewer than two shared cells is no subject.
 `paired_point` (the default) crowns that lift above zero, ranked on it: its interval is

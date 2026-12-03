@@ -9,8 +9,8 @@ from promptpotter.application.commands.dispatcher import (
     DispatchedToCycle,
     Replaying,
 )
-from promptpotter.application.jobs import holds, quota
-from promptpotter.application.jobs.holds import campaign_sends
+from promptpotter.application.jobs import quota
+from promptpotter.application.jobs.launcher.admission import campaign_sends, change_budget
 from promptpotter.application.served_dashboard import current_caps
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_payloads import (
@@ -51,7 +51,7 @@ def _change_budget(
     dispatcher: CommandDispatcher, at: CampaignCycle, change: ChangeRunLimitsPayload
 ) -> bool:
     stores = dispatcher.stores
-    return holds.change_budget(
+    return change_budget(
         change.budget,
         overshoot=change.overshoot,
         stores=stores,

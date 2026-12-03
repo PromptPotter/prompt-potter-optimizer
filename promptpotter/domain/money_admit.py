@@ -73,6 +73,10 @@ class ProviderSend(NamedTuple):
     payer: KeySource | None
     key: str
 
+    def unpaid(self) -> NoApiKeyError:
+        """THE refusal of a send on *provider* that no key pays."""
+        return NoApiKeyError(provider=self.provider, key=self.key)
+
 
 class BackendCells(NamedTuple):
     """A backend's cells, paid per `cells_paid_by` and priced as its connector declares."""
@@ -324,7 +328,7 @@ def launch_refusal(
     refusal names the first send it binds."""
     for send in sends:
         if isinstance(send, ProviderSend) and send.payer is None:
-            return NoApiKeyError(provider=send.provider, key=send.key)
+            return send.unpaid()
     room, admitted = wallet.headroom, capped(declared, sends, tier)
     if (unpriced := _unenforceable(sends, usd=declared.usd, room=room, tier=tier)) is not None:
         return unpriced

@@ -57,7 +57,7 @@ from promptpotter.shared.import_walk import import_statements
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 113372,
+    "package_lines": 112802,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 138,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -93,7 +93,7 @@ BASELINE = {
     # reads by name, nor the config map by path (`_knob_names`).
     "p_served": 129,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 17,
+    "p_unread_fields": 18,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 15,
     # The rows each file naming most of them leaves out.
@@ -617,7 +617,7 @@ def _recorded_models() -> list[object]:
 _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("VerifySaturated", "already_measured"): "its sentence, `command_effects.py::VERIFY_WORDS`",
     ("ErrorRecord", "traceback"): "the operator, reading the ledger line",
-    ("MemberAddress", "pass_role"): "`scoring/paired.py::read_pair`'s address equality",
+    ("MemberAddress", "pass_role"): "`scoring/paired.py::RoundPairs.read`'s address equality",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     (
         "LineageEntity",

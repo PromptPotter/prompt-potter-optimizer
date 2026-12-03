@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import asyncio
-import contextlib
 import functools
 import time
 import uuid
@@ -83,9 +81,8 @@ async def _chat_under_deadline(
             with scoped(send_budget=budget):
                 return await llm_client.chat(request, label=CallLabel(node_label, "optimizer"))
     except TimeoutError as exc:
-        raise OptimizerTimeoutError(
-            f"optimizer call {node_label} exceeded the {budget.deadline_s:.0f}s deadline"
-        ) from exc
+        said = f"optimizer call {node_label} exceeded the {budget.deadline_s:.0f}s deadline"
+        raise OptimizerTimeoutError(said) from exc
 
 
 def _ledger_response_payload(response: LLMResponse) -> Any:
@@ -159,21 +156,13 @@ def _announce(call: _Call) -> None:
 
 async def _provider_reply(call: _Call) -> LLMResponse:
     context, label, merged = call.context, call.label, call.merged
-    # Unconditional: `on_suspend` guards a deadline, not telemetry, so a ledger-less call needs it too.
-    heartbeat_task: asyncio.Task[None] = asyncio.create_task(
-        heartbeat(
-            CallBeat(call.call_id, label),
-            round_num=context.round_num,
-            start_monotonic=call.started,
-            detail_fn=lambda: call.client.silence_detail(merged.model, role="provider"),
-        )
-    )
-    try:
+    async with heartbeat(
+        CallBeat(call.call_id, label),
+        round_num=context.round_num,
+        start_monotonic=call.started,
+        detail_fn=lambda: call.client.silence_detail(merged.model, role="provider"),
+    ):
         return await _chat_under_deadline(call.client, call.request, node_label=label)
-    finally:
-        heartbeat_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await heartbeat_task
 
 
 def _call_record(

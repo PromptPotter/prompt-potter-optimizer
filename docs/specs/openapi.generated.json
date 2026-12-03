@@ -2223,21 +2223,20 @@
       },
       "CampaignDeep": {
         "additionalProperties": false,
-        "description": "A campaign's facts only the subtree read knows: it scans every sibling's ledger.",
         "properties": {
           "candidates": {
-            "description": "The candidates this read serves under the campaign, at every depth it reads: the count the lineage tree draws.",
+            "description": "The candidates served under it, at every depth.",
             "minimum": 0.0,
             "title": "Candidates",
             "type": "integer"
           },
           "deletable_stubs": {
-            "description": "How many cycles `cleanup-empty-cycles` deletes here now (`opening.py::deletable_stubs`, the command's own list: no held stub counts); 0 where its reader may not file it.",
+            "description": "What `cleanup-empty-cycles` deletes now; 0 where its reader may not file it.",
             "title": "Deletable Stubs",
             "type": "integer"
           },
           "filable": {
-            "description": "The kinds this read's reader may file (`command_kinds.py::filable`): what an act no read offers (limits, look-ahead, a fork, a scenario, a bank) is drawn by.",
+            "description": "The kinds this read's reader may file.",
             "items": {
               "$ref": "#/components/schemas/CommandKind"
             },
@@ -2260,7 +2259,6 @@
       },
       "CampaignFacts": {
         "additionalProperties": false,
-        "description": "A campaign's typed facts, for a pane or a route argument; its rows read the envelope.",
         "properties": {
           "deep": {
             "anyOf": [
@@ -2271,7 +2269,7 @@
                 "type": "null"
               }
             ],
-            "description": "What only the subtree read knows; null in the listing, which scans no sibling ledger and reads no candidate."
+            "description": "The subtree read's facts; null in the listing."
           },
           "label": {
             "anyOf": [
@@ -2282,14 +2280,14 @@
                 "type": "null"
               }
             ],
-            "description": "The operator's own name for it; null where none was given, and the envelope's `label` falls back to the dataset.",
+            "description": "The operator's own name for it; null where none.",
             "title": "Label"
           },
           "lifecycle": {
             "$ref": "#/components/schemas/LifecycleStatus"
           },
           "live_cycle": {
-            "description": "The live cycle's address: the root, or the fork a supersede handed the line to.",
+            "description": "The cycle holding the line: the root or a supersede.",
             "title": "Live Cycle",
             "type": "string"
           },
@@ -2315,7 +2313,7 @@
             "description": "What the root cycle runs with; null where its pipeline did not resolve."
           },
           "short_label": {
-            "description": "Its name where runs stand side by side: `label`, else its dataset and the suffix that tells two runs of it apart.",
+            "description": "`label`, else its dataset and its id's suffix.",
             "title": "Short Label",
             "type": "string"
           }
@@ -2850,7 +2848,7 @@
                 "type": "null"
               }
             ],
-            "description": "`reading.election.crown` while it stands on its line; null once retired.",
+            "description": "`reading.election.crown`; null once retired.",
             "title": "Crown"
           },
           "cycle_latest": {
@@ -2867,7 +2865,7 @@
                 "type": "null"
               }
             ],
-            "description": "The address of the candidate its first parent, its main, was last measured as before it: the ONE edge a lineage view draws it from. Null at an origin, and where no candidate of its campaign measured that parent.",
+            "description": "Its main parent, last measured before it; null at an origin or unmeasured.",
             "title": "Descends From"
           },
           "divergence": {
@@ -2879,15 +2877,15 @@
                 "type": "null"
               }
             ],
-            "description": "Set on a closed round's crowned candidate where the request's lens would have elected someone else."
+            "description": "On a crowned candidate the request's lens would have replaced."
           },
           "divergent": {
-            "description": "Inside the counterfactual below a divergence — the client dims it.",
+            "description": "Inside the counterfactual below a divergence.",
             "title": "Divergent",
             "type": "boolean"
           },
           "donated_loci": {
-            "description": "The loci, as `node.key`, its lineage records the donor gave and no later variation rewrote. Empty without a donor.",
+            "description": "The loci the donor gave and none later rewrote.",
             "items": {
               "type": "string"
             },
@@ -2903,11 +2901,11 @@
                 "type": "null"
               }
             ],
-            "description": "The address of the candidate its second parent, the donor of a crossover, was last measured as before it, of any round. Null without a second parent or a main, and where no candidate of its campaign measured it.",
+            "description": "Its crossover donor, last measured before it; null without one or unmeasured.",
             "title": "Donor"
           },
           "gene_sources": {
-            "description": "Per other locus it moved off its main, the one earlier candidate whose value there is closest to its own and closer than the main's, the most recently measured of a tie.",
+            "description": "Per other moved locus, the earlier candidate closest to it over its main.",
             "items": {
               "$ref": "#/components/schemas/GeneSource"
             },
@@ -2915,7 +2913,7 @@
             "type": "array"
           },
           "individual": {
-            "description": "`OptSearchPoint.id`. Not a key: a later round, or a fork, can propose one individual again.",
+            "description": "`OptSearchPoint.id`; not a key: it can be proposed again.",
             "title": "Individual",
             "type": "string"
           },
@@ -2928,7 +2926,7 @@
                 "type": "null"
               }
             ],
-            "description": "Which way the lens moved this candidate among its cycle's: its position by `lens_value` against its position by the reading's composite. Null without a lens, or where either value is."
+            "description": "Its rank by `lens_value` against composite; null where either is."
           },
           "lens_value": {
             "anyOf": [
@@ -2939,11 +2937,11 @@
                 "type": "null"
               }
             ],
-            "description": "This candidate's composite fitness under the request's `score:` lens. Null without a lens, or where no row carries a verdict under it.",
+            "description": "Its composite under the `score:` lens; null without one or a verdict.",
             "title": "Lens Value"
           },
           "main_line": {
-            "description": "The main line to THIS candidate, origin first: the line of the candidate its cycle hangs from (a fork's from-candidate, an inner cycle's host) up to the cut, each elected round of its cycle before it with the candidates crowned, then this candidate, then any later round that crowned nobody up to the next crown. Read off crowns, never `parent_ids`.",
+            "description": "The line to it, origin first, read off crowns, never `parent_ids`.",
             "items": {
               "$ref": "#/components/schemas/MainLineStep"
             },
@@ -2952,10 +2950,10 @@
           },
           "reading": {
             "$ref": "#/components/schemas/ArmReading",
-            "description": "`reading.arm` is the key every per-cycle document of this cycle speaks; `reading.sp_hash` joins to the archive rows. A retired candidate's election is its round's as recorded: its `retired` verdict says it no longer stands."
+            "description": "Its reading; a retired one's election as recorded."
           },
           "selected": {
-            "description": "Its round's election selected it and it still stands on its line: false on a retired candidate, whatever `reading.election` recorded.",
+            "description": "Its round elected it and it still stands on its line.",
             "title": "Selected",
             "type": "boolean"
           },
@@ -2963,12 +2961,12 @@
             "$ref": "#/components/schemas/CandidateStanding"
           },
           "stands": {
-            "description": "The newest crowned live candidate of its cycle — the parent the next round mutates from. At most one per cycle.",
+            "description": "Its cycle's newest crowned live candidate: the next parent.",
             "title": "Stands",
             "type": "boolean"
           },
           "variations": {
-            "description": "The variation nodes that wrote this individual, in the order they ran. Empty on an origin.",
+            "description": "The nodes that wrote it, in order run.",
             "items": {
               "$ref": "#/components/schemas/Variation"
             },
@@ -4938,7 +4936,6 @@
       },
       "CycleDeep": {
         "additionalProperties": false,
-        "description": "A cycle's facts only the subtree read knows: it reads every candidate, under the lens.",
         "properties": {
           "from_candidate": {
             "anyOf": [
@@ -4949,7 +4946,7 @@
                 "type": "null"
               }
             ],
-            "description": "The address of the candidate a fork hangs from: the arm its mint record names, on the cycle of its parent's line that ran it. Null on a root.",
+            "description": "The candidate a fork hangs from, where its line ran it; null on a root.",
             "title": "From Candidate"
           },
           "lens_criterion": {
@@ -4961,7 +4958,7 @@
                 "type": "null"
               }
             ],
-            "description": "The `per_cell` formula this cycle was read under for the request's lens — a `dials:` lens realized against this campaign's anchors, a `score:` one as given. What a fork applying the lens carries as `scoring.per_cell`. Null without one.",
+            "description": "The `per_cell` formula the request's lens reads it under; null without one.",
             "title": "Lens Criterion"
           },
           "lens_fork": {
@@ -4973,7 +4970,7 @@
                 "type": "null"
               }
             ],
-            "description": "Where a fork applying the request's lens or sample mask cuts. Null without one."
+            "description": "Where a fork applying the lens or sample mask cuts; null without one."
           },
           "lens_shift": {
             "anyOf": [
@@ -4984,7 +4981,7 @@
                 "type": "null"
               }
             ],
-            "description": "How the request's lens reorders this cycle's candidates. Null without a lens, and where it ranked none of them."
+            "description": "How the lens reorders its candidates; null without one or where none ranked."
           },
           "origin": {
             "anyOf": [
@@ -4995,7 +4992,7 @@
                 "type": "null"
               }
             ],
-            "description": "The address of the arm the cycle's standing is paired against: the round-0 pick its line holds, whichever cycle ran it. Null on a branch cut at round 0 before it measured its own.",
+            "description": "The round-0 arm its standing pairs against; null on a branch cut before it.",
             "title": "Origin"
           }
         },
@@ -5011,7 +5008,6 @@
       },
       "CycleEntryFacts": {
         "additionalProperties": false,
-        "description": "A cycle's typed facts, for a pane or a route argument; its rows read the envelope.",
         "properties": {
           "bench": {
             "anyOf": [
@@ -5022,7 +5018,7 @@
                 "type": "null"
               }
             ],
-            "description": "The campaign's bench, on the cycle holding the line, read whole at the head; null on every other cycle (the line's reads `held_elsewhere` there) and under a moment."
+            "description": "The bench, on the cycle holding the line; null elsewhere and under a moment."
           },
           "deep": {
             "anyOf": [
@@ -5033,7 +5029,7 @@
                 "type": "null"
               }
             ],
-            "description": "What only the subtree read knows; null in the listing, which reads no candidate."
+            "description": "The subtree read's facts; null in the listing."
           },
           "elects_on": {
             "anyOf": [
@@ -5044,7 +5040,7 @@
                 "type": "null"
               }
             ],
-            "description": "The column the cycle's newest election elected on; null before its first."
+            "description": "The column its newest election elected on; null before its first."
           },
           "mint": {
             "$ref": "#/components/schemas/CycleMint",
@@ -5064,11 +5060,11 @@
                 "type": "null"
               }
             ],
-            "description": "Null on a root, and on a cycle cut from another tree."
+            "description": "Null on a root, and on a cut from another tree."
           },
           "spend": {
             "$ref": "#/components/schemas/MeteredSpend",
-            "description": "Its line's bill at the moment: its fork prefix's, then its own ledger's (`read_model.py::CHAIN`), what its dashboard's spend folds."
+            "description": "Its line's bill at the moment: fork prefix, then own."
           },
           "standing": {
             "anyOf": [
@@ -5102,7 +5098,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether `verify-candidate` on this cycle is admitted now; null under a moment."
+            "description": "Whether `verify-candidate` is admitted now; null under a moment."
           }
         },
         "required": [
@@ -5150,10 +5146,10 @@
       },
       "CycleSpawn": {
         "additionalProperties": false,
-        "description": "Where a fork was born on its parent's time line: the cut, as an event.",
+        "description": "Where a fork was cut from its parent's line, as an event.",
         "properties": {
           "cut_round": {
-            "description": "The first round it ran itself: every round below it is its parent line's.",
+            "description": "The first round it ran itself.",
             "title": "Cut Round",
             "type": "integer"
           },
@@ -5164,7 +5160,7 @@
           },
           "said": {
             "$ref": "#/components/schemas/Said",
-            "description": "The cut worded: `label` its trigger's and direction's glyphs (empty for none), `value` who steered it, `detail` where the line continues, each null where it says none."
+            "description": "The cut: its glyphs, who steered it, where the line goes on."
           }
         },
         "required": [
@@ -5691,7 +5687,6 @@
       },
       "DeleteAct": {
         "additionalProperties": false,
-        "description": "What a listed campaign's Delete files, worded by its kind's own payload.",
         "properties": {
           "keep_results": {
             "anyOf": [
@@ -5702,7 +5697,7 @@
                 "type": "null"
               }
             ],
-            "description": "What pressing `keep_results` spares; null where the act takes no such choice.",
+            "description": "What `keep_results` spares; null without it.",
             "title": "Keep Results"
           },
           "kind": {
@@ -7318,7 +7313,6 @@
       },
       "Figure": {
         "additionalProperties": false,
-        "description": "An entry's figure: a `Said` row keyed by the closed set code looks a figure up by.",
         "properties": {
           "detail": {
             "anyOf": [
@@ -7823,7 +7817,7 @@
       },
       "GeneSource": {
         "additionalProperties": false,
-        "description": "A candidate one locus of a child may have come from, other than the parent it descends from.",
+        "description": "A candidate one locus of a child may have come from, other than its main.",
         "properties": {
           "locus": {
             "description": "The locus the child moved off its parent, as `node.key`.",
@@ -7831,7 +7825,7 @@
             "type": "string"
           },
           "similarity": {
-            "description": "How alike the child's value and the source's are, 0 to 1: a verbatim copy is 1. Always above the child's similarity to its parent on that locus.",
+            "description": "0 to 1, above the child's similarity to its parent.",
             "title": "Similarity",
             "type": "number"
           },
@@ -8600,12 +8594,12 @@
         "description": "A campaign at any depth: its state and line stats are its line cycle's.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
           "children": {
-            "description": "Its cycles, root first: in the listing to `?depth=`, none at depth 0.",
+            "description": "Its cycles, root first, to `?depth=`.",
             "items": {
               "$ref": "#/components/schemas/HierarchyCycle"
             },
@@ -8626,7 +8620,7 @@
               "kind": "delete-campaign",
               "says": "Delete a campaign for good; other campaigns still reuse its cached measurements."
             },
-            "description": "The Delete a listed row offers; null under the subtree read, where an inner campaign is deleted with its outer, never on its own."
+            "description": "The Delete a listed row offers; null under the subtree read."
           },
           "entry_kind": {
             "const": "campaign",
@@ -8638,7 +8632,7 @@
             "$ref": "#/components/schemas/CampaignFacts"
           },
           "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
+            "description": "Its figures for a person, in row order.",
             "items": {
               "$ref": "#/components/schemas/Figure"
             },
@@ -8651,7 +8645,7 @@
             "type": "string"
           },
           "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
+            "description": "Its sentences under the figures, the unread among them.",
             "items": {
               "$ref": "#/components/schemas/Said"
             },
@@ -8667,7 +8661,7 @@
                 "type": "null"
               }
             ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
+            "description": "The parent's address; null on a top-level campaign.",
             "title": "Parent"
           },
           "span": {
@@ -8704,7 +8698,7 @@
         "description": "One candidate a round proposed; its children are the inner campaigns it spawned.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
@@ -8725,7 +8719,7 @@
             "$ref": "#/components/schemas/CandidateFacts"
           },
           "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
+            "description": "Its figures for a person, in row order.",
             "items": {
               "$ref": "#/components/schemas/Figure"
             },
@@ -8738,7 +8732,7 @@
             "type": "string"
           },
           "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
+            "description": "Its sentences under the figures, the unread among them.",
             "items": {
               "$ref": "#/components/schemas/Said"
             },
@@ -8754,7 +8748,7 @@
                 "type": "null"
               }
             ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
+            "description": "The parent's address; null on a top-level campaign.",
             "title": "Parent"
           },
           "tags": {
@@ -8780,15 +8774,14 @@
       },
       "HierarchyCycle": {
         "additionalProperties": false,
-        "description": "One cycle's run — root, fork or inner — as the listing serves it.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
           "children": {
-            "description": "Its rounds in round order, then any inner campaign its sandbox holds that no candidate's spawn stamp names — that one says so among its `lines`. Empty in the listing, which reads no round.",
+            "description": "Its rounds, then any unplaced inner campaign; empty in the listing.",
             "items": {
               "discriminator": {
                 "mapping": {
@@ -8818,7 +8811,7 @@
                 "type": "null"
               }
             ],
-            "description": "The lead line (`RunStanding.climb`): the selection's lift vs origin and vs parent, then per search dollar, per candidate tested and in worked time per unit. Its detail is the measurand they all read in. Null until the lift vs origin is read."
+            "description": "`RunStanding.climb`; null until lift vs origin reads."
           },
           "entry_kind": {
             "const": "cycle",
@@ -8830,7 +8823,7 @@
             "$ref": "#/components/schemas/CycleEntryFacts"
           },
           "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
+            "description": "Its figures for a person, in row order.",
             "items": {
               "$ref": "#/components/schemas/Figure"
             },
@@ -8843,7 +8836,7 @@
             "type": "string"
           },
           "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
+            "description": "Its sentences under the figures, the unread among them.",
             "items": {
               "$ref": "#/components/schemas/Said"
             },
@@ -8859,7 +8852,7 @@
                 "type": "null"
               }
             ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
+            "description": "The parent's address; null on a top-level campaign.",
             "title": "Parent"
           },
           "said": {
@@ -8871,7 +8864,7 @@
                 "type": "null"
               }
             ],
-            "description": "The run's pinned line from what no clock reads (`run_said`): a producer's row is its dashboard's alone. Null where nothing needs the operator."
+            "description": "The run's pinned line; null where nothing needs one."
           },
           "span": {
             "$ref": "#/components/schemas/HierarchySpan"
@@ -8909,7 +8902,7 @@
         "description": "Every campaign in one store: the unstarted first, then root-major and newest first.",
         "properties": {
           "docked": {
-            "description": "The addresses of the listed cycles a producer holds (`state.attached`), in dock order (`RunPhaseInfo.dock_priority`), listing order within one priority.",
+            "description": "The attached cycles' addresses, in dock order.",
             "items": {
               "type": "string"
             },
@@ -8917,7 +8910,6 @@
             "type": "array"
           },
           "entries": {
-            "description": "Unstarted campaigns lead, most recently edited first; then campaigns sharing a root cycle sit together, the group of the newest first. A `campaign` or `attached` filter asks after runs, so it serves no unstarted one.",
             "items": {
               "discriminator": {
                 "mapping": {
@@ -8948,10 +8940,9 @@
       },
       "HierarchyRound": {
         "additionalProperties": false,
-        "description": "One round of a cycle's own ledger; its children are the candidates it proposed.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
@@ -8981,7 +8972,7 @@
                 "type": "null"
               }
             ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
+            "description": "The parent's address; null on a top-level campaign.",
             "title": "Parent"
           }
         },
@@ -8996,7 +8987,6 @@
       },
       "HierarchySpan": {
         "additionalProperties": false,
-        "description": "When an entry opened and last moved.",
         "properties": {
           "last_at": {
             "description": "The newest activity under the entry.",
@@ -9017,7 +9007,6 @@
       },
       "HierarchyState": {
         "additionalProperties": false,
-        "description": "A run's state as one value: its status, whether it is held, the verbs.",
         "properties": {
           "admission": {
             "$ref": "#/components/schemas/RunAdmission"
@@ -9028,7 +9017,7 @@
             "type": "boolean"
           },
           "intervened": {
-            "description": "An operator intervened by hand, so the run is no longer purely reproducible.",
+            "description": "An operator intervened by hand: not purely reproducible.",
             "title": "Intervened",
             "type": "boolean"
           },
@@ -9062,7 +9051,7 @@
         "description": "One ledger record that reads as a line, under its own cycle; served in a window only.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
@@ -9102,7 +9091,7 @@
                 "type": "null"
               }
             ],
-            "description": "Opaque cursor for the window immediately older than this one; null when this window already reaches the family's beginning.",
+            "description": "The cursor of the next older window; null at the family's beginning.",
             "title": "Cursor Prev"
           },
           "steps": {
@@ -9133,7 +9122,7 @@
             "type": "string"
           },
           "value": {
-            "description": "What a surface routes or branches on: the dataset slug, the vendor id, the mint word, the successor's address.",
+            "description": "What a surface routes on: a slug, vendor id, mint, address.",
             "title": "Value",
             "type": "string"
           }
@@ -9467,7 +9456,7 @@
       },
       "LensFork": {
         "additionalProperties": false,
-        "description": "Where the record and its re-reading part: the round a fork carrying the lens is cut at.",
+        "description": "The round a fork carrying the lens is cut at: where record and re-reading part.",
         "properties": {
           "lede": {
             "$ref": "#/components/schemas/Said",
@@ -9479,7 +9468,7 @@
             "type": "boolean"
           },
           "round": {
-            "description": "The first round the re-reading re-elects or dims; where it parts nowhere, the next round, after every closed one.",
+            "description": "The first round re-elected or dimmed, else the next round.",
             "title": "Round",
             "type": "integer"
           }
@@ -9494,7 +9483,6 @@
       },
       "LensShift": {
         "additionalProperties": false,
-        "description": "What the request's lens did to one cycle's candidate ordering.",
         "properties": {
           "moved_down": {
             "title": "Moved Down",
@@ -9506,7 +9494,7 @@
           },
           "top": {
             "$ref": "#/components/schemas/Said",
-            "description": "The first by composite and by `lens_value`, worded by their labels; a first that does not stand (retired, or none ranked) reads as `NO_FIRST`."
+            "description": "The first by composite and by `lens_value`, worded."
           },
           "top_changed": {
             "description": "The lens ranks another candidate first.",
@@ -9962,7 +9950,6 @@
       },
       "LineageDivergence": {
         "additionalProperties": false,
-        "description": "Where an alternative criterion would have elected someone else, on the candidate it names.",
         "properties": {
           "alternative": {
             "anyOf": [
@@ -9973,7 +9960,7 @@
                 "type": "null"
               }
             ],
-            "description": "The address of the candidate the masked criterion would have elected instead (measured, so nameable); null when the round would simply have held on origin.",
+            "description": "The candidate the lens would have elected; null where the round held.",
             "title": "Alternative"
           }
         },
@@ -10519,10 +10506,9 @@
       },
       "MainLineStep": {
         "additionalProperties": false,
-        "description": "One round on the main line to a candidate.",
         "properties": {
           "candidates": {
-            "description": "The addresses of the candidates the round's election crowned; at the candidate's own round, the candidate. Empty: the election crowned nobody.",
+            "description": "Whom the round crowned (at its own, the candidate).",
             "items": {
               "type": "string"
             },
@@ -15266,7 +15252,6 @@
       },
       "RoundFacts": {
         "additionalProperties": false,
-        "description": "A round's typed facts: what its election declared.",
         "properties": {
           "elects_on": {
             "anyOf": [
@@ -15277,7 +15262,7 @@
                 "type": "null"
               }
             ],
-            "description": "The column the round's election elected on (`Election.elects_on`); null on a round never elected."
+            "description": "The column its election elected on; null on a round never elected."
           },
           "round": {
             "title": "Round",
@@ -15573,7 +15558,7 @@
       },
       "RunAdmission": {
         "additionalProperties": false,
-        "description": "The launch half of a cycle's run verbs, its campaign's refusal and its reader's kinds\njoined: what the one run control offers. The loop's verbs answer off `RunState` alone, which\nno campaign moves.",
+        "description": "What the one run control offers: a cycle's run verbs, its campaign's refusal and its\nreader's kinds joined.",
         "properties": {
           "label": {
             "anyOf": [
@@ -15584,7 +15569,7 @@
                 "type": "null"
               }
             ],
-            "description": "The offered verb's words; null where it offers none.",
+            "description": "The offered verb's words; null where none is.",
             "title": "Label"
           },
           "offers": {
@@ -15601,7 +15586,7 @@
                 "type": "null"
               }
             ],
-            "description": "The verb the one run control offers; null where it offers none.",
+            "description": "The verb offered; null where none is.",
             "title": "Offers"
           },
           "payload": {
@@ -15611,7 +15596,7 @@
               },
               "type": "object"
             },
-            "description": "What the offered start or resume sends beside the cycle's address: the `start-run` its stop names (a DIVERGED stop's `mode.on_divergence: fork`), sent as served.",
+            "description": "What the offered start or resume sends beside the address, as served.",
             "title": "Payload",
             "type": "object"
           },
@@ -15624,7 +15609,7 @@
                 "type": "null"
               }
             ],
-            "description": "Why the control offers none, with the acts past it; null where it offers one."
+            "description": "Why none is offered; null where one is."
           },
           "refused_with": {
             "anyOf": [
@@ -15635,10 +15620,10 @@
                 "type": "null"
               }
             ],
-            "description": "How the cycle's last claim ended before any run, with the acts its reader files; null once a later job claims it."
+            "description": "How the last claim ended before any run; null once a later job claims it."
           },
           "stop_acts": {
-            "description": "The acts past the run's stop its reader files: no `start-run` where its campaign refuses every launch (archived, its definition moved) or its line runs on in a fork.",
+            "description": "The acts past the stop its reader files; no `start-run` where launch refuses.",
             "items": {
               "$ref": "#/components/schemas/NextAct"
             },
@@ -17633,7 +17618,7 @@
         "properties": {
           "activity": {
             "$ref": "#/components/schemas/Said",
-            "description": "The record's line, as the readout log writes it. A `live` step with no later step on its cycle is a call still open."
+            "description": "The record's line, as the readout log writes it."
           },
           "arm": {
             "anyOf": [
@@ -17648,13 +17633,13 @@
             "title": "Arm"
           },
           "gap_before_s": {
-            "description": "Seconds of silence before it: since the newest step or heartbeat anywhere in the family that the window knows of; 0 where none. A heartbeat takes no slot of a window, so a long open call never serves one empty.",
+            "description": "Seconds since the family's last step or beat.",
             "minimum": 0.0,
             "title": "Gap Before S",
             "type": "number"
           },
           "offset": {
-            "description": "The line index in its cycle's OWN ledger — the space `?at=` and `ProjectionEnvelope.sequence` speak, so a live frame de-duplicates against a step on (cycle, offset). SPARSE: a record no line is made of is no step.",
+            "description": "The line index in its cycle's OWN ledger; sparse.",
             "minimum": 0.0,
             "title": "Offset",
             "type": "integer"
@@ -17672,7 +17657,7 @@
             "title": "Round"
           },
           "ts": {
-            "description": "The record's own time, raised to its file predecessor's when the two invert (records are stamped at construction but appended later).",
+            "description": "The record's time, raised to its file predecessor's.",
             "title": "Ts",
             "type": "string"
           }
@@ -18865,7 +18850,7 @@
         "description": "An open check-in, listed as a campaign: no Start has minted it, so it has no cycle, cycle,\nline or run. Its `address` is the draft id Start mints from and its `delete` discards.",
         "properties": {
           "address": {
-            "description": "Server-minted and stable: the key of every row and every open set. A cycle's is its `CyclePath` on the wire (`encodeCyclePath`).",
+            "description": "Server-minted and stable: the key of every row and open set.",
             "title": "Address",
             "type": "string"
           },
@@ -18883,7 +18868,7 @@
             "type": "string"
           },
           "figures": {
-            "description": "Its figures for a person, each composed once with a value, in the order a row shows them.",
+            "description": "Its figures for a person, in row order.",
             "items": {
               "$ref": "#/components/schemas/Figure"
             },
@@ -18896,7 +18881,7 @@
             "type": "string"
           },
           "lines": {
-            "description": "Its sentences under the figures, without a value; what could not be read is among them.",
+            "description": "Its sentences under the figures, the unread among them.",
             "items": {
               "$ref": "#/components/schemas/Said"
             },
@@ -18912,7 +18897,7 @@
                 "type": "null"
               }
             ],
-            "description": "The hierarchy parent's address; a top-level campaign's is null, an inner one's the outer cycle it sits under.",
+            "description": "The parent's address; null on a top-level campaign.",
             "title": "Parent"
           },
           "span": {

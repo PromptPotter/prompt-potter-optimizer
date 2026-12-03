@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from promptpotter.application.jobs.holds import fork_remainder, stand_held_budget
+from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.jobs.launcher.opening import ForkCut, land_job
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import (
@@ -17,20 +17,29 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.domain.arms import ArmState, Proposed, arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
+from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
-from promptpotter.domain.fork import FORK_DIRECTION, ForkDirection, ForkSpec, ForkTrigger
+from promptpotter.domain.dashboard_rows import RunLimits
+from promptpotter.domain.fork import (
+    FORK_DIRECTION,
+    ForkDirection,
+    ForkRemainder,
+    ForkSpec,
+    ForkTrigger,
+)
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.phases import RunState
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls, lay_nodes
 from promptpotter.domain.pipeline_schema import NodeSearchNarrowing
 from promptpotter.domain.records.decision import ForkCutFrom, decision
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
-from promptpotter.domain.run_standing import line_reference
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.records.money import StandingBudgetRecord
+from promptpotter.domain.run_standing import closed_after_origin, line_reference
+from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -330,3 +339,50 @@ def _named(payload: ForkCyclePayload) -> RoundArm | None:
 def _candidate(stores: Stores, hop: CycleHop, named: RoundArm) -> ArmState | None:
     arm = stores.campaigns.standing_rounds(hop, moment=None).arms.get((named.round, named.arm))
     return None if arm is None else arm.state
+
+
+def stand_held_budget(stores: Stores, hop: CycleHop, held: HeldBudget) -> None:
+    """This cycle's own axes; its money is the campaign's (``move_campaign_money``), its hold the job's."""
+    cycle = held.standing.only(CYCLE_AXES)
+    if stores.campaigns.read_standing_budget(hop).budget != cycle:
+        stores.campaigns.append(hop, StandingBudgetRecord(budget=cycle))
+
+
+def binding_run_limits(
+    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState
+) -> RunLimits | None:
+    """``None`` on a cycle that has declared no wiring yet."""
+    limits = stores.campaigns.run_limits(at)
+    return None if limits is None else next_launch_limits(stores, at, config, run, limits)
+
+
+def next_launch_limits(
+    stores: Stores,
+    at: CampaignCycle,
+    config: CampaignConfig | None,
+    run: RunState,
+    limits: RunLimits,
+) -> RunLimits:
+    """A next launch keeps the run's optimizer limits under the budget it would be admitted at."""
+    if config is not None and not run.producer.appending:
+        return limits.model_copy(
+            update={"budget": next_launch_budget(config, stores=stores, at=at)}
+        )
+    return limits
+
+
+def rounds_remainder(stores: Stores, hop: CycleHop, limits: RunLimits | None) -> ForkRemainder:
+    return ForkRemainder.of(
+        rounds_closed=closed_after_origin(
+            list(stores.campaigns.standing_rounds(hop, moment=None).rounds)
+        ),
+        rounds=None if limits is None else limits.budget.rounds,
+    )
+
+
+def fork_remainder(stores: Stores, hop: CycleHop) -> ForkRemainder:
+    at = stores.campaigns.campaign_cycle(hop)
+    config = cycle_config(stores, at).config
+    return rounds_remainder(
+        stores, hop, binding_run_limits(stores, at, config, stores.campaigns.run_state(hop))
+    )

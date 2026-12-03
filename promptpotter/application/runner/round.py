@@ -7,8 +7,6 @@ the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so 
 from __future__ import annotations
 
 import asyncio
-import contextlib
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
@@ -92,25 +90,12 @@ async def hold_for_operator[T](
     session: Session, take: Callable[[], T | None], *, node: str, round_num: int
 ) -> T | None:
     """What *take* first answers, or ``None`` where a pause reached the hold before an answer did."""
-    beat = asyncio.create_task(
-        heartbeat(
-            CallBeat(f"{node}:{session.cycle_id}", node),
-            round_num=round_num,
-            start_monotonic=time.monotonic(),
-        )
-    )
-    try:
-        while True:
-            if session.span.control.pause_requested():
-                return None
-            answered = take()
-            if answered is not None:
+    async with heartbeat(CallBeat(f"{node}:{session.cycle_id}", node), round_num=round_num):
+        while not session.span.control.pause_requested():
+            if (answered := take()) is not None:
                 return answered
             await asyncio.sleep(_POLL_S)
-    finally:
-        beat.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await beat
+        return None
 
 
 def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:

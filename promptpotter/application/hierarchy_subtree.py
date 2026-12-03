@@ -478,10 +478,6 @@ def _place_lines(
     return found
 
 
-def _candidates(campaign: HierarchyCampaign) -> int:
-    return 0 if campaign.facts.deep is None else campaign.facts.deep.candidates
-
-
 class _Build:
     def __init__(self, moment: Moment | None) -> None:
         self.moment = moment
@@ -516,19 +512,13 @@ class _Build:
         kinds = filable(stores.identity)
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
-        # A round's candidates, each with its inner campaigns', and any unclaimed inner.
-        candidates = sum(
-            _candidates(r)
-            if isinstance(r, HierarchyCampaign)
-            else sum(1 + sum(map(_candidates, k.children)) for k in r.children)
-            for c in children
-            for r in c.children
-        )
         deep = CampaignDeep(
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=list(kinds),
             filable_refusal=FILABLE_REFUSAL,
-            candidates=candidates,
+            candidates=sum(
+                isinstance(e, HierarchyCandidate) for c in children for e in entries_under(c)
+            ),
         )
         # A listed row's acts stay on the listing: an inner campaign is deleted with its outer.
         facts = entry.facts.model_copy(update={"deep": deep})

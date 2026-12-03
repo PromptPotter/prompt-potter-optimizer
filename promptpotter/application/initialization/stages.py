@@ -29,13 +29,16 @@ from promptpotter.application.initialization.mint import (
     resumed_session,
 )
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
-from promptpotter.application.jobs.holds import LaunchAsk, campaign_sends, draft_sends, sends_on
 from promptpotter.application.jobs.launcher.admission import (
+    LaunchAsk,
     admit_arms,
     admitted_ask,
+    campaign_sends,
+    draft_sends,
     refuse_as_busy,
     refuse_campaign,
     request_jobs,
+    sends_on,
 )
 from promptpotter.application.jobs.launcher.held import JobSpec, launched_as, spawn_job
 from promptpotter.application.jobs.launcher.opening import Opening, slotless_opening
@@ -218,9 +221,7 @@ class LaunchRequest:
         declared, sends = self.declares(stores)
         armed, requested = self.armed_budget(stores), self.budget
         at, campaign, step_rounds = self.at, self.campaign, self.step_rounds
-        return LaunchAsk(
-            self.holder, at, campaign, declared, armed, requested, step_rounds, sends, self.spawner
-        )
+        return LaunchAsk(at, campaign, declared, armed, requested, step_rounds, sends, self.spawner)
 
     def stand(self, opening: Opening) -> LaunchRequest:
         """What it opens once admitted, under its admission's gate: itself, but a fork cut, its

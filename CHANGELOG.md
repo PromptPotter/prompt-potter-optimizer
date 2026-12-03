@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
+
 ## [0.9.1] — 2026-12-03
 
 > **0.9.0 → 0.9.1.** A run now spends what its providers bill, kept in one book, and each session acts only as the account that holds it. A stop, a refusal or a number nobody measured now says what it is, on every screen and in the terminal. Upgrading wipes run data. 37 commits since `v0.9.0`; the commits carry the detail.

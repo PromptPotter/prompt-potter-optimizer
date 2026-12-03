@@ -1,4 +1,4 @@
-"""Every pair is `read_pair`'s answer; a state only a pass or a run knows (stopped) is the caller's ``unread``."""
+"""Every pair is `RoundPairs.read`'s answer; a state only a pass or a run knows (stopped) is the caller's ``unread``."""
 
 from __future__ import annotations
 
@@ -134,17 +134,116 @@ class RoundPairs(FrozenModel):
         unread: UnreadState | None = None,
         masked: bool = False,
     ) -> PairedReading:
-        return read_pair(
-            a=a,
-            b=b,
-            cell_set=cell_set,
-            cells=cells,
-            masked=masked,
-            dataset_hash=self.dataset_hash,
-            measurands=measurands,
-            scope=a.scope,
+        """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`); *unread* is a state
+        only its caller knows, which names the members and set as a tried read does."""
+        scope = a.scope
+        if not measurands:
+            raise ValueError("a pair is read on one measurand or more")
+        readers = [_Reader(m) for m in measurands]
+        held_a, held_b = a.by_key(), b.by_key()
+        basis = (
+            CellSetBasis.MASKED
+            if masked
+            else CellSetBasis.INCIDENTAL
+            if cells is None
+            else CellSetBasis.DECLARED
+        )
+        keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
+        named = CellSet.of(cell_set, basis, keys, dataset_hash=self.dataset_hash)
+
+        read_a = {k: readers[0](held_a[k]) for k in keys & held_a.keys()}
+        read_b = {k: readers[0](held_b[k]) for k in keys & held_b.keys()}
+        shared = sorted(read_a.keys() & read_b.keys())
+        scored = [k for k in shared if read_a[k] is not None and read_b[k] is not None]
+        member_a = _member(a, read_a)
+        member_b = _member(b, read_b)
+
+        def absent(state: UnreadState) -> PairedReading:
+            return UnreadPair.of(
+                state,
+                a=member_a,
+                b=member_b,
+                cell_set=named,
+                scope=scope,
+                instrument_id=self.instrument_id,
+            )
+
+        members = (a, b)
+        if unread is not None:
+            return absent(unread)
+        if any(m.scope is not scope for m in members):
+            return absent(ReadingState.SCOPE_DIFFERS)
+        if any(m.instrument_id != self.instrument_id for m in members):
+            return absent(ReadingState.INSTRUMENT_DIFFERS)
+        if self.dataset_hash is not None and any(
+            m.dataset_hash is not None and m.dataset_hash != self.dataset_hash for m in members
+        ):
+            return absent(ReadingState.DATASET_DIFFERS)
+        # A member holding no cell was graded under nothing, and differs from no measurand.
+        if any(
+            m.sheet and m.sheet.scorer_id != asked.scorer_id
+            for m in members
+            for asked in measurands
+        ):
+            return absent(ReadingState.MEASURAND_DIFFERS)
+        if basis is CellSetBasis.DECLARED and any(
+            m.cell_set_id is not None and m.cell_set_id != named.id for m in members
+        ):
+            return absent(ReadingState.CELL_SET_DIFFERS)
+        if a.address == b.address:
+            return absent(ReadingState.SAME_INDIVIDUAL)
+        if not named.size:
+            # Two members sharing nothing hold no set to be empty: that is a width, not a split.
+            return absent(
+                ReadingState.UNDER_TWO_CELLS
+                if basis is CellSetBasis.INCIDENTAL
+                else ReadingState.NOT_HELD
+            )
+        if not member_a.n or not member_b.n:
+            return absent(ReadingState.MEMBER_UNSCOREABLE)
+        if len(scored) < 2:
+            return absent(ReadingState.UNDER_TWO_CELLS)
+
+        unscored = sum(
+            1
+            for k in shared
+            if any(
+                value is None and (cell.grade.unscored is not None or not cell.facts.errored)
+                for value, cell in ((read_a[k], held_a[k]), (read_b[k], held_b[k]))
+            )
+        )
+        lifts = [
+            _lift(
+                measurand,
+                [_owed(read(held_a[k]), measurand) for k in scored],
+                [_owed(read(held_b[k]), measurand) for k in scored],
+                ROUND_LIFT_SPEC,
+            )
+            for measurand, read in zip(measurands, readers, strict=True)
+        ]
+        return ReadPair(
+            a=member_a,
+            b=member_b,
+            cell_set=named,
             instrument_id=self.instrument_id,
-            unread=unread,
+            scope=scope,
+            coverage=Coverage(
+                state=(
+                    CoverageState.INCIDENTAL
+                    if basis is CellSetBasis.INCIDENTAL
+                    else CoverageState.COMPLETE
+                    if len(scored) == named.size
+                    else CoverageState.SELECTED_BY_STOP
+                    if a.cut or b.cut
+                    else CoverageState.PARTIAL
+                ),
+                shared=len(shared),
+                scored=len(scored),
+                excluded_unscored=unscored,
+                excluded_faulted=len(shared) - len(scored) - unscored,
+            ),
+            headline=lifts[0],
+            beside=tuple(lifts[1:]),
         )
 
 
@@ -160,124 +259,6 @@ def grade_measurands(scorer: Scorer) -> list[Measurand]:
         )
         for key, column in ROW_GRADES.items()
     ]
-
-
-def read_pair(
-    *,
-    a: MemberRows,
-    b: MemberRows,
-    cell_set: CellSetName,
-    cells: Collection[str] | None,
-    masked: bool,
-    dataset_hash: str | None,
-    measurands: Sequence[Measurand],
-    scope: RoleScope,
-    instrument_id: str,
-    unread: UnreadState | None = None,
-) -> PairedReading:
-    """Every pair is read under one estimator, its own (`ROUND_LIFT_SPEC`); *unread* is a state
-    only its caller knows, which names the members and set as a tried read does."""
-    if not measurands:
-        raise ValueError("a pair is read on one measurand or more")
-    readers = [_Reader(m) for m in measurands]
-    held_a, held_b = a.by_key(), b.by_key()
-    basis = (
-        CellSetBasis.MASKED
-        if masked
-        else CellSetBasis.INCIDENTAL
-        if cells is None
-        else CellSetBasis.DECLARED
-    )
-    keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
-    named = CellSet.of(cell_set, basis, keys, dataset_hash=dataset_hash)
-
-    read_a = {k: readers[0](held_a[k]) for k in keys & held_a.keys()}
-    read_b = {k: readers[0](held_b[k]) for k in keys & held_b.keys()}
-    shared = sorted(read_a.keys() & read_b.keys())
-    scored = [k for k in shared if read_a[k] is not None and read_b[k] is not None]
-    member_a = _member(a, read_a)
-    member_b = _member(b, read_b)
-
-    def absent(state: UnreadState) -> PairedReading:
-        return UnreadPair.of(
-            state, a=member_a, b=member_b, cell_set=named, scope=scope, instrument_id=instrument_id
-        )
-
-    members = (a, b)
-    if unread is not None:
-        return absent(unread)
-    if any(m.scope is not scope for m in members):
-        return absent(ReadingState.SCOPE_DIFFERS)
-    if any(m.instrument_id != instrument_id for m in members):
-        return absent(ReadingState.INSTRUMENT_DIFFERS)
-    if dataset_hash is not None and any(
-        m.dataset_hash is not None and m.dataset_hash != dataset_hash for m in members
-    ):
-        return absent(ReadingState.DATASET_DIFFERS)
-    # A member holding no cell was graded under nothing, and differs from no measurand.
-    if any(
-        m.sheet and m.sheet.scorer_id != asked.scorer_id for m in members for asked in measurands
-    ):
-        return absent(ReadingState.MEASURAND_DIFFERS)
-    if basis is CellSetBasis.DECLARED and any(
-        m.cell_set_id is not None and m.cell_set_id != named.id for m in members
-    ):
-        return absent(ReadingState.CELL_SET_DIFFERS)
-    if a.address == b.address:
-        return absent(ReadingState.SAME_INDIVIDUAL)
-    if not named.size:
-        # Two members sharing nothing hold no set to be empty: that is a width, not a split.
-        return absent(
-            ReadingState.UNDER_TWO_CELLS
-            if basis is CellSetBasis.INCIDENTAL
-            else ReadingState.NOT_HELD
-        )
-    if not member_a.n or not member_b.n:
-        return absent(ReadingState.MEMBER_UNSCOREABLE)
-    if len(scored) < 2:
-        return absent(ReadingState.UNDER_TWO_CELLS)
-
-    unscored = sum(
-        1
-        for k in shared
-        if any(
-            value is None and (cell.grade.unscored is not None or not cell.facts.errored)
-            for value, cell in ((read_a[k], held_a[k]), (read_b[k], held_b[k]))
-        )
-    )
-    lifts = [
-        _lift(
-            measurand,
-            [_owed(read(held_a[k]), measurand) for k in scored],
-            [_owed(read(held_b[k]), measurand) for k in scored],
-            ROUND_LIFT_SPEC,
-        )
-        for measurand, read in zip(measurands, readers, strict=True)
-    ]
-    return ReadPair(
-        a=member_a,
-        b=member_b,
-        cell_set=named,
-        instrument_id=instrument_id,
-        scope=scope,
-        coverage=Coverage(
-            state=(
-                CoverageState.INCIDENTAL
-                if basis is CellSetBasis.INCIDENTAL
-                else CoverageState.COMPLETE
-                if len(scored) == named.size
-                else CoverageState.SELECTED_BY_STOP
-                if a.cut or b.cut
-                else CoverageState.PARTIAL
-            ),
-            shared=len(shared),
-            scored=len(scored),
-            excluded_unscored=unscored,
-            excluded_faulted=len(shared) - len(scored) - unscored,
-        ),
-        headline=lifts[0],
-        beside=tuple(lifts[1:]),
-    )
 
 
 def as_family(readings: Sequence[PairedReading], family_id: str) -> list[PairedReading]:
@@ -407,10 +388,8 @@ class _Reader:
 
 def _owed(value: float | None, measurand: Measurand) -> float:
     if value is None:
-        raise ValueError(
-            f"measurand {measurand.key!r} cannot be read on every cell the headline scored: "
-            "it is its own reading"
-        )
+        said = f"measurand {measurand.key!r} misses a cell the headline scored"
+        raise ValueError(f"{said}: it is its own reading")
     return value
 
 

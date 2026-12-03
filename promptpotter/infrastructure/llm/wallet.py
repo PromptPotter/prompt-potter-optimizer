@@ -24,7 +24,6 @@ from promptpotter.infrastructure.run_scope import bound_account, held
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.wallet_store import CouponGrant, HeldKey
-from promptpotter.shared.errors import NoApiKeyError
 
 
 def face_of(grant: CouponGrant | None, *, host: bool) -> Budget:
@@ -78,11 +77,6 @@ def cells_paid_by(
     return "user" if paid == {"user"} else "host"
 
 
-def unpaid(provider: str) -> NoApiKeyError:
-    """THE refusal of a send on *provider* that no key pays."""
-    return NoApiKeyError(provider=provider, key=host_key_attr(provider))
-
-
 def sending_key(provider: str) -> ProviderKey:
     """The key a send under the bound account goes out on, a library's included: `paying_key`'s,
     refused where the box's key would pay past what the allowance reserved the run, or none
@@ -90,8 +84,9 @@ def sending_key(provider: str) -> ProviderKey:
     what = f"a send on {provider}"
     stores = account_stores(what)
     key = paying_key(stores.api_keys.load(), provider)
+    send = ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider))
     if key is None:
-        raise unpaid(provider)
+        raise send.unpaid()
     book = require_spend_book(what).root()
     if (
         draws_coupon(key.paid_by)
@@ -100,7 +95,7 @@ def sending_key(provider: str) -> ProviderKey:
     ):
         raise AccountWallet(
             read_coupon(stores), left.budget, grace_usd=settings.UNPRICED_GRACE_USD
-        ).refused(ProviderSend(provider, key.paid_by, host_key_attr(provider)), what="this account")
+        ).refused(send, what="this account")
     return key
 
 

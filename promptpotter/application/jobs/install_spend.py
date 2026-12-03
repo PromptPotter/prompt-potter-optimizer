@@ -6,7 +6,6 @@ import functools
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.application.jobs.holds import overrun
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.spend import NOTHING_PAID, ZERO_SPEND, Budget, PaidSpend, UserSpend
 from promptpotter.infrastructure.identity.accounts import is_host_account
@@ -24,7 +23,7 @@ class AccountUsage(NamedTuple):
     email: str | None
     spent: PaidSpend
     face: Budget
-    # What the host's key drew past its face (`holds.py::overrun`).
+    # What the host's key drew past its face: the OPERATOR's number, `/auth/coupon` never serves it.
     over: Budget
     campaigns: int
     cycles: int
@@ -81,12 +80,16 @@ def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
     tenant_dir = campaigns.workspace
     spent = account_bill(ChargeBook(tenant_dir))
     face = face_of(GrantStore(tenant_dir).load(), host=is_host_account(user.user_id, user.email))
+    host = spent.host
     return AccountUsage(
         user_id=user.user_id,
         email=user.email,
         spent=spent,
         face=face,
-        over=overrun(face, spent.host),
+        over=Budget.amount(
+            0.0 if face.usd is None else max(0.0, host.sent_usd - face.usd),
+            0 if face.tokens is None else max(0, host.used_tokens - face.tokens),
+        ),
         campaigns=len(campaigns.iter_campaign_dirs()),
         cycles=len(campaigns.iter_cycle_ledgers()),
     )

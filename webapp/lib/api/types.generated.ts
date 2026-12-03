@@ -521,56 +521,43 @@ export interface BackendHealthResponse {
 /** Every campaign in one store: the unstarted first, then root-major and newest
  * first. */
 export interface HierarchyResponse {
-  /** Unstarted campaigns lead, most recently edited first; then campaigns sharing a
-   * root cycle sit together, the group of the newest first. A `campaign` or
-   * `attached` filter asks after runs, so it serves no unstarted one. */
   entries: (HierarchyCampaign | UnstartedCampaign)[];
-  /** The addresses of the listed cycles a producer holds (`state.attached`), in
-   * dock order (`RunPhaseInfo.dock_priority`), listing order within one
-   * priority. */
+  /** The attached cycles' addresses, in dock order. */
   docked: string[];
 }
 
 /** A campaign at any depth: its state and line stats are its line cycle's. */
 export interface HierarchyCampaign {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
-  /** The hierarchy parent's address; a top-level campaign's is null, an inner one's
-   * the outer cycle it sits under. */
+  /** The parent's address; null on a top-level campaign. */
   parent: string | null;
   /** The display name. */
   label: string;
   tags: HierarchyTag[];
-  /** Its figures for a person, each composed once with a value, in the order a row
-   * shows them. */
+  /** Its figures for a person, in row order. */
   figures: Figure[];
-  /** Its sentences under the figures, without a value; what could not be read is
-   * among them. */
+  /** Its sentences under the figures, the unread among them. */
   lines: Said[];
   state: HierarchyState;
   span: HierarchySpan;
   entry_kind: 'campaign';
   facts: CampaignFacts;
-  /** The Delete a listed row offers; null under the subtree read, where an inner
-   * campaign is deleted with its outer, never on its own. */
+  /** The Delete a listed row offers; null under the subtree read. */
   delete: DeleteAct | null;
-  /** Its cycles, root first: in the listing to `?depth=`, none at depth 0. */
+  /** Its cycles, root first, to `?depth=`. */
   children: HierarchyCycle[];
 }
 
 /** One chip an entry wears, worded by the server. */
 export interface HierarchyTag {
   kind: 'dataset' | 'optimizer' | 'vendor' | 'mint' | 'lifecycle' | 'self_optimization' | 'arm' | 'superseded' | 'verdict';
-  /** What a surface routes or branches on: the dataset slug, the vendor id, the
-   * mint word, the successor's address. */
+  /** What a surface routes on: a slug, vendor id, mint, address. */
   value: string;
   /** The chip as it reads. */
   label: string;
 }
 
-/** An entry's figure: a `Said` row keyed by the closed set code looks a figure up
- * by. */
 export interface Figure {
   /** Which figure, for code to look up; never shown. */
   key: 'state' | 'optimizer' | 'spend' | 'spend_lifetime' | 'bench' | 'rounds' | 'candidates' | 'replayed' | 'selection' | 'lift' | 'lift_per_usd' | 'lift_per_candidate' | 'time_per_lift' | 'lives' | 'fitness' | 'fitness_terms';
@@ -582,7 +569,6 @@ export interface Figure {
   detail: string | null;
 }
 
-/** A run's state as one value: its status, whether it is held, the verbs. */
 export interface HierarchyState {
   status: RunStatus;
   /** A process holds this cycle, running or launching it. */
@@ -590,7 +576,7 @@ export interface HierarchyState {
   /** Why the run reads paused or ended, or null. */
   stop: StopReading | null;
   admission: RunAdmission;
-  /** An operator intervened by hand, so the run is no longer purely reproducible. */
+  /** An operator intervened by hand: not purely reproducible. */
   intervened: boolean;
 }
 
@@ -620,57 +606,44 @@ export interface StopReading {
   said: string;
 }
 
-/** The launch half of a cycle's run verbs, its campaign's refusal and its
- * reader's kinds joined: what the one run control offers. The loop's verbs
- * answer off `RunState` alone, which no campaign moves. */
+/** What the one run control offers: a cycle's run verbs, its campaign's refusal
+ * and its reader's kinds joined. */
 export interface RunAdmission {
-  /** The verb the one run control offers; null where it offers none. */
+  /** The verb offered; null where none is. */
   offers: 'pause' | 'resume' | 'start' | null;
-  /** The offered verb's words; null where it offers none. */
+  /** The offered verb's words; null where none is. */
   label: string | null;
-  /** Why the control offers none, with the acts past it; null where it offers one. */
+  /** Why none is offered; null where one is. */
   refusal: Refusal | null;
-  /** What the offered start or resume sends beside the cycle's address: the `start-
-   * run` its stop names (a DIVERGED stop's `mode.on_divergence: fork`), sent
-   * as served. */
+  /** What the offered start or resume sends beside the address, as served. */
   payload: Record<string, Record<string, string | number | boolean>>;
-  /** The acts past the run's stop its reader files: no `start-run` where its
-   * campaign refuses every launch (archived, its definition moved) or its
-   * line runs on in a fork. */
+  /** The acts past the stop its reader files; no `start-run` where launch refuses. */
   stop_acts: NextAct[];
-  /** How the cycle's last claim ended before any run, with the acts its reader
-   * files; null once a later job claims it. */
+  /** How the last claim ended before any run; null once a later job claims it. */
   refused_with: Refusal | null;
 }
 
-/** When an entry opened and last moved. */
 export interface HierarchySpan {
   opened_at: string;
   /** The newest activity under the entry. */
   last_at: string;
 }
 
-/** A campaign's typed facts, for a pane or a route argument; its rows read the
- * envelope. */
 export interface CampaignFacts {
-  /** The operator's own name for it; null where none was given, and the envelope's
-   * `label` falls back to the dataset. */
+  /** The operator's own name for it; null where none. */
   label: string | null;
-  /** Its name where runs stand side by side: `label`, else its dataset and the
-   * suffix that tells two runs of it apart. */
+  /** `label`, else its dataset and its id's suffix. */
   short_label: string;
   /** The root cycle's address. */
   root: string;
   /** The root cycle's served `label`. */
   root_label: string;
-  /** The live cycle's address: the root, or the fork a supersede handed the line
-   * to. */
+  /** The cycle holding the line: the root or a supersede. */
   live_cycle: string;
   lifecycle: 'active' | 'archived' | 'deleted';
   /** What the root cycle runs with; null where its pipeline did not resolve. */
   runs_with: CampaignRunsWith | null;
-  /** What only the subtree read knows; null in the listing, which scans no sibling
-   * ledger and reads no candidate. */
+  /** The subtree read's facts; null in the listing. */
   deep: CampaignDeep | null;
 }
 
@@ -707,74 +680,53 @@ export interface VendorModels {
   models: string[];
 }
 
-/** A campaign's facts only the subtree read knows: it scans every sibling's
- * ledger. */
 export interface CampaignDeep {
-  /** How many cycles `cleanup-empty-cycles` deletes here now
-   * (`opening.py::deletable_stubs`, the command's own list: no held stub
-   * counts); 0 where its reader may not file it. */
+  /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not file it. */
   deletable_stubs: number;
-  /** The kinds this read's reader may file (`command_kinds.py::filable`): what an
-   * act no read offers (limits, look-ahead, a fork, a scenario, a bank) is
-   * drawn by. */
+  /** The kinds this read's reader may file. */
   filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'head-to-head' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'set-concurrent-cycles' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'rename-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'list-api-tokens' | 'revoke-api-token')[];
   /** What a control for a kind outside `filable` says. */
   filable_refusal: Said;
-  /** The candidates this read serves under the campaign, at every depth it reads:
-   * the count the lineage tree draws. */
+  /** The candidates served under it, at every depth. */
   candidates: number;
 }
 
-/** What a listed campaign's Delete files, worded by its kind's own payload. */
 export interface DeleteAct {
   kind: 'delete-campaign' | 'discard-draft';
   /** The payload's own sentence: what the act removes and keeps. */
   says: string;
-  /** What pressing `keep_results` spares; null where the act takes no such choice. */
+  /** What `keep_results` spares; null without it. */
   keep_results: string | null;
 }
 
-/** One cycle's run — root, fork or inner — as the listing serves it. */
 export interface HierarchyCycle {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
-  /** The hierarchy parent's address; a top-level campaign's is null, an inner one's
-   * the outer cycle it sits under. */
+  /** The parent's address; null on a top-level campaign. */
   parent: string | null;
   /** The display name. */
   label: string;
   tags: HierarchyTag[];
-  /** Its figures for a person, each composed once with a value, in the order a row
-   * shows them. */
+  /** Its figures for a person, in row order. */
   figures: Figure[];
-  /** Its sentences under the figures, without a value; what could not be read is
-   * among them. */
+  /** Its sentences under the figures, the unread among them. */
   lines: Said[];
   state: HierarchyState;
   span: HierarchySpan;
   entry_kind: 'cycle';
   facts: CycleEntryFacts;
-  /** The lead line (`RunStanding.climb`): the selection's lift vs origin and vs
-   * parent, then per search dollar, per candidate tested and in worked time
-   * per unit. Its detail is the measurand they all read in. Null until the
-   * lift vs origin is read. */
+  /** `RunStanding.climb`; null until lift vs origin reads. */
   climb: Said | null;
-  /** The run's pinned line from what no clock reads (`run_said`): a producer's row
-   * is its dashboard's alone. Null where nothing needs the operator. */
+  /** The run's pinned line; null where nothing needs one. */
   said: Said | null;
-  /** Its rounds in round order, then any inner campaign its sandbox holds that no
-   * candidate's spawn stamp names — that one says so among its `lines`. Empty
-   * in the listing, which reads no round. */
+  /** Its rounds, then any unplaced inner campaign; empty in the listing. */
   children: (HierarchyRound | HierarchyCampaign)[];
 }
 
-/** A cycle's typed facts, for a pane or a route argument; its rows read the
- * envelope. */
 export interface CycleEntryFacts {
   /** How the cycle was minted; the `mint` tag renders it. */
   mint: 'root' | 'fork' | 'inner';
-  /** Null on a root, and on a cycle cut from another tree. */
+  /** Null on a root, and on a cut from another tree. */
   spawn: CycleSpawn | null;
   /** The outer panel cell an L4 inner cycle measures. */
   task: string | null;
@@ -782,31 +734,25 @@ export interface CycleEntryFacts {
   standing: RunStanding | null;
   /** Rounds closed AFTER the origin. */
   rounds_closed: number;
-  /** The column the cycle's newest election elected on; null before its first. */
+  /** The column its newest election elected on; null before its first. */
   elects_on: 'fitness' | 'composite' | null;
-  /** Its line's bill at the moment: its fork prefix's, then its own ledger's
-   * (`read_model.py::CHAIN`), what its dashboard's spend folds. */
+  /** Its line's bill at the moment: fork prefix, then own. */
   spend: MeteredSpend;
-  /** The campaign's bench, on the cycle holding the line, read whole at the head;
-   * null on every other cycle (the line's reads `held_elsewhere` there) and
-   * under a moment. */
+  /** The bench, on the cycle holding the line; null elsewhere and under a moment. */
   bench: BenchScore | null;
-  /** Whether `verify-candidate` on this cycle is admitted now; null under a moment. */
+  /** Whether `verify-candidate` is admitted now; null under a moment. */
   verify: PassAdmission | null;
-  /** What only the subtree read knows; null in the listing, which reads no
-   * candidate. */
+  /** The subtree read's facts; null in the listing. */
   deep: CycleDeep | null;
 }
 
-/** Where a fork was born on its parent's time line: the cut, as an event. */
+/** Where a fork was cut from its parent's line, as an event. */
 export interface CycleSpawn {
   /** The address of the cycle it branched from. */
   parent: string;
-  /** The first round it ran itself: every round below it is its parent line's. */
+  /** The first round it ran itself. */
   cut_round: number;
-  /** The cut worded: `label` its trigger's and direction's glyphs (empty for none),
-   * `value` who steered it, `detail` where the line continues, each null
-   * where it says none. */
+  /** The cut: its glyphs, who steered it, where the line goes on. */
   said: Said;
 }
 
@@ -1199,46 +1145,33 @@ export interface PassAdmission {
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
 }
 
-/** A cycle's facts only the subtree read knows: it reads every candidate, under
- * the lens. */
 export interface CycleDeep {
-  /** The `per_cell` formula this cycle was read under for the request's lens — a
-   * `dials:` lens realized against this campaign's anchors, a `score:` one as
-   * given. What a fork applying the lens carries as `scoring.per_cell`. Null
-   * without one. */
+  /** The `per_cell` formula the request's lens reads it under; null without one. */
   lens_criterion: string | null;
-  /** How the request's lens reorders this cycle's candidates. Null without a lens,
-   * and where it ranked none of them. */
+  /** How the lens reorders its candidates; null without one or where none ranked. */
   lens_shift: LensShift | null;
-  /** Where a fork applying the request's lens or sample mask cuts. Null without
-   * one. */
+  /** Where a fork applying the lens or sample mask cuts; null without one. */
   lens_fork: LensFork | null;
-  /** The address of the arm the cycle's standing is paired against: the round-0
-   * pick its line holds, whichever cycle ran it. Null on a branch cut at
-   * round 0 before it measured its own. */
+  /** The round-0 arm its standing pairs against; null on a branch cut before it. */
   origin: string | null;
-  /** The address of the candidate a fork hangs from: the arm its mint record names,
-   * on the cycle of its parent's line that ran it. Null on a root. */
+  /** The candidate a fork hangs from, where its line ran it; null on a root. */
   from_candidate: string | null;
 }
 
-/** What the request's lens did to one cycle's candidate ordering. */
 export interface LensShift {
   /** The lens ranks another candidate first. */
   top_changed: boolean;
-  /** The first by composite and by `lens_value`, worded by their labels; a first
-   * that does not stand (retired, or none ranked) reads as `NO_FIRST`. */
+  /** The first by composite and by `lens_value`, worded. */
   top: Said;
   moved_up: number;
   moved_down: number;
   unchanged: number;
 }
 
-/** Where the record and its re-reading part: the round a fork carrying the lens
- * is cut at. */
+/** The round a fork carrying the lens is cut at: where record and re-reading
+ * part. */
 export interface LensFork {
-  /** The first round the re-reading re-elects or dims; where it parts nowhere, the
-   * next round, after every closed one. */
+  /** The first round re-elected or dimmed, else the next round. */
   round: number;
   /** The re-reading parts from the record at `round`. */
   parts: boolean;
@@ -1246,14 +1179,10 @@ export interface LensFork {
   lede: Said;
 }
 
-/** One round of a cycle's own ledger; its children are the candidates it
- * proposed. */
 export interface HierarchyRound {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
-  /** The hierarchy parent's address; a top-level campaign's is null, an inner one's
-   * the outer cycle it sits under. */
+  /** The parent's address; null on a top-level campaign. */
   parent: string | null;
   entry_kind: 'round';
   facts: RoundFacts;
@@ -1261,31 +1190,25 @@ export interface HierarchyRound {
   children: HierarchyCandidate[];
 }
 
-/** A round's typed facts: what its election declared. */
 export interface RoundFacts {
   round: number;
-  /** The column the round's election elected on (`Election.elects_on`); null on a
-   * round never elected. */
+  /** The column its election elected on; null on a round never elected. */
   elects_on: 'fitness' | 'composite' | null;
 }
 
 /** One candidate a round proposed; its children are the inner campaigns it
  * spawned. */
 export interface HierarchyCandidate {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
-  /** The hierarchy parent's address; a top-level campaign's is null, an inner one's
-   * the outer cycle it sits under. */
+  /** The parent's address; null on a top-level campaign. */
   parent: string | null;
   /** The display name. */
   label: string;
   tags: HierarchyTag[];
-  /** Its figures for a person, each composed once with a value, in the order a row
-   * shows them. */
+  /** Its figures for a person, in row order. */
   figures: Figure[];
-  /** Its sentences under the figures, without a value; what could not be read is
-   * among them. */
+  /** Its sentences under the figures, the unread among them. */
   lines: Said[];
   entry_kind: 'candidate';
   facts: CandidateFacts;
@@ -1295,60 +1218,38 @@ export interface HierarchyCandidate {
 /** One arm a round proposed; everything measured or decided about it is its
  * `reading`. */
 export interface CandidateFacts {
-  /** `OptSearchPoint.id`. Not a key: a later round, or a fork, can propose one
-   * individual again. */
+  /** `OptSearchPoint.id`; not a key: it can be proposed again. */
   individual: string;
-  /** The variation nodes that wrote this individual, in the order they ran. Empty
-   * on an origin. */
+  /** The nodes that wrote it, in order run. */
   variations: Variation[];
   standing: 'origin' | 'proposed' | 'rewound' | 'rewound_stood_on' | 'retired';
-  /** `reading.arm` is the key every per-cycle document of this cycle speaks;
-   * `reading.sp_hash` joins to the archive rows. A retired candidate's
-   * election is its round's as recorded: its `retired` verdict says it no
-   * longer stands. */
+  /** Its reading; a retired one's election as recorded. */
   reading: ArmReading;
-  /** Its round's election selected it and it still stands on its line: false on a
-   * retired candidate, whatever `reading.election` recorded. */
+  /** Its round elected it and it still stands on its line. */
   selected: boolean;
-  /** `reading.election.crown` while it stands on its line; null once retired. */
+  /** `reading.election.crown`; null once retired. */
   crown: 'elected' | 'uncontested' | null;
-  /** The newest crowned live candidate of its cycle — the parent the next round
-   * mutates from. At most one per cycle. */
+  /** Its cycle's newest crowned live candidate: the next parent. */
   stands: boolean;
   /** The newest candidate its cycle proposed. */
   cycle_latest: boolean;
-  /** The main line to THIS candidate, origin first: the line of the candidate its
-   * cycle hangs from (a fork's from-candidate, an inner cycle's host) up to
-   * the cut, each elected round of its cycle before it with the candidates
-   * crowned, then this candidate, then any later round that crowned nobody up
-   * to the next crown. Read off crowns, never `parent_ids`. */
+  /** The line to it, origin first, read off crowns, never `parent_ids`. */
   main_line: MainLineStep[];
-  /** The address of the candidate its first parent, its main, was last measured as
-   * before it: the ONE edge a lineage view draws it from. Null at an origin,
-   * and where no candidate of its campaign measured that parent. */
+  /** Its main parent, last measured before it; null at an origin or unmeasured. */
   descends_from: string | null;
-  /** The address of the candidate its second parent, the donor of a crossover, was
-   * last measured as before it, of any round. Null without a second parent or
-   * a main, and where no candidate of its campaign measured it. */
+  /** Its crossover donor, last measured before it; null without one or unmeasured. */
   donor: string | null;
-  /** The loci, as `node.key`, its lineage records the donor gave and no later
-   * variation rewrote. Empty without a donor. */
+  /** The loci the donor gave and none later rewrote. */
   donated_loci: string[];
-  /** Per other locus it moved off its main, the one earlier candidate whose value
-   * there is closest to its own and closer than the main's, the most recently
-   * measured of a tie. */
+  /** Per other moved locus, the earlier candidate closest to it over its main. */
   gene_sources: GeneSource[];
-  /** This candidate's composite fitness under the request's `score:` lens. Null
-   * without a lens, or where no row carries a verdict under it. */
+  /** Its composite under the `score:` lens; null without one or a verdict. */
   lens_value: number | null;
-  /** Which way the lens moved this candidate among its cycle's: its position by
-   * `lens_value` against its position by the reading's composite. Null
-   * without a lens, or where either value is. */
+  /** Its rank by `lens_value` against composite; null where either is. */
   lens_rank_move: 'up' | 'down' | 'unchanged' | null;
-  /** Set on a closed round's crowned candidate where the request's lens would have
-   * elected someone else. */
+  /** On a crowned candidate the request's lens would have replaced. */
   divergence: LineageDivergence | null;
-  /** Inside the counterfactual below a divergence — the client dims it. */
+  /** Inside the counterfactual below a divergence. */
   divergent: boolean;
 }
 
@@ -1545,32 +1446,24 @@ export interface LineRate {
   n: number;
 }
 
-/** One round on the main line to a candidate. */
 export interface MainLineStep {
   round: number;
-  /** The addresses of the candidates the round's election crowned; at the
-   * candidate's own round, the candidate. Empty: the election crowned nobody. */
+  /** Whom the round crowned (at its own, the candidate). */
   candidates: string[];
 }
 
-/** A candidate one locus of a child may have come from, other than the parent it
- * descends from. */
+/** A candidate one locus of a child may have come from, other than its main. */
 export interface GeneSource {
   /** The locus the child moved off its parent, as `node.key`. */
   locus: string;
   /** The address of the candidate whose value it resembles. */
   source: string;
-  /** How alike the child's value and the source's are, 0 to 1: a verbatim copy is
-   * 1. Always above the child's similarity to its parent on that locus. */
+  /** 0 to 1, above the child's similarity to its parent. */
   similarity: number;
 }
 
-/** Where an alternative criterion would have elected someone else, on the
- * candidate it names. */
 export interface LineageDivergence {
-  /** The address of the candidate the masked criterion would have elected instead
-   * (measured, so nameable); null when the round would simply have held on
-   * origin. */
+  /** The candidate the lens would have elected; null where the round held. */
   alternative: string | null;
 }
 
@@ -1578,20 +1471,16 @@ export interface LineageDivergence {
  * cycle, cycle, line or run. Its `address` is the draft id Start mints from
  * and its `delete` discards. */
 export interface UnstartedCampaign {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
-  /** The hierarchy parent's address; a top-level campaign's is null, an inner one's
-   * the outer cycle it sits under. */
+  /** The parent's address; null on a top-level campaign. */
   parent: string | null;
   /** The display name. */
   label: string;
   tags: HierarchyTag[];
-  /** Its figures for a person, each composed once with a value, in the order a row
-   * shows them. */
+  /** Its figures for a person, in row order. */
   figures: Figure[];
-  /** Its sentences under the figures, without a value; what could not be read is
-   * among them. */
+  /** Its sentences under the figures, the unread among them. */
   lines: Said[];
   entry_kind: 'unstarted';
   span: HierarchySpan;
@@ -1602,16 +1491,14 @@ export interface UnstartedCampaign {
  * inner runs. */
 export interface HierarchySteps {
   steps: HierarchyStep[];
-  /** Opaque cursor for the window immediately older than this one; null when this
-   * window already reaches the family's beginning. */
+  /** The cursor of the next older window; null at the family's beginning. */
   cursor_prev: string | null;
 }
 
 /** One ledger record that reads as a line, under its own cycle; served in a
  * window only. */
 export interface HierarchyStep {
-  /** Server-minted and stable: the key of every row and every open set. A cycle's
-   * is its `CyclePath` on the wire (`encodeCyclePath`). */
+  /** Server-minted and stable: the key of every row and open set. */
   address: string;
   /** The cycle whose own ledger holds the record. */
   parent: string;
@@ -1620,20 +1507,13 @@ export interface HierarchyStep {
 }
 
 export interface StepFacts {
-  /** The line index in its cycle's OWN ledger — the space `?at=` and
-   * `ProjectionEnvelope.sequence` speak, so a live frame de-duplicates
-   * against a step on (cycle, offset). SPARSE: a record no line is made of is
-   * no step. */
+  /** The line index in its cycle's OWN ledger; sparse. */
   offset: number;
-  /** The record's own time, raised to its file predecessor's when the two invert
-   * (records are stamped at construction but appended later). */
+  /** The record's time, raised to its file predecessor's. */
   ts: string;
-  /** Seconds of silence before it: since the newest step or heartbeat anywhere in
-   * the family that the window knows of; 0 where none. A heartbeat takes no
-   * slot of a window, so a long open call never serves one empty. */
+  /** Seconds since the family's last step or beat. */
   gap_before_s: number;
-  /** The record's line, as the readout log writes it. A `live` step with no later
-   * step on its cycle is a call still open. */
+  /** The record's line, as the readout log writes it. */
   activity: Said;
   /** The round the record names. */
   round: number | null;
@@ -5785,7 +5665,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7e85b07b392c2092";
+export const SERVED_CONTRACT = "51ddeea4884ff47c";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
