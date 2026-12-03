@@ -274,10 +274,9 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, PipelineNode
-from promptpotter.domain.records.passes import SampleStartedRecord
+from promptpotter.domain.records.passes import SampleStartedRecord, UntakenBoughtRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
-from promptpotter.domain.records.untaken import UntakenBoughtRecord
 from promptpotter.domain.results_health import (
     classify_result,
     compute_round_health,
@@ -322,7 +321,6 @@ from promptpotter.infrastructure.producer_lock import cycle_held
 from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import write_json, write_yaml
-from promptpotter.infrastructure.store.layout import round_basename
 from promptpotter.infrastructure.store.read_model import line_walks
 from promptpotter.infrastructure.store.stores import Stores, descend_store
 from promptpotter.presentation.cli.commands.launch import ctrl_c_stops_pass
@@ -4293,7 +4291,7 @@ async def test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_f
 ) -> None:
     # Round 2, on a resume, closes over the round 1 whose file the disk refused.
     def refusing(path: Path, data: Any) -> None:
-        if path.name == round_basename(1):
+        if path.name == "round_0001.json":
             raise OSError("full")
         write_json(path, data)
 

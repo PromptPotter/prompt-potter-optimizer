@@ -866,7 +866,7 @@
                 "type": "null"
               }
             ],
-            "description": "What this arm's mint refuses (`spend_cap_below_round`): its budget closes no round.",
+            "description": "Its mint's refusal (`spend_cap_below_round`): it closes no round.",
             "title": "Refused"
           },
           "rounds": {
@@ -878,11 +878,11 @@
                 "type": "null"
               }
             ],
-            "description": "Rounds closed after the origin: the point's `rounds`, or what its `usd` buys first; null where `usd` binds an unmeasured arm.",
+            "description": "Rounds closed after the origin; null where `usd` binds an unmeasured arm.",
             "title": "Rounds"
           },
           "rounds_basis": {
-            "description": "Whether a round's cells are its treatment's measured `cells`, or unknown because no round of it has closed here.",
+            "description": "`unmeasured`: no round of it closed here.",
             "enum": [
               "measured",
               "unmeasured"
@@ -899,7 +899,7 @@
                 "type": "null"
               }
             ],
-            "description": "Cells the search measures, the origin's included: what the point's `usd`, the one axis a head-to-head holds equal (`Budget`), buys this arm, so it differs by arm; null where the arm is unmeasured.",
+            "description": "Cells the point's `usd` buys this arm's search, the origin's in; null where unmeasured.",
             "title": "Search Cells"
           },
           "serial_s": {
@@ -915,7 +915,7 @@
             "title": "Serial S"
           },
           "treatment": {
-            "description": "Its selection's `Treatment.digest`, as its mint hashes it: the key its optimizer's round price is read by.",
+            "description": "Its selection's `Treatment.digest`, as its mint hashes it.",
             "title": "Treatment",
             "type": "string"
           },
@@ -928,7 +928,7 @@
                 "type": "null"
               }
             ],
-            "description": "Search and bench at the measured cell price, plus its treatment's measured round price for every round it opens; null where the arm is unmeasured.",
+            "description": "Its cells at the cell price, plus its round price per round it opens; null where unmeasured.",
             "title": "Usd"
           },
           "wall_clock_s": {
@@ -940,7 +940,7 @@
                 "type": "null"
               }
             ],
-            "description": "At `cells_in_flight`; null where the arm is unmeasured or no priced cell carried a timing.",
+            "description": "At `cells_in_flight`; null where unmeasured or no priced cell carried a timing.",
             "title": "Wall Clock S"
           }
         },
@@ -3417,7 +3417,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean seconds producing one took (`MeasuredCell.cost_s`, which a replay keeps); null where no priced row carried a timing.",
+            "description": "Mean seconds per cell (`MeasuredCell.cost_s`); null if none was timed.",
             "title": "Seconds"
           },
           "usd": {
@@ -8162,7 +8162,7 @@
             "$ref": "#/components/schemas/CellPrice"
           },
           "cells_in_flight": {
-            "description": "The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is read at.",
+            "description": "`Connector.max_cells_in_flight`, which `wall_clock_s` is read at.",
             "title": "Cells In Flight",
             "type": "integer"
           },
@@ -8171,7 +8171,7 @@
             "type": "string"
           },
           "heads": {
-            "description": "One per budget point: dispatched as `head-to-head`, it mints the arms priced.",
+            "description": "Per budget point: dispatched, it mints its arms.",
             "items": {
               "$ref": "#/components/schemas/MintHeadToHeadPayload-Output"
             },
@@ -8189,7 +8189,7 @@
                 }
               ]
             },
-            "description": "By `Treatment.digest`; null where no campaign of that treatment here called its optimizer in a round, so its arms are unpriced.",
+            "description": "By `Treatment.digest`; null: unpriced.",
             "title": "Optimizers",
             "type": "object"
           },
@@ -9419,7 +9419,7 @@
       },
       "LeafBytes": {
         "additionalProperties": false,
-        "description": "One campaign tree on disk, every byte in exactly one leaf; `data_root.py::LEAF_INFO` words them.",
+        "description": "One campaign tree on disk, every byte in exactly one leaf; `file_kinds.py::LEAF_INFO` words them.",
         "properties": {
           "leaves": {
             "description": "Every leaf once, in `Leaf` order, an empty one at 0.",
@@ -12905,7 +12905,7 @@
                 "type": "null"
               }
             ],
-            "description": "Mean cells bought (walked, no replay answering) per such round its line closed; null where none closed.",
+            "description": "Mean cells bought, none replayed, per round its line closed.",
             "title": "Cells"
           },
           "rounds": {
@@ -14484,7 +14484,7 @@
                 "type": "null"
               }
             ],
-            "description": "`machine` while `max_concurrent_cycles` is above `ceiling`; else null."
+            "description": "`machine` while `max_concurrent_cycles` passes `ceiling`, else null."
           },
           "campaigns_today": {
             "title": "Campaigns Today",
@@ -17278,7 +17278,7 @@
       },
       "SpendCount": {
         "additionalProperties": false,
-        "description": "A spend book's count, by part, each an amount: the ceiling's stop reads `counted`, and a\nsend's room `out` beside it.",
+        "description": "A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too.",
         "properties": {
           "billed": {
             "$ref": "#/components/schemas/Budget",
@@ -17294,7 +17294,7 @@
           },
           "unreported": {
             "$ref": "#/components/schemas/Budget",
-            "description": "Sends billed in tokens with no price, each counted at the bound it was held at."
+            "description": "Unpriced sends billed in tokens, each at the bound it was held at."
           }
         },
         "required": [

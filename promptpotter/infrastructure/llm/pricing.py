@@ -98,6 +98,9 @@ class RatesFile(StrictModel):
         return f"{self.fault}; pricing off the list fetched {age_h:.1f}h ago"
 
 
+_RATES_FILE = TypeAdapter(RatesFile)
+
+
 def _strip_upstream(raw: dict[str, Any]) -> dict[str, Rate]:
     """The one door upstream's vocabulary reaches: its ``litellm_provider`` is our ``lister``, and a
     row no rate body types (a side unpriced) is no rate."""
@@ -122,11 +125,7 @@ def refresh_rates(*, force: bool = False) -> RatesFile:
     if not force and held.tried_at is not None and now - held.tried_at < _TTL_SECONDS:
         return held
     try:
-        with urllib.request.urlopen(UPSTREAM_URL, timeout=_FETCH_TIMEOUT_S) as resp:
-            payload = resp.read(_MAX_BODY_BYTES + 1)
-        if len(payload) > _MAX_BODY_BYTES:
-            raise ValueError(f"payload exceeded {_MAX_BODY_BYTES} bytes")
-        listed = _strip_upstream(json.loads(payload.decode("utf-8")))
+        listed = _strip_upstream(_fetched(UPSTREAM_URL))
     except (OSError, ValueError) as exc:
         fault = f"rate refresh from upstream failed ({fault_said(exc)[0]})"
         logger.warning("spend: %s; prior or floor", fault)
@@ -138,15 +137,29 @@ def refresh_rates(*, force: bool = False) -> RatesFile:
     return held
 
 
-def _cached() -> RatesFile:
-    """The home's list; one that does not load is dropped, and the floor prices meanwhile."""
-    path = cache_path()
+def _fetched(url: str) -> Any:
+    with urllib.request.urlopen(url, timeout=_FETCH_TIMEOUT_S) as resp:
+        payload = resp.read(_MAX_BODY_BYTES + 1)
+    if len(payload) > _MAX_BODY_BYTES:
+        raise ValueError(f"payload exceeded {_MAX_BODY_BYTES} bytes")
+    return json.loads(payload.decode("utf-8"))
+
+
+def _kept[T](path: Path, adapter: TypeAdapter[T]) -> T | None:
+    """A fetched list as the home keeps it; one that does not load is dropped, and refetched."""
+    if (raw := read_bytes_optional(path)) is None:
+        return None
     try:
-        return RatesFile.model_validate_json(read_bytes_optional(path) or '{"models": {}}')
+        return adapter.validate_json(raw)
     except ValidationError as exc:
         logger.warning("spend: dropped %s, which does not load (%s)", path, exc)
         unlink_robust(path)
-        return RatesFile(models={})
+        return None
+
+
+def _cached() -> RatesFile:
+    """The floor prices while the home holds no list."""
+    return _kept(cache_path(), _RATES_FILE) or RatesFile(models={})
 
 
 def _models_to_rates(models: Mapping[str, Rate]) -> RateTable:
@@ -359,7 +372,7 @@ def refresh_route_answers() -> list[str]:
     for path in sorted(answers.glob("*.json")) if answers.is_dir() else ():
         answer = None
         try:
-            if (answer := _read_answer(path)) is None:
+            if (answer := _kept(path, ROUTE_ANSWER)) is None:
                 continue
             if time.time() - answer.since >= _TTL_SECONDS:
                 unlink_robust(path)
@@ -382,18 +395,7 @@ def _route_answer_path(route: str) -> Path:
 
 
 def _route_answer(route: str) -> RouteAnswer | None:
-    return _read_answer(_route_answer_path(route))
-
-
-def _read_answer(path: Path) -> RouteAnswer | None:
-    raw = read_bytes_optional(path)
-    if raw is None:
-        return None
-    try:
-        return ROUTE_ANSWER.validate_json(raw)
-    except ValidationError:
-        unlink_robust(path)
-        return None
+    return _kept(_route_answer_path(route), ROUTE_ANSWER)
 
 
 def _route_model(model: str) -> str | None:
@@ -465,6 +467,8 @@ class _Price(StrictModel):
     completion: float | None = None
     input_cache_write: float | None = None
     internal_reasoning: float | None = None
+    # An override's: listed, it prices prompts from this length on; unlisted, a time-of-day row from token 0.
+    min_prompt_tokens: int | None = None
 
     def tier(self, start: int, base: _Price) -> PriceTier:
         """Its prices from *start* input tokens on; a price it leaves unlisted is *base*'s."""
@@ -475,14 +479,9 @@ class _Price(StrictModel):
         )
 
 
-class _PriceOverride(_Price):
-    # Listed: it prices prompts from this length on. Unlisted: a time-of-day row, from token 0.
-    min_prompt_tokens: int | None = None
-
-
 class _Pricing(_Price):
     request: float = 0.0
-    overrides: list[_PriceOverride] = Field(default_factory=list)
+    overrides: list[_Price] = Field(default_factory=list)
 
 
 class _Endpoint(StrictModel):
@@ -516,9 +515,8 @@ class _EndpointsPayload(StrictModel):
 def _fetch_listing(model: str) -> tuple[ListedHost, ...] | None:
     url = OPENROUTER_ENDPOINTS_URL.format(model=model)
     try:
-        with urllib.request.urlopen(url, timeout=_FETCH_TIMEOUT_S) as resp:
-            payload = json.loads(resp.read(_MAX_BODY_BYTES).decode("utf-8"))
-    except (urllib.error.URLError, OSError, TimeoutError, json.JSONDecodeError) as exc:
+        payload = _fetched(url)
+    except (OSError, ValueError) as exc:
         code = exc.code if isinstance(exc, urllib.error.HTTPError) else None
         # The gateway ANSWERED, and a 4xx says it lists no such model: unpriceable, not an outage.
         if code is not None and 400 <= code < 500 and code not in (408, 429):

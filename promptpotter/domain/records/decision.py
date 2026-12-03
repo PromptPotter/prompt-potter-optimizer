@@ -5,13 +5,12 @@ from __future__ import annotations
 import abc
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
-from pydantic import Field, SerializeAsAny, model_validator
+from pydantic import SerializeAsAny, model_validator
 
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.optimizer_state import STATE_KINDS, StatePart
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
-from promptpotter.shared.clock import utcnow_iso
 
 if TYPE_CHECKING:
     from promptpotter.domain.round import Round
@@ -50,7 +49,6 @@ class DecisionRecord(CycleRecord):
     inputs: SerializeAsAny[DecisionInputs]
     outcome: Any = None
     round: int | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @model_validator(mode="before")
     @classmethod

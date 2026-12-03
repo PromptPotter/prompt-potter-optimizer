@@ -16,7 +16,6 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
-from promptpotter.shared.clock import utcnow_iso
 
 
 class DefaultsPin(FrozenModel):
@@ -87,7 +86,6 @@ class RunWiringRecord(CycleRecord):
     defaults_drift: DefaultsDrift | None
     # `None` where the connector checks no revision; a drift is served, never refused (`wiring.py`).
     backend_revision: BackendRevision | None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class ScoringLockedRecord(CycleRecord):
@@ -96,7 +94,6 @@ class ScoringLockedRecord(CycleRecord):
     record_type: Literal["scoring_locked"] = "scoring_locked"
     declared: dict[str, str]
     locked: dict[str, str]
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class MintLaid(FrozenModel):
@@ -137,4 +134,3 @@ class ResolvedRunRecord(CycleRecord):
     # The roster this launch resolved where it differs from the one standing, which still stands:
     # its rows are not comparable to the earlier ones. ``None``: the launch resolved the standing one.
     moved_panel: dict[str, Any] | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)

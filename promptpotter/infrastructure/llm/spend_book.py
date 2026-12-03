@@ -21,11 +21,12 @@ from promptpotter.domain.spend import (
     METER_KINDS,
     METER_PRICES_REPLAYS,
     MONEY_AXES,
+    NOTHING,
     RESERVE_PER_CEILING,
+    Amount,
     Budget,
     CeilingMeter,
     KeySource,
-    Remainder,
     SpendCount,
     TokenAccount,
     TokenUsageKind,
@@ -162,7 +163,7 @@ def replied(
 type Asks = tuple[SendBound, SendBound]
 
 
-def _past(bound: SendBound, left: Remainder) -> SendBound:
+def _past(bound: SendBound, left: Amount) -> SendBound:
     usd, tokens, room = bound.usd, bound.tokens, left.budget
     if usd is not None and room.usd is not None:
         usd = max(0.0, usd - room.usd)
@@ -280,10 +281,10 @@ class SpendBook:
         metered = on.metered[self.meters].plus(replays_metered(self.metered_on)[self.meters])
         return UserSpend(metered.usd_amount, metered.token_amount, 0).plus(left.total)
 
-    def _out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> tuple[float, int]:
+    def _out(self, money: Money, *, host: bool, beside: TokenUsageKind | None) -> Amount:
         """What the calls and cells out under its live job still hold, on the share those it
         meters; *beside*'s are the caller's to count."""
-        usd, tokens = 0.0, 0
+        out = NOTHING
         for hold in money.open.values():
             if hold.parent != self.hold_id or hold.hold_id == self._aside_id:
                 continue
@@ -293,9 +294,8 @@ class SpendBook:
             if (kind := hold.resource) is None or kind == beside:
                 continue
             if host or self.binds(kind):
-                held_usd, held_tokens = money.kept(hold, host=host)
-                usd, tokens = usd + held_usd, tokens + held_tokens
-        return usd, tokens
+                out = out.plus(money.kept(hold, host=host))
+        return out
 
     def count(
         self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None
@@ -303,13 +303,13 @@ class SpendBook:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
         money = self.charges.money() if money is None else money
         spent = self._spent(money, host=host)
-        out_usd, out_tokens = self._out(money, host=host, beside=beside)
+        out = self._out(money, host=host, beside=beside)
         aside = money.open.get(self._aside_id)
         return SpendCount(
             billed=Budget(usd=spent.sent_usd, tokens=spent.used_tokens),
             unreported=Budget(usd=spent.unreported_usd, tokens=0),
-            set_aside=Budget.amount(*(money.kept(aside, host=host) if aside else (0.0, 0))),
-            out=Budget(usd=out_usd, tokens=out_tokens),
+            set_aside=Budget.amount(*(money.kept(aside, host=host) if aside else NOTHING)),
+            out=Budget(usd=out.usd, tokens=out.tokens),
         )
 
     @property
@@ -349,19 +349,17 @@ class SpendBook:
         """A bill meter prices no replay; the other prices one the first time its campaign reads it."""
         return not METER_PRICES_REPLAYS[self.meters] or campaign_priced(cell_key)
 
-    def left(
-        self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None
-    ) -> Remainder:
+    def left(self, money: Money | None = None, *, host: bool = False, beside: TokenUsageKind | None = None) -> Amount:
         """What the share (*host*: the reserve) still admits past what it counted and has out."""
         limit = self.reserve if host else self.allotment
         if limit.usd is None and limit.tokens is None:
-            return Remainder()
+            return Amount()
         count = self.count(money, host=host, beside=beside)
         return limit.less(count.counted, count.out)
 
     def exhausted(self) -> ErrorCategory | None:
         """The share spent by what settled: a call still out stops nothing."""
-        share, left = self.allotment, Remainder()
+        share, left = self.allotment, Amount()
         if share.usd is not None or share.tokens is not None:
             left = share.less(self.count().counted)
         # The reserve is not asked: a run on the account's own keys outlives its coupon, and a
@@ -379,7 +377,7 @@ class SpendBook:
         box's key."""
         money = self.charges.money()
         share = self.left(money, beside=beside)
-        held = self.left(money, host=True, beside=beside) if draws_coupon(paid_by) else Remainder()
+        held = self.left(money, host=True, beside=beside) if draws_coupon(paid_by) else Amount()
         for category, axis in ((ErrorCategory.SPEND_CEILING, "usd"), (ErrorCategory.TOKEN_CEILING, "tokens")):
             for reserve, left in ((False, share), (True, held)):
                 if (room := getattr(left, axis)) is not None:

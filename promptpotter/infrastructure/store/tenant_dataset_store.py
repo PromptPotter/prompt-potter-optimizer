@@ -14,7 +14,7 @@ from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
+from promptpotter.infrastructure.store.dataset_access import definition_names
 from promptpotter.infrastructure.store.io import (
     append_jsonl,
     parse_yaml,
@@ -68,18 +68,7 @@ class TenantDatasetStore:
         return self.committed_datasets_root() / slug
 
     def list_slugs(self) -> list[str]:
-        root = self.committed_datasets_root()
-        if not root.is_dir():
-            return []
-        out: list[str] = []
-        for path in sorted(root.rglob(DEFINITION_FILE)):
-            name = path.parent.relative_to(root).as_posix()
-            try:
-                validate_dataset_name(name)
-            except ValueError:
-                continue
-            out.append(name)
-        return out
+        return definition_names(self.committed_datasets_root())
 
     def _labels_path(self) -> Path:
         return self._base_dir / BANKS_DIR / LABELS_FILE
@@ -89,7 +78,7 @@ class TenantDatasetStore:
 
     def put_bank(self, bank: Bank) -> None:
         rows = bank.banked()
-        held = self._banked_rows(bank.dataset_hash)
+        held = _read_bank_file(self._bank_path(bank.dataset_hash), list)
         if held is None:
             write_json(self._bank_path(bank.dataset_hash), {"items": rows})
         elif held != rows:
@@ -108,9 +97,6 @@ class TenantDatasetStore:
 
     def hash_of(self, label: str) -> str | None:
         return self.labels().get(label)
-
-    def _banked_rows(self, digest: str) -> list[dict[str, Any]] | None:
-        return _read_bank_file(self._bank_path(digest), list)
 
     def bank(self, digest: str) -> Bank | None:
         return _read_bank_file(self._bank_path(digest), Bank.read)

@@ -110,11 +110,10 @@ from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelinePar
 from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema, config_key
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, Hold, PriceRead, SentPart, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.passes import Draw, SampleScoredRecord
+from promptpotter.domain.records.passes import Draw, FoldBasisRecord, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round, RoundRows
@@ -145,10 +144,10 @@ from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
+from promptpotter.infrastructure.store.file_kinds import ledger_line
 from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_json, write_yaml
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
-from promptpotter.infrastructure.store.read_model import ledger_line
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, sandbox_store
 from promptpotter.infrastructure.store.wallet_store import ChargeBook

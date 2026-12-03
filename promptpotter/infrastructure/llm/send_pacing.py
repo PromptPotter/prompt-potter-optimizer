@@ -511,7 +511,12 @@ class RateLimiter:
         if tpm is not None and not self.tpm_pinned:
             self.tpm = tpm
 
-    async def _acquire(self, estimated_tokens: int) -> _TokenReservation:
+    async def _reserve(
+        self, messages: Sequence[Mapping[str, object]], max_output: int | None, *, provider_name: str
+    ) -> _TokenReservation:
+        estimated_tokens = estimate_tokens(messages, max_output)
+        if self.tpm is not None and estimated_tokens > self.tpm:
+            raise RequestTooLargeError(provider_name=provider_name, limit=self.tpm, requested=estimated_tokens)
         # The ACCOUNT, never the campaign: N campaigns must not take one user N shares.
         tenant = str(bound_account("a rate-limited send").tenant_id)
         waiter = _Waiter(tenant=tenant, tokens=estimated_tokens)
@@ -545,14 +550,6 @@ class RateLimiter:
             return None
         # ``min`` returns the first minimum, so the earliest arrival breaks a tie.
         return min(ready, key=lambda w: self._served(w.tenant))
-
-    async def _reserve(
-        self, messages: Sequence[Mapping[str, object]], max_output: int | None, *, provider_name: str
-    ) -> _TokenReservation:
-        estimated = estimate_tokens(messages, max_output)
-        if self.tpm is not None and estimated > self.tpm:
-            raise RequestTooLargeError(provider_name=provider_name, limit=self.tpm, requested=estimated)
-        return await self._acquire(estimated)
 
     def _give_back(self, entry: _TokenReservation) -> None:
         self._tokens = deque(e for e in self._tokens if e is not entry)

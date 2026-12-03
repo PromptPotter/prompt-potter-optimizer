@@ -17,8 +17,8 @@ from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, RoundEnding, line_by_individual, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
-from promptpotter.domain.records.error import ErrorRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading

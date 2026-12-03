@@ -12,13 +12,14 @@ from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, Release, SentPart, TokenUsageRecord
 from promptpotter.domain.spend import (
     NO_OVERSHOOT,
+    NOTHING,
     NOTHING_METERED,
     NOTHING_PAID,
+    Amount,
     Budget,
     CeilingMeter,
     Overshoot,
     PaidSpend,
-    Remainder,
     TokenUsageKind,
     UserSpend,
     draws_coupon,
@@ -182,41 +183,37 @@ class Money(NamedTuple):
         drawn = self.drawn.get(hold_id, NOTHING_PAID)
         return drawn.host if host else drawn.total
 
-    def _below(self, hold_id: str, host: bool) -> tuple[float, int]:
-        below = [self.kept(child, host=host) for child in self.open.values() if child.parent == hold_id]
-        return sum(u for u, _ in below), sum(t for _, t in below)
+    def _below(self, hold_id: str, host: bool) -> Amount:
+        below = (self.kept(child, host=host) for child in self.open.values() if child.parent == hold_id)
+        return reduce(Amount.plus, below, NOTHING)
 
-    def kept(self, hold: Hold, *, host: bool) -> tuple[float, int]:
+    def kept(self, hold: Hold, *, host: bool) -> Amount:
         """What *hold* still holds of the money above it (*host*: of the coupon): on a bounded
         axis its bound less what was drawn under it, never below what its open children hold; on
         an unbounded one, or on the coupon where it draws no coupon, what they hold."""
-        usd, tokens = self._below(hold.hold_id, host)
+        below = self._below(hold.hold_id, host)
         if host and not draws_coupon(hold.key_source):
-            return usd, tokens
-        bound, spent = hold.bound, self.drawn_under(hold.hold_id, host=host)
-        return (
-            usd if bound.usd is None else max(usd, bound.usd - spent.at_most_usd),
-            tokens if bound.tokens is None else max(tokens, bound.tokens - spent.used_tokens),
-        )
+            return below
+        spent = self.drawn_under(hold.hold_id, host=host)
+        left = hold.bound.as_amount.less(spent.drawn)
+        usd = below.usd if left.usd is None or below.usd is None else max(below.usd, left.usd)
+        tokens = below.tokens if left.tokens is None or below.tokens is None else max(below.tokens, left.tokens)
+        return Amount(usd, tokens)
 
-    def left(self, hold: Hold) -> Remainder:
+    def left(self, hold: Hold) -> Amount:
         """*hold*'s bound less what was drawn under it and what its open children hold."""
-        usd, tokens = self._below(hold.hold_id, False)
-        bound, spent = hold.bound, self.drawn_under(hold.hold_id, host=False)
-        return Remainder(
-            None if bound.usd is None else bound.usd - spent.at_most_usd - usd,
-            None if bound.tokens is None else bound.tokens - spent.used_tokens - tokens,
-        )
+        drawn = self.drawn_under(hold.hold_id, host=False).drawn
+        return hold.bound.as_amount.less(drawn).less(self._below(hold.hold_id, False))
 
     def held_back(self, excluding: Collection[str]) -> Budget:
         """What the open holds on the account still hold of its coupon, from each root but those
         *excluding* names (`kept`): a bill past a bound is drawn all the same."""
-        roots = [
+        roots = (
             self.kept(hold, host=True)
             for hold in self.open.values()
             if hold.parent is None and hold.on == "account" and hold.hold_id not in excluding
-        ]
-        return Budget.amount(sum(u for u, _ in roots), sum(t for _, t in roots))
+        )
+        return Budget.amount(*reduce(Amount.plus, roots, NOTHING))
 
 
 class MoneyFold:

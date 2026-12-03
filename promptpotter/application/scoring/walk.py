@@ -25,9 +25,13 @@ from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, WalkEnd
-from promptpotter.domain.records.fold_basis import FoldBasisRecord
-from promptpotter.domain.records.passes import Draw, SampleScoredRecord, SampleStartedRecord
-from promptpotter.domain.records.untaken import UntakenBoughtRecord
+from promptpotter.domain.records.passes import (
+    Draw,
+    FoldBasisRecord,
+    SampleScoredRecord,
+    SampleStartedRecord,
+    UntakenBoughtRecord,
+)
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop

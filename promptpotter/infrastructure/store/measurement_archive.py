@@ -23,7 +23,6 @@ from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import PIPELINE_ROW, UNREAD_PIPELINE_KEYS, MeasuredCell, PipelineData
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
-    ABSENT,
     FileMark,
     KeyedLocks,
     KeyHold,
@@ -37,7 +36,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_pair,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import Signature, file_sig, read_file, read_rows_past
+from promptpotter.infrastructure.store.read_model import RowTail, Signature, file_sig, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -102,10 +101,6 @@ assert all(
 assert config_key([("solve", NodeCall.model_validate(CANONICAL_PIN))]) == "f50c75d3792a48e09028a5e79dacd742", (
     "a moved configuration key strands every banked cell filed under the old one"
 )
-
-
-def _cell_key(node_configs: NodeChain, sample_key: str) -> str:
-    return stable_hash([laid_chain(node_configs), sample_key], length=ADDRESS_HEX)
 
 
 def _fold_key(key: str, dataset_hash: str) -> str:
@@ -230,44 +225,29 @@ def cold_size(moved: Iterable[MovedFields]) -> int:
 
 class _CellFile:
     def __init__(self) -> None:
-        self._mark = ABSENT
-        self._stat: tuple[int, int] | None = None
-        self._empty()
-
-    def _empty(self) -> None:
-        # NEW containers: a reader still iterating the ones it was handed must not see them emptied.
+        self._tail = RowTail(answer_of)
         self.rows: list[FiledAnswer] = []
         self.by_id: dict[str, FiledAnswer] = {}
 
     @property
     def size(self) -> int:
-        return 0 if self._stat is None else self._stat[1]
+        return 0 if self._tail.sig is None else self._tail.sig[1]
 
     def refresh(self, path: Path) -> None:
-        try:
-            st = file_stat(path)
-        except FileNotFoundError:
-            self._mark, self._stat = ABSENT, None
-            self._empty()
+        if (read := self._tail.past(path)) is None:
             return
-        sig = (st.st_mtime_ns, st.st_size)
-        if sig == self._stat:
-            return
-        # Newline-aligned, so a torn trailing line stays pending.
-        read = read_rows_past(path, answer_of, self._mark)
-        fresh = {answer.answer: answer for answer in read.rows}
         if read.whole:
-            self._empty()
+            # NEW containers: a reader still iterating the ones it was handed must not see them emptied.
+            self.rows, self.by_id = [], {}
+        fresh = {answer.answer: answer for answer in read.rows}
         self.rows.extend(fresh.values())
         self.by_id.update(fresh)
-        self._mark = read.mark
-        self._stat = sig
 
     def append(self, path: Path, answers: list[FiledAnswer]) -> None:
         """Takes *answers* into the tail unread: on Windows, opening a just-appended file waits out a scan."""
         self.refresh(path)
-        held = self._mark.end
-        whole = self._stat is None or self._stat[1] == held
+        held = self._tail.mark.end
+        whole = self._tail.sig is None or self._tail.sig[1] == held
         landed = append_jsonl(path, *(answer.wire() for answer in answers))
         if not (whole and landed.at.start == held):
             return
@@ -276,8 +256,8 @@ class _CellFile:
         self.rows.extend(fresh)
         self.by_id.update((answer.answer, answer) for answer in fresh)
         # The next refresh asks the mark's identity rule whether the file is still the one appended to.
-        self._mark = FileMark(landed.at.stop, self._mark.inode, landed.lines[-1] + b"\n")
-        self._stat = None
+        self._tail.mark = FileMark(landed.at.stop, self._tail.mark.inode, landed.lines[-1] + b"\n")
+        self._tail.sig = None
 
 
 class MeasurementArchive:
@@ -297,9 +277,8 @@ class MeasurementArchive:
     def __init__(self, base_dir: Path):
         self._base_dir = base_dir
         self._lock = threading.RLock()
-        self._rows: dict[str, ArchiveEntry] | None = None
-        self._stat: tuple[int, int] | None = None
-        self._mark = ABSENT
+        self._rows: dict[str, ArchiveEntry] = {}
+        self._index = RowTail(index_row)
         self._files: OrderedDict[str, _CellFile] = OrderedDict()
 
     @property
@@ -336,29 +315,12 @@ class MeasurementArchive:
     def config(self, key: str) -> ArchiveConfig | None:
         return read_file(self.path(ArchiveFile.CONFIG, key), ArchiveConfig.model_validate_json)
 
-    def _invalidate(self) -> None:
-        self._rows = None
-        self._stat = None
-        self._mark = ABSENT
-
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
-        path = self._index_path()
         with self._lock:
-            try:
-                st = file_stat(path)
-            except FileNotFoundError:
-                self._invalidate()
-                return {}
-            sig = (st.st_mtime_ns, st.st_size)
-            if self._rows is not None and sig == self._stat:
-                return self._rows
-            read = read_rows_past(path, index_row, ABSENT if self._rows is None else self._mark)
-            fresh = dict(read.rows)
-            # A NEW dict per change: a reader still iterating the shared one must not see it grow.
-            self._rows = fresh if read.whole or self._rows is None else {**self._rows, **fresh}
-            self._mark = read.mark
-            self._stat = sig
+            if (read := self._index.past(self._index_path())) is not None:
+                # A NEW dict per change: a reader still iterating the shared one must not see it grow.
+                self._rows = dict(read.rows) if read.whole else {**self._rows, **dict(read.rows)}
             return self._rows
 
     def _file(self, file_key: str) -> _CellFile:
@@ -534,7 +496,7 @@ class MeasurementArchive:
         if not apply:
             return self._built_index()[1]
         counts = replace_lines(self._index_path(), self._built_index)
-        self._invalidate()
+        self._rows, self._index = {}, RowTail(index_row)
         return counts
 
     def _built_index(self) -> tuple[list[str], dict[str, int]]:
@@ -585,17 +547,16 @@ class ReplayFeed:
         self._archive = archive
         self._node_configs = node_configs
         self._file_keys = chain_keys(node_configs)
-        self._marks: dict[str, FileMark] = {}
+        self._tails = {file_key: RowTail(answer_of) for file_key in self._file_keys}
         self._served: dict[str, tuple[bool, str, str]] = {}
 
     def advance(self) -> dict[str, FiledAnswer]:
         """Each cell's answer where it changed: a live row before a deprecated one, then A before
         B, then the oldest, so a later diagnostic rescore never displaces what a run measured."""
         banked: list[FiledAnswer] = []
-        for file_key in self._file_keys:
-            read = read_rows_past(self._archive.cell_path(file_key), answer_of, self._marks.get(file_key, ABSENT))
-            banked.extend(read.rows)
-            self._marks[file_key] = read.mark
+        for file_key, tail in self._tails.items():
+            if (read := tail.past(self._archive.cell_path(file_key))) is not None:
+                banked.extend(read.rows)
         fresh: dict[str, FiledAnswer] = {}
         for answer in banked:
             cell = answer.cell
@@ -615,4 +576,4 @@ class ReplayFeed:
         return claims.take(self.cell_key(sample_key))
 
     def cell_key(self, sample_key: str) -> str:
-        return _cell_key(self._node_configs, sample_key)
+        return stable_hash([laid_chain(self._node_configs), sample_key], length=ADDRESS_HEX)

@@ -10,7 +10,7 @@ import math
 import sys
 from collections import Counter
 from collections.abc import Iterator, Sequence
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import NamedTuple
 
 from pydantic import ConfigDict, Field, ValidationError
@@ -52,7 +52,6 @@ from promptpotter.infrastructure.data_root import (
     LIVE_LOCKS,
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
-    Fate,
     Found,
     classify,
     drop_unloadable_rows,
@@ -68,6 +67,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     check_shipped_framings,
     complete_definition_swap,
 )
+from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     INNER_SANDBOXES_DIR,
@@ -150,7 +150,7 @@ class Unloadable(NamedTuple):
 
 
 class RowDrops(NamedTuple):
-    """A line cache's rows its reader refuses, counted by why (`data_root.py::Kind.drops_rows`)."""
+    """A line cache's rows its reader refuses, counted by why (`file_kinds.py::Kind.drops_rows`)."""
 
     path: Path
     found: Found
@@ -320,7 +320,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     why_at: dict[Path, str | None] = {}
     rows: list[RowDrops] = []
     for path in sorted(path for path, _st in iter_files(data_root)):
-        found = found_at[path] = classify(PurePosixPath(path.relative_to(data_root).as_posix()))
+        found = found_at[path] = classify(path.relative_to(data_root))
         if found is not None and found.kind.drops_rows and not found.lock:
             if whys := unloadable_rows(path, found):
                 rows.append(RowDrops(path, found, whys))
@@ -348,7 +348,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
         found = found_at[path]
         if why is None or found is None or found.kind.fate is not Fate.RUN:
             continue
-        unit = data_root / run_unit(PurePosixPath(path.relative_to(data_root).as_posix()), found.kind)
+        unit = data_root / run_unit(path.relative_to(data_root), found.kind)
         if holding(unit) is not None:
             unloadable.append(Unloadable(path, found, why))
         else:
@@ -356,7 +356,7 @@ def plan_landing(root: Root, *, reset: bool) -> Landing:
     # An inner sandbox's torn mint goes with its sandbox, banked by the outer campaign's delete.
     manifestless: dict[Path, Found] = {}
     for path, found in found_at.items():
-        owner = run_owner(PurePosixPath(path.relative_to(data_root).as_posix()))
+        owner = run_owner(path.relative_to(data_root))
         if (
             found is not None
             and path not in gone
@@ -450,8 +450,7 @@ def _locks(data_root: Path, unit: Path) -> list[Path]:
     return [
         path
         for path, _st in (iter_files(unit) if unit.is_dir() else ())
-        if (found := classify(PurePosixPath(path.relative_to(data_root).as_posix()))) is not None
-        and found.kind in LIVE_LOCKS
+        if (found := classify(path.relative_to(data_root))) is not None and found.kind in LIVE_LOCKS
     ]
 
 

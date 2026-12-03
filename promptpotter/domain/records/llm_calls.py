@@ -9,7 +9,6 @@ from pydantic import Field
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import TokenAccount
-from promptpotter.shared.clock import utcnow_iso
 
 
 class LLMCallStartRecord(CycleRecord):
@@ -25,7 +24,6 @@ class LLMCallStartRecord(CycleRecord):
     injection_chars: dict[str, int] = Field(default_factory=dict)
     # What the node's ceiling REFUSED, per panel; `injection_chars` reports only what SURVIVED.
     injection_dropped: dict[str, int] = Field(default_factory=dict)
-    timestamp: str = Field(default_factory=utcnow_iso)
 
     @property
     def refused_panels(self) -> list[str]:
@@ -44,7 +42,6 @@ class LLMCallProgressRecord(CycleRecord):
     detail: str | None = None
     # The cycle the waited-on cell runs (`Connector.cell_hop`), in THIS cycle's sandbox; ``None`` on an ordinary call.
     inner: CycleHop | None = None
-    timestamp: str = Field(default_factory=utcnow_iso)
 
 
 class LLMCallRecord(CycleRecord):
@@ -55,4 +52,3 @@ class LLMCallRecord(CycleRecord):
     call_id: str = ""
     usage: TokenAccount | None = None
     payload: dict[str, Any] = Field(default_factory=dict)
-    timestamp: str = Field(default_factory=utcnow_iso)
