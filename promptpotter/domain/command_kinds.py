@@ -155,7 +155,7 @@ class CommandKind(StrEnum):
 
     PAUSE = Row(
         "pause",
-        "loop_commands:pause_cycle",
+        "cycle_acts:pause_cycle",
         CAMPAIGN_STEP_CAP,
         anyone("pause"),
         True,
@@ -164,14 +164,14 @@ class CommandKind(StrEnum):
     )
     SUBMIT_ARMS = Row(
         "submit-arms",
-        "loop_commands:submit_arms",
+        "cycle_acts:submit_arms",
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
         follow_up="A cycle holding for them measures them within a second.",
     )
     SKIP_SEARCHPOINT = Row(
         "skip-searchpoint",
-        "loop_commands:skip_searchpoint",
+        "cycle_acts:skip_searchpoint",
         CAMPAIGN_STEP_CAP,
         anyone("skip-searchpoint"),
         True,
@@ -179,7 +179,7 @@ class CommandKind(StrEnum):
     )
     SET_SAMPLE_LOOKAHEAD = Row(
         "set-sample-lookahead",
-        "loop_commands:set_sample_lookahead",
+        "cycle_acts:set_sample_lookahead",
         CAMPAIGN_LOOKAHEAD_CAP,
         anyone("set-sample-lookahead"),
         True,
@@ -241,32 +241,32 @@ class CommandKind(StrEnum):
     HELD_OUT = Row("held-out", "measuring:held_out", CAMPAIGN_RUN_CAP, anyone("held-out"), True, "task")
     # Its act is asking: the pass it names reads it as its pause (`run_phase_control.py::RunControl`).
     # Acts under the rung of the command it stops (`dispatcher.py::_rung`); its own, for none filed.
-    CANCEL = Row("cancel", "cancelling:cancel", CAMPAIGN_RUN_CAP, anyone("cancel"), True)
+    CANCEL = Row("cancel", "cycle_acts:cancel", CAMPAIGN_RUN_CAP, anyone("cancel"), True)
     SET_LIMITS = Row(
         "set-limits",
-        "limits_and_queue:change_run_limits",
+        "cycle_acts:change_run_limits",
         CAMPAIGN_BUDGET_CAP,
         anyone("set-limits"),
         True,
-        replay="limits_and_queue:limits_armed",
+        replay="cycle_acts:limits_armed",
         follow_up="`resume` picks it up; an arm of a head-to-head leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
     )
     # Account-scoped, and set only by whoever runs this server: `quota.py::set_concurrent_cycles`.
     SET_CONCURRENT_CYCLES = Row(
         "set-concurrent-cycles",
-        "limits_and_queue:set_concurrent_cycles",
+        "cycle_acts:set_concurrent_cycles",
         CAMPAIGN_BUDGET_CAP,
         anyone("set-concurrent-cycles"),
         True,
     )
     # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
-        "cancel-queued", "limits_and_queue:cancel_queued_run", CAMPAIGN_RUN_CAP, anyone("cancel-queued"), True
+        "cancel-queued", "cycle_acts:cancel_queued_run", CAMPAIGN_RUN_CAP, anyone("cancel-queued"), True
     )
     DELETE_CYCLE = Row(
         "delete-cycle",
-        "cycle_cleanup:delete_cycle",
+        "cycle_acts:delete_cycle",
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("delete-cycle"),
         True,
@@ -275,161 +275,153 @@ class CommandKind(StrEnum):
     )
     CLEANUP_EMPTY_CYCLES = Row(
         "cleanup-empty-cycles",
-        "cycle_cleanup:cleanup_empty_cycles",
+        "cycle_acts:cleanup_empty_cycles",
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("cleanup-empty-cycles"),
         True,
     )
     ARCHIVE_CAMPAIGN = Row(
-        "archive-campaign",
-        "workspace_edits:campaign_lifecycle",
-        CAMPAIGN_LIFECYCLE_CAP,
-        anyone("archive-campaign"),
-        True,
+        "archive-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("archive-campaign"), True
     )
     UNARCHIVE_CAMPAIGN = Row(
         "unarchive-campaign",
-        "workspace_edits:campaign_lifecycle",
+        "campaign_acts:campaign_lifecycle",
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("unarchive-campaign"),
         True,
     )
     DELETE_CAMPAIGN = Row(
-        "delete-campaign", "workspace_edits:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
+        "delete-campaign", "campaign_acts:campaign_lifecycle", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-campaign"), True
     )
     # The label is how every other surface addresses the campaign to a human.
     RENAME_CAMPAIGN = Row(
-        "rename-campaign", "workspace_edits:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
+        "rename-campaign", "campaign_acts:set_campaign_label", CAMPAIGN_LIFECYCLE_CAP, anyone("rename-campaign"), True
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
         "compact-archive",
-        "archive_compaction:compact_archive",
+        "campaign_acts:compact_archive",
         CAMPAIGN_LIFECYCLE_CAP,
         anyone("compact-archive"),
         True,
-        replay="archive_compaction:compacted_once",
+        replay="campaign_acts:compacted_once",
     )
     EDIT_DRAFT_CAMPAIGN = Row(
         "edit-draft-campaign",
-        "draft_editing:edit_draft_campaign",
+        "campaign_acts:edit_draft_campaign",
         CAMPAIGN_CREATE_CAP,
         anyone("new"),
         True,
-        replay="draft_editing:edited",
+        replay="campaign_acts:edited",
     )
     # Its turn writes the draft's fields.
     RESOLVE_ORIGIN = Row(
-        "resolve-origin", "origin_resolving:resolve_origin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task"
+        "resolve-origin", "campaign_acts:resolve_origin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task"
     )
     # Filed on the workspace: the draft it discards goes with its apply.
     DISCARD_DRAFT = Row(
-        "discard-draft", "draft_editing:discard_draft", CAMPAIGN_CREATE_CAP, anyone("discard-draft"), True
+        "discard-draft", "campaign_acts:discard_draft", CAMPAIGN_CREATE_CAP, anyone("discard-draft"), True
     )
     # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
     INGEST_UPLOAD = Row(
         "ingest-upload",
-        "workspace_edits:ingest_upload",
+        "campaign_acts:ingest_upload",
         CAMPAIGN_CREATE_CAP,
         anyone("new"),
-        replay="workspace_edits:reopened",
+        replay="campaign_acts:reopened",
     )
     OPEN_DATASET_DRAFT = Row(
         "open-dataset-draft",
-        "workspace_edits:open_dataset_draft",
+        "campaign_acts:open_dataset_draft",
         CAMPAIGN_CREATE_CAP,
         anyone("open-dataset-draft"),
-        replay="workspace_edits:reopened",
+        replay="campaign_acts:reopened",
         follow_up=_DRAFT_OPENED,
     )
     OPEN_ORIGIN_DRAFT = Row(
         "open-origin-draft",
-        "workspace_edits:open_origin_draft",
+        "campaign_acts:open_origin_draft",
         CAMPAIGN_CREATE_CAP,
         anyone("open-origin-draft"),
-        replay="workspace_edits:reopened",
+        replay="campaign_acts:reopened",
         follow_up=_DRAFT_OPENED,
     )
     SET_USER_SETTINGS = Row(
         "set-user-settings",
-        "workspace_edits:set_user_settings",
+        "account_acts:set_user_settings",
         ACCOUNT_SELF_CAP,
         anyone("set-user-settings"),
         True,
-        replay="workspace_edits:settings_set",
+        replay="account_acts:settings_set",
     )
     # A person's consent: their own act, never a host's.
     ACCEPT_TERMS = Row(
         "accept-terms",
-        "workspace_edits:accept_terms",
+        "account_acts:accept_terms",
         ACCOUNT_SELF_CAP,
         person("accept-terms"),
-        replay="workspace_edits:terms_accepted",
+        replay="account_acts:terms_accepted",
     )
     # The host's word to every account: its terminal and its admin bot post (`bulletins.py::post_bulletin`).
     POST_BULLETIN = Row(
         "post-bulletin",
-        "bulletin_acts:post_bulletin",
+        "account_acts:post_bulletin",
         ACCOUNT_SELF_CAP,
         administered("post-bulletin", no_browser="the host posts from its terminal or its bot"),
     )
     # The host's word taken back, from the doors that posted it; its dismissals go with it.
     WITHDRAW_BULLETIN = Row(
         "withdraw-bulletin",
-        "bulletin_acts:withdraw_bulletin",
+        "account_acts:withdraw_bulletin",
         ACCOUNT_SELF_CAP,
         administered("withdraw-bulletin", no_browser="the host withdraws from its terminal or its bot"),
     )
     # Its account's own act: a host never dismisses one for its person.
     DISMISS_BULLETIN = Row(
-        "dismiss-bulletin", "bulletin_acts:dismiss_bulletin", ACCOUNT_SELF_CAP, person("dismiss-bulletin")
+        "dismiss-bulletin", "account_acts:dismiss_bulletin", ACCOUNT_SELF_CAP, person("dismiss-bulletin")
     )
     # The host's administration of who may sign in and what each account holds: its terminal and its
     # admin bot file them, refused to any other (`account.py::require_host`), decisions § 0004.
-    BLOCK_EMAIL = Row("block-email", "operator_acts:block_email", ACCOUNT_SELF_CAP, administered("block-email"))
-    UNBLOCK_EMAIL = Row("unblock-email", "operator_acts:unblock_email", ACCOUNT_SELF_CAP, administered("unblock-email"))
+    BLOCK_EMAIL = Row("block-email", "account_acts:block_email", ACCOUNT_SELF_CAP, administered("block-email"))
+    UNBLOCK_EMAIL = Row("unblock-email", "account_acts:unblock_email", ACCOUNT_SELF_CAP, administered("unblock-email"))
     GRANT_DELEGATION = Row(
-        "grant-delegation", "operator_acts:grant_delegation", ACCOUNT_SELF_CAP, administered("grant-delegation")
+        "grant-delegation", "account_acts:grant_delegation", ACCOUNT_SELF_CAP, administered("grant-delegation")
     )
     REVOKE_DELEGATION = Row(
-        "revoke-delegation",
-        "operator_acts:revoke_delegation",
-        ACCOUNT_SELF_CAP,
-        administered("revoke-delegation"),
-        True,
+        "revoke-delegation", "account_acts:revoke_delegation", ACCOUNT_SELF_CAP, administered("revoke-delegation"), True
     )
-    SET_COUPON = Row("set-coupon", "operator_acts:set_coupon", ACCOUNT_SELF_CAP, administered("set-coupon"))
+    SET_COUPON = Row("set-coupon", "account_acts:set_coupon", ACCOUNT_SELF_CAP, administered("set-coupon"))
     # The host deletes any account; an account deletes itself at the browser, behind its typed
     # confirmation (Profile), as erasure on request is its right.
     DELETE_ACCOUNT = Row(
         "delete-account",
-        "operator_acts:delete_account",
+        "account_acts:delete_account",
         ACCOUNT_SELF_CAP,
         administered("delete-account", no_browser=""),
         True,
     )
     # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the
     # terminal sends on the box's own keys.
-    SET_API_KEY = Row("set-api-key", "workspace_edits:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True)
+    SET_API_KEY = Row("set-api-key", "account_acts:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True)
     REMOVE_API_KEY = Row(
         "remove-api-key",
-        "workspace_edits:remove_api_key",
+        "account_acts:remove_api_key",
         ACCOUNT_KEYS_CAP,
         BROWSER,
         True,
-        replay="workspace_edits:key_removed",
+        replay="account_acts:key_removed",
     )
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on
     # the bearer door; its capability is never a token's, so no bearer reaches these three.
-    MINT_API_TOKEN = Row("mint-api-token", "workspace_edits:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER)
+    MINT_API_TOKEN = Row("mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER)
     LIST_API_TOKENS = Row(
         "list-api-tokens",
-        "workspace_edits:list_api_tokens",
+        "account_acts:list_api_tokens",
         ACCOUNT_TOKENS_CAP,
         BROWSER,
-        replay="workspace_edits:tokens_listed",
+        replay="account_acts:tokens_listed",
     )
-    REVOKE_API_TOKEN = Row("revoke-api-token", "workspace_edits:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
+    REVOKE_API_TOKEN = Row("revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
 
 
 class NextAct(PlainAct):

@@ -81,8 +81,8 @@ from promptpotter.application.account import account_of, local_stores, set_coupo
 from promptpotter.application.account_activity import account_activity
 from promptpotter.application.bench.fork import cut_operator_fork, stand_held_budget
 from promptpotter.application.bench.line import cycle_bench, live_cycle_run
+from promptpotter.application.commands.cycle_acts import change_run_limits
 from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, DispatchedToCycle
-from promptpotter.application.commands.limits_and_queue import change_run_limits
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.datasets import ingest
 from promptpotter.application.datasets.authored import (

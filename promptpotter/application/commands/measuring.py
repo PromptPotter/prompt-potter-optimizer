@@ -92,50 +92,43 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         if status.refusal is not None:
             held = "" if status.held_by is None else f" Holder: {status.held_by}."
             raise BenchTriggerError(PASS_REFUSAL_INFO[status.refusal] + held)
-        return await _grade(stores, at, acting)
-
-
-async def _grade(stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    hop = at.hop
-    standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    rounds = [standing[n] for n in sorted(standing)]
-    async with open_diagnostic(stores, at, acting=acting) as opened:
-        session = opened.session
-        config = session.bound_resolution.cycle.config
-        origin_sp = opened.points.measured(rounds[0].origin)
-        clock = LaunchClock.now()
-        optimizer = session.bound_resolution.optimizer
-        readout = ReadoutProjection(session, sink=None)
-        banked: BenchPasses | None = None
-        # The round an `at_end` launch grades under: its last.
-        with (
-            verb_ledger(stores, hop) as ledger,
-            scoped(round=rounds[-1].round),
-            LedgerIndex.of(ledger.path).projecting() as projecting,
-        ):
-            projecting.add(DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(hop))))
-            readout.open_readout(session)
-            projecting.add(readout)
-            projecting.add(ExportProjection(stores, at, session.dataset))
-            try:
+        standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
+        rounds = [standing[n] for n in sorted(standing)]
+        async with open_diagnostic(stores, at, acting=acting) as opened:
+            session = opened.session
+            origin_sp = opened.points.measured(rounds[0].origin)
+            clock = LaunchClock.now()
+            readout = ReadoutProjection(session, sink=None)
+            banked: BenchPasses | None = None
+            # The round an `at_end` launch grades under: its last.
+            with (
+                verb_ledger(stores, at.hop) as ledger,
+                scoped(round=rounds[-1].round),
+                LedgerIndex.of(ledger.path).projecting() as projecting,
+            ):
+                projecting.add(DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(at.hop))))
+                readout.open_readout(session)
+                projecting.add(readout)
+                projecting.add(ExportProjection(stores, at, session.dataset))
                 try:
-                    banked = await bench_origin(session, origin_sp, origin_id=rounds[0].origin.individual.id)
-                    assert banked is not None, "the line holder holds its origin's pass"
-                    banked = await bench_selection(
-                        session, rounds, points=opened.points, banked=banked, trigger=config.bench_trigger
-                    )
-                except (KeyboardInterrupt, asyncio.CancelledError) as stop:
-                    # The pass banked itself stopped, so the line's reading over it is the answer.
-                    if not session.span.control.paused(stop):
-                        raise
-                    banked = line_passes(stores, session.campaign)
-                score = declare_line_bench(session, launch=None)
-            except RUN_STOPS as stop:
-                raise stop_refused(run_end(stop).reason) from None
-            finally:
-                # The verb's own clock and cost; each pass it sent banked itself as it was graded.
-                if banked is not None:
-                    bank_campaign_result(
-                        session, clock=clock, finished_at=utcnow_iso(), optimizer_phases=optimizer.phases
-                    )
-        return score
+                    try:
+                        banked = await bench_origin(session, origin_sp, origin_id=rounds[0].origin.individual.id)
+                        assert banked is not None, "the line holder holds its origin's pass"
+                        trigger = session.bound_resolution.cycle.config.bench_trigger
+                        banked = await bench_selection(
+                            session, rounds, points=opened.points, banked=banked, trigger=trigger
+                        )
+                    except (KeyboardInterrupt, asyncio.CancelledError) as stop:
+                        # The pass banked itself stopped, so the line's reading over it is the answer.
+                        if not session.span.control.paused(stop):
+                            raise
+                        banked = line_passes(stores, session.campaign)
+                    score = declare_line_bench(session, launch=None)
+                except RUN_STOPS as stop:
+                    raise stop_refused(run_end(stop).reason) from None
+                finally:
+                    # The verb's own clock and cost; each pass it sent banked itself as it was graded.
+                    if banked is not None:
+                        phases = session.bound_resolution.optimizer.phases
+                        bank_campaign_result(session, clock=clock, finished_at=utcnow_iso(), optimizer_phases=phases)
+            return score

@@ -82,7 +82,7 @@ from promptpotter.application.browser_sign_in import claim_box
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import _on_cycle, read_command
-from promptpotter.application.commands import cycle_cleanup, draft_editing, launching, measuring
+from promptpotter.application.commands import campaign_acts, cycle_acts, launching, measuring
 from promptpotter.application.commands.dispatcher import Applier, CommandCall, CommandDispatcher, replay_of
 from promptpotter.application.commands.launching import launch_cancels
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, cycle_target, followed_cycle
@@ -3021,7 +3021,7 @@ async def test_a_fork_stub_a_pass_holds_is_neither_counted_nor_swept(
     # The act asks again: a sweep whose list predates the pass. A refused fork's withdraw reaches
     # the same `destroying` guard, so this door stands for it.
     with monkeypatch.context() as patched:
-        patched.setattr(cycle_cleanup, "deletable_stubs", lambda *_: [fork])
+        patched.setattr(cycle_acts, "deletable_stubs", lambda *_: [fork])
         await CommandDispatcher(built_stores, passes).dispatch(CommandCall(sweep, door=Door.HOST))
     assert campaigns.cycle_dir(fork).is_dir(), "a destroyer's act deleted a stub a pass holds"
     await asyncio.to_thread(passes.release, fork_pass.job_id)
@@ -3925,7 +3925,7 @@ async def _drafted(monkeypatch: pytest.MonkeyPatch, log: _Log, key: str) -> tupl
     async def edited(_: object) -> Any:
         return Applier.silent(_returns)
 
-    monkeypatch.setattr(draft_editing, "edit_draft_campaign", edited)
+    monkeypatch.setattr(campaign_acts, "edit_draft_campaign", edited)
     draft = new_draft(slug=key, basis=DatasetBasis(dataset=key), n_samples=1, sample_preview=[], headers=[])
     log.stores.drafts.write_draft(draft)
     patch = EditDraftCampaignPayload(draft_id=draft.draft_id, patch=EditDraftPatch())
