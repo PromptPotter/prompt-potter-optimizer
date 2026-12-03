@@ -103,8 +103,8 @@ def resolve_model_capabilities(model: str, provider: str) -> ModelCapability:
         ModelCapability,
         model=model,
         provider=provider,
-        input_usd_per_mtok=_per_mtok(rate.input if rate else None),
-        output_usd_per_mtok=_per_mtok(rate.output if rate else None),
+        input_usd_per_mtok=_per_mtok(rate.input_cost_per_token if rate else None),
+        output_usd_per_mtok=_per_mtok(rate.output_cost_per_token if rate else None),
         # Measured, so it narrows every arm below: an unknown catalogue entry included.
         refused_efforts=sorted(profile.refuses_efforts) if profile else [],
         context_length=claimed.context_length or listed.context_length,

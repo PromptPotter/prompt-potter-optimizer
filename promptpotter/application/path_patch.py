@@ -1,15 +1,20 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so
-every bound is the model's. The CLI's ``--set`` and ``--arm`` lay their pairs through it."""
+every bound is the model's. The CLI's ``--set`` and ``--arm`` lay their pairs through it, and an
+arm is spelled back in it (`arm_spec`)."""
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+import json
+import re
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from types import UnionType
 from typing import Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
+from promptpotter.domain.command_payloads import ARM_GRAMMAR, SET_GRAMMAR, ArmRequest
+from promptpotter.domain.draft_edit import OptimizationOverrides
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.shared.errors import OperatorInputError
 
@@ -61,3 +66,41 @@ def _lay(body: dict[str, Any], model: type[BaseModel], path: list[str], raw: str
         )
     body[head] = _laid(body.get(head), Any if info is None else info.annotation, rest, raw, whole)
     return body
+
+
+def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
+    pairs = []
+    for item in sets:
+        path, sep, raw = item.partition("=")
+        if not sep:
+            raise OperatorInputError(f"expected {SET_GRAMMAR}, got {item!r}.")
+        pairs.append((path.strip(), raw.strip()))
+    return pairs
+
+
+# A comma opens a knob only where `name=` follows it: a value may hold one.
+_KNOB_COMMA = re.compile(r",(?=[\w.]+=)")
+
+
+def arm_request(raw: str) -> dict[str, Any]:
+    arm_key, sep, spec = raw.partition("=")
+    if not sep or not spec:
+        raise OperatorInputError(f"an arm is spelled {ARM_GRAMMAR}, got {raw!r}")
+    optimizer, *knobs = _KNOB_COMMA.split(spec)
+    return {
+        "arm_key": arm_key,
+        "optimization": path_patch(OptimizationOverrides, set_pairs([f"optimizer={optimizer}", *knobs])),
+    }
+
+
+def spelled(value: object) -> str:
+    return value if isinstance(value, str) else json.dumps(value)
+
+
+def arm_spec(arm: ArmRequest) -> str:
+    knobs = arm.optimization.model_dump(mode="json", exclude_unset=True)
+    head = f"{arm.arm_key}={knobs.pop('optimizer')}"
+    nodes = (knobs.pop("nodes", None) or {}).items()
+    sets = [f"{field}={spelled(value)}" for field, value in sorted(knobs.items())]
+    sets += [f"nodes.{n}.config.{k}={spelled(v)}" for n, o in nodes for k, v in o["config"].items()]
+    return ",".join([head, *sets])

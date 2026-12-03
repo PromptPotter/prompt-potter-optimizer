@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Self
 
 from pydantic import Field, model_validator
@@ -195,17 +194,3 @@ def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
         code="ambiguous_id",
         next_acts=(NextAct(field="cycle_id", value="an id prefix of one"),),
     )
-
-
-@dataclass
-class SessionCtx:
-    """A terminal verb's cycle, loaded by the dispatcher its command goes through, never here."""
-
-    store: Stores
-    campaign_id: str
-    cycle_id: str
-
-    @property
-    def hop(self) -> CycleHop:
-        """Derived, never stored: ``cycle_id`` is reassigned IN PLACE when a verb forks."""
-        return CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)

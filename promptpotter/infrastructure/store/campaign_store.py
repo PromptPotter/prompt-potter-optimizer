@@ -43,7 +43,7 @@ from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleSupersededRecord
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -210,11 +210,6 @@ class CampaignStore:
             return True
         finally:
             producer_lock.release(lock)
-
-    def mark_superseded(self, hop: CycleHop, successor_cycle_id: str) -> bool:
-        # The relation always lands; the ending only where none stands, or it replaces why it ended.
-        self.append(hop, CycleSupersededRecord(successor_cycle_id=successor_cycle_id))
-        return self.declare_ended(hop, StopReason.REBASED)
 
     def mark_producer_vanished(self, hop: CycleHop) -> bool:
         """A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends

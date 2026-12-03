@@ -3,8 +3,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import secrets
-import subprocess
-import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
@@ -78,11 +76,19 @@ class JobRegistry:
         return cls(jobs_dir, capacity=resolve_run_capacity)
 
     def __init__(self, jobs_dir: Path, *, capacity: Callable[[int], int]) -> None:
-        self._dir = jobs_dir
+        self.jobs_dir = jobs_dir
         # Made by its first write (a job, a lock), never here: a landing's plan reads it and writes nothing.
         # Every thread's and process's, reentrant: under `admission_gate`, `release` retakes it.
         self._gate = AdmissionGate(jobs_dir)
         self._capacity = capacity
+
+    def capacity(self, live: int) -> int:
+        """The slots the machine admits with *live* held."""
+        return self._capacity(live)
+
+    def _producer(self) -> dict[str, Any]:
+        # Not at construction: the token takes a process-lifetime lock, and a reader is no producer.
+        return {"producer_id": this_producer(self.jobs_dir), "code_revision": CODE_REVISION}
 
     def create(
         self,
@@ -113,9 +119,7 @@ class JobRegistry:
                 created_at=utcnow_iso(),
                 started_at=None,
                 released_at=None,
-                code_revision=CODE_REVISION,
-                # Not at construction: the token takes a process-lifetime lock, and a reader is no producer.
-                producer_id=this_producer(self._dir),
+                **self._producer(),
             )
             self._persist(job)
         return job
@@ -137,8 +141,7 @@ class JobRegistry:
     ) -> Job:
         """Count, capacity and write stay under the gate with no ``await`` between them."""
         with self.admission_gate():
-            live = len(self.list_running())
-            stage: LaunchStage = RunPhase.STARTING if live < self._capacity(live) else RunPhase.QUEUED
+            stage: LaunchStage = RunPhase.STARTING if self.has_room(1) else RunPhase.QUEUED
             return self.create(
                 user_id=user_id, principal_id=principal_id, workspace=workspace, hop=hop, holder=holder, stage=stage
             )
@@ -154,7 +157,7 @@ class JobRegistry:
         job waits on disk, its asker free to go (`holders.py::in_flight`)."""
         with self.admission_gate():
             if (job := self.get(ask.job_id)) is not None and job.queued:
-                write_bytes(queued_path(self._dir, ask.job_id), ask.model_dump_json().encode())
+                write_bytes(queued_path(self.jobs_dir, ask.job_id), ask.model_dump_json().encode())
 
     def queue_order(self) -> list[Job]:
         """Least-served first: plain FIFO lets one account's burst push everyone else behind it."""
@@ -162,9 +165,7 @@ class JobRegistry:
         return sorted(self.list_queued(), key=lambda j: (held[j.user_id], j.created_at, j.job_id))
 
     def promote(self) -> None:
-        """Each queued launch a free slot takes, the head of `queue_order` first, run in its own
-        process: what frees a slot (a release, the sweep) promotes, never a waiter's clock. One
-        whose process exits before taking its job is ended, and the next promoted. Off the gate:
+        """What frees a slot (a release, the sweep) promotes, never a waiter's clock. Off the gate:
         the process it starts takes it."""
         while (claimed := self._claim_head()) is not None:
             job_id, ask = claimed
@@ -177,23 +178,20 @@ class JobRegistry:
                     self._end(job_id, ConflictError(f"its process did not start: {refused}"))
                 return
 
-            def watch(job_id: str = job_id, child: subprocess.Popen[bytes] = child) -> None:
-                if not spawning.adopted(child):
+            def unadopted(took: bool, job_id: str = job_id) -> None:
+                if not took:
                     self.release(job_id, ConflictError("refused before its admission"))
 
-            # A daemon: this process may exit first, and the sweep then ends a job never taken.
-            threading.Thread(target=watch, name=f"job-{job_id}-promote", daemon=True).start()
+            # This process may exit first, and the sweep then ends a job never taken.
+            spawning.on_adoption(child, job_id, unadopted)
 
     def _claim_head(self) -> tuple[str, bytes] | None:
-        """The first queued job with its ask filed, claimed for this process; ``None`` while the
-        machine is full or a landing holds the queue (what an older process promotes, it starts on
-        older code)."""
+        # A landing holds the queue: what an older process promotes, it starts on older code.
         with self.admission_gate():
-            live = len(self.list_running())
-            if live >= self._capacity(live) or self._gate.landing() is not None:
+            if not self.has_room(1) or self._gate.landing() is not None:
                 return None
             for job in self.queue_order():
-                if (ask := read_bytes_optional(queued_path(self._dir, job.job_id))) is not None:
+                if (ask := read_bytes_optional(queued_path(self.jobs_dir, job.job_id))) is not None:
                     self.move(job.job_id, LaunchMove.CLAIM)
                     return job.job_id, ask
         return None
@@ -217,11 +215,7 @@ class JobRegistry:
         match move:
             case LaunchMove.CLAIM:
                 # The claimer holds it until the process it starts adopts it.
-                stamp = {
-                    "stage": RunPhase.STARTING,
-                    "producer_id": this_producer(self._dir),
-                    "code_revision": CODE_REVISION,
-                }
+                stamp = {"stage": RunPhase.STARTING, **self._producer()}
             case LaunchMove.ADMIT:
                 stamp = {"admitted_at": utcnow_iso()}
             case LaunchMove.LAND:
@@ -244,27 +238,21 @@ class JobRegistry:
 
         moved = self._stamp(job_id, change)
         if moved is not None and not moved.queued:
-            unlink_robust(queued_path(self._dir, job_id))
+            unlink_robust(queued_path(self.jobs_dir, job_id))
         return moved
 
     def _stamp(self, job_id: str, change: Callable[[Job], Mapping[str, Any] | None]) -> Job | None:
-        """The one read-modify-write of a job file, read and persisted under the gate: a stamp
-        outside it overwrote one inside (a lowered reserve, a release). *change* answers the fields
-        it stamps on the job it is shown, or ``None`` to leave it; ``None`` where nothing stamped."""
+        # Under the gate: a stamp outside it overwrote one inside (a lowered reserve, a release).
         with self.admission_gate():
             if (job := self.get(job_id)) is None or (fields := change(job)) is None:
                 return None
             self._persist(stamped := replace(job, **fields))
             return stamped
 
-    @property
-    def jobs_dir(self) -> Path:
-        return self._dir
-
     def adopt(self, job_id: str) -> Job | None:
         """The job as this process adopted it; ``None`` where it is no longer in flight: a job
         read dead held nothing from then on, so none comes back."""
-        adopted = {"producer_id": this_producer(self._dir), "code_revision": CODE_REVISION}
+        adopted = self._producer()
         return self._stamp(job_id, lambda job: adopted if self.in_flight(job) else None)
 
     def landing(self) -> str | None:
@@ -301,13 +289,13 @@ class JobRegistry:
         )
         if refused:
             said = Refusal.of(ended if isinstance(ended, PotterError) else PotterError(str(ended)))
-            write_json(holders.refused_path(self._dir, job_id), said.model_dump(mode="json"))
+            write_json(holders.refused_path(self.jobs_dir, job_id), said.model_dump(mode="json"))
         self.move(job_id, LaunchMove.END)
         return ended is not None and not refused and not job.queued
 
     def refusal(self, job_id: str) -> Refusal | None:
         """What *job_id* ended on unsaid by its run, as filed; one unswept, as the sweep files it."""
-        if filed := read_file(holders.refused_path(self._dir, job_id), Refusal.model_validate_json):
+        if filed := read_file(holders.refused_path(self.jobs_dir, job_id), Refusal.model_validate_json):
             return filed
         if (job := self.get(job_id)) is None or job.released or self.in_flight(job):
             return None
@@ -317,21 +305,18 @@ class JobRegistry:
         """Each of *job_ids* as *principal_id* launched it, a reaped one as its release stamped it;
         ``None`` where any is unknown or another's launch. Read as filed: whether one is still in
         flight is `in_flight`'s."""
-        jobs = [self.get(job_id) or self._read(holders.ended_path(self._dir, job_id)) for job_id in job_ids]
+        jobs = [self.get(job_id) or read_job(holders.ended_path(self.jobs_dir, job_id)) for job_id in job_ids]
         known = [job for job in jobs if job is not None and job.principal_id == principal_id]
         if not job_ids or len(known) != len(jobs):
             return None
         return known
 
     def get(self, job_id: str) -> Job | None:
-        return self._read(self._path(job_id))
-
-    def _read(self, path: Path) -> Job | None:
-        return read_job(path)
+        return read_job(self._path(job_id))
 
     def list_all(self, *, user_id: str | None = None) -> list[Job]:
         """Released jobs included, until `reap_orphans` ends one launched before today."""
-        out = [j for j in self._loaded(self._dir.glob("*.json")) if user_id in (None, j.user_id)]
+        out = [j for j in self._loaded(self.jobs_dir.glob("*.json")) if user_id in (None, j.user_id)]
         out.sort(key=lambda j: j.created_at, reverse=True)
         return out
 
@@ -340,15 +325,15 @@ class JobRegistry:
         raised out of it, and named by `unloadable` (`machine-status`); a landing refuses on it."""
         for path in paths:
             with contextlib.suppress(FileUnreadableError):
-                if (job := self._read(path)) is not None:
+                if (job := read_job(path)) is not None:
                     yield job
 
     def unloadable(self) -> list[str]:
         """Each job file no listing counts, with why it does not load."""
         named: list[str] = []
-        for path in sorted(self._dir.glob("*.json")):
+        for path in sorted(self.jobs_dir.glob("*.json")):
             try:
-                self._read(path)
+                read_job(path)
             except FileUnreadableError as exc:
                 named.append(f"{path.name}: {exc}")
         return named
@@ -356,7 +341,7 @@ class JobRegistry:
     def unswept(self) -> list[str]:
         """Each periodic step whose last pass, in any process, left something, with what."""
         named: list[str] = []
-        for path in sorted(self._dir.joinpath(UNSWEPT_DIR).glob("*.json")):
+        for path in sorted(self.jobs_dir.joinpath(UNSWEPT_DIR).glob("*.json")):
             try:
                 faults = read_file(path, UNSWEPT_FAULTS.validate_json) or ()
             except FileUnreadableError as exc:
@@ -366,50 +351,36 @@ class JobRegistry:
 
     def record_pass(self, step: str, faults: Sequence[str]) -> None:
         """*step*'s last pass, whole: a clean one clears what an earlier one left."""
-        path = self._dir / UNSWEPT_DIR / f"{step}.json"
+        path = self.jobs_dir / UNSWEPT_DIR / f"{step}.json"
         if faults:
             write_json(path, list(faults))
         else:
             unlink_robust(path)
 
     def list_running(self, *, user_id: str | None = None) -> list[Job]:
-        """Oldest first, and a plain read: a job whose producer is gone is left out, never released."""
-        out = self._live(lambda j: j.holds_slot, user_id=user_id)
-        out.sort(key=lambda j: (j.created_at, j.job_id))
-        return out
+        """A plain read: a job whose producer is gone is left out, never released."""
+        return self._live(lambda j: j.holds_slot, user_id=user_id)
 
     def list_holding_spend(self, *, user_id: str | None = None) -> list[Job]:
-        """Oldest first: every slot holder, and every embedded and inner run beside them."""
-        out = self._live(lambda j: j.holds_spend, user_id=user_id)
-        out.sort(key=lambda j: (j.created_at, j.job_id))
-        return out
+        """Every slot holder, and every embedded and inner run beside them."""
+        return self._live(lambda j: j.holds_spend, user_id=user_id)
 
     def list_queued(self, *, user_id: str | None = None) -> list[Job]:
-        out = self._live(lambda j: j.queued, user_id=user_id)
-        out.sort(key=lambda j: (j.created_at, j.job_id))
-        return out
+        return self._live(lambda j: j.queued, user_id=user_id)
 
     def in_flight(self, job: Job) -> bool:
         """`holders.py::in_flight` over this jobs dir: what every live listing reads, and the quota."""
-        return in_flight(self._dir, job)
+        return in_flight(self.jobs_dir, job)
 
     def _live(self, wanted: Callable[[Job], bool], *, user_id: str | None) -> list[Job]:
-        return [j for j in self._indexed_jobs(user_id) if wanted(j) and self.in_flight(j)]
-
-    def _indexed_jobs(self, user_id: str | None) -> Iterator[Job]:
-        """Read off the live-jobs index, never a glob of every job file."""
+        """Oldest first, read off the live-jobs index, never a glob of every job file."""
         indexed = self._loaded(self._path(job_id) for job_id in self._indexed())
-        return (j for j in indexed if user_id in (None, j.user_id))
+        live = [j for j in indexed if user_id in (None, j.user_id) and wanted(j) and self.in_flight(j)]
+        return sorted(live, key=lambda j: (j.created_at, j.job_id))
 
     def _indexed(self) -> tuple[str, ...]:
-        path = self._dir / LIVE_JOBS_INDEX
-        raw = read_text_optional(path)
+        raw = read_text_optional(self.jobs_dir / LIVE_JOBS_INDEX)
         return LIVE_JOB_IDS.validate_json(raw) if raw.strip() else ()
-
-    def _index(self, ids: Iterable[str]) -> None:
-        """Written under the gate by the writer of the job files it names, after them: a reader
-        between the two reads a released job, which no live listing counts."""
-        write_json(self._dir / LIVE_JOBS_INDEX, sorted(set(ids)))
 
     def list_launches(self, *, user_id: str | None = None) -> list[Job]:
         """Campaign launches in flight, queued included: what an account's concurrency limit holds."""
@@ -429,21 +400,18 @@ class JobRegistry:
         for job in self._live(lambda j: not j.released, user_id=user_id):
             if not isinstance(job.holder, CampaignLaunch) or job.holder.draft_id is None:
                 continue
-            match job.stage:
-                case RunPhase.QUEUED | RunPhase.STARTING as stage:
-                    starts[job.holder.draft_id] = stage
+            if job.stage in (RunPhase.QUEUED, RunPhase.STARTING):
+                starts[job.holder.draft_id] = job.stage
         return starts
 
     def reap_orphans(self) -> None:
-        """The sweep's (`reaper.py::sweep`), the recorder of a death the lock observed when it
-        happened, which no reader waits on: files each dead producer's job ended and why, moves a
-        release launched before today among the ended, and deletes an ended record released over
-        `_ENDED_KEPT` ago. Its scans are off the gate, which takes each orphan alone, asked again."""
+        """The sweep's (`reaper.py::sweep`): a death the lock observed, which no reader waits on.
+        Its scans are off the gate, which takes each orphan alone, asked again."""
         today = utcnow_iso()[:10]
         kept_from = iso_z(datetime.now(UTC) - _ENDED_KEPT)
-        for path in self._dir.joinpath(ENDED_JOBS_DIR).glob("*.json"):
-            if (ended := self._read(path)) is not None and (ended.released_at or "") < kept_from:
-                unlink_robust(holders.refused_path(self._dir, ended.job_id))
+        for path in self.jobs_dir.joinpath(ENDED_JOBS_DIR).glob("*.json"):
+            if (ended := read_job(path)) is not None and (ended.released_at or "") < kept_from:
+                unlink_robust(holders.refused_path(self.jobs_dir, ended.job_id))
                 unlink_robust(path)
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         for job in self.list_all():
@@ -467,13 +435,13 @@ class JobRegistry:
         count reads it: every release but today's campaign launches, which the daily quota counts
         off the jobs dir under the gate."""
         ended = job.released and not _counted_on(job, utcnow_iso()[:10])
-        path = holders.ended_path(self._dir, job.job_id) if ended else self._path(job.job_id)
+        path = holders.ended_path(self.jobs_dir, job.job_id) if ended else self._path(job.job_id)
         write_json(path, JOB_ADAPTER.dump_python(job, mode="json"))
         if ended:
             unlink_robust(self._path(job.job_id))
-        indexed = set(self._indexed())
-        if (job.job_id in indexed) == job.released:
-            self._index(indexed ^ {job.job_id})
+        # After the job file: a reader between the two reads a released job, which no live listing counts.
+        if (job.job_id in (indexed := set(self._indexed()))) == job.released:
+            write_json(self.jobs_dir / LIVE_JOBS_INDEX, sorted(indexed ^ {job.job_id}))
 
     def _path(self, job_id: str) -> Path:
-        return job_path(self._dir, job_id)
+        return job_path(self.jobs_dir, job_id)

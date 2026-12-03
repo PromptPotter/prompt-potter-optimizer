@@ -9,6 +9,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **The campaign tree's API docs are one line per field**: each field of the hierarchy read says what it holds in a sentence; no field moved.
+- **`machine-status` no longer serves the concurrent-run and account limits**: `quota-status` serves both.
+- **An unknown release time or holder reads as unknown**: a launch never released, or a busy cycle or machine nothing names, serves null and prints "unknown", never its creation time or an empty name.
+- **A head-to-head ends on its command's lines** (status and each arm's job), then its evidence line, and its price lists the arms as a table.
+- **A refused Ctrl+C stop prints like any refusal**, on stderr with its notes.
+- **`--step-rounds` on a fork or a check-in is refused up front.**
+- **An incomplete origin's refusal names its kept check-in once.**
 
 ## [0.9.1] — 2026-12-03
 

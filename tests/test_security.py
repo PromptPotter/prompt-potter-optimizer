@@ -21,6 +21,7 @@ import json
 import logging
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -152,6 +153,7 @@ from promptpotter.application.read_params import (
 from promptpotter.application.run_phase_control import RunControl
 from promptpotter.application.runner import entry as run_entry
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
+from promptpotter.application.views.render.answers import head_to_head_command
 from promptpotter.application.views.render.primitives import said_text
 from promptpotter.config import log_redaction
 from promptpotter.config import settings as settings_mod
@@ -198,6 +200,7 @@ from promptpotter.domain.command_payloads import (
     HeadToHeadRequest,
     IngestUploadPayload,
     MintCampaignPayload,
+    MintHeadToHeadPayload,
     OpenDatasetDraftPayload,
     PauseCyclePayload,
     PostBulletinPayload,
@@ -219,7 +222,7 @@ from promptpotter.domain.draft_edit import ConfigEdit, EditDraftPatch, Optimizat
 from promptpotter.domain.hierarchy import HierarchyCampaign, HierarchyCycle, RunAdmission, entries_under
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove, LaunchMoveError, ScoringPass
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
-from promptpotter.domain.money_admit import BackendCells
+from promptpotter.domain.money_admit import BackendCells, LaunchAsk
 from promptpotter.domain.phases import (
     INNER_PAUSE_REFUSAL,
     PRODUCER_STATE_INFO,
@@ -737,18 +740,16 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
 
 def test_machine_occupancy_reaches_a_stranger_as_a_count_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     registry, ada_hop, held = _held_slot(tmp_path)
-    seen_by_eve = machine_status(registry, identity=_who("eve-id"), account_limit=1)
+    seen_by_eve = machine_status(registry, identity=_who("eve-id"))
     assert seen_by_eve.occupied == 1, "occupancy depended on who asked"
     served = seen_by_eve.model_dump_json()
     for named in ("ada-id", ada_hop.campaign_id, ada_hop.cycle_id, held.job_id):
         assert named not in served, "another account's slot was named to a stranger"
     host = IdentityContext(user_id=UserId("host"), tenant_id=TenantId("host"), host=True)
     for reader, why in ((_who("ada-id"), "an account lost its own slot"), (host, "the host lost it")):
-        assert [s.job_id for s in machine_status(registry, identity=reader, account_limit=1).running] == [
-            held.job_id
-        ], why
+        assert [s.job_id for s in machine_status(registry, identity=reader).running] == [held.job_id], why
     monkeypatch.setattr(settings_mod.settings, "MACHINE_STATUS_SCOPE", "all")
-    assert machine_status(registry, identity=_who("eve-id"), account_limit=1).running, "`all` still hid the slot"
+    assert machine_status(registry, identity=_who("eve-id")).running, "`all` still hid the slot"
 
 
 def _ask(registry: JobRegistry, job: Job, root: Path) -> QueuedLaunch:
@@ -838,17 +839,7 @@ def _slot_of(stores: Stores, registry: JobRegistry, hop: CycleHop | None = None)
 def _admit(stores: Stores, registry: JobRegistry, job: Job) -> None:
     """*job* past its money admission, its reserve the whole coupon."""
     with registry.admission_gate():
-        admit_money(
-            Budget(usd=0.15),
-            Budget(),
-            stores=stores,
-            job_registry=registry,
-            job=job,
-            campaign=None,
-            hop=None,
-            step_rounds=None,
-            sends=_HOST_CELLS,
-        )
+        admit_money(LaunchAsk(None, None, Budget(usd=0.15), _HOST_CELLS), stores=stores, job_registry=registry, job=job)
 
 
 def _admitted_run(stores: Stores, registry: JobRegistry) -> Job:
@@ -873,7 +864,7 @@ def _killed_holding(stores: Stores, hop: CycleHop) -> tuple[dict[str, bool], Job
     freed = {
         "its slot": not registry.list_running(),
         "its hold of the cycle": stores.campaigns.holder(hop) is None,
-        "its money and its claim of the cycle, in one read": not money.job_holds((job.job_id,))
+        "its money and its claim of the cycle, in one read": job.job_id not in money.open
         and claim.hold_id not in money.open,
         "the account's wallet": account_wallet(stores).headroom.usd == pytest.approx(0.30),
         "the count its ceiling binds on": not (counted.set_aside.usd or counted.out.usd),
@@ -1033,7 +1024,7 @@ def test_one_accounts_unreadable_charge_book_holds_back_no_other_accounts_dead_r
     torn.charges.path.write_text('{"record_type": "hold"}\n', encoding="utf-8")
     producer_lock.retire_producer(kept.jobs_dir)
     sweep(kept.projects_root)
-    assert not kept.charges.money().job_holds((kept_run.job_id,)), (
+    assert kept_run.job_id not in kept.charges.money().open, (
         "one account's unreadable charge book left another's dead run holding its coupon"
     )
 
@@ -1043,7 +1034,7 @@ def test_a_runs_release_racing_its_own_admission_leaves_no_hold_held(monkeypatch
     stores = _metered(workspace(_who("ada-id")))
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _slot_of(stores, registry)
-    opening = Opening.of(stores, registry, job)
+    opening = Opening(stores, registry, job)
     gated, releasing = threading.Event(), threading.Event()
     release = JobRegistry.release
 
@@ -1064,7 +1055,7 @@ def test_a_runs_release_racing_its_own_admission_leaves_no_hold_held(monkeypatch
     cancelled = asyncio.CancelledError()
     opening.__exit__(type(cancelled), cancelled, None)
     admission.join()
-    assert not stores.charges.money().job_holds((job.job_id,)), (
+    assert job.job_id not in stores.charges.money().open, (
         "a run's release raced its own admission, and the hold it landed still held the coupon"
     )
 
@@ -1075,10 +1066,10 @@ def test_an_admission_reaching_the_gate_past_its_runs_release_holds_nothing() ->
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _slot_of(stores, registry)
     cancelled = asyncio.CancelledError()
-    Opening.of(stores, registry, job).__exit__(type(cancelled), cancelled, None)
+    Opening(stores, registry, job).__exit__(type(cancelled), cancelled, None)
     with pytest.raises(LaunchMoveError):
         _admit(stores, registry, job)
-    assert not stores.charges.money().job_holds((job.job_id,)), (
+    assert job.job_id not in stores.charges.money().open, (
         "an admission past its run's release held the coupon for a run nothing ends"
     )
 
@@ -1088,11 +1079,11 @@ def test_a_limit_moved_as_its_runs_line_ends_holds_nothing_once_its_job_ends() -
     registry = JobRegistry(stores.jobs_dir, capacity=lambda _live: 1)
     job = _admitted_run(stores, registry)
     # The set-limits read the run's hold; the run's line ended before its restate landed.
-    (read,) = stores.charges.money().job_holds((job.job_id,))
+    read = stores.charges.money().open[job.job_id]
     release_run(stores, job.job_id)
     stores.charges.file(read.restated(read.bound.over(Budget(usd=0.10))))
     registry.release(job.job_id)
-    assert not stores.charges.money().job_holds((job.job_id,)), (
+    assert job.job_id not in stores.charges.money().open, (
         "a limit moved as its run's line ended held the coupon past its job's end"
     )
 
@@ -3082,8 +3073,10 @@ async def test_the_reaper_takes_a_producer_only_once_it_no_longer_holds_its_cycl
     await asyncio.to_thread(hold_cycle, cycle_dir)
     finishing = built_stores.campaigns.run_state(hop)
     assert (finishing.run_phase, finishing.producer.attached) == (RunPhase.TERMINAL, True)
-    with pytest.raises(CycleBusyError):
+    with pytest.raises(CycleBusyError) as unseen:
         await asyncio.to_thread(_destroyed, built_stores, registry, hop.campaign_id)
+    # No job names the lock: its holder is unknown, never a stand-in.
+    assert (unseen.value.details["job_id"], unseen.value.details["holder_user"]) == (None, None)
     release_cycle(cycle_dir)
     ended = built_stores.campaigns.run_state(hop)
     assert (ended.run_phase, ended.producer.state) == (RunPhase.TERMINAL, ProducerState.ABSENT)
@@ -3512,10 +3505,18 @@ def test_a_job_file_that_does_not_load_is_named_in_machine_status_and_the_rest_l
     torn = tmp_path / "jobs" / "torn.json"
     torn.write_text("{", encoding="utf-8")
     assert [job.job_id for job in registry.list_running()] == [kept.job_id], "a torn file hid a job"
-    served = machine_status(registry, identity=default_identity(), account_limit=1)
+    who = default_identity()
+    dead = registry.create(
+        user_id=str(who.user_id), principal_id=acting_principal(who).id, workspace=WorkspaceDir(tmp_path / "w"),
+        hop=None, holder=CampaignLaunch("ds2"),
+    )  # fmt: skip
+    registry._stamp(dead.job_id, lambda _: {"producer_id": "1-dead"})
+    served = machine_status(registry, identity=who)
     assert [named.split(":")[0] for named in served.unloadable] == ["torn.json"], (
         "a job file the listing left out went unnamed"
     )
+    # Its producer died and nobody released it: when it ended is unknown, never its creation.
+    assert [(gone.job_id, gone.released_at) for gone in served.refused] == [(dead.job_id, None)]
 
 
 def test_a_write_a_crash_cut_short_under_an_authored_tree_is_run_data_never_a_survivor() -> None:
@@ -4497,7 +4498,7 @@ async def test_a_start_refused_on_an_existing_cycle_reads_on_that_cycle(world: W
         return job
 
     def refused_then_claimed() -> None:
-        opening = Opening.of(stores, registry, start())
+        opening = Opening(stores, registry, start())
         opening.owns(hop)
         refusal = NoApiKeyError(provider="openai", key="K")
         opening.__exit__(type(refusal), refusal, None)
@@ -5821,3 +5822,18 @@ def test_a_row_holding_the_fence_tags_stays_inside_its_one_fence() -> None:
     assert fenced.count(FENCE_CLOSE) == 1, "the row closed its own fence"
     assert fenced.count(FENCE_OPEN_PREFIX) == 1, "the row opened a fence of its own"
     assert fenced.endswith(FENCE_CLOSE), fenced
+
+
+# ---------------------------------------------------------------------------
+# 10. A priced head-to-head's mint line is the terminal's own
+# ---------------------------------------------------------------------------
+
+
+def test_a_priced_mint_line_reads_back_at_the_terminal_with_every_bound() -> None:
+    # A lifted axis reads back as None: spelled as anything but its word, the line is refused.
+    arms = [{"arm_key": "a", "optimization": {"optimizer": "capo"}}]
+    for budget in ({"usd": 5}, {"usd": 5, "rounds": "unbounded"}, {"tokens": "unbounded"}):
+        request = {"head_to_head_id": "h", "arms": arms, "budget": budget}
+        mint = MintHeadToHeadPayload.model_validate({"dataset_name": "ds", "head_to_head": request})
+        words = shlex.split(head_to_head_command(mint))[3:]
+        assert cli_main.budget_from_args(cli_main._PARSER.parse_args(words)) == mint.head_to_head.budget, words

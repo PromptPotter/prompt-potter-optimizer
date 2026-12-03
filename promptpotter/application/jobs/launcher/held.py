@@ -5,12 +5,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import subprocess
 import threading
 from pathlib import Path
 
 from promptpotter.application.jobs.launcher.opening import Opening
-from promptpotter.application.jobs.spawning import adopted, start
+from promptpotter.application.jobs.spawning import on_adoption, start
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import LaunchedAs
@@ -69,7 +68,15 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
     loop = asyncio.get_running_loop()
     with open_append(log_path) as log:
         child = start(RUN_PROCESS, spec.model_dump_json().encode(), log)
-    if not await _adoption(loop, child, spec.job_id):
+    said: asyncio.Future[bool] = loop.create_future()
+
+    def settle(took: bool) -> None:
+        # A loop closed first is a server gone: its shutdown cancelled the wait.
+        with contextlib.suppress(RuntimeError):
+            loop.call_soon_threadsafe(lambda: None if said.done() else said.set_result(took))
+
+    on_adoption(child, spec.job_id, settle)
+    if not await said:
         raise RuntimeError(f"job {spec.job_id}'s process exited before taking the job over (log {log_path})")
     opening.hand_off()
 
@@ -87,22 +94,4 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
     async def watch() -> None:
         await exited.wait()
 
-    exited_task = asyncio.create_task(watch(), name=f"job-{spec.job_id}")
-    return exited_task
-
-
-def _adoption(loop: asyncio.AbstractEventLoop, child: subprocess.Popen[bytes], job_id: str) -> asyncio.Future[bool]:
-    """`spawning.py::adopted`, read on a daemon thread for the reason `_await_exit` is."""
-    said: asyncio.Future[bool] = loop.create_future()
-
-    def settle(adopted: bool) -> None:
-        if not said.done():
-            said.set_result(adopted)
-
-    def read() -> None:
-        took = adopted(child)
-        with contextlib.suppress(RuntimeError):
-            loop.call_soon_threadsafe(settle, took)
-
-    threading.Thread(target=read, name=f"job-{job_id}-adopt", daemon=True).start()
-    return said
+    return asyncio.create_task(watch(), name=f"job-{spec.job_id}")

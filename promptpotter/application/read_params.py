@@ -57,7 +57,7 @@ from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_h
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
 from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
 from promptpotter.application.jobs.launcher.admission import account_wallet
-from promptpotter.application.jobs.machine_status import MachineStatusResponse, served_machine_status
+from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
 from promptpotter.application.library import LibraryResponse, library
 from promptpotter.application.maintenance.archive_maintenance import ArchiveDatasets, archive_datasets
@@ -395,7 +395,7 @@ class MachineStatusParams(
     caller may see."""
 
     def answer(self, caller: Caller) -> MachineStatusResponse:
-        return served_machine_status(caller.stores, caller.jobs)
+        return machine_status(caller.jobs, identity=caller.stores.identity)
 
 
 class CommandParams(
@@ -730,7 +730,7 @@ class HeadToHeadPriceParams(
     read=ReadKind.HEAD_TO_HEAD_PRICE,
     route="/head-to-head/price",
     method="POST",
-    render="presentation.cli.commands.launch:price_said",
+    render="application.views.render.answers:head_to_head_price",
 ):
     """What a head-to-head plan costs before any of it is minted, in dollars, calls and wall
     clock; each budget point carries the ``head-to-head`` payload that mints its arms.

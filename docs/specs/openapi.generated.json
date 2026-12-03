@@ -9760,17 +9760,17 @@
         "description": "What an account, or one campaign's share of it, was billed over its whole life.",
         "properties": {
           "bill": {
-            "description": "What the providers REPORTED they billed, over every cycle, fork and forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where a token no rate prices makes it a floor. Never an estimate: a call priced off our rate table and one with no price are `caveats`.",
+            "description": "What the providers REPORTED they billed, `≥` where it is a floor.",
             "title": "Bill",
             "type": "string"
           },
           "billed_tokens": {
-            "description": "Every token the sends billed, priced or not: what a token allowance counts.",
+            "description": "Every token the sends billed, priced or not.",
             "title": "Billed Tokens",
             "type": "integer"
           },
           "caveats": {
-            "description": "What the allowance draws beyond the bill, a line each: the unpriced tokens, the rate-priced calls, the unpriced calls' held bound; empty where the bill is the whole story.",
+            "description": "What the allowance draws beyond the bill, a line each.",
             "items": {
               "type": "string"
             },
@@ -10243,12 +10243,12 @@
             "type": "string"
           },
           "position": {
-            "description": "1-based place in the machine-wide drain order at the moment of this read. Least-served-first, so it moves as other accounts start and finish — it is where this launch stands now, not a countdown.",
+            "description": "1-based place in the machine-wide drain order now, not a countdown.",
             "title": "Position",
             "type": "integer"
           },
           "what": {
-            "description": "The job in words (`Job.what`), worded once for every surface: a run's `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the cycle or workspace it scores.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -10275,12 +10275,19 @@
             "type": "string"
           },
           "released_at": {
-            "description": "When the launch was refused",
-            "title": "Released At",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the launch was refused; null where no release was stamped",
+            "title": "Released At"
           },
           "what": {
-            "description": "The job in words (`Job.what`), worded once for every surface: a run's `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the cycle or workspace it scores.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -10307,10 +10314,10 @@
                 "type": "null"
               }
             ],
-            "description": "The cycle the job holds, which `/hierarchy` serves as a cycle entry with its run phase — `scoring` for a pass on it; null for a fresh mint and a pass scoring no cycle."
+            "description": "The cycle the job holds; null for a fresh mint or a cycle-less pass."
           },
           "holder": {
-            "description": "WHAT holds the slot, by `kind`: a `campaign_launch` or a `scoring_pass` (a paid verb outside any run).",
+            "description": "WHAT holds the slot: a `campaign_launch` or a `scoring_pass`.",
             "discriminator": {
               "mapping": {
                 "campaign_launch": "#/components/schemas/CampaignLaunch",
@@ -10333,7 +10340,7 @@
             "type": "string"
           },
           "mine": {
-            "description": "The CALLER's account holds it — a delegate's job is its owner's. The test a surface listing the account's own jobs filters on.",
+            "description": "The CALLER's account holds it (a delegate's job is its owner's).",
             "title": "Mine",
             "type": "boolean"
           },
@@ -10364,7 +10371,7 @@
             "type": "string"
           },
           "what": {
-            "description": "The job in words (`Job.what`), worded once for every surface: a run's `campaign/cycle`, a mint's dataset, or a scoring pass's verb and the cycle or workspace it scores.",
+            "description": "The job in words (`Job.what`): a run's `campaign/cycle`, a mint's dataset, or a pass's verb and target.",
             "title": "What",
             "type": "string"
           }
@@ -10385,17 +10392,6 @@
       "MachineStatusResponse": {
         "additionalProperties": false,
         "properties": {
-          "account_bound": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/SlotBound"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`machine` where the caller's own limit is above `ceiling`, so the machine is what binds them; null where their own limit does."
-          },
           "bound": {
             "anyOf": [
               {
@@ -10405,26 +10401,21 @@
                 "type": "null"
               }
             ],
-            "description": "`throttle` while `capacity` is below `ceiling`; null where the machine admits its whole ceiling."
+            "description": "`throttle` while `capacity` is below `ceiling`; else null."
           },
           "busy": {
-            "description": "True iff `occupied` reaches `capacity` — no slot free for anyone, the caller included. A launch is then QUEUED rather than refused, so this reads as 'you will wait', not 'you cannot start'.",
+            "description": "True iff `occupied` reaches `capacity`: a launch then queues.",
             "title": "Busy",
             "type": "boolean"
           },
           "capacity": {
-            "description": "Campaigns the machine admits right now. Resolved per read against the same rule a launch is admitted on, and lowered from the operator's ceiling while the shared provider throttle is saturated.",
+            "description": "Campaigns the machine admits now: `ceiling`, lowered while the throttle stalls.",
             "title": "Capacity",
             "type": "integer"
           },
           "ceiling": {
-            "description": "The operator's `MACHINE_RUN_CAPACITY` — set in the server environment and writable nowhere else. `capacity` never exceeds it, and neither may an account's limit.",
+            "description": "The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.",
             "title": "Ceiling",
-            "type": "integer"
-          },
-          "max_concurrent_cycles": {
-            "description": "The caller's own limit on concurrent campaigns, which `account_bound` words.",
-            "title": "Max Concurrent Cycles",
             "type": "integer"
           },
           "notice": {
@@ -10436,15 +10427,15 @@
                 "type": "null"
               }
             ],
-            "description": "A landing in progress, `busy` and the caller's place in `queue` — a fact about the NEXT launch, never about a run in view; null where a slot is free and nothing of theirs waits."
+            "description": "A landing, `busy` or the caller's place in `queue`: a fact about the NEXT launch; else null."
           },
           "occupied": {
-            "description": "Slots held machine-wide, whoever holds them — the occupancy figure, which `running` may list fewer of.",
+            "description": "Slots held machine-wide, whoever holds them; `running` may list fewer.",
             "title": "Occupied",
             "type": "integer"
           },
           "queue": {
-            "description": "The CALLER's own waiting launches, oldest first — everything a client needs to say 'queued, position 3' and to offer a cancel. Own is the PRINCIPAL that launched them, the test `cancel-queued` applies. Other entries are counted in `queued` and never listed.",
+            "description": "The CALLER's own waiting launches, oldest first.",
             "items": {
               "$ref": "#/components/schemas/MachineQueueEntry"
             },
@@ -10452,12 +10443,12 @@
             "type": "array"
           },
           "queued": {
-            "description": "Launches waiting for a slot, machine-wide — a count, not a list. Who they belong to is deliberately not served; `queue` carries the caller's own.",
+            "description": "Launches waiting for a slot, machine-wide; `queue` lists the caller's own.",
             "title": "Queued",
             "type": "integer"
           },
           "refused": {
-            "description": "The CALLER's own launches refused today, newest first. A launch that queued was answered before it was refused, so this is where its refusal is read.",
+            "description": "The CALLER's own launches refused today, newest first.",
             "items": {
               "$ref": "#/components/schemas/MachineRefusal"
             },
@@ -10465,7 +10456,7 @@
             "type": "array"
           },
           "running": {
-            "description": "The held slots this caller may see, oldest first — live campaigns and paid scoring passes alike. Every slot under `MACHINE_STATUS_SCOPE=all` or to the host; otherwise the caller's own, another account's being counted in `occupied` alone.",
+            "description": "The held slots this caller may see, oldest first: every slot under `MACHINE_STATUS_SCOPE=all` or to the host, else the caller's own.",
             "items": {
               "$ref": "#/components/schemas/MachineSlot"
             },
@@ -10473,7 +10464,7 @@
             "type": "array"
           },
           "unloadable": {
-            "description": "Each job file no count above includes, with why it does not load: a run it names may hold a slot the machine cannot see. Served where every slot is.",
+            "description": "Each job file no count includes, with why it does not load.",
             "items": {
               "type": "string"
             },
@@ -10481,7 +10472,7 @@
             "type": "array"
           },
           "unswept": {
-            "description": "Each periodic step (the sweep, its orphans, the rates, the route answers) whose last pass, in any process, raised, left a cycle unread, or priced off a list or a route answer it could not refresh (with its age), with what: it stands until a pass runs clean. Served where every slot is.",
+            "description": "Each periodic step whose last pass left a fault, with what.",
             "items": {
               "type": "string"
             },
@@ -10497,8 +10488,6 @@
           "running",
           "queued",
           "busy",
-          "max_concurrent_cycles",
-          "account_bound",
           "notice"
         ],
         "title": "MachineStatusResponse",
@@ -14483,7 +14472,7 @@
                 "type": "null"
               }
             ],
-            "description": "`machine` while `max_concurrent_cycles` is above `ceiling`; null where the account's own limit is the one that binds."
+            "description": "`machine` while `max_concurrent_cycles` is above `ceiling`; else null."
           },
           "campaigns_today": {
             "title": "Campaigns Today",
@@ -14495,7 +14484,7 @@
             "type": "integer"
           },
           "concurrent_queued": {
-            "description": "This account's launches waiting for a machine slot. They count against `max_concurrent_cycles` exactly as running ones do.",
+            "description": "This account's queued launches; they count as running ones do.",
             "title": "Concurrent Queued",
             "type": "integer"
           },
@@ -14512,7 +14501,7 @@
             "type": "integer"
           },
           "max_concurrent_cycles_writable": {
-            "description": "Whether this caller may move `max_concurrent_cycles` through `set-concurrent-cycles`. False for any caller but the host account with the budget capability.",
+            "description": "Whether this caller may `set-concurrent-cycles`.",
             "title": "Max Concurrent Cycles Writable",
             "type": "boolean"
           }
@@ -17170,7 +17159,7 @@
       },
       "SpendBucket": {
         "additionalProperties": false,
-        "description": "One spend sub-bucket: a spend kind's, or one node's.\n\n``used_usd`` is the BILL providers reported, ``rate_priced_usd`` our rate table's price of the\ncalls none billed, and ``incurred_usd`` counts both and prices cache hits too.",
+        "description": "A spend kind's, or one node's: ``used_usd`` is the BILL providers reported,\n``rate_priced_usd`` our rate's price of the calls none billed, ``incurred_usd`` both and cache\nhits too.",
         "properties": {
           "cache_read_tokens": {
             "default": 0,
@@ -17307,7 +17296,7 @@
       },
       "SpendRollup": {
         "additionalProperties": false,
-        "description": "A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.\n\nA budget caps ``total_used_usd`` and ``total_rate_priced_usd`` together; ``total_incurred_usd``\nprices cache hits too.",
+        "description": "A cycle's spend: a bucket per spend kind, and the totals every consumer reads off them.",
         "properties": {
           "by_kind": {
             "additionalProperties": {

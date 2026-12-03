@@ -54,13 +54,12 @@ def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
 def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> str:
     """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
-    usd, tokens = on is None or on.usd is not None, on is not None and on.tokens is not None
+    face = Budget(usd=0.0) if on is None else on
     parts = ((count.billed, billed), (count.unreported, "unreported"), (count.set_aside, "set aside for the bench"))
     return ", ".join(
-        " / ".join([*([usd_text(part.usd_amount)] if usd else []), *([f"{part.tokens:,} tokens"] if tokens else [])])
-        + f" {name}"
+        f"{budget_text(part, on=face)} {name}"
         for part, name in parts
-        if (usd and part.usd) or (tokens and part.tokens)
+        if (face.usd is not None and part.usd) or (face.tokens is not None and part.tokens)
     )
 
 
@@ -71,20 +70,9 @@ def replay_text(share: float) -> str:
 class LifetimeSpend(StrictModel):
     """What an account, or one campaign's share of it, was billed over its whole life."""
 
-    bill: str = Field(
-        description="What the providers REPORTED they billed, over every cycle, fork and "
-        "forwarded inner run, plus what a deleted cycle banked, as a person reads it: `≥` where "
-        "a token no rate prices makes it a floor. Never an estimate: a call priced off our rate "
-        "table and one with no price are `caveats`."
-    )
-    billed_tokens: int = Field(
-        description="Every token the sends billed, priced or not: what a token allowance counts."
-    )
-    caveats: list[str] = Field(
-        description="What the allowance draws beyond the bill, a line each: the unpriced tokens, "
-        "the rate-priced calls, the unpriced calls' held bound; empty where the bill is the whole "
-        "story."
-    )
+    bill: str = Field(description="What the providers REPORTED they billed, `≥` where it is a floor.")
+    billed_tokens: int = Field(description="Every token the sends billed, priced or not.")
+    caveats: list[str] = Field(description="What the allowance draws beyond the bill, a line each.")
 
     @classmethod
     def of(cls, spent: UserSpend) -> LifetimeSpend:

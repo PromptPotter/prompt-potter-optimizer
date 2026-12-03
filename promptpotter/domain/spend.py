@@ -58,9 +58,7 @@ class TokenAccount(FrozenModel):
     def from_rows(cls, rows: Iterable[Mapping[str, StepUsage]]) -> TokenAccount | None:
         """Each row's step tokens summed; ``None`` where no row reported any."""
         accounts = [a for r in rows if (a := cls.from_step_tokens(r)) is not None]
-        if not accounts:
-            return None
-        return reduce(operator.add, accounts)
+        return reduce(operator.add, accounts) if accounts else None
 
     def cache_share(self, *, replayed: bool) -> float | None:
         """``None`` where unanswerable, a replay included (its counts are the banked row's); ``0.0`` is a MEASUREMENT."""
@@ -474,22 +472,10 @@ class UserSpend(NamedTuple):
         return self.unreported_usd > 0
 
     def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(
-            self.used_usd + other.used_usd,
-            self.used_tokens + other.used_tokens,
-            self.unpriced_tokens + other.unpriced_tokens,
-            self.unreported_usd + other.unreported_usd,
-            self.rate_priced_usd + other.rate_priced_usd,
-        )
+        return UserSpend(*map(operator.add, self, other))
 
     def less(self, other: UserSpend) -> UserSpend:
-        return UserSpend(
-            self.used_usd - other.used_usd,
-            self.used_tokens - other.used_tokens,
-            self.unpriced_tokens - other.unpriced_tokens,
-            self.unreported_usd - other.unreported_usd,
-            self.rate_priced_usd - other.rate_priced_usd,
-        )
+        return UserSpend(*map(operator.sub, self, other))
 
 
 ZERO_SPEND = UserSpend(0.0, 0, 0)
