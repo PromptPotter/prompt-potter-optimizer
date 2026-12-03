@@ -651,13 +651,12 @@ def _winner_chain_point(
     point: _ChainPoint, channels: dict[str, dict[str, float]], compiled: CompiledExpression, metric: MetricSpec
 ) -> WinnerChainPoint:
     values, _ = _score_cells(compiled, channels)
-    estimate = merge_cells(values, metric, cell_scales(point.sheet))
     return WinnerChainPoint(
         candidate_id=point.candidate_id,
         round=point.round,
         label=point.label,
-        estimate=estimate,
-        n_cells=0 if estimate is None or estimate.n is None else estimate.n,
+        estimate=merge_cells(values, metric, cell_scales(point.sheet)),
+        n_cells=len(values) or None,
     )
 
 
@@ -745,7 +744,6 @@ def _reading_row(
     assert state is not None, "a point is an arm its records named"
     report = head.point.concluded
     scales = {c: m for c, m in cell_scales(head.point.sheet).items() if c in values}
-    estimate = merge_cells(values, metric, scales)
     return SubjectReading(
         key=spec.key,
         kind=spec.kind,
@@ -785,8 +783,8 @@ def _reading_row(
         bench_values=bench_values,
         scales=scales,
         scale_refusal=scale_refusal(metric, scales.values()),
-        estimate=estimate,
-        n_cells=0 if estimate is None or estimate.n is None else estimate.n,
+        estimate=merge_cells(values, metric, scales),
+        n_cells=len(values) or None,
         unscorable_cells=unscorable,
     )
 

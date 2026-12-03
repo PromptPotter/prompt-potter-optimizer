@@ -11,10 +11,11 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND, ClosedBenchFold
+from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
 from promptpotter.domain.export import build_prompt_export
 from promptpotter.domain.run_standing import declared_selection
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection
+from promptpotter.infrastructure.store.io import write_text
+from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -37,8 +38,7 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
     index = store.load(hop, moment=None)
     facts = store.read(hop, CYCLE_FACTS, moment=None)
     standing = store.standing_rounds(hop, moment=None)
-    series = standing.level_series
-    bench = LedgerIndex.of(store.ledger(hop)).view(ClosedBenchFold)
+    series, bench = standing.level_series, facts.bench
     if (
         index is None
         or facts.final is None
@@ -77,4 +77,4 @@ def _render_export(stores: Stores, at: CampaignCycle, dataset: DatasetDefinition
         bench=bench,
         spend=store.spend(hop, LEDGER_SPEND).spend,
     )
-    store.write_export(hop, export)
+    write_text(store.layout(hop).export, export.to_json())

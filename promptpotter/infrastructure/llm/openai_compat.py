@@ -195,15 +195,17 @@ class ProviderSpec:
     max_tokens_key: str = "max_tokens"
 
 
-def _gateway_body(
+def gateway_body(
     spec: ProviderSpec | None,
     provider: str,
     *,
     route_order: Sequence[str] | None,
-    allow_fallbacks: bool,
-    max_price: PriceTier | None,
     reasoning_effort: str | None,
+    max_price: PriceTier | None,
+    allow_fallbacks: bool,
 ) -> dict[str, Any] | None:
+    """OUR send is held at the dearest host, so fallbacks stay on and ``max_price`` caps the answerer;
+    a THIRD PARTY's sender caps no host, so none off the route may answer."""
     if spec is None or not spec.gateway:
         if route_order:
             raise ValueError(
@@ -223,39 +225,6 @@ def _gateway_body(
     if (effort := sent_effort(reasoning_effort)) is not None:
         body["reasoning"] = {"effort": effort}
     return body
-
-
-def gateway_body(
-    spec: ProviderSpec | None,
-    provider: str,
-    *,
-    route_order: Sequence[str] | None,
-    reasoning_effort: str | None,
-    max_price: PriceTier | None,
-) -> dict[str, Any] | None:
-    """OUR send: held at the dearest host, so fallbacks stay on and ``max_price`` caps the answerer."""
-    return _gateway_body(
-        spec,
-        provider,
-        route_order=route_order,
-        allow_fallbacks=True,
-        max_price=max_price,
-        reasoning_effort=reasoning_effort,
-    )
-
-
-def cell_gateway_body(
-    spec: ProviderSpec | None, provider: str, *, route_order: Sequence[str] | None, reasoning_effort: str | None
-) -> dict[str, Any] | None:
-    """A THIRD PARTY's sender: nothing here caps a host, so none off the route may answer."""
-    return _gateway_body(
-        spec,
-        provider,
-        route_order=route_order,
-        allow_fallbacks=False,
-        max_price=None,
-        reasoning_effort=reasoning_effort,
-    )
 
 
 def _retried(err: ValidationError, content: str, reply: ChatReply) -> RepairAttempt:
@@ -478,6 +447,7 @@ class OpenAICompatibleClient:
             route_order=request.route_order,
             reasoning_effort=request.reasoning_effort,
             max_price=None if ceiling is None else ceiling.dearest(),
+            allow_fallbacks=True,
         )
         # Top-level only off a gateway, and omitted when unset: a provider must never see a null.
         if body is None and request.reasoning_effort is not None:

@@ -164,7 +164,7 @@ def _cycle_figures(
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
-        unread = UnreadPair.of(ReadingState.PENDING)
+        unread = UnreadPair(state=ReadingState.PENDING)
         return [*rows, _lift_row("lift", unread, "origin")]
     rows.append(_figure("selection", "Leader", standing.selection_name))
     rows.append(_lift_row("lift", standing.vs_origin, "origin"))

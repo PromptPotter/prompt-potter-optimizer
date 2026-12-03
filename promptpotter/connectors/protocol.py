@@ -31,10 +31,15 @@ from promptpotter.domain.connector import (
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.value_tree import Delivery
+from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.pricing import priced_pair
+from promptpotter.infrastructure.llm.send_failure import failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
 from promptpotter.shared.extras import Extra
+from promptpotter.shared.tls import tls_context
 
 if TYPE_CHECKING:
     from promptpotter.infrastructure.store.stores import Stores
@@ -112,6 +117,33 @@ def cell_envelope_of(seconds: float) -> CellEnvelopeSeconds:
         return seconds
 
     return envelope
+
+
+async def reached(url: str) -> str | None:
+    """Reachability, not health: a transport error is the reason (`Connector.unreachable`), any status an answer."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=3.0), verify=tls_context()) as http:
+        await http.get(url)
+    return None
+
+
+async def container_send[R](
+    label: CallLabel,
+    key: ProviderKey,
+    model: str | None,
+    provider: str,
+    run: Callable[[], Awaitable[R]],
+    tokens: Callable[[R], TokenAccount | None],
+) -> R:
+    """One send settled on what the container reports it spent: its every attempt is the container's."""
+    with admitted(label, reservation_left(), model=model, provider=provider, paid_by=key.paid_by) as admission:
+        try:
+            ran = await run()
+        except Exception as exc:
+            admission.close(failed_send(exc))
+            raise
+        usage = tokens(ran)
+        admission.close(answered(None if usage is None else Billed(usage, None, model=model, provider=provider)))
+    return ran
 
 
 @dataclass(frozen=True)

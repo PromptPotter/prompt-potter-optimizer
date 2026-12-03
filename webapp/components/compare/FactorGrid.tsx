@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { CardFrame, DataTable, Empty, Said, Select, Term, type Column } from "@/components/ui";
 import type { Evidence, FactorReading } from "@/lib/api/types";
-import { fmtBand, fmtMetric, PLACEHOLDER } from "@/lib/format";
+import { fmtBand, fmtCells, fmtMetric, PLACEHOLDER } from "@/lib/format";
 
 
 function clip(value: string, width: number): string {
@@ -205,7 +205,7 @@ function gridColumns(
               {fmtMetric(cell.estimate)}
               <span className="l4-cell-n">
                 {" "}
-                · {cell.n_cells} cells, {cell.subjects.length} subj
+                · {fmtCells(cell.n_cells)}, {cell.subjects.length} subj
               </span>
             </span>
           );

@@ -45,6 +45,7 @@ from promptpotter.domain.hierarchy import (
     MainLineStep,
     RoundFacts,
     entries_under,
+    map_entries,
 )
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
@@ -612,11 +613,9 @@ def _read_under(
         detail=f"Read under {' and '.join(clause for _, clause in under)}, not the realized record.",
     )
 
-    def walk(entry: HierarchyEntry) -> HierarchyEntry:
-        cycle = {"lines": [*entry.lines, read_under]} if isinstance(entry, HierarchyCycle) else {}
-        return entry.model_copy(update={"children": [walk(c) for c in entry.children], **cycle})
-
-    rebuilt = walk(root)
+    rebuilt = map_entries(
+        root, lambda entry: {"lines": [*entry.lines, read_under]} if isinstance(entry, HierarchyCycle) else {}
+    )
     assert isinstance(rebuilt, HierarchyCampaign)
     return rebuilt
 

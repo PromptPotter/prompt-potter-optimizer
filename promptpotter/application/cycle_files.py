@@ -14,7 +14,7 @@ from promptpotter.infrastructure.store.io import iter_files, read_bytes_optional
 from promptpotter.infrastructure.store.layout import CampaignLayout, campaign_root_dir_for
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import iso_z
-from promptpotter.shared.errors import BadRequestError, ContentTooLargeError, NotFoundError
+from promptpotter.shared.errors import BadRequestError, NotFoundError, PotterError
 
 _MAX_PREVIEW_BYTES = 2 * 1024 * 1024
 _MAX_FILE_ENTRIES = 5000
@@ -90,7 +90,7 @@ def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
         if _shown(relative := f.relative_to(cycle.dir)):
             entries.append(_entry(relative.as_posix(), "cycle", held))
         if len(entries) > _MAX_FILE_ENTRIES:
-            raise ContentTooLargeError(f"Too many entries in cycle dir (>{_MAX_FILE_ENTRIES})")
+            raise PotterError(f"Too many entries in cycle dir (>{_MAX_FILE_ENTRIES})", code="too_large")
     for f in CampaignLayout(campaign_dir).files():
         if (artifact := stat_optional(f)) is not None:
             entries.append(_entry(f.name, "campaign", artifact))

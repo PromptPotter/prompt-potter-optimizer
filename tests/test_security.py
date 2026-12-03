@@ -336,10 +336,12 @@ from promptpotter.presentation.mcp.server import _refused
 from promptpotter.shared.errors import (
     SERVED_STATUS,
     BadRequestError,
+    BudgetUnenforceableError,
     ConflictError,
     CycleBusyError,
     FileUnreadableError,
-    IdempotencyKeyReusedError,
+    HostAllowanceExhaustedError,
+    LaunchRefusalReason,
     NoApiKeyError,
     NotFoundError,
     OperatorInputError,
@@ -4341,8 +4343,9 @@ async def test_a_knob_sent_at_its_default_is_another_act_than_the_knob_unsent(ho
     with pytest.raises(PotterError) as first_refusal:
         await dispatcher.dispatch(CommandCall(MintCampaignPayload.model_validate(pair[0]), "k", door=Door.HOST))
     assert first_refusal.value.code != "idempotency_key_reused"
-    with pytest.raises(IdempotencyKeyReusedError):
+    with pytest.raises(PotterError) as reused:
         await dispatcher.dispatch(CommandCall(MintCampaignPayload.model_validate(pair[1]), "k", door=Door.HOST))
+    assert reused.value.code == "idempotency_key_reused"
 
 
 async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_whatever_the_door(
@@ -5837,3 +5840,29 @@ def test_a_priced_mint_line_reads_back_at_the_terminal_with_every_bound() -> Non
         mint = MintHeadToHeadPayload.model_validate({"dataset_name": "ds", "head_to_head": request})
         words = shlex.split(head_to_head_command(mint))[3:]
         assert cli_main.budget_from_args(cli_main._PARSER.parse_args(words)) == mint.head_to_head.budget, words
+
+
+# ---------------------------------------------------------------------------
+# 11. A gone account's kept act is refused as unauthorized
+# ---------------------------------------------------------------------------
+
+
+def test_an_act_whose_asking_account_is_gone_is_served_401(token_box: _TokenBox) -> None:
+    with pytest.raises(UnauthorizedError) as refused:
+        identity_of_asker(Asker("gone-id", "cookie", None), Door.API, token_box.paths)
+    assert (refused.value.code, refused.value.http_status) == ("account_gone", 401), refused.value
+
+
+# ---------------------------------------------------------------------------
+# 12. A send refusal serves the category its run ends on
+# ---------------------------------------------------------------------------
+
+
+def test_a_send_refusal_serves_its_category_whichever_subclass_raises_it() -> None:
+    for refused in (
+        NoApiKeyError(provider="openrouter", key="OPENROUTER_API_KEY"),
+        BudgetUnenforceableError(backend="harbor", binds="run"),
+        HostAllowanceExhaustedError("The allowance is spent.", reason=LaunchRefusalReason.USED_UP, provider=None),
+    ):
+        served = Refusal.of(refused).details
+        assert served.get("category") == refused.category, f"{type(refused).__name__} served {served}"

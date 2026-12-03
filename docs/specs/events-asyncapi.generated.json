@@ -4883,7 +4883,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "b": {
             "anyOf": [
@@ -4893,7 +4894,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "cell_set": {
             "anyOf": [
@@ -4903,7 +4905,8 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "default": null
           },
           "instrument_id": {
             "anyOf": [
@@ -4914,6 +4917,7 @@
                 "type": "null"
               }
             ],
+            "default": null,
             "title": "Instrument Id"
           },
           "ranked_by": {
@@ -4930,7 +4934,8 @@
             "title": "Ranked By"
           },
           "scope": {
-            "$ref": "#/components/schemas/RoleScope"
+            "$ref": "#/components/schemas/RoleScope",
+            "default": "report"
           },
           "spec": {
             "$ref": "#/components/schemas/EstimatorSpec",
@@ -4964,12 +4969,7 @@
           }
         },
         "required": [
-          "scope",
-          "state",
-          "a",
-          "b",
-          "cell_set",
-          "instrument_id"
+          "state"
         ],
         "title": "UnreadPair",
         "type": "object"

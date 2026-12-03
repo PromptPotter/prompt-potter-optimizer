@@ -82,7 +82,17 @@ class _LaidOrder(tuple[str, ...]):
         return 0
 
 
-class NodeCall(FrozenModel):
+class _LaidDocument(FrozenModel):
+    """Served as the laid document it dumps to: a string-keyed map."""
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        return handler(core_schema.dict_schema(core_schema.str_schema(), core_schema.any_schema()))
+
+
+class NodeCall(_LaidDocument):
     """A node's engine call keys typed as laid (strict: a wrong type refuses, a number stays the int
     or float it was hashed as), each field its key's one spelling; other keys are its backend's."""
 
@@ -90,12 +100,6 @@ class NodeCall(FrozenModel):
     # The dump keeps the laid order (pydantic's lists the declared fields first); a copy, which
     # validates nothing, keeps its source's, and its updated keys follow.
     _laid: _LaidOrder = PrivateAttr(_LaidOrder())
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        return handler(core_schema.dict_schema(core_schema.str_schema(), core_schema.any_schema()))
 
     provider: Annotated[str | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
     model: Annotated[str | None, _Roster.WHO_ANSWERS] = None
@@ -172,7 +176,7 @@ PARAM_SCOPE_KEYS: frozenset[str] = _call_keys_in(_Roster.SCOPE)
 CALL_CONFIG_KEYS: frozenset[str] = frozenset(NodeCall.model_fields)
 
 
-class PipelineParams(FrozenModel):
+class PipelineParams(_LaidDocument):
     """The chain's ``steps`` (``None`` where none is named) beside each node's laid config, dumped
     as that document: the wire sends it and every key hashes it; empty is the one "carries none".
     Built only by reading that document, so whatever it dumps reads back; no node takes a field's
@@ -180,12 +184,6 @@ class PipelineParams(FrozenModel):
 
     steps: list[str] | None = None
     nodes: dict[str, NodeCall] = Field(default_factory=dict)
-
-    @classmethod
-    def __get_pydantic_json_schema__(
-        cls, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
-        return handler(core_schema.dict_schema(core_schema.str_schema(), core_schema.any_schema()))
 
     @model_validator(mode="before")
     @classmethod

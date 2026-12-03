@@ -52,6 +52,7 @@ from promptpotter.domain.pipeline_schema import (
     ParamLayer,
     PipelineGraph,
     PipelineSchema,
+    knob_row,
 )
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
@@ -677,9 +678,9 @@ def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estiman
             NodeConfigParam(
                 key=decl.dotted,
                 value=None if (value := _at(dumped, path)) is _MISSING else value,
-                kind=decl.kind,
                 source=stamps.get(path[:5] if path[:2] == NODES_PATH else path, "unset"),
                 pickable="any",
+                **knob_row(decl.prop, decl.defs),
             ),
             frozenset(decl.knob.estimands),
         )

@@ -14,6 +14,7 @@ from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
     ANSWER_FIELDS_KEY,
     DEFAULT_PIPELINE,
+    JSON_TYPES,
     MEMBER_KINDS,
     OUTPUT_CONTRACT_KEYS,
     OUTPUT_SCHEMA_KEY,
@@ -30,25 +31,19 @@ from promptpotter.domain.pipeline_schema import (
     PipelineViewEdge,
     PipelineViewNode,
     ViewKind,
-    description_key,
-    description_paths,
-    json_type_of,
+    json_type_admits,
+    typed_arm,
 )
 from promptpotter.domain.search_point import missing_template_vars
 from promptpotter.shared.errors import OperatorInputError
 
-
-def _call_type(annotation: object) -> str:
-    """A `NodeCall` field's JSON type: its one non-null arm, `number` where it admits a float."""
-    schema = TypeAdapter(annotation).json_schema()
-    arms = [a["type"] for a in schema.get("anyOf") or [schema] if a["type"] != "null"]
-    return "number" if "number" in arms else arms[0]
-
-
 # Typed, not inferred from a value: the call keys, the prompt fields and the output contract, which
 # must resolve on a node declaring NO schema.
 WELL_KNOWN_PARAM_TYPES: dict[str, str] = {
-    **{key: _call_type(field.annotation) for key, field in NodeCall.model_fields.items()},
+    **{
+        key: typed_arm(TypeAdapter(f.annotation).json_schema(), {}).json_type
+        for key, f in NodeCall.model_fields.items()
+    },
     **dict.fromkeys(PROMPT_FIELDS, "string"),
     OUTPUT_SCHEMA_KEY: "object",
     ANSWER_FIELDS_KEY: "array",
@@ -114,13 +109,6 @@ def _names(value: object, where: str) -> list[str]:
     _refuse(f"`{where}` must list names only.", at=where)
 
 
-def _text(config: Mapping[str, Any], key: str) -> str:
-    value = config.get(key)
-    if value is None or isinstance(value, str):
-        return value or ""
-    _refuse(f"`{key}` is {type(value).__name__}, not text.", at=key)
-
-
 def _built[M: BaseModel](model: type[M], where: str, **fields: Any) -> M:
     try:
         return model(**fields)
@@ -136,11 +124,11 @@ def _node_kind(name: str, raw: object) -> NodeKind | None:
             return NodeKind(raw)
         except ValueError:
             pass
-    raise OperatorInputError(
+    _refuse(
         f"node {name!r} declares type {raw!r}, which is not a node kind. One of: "
         f"{', '.join(sorted(k.value for k in NodeKind))}.",
-        code="pipeline_config_invalid",
-        details={"node": name, "declared_type": str(raw)},
+        node=name,
+        declared_type=str(raw),
     )
 
 
@@ -251,10 +239,10 @@ def _registered(
     return None if entry is None else _block(entry, f"{where}.{family}")
 
 
-def _infer_param_types(opt: Mapping[str, Any], node_config: Mapping[str, Any], where: str) -> dict[str, str]:
+def _infer_param_types(
+    declared: dict[str, str], param_keys: list[str], node_config: Mapping[str, Any]
+) -> dict[str, str]:
     """Covers config-only keys too: the steer panel renders them, so their widget kind must resolve."""
-    declared: dict[str, str] = dict(_block(opt.get("param_types"), f"{where}.param_types"))
-    param_keys = _names(opt.get("param_keys"), f"{where}.param_keys")
     config_only = [k for k in node_config if k not in param_keys]
     for param in (*param_keys, *config_only):
         if param in declared:
@@ -262,8 +250,9 @@ def _infer_param_types(opt: Mapping[str, Any], node_config: Mapping[str, Any], w
         if param in WELL_KNOWN_PARAM_TYPES:
             declared[param] = WELL_KNOWN_PARAM_TYPES[param]
             continue
-        if param in node_config and (json_type := json_type_of(node_config[param])):
-            declared[param] = json_type
+        # The first type admitting its value, in `JSON_TYPES`' order.
+        if param in node_config and (typed := [t for t in JSON_TYPES if json_type_admits(t, node_config[param])]):
+            declared[param] = typed[0]
     return declared
 
 
@@ -293,14 +282,15 @@ def parse_pipeline_response(data: dict[str, Any]) -> PipelineSchema:
             declared_keys=sorted(map(str, data)),
         )
     config = strip_lone_surrogates(data)
-    config = strip_lone_surrogates(data)
+    if not isinstance(description := config.get("description"), str | None):
+        _refuse(f"`description` is {type(description).__name__}, not text.", at="description")
     nodes = {n: _wire_node(n, node) for n, node in _block(config["nodes"], "nodes").items()}
     return _parsed(
         nodes,
         _block(config.get("pipelines"), "pipelines"),
         _block(config.get("resolved_schemas"), "resolved_schemas"),
         _block(config.get("resolved_prompts"), "resolved_prompts"),
-        _text(config, "description"),
+        description or "",
         _names(config.get("available_models"), "available_models"),
     )
 
@@ -352,27 +342,25 @@ def _parsed(
         if declared_node is None:
             continue
         where, (kind, opt, nc, _, node) = f"nodes.{name}", declared_node
-        pk = set(_names(opt.get("param_keys"), f"{where}.optimizer.param_keys"))
+        pk = set(named := _names(opt.get("param_keys"), f"{where}.optimizer.param_keys"))
         # Refused, not filtered downstream: a key left in EITHER block becomes a row on every surface.
         if kind is NodeKind.GATEWAY and (declared := sorted(set(nc) | pk)):
-            raise OperatorInputError(
+            _refuse(
                 f"node {name!r} is a gateway ({kind.value}): it runs another pipeline, so its "
                 f"tunables belong to that pipeline and it declares none of its own. Remove "
                 f"{declared} from its `config` / `optimizer.param_keys`.",
-                code="pipeline_config_invalid",
-                details={"node": name, "kind": kind.value, "declared_keys": declared},
+                node=name,
+                kind=kind.value,
+                declared_keys=declared,
             )
 
+        descriptions = dict(_block(opt.get("param_descriptions"), f"{where}.optimizer.param_descriptions"))
+        allowed = dict(_block(opt.get("param_allowed_values"), f"{where}.optimizer.param_allowed_values"))
+        types = _infer_param_types(dict(_block(opt.get("param_types"), f"{where}.optimizer.param_types")), named, nc)
         step_kwargs: dict[str, Any] = {
             "name": name,
             "kind": kind,
             "role": node.get("node_role") or None,
-            "param_keys": pk,
-            "param_descriptions": dict(_block(opt.get("param_descriptions"), f"{where}.optimizer.param_descriptions")),
-            "param_allowed_values": dict(
-                _block(opt.get("param_allowed_values"), f"{where}.optimizer.param_allowed_values")
-            ),
-            "param_types": _infer_param_types(opt, nc, f"{where}.optimizer"),
             "current_config": nc,
             "spend_bound": node.get("spend_bound"),
         }
@@ -420,8 +408,7 @@ def _parsed(
         # A declared prompt field is open by its declaration: `param_keys` holds config axes alone.
         if (prompt_info := step_kwargs.get("prompt_info")) is not None:
             pk -= set(prompt_info.fields)
-            step_kwargs["param_keys"] = pk
-        step_kwargs["tunes_llm"] = kind in THINKING_KINDS and (bool(pk) or prompt_info is not None)
+        tunes_llm = kind in THINKING_KINDS and (bool(pk) or prompt_info is not None)
 
         # Read from `config`, the declaration the connector forwards: never a display copy beside the wire copy.
         if "output_schema" not in step_kwargs and isinstance(nc.get("output_schema"), dict):
@@ -444,47 +431,37 @@ def _parsed(
 
         # Schema-driven, never a `param_keys` opt-in; the field NAME stays locked (`SCHEMA_OWNED_FIELDS`).
         out_schema = step_kwargs.get("output_schema")
-        described = (
-            [description_key(p) for p in description_paths(out_schema.json_schema)] if out_schema is not None else []
-        )
-        if described:
-            step_kwargs["param_keys"] = pk | set(described)
-            step_kwargs["param_types"] = {**step_kwargs["param_types"], **dict.fromkeys(described, "string")}
+        described = [] if out_schema is None else out_schema.description_keys
+        pk |= set(described)
+        types |= dict.fromkeys(described, "string")
 
         # Synthesized, never connector-declared: whether a request carries a schema is ours to decide.
         # Offered only where the node's door reads it: elsewhere every cell is a 400.
-        toggled = step_kwargs["tunes_llm"] and SCHEMA_TOGGLE_PARAM in step_kwargs.get(
-            "wire_keys", {SCHEMA_TOGGLE_PARAM}
-        )
-        if step_kwargs["tunes_llm"]:
+        toggled = tunes_llm and SCHEMA_TOGGLE_PARAM in step_kwargs.get("wire_keys", {SCHEMA_TOGGLE_PARAM})
+        if tunes_llm:
             # Types only: outside `param_keys`, so no layer's `narrow` can intersect the row away.
             # `route_order` too: the resolve pins a routed node's host (`pin_default_routes`), so a
             # seed copied off a run's resolved config names it.
-            step_kwargs["param_types"] = {
-                **step_kwargs["param_types"],
-                **({SCHEMA_TOGGLE_PARAM: "string"} if toggled else {}),
-                **{k: WELL_KNOWN_PARAM_TYPES[k] for k in (*OUTPUT_CONTRACT_KEYS, "route_order")},
-            }
+            types |= {SCHEMA_TOGGLE_PARAM: "string"} if toggled else {}
+            types |= {k: WELL_KNOWN_PARAM_TYPES[k] for k in (*OUTPUT_CONTRACT_KEYS, "route_order")}
         if toggled:
             modes = [ANSWER_AS_TEXT, ANSWER_AS_JSON] if out_schema else [ANSWER_AS_TEXT]
             # Several graded slots have no prose form: the toggle is pinned to the schema.
             if out_schema and len(nc.get(ANSWER_FIELDS_KEY) or ()) > 1:
                 modes = [ANSWER_AS_JSON]
-            step_kwargs["param_keys"] = step_kwargs["param_keys"] | {SCHEMA_TOGGLE_PARAM}
-            step_kwargs["param_allowed_values"] = {**step_kwargs["param_allowed_values"], SCHEMA_TOGGLE_PARAM: modes}
+            pk.add(SCHEMA_TOGGLE_PARAM)
+            allowed[SCHEMA_TOGGLE_PARAM] = modes
             # Operator-facing only: L1 reads this axis through `catalogues::_schema_toggle_block`.
-            step_kwargs["param_descriptions"] = {
+            descriptions = {
                 SCHEMA_TOGGLE_PARAM: (
                     f"How this node answers: {ANSWER_AS_JSON!r} fills the declared output "
                     f"schema, {ANSWER_AS_TEXT!r} sends no schema and answers in prose."
                 ),
-                **step_kwargs["param_descriptions"],
+                **descriptions,
             }
 
         # Refused at load: an axis with no type has no strict wire form, and its widget kind is a guess.
-        if untyped := sorted(
-            step_kwargs["param_keys"] - set(step_kwargs["param_types"]) - set(step_kwargs["param_allowed_values"])
-        ):
+        if untyped := sorted(pk - set(types) - set(allowed)):
             _refuse(
                 f"node {name!r}: {untyped} name no type. Declare each in `optimizer.param_types`, "
                 "or give it a value in `config`.",
@@ -492,7 +469,16 @@ def _parsed(
                 untyped=untyped,
             )
 
-        parsed[name] = _built(PipelineNode, where, **step_kwargs)
+        parsed[name] = _built(
+            PipelineNode,
+            where,
+            **step_kwargs,
+            param_keys=pk,
+            param_descriptions=descriptions,
+            param_allowed_values=allowed,
+            param_types=types,
+            tunes_llm=tunes_llm,
+        )
 
     _check_member_structure(parsed, pipelines)
     schema = _built(
@@ -516,7 +502,7 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
     if schema.prompt_nodes():
         return
     running = list(schema.running)
-    raise OperatorInputError(
+    _refuse(
         f"dataset {dataset!r} ships starting prompts but no running node in {running} "
         f"declares `prompt_info`, so the rendered prompt is dropped before the wire and "
         f"every cell runs with an empty system prompt. An LLM node must declare it, in "
@@ -525,8 +511,7 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
         else f"dataset {dataset!r}: no running node in {running} declares `prompt_info`, and "
         f"this backend sends a node only its prompt, so every candidate scores as the same "
         f"no-skill call and the round reports a tie it never measured. Declare `prompt_info` "
-        f"with its `fields` on the node the prompt is meant for.",
-        code="pipeline_config_invalid",
+        f"with its `fields` on the node the prompt is meant for."
     )
 
 
@@ -535,14 +520,13 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str
     assert node.prompt_info is not None
     declared = node.prompt_info.template_variables
     if missing := missing_template_vars(rendered, declared, fields=node.prompt_fields):
-        raise OperatorInputError(
+        _refuse(
             f"Dataset {dataset!r} prompt for node {node.name!r} is missing required "
             f"template variables {missing} — the backend injects these by literal "
             f"{{{{name}}}} substitution, so without them the query / research / output "
             f"schema never reach the model. Add the placeholders to "
             f"{dataset}'s origin.yaml under `{node.name}` "
-            f"(node declares: {declared}).",
-            code="pipeline_config_invalid",
+            f"(node declares: {declared})."
         )
 
 
@@ -550,9 +534,8 @@ def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, dat
     """The dataset owns its task model, never the backend default."""
     for node in schema.running_nodes:
         if node.is_llm and not params.node(node.name).model:
-            raise OperatorInputError(
+            _refuse(
                 f"dataset {dataset!r}: LLM node {node.name!r} has no owned model. "
                 f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
-                f"— the dataset owns its task model, never the backend default.",
-                code="pipeline_config_invalid",
+                f"— the dataset owns its task model, never the backend default."
             )

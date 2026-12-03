@@ -48,8 +48,9 @@ from promptpotter.domain.pipeline_schema import (
     NodeKind,
     NodeRole,
     ObservationMapping,
+    PipelineGraph,
     PipelineNode,
-    with_axes,
+    PipelineSchema,
 )
 from promptpotter.domain.prompt_block import Authored, PromptPart, Snippet
 from promptpotter.domain.records.error import ErrorRecord
@@ -434,7 +435,7 @@ def test_an_axis_flags_each_value_against_its_nodes_served_model() -> None:
     ]
     for ladder, drawn in table:
         caps = ModelCapability(model="m", provider="", reasoning_efforts=ladder, reasoning_note="", source="t")
-        rows = with_axes({"n": [model, effort]}, {"": {"m": caps}})["n"]
+        rows = PipelineGraph.of(PipelineSchema(), {"n": [model, effort]}, {"": {"m": caps}}).node_config_schema["n"]
         assert [(a.value, a.inert, a.user_added) for a in rows[1].axis] == drawn, ladder
 
 

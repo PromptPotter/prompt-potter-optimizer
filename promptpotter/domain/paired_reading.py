@@ -387,13 +387,6 @@ def _signed(value: float, fmt: UnitFormat) -> str:
     return _number(value, fmt, fmt.lift_digits, "+")
 
 
-def lift_shown(value: float, unit: MeasurandUnit) -> float:
-    """The lift as `lift_text` prints it, so a colour or a sign reads what the reader sees."""
-    fmt = UNIT_FORMATS[unit]
-    scaled = fmt.scale * value
-    return round(scaled, _places(scaled, fmt.lift_digits))
-
-
 # Ties a value to its word and a bound to its pair, so a narrow line breaks only between them.
 _NBSP = "\N{NO-BREAK SPACE}"
 
@@ -437,6 +430,11 @@ class Estimate(FrozenModel):
         """The z band ``value ± 1.96·se``."""
         half = _Z95 * se
         return cls(value=value, ci_lo=value - half, ci_hi=value + half, n=n, se=se, unit=unit, form=form)
+
+    @classmethod
+    def unbanded(cls, value: float, *, n: int | None, unit: MeasurandUnit) -> Estimate:
+        """A level read with no spread taken."""
+        return cls(value=value, ci_lo=None, ci_hi=None, n=n, se=None, unit=unit, form="level")
 
     @property
     def band(self) -> str | None:
@@ -513,11 +511,6 @@ class MeasuredLift(FrozenModel):
     def separated(self) -> bool:
         """The interval excludes zero: the lift's one verdict, never re-spelled by a reader."""
         return self.side != "spans"
-
-    @property
-    def floor_binds(self) -> bool:
-        """`p_value` sits at `p_floor`: the cells that differ, not the effect, limit the claim."""
-        return self.p_value <= self.p_floor
 
     @model_validator(mode="after")
     def _one_population(self) -> Self:
@@ -642,30 +635,14 @@ class UnreadPair(_Paired):
     """A pair not read, for its ONE reason: the members and set it names where a read was tried."""
 
     state: UnreadState
-    a: PairMember | None
-    b: PairMember | None
-    cell_set: CellSet | None
-    instrument_id: str | None
+    scope: RoleScope = RoleScope.REPORT
+    a: PairMember | None = None
+    b: PairMember | None = None
+    cell_set: CellSet | None = None
+    instrument_id: str | None = None
     ranked_by: str | None = Field(
         default=None, description="The selector whose rule ranked the round's arms, where `state` is `ranked`."
     )
-
-    @classmethod
-    def of(
-        cls,
-        state: UnreadState,
-        *,
-        a: PairMember | None = None,
-        b: PairMember | None = None,
-        cell_set: CellSet | None = None,
-        scope: RoleScope = RoleScope.REPORT,
-        instrument_id: str | None = None,
-        ranked_by: str | None = None,
-    ) -> UnreadPair:
-        """The one builder: memberless, or with the members and set a tried read names."""
-        return cls(
-            state=state, a=a, b=b, cell_set=cell_set, scope=scope, instrument_id=instrument_id, ranked_by=ranked_by
-        )
 
     @property
     def decided_text(self) -> str:

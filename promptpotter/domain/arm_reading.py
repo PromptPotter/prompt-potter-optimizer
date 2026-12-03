@@ -240,19 +240,6 @@ def arm_verdict(reading: ArmReading, *, retired: bool) -> ArmVerdict:
     return "unmeasured" if reading.state == "proposed" else "awaiting"
 
 
-def _own_level(fold: ScoreSummary) -> OwnLevel | None:
-    fitness, composite = fold.fitness, fold.composite_fitness
-    if fitness is None and composite is None:
-        return None
-    return OwnLevel(
-        fitness=fold.fitness_band,
-        composite=None
-        if composite is None
-        else Estimate(value=composite, ci_lo=None, ci_hi=None, n=fold.total, se=None, unit="score", form="level"),
-        n=fold.total,
-    )
-
-
 class ArmReading(FrozenModel):
     """One arm of one round, read: the one carrier every surface that lists or ranks arms embeds.
 
@@ -344,6 +331,7 @@ class ArmReading(FrozenModel):
         its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         tokens = None if fold is None else fold.tokens
+        composite = None if fold is None else fold.composite_fitness
         return cls(
             arm=name,
             role=arm.role,
@@ -355,7 +343,13 @@ class ArmReading(FrozenModel):
             refused_parameter=arm.reason.parameter
             if isinstance(arm, Cut) and isinstance(arm.reason, Refused)
             else None,
-            own=None if fold is None else _own_level(fold),
+            own=None
+            if fold is None or (fold.fitness is None and composite is None)
+            else OwnLevel(
+                fitness=fold.fitness_band,
+                composite=None if composite is None else Estimate.unbanded(composite, n=fold.total, unit="score"),
+                n=fold.total,
+            ),
             fitness_terms={} if fold is None else fold.term_means,
             samples=ArmSamples.of(arm, fold, caught),
             tokens=tokens,
