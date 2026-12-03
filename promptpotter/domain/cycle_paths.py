@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Literal, NamedTuple, NewType, get_args
 
@@ -54,15 +53,6 @@ class CycleHop(FrozenModel):
 
 
 CyclePath = tuple[CycleHop, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class CycleAt:
-    """``offset`` indexes the cycle's OWN records, never an inherited prefix; ``None`` is the head."""
-
-    cycle: CycleDir
-    hop: CycleHop
-    offset: int | None = None
 
 
 def encode_cycle_path(path: CyclePath) -> str:

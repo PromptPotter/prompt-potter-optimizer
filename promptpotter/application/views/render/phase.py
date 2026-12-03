@@ -22,6 +22,7 @@ from promptpotter.application.views.render.primitives import (
     said_text,
 )
 from promptpotter.domain.arm_reading import fitness_terms_text, fold_fitness_text
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.connector import MeasuredUnit, unit_count
@@ -32,6 +33,7 @@ from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.records.run_phase import ErrorRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
@@ -78,11 +80,24 @@ def stop_next_lines(stop_reason: StopReason) -> list[str]:
     return [*([f"next: {info.next_step}"] if info.next_step else []), *acts_line(info.next_acts)]
 
 
-def stop_lines(stop_reason: StopReason, *, detail: str, cause: PauseCause | None = None) -> list[str]:
-    """A stop at every surface that names one: its outcome, ``stop_said``, then ``stop_next_lines``."""
+def stop_lines(
+    stop_reason: StopReason,
+    *,
+    detail: str,
+    cause: PauseCause | None = None,
+    bench: BenchScore | None = None,
+    error: ErrorRecord | None = None,
+) -> list[str]:
+    """A stop at every surface that names one: its outcome, ``stop_said``, ``stop_next_lines``, then what the stop's
+    line does not say: the bench's status and the error's kind."""
     said = stop_said(stop_reason, cause=cause, detail=detail)
     outcome = STOP_REASON_INFO[stop_reason].outcome
-    return [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
+    lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
+    if bench is not None:
+        lines.append(f"Bench        {said_text(bench.said)}")
+    if error is not None:
+        lines += [f"Error        {error.kind}", *([error.detail] if error.detail else [])]
+    return lines
 
 
 def render_progress_table(rounds: Sequence[Round], series: LevelSeries) -> str:
@@ -236,17 +251,12 @@ def render_completion(
         fitness = level_text(result.final.result_fitness, result.final.fitness_unit)
         headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
-    fields: list[str] = [
-        *stop_lines(result.end.reason, detail=result.end.detail),
-        f"Bench        {said_text(result.bench.said)}",
+    end = result.end
+    fields = [
+        *stop_lines(end.reason, detail=end.detail, bench=result.bench, error=end.error),
         headline,
+        f"Spend        {result.spend.billed_beside_incurred()}",
     ]
-    # The stop's line above already says the error's message (`run_stop.py::run_end`'s detail).
-    if (error := result.end.error) is not None:
-        fields.append(f"Error        {error.kind}")
-        if error.detail:
-            fields.append(error.detail)
-    fields.append(f"Spend        {result.spend.billed_beside_incurred()}")
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")
     if campaign_dir is not None:

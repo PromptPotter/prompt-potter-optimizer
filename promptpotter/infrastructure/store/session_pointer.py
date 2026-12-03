@@ -18,11 +18,6 @@ def save_active_pointer(workspace: WorkspaceDir, hop: CycleHop) -> None:
         _point(workspace, hop)
 
 
-def clear_active_pointer(workspace: WorkspaceDir) -> None:
-    with write_lock(active_pointer_path(workspace)):
-        _point(workspace, None)
-
-
 def _point(workspace: WorkspaceDir, hop: CycleHop | None) -> None:
     path = active_pointer_path(workspace)
     if hop is None:

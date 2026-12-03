@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import operator
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import reduce
 from typing import Annotated, Literal, NamedTuple, get_args
@@ -263,28 +263,39 @@ class Budget(FrozenModel):
             raise ValueError(f"{self!r} carries no token amount")
         return self.tokens
 
-    def less(self, *taken: Budget) -> Remainder:
+    @property
+    def as_amount(self) -> Amount:
+        return Amount(self.usd, self.tokens)
+
+    def less(self, *taken: Budget) -> Amount:
         """What is LEFT per money axis this bound names once *taken* (amounts) is out."""
-        usd, tokens = self.usd, self.tokens
-        for amount in taken:
-            usd = None if usd is None else usd - amount.usd_amount
-            tokens = None if tokens is None else tokens - amount.token_amount
-        return Remainder(usd, tokens)
+        return reduce(Amount.less, (amount.as_amount for amount in taken), self.as_amount)
 
     @classmethod
-    def amount(cls, usd: float, tokens: int) -> Budget:
-        return cls(usd=round(usd, 6), tokens=tokens)
+    def amount(cls, usd: float | None, tokens: int | None) -> Budget:
+        """An axis never learnt stays unnamed, so a read of it raises rather than reading 0."""
+        return cls(usd=None if usd is None else round(usd, 6), tokens=tokens)
 
     def plus(self, other: Budget) -> Budget:
         return Budget.amount(self.usd_amount + other.usd_amount, self.token_amount + other.token_amount)
 
 
-class Remainder(NamedTuple):
-    """What a bound still admits per money axis, below nothing once overdrawn: a provider bills
-    after the send is admitted, so spend can pass a bound. ``None`` on an axis it leaves unbounded."""
+def _axis[N: (float, int)](op: Callable[[N, N], N], mine: N | None, theirs: N | None) -> N | None:
+    return None if mine is None or theirs is None else op(mine, theirs)
+
+
+class Amount(NamedTuple):
+    """Money on both axes, ``None`` on one it leaves unbounded or never learnt, through every operation. As what a
+    bound still admits it falls below nothing once overdrawn: a provider bills after the send is admitted."""
 
     usd: float | None = None
     tokens: int | None = None
+
+    def plus(self, other: Amount) -> Amount:
+        return Amount(_axis(operator.add, self.usd, other.usd), _axis(operator.add, self.tokens, other.tokens))
+
+    def less(self, other: Amount) -> Amount:
+        return Amount(_axis(operator.sub, self.usd, other.usd), _axis(operator.sub, self.tokens, other.tokens))
 
     @property
     def run_out(self) -> bool:
@@ -309,16 +320,14 @@ class Remainder(NamedTuple):
 
 
 NOTHING_METERED = Budget.amount(0.0, 0)
+NOTHING = Amount(0.0, 0)
 
 
 class SpendCount(FrozenModel):
-    """A spend book's count, by part, each an amount: the ceiling's stop reads `counted`, and a
-    send's room `out` beside it."""
+    """A spend book's count by part, each an amount: the ceiling's stop reads `counted`, a send's room `out` too."""
 
     billed: Budget = Field(description="Sent and billed, or priced off the rate table.")
-    unreported: Budget = Field(
-        description="Sends billed in tokens with no price, each counted at the bound it was held at."
-    )
+    unreported: Budget = Field(description="Unpriced sends billed in tokens, each at the bound it was held at.")
     set_aside: Budget = Field(description="Held back for the bench's passes.")
     out: Budget = Field(description="What the calls and cells still out hold.")
 
@@ -395,10 +404,7 @@ class CellPrice(FrozenModel):
     """What one cell of a bank cost on its models, as the archive measured it."""
 
     usd: float = Field(description="Mean USD over the archive's newest rows of this bank and models.")
-    seconds: float | None = Field(
-        description="Mean seconds producing one took (`MeasuredCell.cost_s`, which a replay "
-        "keeps); null where no priced row carried a timing."
-    )
+    seconds: float | None = Field(description="Mean seconds per cell (`MeasuredCell.cost_s`); null if none was timed.")
     cells: int = Field(description="Archive rows the means are over.")
 
 
@@ -470,6 +476,11 @@ class UserSpend(NamedTuple):
     @property
     def sends_unreported(self) -> bool:
         return self.unreported_usd > 0
+
+    @property
+    def drawn(self) -> Amount:
+        """An unpriced send counted at its bound: what it may have cost is not anyone's to give again."""
+        return Amount(self.at_most_usd, self.used_tokens)
 
     def plus(self, other: UserSpend) -> UserSpend:
         return UserSpend(*map(operator.add, self, other))

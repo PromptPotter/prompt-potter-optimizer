@@ -17,7 +17,7 @@ no run, campaign or round: the ledger names the answers a walk took. **A measure
 cell as its claim retires, so a waiter replays it, any other at its take or its stopped walk's bank
 (`walk.py::WalkState.file`). **A press moves the bill, never the running
 campaign's record**: what its walks bought and none took (a look-ahead cell a cut discarded,
-`domain/records/untaken.py::UntakenBoughtRecord`) is filed, every other campaign's memory, and left out of its own until one of
+`domain/records/passes.py::UntakenBoughtRecord`) is filed, every other campaign's memory, and left out of its own until one of
 its walks takes it (`archive_queries.py::OpenAt`). Every other answer stays memory, its campaign deleted or not.
 
 **Every row is FACTS, never a grade** (§ Rescore-on-load). **A row's `role` is WHY the scoring pass ran**; which

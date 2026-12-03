@@ -73,9 +73,14 @@ from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
-from promptpotter.domain.records.level_series import LevelSeriesRecord
 from promptpotter.domain.records.passes import RaceStandingRecord
-from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundProposedRecord, WalkRead
+from promptpotter.domain.records.rounds import (
+    ArmRecord,
+    LevelSeriesRecord,
+    RoundClosedRecord,
+    RoundProposedRecord,
+    WalkRead,
+)
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Round, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler

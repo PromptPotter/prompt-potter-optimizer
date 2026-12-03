@@ -6,7 +6,6 @@ import json
 import logging
 import os
 import pickle
-import re
 import sys
 import threading
 from abc import ABC, abstractmethod
@@ -63,6 +62,7 @@ from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.store.file_kinds import RECORD_TYPE
 from promptpotter.infrastructure.store.io import (
     ABSENT,
     FileMark,
@@ -134,6 +134,23 @@ def read_rows_past[R](path: Path, read: Callable[[bytes], R], mark: FileMark) ->
     tail = read_tail(path, mark)
     rows = parse_rows(path, tail.lines, read, at=0 if tail.whole else mark.end)
     return Rows(rows, tail.mark, tail.whole)
+
+
+class RowTail[R]:
+    """A line file's rows past what was read of it, by *read*: an unchanged `file_sig` reads nothing."""
+
+    def __init__(self, read: Callable[[bytes], R]) -> None:
+        self._read = read
+        self.mark = ABSENT
+        self.sig: Signature | None = None
+
+    def past(self, path: Path) -> Rows[R] | None:
+        """``None`` while unchanged; a ``whole`` read is the file's every row, the rows held before gone."""
+        if (sig := file_sig(path)) == self.sig:
+            return None
+        read = read_rows_past(path, self._read, self.mark)
+        self.mark, self.sig = read.mark, sig
+        return read
 
 
 def read_rows[R](path: Path, read: Callable[[bytes], R]) -> list[R]:
@@ -296,16 +313,7 @@ class _LedgerTail(ABC):
 
 type _Make = Callable[[], LedgerFold[Any, Any]]
 
-# Any JSON spacing: a line rewritten through `io.write_jsonl` is as readable as the appender's compact one.
-_RECORD_TYPE = re.compile(rb'"record_type"\s*:\s*"([^"]+)"')
 _MINT_KIND = CycleMintedRecord.model_fields["record_type"].default.encode()
-
-
-def ledger_line(raw: bytes) -> CycleRecord:
-    """One line read whole, as a survey of the file asks: a line no arm names raises."""
-    if (kind := _RECORD_TYPE.search(raw)) is None:
-        raise ValueError("no record_type")
-    return RECORDS.parse(kind[1].decode(), raw)
 
 
 def ledger_log(path: Path) -> Log[CycleRecord]:
@@ -334,7 +342,7 @@ class _Feeder:
     def line(self, offset: int, raw: bytes) -> None:
         for placed in self._placed:
             placed.at_offset = offset
-        kind = _RECORD_TYPE.search(raw)
+        kind = RECORD_TYPE.search(raw)
         model = None if kind is None else self._models.get(kind[1])
         if model is None:
             return
@@ -574,7 +582,7 @@ class LedgerIndex(_LedgerTail):
                         at_line, line, fed_then, carried, told = self._queue.popleft()
                         # Who is held now, never when the line was queued: a dropped one is fed no more.
                         held = [p for p in fed_then if self._held.get(type(p), (None,))[0] is p]
-                    kind = _RECORD_TYPE.search(line)
+                    kind = RECORD_TYPE.search(line)
                     model = None if kind is None else _ARM_MODELS.get(kind[1])
                     if model is None:
                         continue
@@ -700,7 +708,7 @@ def _first_mint(ledger: Path) -> CycleMintedRecord | None:
     try:
         with open_bytes_robust(ledger) as fh:
             for offset, raw in enumerate(complete_lines(fh)):
-                if (kind := _RECORD_TYPE.search(raw)) is not None and kind[1] == _MINT_KIND:
+                if (kind := RECORD_TYPE.search(raw)) is not None and kind[1] == _MINT_KIND:
                     parse = CycleMintedRecord.model_validate_json
                     return ledger_record(parse, raw, ledger=ledger, offset=offset)
     except FileNotFoundError:

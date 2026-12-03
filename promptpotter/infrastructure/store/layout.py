@@ -5,9 +5,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from pydantic import TypeAdapter
+
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import CycleHop, PathComponent, WorkspaceDir, validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
+from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.infrastructure.store.file_kinds import HELD, LEDGER, LayoutFile, Leaf, Parsed, layout_files
 from promptpotter.infrastructure.store.io import (
     ARCHIVE_HOMES_DIR,
     CAMPAIGNS_DIR,
@@ -197,10 +202,6 @@ def read_sandbox_owner(sandbox_dir: Path) -> SandboxOwner | None:
     return row if isinstance(row, SandboxOwner) else None
 
 
-def round_basename(round_num: int) -> str:
-    return f"round_{round_num:04d}.json"
-
-
 ROUND_GLOB = "round_*.json"
 
 
@@ -214,79 +215,39 @@ def round_number(path: Path) -> int | None:
 
 @dataclass(frozen=True, slots=True)
 class CycleLayout:
+    """Every file a cycle directory holds, a campaign's or a check-in draft's."""
+
     cycle_dir: Path
 
-    @property
-    def manifest(self) -> Path:
-        return self.cycle_dir / "index.json"
-
-    @property
-    def dashboard(self) -> Path:
-        return self.cycle_dir / "dashboard.json"
-
-    @property
-    def export(self) -> Path:
-        return self.cycle_dir / "export.json"
-
-    @property
-    def optimized_surface(self) -> Path:
-        return self.cycle_dir / "optimized.txt"
-
-    @property
-    def readout(self) -> Path:
-        return self.cycle_dir / "readout.log"
-
-    @property
-    def rounds(self) -> Path:
-        return self.cycle_dir / "rounds"
+    manifest = LayoutFile("index.json", Leaf.REPORTS, keepsake=True)
+    dashboard = LayoutFile("dashboard.json", Leaf.REPORTS, keepsake=True)
+    export = LayoutFile(
+        "export.json", Leaf.REPORTS, Parsed(lambda raw: parse_prompt_export(raw.decode()), PromptExport), keepsake=True
+    )
+    optimized_surface = LayoutFile("optimized.txt", Leaf.REPORTS, keepsake=True)
+    readout = LayoutFile("readout.log", Leaf.REPORTS, keepsake=True)
+    rounds = LayoutFile("rounds", Leaf.STATE, under=ROUND_GLOB)
+    ledger = LayoutFile(".runtime/ledger.jsonl", Leaf.HISTORY, LEDGER)
+    # Never unlinked: every launch reuses the path.
+    producer_lock = LayoutFile(".runtime/producer.lock", Leaf.TRACE, HELD)
+    # Held beside the producer lock while a paid pass, not a loop, holds the cycle.
+    pass_lock = LayoutFile(".runtime/pass.lock", Leaf.TRACE, HELD)
+    # A detached launch's stderr; every launch of the cycle appends to it.
+    job_log = LayoutFile(".runtime/job.log", Leaf.TRACE)
 
     def round_file(self, round_num: int) -> Path:
-        return self.rounds / round_basename(round_num)
-
-    @property
-    def runtime(self) -> Path:
-        return self.cycle_dir / ".runtime"
-
-    @property
-    def ledger(self) -> Path:
-        return self.runtime / "ledger.jsonl"
+        return self.rounds / f"round_{round_num:04d}.json"
 
     @classmethod
     def of_ledger(cls, ledger: Path) -> CycleLayout:
         return cls(ledger.parent.parent)
-
-    @property
-    def producer_lock(self) -> Path:
-        """Never unlinked: every launch reuses the path."""
-        return self.runtime / "producer.lock"
-
-    @property
-    def pass_lock(self) -> Path:
-        """Held beside the producer lock while a paid pass, not a loop, holds the cycle."""
-        return self.runtime / "pass.lock"
-
-    @property
-    def job_log(self) -> Path:
-        """A detached launch's stderr; every launch of the cycle appends to it."""
-        return self.runtime / "job.log"
 
 
 @dataclass(frozen=True, slots=True)
 class CampaignLayout:
     campaign_dir: Path
 
-    @property
-    def manifest(self) -> Path:
-        return self.campaign_dir / "campaign.json"
+    manifest = LayoutFile("campaign.json", Leaf.REPORTS, TypeAdapter(Campaign), keepsake=True)
 
     def files(self) -> list[Path]:
-        return declared_files(self, self.campaign_dir)
-
-
-def declared_files(layout: CycleLayout | CampaignLayout, root: Path) -> list[Path]:
-    """Derived: a hand-copied list skips the next file declared, and ``delete --keep-results`` deletes it."""
-    return [
-        p
-        for name, attr in vars(type(layout)).items()
-        if isinstance(attr, property) and isinstance(p := getattr(layout, name), Path) and p.parent == root and p.suffix
-    ]
+        return [self.campaign_dir / f.rel for f in layout_files(CampaignLayout).values()]

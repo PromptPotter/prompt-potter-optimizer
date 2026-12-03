@@ -220,35 +220,20 @@ def _budget_axis(axis: str, cast: Callable[[str], float]) -> Callable[[str], Bud
     return parse
 
 
-BUDGET_AXES = (
+# Each axis's flag, said by its `Budget` field: its count's type and metavar.
+BUDGET_AXES = tuple(
     Arg(
-        CommandPayload.cli_spelling("budget.usd"),
-        type=_budget_axis("usd", float),
-        metavar="USD|unbounded",
-        help="Campaign USD ceiling (optimizer + backend, every live cycle); 0 halts after the "
-        "current round, `unbounded` leaves only your account's allowance. Omit to leave it as it stands.",
-    ),
-    Arg(
-        CommandPayload.cli_spelling("budget.tokens"),
-        type=_budget_axis("tokens", int),
-        metavar="N|unbounded",
-        help="Campaign token ceiling (in + out) — the unit that survives an unpriced model; "
-        "whichever ceiling trips first halts. Omit to leave it as it stands.",
-    ),
-    Arg(
-        CommandPayload.cli_spelling("budget.rounds"),
-        type=_budget_axis("rounds", int),
-        metavar="N|unbounded",
-        help="L1 round cap, read at the next round boundary; `unbounded` lifts it, so the spend "
-        "ceiling governs. Omit to leave it as it stands.",
-    ),
-    Arg(
-        CommandPayload.cli_spelling("budget.wall_clock_s"),
-        type=_budget_axis("wall_clock_s", float),
-        metavar="S|unbounded",
-        help="Wall-clock bound in seconds for each launch; a remote cell still open at the edge "
-        "is cut. Omit to leave it as it stands.",
-    ),
+        CommandPayload.cli_spelling(f"budget.{axis}"),
+        type=_budget_axis(axis, count),
+        metavar=f"{unit}|{UNBOUNDED}",
+        help=f"{Budget.model_fields[axis].description} `{UNBOUNDED}` lifts it. Omit to leave it as it stands.",
+    )
+    for axis, count, unit in (
+        ("usd", float, "USD"),
+        ("tokens", int, "N"),
+        ("rounds", int, "N"),
+        ("wall_clock_s", float, "S"),
+    )
 )
 
 
@@ -257,44 +242,32 @@ def _cells_arg(raw: str) -> int | str:
     return int(raw) if raw.isdigit() else raw
 
 
-LOOKAHEAD_ARGS = (
+# The launch's `LookaheadPress`, each flag said by its field; an unsaid one is left to the model.
+LOOKAHEAD_ARGS = tuple(
     Arg(
-        LaunchPayload.cli_spelling("lookahead.cells"),
-        dest="lookahead",
-        type=_cells_arg,
+        LaunchPayload.cli_spelling(f"lookahead.{name}"),
+        dest=f"lookahead_{name}",
         default=None,
-        metavar="N|max",
-        help="Start the walk with N calls in flight per candidate (`set-sample-lookahead`), this "
-        "round only unless `--every-round`; the backend's ceiling bounds it, and `max` holds it.",
-    ),
-    Arg(
-        LaunchPayload.cli_spelling("lookahead.abreast"),
-        dest="abreast",
-        type=_cells_arg,
-        default=None,
-        metavar="N|all",
-        help="How many candidates send ahead at once beside `--lookahead`, counted from the one deciding; `all` is "
-        "every candidate still walking. `--lookahead max --abreast all` is Max speed.",
-    ),
-    Arg(
-        LaunchPayload.cli_spelling("lookahead.auto"),
-        dest="every_round",
-        action="store_true",
-        help="Keep the `--lookahead` press every round, until pressed off.",
-    ),
+        help=LookaheadPress.model_fields[name].description,
+        **spec,
+    )
+    for name, spec in (
+        ("cells", {"type": _cells_arg, "metavar": "N|max"}),
+        ("abreast", {"type": _cells_arg, "metavar": "N|all"}),
+        ("auto", {"action": "store_true"}),
+    )
 )
 
 
 def lookahead_from_args(args: argparse.Namespace) -> LookaheadPress | None:
     """The launch's look-ahead as its payload carries it, refused as every door refuses one."""
-    if args.lookahead is None:
-        if args.every_round or args.abreast is not None:
+    cells, abreast, auto = args.lookahead_cells, args.lookahead_abreast, args.lookahead_auto
+    if cells is None:
+        if auto or abreast is not None:
             raise OperatorInputError("--abreast and --every-round ride a depth: name it with --lookahead N|max.")
         return None
-    press = {"cells": args.lookahead, "auto": args.every_round}
-    return OperatorInputError.validating(
-        LookaheadPress, press if args.abreast is None else {**press, "abreast": args.abreast}
-    )
+    press = {"cells": cells, "auto": bool(auto)}
+    return OperatorInputError.validating(LookaheadPress, press if abreast is None else {**press, "abreast": abreast})
 
 
 # A cycle's address, the active one's where a terminal names none (`cycle_target`).
@@ -330,7 +303,7 @@ def build_parser(verbs: Iterable[Verb]) -> argparse.ArgumentParser:
 
 def budget_from_args(args: argparse.Namespace) -> Budget:
     """Names only the axes a flag gave: an omitted one is left to the layers beneath."""
-    given = (args.max_usd, args.max_tokens, args.max_rounds, args.max_wall_clock)
+    given = (getattr(args, arg.dest) for arg in BUDGET_AXES)
     return Budget().over(*(axis for axis in given if axis is not None))
 
 
