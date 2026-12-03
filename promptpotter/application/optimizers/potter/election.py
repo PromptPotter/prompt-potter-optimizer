@@ -45,10 +45,9 @@ def crowning_cells(
             election is None
             or election.ending is not RoundEnding.CROWNED
             or election.leading != parent
-            or election.deciding_pair is None
+            or not isinstance(pair := election.deciding_pair, ReadPair)
         ):
             continue
-        pair = election.deciding_pair
         own = rr.raced(ArmKey(parent)).by_key()
         against = rr.raced(ArmKey(pair.a.address.individual_id)).by_key()
         on = (

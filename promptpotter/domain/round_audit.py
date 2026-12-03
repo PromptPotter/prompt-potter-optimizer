@@ -68,7 +68,14 @@ class NodeBlock(FrozenModel):
         description="The provider's echo of the model that answered, which a gateway returns "
         "without its routing suffix."
     )
+    asked_model: str = Field(
+        description="The model the call asked for, its routing suffix kept: `config`'s, else "
+        "the provider's echo; empty where neither names one"
+    )
     usage: TokenAccount | None
+    tokens_total: int | None = Field(
+        description="`usage`'s input and output tokens summed; null where the provider reported none"
+    )
     prefix: PrefixReading | None = Field(
         description="The provider's prefix-cache reading of `usage` — `replayed` where our own "
         "reuse cache answered and the counts are the banked call's."
@@ -96,6 +103,7 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
     payload = record.payload
     usage = record.usage
     rendered = "template_name" in payload
+    config = payload.get("config") or {}
     return NodeBlock(
         input=NodeInput(
             template_name=payload.get("template_name"),
@@ -108,9 +116,13 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
             error=payload.get("error"),
         ),
         timestamp=record.timestamp,
-        config=payload.get("config") or {},
+        config=config,
         model=payload.get("model"),
+        asked_model=asked
+        if isinstance(asked := config.get("model"), str)
+        else payload.get("model") or "",
         usage=usage,
+        tokens_total=None if usage is None else usage.total,
         # A replay's counts are the banked call's: a share of them is a discount this run never got.
         prefix=None if usage is None else usage.prefix(replayed=bool(payload.get("cached"))),
         duration_s=payload.get("duration_s"),

@@ -122,7 +122,12 @@ export const SERVED: ServedValues = {
      "form": "level"
     },
     "n": 10,
-    "round": 0,
+    "arm": {
+     "key": "0000000000000001",
+     "round": 0,
+     "label": "C0"
+    },
+    "reelection": null,
     "sp_hash": "0000000000000002",
     "headline": "fitness",
     "level": {
@@ -551,6 +556,7 @@ export const SERVED: ServedValues = {
       ]
      },
      "model": "minimax/minimax-m3.1-flash",
+     "asked_model": "minimax/minimax-m3.1-flash",
      "usage": {
       "input": 1000,
       "output": 200,
@@ -558,6 +564,7 @@ export const SERVED: ServedValues = {
       "cache_read": 0,
       "cache_write": 0
      },
+     "tokens_total": 1200,
      "prefix": {
       "state": "cold",
       "share": 0.0,
@@ -620,6 +627,7 @@ export const SERVED: ServedValues = {
       ]
      },
      "model": "minimax/minimax-m3.1-flash",
+     "asked_model": "minimax/minimax-m3.1-flash",
      "usage": {
       "input": 1000,
       "output": 200,
@@ -627,6 +635,7 @@ export const SERVED: ServedValues = {
       "cache_read": 0,
       "cache_write": 0
      },
+     "tokens_total": 1200,
      "prefix": {
       "state": "cold",
       "share": 0.0,
@@ -675,6 +684,7 @@ export const SERVED: ServedValues = {
       ]
      },
      "model": "minimax/minimax-m3.1-flash",
+     "asked_model": "minimax/minimax-m3.1-flash",
      "usage": {
       "input": 1000,
       "output": 200,
@@ -682,6 +692,7 @@ export const SERVED: ServedValues = {
       "cache_read": 0,
       "cache_write": 0
      },
+     "tokens_total": 1200,
      "prefix": {
       "state": "cold",
       "share": 0.0,
@@ -779,7 +790,12 @@ export const SERVED: ServedValues = {
       "form": "level"
      },
      "n": 10,
-     "round": 0,
+     "arm": {
+      "key": "0000000000000001",
+      "round": 0,
+      "label": "C0"
+     },
+     "reelection": null,
      "sp_hash": "0000000000000002",
      "headline": "fitness",
      "level": {
@@ -989,6 +1005,7 @@ export const SERVED: ServedValues = {
         "round": 1,
         "label": "C1.1"
        },
+       "reelection": null,
        "changes": "Rewrite the instruction (generation 0, variant 0).",
        "vs_origin": {
         "scope": "report",
@@ -1360,7 +1377,12 @@ export const SERVED: ServedValues = {
          "form": "level"
         },
         "n": 10,
-        "round": 0,
+        "arm": {
+         "key": "0000000000000001",
+         "round": 0,
+         "label": "C0"
+        },
+        "reelection": null,
         "sp_hash": "0000000000000002",
         "headline": "fitness",
         "level": {
@@ -1393,7 +1415,12 @@ export const SERVED: ServedValues = {
          "form": "level"
         },
         "n": 10,
-        "round": 1,
+        "arm": {
+         "key": "0000000000000013",
+         "round": 1,
+         "label": "C1.1"
+        },
+        "reelection": null,
         "sp_hash": "0000000000000062",
         "headline": "fitness",
         "level": {
@@ -1668,7 +1695,12 @@ export const SERVED: ServedValues = {
        "form": "level"
       },
       "n": 10,
-      "round": 0,
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "reelection": null,
       "sp_hash": "0000000000000002",
       "headline": "fitness",
       "level": {
@@ -1788,6 +1820,7 @@ export const SERVED: ServedValues = {
       "round": 1,
       "label": "C1.1"
      },
+     "reelection": null,
      "changes": "Rewrite the instruction (generation 0, variant 0).",
      "vs_origin": {
       "scope": "report",
@@ -2159,7 +2192,12 @@ export const SERVED: ServedValues = {
        "form": "level"
       },
       "n": 10,
-      "round": 0,
+      "arm": {
+       "key": "0000000000000001",
+       "round": 0,
+       "label": "C0"
+      },
+      "reelection": null,
       "sp_hash": "0000000000000002",
       "headline": "fitness",
       "level": {
@@ -2192,7 +2230,12 @@ export const SERVED: ServedValues = {
        "form": "level"
       },
       "n": 10,
-      "round": 1,
+      "arm": {
+       "key": "0000000000000013",
+       "round": 1,
+       "label": "C1.1"
+      },
+      "reelection": null,
       "sp_hash": "0000000000000062",
       "headline": "fitness",
       "level": {
@@ -2474,7 +2517,12 @@ export const SERVED: ServedValues = {
          "form": "level"
         },
         "n": 10,
-        "round": 0,
+        "arm": {
+         "key": "0000000000000001",
+         "round": 0,
+         "label": "C0"
+        },
+        "reelection": null,
         "sp_hash": "0000000000000002",
         "headline": "fitness",
         "level": {
@@ -2959,7 +3007,9 @@ export const SERVED: ServedValues = {
    "permitted": [],
    "permitted_stated": false,
    "role": "",
-   "pickable": "any"
+   "pickable": "any",
+   "axis": [],
+   "lockable": true
   },
   OverlapReading: {
    "positions": [],
@@ -3014,7 +3064,8 @@ export const SERVED: ServedValues = {
      "dataset_hash": "00000000000000000000000000000015",
      "size": 0
     },
-    "instrument_id": "00000000000000000000000000000015"
+    "instrument_id": "00000000000000000000000000000015",
+    "ranked_by": null
    },
    "earlier": [],
    "triggered": [],
@@ -3404,6 +3455,7 @@ export const SERVED: ServedValues = {
     "round": 1,
     "label": "C1.1"
    },
+   "reelection": null,
    "changes": "Rewrite the instruction (generation 0, variant 0).",
    "vs_origin": {
     "scope": "report",
@@ -3875,7 +3927,12 @@ export const SERVED: ServedValues = {
           "form": "level"
          },
          "n": 10,
-         "round": 0,
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "reelection": null,
          "sp_hash": "0000000000000002",
          "headline": "fitness",
          "level": {
@@ -3971,7 +4028,8 @@ export const SERVED: ServedValues = {
         "dataset_hash": "00000000000000000000000000000015",
         "size": 0
        },
-       "instrument_id": "00000000000000000000000000000015"
+       "instrument_id": "00000000000000000000000000000015",
+       "ranked_by": null
       },
       "earlier": [],
       "triggered": [],
@@ -4316,6 +4374,7 @@ export const SERVED: ServedValues = {
        ]
       },
       "model": "minimax/minimax-m3.1-flash",
+      "asked_model": "minimax/minimax-m3.1-flash",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -4323,6 +4382,7 @@ export const SERVED: ServedValues = {
        "cache_read": 0,
        "cache_write": 0
       },
+      "tokens_total": 1200,
       "prefix": {
        "state": "cold",
        "share": 0.0,
@@ -4385,6 +4445,7 @@ export const SERVED: ServedValues = {
        ]
       },
       "model": "minimax/minimax-m3.1-flash",
+      "asked_model": "minimax/minimax-m3.1-flash",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -4392,6 +4453,7 @@ export const SERVED: ServedValues = {
        "cache_read": 0,
        "cache_write": 0
       },
+      "tokens_total": 1200,
       "prefix": {
        "state": "cold",
        "share": 0.0,
@@ -4440,6 +4502,7 @@ export const SERVED: ServedValues = {
        ]
       },
       "model": "minimax/minimax-m3.1-flash",
+      "asked_model": "minimax/minimax-m3.1-flash",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -4447,6 +4510,7 @@ export const SERVED: ServedValues = {
        "cache_read": 0,
        "cache_write": 0
       },
+      "tokens_total": 1200,
       "prefix": {
        "state": "cold",
        "share": 0.0,
@@ -5056,7 +5120,12 @@ export const SERVED: ServedValues = {
         "form": "level"
        },
        "n": 10,
-       "round": 0,
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "reelection": null,
        "sp_hash": "0000000000000002",
        "headline": "fitness",
        "level": {
@@ -5249,7 +5318,12 @@ export const SERVED: ServedValues = {
         "form": "level"
        },
        "n": 10,
-       "round": 0,
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "reelection": null,
        "sp_hash": "0000000000000002",
        "headline": "fitness",
        "level": {
@@ -5345,7 +5419,8 @@ export const SERVED: ServedValues = {
       "dataset_hash": "00000000000000000000000000000015",
       "size": 0
      },
-     "instrument_id": "00000000000000000000000000000015"
+     "instrument_id": "00000000000000000000000000000015",
+     "ranked_by": null
     },
     "earlier": [],
     "triggered": [],

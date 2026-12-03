@@ -2593,7 +2593,7 @@ def bench_counts_as_filed(leg: ServedLeg) -> Iterator[str]:
                 selected[row.campaign_id] = rows
             served = (reading.n, reading.n if member is None else member.n)
             if served != (len(rows), len(rows)):
-                yield f"{row.campaign_id} r{reading.round} filed {len(rows)} bench rows, served (arm, pair) {served}"
+                yield f"{row.campaign_id} {reading.arm.label} filed {len(rows)} bench rows, served (arm, pair) {served}"
     for contrast in [contrast for table in tables for contrast in table.contrasts]:
         arms = [*contrast.a.replicates, *contrast.b.replicates]
         shared = set.intersection(*(selected[arm] for arm in arms))

@@ -92,7 +92,7 @@ export function benchLead(row: HeadToHeadRow | null): {
           }
         : {
             value: fmtMetric(level),
-            band: `${s.headline} ${fmtBand(level) ?? PLACEHOLDER} · ${s.n}/${bench.bench_size} rows`,
+            band: `${s.arm.label}${s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`}: ${s.headline} ${fmtBand(level) ?? PLACEHOLDER} · ${s.n}/${bench.bench_size} rows`,
           },
     lift:
       lift === null

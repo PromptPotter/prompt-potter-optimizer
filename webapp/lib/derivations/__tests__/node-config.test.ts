@@ -3,7 +3,6 @@ import {
   applyFlatEdits,
   configRows,
   descriptionSubtree,
-  effortLadder,
   nodeLockPatch,
   parseParam,
   nodeOverlayPatch,
@@ -12,7 +11,6 @@ import {
   type ConfigRow,
 } from "../node-config";
 import {
-  type ModelCapability,
   SCHEMA_DESCRIPTION_PREFIX as DESCRIPTION_PREFIX,
   type NodeConfigParam,
 } from "@/lib/api/types";
@@ -429,55 +427,6 @@ describe("overlayEdits + applyFlatEdits", () => {
 
   it("leaves the seed alone with nothing edited", () => {
     expect(applyFlatEdits(seed, new Map())).toBe(seed);
-  });
-});
-
-describe("effortLadder", () => {
-  const caps = (over: Partial<ModelCapability>): ModelCapability => ({
-    model: "m",
-    provider: "",
-    reasoning_efforts: null,
-    reasoning_note: "",
-    unsupported_params: null,
-    indistinct_efforts: null,
-    refused_efforts: [],
-    source: "unknown",
-    display_name: "",
-    context_length: null,
-    max_output_tokens: null,
-    input_usd_per_mtok: null,
-    output_usd_per_mtok: null,
-    modality: "",
-    fetched_at: "",
-    ...over,
-  });
-  const effort = row({
-    key: "reasoning_effort",
-    role: "effort",
-    kind: "enum",
-    options: ["low", "medium"],
-  });
-
-  it("replaces the node's list — WIDER is the point, not only narrower", () => {
-    expect(
-      effortLadder(
-        effort,
-        caps({ reasoning_efforts: ["none", "low", "medium", "high"] }),
-      ),
-    ).toEqual(["none", "low", "medium", "high"]);
-  });
-
-  it("falls back to the node's list when the model is UNKNOWN", () => {
-    expect(effortLadder(effort, caps({}))).toEqual(["low", "medium"]);
-    expect(effortLadder(effort, undefined)).toEqual(["low", "medium"]);
-  });
-
-  it("leaves every other axis alone", () => {
-    const model = row({ key: "model", kind: "model", options: ["a", "b"] });
-    expect(effortLadder(model, caps({ reasoning_efforts: ["high"] }))).toEqual([
-      "a",
-      "b",
-    ]);
   });
 });
 

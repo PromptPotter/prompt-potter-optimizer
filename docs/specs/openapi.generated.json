@@ -1344,6 +1344,32 @@
         "title": "ArmsHold",
         "type": "object"
       },
+      "AxisValue": {
+        "additionalProperties": false,
+        "properties": {
+          "inert": {
+            "description": "The node's model answers this axis and refuses the value: listed, never run",
+            "title": "Inert",
+            "type": "boolean"
+          },
+          "user_added": {
+            "description": "Neither the declaration nor the node's model offers it: the campaign added it",
+            "title": "User Added",
+            "type": "boolean"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "inert",
+          "user_added"
+        ],
+        "title": "AxisValue",
+        "type": "object"
+      },
       "BackendHealthResponse": {
         "additionalProperties": false,
         "properties": {
@@ -1695,6 +1721,10 @@
         "additionalProperties": false,
         "description": "One individual's bench pass, read under a named scorer.",
         "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/ArmName",
+            "description": "The arm graded, as its pass names it; round 0 is the origin."
+          },
           "composite": {
             "anyOf": [
               {
@@ -1742,10 +1772,16 @@
             "title": "N",
             "type": "integer"
           },
-          "round": {
-            "description": "The round whose selection this is; 0 is the origin.",
-            "title": "Round",
-            "type": "integer"
+          "reelection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reelection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a layer re-elected `arm` onto its round after its selector closed it: who, and why. Null on an arm its selector picked."
           },
           "sp_hash": {
             "description": "The searchpoint scored — the archive's `prompt_fields_id`.",
@@ -1757,7 +1793,8 @@
           "fitness",
           "composite",
           "n",
-          "round",
+          "arm",
+          "reelection",
           "sp_hash",
           "headline",
           "level"
@@ -6622,13 +6659,13 @@
           "deciding_pair": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ReadPair"
+                "$ref": "#/components/schemas/PairedReading"
               },
               {
                 "type": "null"
               }
             ],
-            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on; on a re-election, `leading` over the arm the line stood on, on the cells both hold. Null where the selector banks none."
+            "description": "The reading the round was decided on: `leading` (`b`) over `parent` (`a`) on the cells its selector paired them on; on a re-election, `leading` over the arm the line stood on, on the cells both hold; `ranked` where its selector ranked its arms by its own rule, which it names. Null where the selector banks none."
           },
           "electable": {
             "title": "Electable",
@@ -11695,6 +11732,11 @@
         "additionalProperties": false,
         "description": "One optimizer node's call in one round: what it was asked, what it answered and what that cost.",
         "properties": {
+          "asked_model": {
+            "description": "The model the call asked for, its routing suffix kept: `config`'s, else the provider's echo; empty where neither names one",
+            "title": "Asked Model",
+            "type": "string"
+          },
           "config": {
             "additionalProperties": true,
             "description": "The config the call ASKED for — the only place a model's routing suffix survives.",
@@ -11764,6 +11806,18 @@
             "title": "Timestamp",
             "type": "string"
           },
+          "tokens_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`usage`'s input and output tokens summed; null where the provider reported none",
+            "title": "Tokens Total"
+          },
           "usage": {
             "anyOf": [
               {
@@ -11781,7 +11835,9 @@
           "timestamp",
           "config",
           "model",
+          "asked_model",
           "usage",
+          "tokens_total",
           "prefix",
           "duration_s",
           "finish_reason",
@@ -11798,6 +11854,14 @@
         "additionalProperties": false,
         "description": "One param a node carries, in the COMPLETE per-node list a reader sums `movable_by` over.\n\n`kind` names the surface that owns it: `model`/`enum` a select, `number`/`bool`/`string` a typed\ninput, `prompt` the prompt editor's, `description` one output-schema field's prose, `nested`\nstructured text that is still renderable.\n`movable_by` names the agents that may move it now; the empty list is the only true lock, and\nchanging it costs a fork.\n`never_axis` says it could never be an axis (`cost_lever`: a billing key; `schema_owned`: the\nstructured-output contract); `held` says this campaign closed an axis the dataset offered,\nreversibly. `model` is in neither: an ordinary axis.",
         "properties": {
+          "axis": {
+            "description": "A `model`/`enum` row's values in drawing order, what the node runs first, each flagged against its node's served model (`with_axes`); empty on every other kind",
+            "items": {
+              "$ref": "#/components/schemas/AxisValue"
+            },
+            "title": "Axis",
+            "type": "array"
+          },
           "declared": {
             "description": "The value the manifest declares — a campaign's floor",
             "title": "Declared"
@@ -11859,6 +11923,12 @@
             ],
             "title": "Kind",
             "type": "string"
+          },
+          "lockable": {
+            "description": "SERVED: a free value a lock holds at origin or opens to tuning, one row at a time; an axis locks by its ticks, a prompt in the prompt editor, a never-axis never",
+            "readOnly": true,
+            "title": "Lockable",
+            "type": "boolean"
           },
           "maximum": {
             "anyOf": [
@@ -11978,7 +12048,8 @@
         "required": [
           "key",
           "kind",
-          "pickable"
+          "pickable",
+          "lockable"
         ],
         "title": "NodeConfigParam",
         "type": "object"
@@ -12104,6 +12175,15 @@
             "title": "Contract",
             "type": "array"
           },
+          "editable_types": {
+            "description": "SERVED: the JSON types an authored field may take, in the order an editor offers them; an authored contract of any other is refused",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "title": "Editable Types",
+            "type": "array"
+          },
           "fields": {
             "items": {
               "type": "string"
@@ -12118,7 +12198,8 @@
           }
         },
         "required": [
-          "contract"
+          "contract",
+          "editable_types"
         ],
         "title": "NodeOutputSchema",
         "type": "object"
@@ -12158,10 +12239,25 @@
             "title": "Agents",
             "type": "array"
           },
+          "descriptions": {
+            "description": "Its output schema's described fields",
+            "title": "Descriptions",
+            "type": "integer"
+          },
+          "descriptions_open": {
+            "description": "Those of `descriptions` the search may tune",
+            "title": "Descriptions Open",
+            "type": "integer"
+          },
           "held": {
             "default": false,
             "title": "Held",
             "type": "boolean"
+          },
+          "lockable": {
+            "description": "The node's lockable params but its output descriptions: what its one params lock holds or opens",
+            "title": "Lockable",
+            "type": "integer"
           },
           "open": {
             "title": "Open",
@@ -12170,6 +12266,11 @@
           "openable": {
             "title": "Openable",
             "type": "integer"
+          },
+          "params_locked": {
+            "description": "Every one of `lockable` is held at origin; false where there is none",
+            "title": "Params Locked",
+            "type": "boolean"
           },
           "state": {
             "enum": [
@@ -12185,7 +12286,11 @@
         "required": [
           "open",
           "openable",
-          "state"
+          "state",
+          "lockable",
+          "params_locked",
+          "descriptions",
+          "descriptions_open"
         ],
         "title": "NodeReach",
         "type": "object"
@@ -13622,6 +13727,7 @@
             "pass_stopped": "#/components/schemas/UnreadPair",
             "past_tolerance": "#/components/schemas/UnreadPair",
             "pending": "#/components/schemas/UnreadPair",
+            "ranked": "#/components/schemas/UnreadPair",
             "read": "#/components/schemas/ReadPair",
             "run_failed": "#/components/schemas/UnreadPair",
             "same_individual": "#/components/schemas/UnreadPair",
@@ -14827,6 +14933,7 @@
           "under_two_cells",
           "no_selection",
           "same_individual",
+          "ranked",
           "run_failed",
           "scope_differs",
           "measurand_differs",
@@ -15655,6 +15762,17 @@
             "title": "Improved",
             "type": "integer"
           },
+          "reelection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reelection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a layer re-elected `selection` onto the round that picked it last; null where that round's selector picked it."
+          },
           "rounds_closed": {
             "description": "Rounds closed AFTER the origin — the unit a rounds cap counts.",
             "title": "Rounds Closed",
@@ -15718,6 +15836,7 @@
         "required": [
           "rounds_without_advance",
           "selection",
+          "reelection",
           "changes",
           "vs_origin",
           "vs_previous_pick",
@@ -16732,7 +16851,7 @@
                 "type": "null"
               }
             ],
-            "description": "The reading the round was decided on, worded (`ReadPair.decided_text`); null where its selector decides on no pair.",
+            "description": "The reading the round was decided on, worded (`decided_text`): its pair, or the rule a ranking selector ranked by; null where its selector banks no reading.",
             "title": "Decided On"
           },
           "ending": {
@@ -18487,6 +18606,18 @@
             ],
             "title": "Instrument Id"
           },
+          "ranked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The selector whose rule ranked the round's arms, where `state` is `ranked`.",
+            "title": "Ranked By"
+          },
           "scope": {
             "$ref": "#/components/schemas/RoleScope"
           },
@@ -18509,6 +18640,7 @@
               "under_two_cells",
               "no_selection",
               "same_individual",
+              "ranked",
               "run_failed",
               "scope_differs",
               "measurand_differs",

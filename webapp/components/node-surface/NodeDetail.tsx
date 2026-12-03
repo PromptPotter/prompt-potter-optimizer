@@ -377,16 +377,17 @@ function CallRun({
   const { arms } = useRound(variants ? (viewed?.path ?? null) : null, round);
   const prefix = block?.prefix;
 
-  // The ask carries the routing suffix; OpenRouter echoes `block.model` bare, dropping `:nitro`.
-  const asked = block?.config["model"];
-  const model = (typeof asked === "string" ? asked : block?.model) || "";
-
   const chips = [
-    { label: "model", value: model },
+    // Served: the ask keeps the routing suffix an echo drops (`:nitro`).
+    { label: "model", value: block?.asked_model ?? "" },
     { label: "dur", value: block ? fmtSecs(block.duration_s) : "" },
     {
       label: "tokens",
-      value: usage ? `${usage.input}in / ${usage.output}out / ${usage.input + usage.output}t` : "",
+      value: !block
+        ? ""
+        : usage && block.tokens_total !== null
+          ? `${usage.input}in / ${usage.output}out / ${block.tokens_total}t`
+          : "not reported",
     },
     // Never labelled "cached": app-wide that means OUR archive answered, the opposite fact.
     {

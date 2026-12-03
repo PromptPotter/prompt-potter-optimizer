@@ -821,6 +821,10 @@
         "additionalProperties": false,
         "description": "One individual's bench pass, read under a named scorer.",
         "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/ArmName",
+            "description": "The arm graded, as its pass names it; round 0 is the origin."
+          },
           "composite": {
             "anyOf": [
               {
@@ -868,10 +872,16 @@
             "title": "N",
             "type": "integer"
           },
-          "round": {
-            "description": "The round whose selection this is; 0 is the origin.",
-            "title": "Round",
-            "type": "integer"
+          "reelection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Reelection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where a layer re-elected `arm` onto its round after its selector closed it: who, and why. Null on an arm its selector picked."
           },
           "sp_hash": {
             "description": "The searchpoint scored — the archive's `prompt_fields_id`.",
@@ -883,7 +893,8 @@
           "fitness",
           "composite",
           "n",
-          "round",
+          "arm",
+          "reelection",
           "sp_hash",
           "headline",
           "level"
@@ -2772,14 +2783,14 @@
           "deciding_pair": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/ReadPair"
+                "$ref": "#/components/schemas/PairedReading"
               },
               {
                 "type": "null"
               }
             ],
             "default": null,
-            "description": "`leading` (`b`) over `parent` (`a`) on the cells its selector paired them on: the reading the round was decided on; on a re-election, `leading` over the arm the line stood on, on the cells both hold. Null where the selector banks none."
+            "description": "The reading the round was decided on: `leading` (`b`) over `parent` (`a`) on the cells its selector paired them on; on a re-election, `leading` over the arm the line stood on, on the cells both hold; `ranked` where its selector ranked its arms by its own rule, which it names. Null where the selector banks none."
           },
           "electable": {
             "title": "Electable",
@@ -4869,6 +4880,15 @@
             "title": "Contract",
             "type": "array"
           },
+          "editable_types": {
+            "description": "SERVED: the JSON types an authored field may take, in the order an editor offers them; an authored contract of any other is refused",
+            "items": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "title": "Editable Types",
+            "type": "array"
+          },
           "fields": {
             "items": {
               "type": "string"
@@ -4883,7 +4903,8 @@
           }
         },
         "required": [
-          "contract"
+          "contract",
+          "editable_types"
         ],
         "title": "NodeOutputSchema",
         "type": "object"
@@ -5593,6 +5614,7 @@
             "pass_stopped": "#/components/schemas/UnreadPair",
             "past_tolerance": "#/components/schemas/UnreadPair",
             "pending": "#/components/schemas/UnreadPair",
+            "ranked": "#/components/schemas/UnreadPair",
             "read": "#/components/schemas/ReadPair",
             "run_failed": "#/components/schemas/UnreadPair",
             "same_individual": "#/components/schemas/UnreadPair",
@@ -7027,6 +7049,7 @@
           "under_two_cells",
           "no_selection",
           "same_individual",
+          "ranked",
           "run_failed",
           "scope_differs",
           "measurand_differs",
@@ -9377,6 +9400,19 @@
             ],
             "title": "Instrument Id"
           },
+          "ranked_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The selector whose rule ranked the round's arms, where `state` is `ranked`.",
+            "title": "Ranked By"
+          },
           "scope": {
             "$ref": "#/components/schemas/RoleScope"
           },
@@ -9399,6 +9435,7 @@
               "under_two_cells",
               "no_selection",
               "same_individual",
+              "ranked",
               "run_failed",
               "scope_differs",
               "measurand_differs",

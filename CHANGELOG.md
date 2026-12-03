@@ -8,6 +8,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Every round says which rule crowned it**: CAPO, GEPA and LEVI file the ranking they decided by, an arm that walked short of its own rows ranks partial (never ahead of a full one), and a held-out reading names the arm it graded and whether a layer re-elected it.
+- **A campaign's views stand while another campaign runs**: evidence, cells and the dashboard re-read only when their own campaign writes, the live feed no longer walks every store for sandboxes, and the launch panel re-reads only on a change to the account.
+- **The node surface shows what the server decided**: each config value's flags and the node's lock, the model a node actually asked and its token total, an authored output contract closed by the server, and an invalid arm's words.
 - **A launch that cannot run is refused before it spends**: a model's refused effort levels live in the model catalogue alone, and an optimizer is never sent one (CAPO, GEPA and LEVI no longer pin `none`); a walk asking more rows per pass than the search split holds, and a model id no provider lists, are refused at launch with the nearest listed id; a crossed CAPO child keeps the examples its parents hold.
 - **The candidates tree says how each arm ended**: a refused arm reads "refused", not "eliminated"; a fork names what started it and which way it went; a lane's rounds, a sample seen in every round and the arms still running come from the server; a lens shift names its arms; a short walk's node shows n of N, and the overlap line holds even when older rounds are folded away.
 - **A campaign's page leads with its dataset and model**: the masthead's first line names the dataset and the model ids the run resolved, and holds them whole on a phone. A fork shows the leader it inherited and compares it with the origin; an L4 inner campaign has its own address; the files pane names the cycle it shows.

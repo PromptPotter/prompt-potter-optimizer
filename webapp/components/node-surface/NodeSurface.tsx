@@ -2,6 +2,7 @@ import {
   type CapabilityMenu,
   type DraftPatch,
   type NodeOutputSchema,
+  type NodeReach,
   type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
   type PipelineViewNode,
@@ -106,6 +107,8 @@ export function NodeSurface({
     );
   const described = ofKind("description").map((p) => p.key);
   const tree: ContractTree = {
+    tuning: nodeId ? schema.reach?.[nodeId] : undefined,
+    types: ownOutput?.editable_types ?? [],
     authored,
     answers: nodeId ? authoredAnswerFields(overlay, nodeId) : undefined,
     locks: lockKeys ? locksOf("description", SCHEMA_DESCRIPTION_PREFIX) : undefined,
@@ -167,6 +170,9 @@ export function NodeSurface({
 type AuthorSchema = (schema: Record<string, unknown>, answers?: string[]) => void;
 
 interface ContractTree {
+  // Served (`NodeReach`): how many of the node's descriptions the search may tune.
+  tuning: NodeReach | undefined;
+  types: readonly string[];
   authored: Record<string, unknown> | undefined;
   answers: string[] | undefined;
   locks: Record<string, boolean> | undefined;
@@ -236,28 +242,27 @@ const STARTER = {
     reasoning: { type: "string", description: "" },
     answer: { type: "string", description: "" },
   },
-  required: ["reasoning", "answer"],
-  additionalProperties: false,
 };
 
 function SchemaAuthor({
+  tuning,
+  types,
   authored,
   answers,
   locks,
   onLock,
   onAuthor,
 }: Omit<ContractTree, "onAuthor"> & { onAuthor: AuthorSchema }) {
-  const fields = Object.values(locks ?? {});
-  const open = fields.filter((locked) => !locked).length;
+  const open = tuning?.descriptions_open ?? 0;
   return (
     <div className="node-output-schema">
       <div className="schema-head">
         <span className="node-output-title">Structured output</span>
-        {onLock && fields.length > 0 ? (
+        {onLock && tuning && tuning.descriptions > 0 ? (
           <>
             <LockButton locked={open === 0} readOnly={false} onClick={() => onLock("", open > 0)} />
             <small className="config-hint">
-              {open}/{fields.length} descriptions tunable
+              {open}/{tuning.descriptions} descriptions tunable
             </small>
           </>
         ) : null}
@@ -266,6 +271,7 @@ function SchemaAuthor({
         <SchemaTreeEditor
           schema={authored}
           answers={answers}
+          types={types}
           locks={onLock ? locks : undefined}
           onLock={onLock}
           onChange={onAuthor}

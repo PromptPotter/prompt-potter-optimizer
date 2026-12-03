@@ -1,35 +1,16 @@
 import { useState } from "react";
 import { SegmentedControl } from "@/components/ui";
 import { promptFieldLabel } from "@/lib/derivations";
-import type { ServedArm } from "@/lib/api/types";
+import type { L1Edit, L1Variant, ServedArm } from "@/lib/api/types";
 import { fmtSampleTag, fmtValue } from "@/lib/format";
 
-// One edit on a prompt field of the parent: `anchor` a verbatim span of its text.
-interface Edit {
-  at?: string;
-  op?: string;
-  anchor?: string;
-  text?: string;
-}
-
-// The LLM's output as the audit twin banked it, not a served model: read defensively.
-interface Variant {
-  evidence_grounding?: { row?: number | null; citation?: string } | null;
-  mechanism?: string | null;
-  targets_rows?: number[] | null;
-  edits?: Edit[] | null;
-  pipeline_overlay?: Record<string, unknown> | null;
-  // Per prompt node: its shots as demo-pool ids.
-  shots?: Record<string, unknown> | null;
-}
-
-function shotLoci(v: Variant): Record<string, unknown> {
+function shotLoci(v: L1Variant): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [node, ids] of Object.entries(v.shots ?? {})) out[`${node}.shots`] = ids;
+  for (const [node, ids] of Object.entries(v.shots)) out[`${node}.shots`] = ids;
   return out;
 }
 
-function Edits({ edits }: { edits: Edit[] }) {
+function Edits({ edits }: { edits: L1Edit[] }) {
   if (edits.length === 0) return null;
   return (
     <div className="l1v-block">
@@ -38,7 +19,7 @@ function Edits({ edits }: { edits: Edit[] }) {
         {edits.map((e, i) => (
           <div key={i} className="l1v-field">
             <dt>
-              {e.at ? locusLabel(e.at) : "?"} · {e.op ?? "?"}
+              {locusLabel(e.at)} · {e.op}
             </dt>
             <dd>
               {e.anchor ? <blockquote className="l1v-cite">{e.anchor}</blockquote> : null}
@@ -56,10 +37,11 @@ function locusLabel(key: string): string {
   return dot < 0 ? promptFieldLabel(key) : `${key.slice(0, dot)} · ${promptFieldLabel(key.slice(dot + 1))}`;
 }
 
-export function variantsOf(response: unknown): Variant[] | null {
+// The node's banked response is per-schema (`NodeOutput.response`); `l1_generate`'s is generated.
+export function variantsOf(response: unknown): L1Variant[] | null {
   if (!response || typeof response !== "object") return null;
-  const v = (response as Record<string, unknown>).variants;
-  return Array.isArray(v) ? (v as Variant[]) : null;
+  const v = (response as { variants?: unknown }).variants;
+  return Array.isArray(v) ? (v as L1Variant[]) : null;
 }
 
 function Overrides({ title, map }: { title: string; map: Record<string, unknown> | null | undefined }) {
@@ -86,7 +68,7 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   );
 }
 
-export function L1Variants({ variants, arms }: { variants: Variant[]; arms: ServedArm[] }) {
+export function L1Variants({ variants, arms }: { variants: L1Variant[]; arms: ServedArm[] }) {
   // Index is the key: a variant's POSITION mints its candidate label (`C{round}.{idx}`).
   const [pick, setPick] = useState("0");
   // A pick past a shrunk list reads its last variant, the one the control shows lit.
@@ -133,14 +115,14 @@ export function L1Variants({ variants, arms }: { variants: Variant[]; arms: Serv
         </div>
       )}
 
-      {shown.targets_rows && shown.targets_rows.length > 0 && (
+      {shown.targets_rows.length > 0 && (
         <div className="l1v-block">
           <span className="l1v-block-head">Targets rows</span>
           <p className="l1v-targets">{shown.targets_rows.map((id) => fmtSampleTag(id)).join(" ")}</p>
         </div>
       )}
 
-      <Edits edits={shown.edits ?? []} />
+      <Edits edits={shown.edits} />
       <Overrides title="Shot changes" map={shotLoci(shown)} />
       <Overrides title="Param changes" map={shown.pipeline_overlay} />
     </section>

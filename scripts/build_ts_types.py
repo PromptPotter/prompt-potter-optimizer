@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from promptpotter.application.cycle_reads import FEED_SUBJECT_HEADER, FEED_VERSIONS_HEADER
 from promptpotter.application.maintenance.landing import check_every_treatment
+from promptpotter.application.optimizers.potter.dispatch.schemas import L1Variant
 from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.bank import SAMPLE_TAG_DIGITS
@@ -52,7 +53,8 @@ def _served_roots() -> list[typing.Any]:
             # FastAPI sets `response_model` on the instance outside `APIRoute`'s declared attributes.
             if answer := vars(route)["response_model"]:
                 roots.append(answer)
-    return roots
+    # The audit's `l1_generate` response rides `NodeOutput.response` untyped: its shape is this.
+    return [*roots, L1Variant]
 
 
 REPO = PACKAGE_ROOT.parent

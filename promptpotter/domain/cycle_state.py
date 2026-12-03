@@ -218,19 +218,13 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
             held = held._replace(final=record)
         case CycleSupersededRecord():
             held = held._replace(superseded_by=record.successor_cycle_id)
-        case ArmActRecord():
-            if not record.act.babysits:
-                return held
         case SpawnedRecord():
             held = held._replace(spawned_by=record.spawned_by)
-        case PhaseRecord():
-            if _init_formula(record) is None:
-                return held
-        case RoundClosedRecord():
+        case ArmActRecord() | PhaseRecord() | RoundClosedRecord():
             pass
         case _:
             assert_never(record)
-    return held._replace(updated_at=record.timestamp)
+    return held
 
 
 class StandingArm(NamedTuple):
@@ -548,8 +542,11 @@ class CycleState:
         self._ray.feed(self.at_offset, record, said)
         if isinstance(record, PhaseRecord) and (formula := _init_formula(record)) is not None:
             self.formula = formula
-        if isinstance(record, _FACTS):
-            self.facts = _fact(self.facts, cast("_CycleFact", record))
+        # A cycle's last moment is its newest record's, whichever fold takes it.
+        facts = self.facts._replace(updated_at=record.timestamp)
+        self.facts = (
+            _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
+        )
         if isinstance(record, ArmActRecord) and record.act.babysits:
             self._intervene()
         if isinstance(record, _LIMITS):
@@ -1083,7 +1080,7 @@ BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReadi
     lambda held, own, _: (
         held
         | {
-            (view.reading.round, view.verification.arm.key): view.reading
+            (view.reading.arm.round, view.reading.arm.key): view.reading
             for view in own
             if view.verification.kind == MeasurementRole.BENCH
             and isinstance(view.reading, BenchReading)

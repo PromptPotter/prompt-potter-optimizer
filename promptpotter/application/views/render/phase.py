@@ -28,7 +28,7 @@ from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
-from promptpotter.domain.paired_reading import CoverageState, Estimate, level_text
+from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair, level_text
 from promptpotter.domain.phases import (
     STOP_REASON_INFO,
     PauseCause,
@@ -134,7 +134,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     # The pair the round was decided on: its interval separates a resolved round from one that
     # resolved nothing, which read the same point.
     election = round_result.election
-    if election is not None and (pair := election.deciding_pair) is not None:
+    if election is not None and isinstance(pair := election.deciding_pair, ReadPair):
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
         verdict = (
             "clears 0"

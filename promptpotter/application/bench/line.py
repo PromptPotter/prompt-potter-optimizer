@@ -64,6 +64,7 @@ from promptpotter.domain.cycle_state import (
     wall_clock_of,
 )
 from promptpotter.domain.fitness_fold import cell_channels_of, level_band
+from promptpotter.domain.origin_panel import Reelection
 from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
@@ -143,11 +144,12 @@ def _read_pass(
     bench_pass: BenchPass,
     scorer: Scorer,
     *,
+    reelection: Reelection | None,
     tolerance: int,
     refused: Collection[str],
 ) -> _PassReading:
     """A pass refused, stopped short, or past *tolerance* unscored rows, reads NOTHING, never a
-    level over fewer rows."""
+    level over fewer rows. *reelection* is its arm's round's (`Election.reelection`)."""
     expected = len(bench_pass.sample_keys)
     held_out = individual_cells([bench_pass.walk()], RoleScope.BENCH)
     sheet = walked_rows(stores, held_out, scorer).standing()
@@ -171,7 +173,8 @@ def _read_pass(
     )
     reading = BenchReading.read(
         own,
-        round=bench_pass.arm.round,
+        arm=bench_pass.arm,
+        reelection=reelection,
         sp_hash=bench_pass.sp_hash,
         headline=BENCH_HEADLINE,
     )
@@ -214,17 +217,25 @@ def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
     return max(spent, cap + spent - sum(1 for rr in spans[-1].rounds if rr.round > 0))
 
 
-def _adopted(rr: Round) -> tuple[int, Concluded] | None:
+class _Adopted(NamedTuple):
+    arm: ArmName
+    head: Concluded
+    # Its round's, where a layer re-elected it there (`Election.reelection`).
+    reelection: Reelection | None
+
+
+def _adopted(rr: Round) -> _Adopted | None:
     if rr.election is None or rr.election.selected is None:
         return None
     head = rr.head
     assert head is not None, "a round that selected ends on the arm it selected"
-    return rr.round, head
+    arm = ArmName(key=ArmKey(head.individual.id), round=rr.round, label=head.label)
+    return _Adopted(arm, head, rr.election.reelection)
 
 
-def _stood_on(spans: Sequence[LineSpan]) -> list[tuple[int, Concluded] | None]:
+def _stood_on(spans: Sequence[LineSpan]) -> list[_Adopted | None]:
     """What each round the line spent stood on, oldest first: its adopting round and arm, ``None`` the origin."""
-    stood: list[tuple[int, Concluded] | None] = []
+    stood: list[_Adopted | None] = []
     for span in spans:
         held = None
         for rr in span.rounds:
@@ -232,10 +243,6 @@ def _stood_on(spans: Sequence[LineSpan]) -> list[tuple[int, Concluded] | None]:
             if spent_on_line(rr.round, span.cut_round):
                 stood.append(held)
     return stood
-
-
-def _standing(spans: Sequence[LineSpan], origin: str) -> list[str]:
-    return [origin if held is None else held[1].individual.id for held in _stood_on(spans)]
 
 
 def read_curve(
@@ -250,13 +257,17 @@ def read_curve(
     if passes is None:
         return None
     origin = passes.origin.arm.key
-    spent = _standing(spans, origin)
+    stood = _stood_on(spans)
+    spent = [origin if held is None else held.arm.key for held in stood]
     standing = [*spent, *[spent[-1] if spent else origin] * (budget - len(spent))]
+    marks = {held.arm.key: held.reelection for held in stood if held is not None}
     read = partial(
         _read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused
     )
     reads = {
-        key: None if (taken := passes.pass_of(key)) is None else read(taken)
+        key: None
+        if (taken := passes.pass_of(key)) is None
+        else read(taken, reelection=marks.get(key))
         for key in dict.fromkeys([origin, *standing])
     }
     state = next(
@@ -293,7 +304,7 @@ def read_curve(
         else None
     )
 
-    def level(key: str) -> float | None:
+    def level(key: ArmKey) -> float | None:
         held = reads[key]
         reading = None if held is None else held.reading
         return None if reading is None or reading.level is None else reading.level.value
@@ -465,14 +476,18 @@ def _grade_line(stores: Stores, passes: BenchPasses, scorer: Scorer, line: Bench
         _read_pass, stores, scorer=scorer, tolerance=passes.tolerance, refused=passes.refused
     )
     member = partial(_bench_member, (line.hop,), instrument_id=instrument_id)
-    origin = read(passes.origin)
+    origin = read(passes.origin, reelection=None)
     a = member(origin)
     standing = line.run.selection if line.run.rounds_closed else None
     selected_pass = None if standing is None else passes.pass_of(standing.key)
     if selected_pass is None:
         return _Graded(origin, None, (a, None), None)
     # One pass read twice is one member: the pair says `same_individual`, never a 0.0 lift.
-    selected = origin if selected_pass == passes.origin else read(selected_pass)
+    selected = (
+        origin
+        if selected_pass == passes.origin
+        else read(selected_pass, reelection=line.run.reelection)
+    )
     b = member(selected)
     if a is None or b is None:
         return _Graded(origin, selected, (a, b), None)
@@ -499,12 +514,14 @@ async def score_on_bench(
     label: str,
     round_num: int,
 ) -> BenchPass:
-    """A run stop escapes once the pass it cut is graded on the cells it held."""
+    """A run stop escapes once the pass it cut is graded on the cells it held; an arm no layer
+    re-elected (the origin's pass)."""
     taken, stop = await _send_on_bench(
         session,
         search_point,
         arm=ArmName(key=ArmKey(individual_id), round=round_num, label=label),
         subject=subject,
+        reelection=None,
     )
     if stop is not None:
         raise stop
@@ -517,6 +534,7 @@ async def _send_on_bench(
     *,
     arm: ArmName,
     subject: BenchSubject,
+    reelection: Reelection | None,
 ) -> tuple[BenchPass, BaseException | None]:
     """The pass, and the run stop that cut it: a stopped pass is graded here, a whole one by its caller."""
     # No `round=` on the bracket: it would move the dashboard's round back to the one being graded.
@@ -557,7 +575,7 @@ async def _send_on_bench(
         )
         taken = _bench_pass(session, enter.sp_hash, arm, walk.sheet.addresses(), stop, reads_before)
         if halt is not None:
-            graded(session, taken, subject=subject)
+            graded(session, taken, subject=subject, reelection=reelection)
         return taken, halt
 
 
@@ -587,6 +605,7 @@ def graded(
     bench_pass: BenchPass,
     *,
     subject: BenchSubject,
+    reelection: Reelection | None,
     reserve: Budget | None = None,
     refusal: str | None = None,
 ) -> None:
@@ -597,6 +616,7 @@ def graded(
         session.store,
         bench_pass,
         session.state.scoring.scorer,
+        reelection=reelection,
         tolerance=tolerance,
         refused=() if refusal is None else (bench_pass.arm.key,),
     )
@@ -616,16 +636,15 @@ def graded(
 
 def _adoptions(
     session: Session, rounds: Sequence[Round], *, origin: str, trigger: BenchTrigger
-) -> dict[str, tuple[ArmName, Concluded]]:
+) -> dict[str, _Adopted]:
     """The final selection first, then under `every_adoption` each other one its line stood on, latest first; never the origin."""
     adopting = [_adopted(declared_selection(rounds))]
     if trigger == "every_adoption":
         spans = line_spans(session.store, session.state.scoring.scorer, session.hop)
         adopting += reversed(_stood_on(spans))
-    roster: dict[str, tuple[ArmName, Concluded]] = {}
-    for rnd, head in filter(None, adopting):
-        arm = ArmName(key=ArmKey(head.individual.id), round=rnd, label=head.label)
-        roster.setdefault(head.individual.id, (arm, head))
+    roster: dict[str, _Adopted] = {}
+    for held in filter(None, adopting):
+        roster.setdefault(held.arm.key, held)
     roster.pop(origin, None)
     return roster
 
@@ -673,15 +692,15 @@ async def bench_selection(
     adopted = _adoptions(session, rounds, origin=origin.arm.key, trigger=trigger)
     # Every member rebuilds before any sends: a moved searchpoint banks its member's pass refused,
     # unspent, and the rest of the roster is graded.
-    roster: dict[str, tuple[ArmName, JobSearchPoint]] = {}
-    for key, (arm, head) in adopted.items():
+    roster: dict[str, tuple[ArmName, JobSearchPoint, Reelection | None]] = {}
+    for key, (arm, head, reelection) in adopted.items():
         try:
-            roster[key] = (arm, points.measured(head))
+            roster[key] = (arm, points.measured(head), reelection)
         except BankedSearchPointError as exc:
             refused = _bench_pass(session, head.sp_hash, arm, [], None, _reads_before(session))
-            graded(session, refused, subject="selected", refusal=str(exc))
+            graded(session, refused, subject="selected", reelection=reelection, refusal=str(exc))
             banked = banked.with_selection(refused, str(exc))
-    for key, (arm, sp) in roster.items():
+    for key, (arm, sp, reelection) in roster.items():
         held = banked.pass_of(key)
         if held is not None and held.answers(
             session.bound_resolution.chain.sp_hash(sp.pipeline_params),
@@ -689,9 +708,11 @@ async def bench_selection(
             session.state.scoring.scorer.id,
         ):
             continue
-        taken, stop = await _send_on_bench(session, sp, arm=arm, subject="selected")
+        taken, stop = await _send_on_bench(
+            session, sp, arm=arm, subject="selected", reelection=reelection
+        )
         if stop is None:
-            graded(session, taken, subject="selected")
+            graded(session, taken, subject="selected", reelection=reelection)
         elif STOP_REASON_INFO[run_end(stop).reason].outcome is StopOutcome.PAUSED:
             raise stop
         banked = banked.with_selection(taken, None)
@@ -807,6 +828,7 @@ async def bench_origin(
         session,
         passes.origin,
         subject="origin",
+        reelection=None,
         reserve=Budget.amount(passes.reserve_usd, passes.reserve_tokens),
     )
     return passes
@@ -842,6 +864,7 @@ def live_cycle_run(
         pass_open=attached and LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold),
         ending=ending,
         selection=None if standing is None else standing.selection,
+        reelection=None if standing is None else standing.reelection,
         rounds_closed=0 if standing is None else standing.rounds_closed,
     )
 

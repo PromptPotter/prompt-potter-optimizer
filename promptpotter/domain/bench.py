@@ -8,6 +8,7 @@ from typing import Literal, NamedTuple, Self
 from pydantic import Field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
+from promptpotter.domain.origin_panel import Reelection
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -179,7 +180,11 @@ class OwnLevel(FrozenModel):
 class BenchReading(OwnLevel):
     """One individual's bench pass, read under a named scorer."""
 
-    round: int = Field(description="The round whose selection this is; 0 is the origin.")
+    arm: ArmName = Field(description="The arm graded, as its pass names it; round 0 is the origin.")
+    reelection: Reelection | None = Field(
+        description="Where a layer re-elected `arm` onto its round after its selector closed it: "
+        "who, and why. Null on an arm its selector picked."
+    )
     sp_hash: str = Field(description="The searchpoint scored — the archive's `prompt_fields_id`.")
     headline: BenchColumn = Field(description="Which column the headline reads.")
     level: Estimate | None = Field(
@@ -188,9 +193,18 @@ class BenchReading(OwnLevel):
     )
 
     @classmethod
-    def read(cls, own: OwnLevel, *, round: int, sp_hash: str, headline: BenchColumn) -> Self:
+    def read(
+        cls,
+        own: OwnLevel,
+        *,
+        arm: ArmName,
+        reelection: Reelection | None,
+        sp_hash: str,
+        headline: BenchColumn,
+    ) -> Self:
         return cls(
-            round=round,
+            arm=arm,
+            reelection=reelection,
             sp_hash=sp_hash,
             headline=headline,
             level=own.of(headline),
@@ -198,6 +212,12 @@ class BenchReading(OwnLevel):
             composite=own.composite,
             n=own.n,
         )
+
+    @property
+    def graded_text(self) -> str:
+        """THE wording of whom it graded: its arm, and who re-elected it there."""
+        stated = self.reelection
+        return self.arm.label + ("" if stated is None else f", re-elected by {stated.by.display}")
 
     @model_validator(mode="after")
     def _level_is_the_headline_column(self) -> Self:
@@ -224,6 +244,8 @@ class LiveCycleRun(NamedTuple):
     # ``RunStanding.selection``: the origin until a round selects, ``None`` until round 0 closes.
     selection: ArmName | None
     rounds_closed: int
+    # ``RunStanding.reelection``: how a layer re-elected `selection`, where one did.
+    reelection: Reelection | None
 
 
 class PassRefusal(StrEnum):

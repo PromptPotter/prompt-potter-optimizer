@@ -12,7 +12,6 @@ import { cx } from "@/lib/cx";
 import { fmtUnit, PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
-  effortLadder,
   flatConfigKey,
   parseParam,
   nodeOverlayPatch,
@@ -58,18 +57,21 @@ export function NodeConfigEditor(props: {
     onChange,
     keysAskedElsewhere,
   } = props;
-  const { read, config: declared, isSingleNode } = useNodeSchema(pipelineAt, scope);
+  const { read, config: declared, reach, isSingleNode } = useNodeSchema(pipelineAt, scope);
   const nodeId = node ?? "";
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));
   const [rows, setRows] = useState<ConfigRow[]>(base);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  // A press on the params lock a host files nowhere it re-reads (a fork's narrowing) shows till it lands.
+  const [lockPressed, setLockPressed] = useState(false);
   // The steer fork's seed lands async (`useRound`); an earlier edit must not mask it.
   const [prevBase, setPrevBase] = useState(base);
   if (base !== prevBase) {
     setPrevBase(base);
     setRows(base);
     setTouched(new Set());
+    setLockPressed(false);
   }
 
   const drawn = (r: ConfigRow) => r.kind !== "prompt" && !keysAskedElsewhere?.includes(r.key);
@@ -103,13 +105,15 @@ export function NodeConfigEditor(props: {
   const narrowChannel = onApply !== undefined || onNarrowing !== undefined;
   const canSetValue = onApply !== undefined || onChange !== undefined;
 
-  const lockable = (r: ConfigRow) =>
-    narrowChannel && drawn(r) && r.kind !== "model" && r.kind !== "enum" && !r.never_axis;
-  const freeValued = rows.filter(lockable);
-  const nodeLocked = freeValued.length > 0 && freeValued.every((r) => r.locked);
-  const toggleNodeLock = () => {
-    const next = rows.map((r) => (lockable(r) ? { ...r, locked: !nodeLocked } : r));
+  // Served (`NodeReach`): the node's one params lock, never a fold of the rows' ticks.
+  const tuning = node !== undefined ? reach?.[node] : undefined;
+  const paramsLocked = (tuning?.params_locked ?? false) !== lockPressed;
+  const toggleParamsLock = () => {
+    const next = rows.map((r) =>
+      r.lockable && r.kind !== "description" ? { ...r, locked: !paramsLocked } : r,
+    );
     setRows(next);
+    setLockPressed(!lockPressed);
     persist(next, touched);
   };
 
@@ -129,6 +133,7 @@ export function NodeConfigEditor(props: {
   };
 
   const { model: pickedModel, caps } = pickedRoute(rows, modelCapabilities);
+  const lockable = (r: ConfigRow) => narrowChannel && drawn(r) && r.lockable;
 
   return (
     <div className={cx("config-editor", compact && "is-compact")}>
@@ -146,7 +151,12 @@ export function NodeConfigEditor(props: {
             />
           );
         }
-        const { values, inert, userAdded } = axisMenu(r, caps);
+        // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
+        const served = r.axis.filter((a) => a.value !== r.text);
+        const added = r.allowed.filter((v) => v !== r.text && !r.axis.some((a) => a.value === v));
+        const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
+        const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
+        const userAdded = [...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added];
         // Only what the editor may OFFER; the verdict is `POST /campaigns/{id}/cycles/{id}/fork-preview`'s.
         const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
         const barred = values.filter((v) => !pickable.includes(v));
@@ -177,24 +187,24 @@ export function NodeConfigEditor(props: {
         );
       })}
 
-      {!isSingleNode && freeValued.length > 0 ? (
+      {!isSingleNode && narrowChannel && tuning && tuning.lockable > 0 ? (
         <div className="config-row config-node-row">
           <span className="config-label">Tuning</span>
           <HoverCard
             content={
-              nodeLocked
+              paramsLocked
                 ? "Every free-valued param on this node is held at its origin value. Click to let the optimizer tune them."
                 : "The optimizer may tune the unlocked params above. Click to hold them at origin."
             }
           >
             <button
               type="button"
-              className={cx("config-lock", nodeLocked && "is-locked")}
-              onClick={toggleNodeLock}
+              className={cx("config-lock", paramsLocked && "is-locked")}
+              onClick={toggleParamsLock}
               disabled={readOnly}
-              aria-pressed={nodeLocked}
+              aria-pressed={paramsLocked}
             >
-              {nodeLocked ? "🔒 Params locked" : "🔓 Params open"}
+              {paramsLocked ? "🔒 Params locked" : "🔓 Params open"}
             </button>
           </HoverCard>
         </div>
@@ -249,20 +259,6 @@ function EmptyConfig({
       <small className="config-hint">{said}</small>
     </div>
   );
-}
-
-// Ticked and struck stay apart: folded, the model's refusals emit as the campaign's narrowing.
-function axisMenu(row: ConfigRow, caps: ModelCapability | undefined) {
-  const ladder = effortLadder(row, caps);
-  const rest = [...new Set([...ladder, ...row.allowed])].filter((v) => v !== row.text);
-  const values = row.text ? [row.text, ...rest] : rest;
-  const offered = new Set([...row.options, ...ladder]);
-  const modelAnswered = row.role === "effort" && caps?.reasoning_efforts != null;
-  return {
-    values,
-    inert: modelAnswered ? values.filter((v) => !ladder.includes(v)) : [],
-    userAdded: values.filter((v) => !offered.has(v)),
-  };
 }
 
 function axisNote(

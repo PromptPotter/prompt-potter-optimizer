@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal, NamedTuple, get_args
 from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
 
 from promptpotter.domain.layer_fold import Folded, Lay
+from promptpotter.domain.optimizer_template import wire_closed
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
@@ -363,6 +364,34 @@ class NodeOutputSchema(FrozenModel):
             for f in self.fields
         ]
 
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: the JSON types an authored field may take, in the order an editor "
+        "offers them; an authored contract of any other is refused"
+    )
+    @property
+    def editable_types(self) -> list[str]:
+        return list(_EDITABLE_TYPES)
+
+    @staticmethod
+    def authored(schema: dict[str, Any]) -> dict[str, Any]:
+        """An authored contract as the wire holds it: each field of an editable type and said
+        (required), each object closed; an open map or another type raises."""
+        return wire_closed(_every_field_said(schema))
+
+
+_EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+
+
+def _every_field_said(schema: dict[str, Any]) -> dict[str, Any]:
+    if schema.get("type") not in _EDITABLE_TYPES:
+        raise ValueError(f"an authored field is one of {_EDITABLE_TYPES}: {schema!r:.200}")
+    if schema["type"] == "array":
+        return {**schema, "items": _every_field_said(dict(schema.get("items") or {}))}
+    if schema["type"] != "object":
+        return schema
+    props = {k: _every_field_said(dict(v)) for k, v in (schema.get("properties") or {}).items()}
+    return {**schema, "properties": props, "required": list(props)}
+
 
 class NodePromptInfo(FrozenModel):
     """Its PRESENCE marks the node prompt-bearing: the injection point for the candidate prompt."""
@@ -699,6 +728,16 @@ def pickable(key: str, *, steer_bound: bool) -> Pickable:
     return "none" if key in PARAM_FORBIDDEN_KEYS else "permitted"
 
 
+class AxisValue(FrozenModel):
+    value: str
+    inert: bool = Field(
+        description="The node's model answers this axis and refuses the value: listed, never run"
+    )
+    user_added: bool = Field(
+        description="Neither the declaration nor the node's model offers it: the campaign added it"
+    )
+
+
 class NodeConfigParam(FrozenModel):
     """One param a node carries, in the COMPLETE per-node list a reader sums `movable_by` over.
 
@@ -759,6 +798,52 @@ class NodeConfigParam(FrozenModel):
         "`permitted` one (a model); `none` (a cost lever, which any move steers outside). A steer "
         "binds only a campaign read by an account without `campaign.babysit`; a declaration binds none"
     )
+    axis: list[AxisValue] = Field(
+        default_factory=list,
+        description="A `model`/`enum` row's values in drawing order, what the node runs first, "
+        "each flagged against its node's served model (`with_axes`); empty on every other kind",
+    )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: a free value a lock holds at origin or opens to tuning, one row at a "
+        "time; an axis locks by its ticks, a prompt in the prompt editor, a never-axis never"
+    )
+    @property
+    def lockable(self) -> bool:
+        return self.kind not in ("model", "enum", "prompt") and not self.never_axis
+
+
+def _row_text(row: NodeConfigParam | None) -> str:
+    return "" if row is None or row.value is None else str(row.value)
+
+
+def _axis(row: NodeConfigParam, caps: "ModelCapability | None") -> list[AxisValue]:
+    answered = row.role == "effort" and caps is not None and caps.reasoning_efforts is not None
+    ladder = list(caps.reasoning_efforts or []) if answered and caps else row.options
+    text = _row_text(row)
+    listed = [text] if text else []
+    listed += [v for v in dict.fromkeys([*ladder, *row.permitted, *row.options]) if v != text]
+    offered = {*row.options, *ladder}
+    return [
+        AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered)
+        for v in listed
+    ]
+
+
+def with_axes(
+    rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu"
+) -> dict[str, list[NodeConfigParam]]:
+    """Each axis row's values, flagged against the model and provider its node's rows carry."""
+    out: dict[str, list[NodeConfigParam]] = {}
+    for node, params in rows.items():
+        model = next((p for p in params if p.kind == "model"), None)
+        provider = next((p for p in params if p.role == "provider"), None)
+        caps = menu.get(_row_text(provider), {}).get(_row_text(model)) if model else None
+        out[node] = [
+            p.model_copy(update={"axis": _axis(p, caps)}) if p.kind in ("model", "enum") else p
+            for p in params
+        ]
+    return out
 
 
 def _knob_kind(json_type: object) -> ParamKind:
@@ -838,11 +923,22 @@ class NodeReach(FrozenModel):
     agents: list[MovableAgent] = Field(default_factory=list)
     held: bool = False
     state: Literal["open", "partial", "locked", "nothing"]
+    lockable: int = Field(
+        description="The node's lockable params but its output descriptions: what its one "
+        "params lock holds or opens"
+    )
+    params_locked: bool = Field(
+        description="Every one of `lockable` is held at origin; false where there is none"
+    )
+    descriptions: int = Field(description="Its output schema's described fields")
+    descriptions_open: int = Field(description="Those of `descriptions` the search may tune")
 
 
 def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     openable = [p for p in params if not p.never_axis]
     opened = [p for p in openable if p.movable_by]
+    lockable = [p for p in params if p.lockable and p.kind != "description"]
+    described = [p for p in params if p.kind == "description"]
     agents = sorted({a for p in opened for a in p.movable_by}, key=MOVABLE_AGENTS.index)
     state: Literal["open", "partial", "locked", "nothing"] = (
         "nothing"
@@ -859,6 +955,10 @@ def node_reach(params: list[NodeConfigParam]) -> NodeReach:
         agents=agents,
         held=any(p.held for p in openable),
         state=state,
+        lockable=len(lockable),
+        params_locked=bool(lockable) and not any(p.movable_by for p in lockable),
+        descriptions=len(described),
+        descriptions_open=sum(bool(p.movable_by) for p in described),
     )
 
 

@@ -148,6 +148,11 @@ class ArmSamples(FrozenModel):
         "measured. Never whether a stop ended the walk (`walked_short`)."
     )
 
+    @property
+    def short(self) -> bool:
+        """Its own walks drew fewer cells than its walk asked: a stop ended it, or none has yet."""
+        return self.own is not None and self.expected is not None and self.own < self.expected
+
     @classmethod
     def of(cls, arm: ArmState, fold: ScoreSummary | None, caught: int) -> ArmSamples:
         """*caught* is the cells its lines drew as a catch-up (`StandingArm.caught`)."""

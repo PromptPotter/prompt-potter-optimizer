@@ -387,7 +387,7 @@ class DashboardFold:
             case BenchScoredRecord():
                 for reading in (record.bench.origin, record.bench.selected):
                     if reading is not None:
-                        self._bench_readings[reading.round] = reading
+                        self._bench_readings[reading.arm.round] = reading
             case PassGradedRecord():
                 self._pass_graded(record)
             case ArmRecord():
@@ -493,7 +493,7 @@ class DashboardFold:
             case None:
                 ended = opened.ended(scored=len(taken.cells), level=None, failed_as=record.state)
             case BenchReading():
-                self._bench_readings[read.round] = read
+                self._bench_readings[read.arm.round] = read
                 ended = opened.ended(scored=read.n, level=read.level, failed_as=None)
             case VerifyReading(fresh=fresh):
                 ended = opened.ended(scored=fresh.n, level=fresh.fitness, failed_as=None)

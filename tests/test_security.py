@@ -1958,7 +1958,8 @@ def test_one_write_moves_a_subject_once_however_its_observers_interleave(
     before = cycle_reads.feed_versions(stores, registry, "machine")["machine"]
     taken, go = threading.Event(), threading.Event()
     real_stats = machine_version
-    lock = cycle_reads._COUNTING
+    owned = next(o for k, o in cycle_reads._OWNED.items() if k.startswith(str(registry.jobs_dir)))
+    lock = owned.lock
 
     def paused(*args: object, **kwargs: object) -> tuple[object, ...]:
         stats = real_stats(*args, **kwargs)  # type: ignore[arg-type]
@@ -1979,7 +1980,7 @@ def test_one_write_moves_a_subject_once_however_its_observers_interleave(
             lock.release()
 
     monkeypatch.setattr(cycle_reads, "machine_version", paused)
-    monkeypatch.setattr(cycle_reads, "_COUNTING", Announcing())
+    monkeypatch.setattr(owned, "lock", Announcing())
     first: list[cycle_reads.FeedVersion] = []
     observer = threading.Thread(
         target=lambda: first.append(

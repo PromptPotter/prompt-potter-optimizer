@@ -98,7 +98,7 @@ export function MeasurementRun({
           const { arm, end } = reading;
           const spec = oneCandidate ? start(arm.key) : null;
           const invalid = end === "invalid";
-          // An invalid arm never started a walk: it renders as rejected below, never as a stop.
+          // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
           const fitness = reading.own?.fitness?.value ?? null;
           const isCandSelected = pick?.round === arm.round && pick.arm === arm.key;
@@ -120,10 +120,8 @@ export function MeasurementRun({
                 <span className="rsv-cand-label">{arm.label}</span>
                 <span className="rsv-tally">
                   {invalid ? (
-                    <Badge tone="danger">
-                      <Term content="Rejected by validation — it never ran, so the scores served beside it are synthetic.">
-                        rejected
-                      </Term>
+                    <Badge tone={INVALID.tone}>
+                      <Term content={INVALID.sentence}>{INVALID.label}</Term>
                     </Badge>
                   ) : (
                     <span className="rsv-tally-score">
@@ -208,7 +206,9 @@ function Region({ children }: { children: ReactNode }) {
   );
 }
 
-// `rejected`, never `0%`: an invalid arm holds no level.
+// Its served end, never `0%`: an invalid arm holds no level.
+const INVALID = ARM_END_INFO.invalid;
+
 function segmentFor(c: ServedArm): Segment<string> {
   const { arm, own } = c.reading;
   if (c.reading.end === "invalid") {
@@ -217,11 +217,11 @@ function segmentFor(c: ServedArm): Segment<string> {
       value: arm.key,
       label: (
         <>
-          {arm.label} · <span className="rsv-rejected">rejected</span>
+          {arm.label} · <span className="rsv-invalid">{INVALID.label}</span>
         </>
       ),
-      ariaLabel: `${arm.label}, rejected`,
-      hint: reason ?? "Rejected by validation before it ran.",
+      ariaLabel: `${arm.label}, ${INVALID.label}`,
+      hint: reason ?? INVALID.sentence,
     };
   }
   const fitness = own?.fitness?.value;

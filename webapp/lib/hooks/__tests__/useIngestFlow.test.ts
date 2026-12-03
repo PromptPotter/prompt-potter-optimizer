@@ -22,9 +22,9 @@ const settle = async () => {
 };
 
 describe("a check-in's draft writes build on the served draft, in the order they were pressed", () => {
-  // The server's draft: its pool's `active`, at the store version each answer stands on.
+  // The server's draft: its pool's `active`, at the account version each answer stands on.
   let active: string[];
-  let store: number;
+  let account: number;
   // A draft read the test holds in flight, released by hand.
   let hold: Promise<void> | null;
   let release: () => void;
@@ -41,7 +41,7 @@ describe("a check-in's draft writes build on the served draft, in the order they
         optimizer_setup: { pools: [{ pool: "p", initializer: "init", active, packs: [] }] },
       },
     }) as unknown as DraftCampaignWire;
-  const stood = () => ({ [FEED_VERSIONS_HEADER]: JSON.stringify({ "store:": feedVersion(store) }) });
+  const stood = () => ({ [FEED_VERSIONS_HEADER]: JSON.stringify({ account: feedVersion(account) }) });
 
   // Every render's flow, in order: what the check-in drew at each.
   let flows: IngestFlow[];
@@ -79,14 +79,14 @@ describe("a check-in's draft writes build on the served draft, in the order they
     vi.useFakeTimers();
     active = ["*"];
     flows = [];
-    store = 1;
+    account = 1;
     hold = null;
     release = () => {};
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       const path = new URL(url, "http://x").pathname;
       if (path.endsWith("/auth/me")) return Response.json({ tenant_id: "t", user_id: "u" });
       if (path.endsWith("/drafts/d1")) {
-        // Read as the store stood when it was asked: a held answer lands after a later write.
+        // Read as the account stood when it was asked: a held answer lands after a later write.
         const asked = draft();
         const at = stood();
         if (hold) await hold;
@@ -104,7 +104,7 @@ describe("a check-in's draft writes build on the served draft, in the order they
         };
         const next = sent.patch.config?.optimization?.nodes?.init?.config.active;
         if (next) active = next;
-        store += 1;
+        account += 1;
         return Response.json(draft(), { headers: stood() });
       }
       throw new Error(`unrouted: ${url}`);

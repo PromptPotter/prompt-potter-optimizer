@@ -297,7 +297,7 @@ def _h2h_row(r: HeadToHeadRow, h2h: HeadToHead, beside: BenchColumn) -> Row:
     graded = b.graded
     bench: Row = (
         (
-            str(graded.selected.round),
+            str(graded.selected.arm.round),
             _point(graded.selected.level),
             _band(graded.selected.level),
             _point(graded.origin.level),

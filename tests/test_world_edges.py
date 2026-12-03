@@ -11,6 +11,7 @@ from typing import Any, NoReturn
 import pytest
 from factories import opened_round, prompted, samples, spend_book
 from offline_world import PolicyFault, Router
+from pydantic import ValidationError
 from world import Shared, World, shared_run
 
 from promptpotter.application import served_dashboard as dashboard_module
@@ -21,22 +22,34 @@ from promptpotter.application.jobs.quota import QuotaExceededError
 from promptpotter.application.jobs.reaper import RATES_STEP, ROUTE_ANSWERS_STEP, periodic_sweep
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.mask.load import load_mask_record
+from promptpotter.application.pipeline_responses import resolve_pipeline_at
 from promptpotter.application.runner import loop
 from promptpotter.application.runner.round import RoundWalked, execute_round
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.draft_edit import NodeOutputEdit
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation, VariationMode
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_schema import NodeKind, NodeRole, ObservationMapping, PipelineNode
+from promptpotter.domain.pipeline_schema import (
+    ModelCapability,
+    NodeConfigParam,
+    NodeKind,
+    NodeRole,
+    ObservationMapping,
+    PipelineNode,
+    with_axes,
+)
 from promptpotter.domain.records.error import ErrorRecord
+from promptpotter.domain.records.llm_calls import LLMCallRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
+from promptpotter.domain.round_audit import build_node_block
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MeasuredCell, PipelineData
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import Budget, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.pricing import RatesFile, cache_path
@@ -406,3 +419,78 @@ def test_a_launched_cycles_readout_opens_with_what_it_runs_on(ran_24: Shared) ->
     assert "(24 queries)" in said and hop.campaign_id in said, (
         f"the readout opened without the launch's dataset and campaign: {said}"
     )
+
+
+# 6. The node surface renders what `/pipeline?at=` and the audit read serve (x15-nodeui)
+
+
+def test_an_axis_flags_each_value_against_its_nodes_served_model() -> None:
+    # the ladder the model answers (None: unknown) -> (value, inert, user_added) in drawn order
+    effort = NodeConfigParam(
+        key="reasoning_effort",
+        value="low",
+        kind="enum",
+        role="effort",
+        pickable="any",
+        options=["low", "medium"],
+        permitted=["low", "added"],
+    )
+    model = NodeConfigParam(key="model", value="m", kind="model", options=["m"], pickable="any")
+    table: list[tuple[list[str] | None, list[tuple[str, int, int]]]] = [
+        (
+            ["low", "high"],
+            [("low", 0, 0), ("high", 0, 0), ("added", 1, 1), ("medium", 1, 0)],
+        ),
+        (None, [("low", 0, 0), ("medium", 0, 0), ("added", 0, 1)]),
+    ]
+    for ladder, drawn in table:
+        caps = ModelCapability(
+            model="m", provider="", reasoning_efforts=ladder, reasoning_note="", source="t"
+        )
+        rows = with_axes({"n": [model, effort]}, {"": {"m": caps}})["n"]
+        assert [(a.value, a.inert, a.user_added) for a in rows[1].axis] == drawn, ladder
+
+
+def test_an_authored_contract_is_closed_by_the_server_and_an_open_one_refused() -> None:
+    leaf = {"type": "string", "description": ""}
+    nested = {"type": "object", "properties": {"a": leaf}}
+    sent = {"type": "object", "properties": {"r": leaf, "n": {"type": "array", "items": nested}}}
+    held = NodeOutputEdit(node="n", output_schema=sent).output_schema
+    inner = held["properties"]["n"]["items"]
+    for obj in (held, inner):
+        assert obj["required"] == list(obj["properties"]) and obj["additionalProperties"] is False
+    for refused in (
+        {**nested, "additionalProperties": True},
+        {"type": "object", "properties": {"x": {"type": "integer"}}},
+        {"type": "object", "properties": {"x": {"description": "untyped"}}},
+    ):
+        with pytest.raises(ValidationError):
+            NodeOutputEdit(node="n", output_schema=refused)
+
+
+def test_an_audit_block_serves_the_asked_model_and_a_total_only_where_usage_was_reported() -> None:
+    # (config, echo, usage) -> (asked_model, tokens_total)
+    said = TokenAccount(input=7, output=5)
+    table: list[tuple[dict[str, Any], str | None, TokenAccount | None, str, int | None]] = [
+        ({"model": "m:nitro"}, "m", said, "m:nitro", 12),
+        ({}, "m", said, "m", 12),
+        ({"model": "m"}, None, None, "m", None),
+        ({}, None, None, "", None),
+    ]
+    for config, echo, usage, asked, total in table:
+        payload = {"config": config, "model": echo}
+        block = build_node_block(LLMCallRecord(node="l1", usage=usage, payload=payload))
+        assert (block.asked_model, block.tokens_total) == (asked, total), config
+
+
+async def test_a_campaigns_rows_serve_each_axis_and_its_nodes_lock(world: World) -> None:
+    hop = await world.minted()
+    served = resolve_pipeline_at(world.stores, hop.campaign_id, "")
+    for node, rows in served.node_config_schema.items():
+        for row in rows:
+            if row.kind in ("model", "enum"):
+                assert row.axis and row.axis[0].value == str(row.value), (node, row.key)
+        lockable = [r for r in rows if r.lockable and r.kind != "description"]
+        reach = served.reach[node]
+        assert reach.lockable == len(lockable), node
+        assert reach.params_locked == (bool(lockable) and not any(r.movable_by for r in lockable))

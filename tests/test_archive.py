@@ -124,7 +124,13 @@ from promptpotter.application.pipeline_resolve import (
     drawn_partition,
     permitted_narrowing,
 )
-from promptpotter.application.read_params import HierarchyParams, HierarchySubtreeParams
+from promptpotter.application.read_params import (
+    CycleDashboardParams,
+    DatasetCellsParams,
+    EvidenceParams,
+    HierarchyParams,
+    HierarchySubtreeParams,
+)
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.scoring.paired import (
     RoundPairs,
@@ -3153,3 +3159,81 @@ def test_a_candidate_that_ended_short_serves_how_it_ended() -> None:
         info = None if end is None else ARM_END_INFO[end]
         assert ended == ([] if info is None else [info]), f"{end}: {ended}"
         assert all("measured" not in s.label for s in lines), f"{end}: {lines}"
+
+
+# 8. A view's version is its campaign's stamp
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_campaigns_views_stand_while_another_campaign_of_its_store_appends(
+    world: World, displaced: Shared
+) -> None:
+    # A view keyed on its whole store re-reads its cycle behind every other run's beat.
+    adopted, (_, mounted, _) = world.adopt(displaced), displaced.made
+    stores, elsewhere = adopted.stores, asyncio.run(adopted.minted())
+    caller, campaign = Caller(stores), stores.campaigns.campaign(mounted.campaign_id)
+    views = {
+        "evidence": EvidenceParams(subject=[f"campaign:{mounted.campaign_id}"]),
+        "cells": DatasetCellsParams(
+            name=campaign.dataset_name, scope="campaign", campaign_id=mounted.campaign_id
+        ),
+        "dashboard": CycleDashboardParams(
+            campaign_id=mounted.campaign_id, cycle_id=mounted.cycle_id
+        ),
+    }
+    held = {name: view.validated(caller).version for name, view in views.items()}
+    stores.campaigns.append(elsewhere, PricedKeyRecord(priced_key="elsewhere"))
+    assert {n: v.validated(caller).version for n, v in views.items()} == held, (
+        "another campaign's append moved a view of the mounted one"
+    )
+    stores.campaigns.append(mounted, PricedKeyRecord(priced_key="here"))
+    stood = [n for n, v in views.items() if v.validated(caller).version == held[n]]
+    assert stood == [], f"its own append left {stood} standing"
+
+
+def test_an_unmoved_store_is_never_walked_for_its_sandboxes(
+    world: World, displaced: Shared, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Every feed tick of every signed-in tab walked each campaign's cycles to find its sandboxes.
+    stores, mounted = world.adopt(displaced).stores, displaced.made[1]
+    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    fed = feed_versions(stores, jobs)
+    walks: list[CampaignStore] = []
+    real = CampaignStore.cycle_hops
+
+    def walked(store: CampaignStore) -> list[CycleHop]:
+        walks.append(store)
+        return real(store)
+
+    monkeypatch.setattr(CampaignStore, "cycle_hops", walked)
+    assert feed_versions(stores, jobs) == fed, "guard: the store stood"
+    assert walks == [], f"an unmoved store was walked {len(walks)} times"
+    stores.campaigns.append(mounted, PricedKeyRecord(priced_key="here"))
+    assert feed_versions(stores, jobs)["store:"].n > fed["store:"].n, "guard: the store moved"
+    assert len(walks) == 1, "a moved store was not walked again for its sandboxes"
+
+
+def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(
+    world: World, tmp_path: Path
+) -> None:
+    # A draft's Start refusal reads the wallet: an account version it misses serves the old refusal.
+    stores = world.stores
+    jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
+    fed = feed_versions(stores, jobs, "account")["account"]
+    stores.grant.set(Budget(usd=5.0), afresh=True, opened_at="2026-01-01T00:00:00Z")
+    assert feed_versions(stores, jobs, "account")["account"].n > fed.n, (
+        "a coupon grant left the account version a draft's Start refusal stands on"
+    )
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_cycles_last_moment_is_its_newest_record(world: World, displaced: Shared) -> None:
+    # The validator moved on a priced key, the body's `last_at` did not: a fresh read said stale.
+    stores, mounted = world.adopt(displaced).stores, displaced.made[1]
+    newest = PricedKeyRecord(priced_key="here")
+    stores.campaigns.append(mounted, newest)
+    listed = _listed(stores, mounted.campaign_id)
+    [cycle] = [c for c in listed.children if c.address == Subject.of((mounted,)).address]
+    assert (cycle.span.last_at, listed.span.last_at) == (newest.timestamp, newest.timestamp), (
+        "a cycle's last moment is not its newest record's"
+    )

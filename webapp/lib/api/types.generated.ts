@@ -831,6 +831,9 @@ export interface RunStanding {
    * measured as: the origin until a round selects. Null before round 0
    * closes. */
   selection: ArmName | null;
+  /** How a layer re-elected `selection` onto the round that picked it last; null
+   * where that round's selector picked it. */
+  reelection: Reelection | null;
   /** What `selection` changed, in its proposer's words (its lineage's
    * `changes_description`). Empty while it is the origin, which changed
    * nothing. */
@@ -878,6 +881,21 @@ export interface ArmName {
   /** `C0` or `C{round}.{n}`, off the slot it was walked in: a display name, never a
    * join. */
   label: string;
+}
+
+/** A layer restating a round as electing another arm than its selector's, and
+ * why. */
+export interface Reelection {
+  by: Principal;
+  reason: string;
+  displaced: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
+}
+
+/** Who issued an act: the id an audit joins on, and the name a surface shows for
+ * it. */
+export interface Principal {
+  id: string;
+  display: string;
 }
 
 /** One pair of addressed individuals read on one cell set: both members, the set,
@@ -1023,11 +1041,13 @@ export interface TestFamily {
 export interface UnreadPair {
   scope: 'decision' | 'report' | 'bench';
   spec: EstimatorSpec;
-  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   a: PairMember | null;
   b: PairMember | null;
   cell_set: CellSet | null;
   instrument_id: string | null;
+  /** The selector whose rule ranked the round's arms, where `state` is `ranked`. */
+  ranked_by: string | null;
 }
 
 /** What a run's spend caps have counted, in the units they meter, by kind, and
@@ -1106,7 +1126,7 @@ export interface BenchStatus {
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   /** Whether the grade control shows: admitted, or a pass still waited on. Never on
    * an inner run, whose line no command grades. */
   offered: boolean;
@@ -1144,8 +1164,11 @@ export interface BenchReading {
   /** Rows carrying a verdict — a miss the prompt caused included: the population
    * both columns are read over. */
   n: number;
-  /** The round whose selection this is; 0 is the origin. */
-  round: number;
+  /** The arm graded, as its pass names it; round 0 is the origin. */
+  arm: ArmName;
+  /** Where a layer re-elected `arm` onto its round after its selector closed it:
+   * who, and why. Null on an arm its selector picked. */
+  reelection: Reelection | null;
   /** The searchpoint scored — the archive's `prompt_fields_id`. */
   sp_hash: string;
   /** Which column the headline reads. */
@@ -1752,8 +1775,9 @@ export interface ServedRound {
   /** How the round ended on `leading` (`Election.ending`); `adopted` at round 0;
    * null where the round holds no election. */
   ending: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected' | null;
-  /** The reading the round was decided on, worded (`ReadPair.decided_text`); null
-   * where its selector decides on no pair. */
+  /** The reading the round was decided on, worded (`decided_text`): its pair, or
+   * the rule a ranking selector ranked by; null where its selector banks no
+   * reading. */
   decided_on: string | null;
   candidates: DashboardCandidate[];
   selection: number[];
@@ -2045,7 +2069,13 @@ export interface NodeBlock {
   /** The provider's echo of the model that answered, which a gateway returns
    * without its routing suffix. */
   model: string | null;
+  /** The model the call asked for, its routing suffix kept: `config`'s, else the
+   * provider's echo; empty where neither names one */
+  asked_model: string;
   usage: TokenAccount | null;
+  /** `usage`'s input and output tokens summed; null where the provider reported
+   * none */
+  tokens_total: number | null;
   /** The provider's prefix-cache reading of `usage` — `replayed` where our own
    * reuse cache answered and the counts are the banked call's. */
   prefix: PrefixReading | null;
@@ -2374,7 +2404,7 @@ export interface VerificationMark {
    * `failed` pass, which reads nothing. */
   level: Estimate | null;
   /** How a `failed` pass reads, so why it ended without a reading; null otherwise. */
-  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
+  failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
 }
 
 /** The scoring walk of the arm being measured, plus a cursor: the cells it took,
@@ -2459,11 +2489,12 @@ export interface Election {
   electable: number;
   vs_reference: Record<string, ReadPair | UnreadPair>;
   elects_on: 'fitness' | 'composite';
-  /** `leading` (`b`) over `parent` (`a`) on the cells its selector paired them on:
-   * the reading the round was decided on; on a re-election, `leading` over
-   * the arm the line stood on, on the cells both hold. Null where the
+  /** The reading the round was decided on: `leading` (`b`) over `parent` (`a`) on
+   * the cells its selector paired them on; on a re-election, `leading` over
+   * the arm the line stood on, on the cells both hold; `ranked` where its
+   * selector ranked its arms by its own rule, which it names. Null where the
    * selector banks none. */
-  deciding_pair: ReadPair | null;
+  deciding_pair: ReadPair | UnreadPair | null;
   reelection: Reelection | null;
 }
 
@@ -2472,21 +2503,6 @@ export interface Election {
 export interface RoundArm {
   round: number;
   arm: string;
-}
-
-/** A layer restating a round as electing another arm than its selector's, and
- * why. */
-export interface Reelection {
-  by: Principal;
-  reason: string;
-  displaced: 'adopted' | 'crowned' | 'moved' | 'held' | 'reelected';
-}
-
-/** Who issued an act: the id an audit joins on, and the name a surface shows for
- * it. */
-export interface Principal {
-  id: string;
-  display: string;
 }
 
 /** One arm as every round read serves it, in flight (`current_round.candidates`)
@@ -4057,6 +4073,9 @@ export interface NodeOutputSchema {
    * else one row per `fields` name; empty on a node that answers in free
    * text. */
   contract: ContractRow[];
+  /** SERVED: the JSON types an authored field may take, in the order an editor
+   * offers them; an authored contract of any other is refused */
+  editable_types: string[];
 }
 
 /** One field of a node's output contract, flattened at the depth its schema has. */
@@ -4154,6 +4173,22 @@ export interface NodeConfigParam {
    * outside). A steer binds only a campaign read by an account without
    * `campaign.babysit`; a declaration binds none */
   pickable: 'any' | 'permitted' | 'none';
+  /** A `model`/`enum` row's values in drawing order, what the node runs first, each
+   * flagged against its node's served model (`with_axes`); empty on every
+   * other kind */
+  axis: AxisValue[];
+  /** SERVED: a free value a lock holds at origin or opens to tuning, one row at a
+   * time; an axis locks by its ticks, a prompt in the prompt editor, a never-
+   * axis never */
+  lockable: boolean;
+}
+
+export interface AxisValue {
+  value: string;
+  /** The node's model answers this axis and refuses the value: listed, never run */
+  inert: boolean;
+  /** Neither the declaration nor the node's model offers it: the campaign added it */
+  user_added: boolean;
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4263,6 +4298,15 @@ export interface NodeReach {
   agents: ('proposer' | 'optimizer')[];
   held: boolean;
   state: 'open' | 'partial' | 'locked' | 'nothing';
+  /** The node's lockable params but its output descriptions: what its one params
+   * lock holds or opens */
+  lockable: number;
+  /** Every one of `lockable` is held at origin; false where there is none */
+  params_locked: boolean;
+  /** Its output schema's described fields */
+  descriptions: number;
+  /** Those of `descriptions` the search may tune */
+  descriptions_open: number;
 }
 
 /** Which node of this pipeline runs another whole pipeline, and whose. */
@@ -4981,7 +5025,7 @@ export interface PassGradedRecord {
   reserve_usd: number | null;
   reserve_tokens: number | null;
   reading: VerifyReading | BenchReading | NoiseBand | null;
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   refusal: string | null;
   timestamp: string;
 }
@@ -5102,6 +5146,49 @@ export interface AccountTokens {
   tokens: TokenEntry[];
   /** The scopes a token of this account may carry. */
   grantable: string[];
+}
+
+/** Slot keys stay loose so a backend-specific node name never fails the parse; a
+ * no-op variant parses beside one that edits, and
+ * `validators.py::detect_invariants` drops that arm alone. */
+export interface L1Variant {
+  evidence_grounding: VariantEvidenceGrounding | null;
+  /** The failure mechanism this variant tests and the change that tests it. */
+  mechanism: string;
+  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
+   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
+  targets_rows: number[];
+  edits: L1Edit[];
+  /** Nested {node: {param: value}} — scalar backend tunables and
+   * `output_schema_descriptions.<path>` prose, each a param under ITS NODE,
+   * NEVER a top-level key beside the nodes. Scalar params (temperature,
+   * tokens, effort) are a last resort: at most one, and only where a panel or
+   * a runtime failure points there. */
+  pipeline_overlay: Record<string, Record<string, unknown>>;
+  /** Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL
+   * panel, in order. Replaces that node's list; null keeps it. */
+  shots: Record<string, number[]>;
+}
+
+/** `validators.py::l1_evidence_grounding` reads the quote in the row's own entry,
+ * else in one panel line. */
+export interface VariantEvidenceGrounding {
+  /** The `[#id]` of the row whose entry holds the quote; null for a line naming no
+   * row. */
+  row: number | null;
+  /** A verbatim run of words from ONE line of that entry, its id left out; `…`
+   * stands where you skip words or where the panel cut the line. */
+  citation: string;
+}
+
+export interface L1Edit {
+  at: string;
+  op: 'replace' | 'insert_after' | 'delete';
+  /** A verbatim span the field's CURRENT text holds once; empty for the whole
+   * field. */
+  anchor: string;
+  /** The new text; empty for delete. */
+  text: string;
 }
 
 /** Record the caller's acceptance of the Terms, server-stamped; a version other
@@ -5740,7 +5827,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b4598889b43ad5a3";
+export const SERVED_CONTRACT = "4b789426470bdc84";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5996,7 +6083,7 @@ export type GuardDifference = 'instrument_id' | 'dataset_hash' | 'split' | 'benc
 export type GuardState = 'controlled' | 'uncontrolled' | 'differs';
 
 // promptpotter.domain.paired_reading::ReadingState
-export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
+export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.application.jobs.capacity::SlotBound
 export type SlotBound = 'throttle' | 'machine';
@@ -6641,6 +6728,7 @@ export const READING_STATE_INFO: Record<ReadingState, ReadingStateInfo> = {
   "under_two_cells": { label: "under two cells", sentence: "Fewer than two cells were scored by both members, so nothing was tested.", fault: false },
   "no_selection": { label: "no selection", sentence: "No round closed past the origin, so no individual is selected to pair.", fault: false },
   "same_individual": { label: "same individual", sentence: "Both members are one individual on one pass, so there is no difference to read.", fault: false },
+  "ranked": { label: "ranked", sentence: "The selector ranked its arms by its own rule, so no pair decided the round.", fault: false },
   "run_failed": { label: "run failed", sentence: "The run failed before this reading was taken.", fault: true },
   "scope_differs": { label: "scopes differ", sentence: "The members were read in different scopes.", fault: false },
   "measurand_differs": { label: "scorers differ", sentence: "The members were graded by different scorers.", fault: false },
@@ -6906,7 +6994,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "held", "unread"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
-  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
+  [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
   [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
   [PHASE_PAUSE_WORDS, ["init", "origin", "propose", "measure", "select", "adapt", "bench", "verify"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "paused", "gate", "detached", "terminal"]],

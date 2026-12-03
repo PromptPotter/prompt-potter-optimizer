@@ -55,18 +55,14 @@ and `landing_key.py`; what it found is a row below).
   `telemetry.py::billing_ledger` and `bench/fork.py` each raise on a muted scope. Root: if no probe render lands,
   the mute and the `None` returns of `bound_ledger` / `append_record` go. **Re-test:** `git grep -c MutedLog --
   promptpotter` is 0.
-- **The feed's version spans a whole store**: a campaign is a subject its writers stamp
-  (`io.py::stamp`), and a subtree reads its family's campaigns alone (`Stores.stamps`), but every
-  evidence and cells view still reads its store's whole stamp; the feed's tick lists each store's cycle
-  hops to find its sandboxes (`cycle_reads.py::_store_stats`), and a `store:`-subject read re-runs
-  `feed_versions` over all stores (`presentation/api/routers/reads.py::_endpoint`);
-  `reads.ts::draftRead` follows bare `store:` beside `account`, since Start's refusal reads the wallet
-  every ledger's bill moves, so an inner sandbox's append re-asks it; `cycle_reads.py::_COUNTING` is
-  one lock over every account's walk. Action: a view keys on its campaign's stamp, and a sandbox is
-  found off its owner's stamp, never a walk. Beside it, an install or research definition edit
-  ticks no feed (those tiers sit off every stamp); the cells ETag does move
-  (`dataset_access.py::definition_version`). **Rides with:** a version chain of its own.
-  **Re-test:** `draftRead`'s subject is not `store:`.
+- **An install or research definition edit ticks no feed** (those tiers sit off every stamp); the cells ETag
+  does move (`dataset_access.py::definition_version`). **Re-test:** a definition edit moves the dataset's feed version.
+- **A sandbox deleted alone stays cached; evidence locates its subject twice** (x15-feed, 12-03):
+  `cycle_reads.py::_Owned.sandboxes` keeps a sandbox until its owner's version moves, because `io.py::stamp`
+  stamps no owner for a write under `.inner/`; `evidence/read.py::evidence_version` runs `_at` per subject and
+  `subject_evidence` runs it again (`_Located` is not carried from the validator to the body). Root: a write under
+  `.inner/` stamps its owner; the validator hands its location to the body. **Re-test:** a spy on `_at` counts one
+  call per subject per read.
 - **On Windows a replace is refused while a reader holds the file**: one thread looping `write_bytes`
   and four looping `read_bytes_optional` on one file for 20 s saw 86 of ~210 writes raise `PermissionError`
   past `store/io.py::_atomic_replace`'s three tries, at 6fa93bab0 (whose reads retry, 0 refused, where
@@ -317,6 +313,11 @@ optimizer node.
   - The edited-scorer refit needs a world resume after `world.family()` edits the formula.
 
   **Rides with:** area 14's chain. **Re-test:** each leg exists and reads its claim.
+- **Potter's crown files nothing where its leader's pairing went unread** (x15-decided, 12-03):
+  `optimizers/potter/election.py` files `None` for the deciding pair there instead of the `UnreadPair` naming why, so
+  `views/render/ansi.py` keeps an "on its own draw" fallback; `domain/arm_reading.py::_count` spells `own < expected`
+  beside `ArmSamples.short`. Root: potter's crown files the unread pairing's reason, as `RankingSelector.select`
+  does; `_count` reads `short`. **Re-test:** `git grep -c "on its own draw" -- promptpotter/application/views` is 0.
 
 ## 05 · Spend, wallet, quota
 
@@ -757,13 +758,12 @@ never a copy of history.
   **Held:** unreproduced at `2c7dff34e` (w7-small: `/campaigns/gone/pipeline` answers 404 with and
   without `at=`, over every hop shape); if the 400 recurs, capture the exact `at` the stale tab sent.
   **Re-test:** each campaign read of a deleted campaign answers 404.
-- **The node surface re-words what `domain/` serves** (w11-web3 census, 11-28): `MeasurementRun.tsx`
-  hand-writes "rejected" and its teaching sentences for an `invalid` arm, beside the served
-  `domain/arms.py::ARM_END_INFO`; `SchemaTreeEditor.tsx::objectOf` forces `required` on every field and
-  `additionalProperties: false` over a local closed `TYPES`, beside `domain/optimizer_template.py::wire_closed`, which
-  closes every schema at send. Root: the browser renders `ARM_END_INFO.invalid`, the served param says
-  the editable types, and the server closes the schema. **Rides with:** area 11's chain. **Re-test:**
-  `git grep -ciE "rejected|additionalProperties: false" -- webapp/components/node-surface` is 0.
+- **A banked L1 variant reaches the browser untyped** (x15-nodeui, 12-03): `NodeOutput.response` is `Any`, and the
+  audit read (`read_model.py::round_audits`, `round_audit.py::build_node_block`) sits below potter, which
+  `_IMPORTS_OPTIMIZER` forbids importing, so `L1Variants.tsx::variantsOf` narrows the banked dict to the generated
+  `L1Variant` and a renamed slot reads as absent. Root: an optimizer registers its node's response parser (a
+  `Registry` completed in `landing.py::complete_registries`) and the audit read serves the parsed `L1Variant`.
+  **Re-test:** `git grep -cE "as L1Variant" -- webapp/components` is 0.
 
 ## 12 · Surfaces: CLI, REST API, MCP, webapp
 
@@ -891,23 +891,19 @@ the served contract is generated and the browser derives nothing; mobile first.
   equals `len(overlap_line.positions)`, and `bench_line_n` is null wherever a line's bench passes send different row
   counts. Root: one field per fact; a bench pass's rows are the campaign's bench, not each mark's. **Re-test:**
   `git grep -c overlap_line_n -- promptpotter` is 0.
-- **The node surface decides a run's chips and a snippet's version itself** (w11-web3 census, 11-28):
-  `NodeDetail.tsx` picks the model chip from the untyped `block.config["model"]` over `block.model`, adds
-  `usage.input + usage.output` and hand-words "not reported"; `PromptFieldsEditor.tsx::bankEdits` matches
-  typed text to library snippets (`segmentPrompt`, `snippetSupersedes`) and files one `bank-snippet` per
-  edit in a loop. Root: the audit read serves the asked model, the total and the word, and the
-  prompt-edit command banks its superseding versions on the server. **Rides with:** root E (webd).
-  **Re-test:** `git grep -cE 'config\["model"\]|usage\.input \+ usage\.output|segmentPrompt\(' --
-  webapp/components` is 0.
+- **The node surface decides a snippet's version itself** (w11-web3 census, 11-28; x15-nodeui served the chips):
+  `PromptFieldsEditor.tsx::bankEdits` matches typed text to library snippets (`segmentPrompt`, `snippetSupersedes`)
+  and files one `bank-snippet` per edit in a loop. Root: the prompt-edit command and the fork command carry the
+  superseding versions and the server banks them; `bank-snippet` then has no sender and goes. **Rides with:**
+  SNIPFORK (x15-nodeui's link 4 plus `ForkCyclePayload.snippet_versions`). **Re-test:** `git grep -c
+  '"bank-snippet"' -- webapp/lib/api/commands.ts` is 0.
+- **A steer fork's config rows start unlocked** (x15-nodeui, 12-03): `NodeConfigEditor.tsx` (values mode) seeds
+  every row `locked: false` whatever `movable_by` says, so the fork's lock glyphs and its node lock disagree. Root:
+  `configRows` seeds `locked` from the served flags. **Re-test:** a steer fork's held param renders locked.
 - **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
   labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
   the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --
   webapp/components` is 0 and `lineage-tree.ts` holds no link-note sentence.
-- **The node surface diffs config in the browser** (I9; w11-web census, 11-27):
-  `NodeConfigEditor.tsx:256` (`axisMenu`) marks values inert or user-added by a client diff and :110
-  derives `nodeLocked`; `NodeSurface.tsx:245` counts tunables; `L1Variants.tsx:62` casts an untyped
-  value to a hand-declared `Variant[]`. Action: `/pipeline?at=` serves each flag and count, and the
-  variant shape is generated. **Rides with:** area 11's chain. **Re-test:** `git grep -cE "axisMenu|as Variant" -- webapp/components` is 0.
 - **A read's terminal help repeats its wire fields' descriptions** (x14-term, 12-02):
   `domain/terminal_grammar.py::READ_VERBS` holds flag help for `evidence` and `cycles`, and
   `read_params.py::EvidenceParams` and `HierarchyParams` describe the same fields again; `terminal_grammar.py::Arg`

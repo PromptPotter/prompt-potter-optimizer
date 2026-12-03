@@ -9,7 +9,7 @@ from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.origin_panel import RoundAdvance, StallEffect
+from promptpotter.domain.origin_panel import Reelection, RoundAdvance, StallEffect
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     UNIT_FORMATS,
@@ -290,6 +290,10 @@ class RunStanding(FrozenModel):
         description="The optimizer's declared pick (`declared_selection`), as the arm it was "
         "first measured as: the origin until a round selects. Null before round 0 closes."
     )
+    reelection: Reelection | None = Field(
+        description="How a layer re-elected `selection` onto the round that picked it last; null "
+        "where that round's selector picked it."
+    )
     changes: str = Field(
         description="What `selection` changed, in its proposer's words (its lineage's "
         "`changes_description`). Empty while it is the origin, which changed nothing."
@@ -396,6 +400,11 @@ class RunStanding(FrozenModel):
         return cls(
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
+            reelection=next(
+                rr.election.reelection
+                for rr in reversed(rounds)
+                if rr.election and rr.election.selected == chosen
+            ),
             changes=""
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL
             else declared.arms[chosen].changes_description,

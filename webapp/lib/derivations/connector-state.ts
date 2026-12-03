@@ -31,6 +31,7 @@ export function nodeSchemaReading(
   return {
     config: rows?.node_config_schema ?? null,
     output: rows?.node_output_schema ?? null,
+    reach: rows?.reach ?? null,
     isSingleNode: scope === "target" && !!served?.is_single_node,
   };
 }

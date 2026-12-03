@@ -37,8 +37,14 @@ from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import Decided, RoundEnding
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadPair
+from promptpotter.domain.origin_panel import Decided, Reelection, RoundEnding
+from promptpotter.domain.paired_reading import (
+    ArmKey,
+    PairedReading,
+    ReadingState,
+    ReadPair,
+    UnreadPair,
+)
 from promptpotter.domain.phase_acts import StepFact
 from promptpotter.domain.pipeline_params import lay_nodes
 from promptpotter.domain.pipeline_schema import (
@@ -56,7 +62,7 @@ from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 from promptpotter.shared.plugin_registry import Registry
 
 if TYPE_CHECKING:
@@ -75,7 +81,6 @@ if TYPE_CHECKING:
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
     from promptpotter.domain.records.rounds import RoundClosedRecord
-    from promptpotter.domain.round import Reelection
     from promptpotter.domain.ruler import AbilityReading, DeltaRuler
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
@@ -767,7 +772,8 @@ class Selection:
     # What the selector keeps, best first: the next population, cut by a survival node where the
     # walk names one (`Survivor`), else whole.
     ranked: Sequence[OptSearchPoint]
-    deciding_pair: ReadPair | None = None
+    # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked`).
+    deciding_pair: PairedReading | None = None
 
 
 class Sampler(NodeMember, Protocol):
@@ -912,6 +918,10 @@ class RankingSelector(Selector, Protocol):
             ending=RoundEnding.HELD if crown is None else RoundEnding.CROWNED,
             electable=len(measured.electable),
             ranked=ranking.ranked,
+            # Decided by its ranking: the race's pairing is not what decided it.
+            deciding_pair=UnreadPair.of(
+                ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name
+            ),
         )
 
 

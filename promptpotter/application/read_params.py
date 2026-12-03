@@ -48,7 +48,6 @@ from promptpotter.application.cycle_reads import (
     cycle_event_frames,
     export_cycle,
     feed_frames,
-    feed_versions,
     open_family_ray,
     round_audit,
     served_round,
@@ -56,7 +55,7 @@ from promptpotter.application.cycle_reads import (
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
 from promptpotter.application.evidence.metric_catalogue import MEASURAND
-from promptpotter.application.evidence.read import Evidence, select_evidence
+from promptpotter.application.evidence.read import Evidence, evidence_version, select_evidence
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.head_to_head_price import HeadToHeadPrice, price_head_to_head
 from promptpotter.application.hierarchy_listing import entries_version, list_hierarchy
@@ -243,15 +242,16 @@ class _CycleAddressed(ReadParams):
 
 
 class _LeafServed(_CycleAddressed):
-    """A read served off its viewed cycle, stamped by the leaf store's version, which its feed
-    frame names: it covers the derived phase's edges."""
+    """A read served off its viewed cycle, stamped by its campaign's version in the leaf store,
+    whose feed frame re-asks it: it covers the derived phase's edges."""
 
     def served(self, cycle: ViewedCycle) -> BaseModel:
         raise NotImplementedError(type(self).__name__)
 
     def validated(self, caller: Caller) -> Validated:
         cycle = self.viewed(caller)
-        return Validated((entries_version([cycle.stores]), self), lambda: self.served(cycle))
+        read = {Path(cycle.stores.base_dir): frozenset({cycle.hop.campaign_id})}
+        return Validated((entries_version([cycle.stores], read), self), lambda: self.served(cycle))
 
 
 def _addressed(caller: Caller, address: str) -> Stores:
@@ -780,9 +780,11 @@ class EvidenceParams(
     )
 
     def validated(self, caller: Caller) -> Validated:
-        # Every store it may pool, at the versions the feed names them by: a settled cycle answers unread.
-        version = sorted(feed_versions(caller.stores, caller.jobs, "store:").items())
-        return Validated((*version, self), lambda: self.answer(caller))
+        stores = caller.stores
+        subjects = [resolve_subject(stores, Subject.parse(raw)) for raw in self.subject]
+        return Validated(
+            (evidence_version(stores, subjects, self.dataset), self), lambda: self.answer(caller)
+        )
 
     def answer(self, caller: Caller) -> Evidence:
         stores = caller.stores

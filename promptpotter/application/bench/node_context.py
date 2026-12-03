@@ -66,7 +66,7 @@ from promptpotter.domain.opt_search_point import (
 )
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import RoundEnding
+from promptpotter.domain.origin_panel import Reelection, RoundEnding
 from promptpotter.domain.paired_reading import (
     ArmKey,
     CellSetName,
@@ -90,7 +90,7 @@ from promptpotter.domain.records.rounds import (
     WalkRead,
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
-from promptpotter.domain.round import Reelection, Round, round_document_digest
+from promptpotter.domain.round import Round, round_document_digest
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell

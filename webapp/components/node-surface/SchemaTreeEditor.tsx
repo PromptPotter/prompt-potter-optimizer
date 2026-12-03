@@ -7,9 +7,9 @@ type Fields = (readonly [string, Schema])[];
 type Locks = {
   locks?: Record<string, boolean> | undefined;
   onLock?: ((path: string, locked: boolean) => void) | undefined;
+  // Served (`NodeOutputSchema.editable_types`): the types a field may take.
+  types: readonly string[];
 };
-
-const TYPES = ["string", "number", "boolean", "object", "list"];
 
 function asObj(v: unknown): Schema {
   return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Schema) : {};
@@ -23,27 +23,17 @@ function fieldsOf(obj: Schema): Fields {
   return Object.entries(asObj(obj.properties)).map(([k, v]) => [k, asObj(v)] as const);
 }
 
-function typeOf(field: Schema): string {
-  return field.type === "array" ? "list" : str(field.type) || "string";
-}
-
-// Every field required, nothing else allowed: what strict structured output demands.
-function objectOf(obj: Schema, fields: Fields): Schema {
-  return {
-    ...obj,
-    type: "object",
-    properties: Object.fromEntries(fields),
-    required: fields.map(([k]) => k),
-    additionalProperties: false,
-  };
+// The server says each field and closes each object (`NodeOutputSchema.authored`).
+function withFields(obj: Schema, fields: Fields): Schema {
+  return { ...obj, type: "object", properties: Object.fromEntries(fields) };
 }
 
 const leaf = (type: string): Schema => ({ type, description: "" });
 
 function retyped(field: Schema, type: string): Schema {
   const description = str(field.description);
-  if (type === "list") return { type: "array", description, items: { type: "string" } };
-  if (type === "object") return { ...objectOf({}, [["field", leaf("string")]]), description };
+  if (type === "array") return { type, description, items: { type: "string" } };
+  if (type === "object") return { ...withFields({}, [["field", leaf("string")]]), description };
   return { type, description };
 }
 
@@ -61,7 +51,7 @@ function branchOf(field: Schema): Schema | undefined {
 function withChild(field: Schema): Schema {
   const branch = branchOf(field);
   const kids = branch ? fieldsOf(branch) : [];
-  const next = objectOf(branch ?? {}, [...kids, [freshName(kids.map(([k]) => k)), leaf("string")]]);
+  const next = withFields(branch ?? {}, [...kids, [freshName(kids.map(([k]) => k)), leaf("string")]]);
   return field.type === "array"
     ? { ...field, items: next }
     : { ...next, description: str(field.description) };
@@ -98,7 +88,7 @@ export function SchemaTreeEditor({
         variant="ghost"
         className="schema-add"
         onClick={() =>
-          onChange(objectOf(schema, [...fieldsOf(schema), [freshName(names), leaf("string")]]))
+          onChange(withFields(schema, [...fieldsOf(schema), [freshName(names), leaf("string")]]))
         }
       >
         + field
@@ -138,14 +128,14 @@ function FieldList({
           onAnswer={onAnswer ? () => onAnswer(name) : undefined}
           onRename={(to) =>
             onChange(
-              objectOf(obj, put(i, [to, field])),
+              withFields(obj, put(i, [to, field])),
               answers?.includes(name) ? answers.map((a) => (a === name ? to : a)) : undefined,
             )
           }
-          onChange={(next) => onChange(objectOf(obj, put(i, [name, next])))}
+          onChange={(next) => onChange(withFields(obj, put(i, [name, next])))}
           onRemove={
             fields.length > 1
-              ? () => onChange(objectOf(obj, fields.filter((_, j) => j !== i)))
+              ? () => onChange(withFields(obj, fields.filter((_, j) => j !== i)))
               : undefined
           }
           {...lock}
@@ -177,8 +167,8 @@ function FieldRow({
   onChange: (field: Schema) => void;
   onRemove: (() => void) | undefined;
 }) {
-  const type = typeOf(field);
-  const list = field.type === "array";
+  const type = str(field.type) || "string";
+  const list = type === "array";
   const branch = branchOf(field);
   const locked = lock.locks?.[path];
   return (
@@ -199,7 +189,7 @@ function FieldRow({
         <span className="schema-field-type">
           <ValueList
             name={`${name} type`}
-            values={[type, ...TYPES.filter((t) => t !== type)]}
+            values={[type, ...lock.types.filter((t) => t !== type)]}
             onPick={(t) => onChange(retyped(field, t))}
           />
         </span>

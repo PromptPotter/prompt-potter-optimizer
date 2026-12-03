@@ -22,7 +22,16 @@ describe("L1Variants", () => {
     ];
     render(
       <L1Variants
-        variants={[{ evidence_grounding: { citation: ` ${quote} ` } }]}
+        variants={[
+          {
+            evidence_grounding: { citation: ` ${quote} `, row: null },
+            mechanism: "",
+            targets_rows: [],
+            edits: [],
+            pipeline_overlay: {},
+            shots: {},
+          },
+        ]}
         arms={candidates}
       />,
     );

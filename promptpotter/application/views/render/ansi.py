@@ -407,7 +407,7 @@ def render_pass_graded(v: PassGradedRecord) -> str:
     level = reading.level
     value = "—" if level is None else f"{level.value:.3f}"
     return (
-        f"  {DIM}bench R{reading.round}: {reading.headline} {value} on "
+        f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on "
         f"{reading.n} held-out rows{RESET}"
     )
 
@@ -455,7 +455,7 @@ def render_bench_scored(v: BenchScoredRecord) -> str:
     if (lift := bench.lift(column)) is not None:
         band = f", lift {lift.estimate.text}"
     return (
-        f"  bench: {column} {levels} (origin → R{selected.round} selection, "
+        f"  bench: {column} {levels} (origin → {selected.graded_text}, "
         f"{selected.n} held-out rows{band})"
     )
 

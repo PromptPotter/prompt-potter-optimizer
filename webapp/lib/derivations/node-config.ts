@@ -30,12 +30,6 @@ export function pickedRoute(
   return { model, caps: menu?.[provider]?.[model] };
 }
 
-// Display only: emitted as ticks, it would save the model's refusals as the campaign's choice.
-export function effortLadder(row: ConfigRow, caps: ModelCapability | undefined): string[] {
-  if (row.role !== "effort") return row.options;
-  return caps?.reasoning_efforts ?? row.options;
-}
-
 function asObj(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 }

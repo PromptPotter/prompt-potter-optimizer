@@ -272,6 +272,7 @@ from promptpotter.domain.arms import (
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import (
     COST_ABSENCE_WORDS,
+    BenchReading,
     BenchTrigger,
     CostAbsence,
     DatasetSplit,
@@ -324,6 +325,7 @@ from promptpotter.domain.origin_panel import (
     OriginPanel,
     OverlapReading,
     PanelTrigger,
+    Reelection,
     RoundAdvance,
     RoundEnding,
     StallEffect,
@@ -374,7 +376,7 @@ from promptpotter.domain.results_health import (
     is_deprecated,
     origin_said,
 )
-from promptpotter.domain.round import InRunCells, Reelection, Round
+from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.ruler import RulerScope, RulerStamp
 from promptpotter.domain.run_standing import (
     LineOutlay,
@@ -5128,7 +5130,7 @@ async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_co
         even = fmean(s.id % 2 == 0 for s in session.state.scoring.partition.bench)
         assert selected_accuracy.value == pytest.approx(even) and origin_fitness.value == 0.0
         # The close banks the result's round as the cycle's declared selection (`close_cycle`).
-        assert cycle.selection.round == bench.selected.round == 1, (
+        assert cycle.selection.round == bench.selected.arm.round == 1, (
             "the result names the round graded"
         )
 
@@ -5170,7 +5172,7 @@ async def test_a_member_whose_point_moved_banks_its_pass_refused_and_the_roster_
 
         monkeypatch.setattr(PointContext, "measured", rebuild)
         async with _outside_pass(session):
-            line_bench.graded(session, picked.origin_pass, subject="origin")
+            line_bench.graded(session, picked.origin_pass, subject="origin", reelection=None)
         banked = await _graded(picked, trigger="every_adoption")
         folded = line_bench.line_passes(session.store, session.campaign)
         assert folded is not None and folded.refused == banked.refused == {
@@ -5183,6 +5185,7 @@ async def test_a_member_whose_point_moved_banks_its_pass_refused_and_the_roster_
             session.store,
             folded.selections[moved],
             session.state.scoring.scorer,
+            reelection=None,
             tolerance=folded.tolerance,
             refused=folded.refused,
         )
@@ -5515,3 +5518,67 @@ async def test_a_cell_started_under_an_every_round_press_is_filed_as_standing(wo
     armed = [r for r in started if r.sample_lookahead > 1]
     assert armed, "vacuous: no cell started under the press"
     assert not any(r.lookahead_expires for r in armed), "an every-round press was filed as expiring"
+
+
+# 10. Every selector files the reading it decided on (x15-decided)
+
+
+@on_jumping_clock
+async def test_a_ranked_crown_files_the_rule_it_ranked_by_never_a_pair(
+    world: World, banked_line: Shared
+) -> None:
+    # CAPO crowns on its mean rank: no pair decided it, and the race's pairing is not one.
+    async with _bench_cycle(world, banked_line) as bench:
+        election = bench.picked.election
+        assert election is not None and election.ending is RoundEnding.CROWNED, "vacuous"
+        ranked = UnreadPair.of(
+            ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by="population"
+        )
+        assert election.deciding_pair == ranked, (
+            "a ranked crown filed no reading, or a pair it never decided on"
+        )
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+@on_jumping_clock
+async def test_a_held_out_reading_names_the_arm_it_graded_and_its_re_election(
+    world: World, banked_line: Shared
+) -> None:
+    async with _bench_cycle(world, banked_line) as bench:
+        # The picked round restated by a layer onto the arm its selector crowned.
+        picked, by = bench.picked, Principal("l2_context/round_1", "L2")
+        assert picked.election is not None
+        reelected = picked.election.model_copy(
+            update={
+                "ending": RoundEnding.REELECTED,
+                "reelection": Reelection(by=by, reason="r", displaced=RoundEnding.CROWNED),
+            }
+        )
+        restated = picked.model_copy(update={"election": reelected})
+        await _graded(bench._replace(rounds=[*bench.rounds[:-1], restated]))
+        [*_, filed] = [r for r in ledger_records(bench.ledger) if isinstance(r, PassGradedRecord)]
+        assert isinstance(filed.reading, BenchReading)
+        assert filed.reading.graded_text == f"{bench.head.label}, re-elected by L2", (
+            "a held-out reading lost the arm it graded or the layer that re-elected it"
+        )
+
+
+def test_a_walk_cut_short_ranks_below_a_full_one_and_a_lock_in_is_never_partial() -> None:
+    def arm(name: str, **kw: Any) -> Cut | Measured:
+        return arm_state(name, position=ArmPosition(round=1, idx=0, total=3), total=8, **kw)
+
+    walks = {
+        "won": (arm("won", locked_in=True), 0.6, 3),
+        "cut": (arm("cut", cut="eliminated"), 0.9, 3),
+        "full": (arm("full"), 0.7, 8),
+    }
+    name = {ArmKey(a.individual.id): n for n, (a, _, _) in walks.items()}
+    key = {n: k for k, n in name.items()}
+    folds = {key[n]: score_summary(fitness=f, total=8, walked=w) for n, (_, f, w) in walks.items()}
+    arms = [a for a, _, _ in walks.values()] + [arm_state(PARENT)]
+    # (the round's leader, its arms in rank order): a stop against an arm sinks it, one for it never.
+    for leading, order in (("won", ["won", "full", "cut"]), (None, ["full", "won", "cut"])):
+        pick = None if leading is None else key[leading]
+        rr = round_result(1, arms=arms, selected=pick, improved=bool(pick), folds=folds)
+        ranked = [name[row.reading.arm.key] for row in rr.ranked() if row.reading.role.is_proposal]
+        assert ranked == order, f"led by {leading}, ranked {ranked}"

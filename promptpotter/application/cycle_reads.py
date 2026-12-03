@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import os
 import threading
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -285,33 +285,43 @@ class StampedFeedFrame(FeedFrame, FrameStamp):
     """A feed frame as the stream serves it."""
 
 
-def _store_stats(stores: Stores, named: str) -> Iterator[tuple[str, tuple[object, ...]]]:
-    """Each store subject *named* covers, at its stats; one deleted under the walk is gone, never a
-    raise: the command whose ack walks it was already filed."""
-    subject = f"{_STORE}{encode_cycle_path(stores.campaigns.inside)}"
-    try:
-        stats = store_version(stores) if subject.startswith(named) else None
-        hops = stores.campaigns.cycle_hops()
-    except FileNotFoundError:
-        return
-    if stats is not None:
-        yield subject, stats
-    for hop in hops:
-        if (inner := inner_sandbox_store(stores, hop)) is not None:
-            yield from _store_stats(inner, named)
-
-
 type _Reader = tuple[CommandKind, ...]
 
 
 @dataclass
 class _Owned:
-    """One owner's count of moves, and each subject of it the last walk found, per reader (the
-    kinds it files, which its reads' offers stand on), at its stats and `n`: one no walk finds any
-    more leaves. A reader's first walk counts past every move, so a grant moves its versions."""
+    """One owner's count of moves, and each subject of it the last read found, per reader (the
+    kinds it files, which its reads' offers stand on), at its stats and `n`: one no read finds any
+    more leaves. A reader's first read counts past every move, so a grant moves its versions. Its
+    subjects are stat'ed and counted under its own lock, so one write moves a subject once for each
+    reader; each store's sandboxes are kept at the version they were found at, so an unmoved store
+    is never walked."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
+    sandboxes: dict[str, tuple[tuple[object, ...], list[Stores]]] = field(default_factory=dict)
+    lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def stores_found(self, stores: Stores, named: str) -> dict[str, tuple[object, ...]]:
+        """Each store subject *named* covers, at its stats; one deleted under the read is gone,
+        never a raise: the command whose ack reads it was already filed."""
+        subject = f"{_STORE}{encode_cycle_path(stores.campaigns.inside)}"
+        try:
+            stats = store_version(stores)
+            if (kept := self.sandboxes.get(subject)) is None or kept[0] != stats:
+                hops = stores.campaigns.cycle_hops()
+                kept = self.sandboxes[subject] = (
+                    stats,
+                    [inner for hop in hops if (inner := inner_sandbox_store(stores, hop))],
+                )
+        except FileNotFoundError:
+            self.sandboxes.pop(subject, None)
+            return {}
+        found = {subject: stats} if subject.startswith(named) else {}
+        for inner in kept[1]:
+            if inner.base_dir.is_dir():
+                found |= self.stores_found(inner, named)
+        return found
 
     def counted(
         self, reader: _Reader, named: str, found: dict[str, tuple[object, ...]]
@@ -327,28 +337,27 @@ class _Owned:
 
 
 # Keyed by what owns a subject (the account's store; the registry and the account's limit for
-# `machine`), so every reader of it shares one count; walked and counted under one lock, so one
-# write moves a subject once for each reader.
+# `machine`), so every reader of it shares one count.
 _OWNED: dict[str, _Owned] = {}
-_COUNTING = threading.Lock()
 
 
 def feed_versions(stores: Stores, jobs: JobRegistry, named: str = "") -> dict[str, FeedVersion]:
     """Each subject *named* covers, by prefix (every one by default), at its version, counted from
     its writers' stamps, never a walk, per the kinds its reader files."""
     owner, reader = str(stores.base_dir), filable(stores.identity)
-    with _COUNTING:
-        found: dict[str, tuple[object, ...]] = {}
-        if named.startswith(_STORE) or _STORE.startswith(named):
-            found |= dict(_store_stats(stores, named))
-        if "account".startswith(named):
-            found["account"] = account_version(stores)
-        versions = _OWNED.setdefault(owner, _Owned()).counted(reader, named, found)
-        if "machine".startswith(named):
-            machine = {"machine": machine_version(stores, jobs)}
-            versions |= _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned()).counted(
-                reader, named, machine
-            )
+    versions: dict[str, FeedVersion] = {}
+    stored = named.startswith(_STORE) or _STORE.startswith(named)
+    if stored or "account".startswith(named):
+        owned = _OWNED.setdefault(owner, _Owned())
+        with owned.lock:
+            found = owned.stores_found(stores, named) if stored else {}
+            if "account".startswith(named):
+                found["account"] = account_version(stores)
+            versions |= owned.counted(reader, named, found)
+    if "machine".startswith(named):
+        machined = _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned())
+        with machined.lock:
+            versions |= machined.counted(reader, named, {"machine": machine_version(stores, jobs)})
     return versions
 
 

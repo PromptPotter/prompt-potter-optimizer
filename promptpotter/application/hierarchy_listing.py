@@ -169,6 +169,8 @@ def _bench_row(state: ReadingState, bench: BenchScore | None) -> Figure:
     selected = None if bench is None else bench.selected
     level = None if selected is None else selected.level
     notes = [READING_STATE_INFO[state].sentence]
+    if selected is not None:
+        notes.append(selected.graded_text)
     # The rows its level stands on ride the sentence, always, and whether its pass stopped short.
     if bench is not None and (scored := bench.status.scored) is not None:
         expected = bench.status.expected
@@ -572,8 +574,12 @@ def store_version(
 
 def account_version(stores: Stores) -> tuple[object, ...]:
     """The `account` subject's: what the account filed (its command log and workspace state, a
-    grant) and its drafts. A run's appends move neither."""
-    return (stamp_of(stores.account_state_dir), stamp_of(stores.account_drafts_dir))
+    grant), its drafts, and its own tree's writes (its charges and coupon, which a draft's Start
+    refusal reads). A run's appends to its campaign move none."""
+    return tuple(
+        stamp_of(d)
+        for d in (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
+    )
 
 
 def entries_version(

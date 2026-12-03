@@ -258,16 +258,15 @@ class CellsScope:
     at: int | None
 
     def version(self) -> tuple[object, ...]:
-        """What the log reads, at its writers' stamps: the stores it reads (a fork's chain is the
-        leaf's store), and the authored definition, which no writer stamps."""
+        """What the log reads, at its writers' stamps: the leaf's store (a fork's chain is its), its
+        scoped campaign's alone, and the authored definition, which no writer stamps."""
         return (
             self.name,
             self.scope,
             self.hop,
             self.at,
             definition_version(self.stores, self.name),
-            *self.stores.stamps(),
-            *self.art_store.stamps(),
+            *self.art_store.stamps(None if self.hop is None else [self.hop.campaign_id]),
         )
 
 

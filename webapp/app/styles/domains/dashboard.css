@@ -61,7 +61,7 @@
 .rsv-cand-label{color:var(--color-text-primary);font-weight:600}
 .rsv-tally{display:inline-flex;gap:var(--space-8);font-weight:500}
 .rsv-tally-score{color:var(--color-text-secondary)}
-.rsv-rejected{color:var(--color-danger)}
+.rsv-invalid{color:var(--color-danger)}
 .rsv-why{padding:var(--space-4) var(--space-8) 0;display:flex;flex-direction:column;gap:2px}
 .rsv-why > p{margin:0;font-size:var(--text-xs);overflow-wrap:anywhere}
 .rsv-changes{color:var(--color-text-secondary)}

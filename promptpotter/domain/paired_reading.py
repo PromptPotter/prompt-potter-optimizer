@@ -51,6 +51,8 @@ class ReadingState(StrEnum):
     NO_SELECTION = "no_selection"
     # One individual on one pass. Never a 0.0 lift: nothing was compared.
     SAME_INDIVIDUAL = "same_individual"
+    # A selector ranked its arms by its own rule: no pair decided the round (`UnreadPair.ranked_by`).
+    RANKED = "ranked"
     RUN_FAILED = "run_failed"
     SCOPE_DIFFERS = "scope_differs"
     MEASURAND_DIFFERS = "measurand_differs"
@@ -71,6 +73,7 @@ class ReadingState(StrEnum):
                 | ReadingState.HELD_ELSEWHERE
                 | ReadingState.NO_SELECTION
                 | ReadingState.SAME_INDIVIDUAL
+                | ReadingState.RANKED
             ):
                 return ReadingStateKind.UNPAIRED
             case (
@@ -163,6 +166,11 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ReadingState.SAME_INDIVIDUAL: ReadingStateInfo(
             "same individual",
             "Both members are one individual on one pass, so there is no difference to read.",
+            False,
+        ),
+        ReadingState.RANKED: ReadingStateInfo(
+            "ranked",
+            "The selector ranked its arms by its own rule, so no pair decided the round.",
             False,
         ),
         ReadingState.RUN_FAILED: ReadingStateInfo(
@@ -697,6 +705,7 @@ UnreadState = Literal[
     ReadingState.UNDER_TWO_CELLS,
     ReadingState.NO_SELECTION,
     ReadingState.SAME_INDIVIDUAL,
+    ReadingState.RANKED,
     ReadingState.RUN_FAILED,
     ReadingState.SCOPE_DIFFERS,
     ReadingState.MEASURAND_DIFFERS,
@@ -714,6 +723,10 @@ class UnreadPair(_Paired):
     b: PairMember | None
     cell_set: CellSet | None
     instrument_id: str | None
+    ranked_by: str | None = Field(
+        default=None,
+        description="The selector whose rule ranked the round's arms, where `state` is `ranked`.",
+    )
 
     @classmethod
     def of(
@@ -723,11 +736,30 @@ class UnreadPair(_Paired):
         cell_set: CellSet | None = None,
         scope: RoleScope = RoleScope.REPORT,
         instrument_id: str | None = None,
+        ranked_by: str | None = None,
     ) -> UnreadPair:
         """The memberless pair; `scoring/paired.py::read_pair` builds the membered one."""
         return cls(
-            state=state, a=None, b=None, cell_set=cell_set, scope=scope, instrument_id=instrument_id
+            state=state,
+            a=None,
+            b=None,
+            cell_set=cell_set,
+            scope=scope,
+            instrument_id=instrument_id,
+            ranked_by=ranked_by,
         )
+
+    @property
+    def decided_text(self) -> str:
+        """A round decided on no pair: the rule that ranked it, else why none was read."""
+        rule = self.ranked_by
+        return READING_STATE_INFO[self.state].label if rule is None else f"ranked by {rule}"
+
+    @model_validator(mode="after")
+    def _ranked_names_its_rule(self) -> Self:
+        if (self.state is ReadingState.RANKED) != (self.ranked_by is not None):
+            raise ValueError("a ranked reading names the rule it ranked by, and only it names one")
+        return self
 
     @property
     def on_whole_set(self) -> None:

@@ -78,6 +78,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
     PipelineView,
     reach_map,
+    with_axes,
 )
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
@@ -473,12 +474,15 @@ def optimizer_setup(
     opened = _opened_parts(target)
     schema = selected.schema
     # An optimizer node's config is no steer: nothing binds its rows.
-    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded())
+    menu = resolve_schema_menu(schema)
+    rows = with_axes(
+        schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded()), menu
+    )
     return OptimizerSetup(
         view=schema.view,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
-        model_capabilities=resolve_schema_menu(schema),
+        model_capabilities=menu,
         main=[
             KnobRef(node=node, knob=knob)
             for node, _, knob in (ref.partition(".") for ref in selected.manifest.main)
@@ -589,7 +593,8 @@ def _response(
     mint: MintFacts | None,
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
-    rows = node_rows(stores, res, steer_bound=steer_bound)
+    menu = resolve_schema_menu(res.chain)
+    rows = with_axes(node_rows(stores, res, steer_bound=steer_bound), menu)
     return CampaignPipelineResponse(
         campaign_id=campaign_id,
         cycle_id=cycle_id,
@@ -603,7 +608,7 @@ def _response(
         node_config_schema=rows,
         view=filtered.view,
         node_output_schema=resolved_output_schemas(filtered, res.params),
-        model_capabilities=resolve_schema_menu(res.chain),
+        model_capabilities=menu,
         reach=reach_map(rows),
         nests=_nests(res.declared),
         is_single_node=filtered.is_single_node,
@@ -685,7 +690,10 @@ async def resolve_pipeline_for_dataset(
     served = await source_served(stores, source)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=None)
     # Declared, valueless: nothing steers it.
-    rows = res.schema.node_config_schema(steer_bound=False, laid=Folded())
+    rows = with_axes(
+        res.schema.node_config_schema(steer_bound=False, laid=Folded()),
+        resolve_schema_menu(res.schema),
+    )
     return DatasetPipelineResponse(
         connector=source.connector.name,
         view=res.schema.view,

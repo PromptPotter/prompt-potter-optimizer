@@ -1237,6 +1237,7 @@ def bench_line(
             ending=ending,
             selection=selection,
             rounds_closed=1,
+            reelection=None,
         ),
         **fields,
     )
@@ -1349,6 +1350,7 @@ def cycle_result(
                 ending=stop_reason,
                 selection=None,
                 rounds_closed=0,
+                reelection=None,
             ),
             files=True,
         ),

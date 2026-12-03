@@ -483,7 +483,8 @@ class ServedRound(FrozenModel):
     decided_on: str | None = Field(
         default=None,
         description="The reading the round was decided on, worded "
-        "(`ReadPair.decided_text`); null where its selector decides on no pair.",
+        "(`decided_text`): its pair, or the rule a ranking selector ranked by; null where its "
+        "selector banks no reading.",
     )
     # The round's own arms: a reference it re-read is no row of it.
     candidates: list[DashboardCandidate] = Field(default_factory=list)
@@ -628,7 +629,7 @@ def served_rounds(
                 candidates=[
                     DashboardCandidate(
                         reading=reading
-                        if benched is None or reading.sp_hash != benched.sp_hash
+                        if benched is None or reading.arm.key != benched.arm.key
                         else reading.model_copy(update={"bench": benched})
                     )
                     for reading in readings

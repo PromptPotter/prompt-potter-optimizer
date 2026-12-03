@@ -20,10 +20,11 @@ from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import (
     OriginPanel,
     OverlapReading,
+    Reelection,
     RoundEnding,
     line_by_individual,
 )
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadPair, RoundArm
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
 from promptpotter.domain.pass_kinds import (
     SCOPE_ROLES,
     IndividualWalk,
@@ -39,7 +40,6 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.identity import Principal
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 
@@ -78,15 +78,6 @@ def round_walks[C: tuple[Any, ...]](
 _PANEL_ROLES = frozenset({MeasurementRole.OVERLAP})
 
 
-class Reelection(FrozenModel):
-    """A layer restating a round as electing another arm than its selector's, and why."""
-
-    by: Principal
-    reason: str
-    # The ending its selector filed, which the restatement displaces.
-    displaced: RoundEnding
-
-
 class Election(FrozenModel):
     """What a round's selector decided over its arms, by key: its `leading` arm and how the round
     ended on it."""
@@ -115,11 +106,12 @@ class Election(FrozenModel):
     vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
     # `Selector.elects_on`: the column of `RoundView.candidates` the round was WON on.
     elects_on: DisplayMetric
-    deciding_pair: ReadPair | None = Field(
+    deciding_pair: PairedReading | None = Field(
         default=None,
-        description="`leading` (`b`) over `parent` (`a`) on the cells its selector paired them "
-        "on: the reading the round was decided on; on a re-election, `leading` over the arm the "
-        "line stood on, on the cells both hold. Null where the selector banks none.",
+        description="The reading the round was decided on: `leading` (`b`) over `parent` (`a`) "
+        "on the cells its selector paired them on; on a re-election, `leading` over the arm the "
+        "line stood on, on the cells both hold; `ranked` where its selector ranked its arms by "
+        "its own rule, which it names. Null where the selector banks none.",
     )
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
@@ -295,7 +287,8 @@ class Round(FrozenModel):
                 None if own is None or own.composite is None else own.composite.value,
                 None if own is None or own.fitness is None else own.fitness.value,
                 is_leading=reading.arm.key == leading,
-                is_partial=reading.end == "skipped",
+                # A winner that stopped by winning is never partial.
+                is_partial=reading.samples.short and reading.end != "locked_in",
             )
 
         ranked = sorted(self.arm_readings(), key=rank, reverse=True)

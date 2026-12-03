@@ -10,7 +10,7 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.campaign_config import CampaignConfig, Knob, OptimizationConfig
-from promptpotter.domain.pipeline_schema import ParamIntent
+from promptpotter.domain.pipeline_schema import NodeOutputSchema, ParamIntent
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
@@ -86,7 +86,11 @@ class NodeOutputEdit(StrictModel):
     where the operator named them."""
 
     node: str = Field(min_length=1)
-    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema)]
+    output_schema: Annotated[
+        dict[str, Any],
+        AfterValidator(_bounded_schema),
+        AfterValidator(NodeOutputSchema.authored),
+    ]
     answer_fields: list[str] | None = None
 
 

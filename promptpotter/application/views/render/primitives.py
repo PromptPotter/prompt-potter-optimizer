@@ -45,7 +45,7 @@ def bench_readout(bench: BenchScore) -> str:
         if column != bench.headline and beside is not None:
             lift += f" ({column} {lift_text(beside.estimate.value, beside.measurand.unit)})"
     return (
-        f"{bench.headline} {level(graded.selected)} selected (round {graded.selected.round}) · "
+        f"{bench.headline} {level(graded.selected)} selected ({graded.selected.graded_text}) · "
         f"{level(graded.origin)} origin · lift {lift} · {bench.bench_size} held-out rows"
     )
 

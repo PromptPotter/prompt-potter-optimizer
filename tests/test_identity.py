@@ -2149,7 +2149,10 @@ def test_a_draft_edit_sent_as_rows_freezes_the_space_the_overlay_spells(
 
 def test_an_unnamed_answer_slot_is_the_last_field(frozen: Callable[..., Any]) -> None:
     # No field named `answer`, none named by the operator: the slot is the LAST, reasoning first.
-    answer_schema = {"type": "object", "properties": {"reasoning": {}, "code": {}}}
+    answer_schema = {
+        "type": "object",
+        "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}},
+    }
     authored = frozen(
         node_output={"node": "llm_only", "output_schema": answer_schema}
     ).pipeline_overlay
@@ -2191,7 +2194,10 @@ def test_a_key_a_nodes_door_does_not_read_is_refused_at_the_mint() -> None:
     assert ranking is not None and only is not None
     assert "response_format" not in ranking.param_keys, "an axis its door refuses is offered"
     assert "response_format" in only.param_keys, "the axis its door reads is not offered"
-    answer_schema = {"type": "object", "properties": {"reasoning": {}, "answer": {}}}
+    answer_schema = {
+        "type": "object",
+        "properties": {"reasoning": {"type": "string"}, "answer": {"type": "string"}},
+    }
 
     def minted(node: str, answer_fields: list[str] | None) -> None:
         edit = NodeOutputEdit(node=node, output_schema=answer_schema, answer_fields=answer_fields)
@@ -2208,7 +2214,10 @@ def test_a_key_a_nodes_door_does_not_read_is_refused_at_the_mint() -> None:
 
 def test_a_reused_datasets_own_contract_reopens_no_axis(built_stores: Stores) -> None:
     # It is authored already.
-    answer_schema = {"type": "object", "properties": {"reasoning": {}, "code": {}}}
+    answer_schema = {
+        "type": "object",
+        "properties": {"reasoning": {"type": "string"}, "code": {"type": "string"}},
+    }
     contracted = {"model": "m", "output_schema": answer_schema, "answer_fields": ["reasoning"]}
     write_yaml(
         built_stores.tenant_datasets.dataset_dir("dj") / DEFINITION_FILE,

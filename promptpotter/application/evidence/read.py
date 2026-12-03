@@ -551,8 +551,18 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
 
 
 def _files_read(at: _Located) -> Hashable:
-    """Its store's stamps: the archive, the manifest and the ledger it reads are its writers'."""
-    return at.stores.stamps()
+    """Its campaign's stamps: the archive, the manifest and the ledger it reads are its writers'."""
+    return at.stores.stamps([at.campaign.campaign_id])
+
+
+def evidence_version(stores: Stores, subjects: Sequence[Subject], dataset: str) -> Hashable:
+    """What a read of *subjects* stands on: each one's campaign, a subject naming none yet its
+    store, whose mint may make it, and a pool's store, every manifest of which picks its members."""
+    pool = parse_pool(dataset)[1] if dataset else None
+    return (
+        *(stores.stamps() if (at := _at(stores, s)) is None else _files_read(at) for s in subjects),
+        () if pool is None else descend_store(stores, pool).stamps(),
+    )
 
 
 def _answers(at: _Located, spec: Subject) -> bool:

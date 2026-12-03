@@ -33,13 +33,13 @@ from promptpotter.domain.fork import (
     RebaseRequest,
 )
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.origin_panel import StallEffect
+from promptpotter.domain.origin_panel import Reelection, StallEffect
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.round import Reelection, Round
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal

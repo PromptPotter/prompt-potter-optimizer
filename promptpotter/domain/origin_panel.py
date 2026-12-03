@@ -19,6 +19,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.identity import Principal
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
@@ -54,6 +55,15 @@ Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
 #: What a crown the origin panel does not separate from the origin does to the stall
 #: (`OptimizationConfig.not_separated_stall`).
 NotSeparatedStall = Literal["resets", "counts", "skips"]
+
+
+class Reelection(FrozenModel):
+    """A layer restating a round as electing another arm than its selector's, and why."""
+
+    by: Principal
+    reason: str
+    # The ending its selector filed, which the restatement displaces.
+    displaced: RoundEnding
 
 
 # Marked: `OverlapReading.stall` is the ONE pacing rule L1 patience, `rounds_without_advance` and
