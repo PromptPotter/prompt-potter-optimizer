@@ -116,18 +116,16 @@ class OptimizerChoice(StrictModel):
     optimizer: Annotated[str, Knob(Estimand.SEARCH)] = Field(
         min_length=1,
         description=(
-            "The optimizer manifest this campaign runs — a directory under "
-            "``promptpotter/assets/optimizers/``. Every entry point selects it here; nothing "
-            "selects it install-wide."
+            "The optimizer manifest this campaign runs — a directory under ``promptpotter/assets/optimizers/``. Every "
+            "entry point selects it here; nothing selects it install-wide."
         ),
     )
     nodes: Annotated[dict[str, ManifestNodeOverlay], Knob(Estimand.SEARCH), ScopedBy("optimizer")] = Field(
         default_factory=dict,
         description=(
-            "This campaign's overlay on the selected manifest, keyed by node name — "
-            "``{node: {config: {...}}}``, the shape a target pipeline's overlay takes. An "
-            "optimizer's knobs and a paper's configuration ride here; each node validates its "
-            "own knobs when the optimizer is selected."
+            "This campaign's overlay on the selected manifest, keyed by node name — ``{node: {config: {...}}}``, the "
+            "shape a target pipeline's overlay takes. An optimizer's knobs and a paper's configuration ride here; each "
+            "node validates its own knobs when the optimizer is selected."
         ),
     )
     call_target: Annotated[CallTarget, Knob(Estimand.SEARCH)] = Field(
@@ -145,40 +143,35 @@ class OptimizationConfig(OptimizerChoice):
 
     arm_gate: Annotated[ArmGateMode, Knob(Estimand.GATE)] = Field(
         description=(
-            "Hold every round, before any arm is measured, until the operator answers with "
-            "the arms it measures (`submit-arms`). ``off`` (default) never holds. "
-            "``review``: the proposers run, their proposals are drafts, and the operator "
-            "keeps any of them by index, adds arms of their own, or both. ``author``: no "
-            "proposer runs and every arm is the operator's. An arm of theirs is an edit of "
-            "the round's parent — prompt fields, a pipeline overlay — and is measured and "
-            "elected like any other. The hold has no deadline; a pause ends it resumably, "
-            "and a resume holds again unless an answer was already banked."
+            "Hold every round, before any arm is measured, until the operator answers with the arms it measures "
+            "(`submit-arms`). ``off`` (default) never holds. ``review``: the proposers run, their proposals are "
+            "drafts, and the operator keeps any of them by index, adds arms of their own, or both. ``author``: no "
+            "proposer runs and every arm is the operator's. An arm of theirs is an edit of the round's parent — prompt "
+            "fields, a pipeline overlay — and is measured and elected like any other. The hold has no deadline; a "
+            "pause ends it resumably, and a resume holds again unless an answer was already banked."
         )
     )
 
     budget: Annotated[Budget, Knob(Estimand.SPEND)] = Field(
         description=(
-            "The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the "
-            "CAMPAIGN's cumulative spend (optimizer + backend), shared by its live cycles and "
-            "checked at the next boundary; ``rounds`` caps one cycle's closed rounds after the "
-            "origin (0 measures the origin and stops; ``unbounded`` leaves only ``HARD_CAP_ARMS``); "
-            "``wall_clock_s`` bounds one launch, cutting a remote cell still open at its edge. "
-            "A fork start, a standing ``set-limits`` and a launch flag each lay over it axis by "
-            "axis, and the account admits the result whole or refuses the launch. An "
-            "``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by default: a token is worth a different amount "
-            "on every route, so set it only where a backend bills but reports no cost "
-            "(``unpriced_tokens`` on the dashboard is the tell)."
+            "The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the CAMPAIGN's cumulative spend "
+            "(optimizer + backend), shared by its live cycles and checked at the next boundary; ``rounds`` caps one "
+            "cycle's closed rounds after the origin (0 measures the origin and stops; ``unbounded`` leaves only "
+            "``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch, cutting a remote cell still open at its edge. A "
+            "fork start, a standing ``set-limits`` and a launch flag each lay over it axis by axis, and the account "
+            "admits the result whole or refuses the launch. An ``unbounded`` axis lifts; a null one clears. ``tokens`` "
+            "is unset by default: a token is worth a different amount on every route, so set it only where a backend "
+            "bills but reports no cost (``unpriced_tokens`` on the dashboard is the tell)."
         )
     )
     lives: LivesConfig | None = Field(
         None,
         description=(
-            "Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1 life per "
-            "round whose stall `resets` (`OverlapReading.stall`), -1 per round it `counts`, banked "
-            "up to ``cap``, and the run stops ``lives_exhausted`` at 0. A round no arm of which "
-            "reached the election banks nothing. ``None`` → ``budget.rounds`` governs. It still "
-            "caps from above, so a lives run wanting the full bank sets "
-            "``budget: {rounds: unbounded}``."
+            "Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1 life per round whose stall "
+            "`resets` (`OverlapReading.stall`), -1 per round it `counts`, banked up to ``cap``, and the run stops "
+            "``lives_exhausted`` at 0. A round no arm of which reached the election banks nothing. ``None`` → "
+            "``budget.rounds`` governs. It still caps from above, so a lives run wanting the full bank sets ``budget: "
+            "{rounds: unbounded}``."
         ),
     )
     halt_at_fitness: Annotated[float | None, Knob(Estimand.STOPPING)] = Field(
@@ -193,64 +186,55 @@ class OptimizationConfig(OptimizerChoice):
     )
     not_separated_stall: Annotated[NotSeparatedStall, Knob(Estimand.STOPPING)] = Field(
         description=(
-            "What a crown the origin panel does not separate from the origin (its lift's "
-            "interval spans zero, `RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 "
-            "patience, `rounds_without_advance` and the life bank read, for every optimizer: "
-            "``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance "
-            "does (a life banked), or ``skips`` it. A crown is each selector's own; the bench "
-            "re-judges none."
+            "What a crown the origin panel does not separate from the origin (its lift's interval spans zero, "
+            "`RoundAdvance.NOT_SEPARATED`) does to the stall clock L1 patience, `rounds_without_advance` and the life "
+            "bank read, for every optimizer: ``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as "
+            "an advance does (a life banked), or ``skips`` it. A crown is each selector's own; the bench re-judges "
+            "none."
         )
     )
     degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(ge=0.0, le=1.0)
     degradation_fatal_fastpath: Annotated[bool, Knob(Estimand.STOPPING)] = Field(
         description=(
-            "End a candidate at the first FATAL sample (a backend 4xx, "
-            "content-filtered, structurally broken) without spending the rest of "
-            "its budget. Active while the degradation check runs "
-            "(`degradation_threshold` > 0); the rate-based check stays governed by "
-            "that threshold. The bench's, run on every optimizer's arms."
+            "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without "
+            "spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); "
+            "the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms."
         )
     )
     elimination_n_min: Annotated[int, Knob(Estimand.STOPPING, Estimand.ABILITY, Estimand.DIFFICULTY)] = Field(
-        description="Minimum distinct samples before θ is read as ability: the δ ruler stays "
-        "flat below it, and no eliminator cuts an arm (nor a selector crowns one) on fewer — "
-        "the floor on n for a posterior to be meaningful."
+        description="Minimum distinct samples before θ is read as ability: the δ ruler stays flat below it, and no "
+        "eliminator cuts an arm (nor a selector crowns one) on fewer — the floor on n for a posterior to be meaningful."
     )
 
     panel_gate: Annotated[GateMode, Knob(Estimand.GATE)] = Field(
         description=(
-            "Halt at the end of a round whose electable candidates carry HOLES — cells "
-            "the loop attempted and got no measurement back from, or a spend or token "
-            "ceiling left unbought — instead of electing a "
-            "winner from a comparison whose arms ran different cell sets. ``strict`` "
-            "(default) halts on any hole; ``off`` disarms, and a selector that can elect "
-            "on a cut panel then does. The halt is resumable and the "
-            "round is not persisted, so a ``start-run`` re-runs it once the bound that cut "
-            "the cells has room: the cached "
-            "candidates replay, the missing cells are re-measured, and the round decides "
-            "on a complete panel. A PoBB elimination is NOT a hole (a rule stopped that "
-            "arm on evidence) and neither is a classifier-deprecated sample."
+            "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no "
+            "measurement back from, or a spend or token ceiling left unbought — instead of electing a winner from a "
+            "comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, "
+            "and a selector that can elect on a cut panel then does. The halt is resumable and the round is not "
+            "persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached "
+            "candidates replay, the missing cells are re-measured, and the round decides on a complete panel. A PoBB "
+            "elimination is NOT a hole (a rule stopped that arm on evidence) and neither is a classifier-deprecated "
+            "sample."
         )
     )
 
     origin_gate: Annotated[GateMode, Knob(Estimand.GATE)] = Field(
         description=(
-            "Halt after round 0 when the origin's degradation verdict is non-healthy, "
-            "instead of optimizing against a broken floor — the common failure while "
-            "bringing up a new connector. ``strict`` (default) halts on ``critical`` or "
-            "``degraded``; ``off`` disarms the gate. Resuming re-measures the cells the origin lost and "
-            "grades it again; an origin still unhealthy when resumed proceeds into the search."
+            "Halt after round 0 when the origin's degradation verdict is non-healthy, instead of optimizing against a "
+            "broken floor — the common failure while bringing up a new connector. ``strict`` (default) halts on "
+            "``critical`` or ``degraded``; ``off`` disarms the gate. Resuming re-measures the cells the origin lost "
+            "and grades it again; an origin still unhealthy when resumed proceeds into the search."
         )
     )
 
     determinism: Annotated[DeterminismClamp | None, Knob(Estimand.SEARCH)] = Field(
         None,
         description=(
-            "Pin the optimizer's decoding and its route so a re-run reproduces this "
-            "campaign's trajectory and can name the host that produced each number. `None` "
-            "(default) → every node runs at its own file settings and the gateway routes per "
-            "call. An L4 inner cell is one caller among the rest: its panel's "
-            "`inner_campaign` lays it as any campaign block does."
+            "Pin the optimizer's decoding and its route so a re-run reproduces this campaign's trajectory and can name "
+            "the host that produced each number. `None` (default) → every node runs at its own file settings and the "
+            "gateway routes per call. An L4 inner cell is one caller among the rest: its panel's `inner_campaign` lays "
+            "it as any campaign block does."
         ),
     )
 
@@ -263,24 +247,21 @@ class CampaignConfig(StrictModel):
     sp_budget_origin: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
         le=MAX_PASS_ROWS,
-        description="Origin eval budget — how many bank samples the origin (C0) is "
-        "scored on at check-in. The bench's, whatever the optimizer: a round's own panel is "
-        "its sampler's knob. Wide because origin breadth is the one breadth that is nearly "
-        "free: θ_origin is the term EVERY delta subtracts, and its rows are "
-        "content-addressed cache replayed into every candidate arm, fork and resume — "
-        "paid once per config. Candidate breadth is paid per candidate, per round. "
-        "Every comparison downstream is matched by sample key or θ-space, so an origin "
-        "scored on a superset stays like-for-like. A bank smaller than this scores on "
-        "the whole bank (`sample_dataset` is a prefix slice) — not an error.",
+        description="Origin eval budget — how many bank samples the origin (C0) is scored on at check-in. The bench's, "
+        "whatever the optimizer: a round's own panel is its sampler's knob. Wide because origin breadth is the one "
+        "breadth that is nearly free: θ_origin is the term EVERY delta subtracts, and its rows are content-addressed "
+        "cache replayed into every candidate arm, fork and resume — paid once per config. Candidate breadth is paid "
+        "per candidate, per round. Every comparison downstream is matched by sample key or θ-space, so an origin "
+        "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
+        "is a prefix slice) — not an error.",
     )
     origin_panel_cells: Annotated[int | None, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
         None,
         ge=1,
         le=MAX_PASS_ROWS,
-        description="How many of each benchmark's cells the origin panel holds — the fixed set "
-        "every pick is read against C0 on, and the rows ``vote: overlap`` elects on. It is cut "
-        "from the cells the origin's own round measured, so it may not exceed "
-        "``sp_budget_origin``. Unset holds as many as a round after the first walks.",
+        description="How many of each benchmark's cells the origin panel holds — the fixed set every pick is read "
+        "against C0 on, and the rows ``vote: overlap`` elects on. It is cut from the cells the origin's own round "
+        "measured, so it may not exceed ``sp_budget_origin``. Unset holds as many as a round after the first walks.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
@@ -292,70 +273,59 @@ class CampaignConfig(StrictModel):
     )
     exclude_nodes: Annotated[list[str], Knob(Estimand.SEARCH)] = Field(default_factory=list)
     task_framing: Annotated[Literal["committed", "off"], Knob(Estimand.SEARCH)] = Field(
-        description="Which task framing every target render splices in. `committed` "
-        "(default) runs under the front matter of the dataset's `task.md`, which the first mint "
-        "decomposes from its body when none is committed yet. `off` runs "
-        "UNFRAMED on purpose — the ablation arm — even where framing exists, and the campaign "
-        "manifest keeps the delta, so the result never reads as a framed one."
+        description="Which task framing every target render splices in. `committed` (default) runs under the front "
+        "matter of the dataset's `task.md`, which the first mint decomposes from its body when none is committed yet. "
+        "`off` runs UNFRAMED on purpose — the ablation arm — even where framing exists, and the campaign manifest "
+        "keeps the delta, so the result never reads as a framed one."
     )
     pipeline_overlay: Annotated[dict[str, Annotated[NodeCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict
     )
     optimizer_narrowing: Annotated[dict[str, NodeSearchNarrowing], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict,
-        description="Per-node declaration over the dataset's optimizer search space — the "
-        "per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). "
-        "`provider`/`route_order` are always locked. **`param_keys` SUBSETS the config axes, "
-        "`prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` "
-        "REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only "
-        "close axes the dataset opened, but the value space is "
-        "its own statement — which is what lets an operator ADD a model or a reasoning rung "
-        "no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE "
-        "permitted model set: what the optimizer may pick, and what a human fork may steer to "
-        "without tainting the branch. A steer outside it is a `campaign.babysit` act — warned "
-        "+ graded C (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for "
-        "a node = nothing sanctioned there, the restrictive default.",
+        description="Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + "
+        "value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. "
+        "**`param_keys` SUBSETS the config axes, `prompt_fields_held` holds the prompt fields it names, and "
+        "`param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only "
+        "close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD "
+        "a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is "
+        "also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without "
+        "tainting the branch. A steer outside it is a `campaign.babysit` act — warned + graded C (`steer_verdict`, "
+        "asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive "
+        "default.",
     )
     scoring: Annotated[
         _Formula | dict[str, _Formula], Knob(Estimand.GATE), LaidAs(ScoringBlock), ScalarAs("per_sample")
     ]
     judges: Annotated[dict[str, JudgeSpec], Knob(Estimand.GATE)] = Field(
         default_factory=dict,
-        description="LLM-as-judge graders for datasets whose answer is free text, where no "
-        "deterministic matcher can grade a cell. Each value names a registered judge "
-        "(`promptpotter.judges`) and the models to run it on; its verdict is banked as a "
-        "per-sample observation the `scoring` formula reads. "
-        "**The KEY is the term that formula reads, not the judge's name** — so one cell can "
-        "carry several graded terms, which is what a multi-step schema (retrieve -> ground -> "
-        "answer) is, and two terms may run the same rubric on different models without one "
-        "verdict landing on top of the other. Declaration order is the step order. "
-        "Swapping a judge invalidates every verdict taken under the old one, so a resume "
-        "must run divergence detection rather than carry them forward. "
-        "**Their models are declared here and inherited from nowhere** — not from "
-        "the permitted model set, not from the pipeline's node config, not from the optimizer's own "
-        "LLMs. A judge is a ruler, and a ruler that moved with whatever the search was last "
-        "steered to would not be one.",
+        description="LLM-as-judge graders for datasets whose answer is free text, where no deterministic matcher can "
+        "grade a cell. Each value names a registered judge (`promptpotter.judges`) and the models to run it on; its "
+        "verdict is banked as a per-sample observation the `scoring` formula reads. **The KEY is the term that formula "
+        "reads, not the judge's name** — so one cell can carry several graded terms, which is what a multi-step schema "
+        "(retrieve -> ground -> answer) is, and two terms may run the same rubric on different models without one "
+        "verdict landing on top of the other. Declaration order is the step order. Swapping a judge invalidates every "
+        "verdict taken under the old one, so a resume must run divergence detection rather than carry them forward. "
+        "**Their models are declared here and inherited from nowhere** — not from the permitted model set, not from "
+        "the pipeline's node config, not from the optimizer's own LLMs. A judge is a ruler, and a ruler that moved "
+        "with whatever the search was last steered to would not be one.",
     )
     display_metric: Annotated[DisplayMetric, Knob(Estimand.DISPLAY)] = Field(
-        description="Which fitness number the operator's round and candidate views display "
-        "first (lineage node value, Best tile, sidebar). DISPLAY config, not search state — "
-        "the optimizer's selector decides on its own objective, and the campaign's headline "
-        "is the bench score; this only picks the number the human READS, client-overridable "
-        "per session. `ability` shows θ where the selector stamps one, and fitness where it "
-        "stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. "
-        "Rides the `composite_fitness_formula` serve path to "
-        "`dashboard.json::display_metric`; never on `OptSearchPoint`."
+        description="Which fitness number the operator's round and candidate views display first (lineage node value, "
+        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on its own "
+        "objective, and the campaign's headline is the bench score; this only picks the number the human READS, "
+        "client-overridable per session. `ability` shows θ where the selector stamps one, and fitness where it stamps "
+        "none; under a per-round resubset fitness is subset-relative, so `ability` leads. Rides the "
+        "`composite_fitness_formula` serve path to `dashboard.json::display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
-        description="Which key ranks the hard-sample leaderboard — the heatmap, the table "
-        "and the `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts by the "
-        "queue mechanism's acquisition score (`pick_value`: decision-information gain + δ "
-        "learning gain) read on the cycle's ruler at the frontier's stamped ability, "
-        "contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, "
-        "hardest first, and is what a scope with no stamped ability (dataset scope) is served "
-        "whatever this says. DISPLAY config: it picks the order the human "
-        "READS and never what the engine scores, which is `build_round_order` and reaches no "
-        "knob. Client-overridable per session, like `display_metric`."
+        description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "
+        "heatmap, which all read ONE served rank. `info_gain` sorts by the queue mechanism's acquisition score "
+        "(`pick_value`: decision-information gain + δ learning gain) read on the cycle's ruler at the frontier's "
+        "stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, "
+        "hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. "
+        "DISPLAY config: it picks the order the human READS and never what the engine scores, which is "
+        "`build_round_order` and reaches no knob. Client-overridable per session, like `display_metric`."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
@@ -363,22 +333,20 @@ class CampaignConfig(StrictModel):
         "split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
-        description="The run's one seed. It seeds which rows fall where and the order the search "
-        "pool reads in: each row ranks by this and its content (`Sample.key`), never its slot, "
-        "so a reordered bank holds out the same rows and reads them in the same order; it keys "
-        "every draw the optimizer makes (`Cycle.rng`). An L4 seat seeds its solver node from "
-        "it too."
+        description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "
+        "row ranks by this and its content (`Sample.key`), never its slot, so a reordered bank holds out the same rows "
+        "and reads them in the same order; it keys every draw the optimizer makes (`Cycle.rng`). An L4 seat seeds its "
+        "solver node from it too."
     )
     bench_trigger: Annotated[BenchTrigger, Knob(Estimand.SPEND)] = Field(
-        description="When the line's bench passes are sent — each a cell per bench row, the "
-        "ranked `dataset_split.bench` and every bench-only row the bank declares. `manual` "
-        "(default): a launch sends none and sets nothing aside for one; the operator asks for "
-        "the headline (`held-out`), which grades the origin and the "
-        "selection as they then stand. `at_end`: the origin's pass at launch, its price set "
-        "aside under the ceiling, and the selection's once the run ends. `every_adoption`: as "
-        "`at_end`, and the end grades every selection the line adopted, one pass each, so the "
-        "line's held-out curve reads. No round is graded "
-        "on the bench, so no selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its comparison is the bench score."
+        description="When the line's bench passes are sent — each a cell per bench row, the ranked "
+        "`dataset_split.bench` and every bench-only row the bank declares. `manual` (default): a launch sends none and "
+        "sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin and the "
+        "selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, "
+        "and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the "
+        "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
+        "selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its "
+        "comparison is the bench score."
     )
 
     optimization: OptimizationConfig

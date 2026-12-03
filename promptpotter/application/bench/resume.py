@@ -91,9 +91,8 @@ def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
 
 
 def replay_verdict(session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch]) -> Verdict:
-    """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that
-    produced it is the one loaded and every decision it recorded re-derives off its rows, each
-    re-graded under the current scorer."""
+    """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that produced it is the one
+    loaded and every decision it recorded re-derives off its rows, each re-graded under the current scorer."""
     scorer = session.scoring.scorer
     current = optimizer.prompt_hashes()
 

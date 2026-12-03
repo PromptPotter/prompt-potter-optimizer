@@ -83,9 +83,8 @@ def individual_summary(
         degrad = cut.degradation
         tag = "fatal" if degrad["fatal"] else f"{degrad['degraded_rate']:.0%} degraded"
         detail_lines.append(
-            f"{YELLOW}✂ broken ({degrad['source']}) "
-            f"q{degrad['degraded_count']}/{degrad['total_scored']}{RESET}  "
-            f"{tag}  ({degrad['dominant_warning']})"
+            f"{YELLOW}✂ broken ({degrad['source']}) q{degrad['degraded_count']}/{degrad['total_scored']}{RESET}  {tag} "
+            f" ({degrad['dominant_warning']})"
         )
     elif isinstance(cut, Refused):
         detail_lines.append(f"{YELLOW}✂ refused: the endpoint refused {cut.parameter}{RESET}")

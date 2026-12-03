@@ -256,8 +256,7 @@ class StandingRounds(NamedTuple):
     # The ordinal each arm's next walk in its round opens on: one past the last its opener filed.
     walks: dict[tuple[int, ArmKey], int]
     # The open round's rows in the order its walks read them, which an ``arrival`` resume replays
-    # (`turns.py::_ScoringPhase.filed_reads`):
-    # it stands past a re-entry, a leg that re-reads it extending it.
+    # (`turns.py::_ScoringPhase.filed_reads`): it stands past a re-entry, a leg that re-reads it extending it.
     reads: dict[int, list[tuple[ArmKey, int]]]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
@@ -420,11 +419,10 @@ class LineSaid(NamedTuple):
 
 
 class CycleState:
-    """THE fold of a cycle's ledger, started from its parent's at a fork's cut (`forked`): its own
-    facts, the rounds its chain stands, each round's audit, the chat, the ray and the dashboard.
-    `index.json`, the round files, `dashboard.json`, the audit read, the live frames' activity and
-    the ray are views of it; a new ledger fact edits it. It reads every line's stamp, so it takes
-    every kind."""
+    """THE fold of a cycle's ledger, started from its parent's at a fork's cut (`forked`): its own facts, the rounds its
+    chain stands, each round's audit, the chat, the ray and the dashboard. `index.json`, the round files,
+    `dashboard.json`, the audit read, the live frames' activity and the ray are views of it; a new ledger fact edits it.
+    It reads every line's stamp, so it takes every kind."""
 
     records: ClassVar[RecordClasses] = tuple(RECORDS.registered().values())
 
@@ -619,8 +617,7 @@ class CycleState:
                 if (walking := record.arm) is not None:
                     self._frozen.pop((rnd, walking), None)
                     self._read(held.reads.setdefault(rnd, []), (walking, record.position))
-                # An arm's cells are its narrated rows (`Narration.walked`); a pass keeps each
-                # cell's last line.
+                # An arm's cells are its narrated rows (`Narration.walked`); a pass keeps each cell's last line.
                 elif (cell := _walked_cell(record)) is not None:
                     pass_ = (rnd, record.individual_id, record.role)
                     held.passes.setdefault(pass_, {})[cell[0]] = cell

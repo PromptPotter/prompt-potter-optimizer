@@ -1,7 +1,6 @@
-"""One command as every door reads it, by its id, off the account's log: where it stands in the
-words of an MCP task's status, and for a launch each job it launched (its cycle's stop since the
-launch, worded by `STOP_REASON_INFO`, or how its job left before any run). The host's task, the
-`command` read and the `cancel` of a launch read it here."""
+"""One command as every door reads it, by its id, off the account's log: where it stands in the words of an MCP task's
+status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
+its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
 from __future__ import annotations
 
@@ -70,11 +69,10 @@ class ArmsHold(FrozenModel):
 def _on_cycle(
     stores: Stores, jobs: JobRegistry, job: Job
 ) -> tuple[tuple[TaskStatus, str, tuple[NextAct, ...]], ArmsHold | None]:
-    """One job's task status, its words and the acts past them, with its cycle's hold while its
-    run waits on an answer.
-    No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else
-    as the ending its release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its
-    producer's death included), else as returned."""
+    """One job's task status, its words and the acts past them, with its cycle's hold while its run waits on an answer.
+    No longer in flight, its end filed or not, it reads as its cycle's stop since its launch, else as the ending its
+    release filed (`JobRegistry.refusal`, what ended it unsaid by its run, its producer's death included), else as
+    returned."""
     state = None if (hop := job.hop) is None else stores.campaigns.run_state(hop)
     if jobs.in_flight(job):
         if hop is None or state is None or state.run_phase is not RunPhase.GATE:

@@ -60,9 +60,8 @@ class RoundOverBank(_Note):
     def detail(self) -> str:
         m = self.bank
         return (
-            f"The bank (full train split) has only {m} samples, so every round scores on all {m} "
-            f"and the sampler has nothing to select from. Lower its per-round budget to below "
-            f"{m}, or grow the dataset."
+            f"The bank (full train split) has only {m} samples, so every round scores on all {m} and the sampler has "
+            f"nothing to select from. Lower its per-round budget to below {m}, or grow the dataset."
         )
 
 
@@ -141,11 +140,10 @@ class Unframed(_Note):
                 "this run only against framed runs of the same dataset, never pool with them."
             )
         return (
-            "`task_context` carries every field the operator wrote about the task, and it is the "
-            "only panel feeding l1_generate's task_intent slot. Empty, that slot renders as the "
-            "static template alone: the generator proposes edits knowing the failing samples and "
-            "nothing about what the pipeline is for. Ship a `task.md` in the dataset's "
-            "definition — the first mint decomposes its body — or give the mint a task text."
+            "`task_context` carries every field the operator wrote about the task, and it is the only panel feeding "
+            "l1_generate's task_intent slot. Empty, that slot renders as the static template alone: the generator "
+            "proposes edits knowing the failing samples and nothing about what the pipeline is for. Ship a `task.md` "
+            "in the dataset's definition — the first mint decomposes its body — or give the mint a task text."
         )
 
 
@@ -208,9 +206,8 @@ class OriginAlreadyRun(_Note):
     @property
     def detail(self) -> str:
         return (
-            "A fresh campaign re-measures the identical seed. Resuming one of those continues it "
-            "instead; a fresh campaign is for an origin you have CHANGED (optimizer prompt, "
-            "config, or dataset)."
+            "A fresh campaign re-measures the identical seed. Resuming one of those continues it instead; a fresh "
+            "campaign is for an origin you have CHANGED (optimizer prompt, config, or dataset)."
         )
 
 
@@ -227,10 +224,9 @@ class InstrumentNovel(_Note):
     @property
     def detail(self) -> str:
         return (
-            f"Those campaigns carry {self.fingerprints} other fingerprint(s), so no banked cell "
-            "replays: this run re-measures its origin and can be compared to none of them. "
-            "Expected while the engine is being rewritten; it is also the reason a panel does "
-            "not accumulate across runs."
+            f"Those campaigns carry {self.fingerprints} other fingerprint(s), so no banked cell replays: this run "
+            "re-measures its origin and can be compared to none of them. Expected while the engine is being rewritten; "
+            "it is also the reason a panel does not accumulate across runs."
         )
 
 

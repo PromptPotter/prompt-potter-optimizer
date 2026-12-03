@@ -877,9 +877,8 @@ class RevokeApiTokenPayload(CommandPayload, kind=CommandKind.REVOKE_API_TOKEN):
     token_id: str = Field(min_length=1, max_length=64)
 
 
-# The registry is complete here: every kind carried; a host tool's description (its model's
-# docstring) naming no path or terminal verb; a secret's payload matched on no retry; no undeclared
-# key kept, a steer no handler owns.
+# The registry is complete here: every kind carried; a host tool's description (its model's docstring) naming no path or
+# terminal verb; a secret's payload matched on no retry; no undeclared key kept, a steer no handler owns.
 _TICKED = re.compile(r"`+([^`]+)`+")
 _VERBS = frozenset(k.cli_verb for k in CommandKind if k.cli_verb)
 if _faults := [

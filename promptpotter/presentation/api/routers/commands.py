@@ -86,8 +86,7 @@ async def _stamped(response: Response, dispatcher: CommandDispatcher, stood: dic
     )
 
 
-# The id a caller files under, so it names the act's `cancel` before the act answers; absent,
-# `CommandCall` mints one.
+# The id a caller files under, so it names the act's `cancel` before the act answers; absent, `CommandCall` mints one.
 CommandIdHeader = Annotated[str | None, Header(alias="Command-Id", min_length=1, max_length=COMMAND_ID_CHARS)]
 
 

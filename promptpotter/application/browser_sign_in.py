@@ -72,8 +72,7 @@ def sign_in_oidc(
     # A blocked account still gets a session: the session seam empties its capabilities per request.
     blocked = resolve_access_state(verified.email, bundle.paths) == "blocked"
     if host_admin and not blocked:
-        # The terminal's tree is the box's own, so who takes it is declared, never inferred from
-        # arrival order.
+        # The terminal's tree is the box's own, so who takes it is declared, never inferred from arrival order.
         refused = claim_box(root, user_id=user_id, email=verified.email)
         if refused is not None:
             rings.append(f"Your sign-in did not claim this box: {refused}")
@@ -97,8 +96,7 @@ def sign_in_oidc(
     )
     refusal: SignInRefusal
     try:
-        # Resolved as every later request resolves it, so a delegate's sign-in lands where its
-        # commands do.
+        # Resolved as every later request resolves it, so a delegate's sign-in lands where its commands do.
         identity = identity_of_session(session, bundle)
         stores = build_stores(identity, root=Root(root.parent))
         arrival = sign_in(stores, device=device)
@@ -107,8 +105,7 @@ def sign_in_oidc(
         rings.append(f"Sign-up refused for {verified.email or 'no email'}: {full.message}")
         refusal = "accounts_full"
     except Exception as fault:  # noqa: BLE001 -- any fault refuses: no sign-in goes unrecorded
-        # Refused rather than let through unrecorded: the trail's promise is that no sign-in is
-        # missing.
+        # Refused rather than let through unrecorded: the trail's promise is that no sign-in is missing.
         rings.append(f"A {verified.provider} sign-in could not be recorded: {fault_said(fault)[0]}")
         refusal = "signin_unavailable"
     bundle.session_store.delete(session_id)

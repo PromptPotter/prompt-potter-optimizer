@@ -26,8 +26,7 @@ class IndexRound(FrozenModel):
 
 
 class LineOwners[T](NamedTuple):
-    """Which cycle of a fork chain owns each round of its line: whose candidates it names, whose
-    election stands."""
+    """Which cycle of a fork chain owns each round of its line: whose candidates it names, whose election stands."""
 
     candidates: dict[int, T]
     elections: dict[int, T]
@@ -69,8 +68,7 @@ class CycleIndex(FrozenModel):
     intervened_at: int | None = None
     superseded_by: str | None = None
     rounds: list[IndexRound] = Field(default_factory=list)
-    # Rounds an arm walked in that no close stands for yet.
-    # How the newest election elected; ``None`` before the first.
+    # Rounds an arm walked in that no close stands for yet. How the newest election elected; ``None`` before the first.
     elects_on: DisplayMetric | None = None
     standing: RunStanding | None = None
 

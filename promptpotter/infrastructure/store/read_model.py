@@ -326,10 +326,9 @@ class _Feeder:
             for model in fold.records
         }
         self._placed = [fold for fold in folds.values() if isinstance(fold, Positioned)]
-        # By what it refuses, so the folds that never take a refused line (run state, spend) still
-        # read whole: a reshape of one kind leaves the spend bank readable, so a delete can bank before
-        # it wipes. Keyed by the model a line failed, or by the fold that could not take a line (fed
-        # no line after).
+        # By what it refuses, so the folds that never take a refused line (run state, spend) still read whole: a reshape
+        # of one kind leaves the spend bank readable, so a delete can bank before it wipes. Keyed by the model a line
+        # failed, or by the fold that could not take a line (fed no line after).
         self.refused: dict[type[StrictModel] | _Make, FileUnreadableError] = {}
 
     def line(self, offset: int, raw: bytes) -> None:
@@ -392,9 +391,8 @@ _HANDLER = "_handle_"
 
 
 class Projection:
-    """A `LedgerFold` that writes, fed after its index's folds: its `records` are the arms its
-    `_handle_*(record: Arm)` methods annotate, and the arms of the fold it views (`takes`); it
-    `derives` the file its fault leaves stale."""
+    """A `LedgerFold` that writes, fed after its index's folds: its `records` are the arms its `_handle_*(record: Arm)`
+    methods annotate, and the arms of the fold it views (`takes`); it `derives` the file its fault leaves stale."""
 
     #: The ``Cut`` folded to, stamped by its feeder. ``-1`` = nothing folded yet.
     at_offset: int = -1
@@ -456,10 +454,9 @@ class Projecting:
 
 
 class LedgerIndex(_LedgerTail):
-    """ONE per ledger, holding every screened fold the roster declares: a line is screened and
-    validated once. A projection, or a fold the roster does not declare, holds a slot in its own
-    ledger's index alone, seeded with a fork's parent at its cut. Its projections are fed outside
-    its lock, so one may view this index while it is fed."""
+    """ONE per ledger, holding every screened fold the roster declares: a line is screened and validated once. A
+    projection, or a fold the roster does not declare, holds a slot in its own ledger's index alone, seeded with a
+    fork's parent at its cut. Its projections are fed outside its lock, so one may view this index while it is fed."""
 
     _registry: ClassVar[OrderedDict[Path, LedgerIndex]] = OrderedDict()
     # Every fold a reader declares (`readers`), whichever index it is read on.

@@ -1,5 +1,4 @@
-"""Who reached this app from outside without signing in, and the day's account of them the
-operator hears.
+"""Who reached this app from outside without signing in, and the day's account of them the operator hears.
 
 A row is a fact (what was asked, what answered); scanner, bot, person and fetcher are read off the
 rows at digest time, never written onto them. The digest is written for an operator who is no web
@@ -31,8 +30,7 @@ _FIELD_CHARS = 300
 # The app's page calls its API as it loads; an address that never did fetched a page no browser loaded.
 _PAGE_CALL = "/api/"
 
-# What a scanner hunts, by family, worded for someone who never ran a server; a request matching
-# none is no probe.
+# What a scanner hunts, by family, worded for someone who never ran a server; a request matching none is no probe.
 _HUNTS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (label, re.compile(pattern, re.IGNORECASE))
     for label, pattern in (
@@ -243,8 +241,7 @@ def due_digest(root: Root) -> VisitsDigest | None:
 
 
 def mark_told(root: Root, digest: VisitsDigest) -> None:
-    """Kept only once heard, so a refused send is retried; whatever is past retention, in either
-    table, goes with it."""
+    """Kept only once heard, so a refused send is retried; whatever is past retention, in either table, goes with it."""
     store = visit_record_store(root)
     row = {"day": digest.day, "text": digest.text, "rang": digest.ring}
     store.keep(_DIGESTS, VisitRecord(at=utcnow_iso(), row=row))

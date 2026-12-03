@@ -111,10 +111,9 @@ def classify_result(facts: MeasuredCell) -> ResultClassification:
     | Nurse's writeback | L1 re-proposes a valid override | L1 retunes the node · or the operator trims schema/model | `L3Memory.plan` | `L3Memory.plan` |
     | Score effect | synthetic 0 | real score, candidate eliminated mid-eval | none | none: fires after L2 ran |
 
-    Two rules a new row keeps: every `content_empty` row is gated on the result not having answered
-    (the advisory describes one ATTEMPT; the backend's retry beside it can succeed), and a fatal code
-    is deterministic for the whole config, so a rule that could fire on a row that answered correctly
-    eliminates a good one.
+    Two rules a new row keeps: every `content_empty` row is gated on the result not having answered (the advisory
+    describes one ATTEMPT; the backend's retry beside it can succeed), and a fatal code is deterministic for the whole
+    config, so a rule that could fire on a row that answered correctly eliminates a good one.
     """
     advisories = _collect_advisories(facts)
     # A warning with no ``kind`` is NOT structural: under-count, never over-eliminate.
@@ -245,9 +244,8 @@ def _origin_unmeasured_finding(health: DegradationHealth) -> str:
         else " The pipeline/connector returned no result rows at all (a crash or an empty return, not a wrong answer)."
     )
     ungraded = (
-        f" {health.unscored} of the cells that DID run carry no verdict — the scoring "
-        "formula names a term their rows do not carry, so they were measured and "
-        "not graded."
+        f" {health.unscored} of the cells that DID run carry no verdict — the scoring formula names a term their rows "
+        "do not carry, so they were measured and not graded."
         if health.unscored
         else ""
     )
@@ -277,9 +275,8 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
         case "unscoreable":
             pct = round(health.no_result_count / sent * 100)
             return (
-                f"the pipeline produced no extractable answer on {pct}% of samples — "
-                "the model's output isn't matching what the grader reads (it ran "
-                "successfully, but no parseable label came back)."
+                f"the pipeline produced no extractable answer on {pct}% of samples — the model's output isn't matching "
+                "what the grader reads (it ran successfully, but no parseable label came back)."
             )
         case "holed":
             # Counts, not a percentage: the rate is over cells SENT, and a round cut short sent few.
@@ -301,11 +298,9 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
             )
         case "origin_incomplete":
             return (
-                f"the origin scored {_short_of(health)}. "
-                "This baseline is what "
-                "every later round's lift is read against, so the shortfall is permanent and "
-                "silent: overlap lines will quote the surviving cells as though nothing were "
-                "missing."
+                f"the origin scored {_short_of(health)}. This baseline is what every later round's lift is read "
+                "against, so the shortfall is permanent and silent: overlap lines will quote the surviving cells as "
+                "though nothing were missing."
             )
         case "degraded":
             pct = round(health.degraded_rate * 100)
@@ -365,11 +360,10 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
             key="origin_out_of_form",
             tone="danger",
             label="Origin misses are replies out of form",
-            detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of "
-            "form: its matcher found no answer where the reply form puts it, so it read a "
-            "fallback or nothing. A format failure reads as a skill miss here, and a candidate "
-            "that only fixes the form reads as a gain. Read one such reply beside its truth, and "
-            "state the form in the origin's prompt on a new campaign.",
+            detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of form: its matcher found "
+            "no answer where the reply form puts it, so it read a fallback or nothing. A format failure reads as a "
+            "skill miss here, and a candidate that only fixes the form reads as a gain. Read one such reply beside its "
+            "truth, and state the form in the origin's prompt on a new campaign.",
         )
     if origin.headroom is False:
         return Said(
@@ -394,9 +388,8 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
         label=f"Origin {'under' if collapse else 'over'} the constant-answer floor",
         value=lift.point,
         sub=lift.band,
-        detail=f"Answering «{floor.label}» to every cell scores "
-        f"{level_text(floor.floor, 'score')}; on the same cells the origin reads "
-        f"{lift.point} against it, so {verdict}",
+        detail=f"Answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}; on the same cells "
+        f"the origin reads {lift.point} against it, so {verdict}",
     )
 
 

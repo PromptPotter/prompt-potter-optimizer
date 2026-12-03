@@ -94,13 +94,12 @@ class Omittable:
 class RewriteKnobs(StrictModel):
     rewrites: Annotated[str, Knob(Estimand.SEARCH)] = Field(
         min_length=1,
-        description="Which loci of a prompt node the reply replaces. `prompt`: the whole prompt "
-        "as one text — the model is shown every field rendered together, its reply lands in the "
-        "field the node declares as its `prompt_info.rewrite_field` and the node's other open "
-        "fields empty, as the papers' one-text prompts do. A field's name: that field alone — "
-        "the model is shown it alone, and the child inherits every other locus from its first "
-        "parent. Every prompt node the member rewrites leaves the field open, or the campaign is "
-        "refused before it mints.",
+        description="Which loci of a prompt node the reply replaces. `prompt`: the whole prompt as one text — the "
+        "model is shown every field rendered together, its reply lands in the field the node declares as its "
+        "`prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A "
+        "field's name: that field alone — the model is shown it alone, and the child inherits every other locus from "
+        "its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused "
+        "before it mints.",
     )
 
 
@@ -847,9 +846,8 @@ class Selector(NodeMember, Protocol):
         return None
 
     def covered(self, _selected: SelectedOptimizer, cells: CellSheet, _parent: Collection[str]) -> int:
-        """The cells of an arm the round's coverage floor counts, so whether ``select`` can read it
-        at all (a cut round none clears is unwound): every scored one, *parent* holding the cells
-        the parent answered."""
+        """The cells of an arm the round's coverage floor counts, so whether ``select`` can read it at all (a cut round
+        none clears is unwound): every scored one, *parent* holding the cells the parent answered."""
         return len({cell.key for cell in cells if cell.scored})
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection: ...
@@ -1107,15 +1105,13 @@ def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connecto
                 slot: str | None = knobs.rewrites
             elif (slot := node.prompt_info.rewrite_field if node.prompt_info else None) is None:
                 return (
-                    f"optimizer {selected.name!r} node {name!r} rewrites node {node.name!r}'s "
-                    f"whole prompt, and connector {connector!r} declares no field it lands in "
-                    "(`prompt_info.rewrite_field`)."
+                    f"optimizer {selected.name!r} node {name!r} rewrites node {node.name!r}'s whole prompt, and "
+                    f"connector {connector!r} declares no field it lands in (`prompt_info.rewrite_field`)."
                 )
             if slot not in node.open_prompt_fields:
                 return (
-                    f"optimizer {selected.name!r} node {name!r} writes {slot!r} into node "
-                    f"{node.name!r} on connector {connector!r}, which "
-                    f"{'holds' if slot in node.prompt_fields else 'does not declare'} it — set "
+                    f"optimizer {selected.name!r} node {name!r} writes {slot!r} into node {node.name!r} on connector "
+                    f"{connector!r}, which {'holds' if slot in node.prompt_fields else 'does not declare'} it — set "
                     f"`{'.'.join(node_config_path(name, 'rewrites'))}` to an open field."
                 )
     return None

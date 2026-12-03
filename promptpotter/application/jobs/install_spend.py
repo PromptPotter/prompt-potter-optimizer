@@ -32,8 +32,7 @@ class AccountUsage(NamedTuple):
 
 
 class InstallSpend(NamedTuple):
-    """Every account on the install, the heaviest first, and what they total (an unreadable one
-    adds nothing)."""
+    """Every account on the install, the heaviest first, and what they total (an unreadable one adds nothing)."""
 
     accounts: list[AccountUsage]
 

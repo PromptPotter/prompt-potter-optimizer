@@ -113,11 +113,10 @@ class DashboardSample(StrictModel):
     )
     ground_truth: str = Field(
         default="",
-        description="Ground truth, trimmed for display. EMPTY declares a VERIFIER-GRADED row: "
-        "the backend answered with a number its own verifier decided (a Harbor task's "
-        "tests/test.sh, L4's outer proxies), so there is no truth for `predicted` to match and "
-        "`status` carries the whole verdict. A client tells that from a broken extraction by the "
-        "pair: both empty is verifier-graded, `NO_RESULT` beside a real truth is extraction.",
+        description="Ground truth, trimmed for display. EMPTY declares a VERIFIER-GRADED row: the backend answered "
+        "with a number its own verifier decided (a Harbor task's tests/test.sh, L4's outer proxies), so there is no "
+        "truth for `predicted` to match and `status` carries the whole verdict. A client tells that from a broken "
+        "extraction by the pair: both empty is verifier-graded, `NO_RESULT` beside a real truth is extraction.",
     )
     ground_truth_text: str = Field(
         description="`ground_truth` as a surface shows it: itself, or the one sentence for a "
@@ -188,9 +187,8 @@ class LineArm(DashboardCandidate):
     )
     bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
     overlap: LineRate | None = Field(
-        description="The bar's overlap: its rate on the read's pinned `samples=` subset where one "
-        "is pinned, else `reading.on_origin_panel`. Null where it did not answer that whole set: "
-        "unknown, never 0."
+        description="The bar's overlap: its rate on the read's pinned `samples=` subset where one is pinned, else "
+        "`reading.on_origin_panel`. Null where it did not answer that whole set: unknown, never 0."
     )
 
 
@@ -210,22 +208,19 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, CandidateSeriesWords] = Worded(
         ),
         "overlap": CandidateSeriesWords(
             "overlap",
-            "Read on the same cells — the only bars here that can be differenced against each "
-            "other, and a candidate that did not answer all of them is blank rather than short. By "
-            "default the cells C0 and each new best since all answered; pin your own with the set "
-            "below.",
+            "Read on the same cells — the only bars here that can be differenced against each other, and a candidate "
+            "that did not answer all of them is blank rather than short. By default the cells C0 and each new best "
+            "since all answered; pin your own with the set below.",
         ),
         "verify": CandidateSeriesWords(
             "verify",
-            "An open diamond: this candidate on search cells its rounds never bought, read on "
-            "those fresh cells alone — the check on the level its bar claims. Picked "
-            "hardest-first, they sit below that level by construction.",
+            "An open diamond: this candidate on search cells its rounds never bought, read on those fresh cells alone "
+            "— the check on the level its bar claims. Picked hardest-first, they sit below that level by construction.",
         ),
         "bench": CandidateSeriesWords(
             "bench · held out",
-            "A filled diamond: this candidate on the held-out bench set — questions no round of "
-            "the search ever read. Graded for the origin as the run starts and for the selection "
-            "as it ends, so most bars carry none.",
+            "A filled diamond: this candidate on the held-out bench set — questions no round of the search ever read. "
+            "Graded for the origin as the run starts and for the selection as it ends, so most bars carry none.",
         ),
         "cached": CandidateSeriesWords(
             "share from cache",
@@ -311,8 +306,7 @@ class CapReading(FrozenModel):
         )
 
     def lines(self) -> list[str]:
-        """THE terminal wording of the row, the panel's in words: the cap and its clamp, then
-        what its book has used."""
+        """THE terminal wording of the row, the panel's in words: the cap and its clamp, then what its book has used."""
         info = CAP_AXIS_INFO[self.axis]
         head = f"{info.short.lower():<7}"
         cap = "no cap" if self.armed is None else _cap_words(self.axis, self.armed)
@@ -361,9 +355,8 @@ class VerificationMark(FrozenModel):
     rows: int = Field(description="Rows the pass sends.")
     scored: int = Field(description="Rows of it scored so far.")
     level: Estimate | None = Field(
-        description="Fitness over the rows scored: the running value, unbanded, while `running`; "
-        "the pass's reading once `done`. Null before the first row, and on a `failed` pass, "
-        "which reads nothing."
+        description="Fitness over the rows scored: the running value, unbanded, while `running`; the pass's reading "
+        "once `done`. Null before the first row, and on a `failed` pass, which reads nothing."
     )
     failed_as: ReadingState | None = Field(
         description="How a `failed` pass reads, so why it ended without a reading; null otherwise."
@@ -415,10 +408,9 @@ class ServedRound(FrozenModel):
 
     round: int
     leading: ArmName | None = Field(
-        description="The ONE arm this round is read off, as its selector named it and never "
-        "re-ranked: the crown, the leader the line moved to, on a held round the challenger "
-        "`decided_on` reads, at round 0 the origin. `panel_precision` is "
-        "measured on it. Null where the selector could read no arm."
+        description="The ONE arm this round is read off, as its selector named it and never re-ranked: the crown, the "
+        "leader the line moved to, on a held round the challenger `decided_on` reads, at round 0 the origin. "
+        "`panel_precision` is measured on it. Null where the selector could read no arm."
     )
     ending: RoundEnding | None = Field(
         description="How the round ended on `leading` (`Election.ending`); `adopted` at round 0; "
@@ -426,9 +418,8 @@ class ServedRound(FrozenModel):
     )
     decided_on: str | None = Field(
         default=None,
-        description="The reading the round was decided on, worded "
-        "(`decided_text`): its pair, or the rule a ranking selector ranked by; null where its "
-        "selector banks no reading.",
+        description="The reading the round was decided on, worded (`decided_text`): its pair, or the rule a ranking "
+        "selector ranked by; null where its selector banks no reading.",
     )
     # The round's own arms: a reference it re-read is no row of it.
     candidates: list[DashboardCandidate] = Field(default_factory=list)
@@ -576,9 +567,8 @@ def served_rounds(
 
 
 def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | None, *clocked: Said) -> Said | None:
-    """The loudest of the stop the run ended or paused on, its fault, its last round's critical health and
-    the *clocked* rows a read with a clock adds, where loud enough: the one line each medium pins
-    for this run."""
+    """The loudest of the stop the run ended or paused on, its fault, its last round's critical health and the *clocked*
+    rows a read with a clock adds, where loud enough: the one line each medium pins for this run."""
     rows = list(clocked)
     # The run's stop, a pause's included, inked by its outcome: its words and the step past it,
     # ahead of its fault, whose message a failed stop's words carry.

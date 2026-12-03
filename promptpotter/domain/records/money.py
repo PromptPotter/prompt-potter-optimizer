@@ -79,11 +79,10 @@ HeldOn = Literal["account", "campaign", "cycle"]
 
 
 class Hold(CycleRecord):
-    """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's
-    or a call's money, open until a bill or a release closes it; a campaign's ceiling, which stands;
-    a job's claim of a cycle at its share of that ceiling, held while its job's money is
-    (`Money.leased`). On a cycle's ledger, bound to nothing, the job holding the cycle, until its
-    run declares itself or the job dies (`infrastructure/holders.py`)."""
+    """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
+    open until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share
+    of that ceiling, held while its job's money is (`Money.leased`). On a cycle's ledger, bound to nothing, the job
+    holding the cycle, until its run declares itself or the job dies (`infrastructure/holders.py`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -99,9 +98,8 @@ class Hold(CycleRecord):
     resource: TokenUsageKind | None
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
     node: str | None
-    # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner
-    # files its sends on, the cycle's a claim claims, the campaign's directory a ceiling bounds;
-    # ``None`` on any other job's or a cell's.
+    # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner files its sends on,
+    # the cycle's a claim claims, the campaign's directory a ceiling bounds; ``None`` on any other job's or a cell's.
     ledger: str | None
     # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
     spawned: bool = False
@@ -290,8 +288,7 @@ class TokenUsageRecord(CycleRecord):
     duration_s: float = 0.0
     # When a send was admitted, the span's start; ``None`` on a replay, which sent nothing.
     sent_at: str | None = None
-    # A sent call's part, whose bill the account's book holds; a replay's recorded price alone,
-    # which no wallet paid.
+    # A sent call's part, whose bill the account's book holds; a replay's recorded price alone, which no wallet paid.
     money: SentPart | CallPrice
     # A nested run's send, filed once on its own ledger: how its root's folds file it.
     root_filing: RootFiling | None = None
@@ -344,9 +341,8 @@ class PricedKeyRecord(CycleRecord):
 
 
 class StandingBudgetRecord(CycleRecord):
-    """A patch of a cycle's standing budget: it names the fields it changes and the rest stand, a
-    lift spelled ``unbounded`` (`Budget`'s rule). Folded in order of arrival, PHYSICALLY, so a fork never
-    inherits one."""
+    """A patch of a cycle's standing budget: it names the fields it changes and the rest stand, a lift spelled
+    ``unbounded`` (`Budget`'s rule). Folded in order of arrival, PHYSICALLY, so a fork never inherits one."""
 
     forks_inherit: ClassVar[bool] = False
     record_type: Literal["standing_budget"] = "standing_budget"

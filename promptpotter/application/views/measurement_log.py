@@ -265,9 +265,8 @@ def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> 
 
 
 def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig) -> HardSamples:
-    """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's
-    level series was read on, re-fit. It resolves nothing: the caller hands the closed rounds and
-    config it already holds."""
+    """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's level series was
+    read on, re-fit. It resolves nothing: the caller hands the closed rounds and config it already holds."""
     if not cycle_dir_for(stores.base_dir, hop).exists():
         raise NotFoundError(f"Cycle '{hop.campaign_id}/{hop.cycle_id}' not found")
     knobs = config.optimization
@@ -341,9 +340,8 @@ def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int |
 
 
 class LogUnder(NamedTuple):
-    """What a log is read under, resolved once by its caller (`read_params.py::DatasetCellsParams`):
-    the rows its scope stands on (a cycle's draw, a dataset's bank), the scorer it grades with and
-    the config its scale and order read."""
+    """What a log is read under, resolved once by its caller (`read_params.py::DatasetCellsParams`): the rows its scope
+    stands on (a cycle's draw, a dataset's bank), the scorer it grades with and the config its scale and order read."""
 
     rows: PartitionRecord | Bank
     scorer: Scorer

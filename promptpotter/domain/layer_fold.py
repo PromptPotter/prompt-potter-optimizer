@@ -220,9 +220,8 @@ def _list_laid(lay: Lay, held: list[object], value: list[object]) -> list[object
 
 
 def wire_value(raw: str, *, text: bool) -> Any:
-    """A value typed in as text, read by its declared type: a field taking text keeps the word,
-    any other reads *raw* as JSON (``null`` the clear), the bare ``unbounded`` its word; every
-    door's typing."""
+    """A value typed in as text, read by its declared type: a field taking text keeps the word, any other reads *raw* as
+    JSON (``null`` the clear), the bare ``unbounded`` its word; every door's typing."""
     if text:
         return raw
     if raw == UNBOUNDED:

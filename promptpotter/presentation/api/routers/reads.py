@@ -1,9 +1,8 @@
 """Every `ReadKind` row, mounted at the route its params declare: named by its kind, described by
 its params' docstring, its input its params (`deps.py::read_input`) and its answer their `answer`.
 
-How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): a stamp answering 304
-before the work, an ETag of the body after it, a file or a stream in place of JSON. Every other row
-answers its model.
+How HTTP frames the answer is the row's too (`read_params.py::ReadParams`): a stamp answering 304 before the work, an
+ETag of the body after it, a file or a stream in place of JSON. Every other row answers its model.
 """
 
 from __future__ import annotations

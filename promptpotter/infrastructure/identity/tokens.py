@@ -79,8 +79,7 @@ def _tokens(path: Path) -> _Held:
 
 
 def _write(path: Path, held: _Held) -> None:
-    """Each account's newest `_KEPT_REVOKED` revoked rows kept, older ones dropped: a dropped
-    token reads unknown."""
+    """Each account's newest `_KEPT_REVOKED` revoked rows kept, older ones dropped: a dropped token reads unknown."""
     tokens = held.tokens
     revoked = sorted(
         (t for t in tokens.items() if t[1].revoked_at is not None),

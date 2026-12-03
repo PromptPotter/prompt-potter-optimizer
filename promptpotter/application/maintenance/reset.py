@@ -77,9 +77,8 @@ def live_jobs(registry: JobRegistry) -> tuple[Job, ...]:
 
 
 def _reaches(job: Job, root: Path) -> bool:
-    """What a live job's run may write under *root*: its workspace's own files (the account's
-    log, its ledger) and its campaign, its draft too; a mint in flight names no campaign yet, so
-    all of its workspace."""
+    """What a live job's run may write under *root*: its workspace's own files (the account's log, its ledger) and its
+    campaign, its draft too; a mint in flight names no campaign yet, so all of its workspace."""
     workspace = WorkspaceDir(Path(job.workspace).resolve())
     if not root.is_relative_to(workspace):
         return workspace.is_relative_to(root)
@@ -95,10 +94,9 @@ def _reaches(job: Job, root: Path) -> bool:
 
 
 def holder_in_reach(jobs: Iterable[Job], roots: Iterable[Path], locks: Iterable[Path]) -> str | None:
-    """THE guard of the wipes that read no ledger (a reset's drops, a landing's run wipe), asked
-    at the plan and again at the act under the admission gate: who holds one of *locks*
-    (`data_root.py::LIVE_LOCKS`, a process's token), or a live job whose run reaches a root
-    (`_reaches`)."""
+    """THE guard of the wipes that read no ledger (a reset's drops, a landing's run wipe), asked at the plan and again
+    at the act under the admission gate: who holds one of *locks* (`data_root.py::LIVE_LOCKS`, a process's token), or a
+    live job whose run reaches a root (`_reaches`)."""
     for lock in locks:
         if producer_lock.held(lock):
             return f"the live writer holding {lock}"
@@ -127,8 +125,7 @@ def _claimed(workspaces: tuple[WorkspaceDir, ...]) -> str | None:
 
 
 def plan_reset(projects_root: Path, *, tenant_id: str | None) -> ResetPlan:
-    """A named tenant is the caller's resolved identity, never a literal `default`: the first web
-    sign-in renames it."""
+    """A named tenant is the caller's resolved identity, never a literal `default`: the first web sign-in renames it."""
     data_root = projects_root.parent
     if tenant_id is None:
         roots: tuple[Path, ...] = (data_root,)

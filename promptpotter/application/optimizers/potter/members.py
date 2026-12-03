@@ -191,8 +191,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Children}
-    # Every view member reads the pools through this draw (`NodeContext.drawn`), so L2 lays out
-    # what L1 is shown.
+    # Every view member reads the pools through this draw (`NodeContext.drawn`), so L2 lays out what L1 is shown.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType(
         {
             BlockPool: optimizer_contract.AccessKnob(L1GenerateKnobs, "block_access"),

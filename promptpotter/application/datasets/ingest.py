@@ -87,8 +87,7 @@ async def draft_from_dataset(
 
     cc = load_dataset_campaign_config(dataset)
     task = dataset.framing.description or None
-    # The dataset's block is the draft's basis: the draft sets only what the origin's declaration
-    # laid on its nodes.
+    # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
     config: dict[str, Any] = {}
     if origin_campaign is not None:
         declared = declared_config(stores, origin_campaign).config

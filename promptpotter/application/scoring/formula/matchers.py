@@ -341,8 +341,7 @@ def _math_answer(text: str) -> AnswerSpan:
 
 class Matcher(NamedTuple):
     score: Callable[..., float]
-    # The span `score` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it
-    # reads no answer text.
+    # The span `score` reads off a reply and how it found it (`AnswerSpan.form`); `None` where it reads no answer text.
     answer: Callable[[str], AnswerSpan] | None
     # What scoring reads; `""` where it compares the raw text.
     reads: str
@@ -492,9 +491,8 @@ def _emits_two_valued(node: ast.expr, emitters: frozenset[str]) -> bool:
 
 
 def fitness_scale_of(per_sample: str, emitters: frozenset[str]) -> tuple[MeasurandUnit, bool]:
-    """A rate where the formula IS one matcher's call, its mean that matcher's share, else a score;
-    two-valued where its expression over what emits (the matchers, and ``emitters``: the terms a
-    judge or connector declares 0/1) is."""
+    """A rate where the formula IS one matcher's call, its mean that matcher's share, else a score; two-valued where its
+    expression over what emits (the matchers, and ``emitters``: the terms a judge or connector declares 0/1) is."""
     body = ast.parse(per_sample, mode="eval").body
     called = body.func.id if isinstance(body, ast.Call) and isinstance(body.func, ast.Name) else ""
     return ("rate" if called in MATCHERS else "score"), _emits_two_valued(body, emitters)

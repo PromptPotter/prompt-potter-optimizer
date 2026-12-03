@@ -161,8 +161,7 @@ class WalkState:
         append_record(*filing, scored)
 
     def claim_price(self, sample: Sample) -> bool:
-        """True on its campaign's first reading of the cell, which this call claims: the one a
-        replay is metered on."""
+        """True on its campaign's first reading of the cell, which this call claims: the one a replay is metered on."""
         return self.feed is None or claim_campaign_price(self.feed.cell_key(sample.key))
 
 
@@ -468,10 +467,9 @@ class Walk:
         return end - start
 
     def sendable(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may send now at a press of *cells*, past its cells ahead of its head (out, or
-        back and not yet taken: a cut discards both): unsent, and index ``i`` only while no rule
-        can cut before ``i`` rows, so a cut wastes the press at most. ``fill`` sends from it and
-        ``flight`` serves it: one bound for both."""
+        """The rows it may send now at a press of *cells*, past its cells ahead of its head (out, or back and not yet
+        taken: a cut discards both): unsent, and index ``i`` only while no rule can cut before ``i`` rows, so a cut
+        wastes the press at most. ``fill`` sends from it and ``flight`` serves it: one bound for both."""
         room = max(cells - len(self.running) - len(self.finished), 0)
         if not (sending := self.unsent(cells, decided, trigger)[:room]):
             return []
@@ -545,8 +543,7 @@ def file_untaken_bought(walks: Iterable[Walk | None]) -> None:
 
 
 def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
-    """The entry *search_point*'s cells are filed under in *session*: its dataset, schema and cell
-    identity."""
+    """The entry *search_point*'s cells are filed under in *session*: its dataset, schema and cell identity."""
     return archive_entry(
         search_point,
         dataset_hash=session.bank.dataset_hash,

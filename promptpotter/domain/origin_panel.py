@@ -196,10 +196,9 @@ class OverlapReading(FrozenModel):
         "It moves no `advance`."
     )
     vs_previous_pick: PairedReading | None = Field(
-        description="The standing pick (`b`) over the pick before it on the line (`a`), on the "
-        "same panel: the cells it gained and lost against the last pick it displaced. Null where "
-        "that pick is C0, which `lead` reads, or where the line went unread. It moves no "
-        "`advance`."
+        description="The standing pick (`b`) over the pick before it on the line (`a`), on the same panel: the cells "
+        "it gained and lost against the last pick it displaced. Null where that pick is C0, which `lead` reads, or "
+        "where the line went unread. It moves no `advance`."
     )
     advance: RoundAdvance
     stall: StallEffect = Field(

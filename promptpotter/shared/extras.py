@@ -71,10 +71,9 @@ def require_core() -> None:
         absent = ("promptpotter",)
     if absent:
         raise ImportError(
-            f"{sys.executable} lacks {', '.join(absent)}, so it is not the interpreter "
-            "promptpotter was installed into. Run the repo venv "
-            "(.venv/Scripts/python.exe, .venv/bin/python) — installing them here would hide the "
-            "broken install, not fix it."
+            f"{sys.executable} lacks {', '.join(absent)}, so it is not the interpreter promptpotter was installed "
+            "into. Run the repo venv (.venv/Scripts/python.exe, .venv/bin/python) — installing them here would hide "
+            "the broken install, not fix it."
         )
 
 

@@ -161,8 +161,7 @@ class Job:
                 assert_never(self.holder)
 
     def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
-        """The cycle it landed on in *campaign_id*: before its LAND a job holds no share of any
-        campaign's ceiling."""
+        """The cycle it landed on in *campaign_id*: before its LAND a job holds no share of any campaign's ceiling."""
         hop = self.hop
         if hop is None or hop.campaign_id != campaign_id or self.workspace != str(workspace):
             return None
@@ -205,9 +204,8 @@ class Job:
 
 
 class LaunchedAs(StrictModel):
-    """Everything a job's own process cannot read off disk but who acts in it: which roots the
-    admitting stores addressed. Carried as JSON alone, never rebuilt from a tenant name (that
-    identity is the HOST's)."""
+    """Everything a job's own process cannot read off disk but who acts in it: which roots the admitting stores
+    addressed. Carried as JSON alone, never rebuilt from a tenant name (that identity is the HOST's)."""
 
     job_id: str
     jobs_dir: Path

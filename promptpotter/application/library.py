@@ -149,9 +149,8 @@ def _written_in(stores: Stores, experiment: str) -> None:
 
 
 def bank_versions(stores: Stores, edit: CarriesSnippetVersions, *, experiment: str) -> None:
-    """Each library snippet a prompt edit's text versions, banked into the account's own pack as
-    the next version of the one it supersedes, on every door that sets a prompt (a draft's edit,
-    a fork's start)."""
+    """Each library snippet a prompt edit's text versions, banked into the account's own pack as the next version of the
+    one it supersedes, on every door that sets a prompt (a draft's edit, a fork's start)."""
     shelf = stores.block_packs
     for version in edit.snippet_versions or ():
         if snippet_id(version.text) == version.supersedes:

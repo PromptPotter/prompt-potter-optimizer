@@ -363,8 +363,7 @@ class Connector:
         return held.get(endpoint, "")
 
     def unconfigured(self, endpoint: str | None) -> str | None:
-        """Why a ``remote_http`` backend has no address for *endpoint*; ``None`` where it holds one
-        or has no wire."""
+        """Why a ``remote_http`` backend has no address for *endpoint*; ``None`` where it holds one or has no wire."""
         if self.endpoint is None or self.base_url(endpoint):
             return None
         setting, held = self.endpoint.setting, sorted(self.endpoints())

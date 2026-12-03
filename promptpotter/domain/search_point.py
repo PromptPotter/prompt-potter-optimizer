@@ -102,10 +102,9 @@ class TaskDecomposition:
         budget = FRAMING_VALUE_BUDGET if over else FRAMING_TOTAL_BUDGET
         scope = "per-field" if over else "total"
         raise ValueError(
-            f"task_context framing exceeds the {budget}-char {scope} budget "
-            f"in {source}: {detail}. These fields render verbatim into every optimizer "
-            f"prompt — edit them down rather than letting a renderer choose which half the "
-            f"model sees. Put the detail in task.md's body, which has no budget."
+            f"task_context framing exceeds the {budget}-char {scope} budget in {source}: {detail}. These fields render "
+            "verbatim into every optimizer prompt — edit them down rather than letting a renderer choose which half "
+            "the model sees. Put the detail in task.md's body, which has no budget."
         )
 
     def __len__(self) -> int:

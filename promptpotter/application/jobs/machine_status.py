@@ -143,9 +143,8 @@ class MachineStatusResponse(StrictModel):
 
 
 def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a job's move, the live index,
-    an unswept step), the landing and the capacity, beside the producers its live jobs stand on,
-    whose death no write marks."""
+    """The same for every reader of the machine: the jobs dir's stamp (a job's move, the live index, an unswept step),
+    the landing and the capacity, beside the producers its live jobs stand on, whose death no write marks."""
     return (
         stamp_of(jobs.jobs_dir),
         *(job.job_id for job in jobs.list_holding_spend()),

@@ -18,9 +18,8 @@ from promptpotter.shared.identity import default_identity
 
 
 def exhibit_stores(stores: Stores) -> Stores | None:
-    """The host's stores, read-only, where this caller follows the exhibit; ``None`` where none is
-    named or active, the host has no account yet, the caller is the host or blocked, or its switch
-    is off."""
+    """The host's stores, read-only, where this caller follows the exhibit; ``None`` where none is named or active, the
+    host has no account yet, the caller is the host or blocked, or its switch is off."""
     host = host_user_id(stores.projects_root) if settings.EXHIBIT_CAMPAIGN else None
     if (
         host is None

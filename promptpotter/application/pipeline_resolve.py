@@ -226,9 +226,8 @@ async def served_pipeline(
 
 @dataclass(frozen=True)
 class DraftSource:
-    """The first seam's answer for one request: the dataset a basis names, resolved once (``None``
-    for an upload), the backend its Start runs, the edit laid over its basis, and an upload's
-    picked chain (`UploadBasis.chain`)."""
+    """The first seam's answer for one request: the dataset a basis names, resolved once (``None`` for an upload), the
+    backend its Start runs, the edit laid over its basis, and an upload's picked chain (`UploadBasis.chain`)."""
 
     dataset: RunnableDefinition | None
     connector: Connector
@@ -258,8 +257,7 @@ class DraftSource:
 
 
 def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> DraftSource:
-    """An upload runs its pick on its connector's one endpoint; a dataset the pair its
-    definition names."""
+    """An upload runs its pick on its connector's one endpoint; a dataset the pair its definition names."""
     match basis:
         case UploadBasis(connector=name, chain=chain):
             return DraftSource(None, connectors.uploading(name), None, edit, stores.root, chain)
@@ -323,9 +321,8 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
 def laid_config(
     stores: Stores, layers: ConfigLayers, *, connector: Connector, schema: PipelineSchema | None
 ) -> tuple[CampaignConfig, MintLaid]:
-    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's
-    edit, then a free account's tier, bound to each node of *schema* (``None`` binds none), and
-    what its mint lays of the read."""
+    """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, then a free
+    account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
     folded = layers.folded()
     config, selected = selected_config(folded.document, stores.root)
     fence = free_fence(stores, connector)
@@ -381,11 +378,10 @@ def graded_scorer(grading: Grading, *, verifier_graded: bool, two_valued_observa
 
 @dataclass(frozen=True, kw_only=True)
 class Resolution:
-    """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a
-    cycle's records (`resolved`) or before any mint (`merge_outside_run`). It grades by its config
-    and its bank's recorded answer to whether it carries no label (`bank.py::Bank.verifier_graded`),
-    and runs the params and optimizer the ONE fold (`ParamLayers`) lays over *recorded*. A ledger
-    that lost its read still grades: only its pipeline refuses."""
+    """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
+    (`resolved`) or before any mint (`merge_outside_run`). It grades by its config and its bank's recorded answer to
+    whether it carries no label (`bank.py::Bank.verifier_graded`), and runs the params and optimizer the ONE fold
+    (`ParamLayers`) lays over *recorded*. A ledger that lost its read still grades: only its pipeline refuses."""
 
     verifier_graded: bool
     # `Connector.two_valued_observations` of the experiment it grades.

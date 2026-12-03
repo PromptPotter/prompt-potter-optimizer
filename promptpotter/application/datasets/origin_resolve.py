@@ -70,9 +70,8 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> OriginC
     if draft.raw_task_description is not None:
         user_content += f"\n\nOperator's stated framing so far:\n{draft.raw_task_description}"
     instruction = (
-        "This is a draft-campaign origin. Fill 'assessment', 'findings', and "
-        "'next_action' (and 'recap' only when ready). ALSO decompose the "
-        "task_description you propose this turn into "
+        "This is a draft-campaign origin. Fill 'assessment', 'findings', and 'next_action' (and 'recap' only when "
+        "ready). ALSO decompose the task_description you propose this turn into "
         + (
             "the Layer 1 prompt fields + task_context — that decomposition seeds the campaign's starting prompt."
             if response_model.offered

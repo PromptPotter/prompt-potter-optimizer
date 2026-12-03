@@ -42,9 +42,8 @@ from promptpotter.shared.clock import duration_words
 
 
 def _spelled(act: NextAct) -> str:
-    """The terminal's spelling of *act*: its kind's verb and the positional or flag its payload
-    declares for its field (`CommandPayload.cli_spelling`); kind-less, a cycle's address flag, else
-    the field itself."""
+    """The terminal's spelling of *act*: its kind's verb and the positional or flag its payload declares for its field
+    (`CommandPayload.cli_spelling`); kind-less, a cycle's address flag, else the field itself."""
     if act.reads:
         return f"else read `{act.reads}`"
     # A start-run's value is the literal its field takes; any other's describes one.

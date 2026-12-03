@@ -177,10 +177,9 @@ CALL_CONFIG_KEYS: frozenset[str] = frozenset(NodeCall.model_fields)
 
 
 class PipelineParams(_LaidDocument):
-    """The chain's ``steps`` (``None`` where none is named) beside each node's laid config, dumped
-    as that document: the wire sends it and every key hashes it; empty is the one "carries none".
-    Built only by reading that document, so whatever it dumps reads back; no node takes a field's
-    name (`RESERVED_NODE_NAMES`)."""
+    """The chain's ``steps`` (``None`` where none is named) beside each node's laid config, dumped as that document: the
+    wire sends it and every key hashes it; empty is the one "carries none". Built only by reading that document, so
+    whatever it dumps reads back; no node takes a field's name (`RESERVED_NODE_NAMES`)."""
 
     steps: list[str] | None = None
     nodes: dict[str, NodeCall] = Field(default_factory=dict)

@@ -253,9 +253,8 @@ SERVING_PROCESS = os.urandom(8).hex()
 
 
 class FeedVersion(FrozenModel):
-    """Only moves forward: `n` is its owner's count of moves at the subject's last, so a subject a
-    walk finds again resumes past every version it was served; another `process` is a restart,
-    never older."""
+    """Only moves forward: `n` is its owner's count of moves at the subject's last, so a subject a walk finds again
+    resumes past every version it was served; another `process` is a restart, never older."""
 
     process: str
     n: int
@@ -277,12 +276,11 @@ type _Reader = tuple[CommandKind, ...]
 
 @dataclass
 class _Owned:
-    """One owner's count of moves, and each subject of it the last read found, per reader (the
-    kinds it files, which its reads' offers stand on), at its stats and `n`: one no read finds any
-    more leaves. A reader's first read counts past every move, so a grant moves its versions. Its
-    subjects are stat'ed and counted under its own lock, so one write moves a subject once for each
-    reader; each store's sandboxes are kept at the version they were found at, so an unmoved store
-    is never walked. A follower's count holds the exhibit it reads beside its own stores."""
+    """One owner's count of moves, and each subject of it the last read found, per reader (the kinds it files, which its
+    reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts past
+    every move, so a grant moves its versions. Its subjects are stat'ed and counted under its own lock, so one write
+    moves a subject once for each reader; each store's sandboxes are kept at the version they were found at, so an
+    unmoved store is never walked. A follower's count holds the exhibit it reads beside its own stores."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)

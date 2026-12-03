@@ -215,8 +215,7 @@ def _machine_busy(job_registry: JobRegistry) -> MachineBusyError:
 @contextmanager
 def admitted_ask(ask: LaunchAsk, opening: Opening) -> Iterator[HeldBudget]:
     """*ask* admitted under the one admission gate, which its caller's stand is a step of: a
-    sibling admitted after it reads its claim. Waits on the gate and scans every ledger: off the
-    loop."""
+    sibling admitted after it reads its claim. Waits on the gate and scans every ledger: off the loop."""
     with opening.job_registry.admission_gate():
         opening.held = admit_money(ask, stores=opening.stores, job_registry=opening.job_registry, job=opening.job)
         yield opening.held
@@ -362,9 +361,8 @@ async def paid_pass(
     sends: tuple[Send, ...],
     acting: str | None = None,
 ) -> AsyncIterator[SpendBook]:
-    """Never queues: its caller waits on the answer. On a cycle it holds it, so the one pause stops
-    it; *acting* is the command it acts for, whose `cancel` stops it too. Opened and closed off
-    the loop: both wait on the gate."""
+    """Never queues: its caller waits on the answer. On a cycle it holds it, so the one pause stops it; *acting* is the
+    command it acts for, whose `cancel` stops it too. Opened and closed off the loop: both wait on the gate."""
     ask = LaunchAsk(at, None if at is None else at.campaign, declared, sends)
     opened = await admitted_off_loop(partial(_open_pass, stores, pass_kind, ask, acting))
     holding, book = opened.holding, opened.book
@@ -485,11 +483,10 @@ def change_budget(
     at: CampaignCycle,
     sends: tuple[Send, ...],
 ) -> bool:
-    """Set-limits is an admission of the changed ceiling: the wallet read, the clamp, the reserve
-    and the hold run under the one gate a launch admits under, so no admission between them goes
-    unseen. Money moves the CAMPAIGN's ceiling, every live cycle's claim of it and its run's
-    reserve, in one write on the account's book, before the cycle's own axes land. Whether the
-    ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
+    """Set-limits is an admission of the changed ceiling: the wallet read, the clamp, the reserve and the hold run under
+    the one gate a launch admits under, so no admission between them goes unseen. Money moves the CAMPAIGN's ceiling,
+    every live cycle's claim of it and its run's reserve, in one write on the account's book, before the cycle's own
+    axes land. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
     nothing."""
     campaigns, campaign, hop = stores.campaigns, at.campaign, at.hop
     armed = campaigns.armed_budget(at)
@@ -596,16 +593,14 @@ def account_wallet(stores: Stores) -> AccountWallet:
 
 
 def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
-    """The most a launch sending *sends* may declare before `money_admit.py::launch_admitted`
-    refuses it whole."""
+    """The most a launch sending *sends* may declare before `money_admit.py::launch_admitted` refuses it whole."""
     if wallet.contended or not sends_draw_coupon(sends):
         return Budget()
     return wallet.headroom
 
 
 def declare_round_allowance(stores: Stores, hop: CycleHop, *, resumed_from_round: int, step_rounds: int | None) -> None:
-    """A launch's round allowance on the cycle's standing budget: one with none clears the last
-    launch's."""
+    """A launch's round allowance on the cycle's standing budget: one with none clears the last launch's."""
     campaigns = stores.campaigns
     pause_at_round = None if step_rounds is None else max(resumed_from_round - 1, 0) + step_rounds
     if campaigns.read_standing_budget(hop).pause_at_round != pause_at_round:
@@ -620,9 +615,8 @@ def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCy
 
 
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
-    """What a run declaring *config* on *connector* sends, and who pays each: its cells on the
-    providers its overlay lays (`cells_paid_by`), then each provider its
-    `ManifestSelection.model_calls` name."""
+    """What a run declaring *config* on *connector* sends, and who pays each: its cells on the providers its overlay
+    lays (`cells_paid_by`), then each provider its `ManifestSelection.model_calls` name."""
     keys = stores.api_keys.load()
     calls = select_optimizer(config.optimization, stores.root).model_calls(config.judges)
     cells = (connector.priced_as(cfg)[1] for cfg in config.pipeline_overlay.values())
