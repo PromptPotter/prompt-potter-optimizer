@@ -82,11 +82,11 @@ into an answer (`openai_compat.py::CUT_STOPS`), and a dropped row is the arm's m
 deprecated, a counted hole that thins the pair where not. A round's price keys on its arm's treatment
 digest and reads the cells that treatment bought (`head_to_head_price.py::optimizer_round_price`); a
 treatment no campaign ran prices unknown.
-- **INVESTIGATE — a CAPO arm is admitted on its round CEILING** (`preflight.py::check_cap_funds_round`
-  over `round_cells_ceiling`: 4,230 cells on 310 search rows), which its race rarely spends, so a budget
-  point must fund the worst case to mint CAPO at all. The head-to-head price now reads measured cells;
-  admission still reads the ceiling. *Re-test:* a finished real CAPO round's cells against its ceiling
-  (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
+- **INVESTIGATE — a CAPO arm is admitted on its arm walks' bound** (`preflight.py::check_cap_funds_round`
+  over `round_walk_cells_ceiling`, now a bound on every offline leg), which its race rarely spends, so a
+  budget point must fund the worst case to mint CAPO at all. The head-to-head price reads measured cells; an
+  unmeasured arm still reads the bound (code-debt row). *Re-test:* a finished real CAPO round's cells against
+  its bound (`price-head-to-head <plan.yaml>`, a cycle's `rounds/round_NNNN.json` against its `run_wiring`).
 - **A declared bench is not the held-out count**: `{bench: 100}` held out 162 rows on the box's
   `hotpotqa-closedbook`. No shipped recipe adds a `held_out` tail and the loader dedups rows, so the 62
   are in the box's tenant definition; the one code path holding out past `bench` is

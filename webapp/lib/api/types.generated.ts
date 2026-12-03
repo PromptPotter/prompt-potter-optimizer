@@ -1103,7 +1103,7 @@ export interface BenchScore {
   scorer_id: string;
   /** Which column the headline reads; `vs_origin.headline` is its lift. */
   headline: 'fitness' | 'composite';
-  status: BenchStatus;
+  status: ReadBench | UnreadBench;
   /** The origin's own level; `None` where its pass read nothing. */
   origin: BenchReading | null;
   /** The selection's own level — the headline. `None` where its pass read nothing. */
@@ -1113,20 +1113,13 @@ export interface BenchScore {
    * compared. */
   vs_origin: ReadPair | UnreadPair;
   cost: LiftCost;
-  /** Per dataset, where the bench rows measure several; empty on one. The two
-   * levels above then read no column, since two datasets' levels never
-   * average, while `vs_origin` still pairs every row. */
-  scopes: BenchScope[];
 }
 
-/** Where a campaign's bench stands, and whether asking for its pass would be
- * admitted. */
-export interface BenchStatus {
+export interface ReadBench {
   /** Whether the pass is admitted now. Every entry point reads this one answer. */
   can_run: boolean;
   /** Why not, exactly where `can_run` is false. */
   refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
-  state: 'read' | 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
   /** Whether the grade control shows: admitted, or a pass still waited on. Never on
    * an inner run, whose line no command grades. */
   offered: boolean;
@@ -1141,6 +1134,7 @@ export interface BenchStatus {
    * pass was sent: each one chosen off a headline spent the holdout. `None`
    * where no pass of the selection stands. */
   reads_before: number | null;
+  state: 'read';
 }
 
 /** Why a bench pass holds fewer rows than it was sent on. */
@@ -1150,6 +1144,28 @@ export interface PassStop {
   cause: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parameter_refused' | 'pipeline_error' | 'consecutive_errors';
   /** The backend's dominant warning, where errors ended the pass. */
   warning: string | null;
+}
+
+export interface UnreadBench {
+  /** Whether the pass is admitted now. Every entry point reads this one answer. */
+  can_run: boolean;
+  /** Why not, exactly where `can_run` is false. */
+  refusal: 'inner' | 'no_manifest' | 'held_elsewhere' | 'campaign_not_active' | 'definition_unread' | 'connector_moved' | 'no_holdout' | 'in_flight' | 'selecting' | 'origin_unscored' | 'graded' | 'no_selection' | 'read_only' | null;
+  /** Whether the grade control shows: admitted, or a pass still waited on. Never on
+   * an inner run, whose line no command grades. */
+  offered: boolean;
+  /** Whose pass `state` names, where one pass decides it. */
+  subject: 'origin' | 'selected' | null;
+  /** The cycle holding the campaign's line, where that is another one. */
+  held_by: string | null;
+  stop: PassStop | null;
+  scored: number | null;
+  expected: number | null;
+  /** Individuals the archive had graded on these held-out rows when the selection's
+   * pass was sent: each one chosen off a headline spent the holdout. `None`
+   * where no pass of the selection stands. */
+  reads_before: number | null;
+  state: 'not_asked' | 'pending' | 'not_held' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 }
 
 /** One individual's bench pass, read under a named scorer. */
@@ -1184,36 +1200,6 @@ export interface LiftCost {
    * which would price arriving second — and never on the bench's own pass. */
   lift_per_usd: number | null;
   absent: 'no_lift' | 'unpriced_tokens' | 'zero_spend' | null;
-}
-
-/** One dataset's rows of a bench spanning several, read apart: a level is never
- * averaged across datasets. */
-export interface BenchScope {
-  /** The benchmark these rows measure. */
-  dataset: string;
-  rows: number;
-  /** `None` where the origin's pass read nothing. */
-  origin: OwnLevel | null;
-  /** `None` where the selection's read nothing. */
-  selected: OwnLevel | null;
-  /** `selected` over `origin` on this dataset's rows alone; `None` where either
-   * read nothing. */
-  vs_origin: ReadPair | UnreadPair | null;
-}
-
-/** One individual's own level on one set of rows, in both columns; never one side
- * of a pair. */
-export interface OwnLevel {
-  /** Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1
-   * — in the reading scorer's unit: a `rate` where its formula is one
-   * matcher's call. */
-  fitness: Estimate | null;
-  /** Under the reading scorer's formula, which charges cost and length — so it is
-   * never the change in the hit rate. */
-  composite: Estimate | null;
-  /** Rows carrying a verdict — a miss the prompt caused included: the population
-   * both columns are read over. */
-  n: number;
 }
 
 /** Whether asking for a pass on the cycle would be admitted now: a verify's
@@ -1433,6 +1419,21 @@ export interface ArmReading {
   /** SERVED: `vs_reference`'s lift named: over the parent, on the cells its own
    * reading was read on. Null beside a null `vs_reference`. */
   vs_reference_name: string | null;
+}
+
+/** One individual's own level on one set of rows, in both columns; never one side
+ * of a pair. */
+export interface OwnLevel {
+  /** Mean per-row fitness — the hit rate under a scorer that grades each row 0 or 1
+   * — in the reading scorer's unit: a `rate` where its formula is one
+   * matcher's call. */
+  fitness: Estimate | null;
+  /** Under the reading scorer's formula, which charges cost and length — so it is
+   * never the change in the hit rate. */
+  composite: Estimate | null;
+  /** Rows carrying a verdict — a miss the prompt caused included: the population
+   * both columns are read over. */
+  n: number;
 }
 
 /** The cells one arm holds, beside the walk its round asked of it: its own
@@ -5855,7 +5856,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "de87944cc4e2d533";
+export const SERVED_CONTRACT = "db081f2d0b6f07c0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
@@ -34,7 +34,6 @@ from promptpotter.domain.bench import (
     COLUMN_GRADE,
     BenchCurve,
     BenchReading,
-    BenchScope,
     BenchScore,
     BenchSubject,
     BenchTrigger,
@@ -45,6 +44,7 @@ from promptpotter.domain.bench import (
     PassOutcome,
     PassRefusal,
     PassStop,
+    UnreadBench,
     bench_split,
     bench_status,
     verify_admission,
@@ -165,7 +165,7 @@ def _read_pass(
         return unread(bench_pass.stop.state)
     if expected - scored > tolerance:
         return unread(ReadingState.PAST_TOLERANCE)
-    # Rows on several datasets read no level: `BenchScore.scopes` reads each apart.
+    # Rows on several datasets read no level: two datasets' levels never average.
     own = (
         own_level(sheet)
         if len(bench_pass.by_dataset()) < 2
@@ -394,10 +394,10 @@ def read_bench(
     )
     vs_origin = None if graded is None else graded.vs_origin
     if vs_origin is None:
-        state = status.state
-        assert state is not ReadingState.READ, "a read bench carries its pair"
+        # Only a pair read makes a `ReadBench`.
+        assert isinstance(status, UnreadBench)
         vs_origin = UnreadPair.of(
-            state,
+            status.state,
             cell_set=None if passes is None else bench_split(passes.origin.sample_keys),
             scope=RoleScope.BENCH,
             instrument_id=line.instrument_id,
@@ -411,52 +411,7 @@ def read_bench(
         selected=None if selected is None else selected.reading,
         vs_origin=vs_origin,
         cost=LiftCost.of(vs_origin, None if line.spend is None else line.spend.search_incurred_usd),
-        scopes=[] if graded is None else _read_scopes(graded, scorer, line.dataset),
     )
-
-
-def _on_rows(sheet: CellSheet, keys: Sequence[str]) -> CellSheet:
-    held = set(keys)
-    return sheet.where(lambda cell: cell.key in held)
-
-
-def _read_scopes(graded: _Graded, scorer: Scorer, filed: str) -> list[BenchScope]:
-    """Each dataset's rows read and paired apart; none where the bench measures one. *filed* is
-    the benchmark the cycle is filed under."""
-    groups = graded.origin.bench_pass.by_dataset()
-    if len(groups) < 2:
-        return []
-
-    def level(read: _PassReading | None, keys: list[str]) -> OwnLevel | None:
-        if read is None or read.reading is None:
-            return None
-        return own_level(_on_rows(read.sheet, keys))
-
-    def narrowed(member: MemberRows | None, keys: list[str]) -> MemberRows | None:
-        if member is None:
-            return None
-        return replace(member, sheet=_on_rows(member.sheet, keys), cell_set_id=bench_split(keys).id)
-
-    scopes: list[BenchScope] = []
-    named: dict[str, list[str]] = {}
-    for dataset, keys in groups.items():
-        named.setdefault(filed if dataset is None else dataset, []).extend(keys)
-    for dataset, keys in sorted(named.items()):
-        a, b = (narrowed(m, keys) for m in graded.members)
-        scopes.append(
-            BenchScope(
-                dataset=dataset,
-                rows=len(keys),
-                origin=level(graded.origin, keys),
-                selected=level(graded.selected, keys),
-                vs_origin=None
-                if a is None or b is None or graded.vs_origin is None
-                else pair_on_bench(
-                    a, b, scorer=scorer, sample_keys=keys, instrument_id=a.instrument_id
-                ),
-            )
-        )
-    return scopes
 
 
 def bench_members(

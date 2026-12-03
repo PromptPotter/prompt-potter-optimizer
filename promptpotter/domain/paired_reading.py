@@ -733,16 +733,18 @@ class UnreadPair(_Paired):
         cls,
         state: UnreadState,
         *,
+        a: PairMember | None = None,
+        b: PairMember | None = None,
         cell_set: CellSet | None = None,
         scope: RoleScope = RoleScope.REPORT,
         instrument_id: str | None = None,
         ranked_by: str | None = None,
     ) -> UnreadPair:
-        """The memberless pair; `scoring/paired.py::read_pair` builds the membered one."""
+        """The one builder: memberless, or with the members and set a tried read names."""
         return cls(
             state=state,
-            a=None,
-            b=None,
+            a=a,
+            b=b,
             cell_set=cell_set,
             scope=scope,
             instrument_id=instrument_id,

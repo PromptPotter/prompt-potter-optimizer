@@ -136,9 +136,8 @@ def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) 
     def commit() -> Sequence[GradedCell]:
         walk.collect()
         # Its one row taken, it is done.
-        verdict = walk.take(cell) or walk.judge() or WalkOutcome(walk.results)
-        walk.end(verdict, cancel=True)
-        return walk.ctx.scorer.graded(verdict.results).cells
+        walk.end(walk.take(cell) or walk.judge() or WalkOutcome(), cancel=True)
+        return walk.ctx.scorer.graded(walk.results).cells
 
     def discard() -> None:
         # Collected first, so a cell already back releases its claim now rather than on a callback.
@@ -240,6 +239,7 @@ class _ScoringPhase[K: Hashable]:
     # By walk, what its turn last filed.
     handed: dict[int, Turn] = field(default_factory=dict)
     decided: set[int] = field(default_factory=set)
+    kept: set[int] = field(default_factory=set)  # the walks a kept budget cut ended
     # By walk and sample id: each call a decision sent and no walk has read yet, in the order sent;
     # each in the order it returned; the reads a resume replays.
     sent: list[tuple[int, int]] = field(default_factory=list)
@@ -325,9 +325,9 @@ class _ScoringPhase[K: Hashable]:
         )
         for i, walk in racing.items():
             if (signal := decision.stops.get(keys[i])) is not None:
-                verdict = WalkOutcome(walk.results, ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
+                verdict = WalkOutcome(ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
             elif len(walk.results) == walk.budget:
-                verdict = WalkOutcome(walk.results)
+                verdict = WalkOutcome()
             else:
                 continue
             self.draining.update(walk.end(verdict, cancel=self.cancels))
@@ -393,7 +393,7 @@ class _ScoringPhase[K: Hashable]:
         if i not in self.handed:
             self.hand(i)
         if (walk := self.walks[i]) is not None:
-            walk.end(WalkOutcome(walk.results, ended_on=ended_on), cancel=cancel)
+            walk.end(WalkOutcome(ended_on=ended_on), cancel=cancel)
         self.conclude(i)
 
     def next_turn(self) -> bool:
@@ -463,7 +463,7 @@ class _ScoringPhase[K: Hashable]:
         assert walk is not None
         armed = _armed(self.session, walk.ctx.kind)
         if walk.skip_at is not None and len(walk.results) >= walk.skip_at:
-            return self.ends(walk, WalkOutcome(walk.results, ended_on=WalkEnd.SKIP))
+            return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         now = self.turn_state(walk)
         if now.stopping and (now.cut or not now.keeping):
             return self.honour_stop(walk, now)
@@ -509,7 +509,7 @@ class _ScoringPhase[K: Hashable]:
             if session.span.control.spend_skip():
                 # Stamped where a searchpoint is actually cut, never at the press.
                 session.act(ArmAct.SKIP)
-            return self.ends(walk, WalkOutcome(walk.results, ended_on=WalkEnd.SKIP))
+            return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")
         raise now.tripped
@@ -534,7 +534,7 @@ class _ScoringPhase[K: Hashable]:
             return self.ends(walk, verdict)
         if self.race is None and len(walk.results) == walk.budget:
             # No race decides it: it is done at its last row.
-            return self.ends(walk, WalkOutcome(walk.results))
+            return self.ends(walk, WalkOutcome())
         if self.trigger.each_read:
             self.decide()
         return self.next_turn()
@@ -654,8 +654,6 @@ class _ScoringPhase[K: Hashable]:
             await asyncio.wait(calls)
         self.collect()
         self.draining.clear()
-        # Every call has landed: what the ended walks bought and none took is the campaign's to name.
-        file_untaken_bought(self.walks)
 
     def prior_cells(self, key: ArmKey) -> set[str]:
         if key not in self.prior_scored:
@@ -729,6 +727,7 @@ class _ScoringPhase[K: Hashable]:
     def keep_cut(self) -> None:
         for i in range(len(self.walks)):
             if i not in self.decided:
+                self.kept.add(i)
                 self.close_unread(i, WalkEnd.BUDGET, cancel=True)
 
     def discard(self) -> None:
@@ -738,6 +737,8 @@ class _ScoringPhase[K: Hashable]:
         for _call, _commit, discard in self.catching.values():
             discard()
         self.catching.clear()
+        # Every exit's; a kept cut's cells were banked for the resume, so they stay its own.
+        file_untaken_bought(w for i, w in enumerate(self.walks) if i in self.decided - self.kept)
         if self.gauge is not None:
             self.gauge.close()
 

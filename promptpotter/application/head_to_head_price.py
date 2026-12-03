@@ -290,7 +290,7 @@ def _arm_price(
     rounds, opened, search_cells = _search_bought(
         config.optimization.budget,
         origin=min(config.sp_budget_origin, search),
-        per_round=selected.round_cells_ceiling(search) if measured is None else measured,
+        per_round=selected.round_walk_cells_ceiling(search) if measured is None else measured,
         cell_usd=cell.usd,
         optimizer_usd=optimizer_usd,
     )

@@ -253,7 +253,7 @@ class LiveDashboard(DashboardFacts):
     # `1` says the look-ahead control does not apply.
     max_cells_in_flight: int
     # The look-ahead's ceiling between phases; served only as `lookahead_most`.
-    round_cells_ceiling: int
+    round_walk_cells_ceiling: int
     # Each arm's latest verify and bench pass, in flight or ended; served on its `LineArm`.
     verification: list[VerificationMark] = Field(default_factory=list)
 
@@ -277,7 +277,7 @@ class LiveDashboard(DashboardFacts):
     def declared(cls, wiring: RunWiringRecord) -> LiveDashboard:
         return cls(
             current_round=CurrentRound(measurement_node=wiring.measurement_node),
-            round_cells_ceiling=wiring.round_cells_ceiling,
+            round_walk_cells_ceiling=wiring.round_walk_cells_ceiling,
             display_metric=wiring.display_metric,
             elects_on=wiring.elects_on,
             max_cells_in_flight=wiring.max_cells_in_flight,
@@ -289,8 +289,8 @@ class LiveDashboard(DashboardFacts):
 
 # What each launch's wiring declares (`LiveDashboard.declared`), and clears of what the last left.
 _LAUNCHED = (
-    *("round_cells_ceiling", "display_metric", "elects_on", "max_cells_in_flight", "measured_unit"),
-    *("defaults_drift", "backend_revision", "phase", "optimizer_step", "error"),
+    *("round_walk_cells_ceiling", "display_metric", "elects_on", "max_cells_in_flight"),
+    *("measured_unit", "defaults_drift", "backend_revision", "phase", "optimizer_step", "error"),
 )
 
 
@@ -585,7 +585,7 @@ class DashboardFold:
             in_flight, allowed, most = self._flight
         else:
             in_flight = allowed = 0
-            most = s.round_cells_ceiling
+            most = s.round_walk_cells_ceiling
         waiting_on: WaitingOn | None = None
         waiting_since: float | None = None
         w = self._waiting

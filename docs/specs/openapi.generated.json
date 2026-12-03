@@ -1791,63 +1791,6 @@
         "title": "BenchReading",
         "type": "object"
       },
-      "BenchScope": {
-        "additionalProperties": false,
-        "description": "One dataset's rows of a bench spanning several, read apart: a level is never averaged\nacross datasets.",
-        "properties": {
-          "dataset": {
-            "description": "The benchmark these rows measure.",
-            "title": "Dataset",
-            "type": "string"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OwnLevel"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`None` where the origin's pass read nothing."
-          },
-          "rows": {
-            "title": "Rows",
-            "type": "integer"
-          },
-          "selected": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OwnLevel"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`None` where the selection's read nothing."
-          },
-          "vs_origin": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PairedReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`selected` over `origin` on this dataset's rows alone; `None` where either read nothing."
-          }
-        },
-        "required": [
-          "dataset",
-          "rows",
-          "origin",
-          "selected",
-          "vs_origin"
-        ],
-        "title": "BenchScope",
-        "type": "object"
-      },
       "BenchScore": {
         "additionalProperties": false,
         "description": "The headline: the selection and the origin, scored on a bench set no optimizer node read.",
@@ -1878,14 +1821,6 @@
               }
             ],
             "description": "The origin's own level; `None` where its pass read nothing."
-          },
-          "scopes": {
-            "description": "Per dataset, where the bench rows measure several; empty on one. The two levels above then read no column, since two datasets' levels never average, while `vs_origin` still pairs every row.",
-            "items": {
-              "$ref": "#/components/schemas/BenchScope"
-            },
-            "title": "Scopes",
-            "type": "array"
           },
           "scorer_id": {
             "description": "The grader every number here was read under. A stored copy is a cache of that reading: a reader under another grader reads the passes again, never this.",
@@ -1978,120 +1913,38 @@
         "type": "object"
       },
       "BenchStatus": {
-        "additionalProperties": false,
-        "description": "Where a campaign's bench stands, and whether asking for its pass would be admitted.",
-        "properties": {
-          "can_run": {
-            "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
-            "title": "Can Run",
-            "type": "boolean"
+        "discriminator": {
+          "mapping": {
+            "cell_set_differs": "#/components/schemas/UnreadBench",
+            "dataset_differs": "#/components/schemas/UnreadBench",
+            "held_elsewhere": "#/components/schemas/UnreadBench",
+            "instrument_differs": "#/components/schemas/UnreadBench",
+            "measurand_differs": "#/components/schemas/UnreadBench",
+            "member_unscoreable": "#/components/schemas/UnreadBench",
+            "no_holdout": "#/components/schemas/UnreadBench",
+            "no_selection": "#/components/schemas/UnreadBench",
+            "not_asked": "#/components/schemas/UnreadBench",
+            "not_held": "#/components/schemas/UnreadBench",
+            "pass_stopped": "#/components/schemas/UnreadBench",
+            "past_tolerance": "#/components/schemas/UnreadBench",
+            "pending": "#/components/schemas/UnreadBench",
+            "ranked": "#/components/schemas/UnreadBench",
+            "read": "#/components/schemas/ReadBench",
+            "run_failed": "#/components/schemas/UnreadBench",
+            "same_individual": "#/components/schemas/UnreadBench",
+            "scope_differs": "#/components/schemas/UnreadBench",
+            "under_two_cells": "#/components/schemas/UnreadBench"
           },
-          "expected": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected"
-          },
-          "held_by": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The cycle holding the campaign's line, where that is another one.",
-            "title": "Held By"
-          },
-          "offered": {
-            "description": "Whether the grade control shows: admitted, or a pass still waited on. Never on an inner run, whose line no command grades.",
-            "title": "Offered",
-            "type": "boolean"
-          },
-          "reads_before": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Individuals the archive had graded on these held-out rows when the selection's pass was sent: each one chosen off a headline spent the holdout. `None` where no pass of the selection stands.",
-            "title": "Reads Before"
-          },
-          "refusal": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PassRefusal"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Why not, exactly where `can_run` is false."
-          },
-          "scored": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Scored"
-          },
-          "state": {
-            "$ref": "#/components/schemas/ReadingState"
-          },
-          "stop": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PassStop"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "subject": {
-            "anyOf": [
-              {
-                "enum": [
-                  "origin",
-                  "selected"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Whose pass `state` names, where one pass decides it.",
-            "title": "Subject"
-          }
+          "propertyName": "state"
         },
-        "required": [
-          "can_run",
-          "refusal",
-          "state",
-          "offered",
-          "subject",
-          "held_by",
-          "stop",
-          "scored",
-          "expected",
-          "reads_before"
-        ],
-        "title": "BenchStatus",
-        "type": "object"
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ReadBench"
+          },
+          {
+            "$ref": "#/components/schemas/UnreadBench"
+          }
+        ]
       },
       "BlockEmailPayload": {
         "additionalProperties": false,
@@ -14896,6 +14749,123 @@
         "title": "RankedEdit",
         "type": "object"
       },
+      "ReadBench": {
+        "additionalProperties": false,
+        "properties": {
+          "can_run": {
+            "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
+            "title": "Can Run",
+            "type": "boolean"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "held_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cycle holding the campaign's line, where that is another one.",
+            "title": "Held By"
+          },
+          "offered": {
+            "description": "Whether the grade control shows: admitted, or a pass still waited on. Never on an inner run, whose line no command grades.",
+            "title": "Offered",
+            "type": "boolean"
+          },
+          "reads_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Individuals the archive had graded on these held-out rows when the selection's pass was sent: each one chosen off a headline spent the holdout. `None` where no pass of the selection stands.",
+            "title": "Reads Before"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, exactly where `can_run` is false."
+          },
+          "scored": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored"
+          },
+          "state": {
+            "const": "read",
+            "title": "State",
+            "type": "string"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassStop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "enum": [
+                  "origin",
+                  "selected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose pass `state` names, where one pass decides it.",
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "can_run",
+          "refusal",
+          "offered",
+          "subject",
+          "held_by",
+          "stop",
+          "scored",
+          "expected",
+          "reads_before",
+          "state"
+        ],
+        "title": "ReadBench",
+        "type": "object"
+      },
       "ReadPair": {
         "additionalProperties": false,
         "description": "One pair of addressed individuals read on one cell set: both members, the set, the lifts.",
@@ -18654,6 +18624,142 @@
           "email"
         ],
         "title": "UnblockEmailPayload",
+        "type": "object"
+      },
+      "UnreadBench": {
+        "additionalProperties": false,
+        "properties": {
+          "can_run": {
+            "description": "Whether the pass is admitted now. Every entry point reads this one answer.",
+            "title": "Can Run",
+            "type": "boolean"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "held_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The cycle holding the campaign's line, where that is another one.",
+            "title": "Held By"
+          },
+          "offered": {
+            "description": "Whether the grade control shows: admitted, or a pass still waited on. Never on an inner run, whose line no command grades.",
+            "title": "Offered",
+            "type": "boolean"
+          },
+          "reads_before": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Individuals the archive had graded on these held-out rows when the selection's pass was sent: each one chosen off a headline spent the holdout. `None` where no pass of the selection stands.",
+            "title": "Reads Before"
+          },
+          "refusal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassRefusal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why not, exactly where `can_run` is false."
+          },
+          "scored": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scored"
+          },
+          "state": {
+            "enum": [
+              "not_asked",
+              "pending",
+              "not_held",
+              "no_holdout",
+              "held_elsewhere",
+              "pass_stopped",
+              "past_tolerance",
+              "member_unscoreable",
+              "under_two_cells",
+              "no_selection",
+              "same_individual",
+              "ranked",
+              "run_failed",
+              "scope_differs",
+              "measurand_differs",
+              "dataset_differs",
+              "cell_set_differs",
+              "instrument_differs"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PassStop"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subject": {
+            "anyOf": [
+              {
+                "enum": [
+                  "origin",
+                  "selected"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whose pass `state` names, where one pass decides it.",
+            "title": "Subject"
+          }
+        },
+        "required": [
+          "can_run",
+          "refusal",
+          "offered",
+          "subject",
+          "held_by",
+          "stop",
+          "scored",
+          "expected",
+          "reads_before",
+          "state"
+        ],
+        "title": "UnreadBench",
         "type": "object"
       },
       "UnreadPair": {

@@ -130,7 +130,7 @@ class Unframed(_Note):
 
 
 class CapUnderRound(_Note):
-    """A USD cap under what one round can cost, priced on a billed cell where one is archived."""
+    """A USD cap under what one round's arm walks can cost, priced on a billed cell where one is archived."""
 
     check: Literal["spend_cap_below_round"] = "spend_cap_below_round"
     optimizer: str
@@ -149,16 +149,16 @@ class CapUnderRound(_Note):
             else f"the spend book admits a cell at up to {usd_text(self.price)}"
         )
         return (
-            f"One round of {self.optimizer} can measure {self.cells} cells off the {self.search} "
-            f"search rows, and {priced}"
+            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off the "
+            f"{self.search} search rows, and {priced}"
         )
 
     @property
     def title(self) -> str:
         cap, need = usd_text(self.cap), usd_text(self.need)
         if self.billed:
-            return f"spend cap {cap} is under one round's expected cost ({need})"
-        return f"spend cap {cap} is under one round's ceiling ({need})"
+            return f"spend cap {cap} is under what one round's arm walks can cost ({need})"
+        return f"spend cap {cap} is under the bound on one round's arm walks ({need})"
 
     @property
     def detail(self) -> str:

@@ -82,13 +82,13 @@ def check_cap_funds_round(
     cell_usd: float | None,
     measured_cell_usd: float | None,
 ) -> CapUnderRound | None:
-    """*cap* is a run's own (`LaunchSpan.run_budget`), else what *res* declares. Priced at what
-    a cell BILLED where the archive says; the ``cell_usd`` bound alone warns on every run."""
+    """Whether *cap*, a run's own (`LaunchSpan.run_budget`) else *res*'s, funds not even the
+    round's arm walks, at what a cell BILLED where the archive says; ``cell_usd`` alone warns."""
     price = cell_usd if measured_cell_usd is None else measured_cell_usd
     if cap is None or price is None:
         return None
     selected = res.optimizer
-    cells = selected.round_cells_ceiling(search)
+    cells = selected.round_walk_cells_ceiling(search)
     if (need := cells * price) <= cap:
         return None
     billed = measured_cell_usd is not None
@@ -116,7 +116,7 @@ def _check_labels_have_ranker(
 
 def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
-    if res.optimizer.round_cells_ceiling(search) > 0:
+    if res.optimizer.round_walk_cells_ceiling(search) > 0:
         return None
     return (
         f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw "

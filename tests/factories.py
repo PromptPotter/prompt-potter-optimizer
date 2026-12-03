@@ -750,7 +750,7 @@ def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
 def run_wiring(measurement_node: str = "l1_score") -> RunWiringRecord:
     """A launch's wiring on one cell at a time, declaring no limit: what a dashboard folds first."""
     return RunWiringRecord(
-        round_cells_ceiling=1,
+        round_walk_cells_ceiling=1,
         display_metric="fitness",
         elects_on="fitness",
         max_cells_in_flight=1,
@@ -1367,7 +1367,6 @@ def cycle_result(
         selected=None,
         vs_origin=unheld,
         cost=LiftCost.of(unheld, None),
-        scopes=[],
     )
     return CycleResult(
         end=RunEnd(stop_reason),

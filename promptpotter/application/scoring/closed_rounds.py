@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
@@ -119,6 +119,24 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, scorer: 
     return close.read_back(sheets)
 
 
+def files_due(
+    own: Collection[int],
+    landed: Mapping[int, int],
+    on_disk: Collection[int],
+    written: Mapping[int, int] | None,
+    at_offset: int,
+) -> tuple[set[int], list[int], dict[int, int]]:
+    """``(stale, due, kept)``: the files of rounds no longer standing, the rounds whose landed close
+    is not the one their file holds, and the standing rounds' files by their close's offset.
+    *written* is ``None`` before a process's first sync: a file a past process wrote holds its
+    close, and the line at *at_offset*, just landed, is never written."""
+    if written is None:
+        written = {n: at for n, at in landed.items() if n in on_disk and at < at_offset}
+    kept = {n: at for n, at in written.items() if n in own}
+    due = [n for n, at in landed.items() if kept.get(n) != at]
+    return {n for n in on_disk if n not in own}, due, kept
+
+
 class RoundFileProjection(Projection):
     """The ONE writer of ``rounds/round_NNNN.json``, a view of the cycle's own standing rounds: at
     each line that moves them (`MOVES_ROUNDS`) a round no longer standing loses its file and a round
@@ -143,20 +161,16 @@ class RoundFileProjection(Projection):
         landed = {n: at for n, close in own.items() if (at := close.at_offset) is not None}
         rounds = self._layout.rounds
         on_disk = sorted(rounds.glob(ROUND_GLOB)) if rounds.exists() else []
+        numbered = {n for path in on_disk if (n := round_number(path)) is not None}
+        stale, due, written = files_due(own, landed, numbered, self._written, self.at_offset)
+        self._written = written
         for path in on_disk:
-            if (n := round_number(path)) is not None and n not in own:
+            if round_number(path) in stale:
                 unlink_robust(path)
-        if self._written is None:
-            # A file a past process wrote holds its close; the line just landed is never written.
-            held = {round_number(path) for path in on_disk}
-            self._written = {n: at for n, at in landed.items() if n in held and at < self.at_offset}
-        written = self._written = {n: at for n, at in self._written.items() if n in own}
         # Off the records, as every outside reader: a criterion lock moves them, never a held session.
         scorer = resolved(self._stores, self._at).scorer
-        for n, at in landed.items():
-            if written.get(n) == at:
-                continue
-            written[n] = at
+        for n in due:
+            written[n] = landed[n]
             path = self._layout.round_file(n)
             try:
                 closed = closed_round(self._stores, self._hop, n, scorer, moment=None)

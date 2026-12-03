@@ -711,6 +711,8 @@ class DrawSize:
 
     cells: int
     block_size: int
+    # The most rows of ``RoundSamples.pool`` a race may take past ``order``, as ``pool`` defaults.
+    pool: int = 0
 
 
 @dataclass(frozen=True)
@@ -806,7 +808,7 @@ class Sampler(NodeMember, Protocol):
         """What a caller sizing the panel from outside (an L4 per-round count) writes; ``None`` where no one knob does."""
 
     def drawn(self, knobs: Any, search: int, pipeline: str) -> DrawSize:
-        """The panel a walk of *pipeline* asks for under *knobs*; ``SelectedOptimizer.round_cells_ceiling`` prices each walk off it."""
+        """The panel a walk of *pipeline* asks for under *knobs*; ``SelectedOptimizer.round_walk_cells_ceiling`` bounds each walk off it."""
 
     def seed(self, _ctx: NodeContext, _pool: list[Sample]) -> None:
         """At run init, on the search split: the state its draws read and never write."""

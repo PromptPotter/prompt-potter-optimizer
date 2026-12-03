@@ -191,13 +191,8 @@ def read_pair(
     member_b = _member(b, read_b)
 
     def absent(state: UnreadState) -> PairedReading:
-        return UnreadPair(
-            state=state,
-            a=member_a,
-            b=member_b,
-            cell_set=named,
-            scope=scope,
-            instrument_id=instrument_id,
+        return UnreadPair.of(
+            state, a=member_a, b=member_b, cell_set=named, scope=scope, instrument_id=instrument_id
         )
 
     members = (a, b)

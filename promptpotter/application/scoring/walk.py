@@ -84,7 +84,6 @@ _ABORTS_AT_ONCE: dict[ErrorCategory, WalkEnd] = {
 class WalkOutcome:
     """A decided walk: ``ended_on`` is ``None`` once it took every cell."""
 
-    results: list[GradedCell]
     ended_on: WalkEnd | None = None
     stop_signal: StopSignal | None = None
 
@@ -471,7 +470,7 @@ class Walk:
             self.consecutive_errors = 0
         elif reason := self._abort_reason(taken):
             # The untouched tail is counted, never written as rows, which would keep the denominator full.
-            return WalkOutcome(self.results, ended_on=reason)
+            return WalkOutcome(ended_on=reason)
         return None
 
     def _abort_reason(self, result: GradedCell) -> WalkEnd | None:
@@ -487,7 +486,7 @@ class Walk:
         """Cached rows are judged too, or a candidate its priors already dominate runs one extra real query."""
         for check in self.checks:
             if (signal := check.check(self.results)) is not None:
-                return WalkOutcome(self.results, ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
+                return WalkOutcome(ended_on=WalkEnd.STOP_RULE, stop_signal=signal)
         return None
 
     def horizon(self, last: int) -> int | None:
@@ -563,10 +562,11 @@ class Walk:
         return draining
 
     def untaken_bought(self) -> list[str]:
-        """The answers its dropped cells filed fresh: a replay or a cancelled call bought none."""
+        """The answers its dropped cells filed fresh, consumed: a replay or a cancel bought none."""
+        dropped, self.dropped = self.dropped, []
         return [
             answer
-            for cell in self.dropped
+            for cell in dropped
             if (row := _returned_row(cell)) is not None
             and cell.result().fresh
             and (answer := row.facts.answer) is not None
@@ -579,7 +579,7 @@ class Walk:
 
 
 def file_untaken_bought(walks: Iterable[Walk | None]) -> None:
-    """Once every call of *walks* landed: what they bought and none took, the campaign's to name."""
+    """What *walks* bought and none took, the campaign's to name."""
     if bought := sorted(a for walk in walks if walk is not None for a in walk.untaken_bought()):
         append_record(UntakenBoughtRecord(round=bound_round(), answers=bought))
 

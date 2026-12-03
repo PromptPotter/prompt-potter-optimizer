@@ -2616,6 +2616,18 @@ def walked_once(leg: ServedLeg) -> Iterator[str]:
                         read.add((*at, row["sample_key"]))
 
 
+def bought_within_ceiling(leg: ServedLeg) -> Iterator[str]:
+    """A round's arm walks and the parent's reads buy no more cells, unreplayed, than its wiring's
+    ceiling; its origin-panel reads (`panel_cells`) are unknown before the walk, so unasserted."""
+    for cycle in leg.cycles:
+        wired = [line for line in cycle.chain if line["record_type"] == "run_wiring"]
+        for line in cycle.own if wired else ():
+            if line["record_type"] == "round_closed" and line["round"] > 0:
+                walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
+                if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
+                    yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
+
+
 INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     counted_as_drawn,
     closed_as_lined,
@@ -2624,6 +2636,7 @@ INVARIANTS: tuple[Callable[[ServedLeg], Iterator[str]], ...] = (
     cells_as_filed,
     stop_as_declared,
     bench_counts_as_filed,
+    bought_within_ceiling,
 )
 
 

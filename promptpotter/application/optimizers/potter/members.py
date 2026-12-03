@@ -160,10 +160,10 @@ class AdaptiveQueue(optimizer_contract.Sampler):
     size_knob: ClassVar[str | None] = "sp_budget_round"
 
     def drawn(
-        self, knobs: AdaptiveQueueKnobs, _search: int, _pipeline: str
+        self, knobs: AdaptiveQueueKnobs, search: int, _pipeline: str
     ) -> optimizer_contract.DrawSize:
         # Unclamped: a budget above the search split is the finding preflight reports.
-        return optimizer_contract.DrawSize(cells=knobs.sp_budget_round, block_size=1)
+        return optimizer_contract.DrawSize(n := knobs.sp_budget_round, 1, max(search - n, 0))
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
         scale = ctx.read(Ruler).delta_ruler

@@ -1348,14 +1348,14 @@ export const SERVED: ServedValues = {
        "status": {
         "can_run": false,
         "refusal": "graded",
-        "state": "read",
         "offered": false,
         "subject": null,
         "held_by": null,
         "stop": null,
         "scored": 10,
         "expected": 10,
-        "reads_before": 1
+        "reads_before": 1,
+        "state": "read"
        },
        "origin": {
         "fitness": {
@@ -1548,8 +1548,7 @@ export const SERVED: ServedValues = {
        "cost": {
         "lift_per_usd": 370.37037,
         "absent": null
-       },
-       "scopes": []
+       }
       },
       "verify": {
        "can_run": true,
@@ -2163,14 +2162,14 @@ export const SERVED: ServedValues = {
      "status": {
       "can_run": false,
       "refusal": "graded",
-      "state": "read",
       "offered": false,
       "subject": null,
       "held_by": null,
       "stop": null,
       "scored": 10,
       "expected": 10,
-      "reads_before": 1
+      "reads_before": 1,
+      "state": "read"
      },
      "origin": {
       "fitness": {
@@ -2363,8 +2362,7 @@ export const SERVED: ServedValues = {
      "cost": {
       "lift_per_usd": 370.37037,
       "absent": null
-     },
-     "scopes": []
+     }
     },
     "verify": {
      "can_run": true,
@@ -4854,7 +4852,7 @@ export const SERVED: ServedValues = {
     "ceiling": 16,
     "in_flight": 0,
     "allowed": 0,
-    "most": 80,
+    "most": 140,
     "scoring_now": false,
     "pick_max": 16,
     "affordable": null,
@@ -4879,7 +4877,7 @@ export const SERVED: ServedValues = {
     ],
     "shallow": "This cycle has settled: no walk is left to hold calls ahead for.",
     "scope": null,
-    "flight": "0 of 80 out · depth 1 per candidate · one candidate sends ahead this round · 0 discarded so far."
+    "flight": "0 of 140 out · depth 1 per candidate · one candidate sends ahead this round · 0 discarded so far."
    },
    "spend_metered": {
     "meter": "bill",

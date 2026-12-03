@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal, NamedTuple, Self
+from typing import Annotated, Any, Literal, NamedTuple, Self
 
 from pydantic import Field, model_validator
 
@@ -20,6 +20,7 @@ from promptpotter.domain.paired_reading import (
     PairedReading,
     ReadingState,
     ReadingStateKind,
+    UnreadState,
 )
 from promptpotter.domain.phases import StopOutcome, StopReason, WalkEnd, stop_reason_outcome
 from promptpotter.domain.scoring import CellGrade
@@ -346,10 +347,9 @@ def verify_admission(
     return PassAdmission(can_run=refusal is None, refusal=refusal)
 
 
-class BenchStatus(PassAdmission):
+class _BenchStanding(PassAdmission):
     """Where a campaign's bench stands, and whether asking for its pass would be admitted."""
 
-    state: ReadingState
     offered: bool = Field(
         description="Whether the grade control shows: admitted, or a pass still waited on. "
         "Never on an inner run, whose line no command grades."
@@ -368,6 +368,17 @@ class BenchStatus(PassAdmission):
         "selection's pass was sent: each one chosen off a headline spent the holdout. `None` "
         "where no pass of the selection stands."
     )
+
+
+class ReadBench(_BenchStanding):
+    state: Literal[ReadingState.READ]
+
+
+class UnreadBench(_BenchStanding):
+    state: UnreadState
+
+
+type BenchStatus = Annotated[ReadBench | UnreadBench, Field(discriminator="state")]
 
 
 def bench_status(
@@ -435,18 +446,21 @@ def bench_status(
         refusal = PassRefusal.GRADED
     elif state is ReadingState.NO_SELECTION:
         refusal = PassRefusal.NO_SELECTION
-    return BenchStatus(
-        state=state,
-        can_run=refusal is None,
-        refusal=refusal,
-        offered=refusal is None or (not inner and files and state.kind is ReadingStateKind.WAITING),
-        subject=subject,
-        held_by=held_by,
-        stop=None if decided is None else decided.stop,
-        scored=None if decided is None else decided.scored,
-        expected=None if decided is None else decided.expected,
-        reads_before=None if selected is None else selected.reads_before,
-    )
+    offered = refusal is None or (not inner and files and state.kind is ReadingStateKind.WAITING)
+    standing: dict[str, Any] = {
+        "can_run": refusal is None,
+        "refusal": refusal,
+        "offered": offered,
+        "subject": subject,
+        "held_by": held_by,
+        "stop": None if decided is None else decided.stop,
+        "scored": None if decided is None else decided.scored,
+        "expected": None if decided is None else decided.expected,
+        "reads_before": None if selected is None else selected.reads_before,
+    }
+    if state is ReadingState.READ:
+        return ReadBench(state=state, **standing)
+    return UnreadBench(state=state, **standing)
 
 
 class CostAbsence(StrEnum):
@@ -492,20 +506,6 @@ class LiftCost(FrozenModel):
         return cls(lift_per_usd=vs_origin.headline.estimate.value / usd, absent=None)
 
 
-class BenchScope(FrozenModel):
-    """One dataset's rows of a bench spanning several, read apart: a level is never averaged
-    across datasets."""
-
-    dataset: str = Field(description="The benchmark these rows measure.")
-    rows: int
-    origin: OwnLevel | None = Field(description="`None` where the origin's pass read nothing.")
-    selected: OwnLevel | None = Field(description="`None` where the selection's read nothing.")
-    vs_origin: PairedReading | None = Field(
-        description="`selected` over `origin` on this dataset's rows alone; `None` where either "
-        "read nothing."
-    )
-
-
 class GradedBench(NamedTuple):
     origin: BenchReading
     selected: BenchReading
@@ -534,12 +534,6 @@ class BenchScore(FrozenModel):
         "`same_individual` where the origin is the selection: nothing was compared."
     )
     cost: LiftCost
-    scopes: list[BenchScope] = Field(
-        default_factory=list,
-        description="Per dataset, where the bench rows measure several; empty on one. The two "
-        "levels above then read no column, since two datasets' levels never average, while "
-        "`vs_origin` still pairs every row.",
-    )
 
     @model_validator(mode="after")
     def _read_holds_both(self) -> Self:

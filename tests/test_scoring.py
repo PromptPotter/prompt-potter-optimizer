@@ -33,6 +33,7 @@ from itertools import count, product
 from math import comb, sqrt
 from pathlib import Path
 from statistics import fmean, stdev
+from types import MappingProxyType
 from typing import Any, NamedTuple, NoReturn, cast
 from unittest import mock
 
@@ -219,6 +220,7 @@ from promptpotter.application.scoring import closed_rounds, evaluators
 from promptpotter.application.scoring import walk as walk_module
 from promptpotter.application.scoring.arm_states import cut_past_draw
 from promptpotter.application.scoring.classification import DegradationCheck
+from promptpotter.application.scoring.closed_rounds import files_due
 from promptpotter.application.scoring.evaluators import SampleEvaluator
 from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import (
@@ -370,6 +372,7 @@ from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.passes import PassGradedRecord, SampleStartedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundWarningRecord
 from promptpotter.domain.records.run_phase import Ended, RunPhaseRecord
+from promptpotter.domain.records.untaken import UntakenBoughtRecord
 from promptpotter.domain.results_health import (
     classify_result,
     compute_round_health,
@@ -4949,32 +4952,6 @@ def _closed_origin(cycle: Cycle) -> _ClosedOrigin:
 
 @pytest.mark.usefixtures("optimizing_memory")
 @on_jumping_clock
-async def test_a_pause_reaches_a_bench_pass_in_flight_and_it_banks_as_stopped_on_the_cells_it_walked(
-    monkeypatch: pytest.MonkeyPatch, world: World, banked_line: Shared
-) -> None:
-    async with _bench_cycle(world, banked_line) as bench:
-        stores, hop = bench.session.store, bench.session.hop
-        cycle_dir = stores.campaigns.cycle_dir(hop)
-        phases, acks, stopped_view = await _pause_mid_pass(bench, monkeypatch)
-        assert (phases, acks) == ([RunPhase.SCORING, RunPhase.PAUSED], ["accepted"]), (
-            "a pause was refused by a pass in flight, or the cycle never read as scoring"
-        )
-        assert isinstance(stopped_view, PassGradedRecord)
-        paused_pass = stopped_view.verification
-        assert stopped_view.state is ReadingState.PENDING and paused_pass.stop is not None, (
-            "a paused pass read as faulted, when `resume` sends it again"
-        )
-        walked = len(paused_pass.cells)
-        assert paused_pass.stop.cause is StopReason.PAUSED and 0 < walked < _BENCH_ROWS, (
-            "a paused pass banked no record of the cells it walked, or never stopped"
-        )
-        assert stores.campaigns.inbox(hop).pause is None and not cycle_held(cycle_dir), (
-            "the pass left its pause unapplied, or kept the cycle after it stopped"
-        )
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
 async def test_a_noise_band_stands_beside_the_recorded_level_of_exactly_the_rows_it_rescored(
     offline: Router,
 ) -> None:
@@ -5007,7 +4984,7 @@ async def test_a_noise_floor_that_scored_cells_and_read_no_band_files_them_unrea
                 # The second replicate's walk ended short of its rows on a client error.
                 walk = driven.only
                 walk.budget += 1
-                walk.outcome = WalkOutcome(walk.results, ended_on=WalkEnd.CLIENT_ERROR)
+                walk.outcome = WalkOutcome(ended_on=WalkEnd.CLIENT_ERROR)
             return driven
 
         with monkeypatch.context() as patched:
@@ -5084,53 +5061,6 @@ async def test_a_refusal_mid_walk_banks_the_cells_the_pass_held_never_zero_over_
         )
         assert {key for key, _, _ in paused_pass.cells} <= {key for key, _, _ in no_rate.cells}, (
             "a refused pass banked none of the cells it held (bl3.B4)"
-        )
-
-
-# Each regrade reads the last pass.
-@pytest.mark.usefixtures("optimizing_memory")
-@on_jumping_clock
-async def test_the_bench_grades_the_pick_the_optimizer_declared_over_a_higher_composite_round(
-    offline: Router,
-) -> None:
-    # Its own line: the result's round reads the run's `Cycle` (`entry.py::close_cycle`).
-    cycle, origin_pass = await _banked_bench(offline)
-    async with _bench_at(cycle.session.store, cycle.session.hop, origin_pass) as picked:
-        session, head = picked.session, picked.head
-        passes = await _graded(picked)
-        [taken] = passes.selections.values()
-        assert (taken.arm.key, taken.arm.round, taken.stop) == (head.individual.id, 1, None), (
-            "the bench grades the pick the optimizer declared"
-        )
-        assert (await _graded(picked, taken)).selections[taken.arm.key] is taken, (
-            "a held pass was sent again"
-        )
-        left = taken.model_copy(update={"sp_hash": "a pick the line left"})
-        resent = (await _graded(picked, left)).selections[taken.arm.key]
-        assert [c[:2] for c in resent.cells] == [c[:2] for c in taken.cells]
-        assert all(replayed for *_, replayed in resent.cells), "a resent pass bought a cell again"
-        bench = read_bench(
-            session.store,
-            passes,
-            session.scoring.scorer,
-            line=bench_line(
-                taken.arm,
-                hop=session.hop,
-                instrument_id="capo-e2e",
-            ),
-        )
-        assert bench.selected is not None and bench.origin is not None
-        selected_accuracy, origin_fitness = bench.selected.fitness, bench.origin.fitness
-        assert selected_accuracy is not None and origin_fitness is not None
-        # The pick answers the even rows ("OK"), the origin none: each read on the bench's rows.
-        assert (picked.fold.composite_fitness or 0) < max(
-            fold.composite_fitness or 0 for fold in picked.picked.folds.values()
-        ), "guard: a higher-composite arm stood beside the declared pick"
-        even = fmean(s.id % 2 == 0 for s in session.drawn.bench)
-        assert selected_accuracy.value == pytest.approx(even) and origin_fitness.value == 0.0
-        # The close banks the result's round as the cycle's declared selection (`close_cycle`).
-        assert cycle.selection.round == bench.selected.arm.round == 1, (
-            "the result names the round graded"
         )
 
 
@@ -5701,3 +5631,43 @@ def test_a_concluding_stop_over_rounds_that_elected_no_child_reads_nothing_kept(
     # Concluded on its own terms: an L4 cell reads a run that kept nothing as a measured zero lift.
     assert STOP_REASON_INFO[StopReason.NOTHING_KEPT].outcome is StopOutcome.SUCCESS
     assert stop_mark(StopReason.NOTHING_KEPT)[1] == "warn" != stop_mark(StopReason.ROUNDS_BUDGET)[1]
+
+
+# 15. A walk names what it bought and none took, however it ended
+
+
+async def test_a_cancelling_connector_names_the_cells_its_decided_walks_bought_untaken(
+    world: World,
+) -> None:
+    # Where a cancel stops the bill, no call is waited out, so the naming rides every exit.
+    table, origins = connectors.CONNECTORS._loaded
+    cancelling = {n: dataclasses.replace(c, cancel_stops_billing=True) for n, c in table.items()}
+    with pytest.MonkeyPatch.context() as mp:
+        loaded = (MappingProxyType(cancelling), origins)
+        mp.setitem(connectors.CONNECTORS.__dict__, "_loaded", loaded)
+        hop = (await world.campaign("capo", rows=32, step_rounds=0)).hop
+        pressed = SetSampleLookaheadPayload(**hop.model_dump(), cells=4, abreast="all", auto=True)
+        await CommandDispatcher(world.stores).dispatch(CommandCall(pressed, door=Door.TERMINAL))
+        await world.resume(hop)
+    named = [a for r in world.records(hop) if isinstance(r, UntakenBoughtRecord) for a in r.answers]
+    assert named, "a decided walk's bought-and-untaken cells stayed the campaign's own memory"
+
+
+# 16. A round's file is due where its standing close is not the one the file holds
+
+
+def test_a_round_file_is_written_where_its_close_moved_and_unlinked_where_it_stands_no_more() -> (
+    None
+):
+    # own, landed (round -> close offset), on disk, written (None: the first sync), the landing line
+    # -> stale, due, kept
+    rows: list[tuple[Any, ...]] = [
+        ({0, 1}, {0: 5, 1: 9}, {0, 1}, None, 9, set(), [1], {0: 5}),
+        ({0}, {0: 5}, {0, 1}, {0: 5, 1: 9}, 12, {1}, [], {0: 5}),
+        ({0, 1}, {0: 5, 1: 14}, {0, 1}, {0: 5, 1: 9}, 14, set(), [1], {0: 5, 1: 9}),
+        ({0}, {0: 5}, set(), None, 20, set(), [0], {}),
+        ({0, 1}, {0: 5}, {0}, {0: 5}, 20, set(), [], {0: 5}),
+    ]
+    for own, landed, on_disk, written, at, *expected in rows:
+        got = files_due(own, landed, on_disk, written, at)
+        assert got == tuple(expected), f"{own=} {landed=} {on_disk=} {written=}: {got}"

@@ -2240,7 +2240,7 @@ def test_a_planned_head_to_head_is_priced_to_within_a_send_of_each_arms_ceiling(
     for arm, config in zip(price.arms, configs, strict=True):
         point = config.optimization.budget
         assert point.usd is not None
-        per_round = select_optimizer(config.optimization, fact_root()).round_cells_ceiling(30)
+        per_round = select_optimizer(config.optimization, fact_root()).round_walk_cells_ceiling(30)
         if point.rounds is not None and arm.rounds == point.rounds:
             assert arm.search_cells == 20 + point.rounds * per_round, "a round cap bought another"
         elif arm.usd is None:
@@ -6692,7 +6692,7 @@ def test_a_round_is_priced_at_the_cells_its_treatment_bought_where_one_closed(wo
     )
     origin, ceiling = (
         min(res.cycle.config.sp_budget_origin, 30),
-        res.optimizer.round_cells_ceiling(30),
+        res.optimizer.round_walk_cells_ceiling(30),
     )
     assert held.cells < ceiling, "vacuous: the world bought every round its whole ceiling"
     assert [(arm.rounds_basis, arm.search_cells) for arm in price.arms] == [

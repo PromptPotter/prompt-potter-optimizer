@@ -195,11 +195,6 @@ read standing rounds off the ledger.
   whatever the press. **Held:** unreproduced at ml-8 (4-core cloud: 0 of 3 moved at press 16, 0 of 3
   at 64); reproduce it first. **Re-test:** three runs at press max leave `capo/resumed` and
   `gepa/resumed` UNMOVED against each other.
-- **`BenchStatus.state` spans `read`** (spine4, 11-27):
-  `promptpotter/domain/bench.py::BenchStatus` — `state: ReadingState` includes `READ`, so
-  `bench/line.py`'s unread branch asserts it away (`a read bench carries its pair`) — the
-  unread status is its own type without `READ` — **Rides with:** `area 03's chain` —
-  **Re-test:** `git grep -n "a read bench carries its pair" -- promptpotter` is empty.
 - **`ScoreboardRow.rank` is read by no one** (x14-recs, 12-02): every caller of `Round.ranked` reads
   `.reading`. Root: `ranked()` returns the readings and `ScoreboardRow` goes (its holder `scripts/offline_run.py`
   too). **Re-test:** `git grep -c ScoreboardRow -- promptpotter scripts` is 0.
@@ -256,22 +251,11 @@ optimizer node.
   column.unit`) each resolve a `GradeColumn`'s unit. Root: `GradeColumn` resolves its unit under a fitness unit.
   **Re-test:** one def reads `GradeColumn.unit`.
 
-- **A walk's outcome repeats its rows** (wr2-pairs, 11-29): every `WalkOutcome` is built as
-  `WalkOutcome(walk.results, ...)` (`scoring/turns.py`, `scoring/walk.py`), so `WalkOutcome.results` is the
-  walk's own list held twice. Root: an outcome carries only how the walk ended. **Re-test:**
-  `git grep -c "WalkOutcome(walk.results\|WalkOutcome(self.results" -- promptpotter` is 0.
-- **An overlap top-up drops its pass's halt** (wr2-pairs, 11-29): `runner/measure.py::_measure_gaps` runs the
-  OVERLAP pass and reads no `DrivenPass.halt`, so a kept cut there ends unreported, as under
-  `score_search_points`. Suspected root: an overlap top-up has no stop of its own to report. **Re-test:** a cut
-  kept in an overlap top-up reaches the round's stop.
-
-- **A walk ended outside `land` names nothing it bought**: `turns.py::_ScoringPhase.discard` (a
-  cancel) and a crash write no `UntakenBoughtRecord` (only the land path, `turns.py::_ScoringPhase.land`), so those
-  paid cells stay the campaign's memory. Root: name the cell at its filing in `_acquire`; bb-walk
-  suspects a `landed` fact on the phase, with `discard` naming the ended walks' cells and never the ones
-  `keep_cut` keeps for the resume. No test door reaches an `UntakenBoughtRecord` yet. **Rides with:**
-  area 04's chain. **Re-test:** a cancelled pressed walk's untaken cells are left out of its campaign's
-  `SampleIndex`.
+- **A crash on a connector that cannot cancel names no cell billed after it** (x19-walkend, 12-03, a symptom):
+  `scoring/turns.py::_ScoringPhase.discard` names the cells its decided walks bought, but on a connector without
+  `cancel_stops_billing` it waits out no call in flight, so a cell that bills later is never named. Suspected root:
+  `run_walks` awaits `land` only on a pause or a budget stop. **Re-test:** a crash mid-walk on a non-cancelling
+  connector names every cell its walks were billed for.
 
 - **The first verify after a pause started 38 s late (2026-11-06, live)**: the click shows from admission now
   (the pass's slot serves `starting` then `running`, and an unended command reads `working`), so no
@@ -293,14 +277,13 @@ optimizer node.
   all ties, about [0.66, 1] for all wins), replacing the floor. Action: the operator names which;
   if the bound, it replaces `floored_se`'s body and the offline run names every moved pick.
   **Rides with:** area 04's chain. **Re-test:** `statistics.py` holds one constant-side rule, the one decided.
-- **A bench's per-benchmark scopes have one writer and no reader** (b8-doors; merged by critique 6, 11-30):
-  `BenchScope` partitions by benchmark under the word `RulerScope` owns; its `dataset` is now the benchmark's
-  name, never `None`. On a bench spanning two datasets the levels above it are served null
-  (`bench/line.py::_read_pass`), and `BenchScore.scopes`, the one place they are read, has no reader in the
-  package, the webapp or the tests. Whether a shipped bench spans two datasets is unread. Root: the partition reads
-  `RulerScope`'s word, and the webapp renders `scopes` where the levels are null, or the state is refused at
-  admission. **Rides with:** area 04's chain. **Re-test:** `git grep -n "BenchScope" -- promptpotter` is empty, and
-  a two-dataset bench's per-dataset levels render.
+- **`BenchLine.dataset` has no reader** (x19-walkend, 12-03): written at `bench/line.py` (`dataset=campaign.dataset_name`)
+  and by `tests/factories.py`; `_read_scopes`, its only reader, went with `BenchScore.scopes`. Root: delete it with
+  the factories line. **Re-test:** `git grep -n "dataset=campaign.dataset_name" -- promptpotter/application/bench/line.py`
+  is empty.
+- **A read bench with no pair is unrepresentable only by an assert** (x19-walkend, 12-03, a symptom):
+  `bench/line.py`'s `assert isinstance(status, UnreadBench)`. Suspected root: `_Graded.vs_origin` is optional
+  where a READ selection always pairs. **Re-test:** the assert is gone and the type carries the pair.
 - **A log's scope is said twice** (x18-scorer, 12-03): `views/measurement_log.py::_leaderboard_page` branches
   on `LogUnder.rows`' type while `CellsScope.hop` says the same (an `assert hop is not None`). Root: `CellsScope`
   carries a typed scope (dataset or cycle) its `LogUnder` is built from. **Re-test:** no `assert hop is not
@@ -838,6 +821,19 @@ the served contract is generated and the browser derives nothing; mobile first.
 - **A draft's head-to-head price refuses until its dataset lands** (x18-unread, 12-03, a symptom): the draft's
   slug names no dataset directory yet. Suspected root: the price reads the archive by dataset name, not by the
   draft's hash. **Re-test:** a draft's arms are priced before it is committed.
+- **An arm no campaign measured is priced at a bound that bounds no round** (x19-ceiling, 12-03):
+  `head_to_head_price.py::_arm_price` reads `round_walk_cells_ceiling` for an unmeasured arm, `rounds_basis`
+  "ceiling", and its origin-panel reads ride on top. Root: an unmeasured arm's price is unknown past what was
+  measured (basis "unmeasured", `usd` and `search_cells` `None`). **Re-test:** `tests/test_spend.py`'s unrun arm
+  reads `("unmeasured", None)`.
+- **A round's origin-panel reads are unbounded before the walk** (x19-ceiling, 12-03): `panel_cells` rides
+  outside `round_walk_cells_ceiling`. Root: the origin panel's cells, the benchmark count and the line length are
+  not on `SelectedOptimizer`. **Re-test:** `price-head-to-head <plan.yaml>` bounds a finished cycle's
+  `rounds/round_NNNN.json` `panel_cells`.
+- **The walk bound's pool term is the optimizer's, not its selector's** (x19-ceiling, 12-03, a symptom):
+  `optimizer_manifest.py::_walk_ceiling` adds the pool term whatever the selector reads; true only while every
+  pooled selector reads the parent on `read_on` (potter). Suspected root: `Selector.parent_read(panel)` takes no
+  arm count. **Re-test:** the pool term is the selector's.
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
   `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request
@@ -1020,7 +1016,7 @@ budgets.
   line (`tests/test_scoring.py::banked_line`) and binds each fact's account in
   `tests/conftest.py::own_home`, buying back about half (65.8 s on 4-core Linux at w10-tests). Left: a
   CAPO round on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of `charges.jsonl` per send (the
-  budget-cut table's walk is in **A rule the suite reaches only through a round…**). Action: a round costs what its cells cost, found in the
+  budget-cut table's walk is in **The bench's walked facts still ride `banked_line`**). Action: a round costs what its cells cost, found in the
   run's write path, never by the test. **Rides with:** the chain owning `application/runner/`.
   **Re-test:** `pytest --durations=10` lists no peer fact over 2 s.
 - **`tests/test_spend.py` holds the walk's tests**: the hand-driven walk went to the `skipped` legs
@@ -1065,16 +1061,13 @@ budgets.
   **Rides with:** area 14's chain. **Re-test:** `pytest --durations=10` does not list it.
   w11-tests5: 0.02 s on 4-core Linux, so the 3.08 s is a desk reading: re-test on the Windows desk;
   the spinning reader's switch interval is the suspect.
-- **A rule the suite reaches only through a round is decided where no table can reach it** (w10-tests
-  link 1): the slowest `offline` facts walk a campaign to reach one decision, e.g.
-  `tests/test_scoring.py::test_a_round_file_the_disk_refuses_is_one_warning_and_the_next_round_files_its_own`
-  (1.55 s); the cut's election is `runner/round.py::panel_gate_on`, with its table; the round file's refusal (`scoring/closed_rounds.py`) and
-  the formula re-read expose no pure function, and test_scoring's
-  hand-driven rounds (8 lines, 4681–5421 at `42bd9ca42`) are the same root. Root: each rule becomes a
-  pure function in the module that decides it (`optimizers/row_policy.py::send_rows` is the model), its
-  facts a table, the walk left to a leg. **Rides with:** the chain owning `application/runner/` beside
-  area 14's chain. **Re-test:** `pytest --durations=10` lists no `offline` fact over 1 s on Linux, and
-  `git grep -c "execute_round(" -- tests/test_scoring.py` is 0.
+- **The bench's walked facts still ride `banked_line`** (w10-tests link 1; the round-file and formula halves
+  closed by x19-walkend, 12-03): `tests/test_scoring.py`'s spent-budget, refusal-mid-walk, moved-member,
+  set-aside-per-adoption and authored-round facts, and the ranked-crown and held-out-reading facts, walk a
+  hand-driven round to reach one decision. Root: `capped_leg` and `unpriced_leg` read no bench pass,
+  `adopted_leg` reads no set-aside, `run_one` has no `arm_gate`, and `bench_selection`'s refusal is not a pure
+  function; each becomes a leg or a table (`optimizers/row_policy.py::send_rows` is the model). **Re-test:**
+  in `tests/test_scoring.py`, `git grep -c "execute_round("` is 0 and `_banked_bench|banked_line` is 0.
 - **A fact the world has no door for is hand-seated** (tw-x, tw-j2, w11-tests2, b8-doors-2; merged by critique 6,
   11-30). Root: the world holds a cycle mid-walk, cuts a budget at a cell, banks on `campaign`, and walks an L4
   outer. The doors still missing, each with what it waits on:

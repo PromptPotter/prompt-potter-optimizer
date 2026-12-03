@@ -370,21 +370,23 @@ class ManifestSelection:
         """The panel a walk of *pipeline* walks: an ask above the split (an L4 size) still walks no
         more cells than the split holds; no cells where it holds no panel."""
         asked = self._asked_panel(search, pipeline)
-        return DrawSize(min(asked.cells, search), asked.block_size)
+        return DrawSize(min(asked.cells, search), asked.block_size, asked.pool)
 
     def round_cells(self, search: int) -> int:
         """Cells a round after the first walks per arm."""
         return self.round_panel(search).cells
 
-    def round_cells_ceiling(self, search: int) -> int:
-        """The most cells one round buys: its arms on the walk's panel, then the parent's reads past theirs."""
+    def round_walk_cells_ceiling(self, search: int) -> int:
+        """The most cells one round's arm walks and the parent's reads buy on the panel; the origin-panel
+        reads that follow are priced by what ran, never bounded here."""
         return max(self._walk_ceiling(search, *walk) for walk in self.plan.round_walks.items())
 
     def _walk_ceiling(self, search: int, pipeline: str, walk: tuple[Proposer, ...]) -> int:
         panel = self.round_panel(search, pipeline)
         read = self.selector.parent_read(panel) + sum(p.parent_read(panel) for p in walk)
-        # The selector's and proposers' parent reads are a union inside one panel, not a sum.
-        return self.walk_arms(walk) * panel.cells + min(read, panel.cells)
+        arms = self.walk_arms(walk)
+        # Parent reads: a union inside one panel, then each pool row an arm's race took past it.
+        return arms * panel.cells + min(read, panel.cells) + min(arms * panel.cells, panel.pool)
 
     def node_config(self, name: str) -> NodeCall:
         """An llm node's config; any other node runs no call."""
