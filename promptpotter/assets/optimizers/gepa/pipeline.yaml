@@ -48,7 +48,6 @@ nodes:
       temperature: 0.6
       top_p: 0.95
       max_tokens: 16384
-      reasoning_effort: none
       # The paper's prompt is one text: the reply replaces the whole prompt.
       rewrites: prompt
   # A child joins the candidate pool only if it beats its parent on the minibatch (Alg. 1 line 14).

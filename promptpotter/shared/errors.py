@@ -145,7 +145,7 @@ _SERVED_BY_STATUS = {
     "campaign_config_invalid cell_unpriced concurrency_above_machine concurrency_set_by_host "
     "coupling_refused dataset_not_found dataset_panel_invalid dataset_unstartable extra_missing "
     "fold_unexpressible host_allowance_exhausted host_unsigned ingest_failed "
-    "inner_cycle_unaddressed model_below_reasoning_floor model_unpriced no_api_key "
+    "inner_cycle_unaddressed model_below_reasoning_floor model_unlisted model_unpriced no_api_key "
     "not_on_free_tier optimizer_overlay optimizer_roster_open optimizer_unfit_pipeline "
     "origin_incomplete pass_too_large payload_invalid pipeline_config_invalid "
     "reasoning_effort_refused reclaim_names_no_dataset resume_declared search_split_below_round "

@@ -69,9 +69,7 @@ const forkCycle: HierarchyCycle = cycle(
   {
     parent: ROOT,
     cut_round: 2,
-    trigger: "operator_rewind",
-    direction: "supersede",
-    issued_by: "",
+    said: { key: "spawn", tone: "quiet", label: "↳", value: null, sub: null, detail: "↳ this branch is the line — the parent keeps what it was cut from" },
   },
 );
 const tree = fixture("HierarchyCampaign", {
@@ -131,5 +129,20 @@ describe("one arm key re-proposed on two branches", () => {
     expect(selected[0]).toMatch(/^Round 3 candidate /);
     expect(alt).toHaveLength(1);
     expect(alt[0]).toMatch(/^Round 2 candidate /);
+  });
+
+  it("titles a walked-short arm with the n of N its count serves", () => {
+    rootDup.facts.reading.walked_short = true;
+    rootDup.facts.reading.samples.count = {
+      key: "arm_count", tone: "quiet", label: "Partial panel", value: "3/8", sub: null, detail: null,
+    };
+    const { container } = render(
+      <Forest tree={tree} valueByKey={new Map()} metric="fitness" expanded={new Set([ROOT])}
+        onLaneActivate={() => {}}
+        ctx={{ viewedKey: ROOT, channels: [], clip: null, isPicked: () => false, onPickCandidate: () => {} }}
+      />,
+    );
+    const titles = [...container.querySelectorAll(".lineage-node > title")].map((t) => t.textContent);
+    expect(titles.filter((t) => t.includes("3/8"))).toHaveLength(1);
   });
 });

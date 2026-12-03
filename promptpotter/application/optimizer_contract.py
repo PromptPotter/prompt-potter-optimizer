@@ -1067,6 +1067,11 @@ def _validate(obj: object, origin: str) -> NodeMember:
             f"{where}: `draws` must map registered Pool kinds to an AccessKnob or CountKnob "
             "naming a knob of its own or a consulted member's knobs."
         )
+    if Children in sees and Lineage not in sees and DemoPool not in draws:
+        raise RuntimeError(
+            f"{where}: a child's shots are granted by the `DemoPool` its writer draws or what its "
+            "parents hold (`Lineage`), and it declares neither."
+        )
     if defaulted := sorted(
         n
         for n, f in knobs.model_fields.items()

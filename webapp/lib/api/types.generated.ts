@@ -816,11 +816,10 @@ export interface CycleSpawn {
   parent: string;
   /** The first round it ran itself: every round below it is its parent line's. */
   cut_round: number;
-  trigger: 'operator_rewind' | 'operator_steered' | 'optimizer_rebase' | 'scoring_divergence';
-  /** Which side of the cut the run continues on, measured or implied by `trigger`. */
-  direction: 'offshoot' | 'supersede';
-  /** Who cut it, as its fork record names them. */
-  issued_by: string;
+  /** The cut worded: `label` its trigger's and direction's glyphs (empty for none),
+   * `value` who steered it, `detail` where the line continues, each null
+   * where it says none. */
+  said: Said;
 }
 
 /** Where the run stands after a round: its selection, over whom, and how it reads
@@ -1205,13 +1204,11 @@ export interface PassAdmission {
 
 /** What the request's lens did to one cycle's candidate ordering. */
 export interface LensShift {
-  /** The address of the candidate ranked first by composite; null where that
-   * candidate is retired. */
-  top_composite: string | null;
-  /** The same, ranked by `lens_value`. */
-  top_lens: string | null;
   /** The lens ranks another candidate first. */
   top_changed: boolean;
+  /** The first by composite and by `lens_value`, worded by their labels; a first
+   * that does not stand (retired, or none ranked) reads as `NO_FIRST`. */
+  top: Said;
   moved_up: number;
   moved_down: number;
   unchanged: number;
@@ -1662,12 +1659,16 @@ export interface ServedDashboard {
   /** Why the cycle reads `paused` or `terminal` — what caused it, the stop it was
    * left on and what said so (`RunState.stop`); null in every other phase. */
   stop: StopReading | null;
-  /** Which of `rounds` carries the newest overlap line that was read — the one set
-   * of cells its members' rates may be set side by side on. */
-  overlap_line_round: number | null;
+  /** The newest overlap line that was read (its round's `panel_reading`) — the one
+   * set of cells its members' rates may be set side by side on; served whole,
+   * `rounds` elided or not. */
+  overlap_line: OverlapReading | null;
   /** How many cells that line is read on — its round's origin panel, which every
-   * member drawn on it holds whole. Null with `overlap_line_round`. */
+   * member drawn on it holds whole. Null with `overlap_line`. */
   overlap_line_n: number | null;
+  /** The rows the line's bench passes send, where they all send one count; null
+   * where none ran or they differ. */
+  bench_line_n: number | null;
   /** `composite_fitness_formula` as `{term: weight}`, where it IS an anchored
    * criterion — what a scoring form's dials seed from. Null says the formula
    * cannot carry them, so the form opens on its expression rather than
@@ -1968,7 +1969,7 @@ export interface ValidationFailure {
   /** The accept-set the validator checked against. Empty list when the failure is
    * mode-based (parse error, forbidden axis) rather than membership-based. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shots_without_demo_pool' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'citation_not_in_panel' | 'over_ceiling' | 'edit_anchor_not_one_span' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'layout_node_not_l4_editable' | 'l1_layout_unparseable' | 'l1_layout_missing_mandatory' | 'l1_layout_unknown_placeholder' | 'l1_layout_voids_prefix' | 'l1_layout_unchanged_from_prior' | 'no_op_variant' | 'duplicate_variant' | 'repeat_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -2101,6 +2102,8 @@ export interface SampleRounds {
   sample_id: number;
   /** How many of the measuring rounds measured it */
   rounds: number;
+  /** Whether every measuring round measured it */
+  in_every_round: boolean;
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
@@ -2343,8 +2346,9 @@ export interface LineArm {
   reading: ArmReading;
   /** The candidate's address on the cycle that ran it. */
   address: string;
-  /** `LiveCandidate.open_cells`; empty on a closed round. */
-  open_cells: number[];
+  /** Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a
+   * closed round. */
+  in_flight: boolean;
   /** This arm's latest verify pass on the cycle's ledger, in flight or ended. */
   verify: VerificationMark | null;
   /** The same, of its held-out bench pass. */
@@ -5736,7 +5740,7 @@ export const FEED_SUBJECT_HEADER = "X-Feed-Subject";
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "d1b6dd2eae309291";
+export const SERVED_CONTRACT = "b4598889b43ad5a3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

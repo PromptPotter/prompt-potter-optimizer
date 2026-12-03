@@ -36,7 +36,7 @@
 .ss-control{display:flex;flex-direction:column;gap:var(--space-6);padding:var(--space-6) var(--space-8);margin-bottom:var(--space-6);border:0.5px solid var(--color-new-border);border-radius:3px}
 .ss-strip{display:flex;flex-wrap:wrap;gap:3px}
 .ss-cell{min-width:22px;padding:1px var(--space-4);border:0.5px solid var(--color-border);border-radius:2px;background:var(--color-background-secondary);color:var(--color-text-secondary);font-family:var(--font-mono);font-size:var(--text-xs);cursor:pointer}
-.ss-cell.everywhere{color:var(--color-text-primary)}
+.ss-cell.in-every-round{color:var(--color-text-primary)}
 .ss-cell.on{border-color:var(--color-new-border);background:var(--color-new-bg);color:var(--color-new);font-weight:600}
 .ss-cell.shared{text-decoration:underline;text-decoration-color:var(--color-overlap);text-underline-offset:2px}
 .ss-row{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap}

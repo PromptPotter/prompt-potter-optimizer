@@ -4463,7 +4463,8 @@ export const SERVED: ServedValues = {
     "samples": [
      {
       "sample_id": 0,
-      "rounds": 2
+      "rounds": 2,
+      "in_every_round": false
      }
     ],
     "first_measured": [
@@ -4519,8 +4520,262 @@ export const SERVED: ServedValues = {
     "at": "2026-01-01T00:00:06Z",
     "said": "Rounds budget reached"
    },
-   "overlap_line_round": 4,
+   "overlap_line": {
+    "positions": [
+     30
+    ],
+    "lead": {
+     "scope": "report",
+     "spec": {
+      "alpha": 0.05
+     },
+     "state": "read",
+     "a": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000011",
+         "cycle_id": "cycle_000000000012"
+        }
+       ],
+       "individual_id": "0000000000000001",
+       "arm": {
+        "key": "0000000000000001",
+        "round": 0,
+        "label": "C0"
+       },
+       "pass_role": null
+      },
+      "n": 14,
+      "bought": 0
+     },
+     "b": {
+      "address": {
+       "path": [
+        {
+         "campaign_id": "justlogic.d234__000011",
+         "cycle_id": "cycle_000000000012"
+        }
+       ],
+       "individual_id": "0000000000000013",
+       "arm": {
+        "key": "0000000000000013",
+        "round": 1,
+        "label": "C1.1"
+       },
+       "pass_role": null
+      },
+      "n": 14,
+      "bought": 0
+     },
+     "cell_set": {
+      "name": "origin_panel",
+      "basis": "declared",
+      "id": "0000000000000053",
+      "dataset_hash": "00000000000000000000000000000015",
+      "size": 14
+     },
+     "instrument_id": "00000000000000000000000000000015",
+     "coverage": {
+      "state": "complete",
+      "shared": 14,
+      "scored": 14,
+      "excluded_unscored": 0,
+      "excluded_faulted": 0
+     },
+     "headline": {
+      "measurand": {
+       "kind": "grade",
+       "key": "fitness",
+       "scorer_id": "auto_cfba5044",
+       "binary": true,
+       "unit": "rate"
+      },
+      "rate_a": 0.285714,
+      "rate_b": 0.857143,
+      "estimate": {
+       "value": 0.571429,
+       "ci_lo": 0.19832,
+       "ci_hi": 0.944537,
+       "n": 14,
+       "se": 0.172706,
+       "unit": "rate",
+       "form": "lift"
+      },
+      "side": "above",
+      "p_value": 0.021484,
+      "p_floor": 0.001953,
+      "flips": {
+       "gained": 9,
+       "lost": 1,
+       "unchanged": 4
+      },
+      "family": null
+     },
+     "beside": [
+      {
+       "measurand": {
+        "kind": "grade",
+        "key": "objective",
+        "scorer_id": "auto_cfba5044",
+        "binary": false,
+        "unit": "score"
+       },
+       "rate_a": 0.419392,
+       "rate_b": 0.853865,
+       "estimate": {
+        "value": 0.434473,
+        "ci_lo": 0.144087,
+        "ci_hi": 0.724859,
+        "n": 14,
+        "se": 0.134415,
+        "unit": "score",
+        "form": "lift"
+       },
+       "side": "above",
+       "p_value": 0.006547,
+       "p_floor": 0.000122,
+       "flips": {
+        "gained": 9,
+        "lost": 5,
+        "unchanged": 0
+       },
+       "family": null
+      }
+     ]
+    },
+    "earlier": [],
+    "triggered": [
+     {
+      "trigger": "n_min",
+      "reading": {
+       "scope": "report",
+       "spec": {
+        "alpha": 0.05
+       },
+       "state": "read",
+       "a": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000011",
+           "cycle_id": "cycle_000000000012"
+          }
+         ],
+         "individual_id": "0000000000000001",
+         "arm": {
+          "key": "0000000000000001",
+          "round": 0,
+          "label": "C0"
+         },
+         "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+       },
+       "b": {
+        "address": {
+         "path": [
+          {
+           "campaign_id": "justlogic.d234__000011",
+           "cycle_id": "cycle_000000000012"
+          }
+         ],
+         "individual_id": "000000000000007d",
+         "arm": {
+          "key": "000000000000007d",
+          "round": 1,
+          "label": "C1.2"
+         },
+         "pass_role": null
+        },
+        "n": 14,
+        "bought": 0
+       },
+       "cell_set": {
+        "name": "origin_panel",
+        "basis": "declared",
+        "id": "0000000000000053",
+        "dataset_hash": "00000000000000000000000000000015",
+        "size": 14
+       },
+       "instrument_id": "00000000000000000000000000000015",
+       "coverage": {
+        "state": "complete",
+        "shared": 14,
+        "scored": 14,
+        "excluded_unscored": 0,
+        "excluded_faulted": 0
+       },
+       "headline": {
+        "measurand": {
+         "kind": "grade",
+         "key": "fitness",
+         "scorer_id": "auto_cfba5044",
+         "binary": true,
+         "unit": "rate"
+        },
+        "rate_a": 0.285714,
+        "rate_b": 0.785714,
+        "estimate": {
+         "value": 0.5,
+         "ci_lo": 0.200411,
+         "ci_hi": 0.799589,
+         "n": 14,
+         "se": 0.138675,
+         "unit": "rate",
+         "form": "lift"
+        },
+        "side": "above",
+        "p_value": 0.015625,
+        "p_floor": 0.015625,
+        "flips": {
+         "gained": 7,
+         "lost": 0,
+         "unchanged": 7
+        },
+        "family": null
+       },
+       "beside": [
+        {
+         "measurand": {
+          "kind": "grade",
+          "key": "objective",
+          "scorer_id": "auto_cfba5044",
+          "binary": false,
+          "unit": "score"
+         },
+         "rate_a": 0.419392,
+         "rate_b": 0.798149,
+         "estimate": {
+          "value": 0.378757,
+          "ci_lo": 0.145776,
+          "ci_hi": 0.611738,
+          "n": 14,
+          "se": 0.107843,
+          "unit": "score",
+          "form": "lift"
+         },
+         "side": "above",
+         "p_value": 0.003824,
+         "p_floor": 0.000122,
+         "flips": {
+          "gained": 7,
+          "lost": 7,
+          "unchanged": 0
+         },
+         "family": null
+        }
+       ]
+      }
+     }
+    ],
+    "vs_previous_pick": null,
+    "advance": "moved_uncrowned",
+    "stall": "counts"
+   },
    "overlap_line_n": 14,
+   "bench_line_n": 10,
    "composite_fitness_weights": {
     "tokens": 0.08
    },
@@ -4828,7 +5083,7 @@ export const SERVED: ServedValues = {
       "vs_reference_name": null
      },
      "address": "justlogic.d234__000011::cycle_000000000012/r0/0000000000000001",
-     "open_cells": [],
+     "in_flight": false,
      "verify": null,
      "bench": {
       "kind": "bench",

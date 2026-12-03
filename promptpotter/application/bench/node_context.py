@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import random
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 from pydantic import BaseModel
@@ -577,7 +577,7 @@ class BenchChildren(_BenchRead, Children):
             writer=variation.mode,
             prompt_loci=prompt_loci or {},
             overlay=asked,
-            demo=self._demo_keys(prompt_loci or {}),
+            demo=self._demo_keys(prompt_loci or {}, lambda: parents),
         )
         derived = OptSearchPoint.derive(
             parents,
@@ -620,7 +620,7 @@ class BenchChildren(_BenchRead, Children):
             writer=self._variation.mode,
             prompt_loci=prompt_loci,
             overlay=asked,
-            demo=self._demo_keys(prompt_loci),
+            demo=self._demo_keys(prompt_loci, lambda: _parents(self._cycle, proposal.individual)),
         )
         edited = proposal.individual.edited(
             self._variation,
@@ -656,14 +656,18 @@ class BenchChildren(_BenchRead, Children):
             update={"individual": individual, "overlay": merged, "validation_failures": failures}
         )
 
-    def _demo_keys(self, loci: Mapping[Locus, Any]) -> frozenset[str] | None:
-        """The shots this member may write: what it draws of the demo pool, asked only where *loci* write one; ``None`` where it draws none."""
+    def _demo_keys(
+        self, loci: Mapping[Locus, Any], parents: Callable[[], Sequence[OptSearchPoint]]
+    ) -> frozenset[str]:
+        """The shots this member may write, asked only where *loci* write one: what it draws of
+        the demo pool, else what its child's *parents* hold there (a recombination, read through
+        the `Lineage` a member drawing no pool sees: `optimizer_contract.py::_validate`)."""
         member = self._member
-        if not any(locus.key == SHOTS_KEY for locus in loci):
+        if not (shots := [locus for locus in loci if locus.key == SHOTS_KEY]):
             return frozenset()
-        if DemoPool not in self._round.optimizer.draws(member):
-            return None
-        return frozenset(s.key for s in _drawn(self._round, member, DemoPool))
+        if DemoPool in self._round.optimizer.draws(member):
+            return frozenset(s.key for s in _drawn(self._round, member, DemoPool))
+        return frozenset(k for p in parents() for at in shots for k in p.prompt(at.node).shots)
 
     @property
     def _variation(self) -> Variation:

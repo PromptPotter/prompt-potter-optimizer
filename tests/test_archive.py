@@ -71,7 +71,7 @@ from promptpotter.application.evidence.comparison import (
 from promptpotter.application.evidence.grid import levels_by_subject
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.application.hierarchy_listing import list_hierarchy
+from promptpotter.application.hierarchy_listing import candidate_lines, list_hierarchy
 from promptpotter.application.hierarchy_subtree import (
     LineOwners,
     Reach,
@@ -138,7 +138,7 @@ from promptpotter.application.views.measurement_log import open_cell
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
-from promptpotter.domain.arms import ArmPosition, Measured, arm_name
+from promptpotter.domain.arms import ARM_END_INFO, ArmPosition, Measured, arm_name
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import (
@@ -166,6 +166,7 @@ from promptpotter.domain.cycle_state import (
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
+    CandidateStanding,
     HierarchyCampaign,
     HierarchyCandidate,
     HierarchyCycle,
@@ -3122,3 +3123,33 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
         assert len(replicates(rows)) == n_replicates, f"{moved}: {replicates(rows)}"
         levels = levels_by_subject(rows, {})
         assert ("dataset" in levels[read.key]) == factor, f"{moved}: {levels}"
+
+
+# 7. The Candidates card prints served rows: what it marks is the server's word, never its count
+
+
+@pytest.mark.usefixtures("optimizing_memory")
+def test_a_sample_every_measuring_round_measured_is_served_in_every_round(
+    displaced: Shared,
+) -> None:
+    # The picker underlined a sample by comparing its count with the rounds' own, client-side.
+    with displaced.reading() as stores:
+        dash = served_dashboard(stores, displaced.made.fork)
+    assert isinstance(dash, ServedDashboard)
+    coverage = dash.sample_coverage
+    of = coverage.measuring_rounds
+    assert of > 1 and any(s.rounds == of for s in coverage.samples), (
+        "guard: no sample is in every round"
+    )
+    for s in coverage.samples:
+        assert s.in_every_round == (s.rounds == of), f"sample {s.sample_id}: {s.rounds}/{of}"
+
+
+def test_a_candidate_that_ended_short_serves_how_it_ended() -> None:
+    # A refused arm read "proposed and measured", and the tree titled it "eliminated".
+    for end in [None, *ARM_END_INFO]:
+        lines = candidate_lines(CandidateStanding.PROPOSED, end)
+        ended = [(s.label, s.tone, s.detail) for s in lines if s.key == "end"]
+        info = None if end is None else ARM_END_INFO[end]
+        assert ended == ([] if info is None else [info]), f"{end}: {ended}"
+        assert all("measured" not in s.label for s in lines), f"{end}: {lines}"

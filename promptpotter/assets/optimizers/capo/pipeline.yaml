@@ -56,7 +56,6 @@ nodes:
       prompt_family: capo_crossover
       prompt_version: 1
       temperature: 1.0
-      reasoning_effort: none
       max_tokens: 8000
       # The paper's prompt is one text: the reply replaces the whole prompt.
       rewrites: prompt
@@ -72,7 +71,6 @@ nodes:
       prompt_family: capo_mutate
       prompt_version: 1
       temperature: 1.0
-      reasoning_effort: none
       max_tokens: 8000
       rewrites: prompt
   # k_max = 5 (App. C.4); the shot mutation adds, drops or keeps one shot, then shuffles (§4).
@@ -112,7 +110,6 @@ nodes:
       prompt_family: capo_init
       prompt_version: 1
       temperature: 1.0
-      reasoning_effort: none
       max_tokens: 8000
       size: 10
       k_max: 5

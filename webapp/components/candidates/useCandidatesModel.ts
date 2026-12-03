@@ -109,7 +109,7 @@ export function useCandidatesModel(dash: ServedDashboard) {
 
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
   const inFlightIndices = useMemo(
-    () => views.flatMap((v, i) => (v.reading && v.openCells.length > 0 ? [i] : [])),
+    () => views.flatMap((v, i) => (v.reading && v.inFlight ? [i] : [])),
     [views],
   );
 
@@ -146,9 +146,10 @@ export function useCandidatesModel(dash: ServedDashboard) {
       showOverlap: rung > 0,
       views,
       overlapBasis,
+      benchBasis: dash.bench_line_n,
       displayMetric,
     }),
-    [metrics, maskOpen, showCache, rung, views, overlapBasis, displayMetric],
+    [metrics, maskOpen, showCache, rung, views, overlapBasis, dash.bench_line_n, displayMetric],
   );
   const legend = useMemo(
     () => activeSeries(seriesCtx).filter((s) => s.metric == null),

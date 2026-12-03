@@ -13,6 +13,7 @@ from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading, fitness_terms_text
+from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import (
     LIFECYCLE_STATUS_LABELS,
@@ -228,8 +229,13 @@ def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfi
     return []
 
 
-def candidate_lines(standing: CandidateStanding) -> list[Said]:
-    return [Said(key="standing", tone="quiet", label=CANDIDATE_STANDING_INFO[standing])]
+def candidate_lines(standing: CandidateStanding, end: ArmEnd | None) -> list[Said]:
+    """Its standing, then how its walk ended short where it did: the verdict tag words the rest."""
+    lines = [Said(key="standing", tone="quiet", label=CANDIDATE_STANDING_INFO[standing])]
+    if end is not None:
+        info = ARM_END_INFO[end]
+        lines.append(Said(key="end", tone=info.tone, label=info.label, detail=info.sentence))
+    return lines
 
 
 def candidate_figures(reading: ArmReading) -> list[Figure]:
@@ -303,13 +309,7 @@ def cycle_entry(
     spawn = (
         None
         if fork is None or parent_id is None or cut is None
-        else CycleSpawn(
-            parent=Subject(hop.campaign_id, parent_id, inside=inside).address,
-            cut_round=cut,
-            trigger=fork.trigger,
-            direction=fork.direction,
-            issued_by=fork.issued_by.display,
-        )
+        else CycleSpawn.of(Subject(hop.campaign_id, parent_id, inside=inside).address, cut, fork)
     )
     task = None if index.spawned_by is None else index.spawned_by.task or None
     # Run state is the head's under any moment: a replayed stop beside a live phase is no state.

@@ -37,7 +37,6 @@ class ValidationReason(enum.StrEnum):
     HALLUCINATED_NODE = "hallucinated_node"
     DROPPED_MANDATORY_PLACEHOLDER = "dropped_mandatory_placeholder"
     # Few-shot demos and pooled blocks, out of what the round offered.
-    SHOTS_WITHOUT_DEMO_POOL = "shots_without_demo_pool"
     SHOT_NOT_IN_DEMO_POOL = "shot_not_in_demo_pool"
     SHOT_REPEATED = "shot_repeated"
     SHOTS_OVER_CAP = "shots_over_cap"

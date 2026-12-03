@@ -22,11 +22,8 @@ export function useCandidateBars(index: LineageIndex) {
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
-  const lineRoundNum = dash?.overlap_line_round ?? null;
-  const overlap = useMemo(
-    () => history.find((r) => r.round === lineRoundNum)?.panel_reading ?? null,
-    [history, lineRoundNum],
-  );
+  // served whole: `rounds` is elided while the asker holds the series.
+  const overlap = dash?.overlap_line ?? null;
 
   const coverage = dash?.sample_coverage ?? null;
   const sampleUniverse = useMemo(() => coverage?.samples.map((s) => s.sample_id) ?? [], [coverage]);

@@ -15,6 +15,7 @@ import {
   extentKeys,
   expandedLaneSpan,
   layout,
+  pairedRow,
   BOTTOM_PAD,
   FIRST_ROW_Y,
   NODE_ROW_Y,
@@ -117,9 +118,7 @@ function forkAt(
   const spawn: CycleSpawn = {
     parent: parent.address,
     cut_round: round + 1,
-    trigger: "operator_rewind",
-    direction: "supersede",
-    issued_by: "",
+    said: { key: "spawn", tone: "quiet", label: "↳", value: null, sub: null, detail: "↳ this branch is the line — the parent keeps what it was cut from" },
   };
   const from = winnerAt(parent, round);
   const fork = cycle(B, rounds, "fork", spawn, round + 1, from.facts.main_line);
@@ -284,9 +283,7 @@ describe("layout, freed: lanes", () => {
     const spawn: CycleSpawn = {
       parent: B,
       cut_round: 0,
-      trigger: "operator_steered",
-      direction: "offshoot",
-      issued_by: "",
+      said: { key: "spawn", tone: "quiet", label: "✎", value: "steered", sub: null, detail: null },
     };
     const from = winnerAt(a, 1);
     // An offshoot numbers from its own origin, its line continuing its from-candidate's.
@@ -576,6 +573,7 @@ function spine(
         address,
         is_selected: r.winner === i,
         crown: r.winner !== i ? null : r.n > 1 ? "elected" : "uncontested",
+        fate: null,
         descent: { ...NO_DESCENT, descends_from: from },
       });
       if (r.winner === i) crown = address;
@@ -744,6 +742,20 @@ describe("layout, paired under the bars", () => {
   });
 });
 
+describe("pairedRow", () => {
+  it("words an arm by how its walk ended where it ended short, else by its served verdict", () => {
+    const cand = cands(A, [1])[0]![0]!;
+    const bar = (lines: HierarchyCandidate["lines"], verdict: string) => {
+      const node = { ...cand, lines, tags: [{ kind: "verdict" as const, value: "x", label: verdict }] };
+      return { key: node.address, idx: 0, label: node.label, node, reading: node.facts.reading,
+        inFlight: false, overlap: null, verify: null, bench: null };
+    };
+    const refused = { key: "end", tone: "warn" as const, label: "refused", value: null, sub: null, detail: null };
+    expect(pairedRow(bar([refused], "not elected")).fate).toBe("refused");
+    expect(pairedRow(bar([], "not elected")).fate).toBe("not elected");
+  });
+});
+
 describe("layout, one tree two ways", () => {
   it("links each kid to the same served parent, paired and freed", () => {
     const tree = campaign("camp", [cycle(A, [2, 2, 2])]);
@@ -755,6 +767,7 @@ describe("layout, one tree two ways", () => {
       address: c.address,
       is_selected: c.facts.selected,
       crown: c.facts.crown,
+      fate: null,
       descent: { ...NO_DESCENT, descends_from: c.facts.descends_from },
     }));
     const p = paired(rows);

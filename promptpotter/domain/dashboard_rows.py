@@ -222,8 +222,8 @@ class LineArm(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
 
     address: str = Field(description="The candidate's address on the cycle that ran it.")
-    open_cells: list[int] = Field(
-        default_factory=list, description="`LiveCandidate.open_cells`; empty on a closed round."
+    in_flight: bool = Field(
+        description="Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a closed round."
     )
     verify: VerificationMark | None = Field(
         description="This arm's latest verify pass on the cycle's ledger, in flight or ended."
@@ -542,6 +542,7 @@ def sample_movements(
 class SampleRounds(FrozenModel):
     sample_id: int
     rounds: int = Field(description="How many of the measuring rounds measured it")
+    in_every_round: bool = Field(description="Whether every measuring round measured it")
 
 
 class SampleCoverage(FrozenModel):
@@ -559,7 +560,10 @@ class SampleCoverage(FrozenModel):
         counts = Counter(sample_id for ids in measuring for sample_id in ids)
         return cls(
             measuring_rounds=len(measuring),
-            samples=[SampleRounds(sample_id=s, rounds=n) for s, n in sorted(counts.items())],
+            samples=[
+                SampleRounds(sample_id=s, rounds=n, in_every_round=n == len(measuring))
+                for s, n in sorted(counts.items())
+            ],
             first_measured=list(dict.fromkeys(s for r in rounds for s in r.selection)),
         )
 

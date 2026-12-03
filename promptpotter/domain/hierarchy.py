@@ -12,7 +12,7 @@ from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.fork import ForkDirection, ForkTrigger
+from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phases import (
@@ -59,7 +59,7 @@ class CandidateStanding(StrEnum):
 
 CANDIDATE_STANDING_INFO: dict[CandidateStanding, str] = {
     CandidateStanding.ORIGIN: "This cycle's ORIGIN: the specification it started from, measured.",
-    CandidateStanding.PROPOSED: "A candidate this cycle proposed and measured.",
+    CandidateStanding.PROPOSED: "A candidate this cycle proposed.",
     CandidateStanding.REWOUND: "Rewound: its cycle re-ran this round in place after a fork was "
     "cut from it. It stays as the record of what ran.",
     CandidateStanding.REWOUND_STOOD_ON: "Rewound: its cycle re-ran this round in place after a "
@@ -264,11 +264,26 @@ class CycleSpawn(FrozenModel):
     cut_round: int = Field(
         description="The first round it ran itself: every round below it is its parent line's."
     )
-    trigger: ForkTrigger
-    direction: ForkDirection = Field(
-        description="Which side of the cut the run continues on, measured or implied by `trigger`."
+    said: Said = Field(
+        description="The cut worded: `label` its trigger's and direction's glyphs (empty for none), "
+        "`value` who steered it, `detail` where the line continues, each null where it says none."
     )
-    issued_by: str = Field(description="Who cut it, as its fork record names them.")
+
+    @classmethod
+    def of(cls, parent: str, cut_round: int, fork: ForkSpec) -> CycleSpawn:
+        steered = fork.trigger is ForkTrigger.OPERATOR_STEERED
+        supersede = fork.direction is ForkDirection.SUPERSEDE
+        by = fork.issued_by.display
+        said = Said(
+            key="spawn",
+            tone="quiet",
+            label=("✎" if steered else "") + ("↳" if supersede else ""),
+            value=(f"steered by {by}" if by else "steered") if steered else None,
+            detail="↳ this branch is the line — the parent keeps what it was cut from"
+            if supersede
+            else None,
+        )
+        return cls(parent=parent, cut_round=cut_round, said=said)
 
 
 class CycleEntryFacts(FrozenModel):
@@ -382,15 +397,24 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 class LensShift(FrozenModel):
     """What the request's lens did to one cycle's candidate ordering."""
 
-    top_composite: str | None = Field(
-        description="The address of the candidate ranked first by composite; null where that "
-        "candidate is retired."
-    )
-    top_lens: str | None = Field(description="The same, ranked by `lens_value`.")
     top_changed: bool = Field(description="The lens ranks another candidate first.")
+    top: Said = Field(
+        description="The first by composite and by `lens_value`, worded by their labels; a "
+        "first that does not stand (retired, or none ranked) reads as `NO_FIRST`."
+    )
     moved_up: int
     moved_down: int
     unchanged: int
+
+
+def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
+    """`LensShift.top`, off the labels of the firsts that stand: null where none does."""
+    first, then = (NO_FIRST if c is None else c for c in (composite, lens))
+    label = f"top fitness flips {first} → {then}" if changed else f"top fitness unchanged ({first})"
+    return Said(key="lens_top", tone="attention" if changed else "quiet", label=label)
+
+
+NO_FIRST = "no standing candidate"
 
 
 class LineageDivergence(FrozenModel):

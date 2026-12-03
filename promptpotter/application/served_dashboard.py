@@ -49,7 +49,7 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import metered_line, usd_text
-from promptpotter.domain.origin_panel import overlap_line
+from promptpotter.domain.origin_panel import OverlapReading, overlap_line
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
     LOOKAHEAD_NO_RUN,
@@ -441,13 +441,18 @@ class ServedDashboard(DashboardFacts):
         description="Why the cycle reads `paused` or `terminal` — what caused it, the stop it was "
         "left on and what said so (`RunState.stop`); null in every other phase."
     )
-    overlap_line_round: int | None = Field(
-        description="Which of `rounds` carries the newest overlap line that was read — the one "
-        "set of cells its members' rates may be set side by side on."
+    overlap_line: OverlapReading | None = Field(
+        description="The newest overlap line that was read (its round's `panel_reading`) — the "
+        "one set of cells its members' rates may be set side by side on; served whole, `rounds` "
+        "elided or not."
     )
     overlap_line_n: int | None = Field(
         description="How many cells that line is read on — its round's origin panel, which every "
-        "member drawn on it holds whole. Null with `overlap_line_round`."
+        "member drawn on it holds whole. Null with `overlap_line`."
+    )
+    bench_line_n: int | None = Field(
+        description="The rows the line's bench passes send, where they all send one count; null "
+        "where none ran or they differ."
     )
     composite_fitness_weights: dict[str, float] | None = Field(
         description="`composite_fitness_formula` as `{term: weight}`, where it IS an anchored "
@@ -846,20 +851,21 @@ def _serve(
     line_round = next((r for r in reversed(rounds) if overlap_line(r.panel_reading)), None)
     axis = _round_axis(state, live=live)
     marks = {(m.kind, m.arm.key): m for m in passes}
+    benched = {m.rows for m in passes if m.kind is MeasurementRole.BENCH}
     owners = _addresser(stores, hop)
 
     def line_arm(
         round_: int,
         reading: ArmReading,
-        open_cells: list[int],
         subset: Mapping[str, MaskReading | None] | None,
+        in_flight: bool = False,
     ) -> LineArm:
         key = reading.arm.key
         address = owners(round_, key)
         return LineArm(
             address=address,
             reading=reading,
-            open_cells=open_cells,
+            in_flight=in_flight,
             verify=marks.get((MeasurementRole.VERIFY, key)),
             bench=marks.get((MeasurementRole.BENCH, key)),
             # A round in flight at the moment read has no file to fold, though it may hold one now.
@@ -873,10 +879,10 @@ def _serve(
         return [a for a in arms if a.address not in retired]
 
     def closed(subset: Mapping[str, MaskReading | None] | None) -> list[LineArm]:
-        return kept(line_arm(r.round, c.reading, [], subset) for r in rounds for c in r.candidates)
+        return kept(line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates)
 
     in_flight_line = kept(
-        line_arm(state.current_round.round, c.reading, c.open_cells, None)
+        line_arm(state.current_round.round, c.reading, None, bool(c.open_cells))
         for c in state.current_round.candidates
         if state.unfiled() is not None
     )
@@ -908,8 +914,9 @@ def _serve(
         " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
-        overlap_line_round=None if line_round is None else line_round.round,
+        overlap_line=None if line_round is None else line_round.panel_reading,
         overlap_line_n=None if line_round is None else len(line_round.panel_reading.positions),
+        bench_line_n=benched.pop() if len(benched) == 1 else None,
         composite_fitness_weights=None
         if dials is None
         else {name: d.weight for name, d in dials.items()},

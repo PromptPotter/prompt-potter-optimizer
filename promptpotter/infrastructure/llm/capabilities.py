@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import difflib
 import logging
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
@@ -17,9 +18,15 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
 )
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CatalogueRow, model_row
+from promptpotter.infrastructure.llm.model_catalogue import (
+    CATALOGUE_FILE,
+    CatalogueRow,
+    catalogue,
+    model_row,
+)
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.store.io import (
     read_bytes_optional,
     write_bytes,
@@ -164,6 +171,19 @@ def resolve_model_capabilities(model: str, provider: str) -> ModelCapability:
         modality=listed.architecture.modality or "",
         fetched_at=cached.fetched_at.isoformat() if record and cached else "",
     )
+
+
+def unlisted_model(model: str, provider: str) -> str | None:
+    """*model*'s nearest listed id where neither the catalogue nor the gateway's fetched list holds
+    it (``""`` where none is near); ``None`` where one does, or where it is unobserved: no snapshot
+    on this host, or a direct provider, whose ids that list does not name."""
+    spec = openai_compat_spec(provider)
+    if spec is None or not spec.gateway or (cached := _cached()) is None:
+        return None
+    listed = {*cached.models, *catalogue()}
+    if (key := normalize_model_id(model)) in listed:
+        return None
+    return next(iter(difflib.get_close_matches(key, sorted(listed), n=1, cutoff=0.0)), "")
 
 
 def context_window(model: str | None, provider: str | None) -> int | None:

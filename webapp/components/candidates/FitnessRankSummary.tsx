@@ -31,16 +31,12 @@ export function FitnessRankSummary({
       </span>
     );
   }
-  const labelOf = (address: string | null): string =>
-    views.find((v) => v.key === address)?.label ?? PLACEHOLDER;
   return (
     <>
       {shift && (
         <>
           <div>
-            {shift.top_changed
-              ? <span className="rank-up">top fitness flips {labelOf(shift.top_composite)} → {labelOf(shift.top_lens)}</span>
-              : <span className="rank-flat">top fitness unchanged ({labelOf(shift.top_composite)})</span>}
+            <span className={shift.top_changed ? "rank-up" : "rank-flat"}>{shift.top.label}</span>
           </div>
           <div>
             <span className="rank-up">▲ {shift.moved_up}</span> moved up · <span className="rank-down">▼ {shift.moved_down}</span> moved down · <span className="rank-flat">· {shift.unchanged}</span> unchanged

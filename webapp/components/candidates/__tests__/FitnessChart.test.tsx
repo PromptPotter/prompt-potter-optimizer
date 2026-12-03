@@ -72,7 +72,7 @@ function bar(i: number, overlap: number | null, reading: Partial<ArmReading> = {
     label: node.label,
     node,
     reading: node.facts.reading,
-    openCells: [],
+    inFlight: false,
     overlap:
       overlap === null ? null : { arm: node.facts.reading.arm, rate: overlap, unit: "rate", n: 12 },
     verify: null,
@@ -90,6 +90,7 @@ function drawn(views: CandidateBar[]): ChartJS {
     showOverlap: true,
     views,
     overlapBasis: 12,
+    benchBasis: null,
     displayMetric: "fitness",
   };
   const { container } = render(
@@ -135,7 +136,7 @@ describe("a bar draws its line row, whatever version the tree was read at", () =
       samples: { ...SERVED.ArmReading.samples, scored: 9, own: 9, caught: 0, count: short, cached_share: null },
     });
     const line = [
-      { address: old.address, reading, open_cells: [], verify: null, bench: null, overlap: { arm, rate: 0.55, unit: "rate", n: 12 } },
+      { address: old.address, reading, in_flight: false, verify: null, bench: null, overlap: { arm, rate: 0.55, unit: "rate", n: 12 } },
     ] satisfies LineArm[];
     const views = candidateBars({ index, viewedNode, line, every: true });
     expect(views.map((v) => v.key)).toEqual([old.address]);

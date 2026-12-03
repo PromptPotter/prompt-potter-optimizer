@@ -42,7 +42,6 @@ nodes:
       prompt_version: 1
       temperature: 1.0
       max_tokens: 16384
-      reasoning_effort: none
       # The paper's prompt is one text: the reply replaces the whole prompt.
       rewrites: prompt
       # The parent's softmax temperatures, one drawn per call (App. A, App. B).
@@ -65,7 +64,6 @@ nodes:
       prompt_version: 1
       temperature: 1.0
       max_tokens: 4096
-      reasoning_effort: none
       rewrites: prompt
       # Every 10 evaluations, over k = 3 clusters of the occupied cells (App. B, App. F).
       interval: 10
@@ -79,7 +77,6 @@ nodes:
       prompt_version: 1
       temperature: 1.0
       max_tokens: 4096
-      reasoning_effort: none
       rewrites: prompt
       # n_diverse_seeds = 4 (App. B, Table 5): with the origin, the 5 calibration prompts (App. A).
       n_diverse_seeds: 4

@@ -42,12 +42,11 @@ export function SampleSetControl({
   return (
     <div className="ss-control">
       <div className="ss-strip">
-        {coverage.samples.map(({ sample_id: sid, rounds: seen }) => {
+        {coverage.samples.map(({ sample_id: sid, rounds: seen, in_every_round: inEveryRound }) => {
           const on = inSet.has(sid);
-          const everywhere = seen === of;
           const note =
             `Measured in ${seen}/${of} rounds` +
-            (everywhere
+            (inEveryRound
               ? " — every bar can be read on it."
               : " — a bar for a round that never bought it is blank, not zero.") +
             (shared.has(sid) ? " On the served set: C0 and each new best since answered it." : "");
@@ -59,7 +58,7 @@ export function SampleSetControl({
             >
               <button
                 type="button"
-                className={cx("ss-cell", on && "on", everywhere && "everywhere", shared.has(sid) && "shared")}
+                className={cx("ss-cell", on && "on", inEveryRound && "in-every-round", shared.has(sid) && "shared")}
                 aria-pressed={on}
                 aria-label={`Sample ${sid} — ${on ? "in" : "not in"} the overlap set. ${note}`}
                 onClick={() => setViewKeys({ samples: toggleInSet(sampleSet, sid) })}

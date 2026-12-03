@@ -13,10 +13,8 @@ import {
   type DisplayMetric,
 } from "@/lib/api/types";
 import {
-  DIRECTION_GLYPH,
   HEADER_H,
   KIND_GLYPH,
-  TRIGGER_GLYPH,
   LANE_H,
   NODE_R,
   TOP_PAD,
@@ -46,7 +44,7 @@ function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null
   return (
     <>
       {KIND_GLYPH[kind]}
-      {spawn === null ? "" : `${TRIGGER_GLYPH[spawn.trigger]}${DIRECTION_GLYPH[spawn.direction]}`}
+      {spawn === null ? "" : spawn.said.label}
     </>
   );
 }
@@ -77,6 +75,8 @@ const CandidateNode = memo(function CandidateNode({
   d: Density;
 }) {
   const retiredBy = n.retiredBy;
+  // served: its count caption, where its walk took less than asked or was caught up.
+  const count = n.node.facts.reading.samples.count;
   return (
     <g
       className={cx(
@@ -99,6 +99,7 @@ const CandidateNode = memo(function CandidateNode({
         {invalidated
           ? "unknown"
           : fmtUnit(DISPLAY_METRIC_INFO[metric].unit,level)}
+        {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
           .join("")}
@@ -278,7 +279,7 @@ export function Forest({
             const { spawn } = cycle.facts;
             const selection = figureOf(cycle, "selection");
             const isEmpty = l.candidates.length === 0;
-            const roundCount = new Set(l.candidates.map((c) => c.facts.reading.arm.round)).size;
+            const rounds = figureOf(cycle, "rounds");
             const verb = l.expanded ? "Collapse" : "Expand";
             return (
               <rect
@@ -296,17 +297,13 @@ export function Forest({
                   {pathLeaf(pathOfAddress(cycle.address)).cycleId}
                   {`\n${cycle.facts.mint}`}
                   {cycle.facts.task ? ` · ${cycle.facts.task}` : ""}
-                  {spawn?.trigger === "operator_steered"
-                    ? ` · steered${spawn.issued_by ? ` by ${spawn.issued_by}` : ""}`
-                    : ""}
-                  {spawn?.direction === "supersede"
-                    ? "\n↳ this branch is the line — the parent keeps what it was cut from"
-                    : ""}
+                  {spawn?.said.value ? ` · ${spawn.said.value}` : ""}
+                  {spawn?.said.detail ? `\n${spawn.said.detail}` : ""}
                   {` · ${figureOf(cycle, "state")?.value}`}
                   {selection ? ` · ${selection.label}: ${selection.value}` : ""}
                   {isEmpty
                     ? "\nNo post-divergence rounds — use Clean up in the header to prune"
-                    : `\n${roundCount} round(s) · click row to ${l.expanded ? "collapse" : "expand"}`}
+                    : `\n${rounds ? `${rounds.label}: ${rounds.value} · ` : ""}click row to ${l.expanded ? "collapse" : "expand"}`}
                 </title>
               </rect>
             );

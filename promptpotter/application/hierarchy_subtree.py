@@ -683,7 +683,7 @@ class _Build:
             label=reading.arm.label,
             tags=tags,
             figures=candidate_figures(reading),
-            lines=candidate_lines(standing),
+            lines=candidate_lines(standing, reading.end),
             children=list(c.inner),
             facts=facts,
         )

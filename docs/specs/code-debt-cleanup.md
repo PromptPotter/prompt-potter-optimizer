@@ -548,6 +548,13 @@ sole route for a backend tunable.
   `Resolution`. **Re-test:** `git grep -n "home_from_env(" -- promptpotter ':!promptpotter/infrastructure/store'`
   reads 2, `home_from_env`'s docstring names them, and cProfile of `line` reads `home_from_env` calls ≤ the
   `Root`s opened.
+- **A run's routes are assembled twice, and selection caches I/O by hand-kept stamps** (x15-admit, 12-03):
+  `preflight.py::unpriced_routes` and `unlisted_refusal` each gather the task routes plus the optimizer's llm nodes;
+  `optimizer_manifest.py::_select` is `lru_cache`d on file stamps that now carry the catalogue and the snapshot,
+  because the effort floor reads them; `config_map.py::_draw_couplings` still names its coupling
+  `shots_without_demo_pool`, a deleted reason. Root: `Resolution` holds the run's route roster; the floor reads the
+  catalogue the check-in already loaded. **Re-test:** `git grep -c "shots_without_demo_pool" -- promptpotter` is 0
+  and `_stamps` names no catalogue file.
 
 ## 08 · Connectors, backends, LLM clients
 
@@ -858,11 +865,9 @@ the served contract is generated and the browser derives nothing; mobile first.
     cut is looked up under the fork. On a fork's leader view "comparing to origin…" never resolves, the Signals
     rows show the origin's numbers under the leader, and "Open in Compare" opens the origin alone.
     `ArmReading.arm` already serves where an arm was walked.
-- **The dendrogram words every unselected arm "eliminated"** (EP 08, 12-02): `DendrogramStrip.tsx` titles measured
-  and refused arms alike "eliminated", a closed set worded by the client, while
-  `hierarchy_listing.py::candidate_lines` serves "proposed and measured" for a refused arm. Root: each arm's end is
-  served as a `Worded` row (eliminated, measured, refused), and the strip prints it. **Rides with:** root E.
-  **Re-test:** `git grep -c '"eliminated"' -- webapp/components` is 0.
+- **The tree's crown sentences are client-worded** (x15-candui, 12-03): `DendrogramStrip.tsx` and `Forest.tsx`
+  hand-word a crown ("round winner…", "the round's only arm…", "selected — its round has not closed yet"). Root: a
+  crown `Said` served on `CandidateFacts`. **Re-test:** `git grep -c "the round's only arm" -- webapp/components` is 0.
 - **The running indicator hides behind another element** (EP 08, operator on air, 12-02). Which element is [U]:
   x15-pageui's recon at 390 px (built page, served fixtures, a running cycle) found both the dock dot and the state
   figure's dot on top at their own centre, so it did not reproduce. Next: the operator's own screen, the page and
@@ -874,20 +879,18 @@ the served contract is generated and the browser derives nothing; mobile first.
   find an inherited arm (and `useOriginEvidence.ts` calls it twice per pick). Root: `ArmName` serves its walking
   cycle's address and `armAt` reads it; `domain/arms.py::arm_name` does not know its cycle yet. **Re-test:**
   `git grep -c "spawn.parent" -- webapp/lib/derivations` is 0.
-- **The Candidates card derives what its reads should serve** (w11-web census, 11-27; the fork round,
-  replay count and standing are served since b7-candidates): `useCandidatesModel.ts` sets the in-flight
-  arms from `openCells`, and `SampleSetControl.tsx` derives the measuring rounds and `everywhere`.
-  Action: the dashboard read serves the in-flight arms and per-sample coverage; the browser copies go.
-  **Rides with:** root E (webd). **Re-test:** `git grep -cE "openCells\.length|everywhere" --
-  webapp/components/candidates` is 0.
-- **The Candidates charts re-decide what their reads serve** (w11-web3 census, 11-28):
-  `Forest.tsx` counts a lane's rounds beside the served
-  `rounds` figure, hand-words the `trigger` and `direction` sets and prints "undefined" on a missing
-  `state` figure; `useCandidateBars.ts` finds `dash.overlap_line_round` in `rounds[]`, and its `?? null`
-  reads a missing round as no overlap. Root: each reads its served field (the figures and
-  `Worded` spawn rows, an overlap `panel_reading` on `dashboard.json`). **Rides with:** root E (webd).
-  **Re-test:** `git grep -cE "roundCount|r\.round === lineRoundNum" --
-  webapp/components` is 0.
+- **The lens movement line and rank marks are client-worded** (x15-candui, 12-03): `FitnessRankSummary.tsx` builds
+  "moved up/down/unchanged" and the `MOVE_MARK` Record over served counts, and `SampleSetControl.tsx` writes
+  "Measured in n/of rounds" itself. Root: `LensShift` and `SampleRounds` serve their sentences as `Said` parts.
+  **Re-test:** `git grep -cE "MOVE_MARK|Measured in" -- webapp/components` is 0.
+- **A lane title prints `undefined` on a missing state figure; the mint's glyph is client-side** (x15-candui,
+  12-03): `Forest.tsx` reads `figureOf(cycle, "state")?.value` into its title, and `lineage-tree.ts::KIND_GLYPH`
+  words the mint. Root: the state figure is a typed field (or its miss is said), and the `mint` tag serves its glyph.
+  **Re-test:** `git grep -cE 'figureOf\(cycle, "state"\)\?\.value|KIND_GLYPH' -- webapp/components` is 0.
+- **The overlap line is served twice** (x15-candui, 12-03): `served_dashboard.py::ServedDashboard.overlap_line_n`
+  equals `len(overlap_line.positions)`, and `bench_line_n` is null wherever a line's bench passes send different row
+  counts. Root: one field per fact; a bench pass's rows are the campaign's bench, not each mark's. **Re-test:**
+  `git grep -c overlap_line_n -- promptpotter` is 0.
 - **The node surface decides a run's chips and a snippet's version itself** (w11-web3 census, 11-28):
   `NodeDetail.tsx` picks the model chip from the untyped `block.config["model"]` over `block.model`, adds
   `usage.input + usage.output` and hand-words "not reported"; `PromptFieldsEditor.tsx::bankEdits` matches
@@ -896,11 +899,10 @@ the served contract is generated and the browser derives nothing; mobile first.
   prompt-edit command banks its superseding versions on the server. **Rides with:** root E (webd).
   **Re-test:** `git grep -cE 'config\["model"\]|usage\.input \+ usage\.output|segmentPrompt\(' --
   webapp/components` is 0.
-- **Candidates and node-surface keep words and fallbacks for served sets** (w11-web census, 11-27):
-  `SnippetLibrary.tsx:40`'s `FACET_LABEL` Record, `lineage-tree.ts`'s hand-written link-note words,
-  and `FitnessRankSummary.tsx:37`'s `?? PLACEHOLDER` on an index miss, because the served `lens_shift`
-  holds addresses, not labels. Action: the words are `Worded` rows; a lens shift serves its labels.
-  **Rides with:** area 11's chain. **Re-test:** `git grep -cE "FACET_LABEL|\?\? PLACEHOLDER" -- webapp/components` is 0.
+- **Candidates and node-surface keep words for served sets** (w11-web census, 11-27; x15-candui served the lens
+  labels): `SnippetLibrary.tsx`'s `FACET_LABEL` Record and `lineage-tree.ts`'s hand-written link-note words. Action:
+  the words are `Worded` rows. **Rides with:** NODEUI (the facets). **Re-test:** `git grep -cE "FACET_LABEL" --
+  webapp/components` is 0 and `lineage-tree.ts` holds no link-note sentence.
 - **The node surface diffs config in the browser** (I9; w11-web census, 11-27):
   `NodeConfigEditor.tsx:256` (`axisMenu`) marks values inert or user-added by a client diff and :110
   derives `nodeLocked`; `NodeSurface.tsx:245` counts tunables; `L1Variants.tsx:62` casts an untyped

@@ -9509,7 +9509,6 @@
           "reproposes_known_failing_config",
           "hallucinated_node",
           "dropped_mandatory_placeholder",
-          "shots_without_demo_pool",
           "shot_not_in_demo_pool",
           "shot_repeated",
           "shots_over_cap",

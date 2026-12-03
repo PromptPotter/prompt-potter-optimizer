@@ -17,6 +17,8 @@ export interface SeriesCtx {
   showOverlap: boolean;
   views: readonly CandidateBar[];
   overlapBasis: number | null;
+  // served: `bench_line_n`, the rows the line's bench passes send.
+  benchBasis: number | null;
   displayMetric: DisplayMetric;
 }
 
@@ -25,7 +27,7 @@ interface SeriesSpec {
   metric?: DisplayMetric;
   // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its metric instead.
   words?: CandidateSeriesWords;
-  // The count its legend carries beside its words: the cells an overlap bar was read on.
+  // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | null;
   ink: (ctx: SeriesCtx) => string;
   // A mark is a diamond at its candidate's slot: a check on the bar, never a second bar.
@@ -98,6 +100,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
   {
     key: "bench",
     words: CANDIDATE_SERIES_WORDS.bench,
+    count: (c) => c.benchBasis,
     ink: () => "--color-accent",
     kind: "mark",
     mark: { of: benchOf, filled: true },

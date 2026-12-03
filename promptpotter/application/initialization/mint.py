@@ -53,8 +53,10 @@ from promptpotter.application.preflight import (
     refuse_arm_below_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
+    refuse_pass_too_large,
     refuse_unfit_pipeline,
     route_refusal,
+    unlisted_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.session import Launch, Session
@@ -142,11 +144,12 @@ def refuse_unrunnable(
     refusal = check_search_split_holds_round(res, len(partition.search))
     if refusal is not None:
         raise OperatorInputError(refusal, code="search_split_below_round")
+    refuse_pass_too_large(res, partition)
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
     refuse_below_reasoning_floor([*res.params.nodes.items(), *selected.declared_node_configs()])
-    if (refused := route_refusal(res, stores=stores)) is not None:
+    if (refused := unlisted_refusal(res) or route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition
 

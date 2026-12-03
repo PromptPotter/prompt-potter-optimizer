@@ -44,7 +44,7 @@ def carried_writes(
     writer: VariationMode,
     prompt_loci: Mapping[Locus, Any],
     overlay: Mapping[str, Any],
-    demo: Collection[str] | None,
+    demo: Collection[str],
 ) -> tuple[dict[Locus, Any], dict[str, dict[str, Any]], list[ValidationFailure]]:
     """Each carrier writes its own kind or nothing: a refused write is a failure on the child, never a config write."""
     failures: list[ValidationFailure] = []
@@ -87,15 +87,6 @@ def carried_writes(
             case "shots":
                 if not value:
                     prompts[locus] = value
-                elif demo is None:
-                    failures.append(
-                        ValidationFailure(
-                            axis=locus.name,
-                            value=", ".join(map(str, value)),
-                            allowed=[],
-                            reason=ValidationReason.SHOTS_WITHOUT_DEMO_POOL,
-                        )
-                    )
                 elif strays := [key for key in value if key not in demo]:
                     failures.append(
                         ValidationFailure(

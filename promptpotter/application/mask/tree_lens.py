@@ -25,6 +25,7 @@ from promptpotter.domain.hierarchy import (
     LineageDivergence,
     RankMove,
     entries_under,
+    lens_top,
 )
 from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmName
@@ -88,15 +89,15 @@ def _rank_moves(
     moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None
-    live = {k.address for k in kids if k.tag("superseded") is None}
+    live = {k.address: k.label for k in kids if k.tag("superseded") is None}
     top_composite, top_lens = (
         min(r, key=r.__getitem__, default=None) for r in (by_composite, by_lens)
     )
+    changed = None not in (top_composite, top_lens) and top_composite != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
-        top_composite=top_composite if top_composite in live else None,
-        top_lens=top_lens if top_lens in live else None,
-        top_changed=None not in (top_composite, top_lens) and top_composite != top_lens,
+        top_changed=changed,
+        top=lens_top(live.get(top_composite or ""), live.get(top_lens or ""), changed=changed),
         moved_up=tally["up"],
         moved_down=tally["down"],
         unchanged=tally["unchanged"],

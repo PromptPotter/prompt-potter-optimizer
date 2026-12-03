@@ -89,12 +89,12 @@ export const DendrogramStrip = memo(function DendrogramStrip({
                       ? " · the round's only arm — it advances without an election"
                       : n.is_selected
                         ? " · selected — its round has not closed yet"
-                        : " · eliminated"}
+                        : n.fate && ` · ${n.fate}`}
                 </title>
                 {/* Centred on the dot: a full-height stub would take the hit test off every node it crosses. */}
                 <circle cx={cssPct(n.xf)} cy={n.y} r={8} className="cand-dendro-hitarea" />
                 <circle
-                  className={cx("cand-dendro-dot", n.is_selected ? "winner" : "eliminated")}
+                  className={cx("cand-dendro-dot", n.is_selected ? "winner" : "unselected")}
                   cx={cssPct(n.xf)}
                   cy={n.y}
                   r={3}

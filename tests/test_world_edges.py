@@ -356,8 +356,8 @@ def _line(
 
 
 def _halves(dash: ServedDashboard) -> tuple[frozenset[int], frozenset[int]]:
-    assert dash.overlap_line_round is not None, "guard: no arm read on the origin panel"
-    panel = sorted(dash.rounds[dash.overlap_line_round].panel_reading.positions)
+    assert dash.overlap_line is not None, "guard: no arm read on the origin panel"
+    panel = sorted(dash.overlap_line.positions)
     return frozenset(panel[: len(panel) // 2]), frozenset(panel[len(panel) // 2 :])
 
 

@@ -8,7 +8,7 @@
 task_nodes: [llm_only]
 # The first launches a task node whose own model is off this list and whose config names none.
 task_models:
-  # Refuses `none` (HTTP 400); its `default` is `medium`.
+  # Its `default` is `medium`.
   openai/gpt-oss-20b:nitro: {reasoning_effort: [low]}
   # 2026-10-27, justlogic.d234__710412 at none: 5 rounds for $0.058; the pick read 90% on 20
   # unseen cells (+0.075 [-0.058, +0.208] over the origin, not separated). `low` is unmeasured.
@@ -21,7 +21,6 @@ optimizer_models:
   openai/gpt-6-luna: {reasoning_effort: [low, medium]}
   deepseek/deepseek-v4-flash:nitro: {reasoning_effort: [none, low, medium]}
   openai/gpt-oss-20b:nitro: {reasoning_effort: [low, medium]}
-  # Refuses `none` (HTTP 400).
   z-ai/glm-5.3-flash: {reasoning_effort: [low, medium]}
 # A free launch's ceiling, capped at admission: past it the run stops at the next boundary, so
 # the account watches each small run and starts the next by hand.

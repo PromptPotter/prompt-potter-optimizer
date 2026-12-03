@@ -19,8 +19,8 @@ export interface ArmBar extends BarBase {
   node: HierarchyCandidate;
   // served: its `dash.line` row's — a closed round's or the live one's, WHOLE, never field by field.
   reading: ArmReading;
-  // served: `LineArm.open_cells`, the positions of its cells out now.
-  openCells: readonly number[];
+  // served: `LineArm.in_flight`, whether a cell of it is out now.
+  inFlight: boolean;
   // served: `LineArm.overlap`, on the read's pinned sample set; null unless this bar answered it WHOLE.
   overlap: LineRate | null;
   // served: `LineArm.verify` / `.bench`, this cycle's own passes on the arm.

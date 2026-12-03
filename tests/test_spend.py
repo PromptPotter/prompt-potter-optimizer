@@ -65,6 +65,7 @@ from factories import (
     workspace,
 )
 from fastapi import Response
+from offline_run import campaign_config
 from offline_world import (
     NOT_A_KEY,
     PROVIDER_KEYS,
@@ -281,6 +282,7 @@ from promptpotter.infrastructure.llm.capabilities import (
     resolve_model_capabilities,
     resolve_schema_menu,
     sent_llm_bound,
+    snapshot_path,
 )
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
 from promptpotter.infrastructure.llm.openai_compat import ChatReply, ReportedUsage
@@ -6448,3 +6450,71 @@ def test_a_free_tier_refusal_says_a_sentence_per_pick_and_serves_its_doors_as_ac
     assert "\n" not in refused.message and "http" not in refused.message, refused.message
     doors = [a.reads for a in refused.next_acts]
     assert doors == [f"{settings.BRAND_DOCS_URL}/issues", tier.ask.linkedin], doors
+
+
+# ---------------------------------------------------------------------------
+# Admission asks every static fact that dooms a launch
+# ---------------------------------------------------------------------------
+
+
+async def _minted_code(world: World, config: CampaignConfig, rows: int = 40) -> str | None:
+    try:
+        await world.minted(rows, config=config)
+    except PayloadInvalidError as exc:
+        return exc.code
+    return None
+
+
+async def test_a_model_measured_to_refuse_a_rung_is_refused_it_at_the_mint(world: World) -> None:
+    # A rung the catalogue files as refused fails every call: the mint refuses it before the
+    # origin is paid, and a node pinning nothing sends the provider's own rung, never a guess.
+    for pinned, refused in (({}, None), ({"reasoning_effort": "none"}, "reasoning_effort_refused")):
+        glm = {"capo_mutate": {"model": "z-ai/glm-5.3-flash", **pinned}}
+        config = campaign_config("capo", 0, bench_trigger="at_end", knobs=glm)
+        code = await _minted_code(world, config)
+        assert code == refused, f"capo on glm-5.3-flash pinned {pinned} minted as {code}"
+
+
+async def test_a_walk_above_what_one_pass_scores_is_refused_at_the_mint(world: World) -> None:
+    # The walk could only refuse after the origin is paid: capo's paper panel (30 x 10) on a
+    # 300-row search split, and a bench over the cap, are refused before anything is written.
+    paper = campaign_config(
+        "capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 10}}
+    )
+    half = campaign_config(
+        "capo", 0, bench_trigger="at_end", knobs={"blocks": {"block_size": 30, "max_blocks": 5}}
+    )
+    wide_bench = half.model_copy(
+        update={"dataset_split": half.dataset_split.model_copy(update={"bench": 151})}
+    )
+    for config, rows, refused in (
+        (paper, 320, "pass_too_large"),
+        (half, 320, None),
+        (wide_bench, 471, "pass_too_large"),
+    ):
+        code = await _minted_code(world, config, rows)
+        assert code == refused, f"a walk of {rows} rows minted as {code}"
+
+
+async def test_a_model_id_no_list_holds_is_refused_at_the_mint_where_a_list_was_fetched(
+    world: World,
+) -> None:
+    # A token-bounded run passes the dollar check, so a mistyped id was minted and failed every
+    # send; with no fetched list on the host the id is unobserved, never refused.
+    for listed, model, refused in (
+        (False, "minimax/minimax-m3.1-flsh", None),
+        (True, "minimax/minimax-m3.1-flash", None),
+        (True, "minimax/minimax-m3.1-flsh", "model_unlisted"),
+    ):
+        ids = ["openai/gpt-oss-20b", "minimax/minimax-m3.1-flash"] if listed else []
+        world.net.catalogue = [{"id": i} for i in ids]
+        snapshot_path().unlink(missing_ok=True)
+        config = campaign_config(
+            "capo", 0, bench_trigger="at_end", knobs={"capo_mutate": {"model": model}}
+        )
+        tokens = config.optimization.budget.model_copy(update={"usd": None, "tokens": 10**6})
+        config = config.model_copy(
+            update={"optimization": config.optimization.model_copy(update={"budget": tokens})}
+        )
+        code = await _minted_code(world, config)
+        assert code == refused, f"capo on {model} (a list fetched: {listed}) minted as {code}"

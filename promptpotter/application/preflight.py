@@ -15,6 +15,7 @@ from promptpotter.application.pipeline_resolve import Resolution, experiment_out
 from promptpotter.application.session import Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import ArmSeat
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
@@ -35,8 +36,10 @@ from promptpotter.domain.phase_acts import (
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.infrastructure.llm.model_catalogue import model_row
+from promptpotter.infrastructure.llm.capabilities import unlisted_model
+from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
 from promptpotter.infrastructure.llm.pricing import route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
@@ -120,6 +123,23 @@ def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
         "one round's panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or "
         "narrow the round in `optimization.nodes`."
     )
+
+
+def refuse_pass_too_large(res: Resolution, partition: BankPartition) -> None:
+    """Every walk a run takes past its knob-bounded origin: a round's panel on the search split,
+    per walk it runs, and the bench pass over the whole bench. Above what one pass scores, the walk
+    could only refuse after the origin is paid (`turns.py::run_walks` asserts it)."""
+    search = len(partition.search)
+    asked = {
+        f"a round's {pipeline} walk": res.optimizer.round_panel(search, pipeline).cells
+        for pipeline in res.optimizer.plan.round_walks
+    } | {"the bench pass": len(partition.bench)}
+    if over := [f"{walk} asks {rows}" for walk, rows in asked.items() if rows > MAX_PASS_ROWS]:
+        raise OperatorInputError(
+            f"A pass scores at most {MAX_PASS_ROWS} rows, and {'; '.join(over)}. Cut the set "
+            "where it is defined: the dataset's split or the round's sample size.",
+            code="pass_too_large",
+        )
 
 
 def run_preflight_checks(
@@ -325,6 +345,30 @@ def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
             code="model_unpriced",
         )
     return None
+
+
+def unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
+    """A model id, the optimizer's too, that neither the catalogue nor the gateway's fetched list
+    holds, so every send on it fails: named with the nearest listed id. The mint raises it."""
+    selected = res.optimizer
+    routes = dict.fromkeys(
+        [
+            *((model, provider) for model, provider, _ in task_routes(res.params, res.chain)),
+            *(selected.node_config(n).answered_by()[::-1] for n in selected.llm_nodes),
+        ]
+    )
+    unlisted = [
+        f"{model} ({provider})" + (f": did you mean {near}?" if near else "")
+        for model, provider in routes
+        if (near := unlisted_model(model, provider)) is not None
+    ]
+    if not unlisted:
+        return None
+    return OperatorInputError(
+        f"no model list holds {'; '.join(unlisted)}, so every send on it fails. Pick a listed "
+        f"model, or declare it in the host's {CATALOGUE_FILE}.",
+        code="model_unlisted",
+    )
 
 
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:

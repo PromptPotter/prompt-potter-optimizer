@@ -78,6 +78,8 @@ export interface PairedRow {
   address: string;
   is_selected: boolean;
   crown: ArmElection["crown"];
+  // served: how its walk ended short (its `end` line), else its verdict tag; null on a run bar.
+  fate: string | null;
   descent: Descent;
 }
 
@@ -96,6 +98,10 @@ export function pairedRow(bar: CandidateBar): PairedRow {
     address: bar.node.address,
     is_selected: selected,
     crown,
+    fate:
+      bar.reading === null
+        ? null
+        : (bar.node.lines.find((l) => l.key === "end")?.label ?? tagLabel(bar.node, "verdict")),
     descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
@@ -234,18 +240,6 @@ export const KIND_GLYPH: Record<CycleMint, string> = {
   root: "●",
   fork: "⑂",
   inner: "◇",
-};
-
-export const TRIGGER_GLYPH: Record<CycleSpawn["trigger"], string> = {
-  operator_steered: "✎",
-  operator_rewind: "",
-  optimizer_rebase: "",
-  scoring_divergence: "",
-};
-
-export const DIRECTION_GLYPH: Record<CycleSpawn["direction"], string> = {
-  offshoot: "",
-  supersede: "↳",
 };
 
 const candidateRound = (c: HierarchyCandidate): number => c.facts.reading.arm.round;

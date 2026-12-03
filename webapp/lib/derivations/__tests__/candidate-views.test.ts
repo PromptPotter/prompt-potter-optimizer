@@ -92,7 +92,7 @@ const lineOf = (kids: HierarchyCandidate[]): LineArm[] =>
   kids.map((k) => ({
     address: k.address,
     reading: k.facts.reading,
-    open_cells: [],
+    in_flight: false,
     verify: null,
     bench: null,
     overlap: null,
@@ -148,12 +148,12 @@ describe("a bar is its line row, keyed into the tree by address", () => {
     const bars = candidateBars(
       viewed(
         [tree],
-        [{ ...lineOf([tree])[0]!, reading: live, open_cells: [3, 4] }],
+        [{ ...lineOf([tree])[0]!, reading: live, in_flight: true }],
       ),
     );
     expect(bars[0]?.reading).toBe(live);
     expect(barLevel("fitness", bars[0]!)).toBe(0.4);
-    expect(bars[0]).toMatchObject({ openCells: [3, 4] });
+    expect(bars[0]).toMatchObject({ inFlight: true });
   });
 
   it("draws nothing for a row the tree does not list, never a placeholder bar", () => {

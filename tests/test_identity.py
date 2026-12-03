@@ -217,7 +217,11 @@ from promptpotter.application.optimizer_manifest import (
     steered_selection,
 )
 from promptpotter.application.optimizers import member_files
-from promptpotter.application.optimizers.capo.members import cross_shots, mutate_shots
+from promptpotter.application.optimizers.capo.members import (
+    ShotCrossover,
+    cross_shots,
+    mutate_shots,
+)
 from promptpotter.application.optimizers.gepa.members import GepaReflect, ParetoScores
 from promptpotter.application.optimizers.potter.dispatch.bundle import offers_param
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
@@ -400,7 +404,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, ScoringLocke
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import GradedCell, ScoringFormulaError
-from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.identity import grants
@@ -4505,14 +4509,14 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     # The child door refuses an optimizer's child the held field; the operator who held it writes it.
     both = {Locus("review", "rubric"): "x", Locus("review", "instruction"): "y"}
     held_writes, _, held_refusals = carried_writes(
-        one_held, writer="llm", prompt_loci=both, overlay={}, demo=None
+        one_held, writer="llm", prompt_loci=both, overlay={}, demo=()
     )
     assert list(held_writes) == [Locus("review", "instruction")], "a held field was written"
     assert [(f.axis, f.reason) for f in held_refusals] == [("review.rubric", "forbidden_axis")], (
         "a held field's write carried no refusal"
     )
     authored, _, authored_refusals = carried_writes(
-        one_held, writer="operator", prompt_loci=both, overlay={}, demo=None
+        one_held, writer="operator", prompt_loci=both, overlay={}, demo=()
     )
     assert (list(authored), authored_refusals) == (list(both), []), (
         "the operator's own arm was refused the field they held"
@@ -4520,7 +4524,7 @@ def test_only_a_held_prompt_field_withdraws_it_from_l1() -> None:
     # An operator's arm (`round.py::author_arm`) still writes nothing off the roster.
     stray = {Locus("review", "persona"): "x", Locus("ghost", "rubric"): "x"}
     _, _, off_roster = carried_writes(
-        one_held, writer="operator", prompt_loci=stray, overlay={}, demo=None
+        one_held, writer="operator", prompt_loci=stray, overlay={}, demo=()
     )
     assert sorted(str(f.axis) for f in off_roster) == ["ghost", "review.persona"], (
         "an operator's arm writing off the roster was measured"
@@ -5576,3 +5580,40 @@ def test_a_check_in_turn_its_model_answered_out_of_form_serves_a_typed_cause_not
     served = Refusal.of(failed.value)
     assert (served.code, served.details["cause"]) == ("resolver_failed", "reply_unparsed")
     assert "Pydantic" not in served.message, served.message
+
+
+# ---------------------------------------------------------------------------
+# A member that writes shots holds a pool it may write from
+# ---------------------------------------------------------------------------
+
+
+async def test_a_crossed_child_keeps_the_shots_its_parents_hold(
+    built_stores: Stores, offline: Router
+) -> None:
+    # CAPO's shot crossover draws no demo pool: its grant is what the parents it crosses hold, so
+    # every crossed child was refused before it was measured.
+    capo = {
+        "optimizer": "capo",
+        "nodes": {"blocks": {"config": {"block_size": 2, "max_blocks": 1}}},
+    }
+    async with opened_round(
+        built_stores, offline, samples(8, "TRUE"), optimization=capo, split={"bench": 0, "demo": 4}
+    ) as crossed_on:
+        cycle = crossed_on.cycle
+        origin, schema = cycle.parent, cycle.session.bound_resolution.chain
+        demo = [s.key for s in cycle.session.state.scoring.partition.demo]
+        shots = Locus(schema.prompt_nodes()[0].name, SHOTS_KEY)
+        held = Variation(node="operator", mode="operator")
+        parents = [
+            origin.edited(held, schema=schema, changes={shots: keys})
+            for keys in (demo[:2], demo[2:])
+        ]
+        set_cycle(cycle, population=parents)
+        crossing = BenchContext(
+            round_context(cycle, crossed_on.round_num), NODE_MEMBERS.get("shot_crossover")
+        )
+        mated = crossing.read(Children).child(parents)
+        (child,) = (await ShotCrossover().propose(crossing, Proposals([mated]))).proposals
+    assert child.individual.prompt(shots.node).shots and not child.validation_failures, (
+        f"a crossed child was refused {[f.reason for f in child.validation_failures]}"
+    )

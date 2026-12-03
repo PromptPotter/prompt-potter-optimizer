@@ -63,6 +63,12 @@ from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
+from promptpotter.infrastructure.llm.capabilities import resolve_menu, snapshot_path
+from promptpotter.infrastructure.llm.model_catalogue import (
+    SHIPPED_CATALOGUE,
+    host_catalogue,
+    model_row,
+)
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import read_json, read_yaml
 from promptpotter.infrastructure.store.read_model import Signature, file_sig
@@ -831,9 +837,11 @@ def _directories(root: Root, name: str) -> tuple[Path, ...]:
 
 
 def _stamps(root: Root, name: str) -> tuple[tuple[Path, Signature | None], ...]:
-    # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch.
+    # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch;
+    # and what its llm nodes' floors read (`_effort_floors`).
     paths = [manifest_file(root, directory) for directory in _directories(root, name)]
-    return tuple((path, file_sig(path)) for path in paths)
+    floors = (SHIPPED_CATALOGUE, host_catalogue(), snapshot_path())
+    return tuple((path, file_sig(path)) for path in (*paths, *floors))
 
 
 def _whole(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
@@ -889,6 +897,28 @@ def _resolved(root: Root, name: str) -> tuple[PipelineManifest, dict[str, Any]]:
     return manifest, schemas
 
 
+def _effort_floors(schema: PipelineSchema) -> dict[str, dict[str, str]]:
+    """Each llm node laying no ``reasoning_effort``, at the rung a pipeline node's floor is
+    (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
+    any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
+    measured = [
+        n
+        for n in schema.declared_nodes
+        if n.kind is NodeKind.LLM
+        and "reasoning_effort" not in n.current_config.laid_keys()
+        and (row := model_row(str(n.current_config.model))) is not None
+        and row.profile is not None
+        and row.profile.refuses_efforts
+    ]
+    routes = ((n.provider, str(n.current_config.model)) for n in measured)
+    answering = schema.model_copy(update={"model_capabilities": resolve_menu(routes)})
+    return {
+        n.name: {"reasoning_effort": floor}
+        for n in measured
+        if (floor := answering.effort_floor(n, model=None)) is not None
+    }
+
+
 @functools.lru_cache(maxsize=32)
 def _select(
     root: Root,
@@ -920,7 +950,11 @@ def _select(
         raise ValueError(
             f"optimizer {name!r} declares {CHECKIN_NODE!r}, which the bench's check-in owns."
         )
-    schema = _carrying_knobs(_parse(manifest.laid_over(overlay), schemas), manifest)
+    overlaid = manifest.laid_over(overlay)
+    parsed = _parse(overlaid, schemas)
+    if floors := _effort_floors(parsed):
+        parsed = _parse(overlaid.laid_over(floors), schemas)
+    schema = _carrying_knobs(parsed, manifest)
     table = NODE_MEMBERS.table
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = [n for n in schema.declared_nodes if n.kind is NodeKind.LLM]

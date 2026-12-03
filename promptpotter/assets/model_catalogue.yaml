@@ -23,6 +23,9 @@ models:
       refuses_efforts: [none]
       indistinct_efforts: []
       default_route: [Cerebras]
+  # HTTP 400 at `none`.
+  z-ai/glm-5.3-flash:
+    profile: {refuses_efforts: [none]}
   qwen/qwen3.7-flash:
     profile: {indistinct_efforts: [minimal, low, medium, high]}
   inclusionai/ling-3.0-flash:

@@ -31,7 +31,7 @@ function bar(
     label: node.label,
     node,
     reading: node.facts.reading,
-    openCells: [],
+    inFlight: false,
     overlap: null,
     verify: null,
     bench: null,
@@ -46,6 +46,7 @@ const ctx = (over: Partial<SeriesCtx> = {}): SeriesCtx => ({
   showOverlap: false,
   views: [],
   overlapBasis: null,
+  benchBasis: null,
   displayMetric: "fitness",
   ...over,
 });

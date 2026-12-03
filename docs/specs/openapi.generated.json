@@ -5317,30 +5317,20 @@
             "title": "Cut Round",
             "type": "integer"
           },
-          "direction": {
-            "$ref": "#/components/schemas/ForkDirection",
-            "description": "Which side of the cut the run continues on, measured or implied by `trigger`."
-          },
-          "issued_by": {
-            "description": "Who cut it, as its fork record names them.",
-            "title": "Issued By",
-            "type": "string"
-          },
           "parent": {
             "description": "The address of the cycle it branched from.",
             "title": "Parent",
             "type": "string"
           },
-          "trigger": {
-            "$ref": "#/components/schemas/ForkTrigger"
+          "said": {
+            "$ref": "#/components/schemas/Said",
+            "description": "The cut worded: `label` its trigger's and direction's glyphs (empty for none), `value` who steered it, `detail` where the line continues, each null where it says none."
           }
         },
         "required": [
           "parent",
           "cut_round",
-          "trigger",
-          "direction",
-          "issued_by"
+          "said"
         ],
         "title": "CycleSpawn",
         "type": "object"
@@ -7799,15 +7789,6 @@
         "title": "ForkCyclePayload",
         "type": "object"
       },
-      "ForkDirection": {
-        "description": "Which side of a cut the run CONTINUES on, the half a cut alone cannot say.",
-        "enum": [
-          "offshoot",
-          "supersede"
-        ],
-        "title": "ForkDirection",
-        "type": "string"
-      },
       "ForkPreviewBody": {
         "additionalProperties": false,
         "properties": {
@@ -7964,17 +7945,6 @@
         },
         "title": "ForkStart",
         "type": "object"
-      },
-      "ForkTrigger": {
-        "description": "One value per caller of :func:`cut_fork`.",
-        "enum": [
-          "operator_rewind",
-          "operator_steered",
-          "optimizer_rebase",
-          "scoring_divergence"
-        ],
-        "title": "ForkTrigger",
-        "type": "string"
       },
       "GeneSource": {
         "additionalProperties": false,
@@ -9641,34 +9611,14 @@
             "title": "Moved Up",
             "type": "integer"
           },
+          "top": {
+            "$ref": "#/components/schemas/Said",
+            "description": "The first by composite and by `lens_value`, worded by their labels; a first that does not stand (retired, or none ranked) reads as `NO_FIRST`."
+          },
           "top_changed": {
             "description": "The lens ranks another candidate first.",
             "title": "Top Changed",
             "type": "boolean"
-          },
-          "top_composite": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The address of the candidate ranked first by composite; null where that candidate is retired.",
-            "title": "Top Composite"
-          },
-          "top_lens": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The same, ranked by `lens_value`.",
-            "title": "Top Lens"
           },
           "unchanged": {
             "title": "Unchanged",
@@ -9676,9 +9626,8 @@
           }
         },
         "required": [
-          "top_composite",
-          "top_lens",
           "top_changed",
+          "top",
           "moved_up",
           "moved_down",
           "unchanged"
@@ -10045,13 +9994,10 @@
             ],
             "description": "The same, of its held-out bench pass."
           },
-          "open_cells": {
-            "description": "`LiveCandidate.open_cells`; empty on a closed round.",
-            "items": {
-              "type": "integer"
-            },
-            "title": "Open Cells",
-            "type": "array"
+          "in_flight": {
+            "description": "Whether a cell of it is out now (`LiveCandidate.open_cells`); false on a closed round.",
+            "title": "In Flight",
+            "type": "boolean"
           },
           "overlap": {
             "anyOf": [
@@ -10082,6 +10028,7 @@
         "required": [
           "reading",
           "address",
+          "in_flight",
           "verify",
           "bench",
           "overlap"
@@ -16129,6 +16076,11 @@
       "SampleRounds": {
         "additionalProperties": false,
         "properties": {
+          "in_every_round": {
+            "description": "Whether every measuring round measured it",
+            "title": "In Every Round",
+            "type": "boolean"
+          },
           "rounds": {
             "description": "How many of the measuring rounds measured it",
             "title": "Rounds",
@@ -16141,7 +16093,8 @@
         },
         "required": [
           "sample_id",
-          "rounds"
+          "rounds",
+          "in_every_round"
         ],
         "title": "SampleRounds",
         "type": "object"
@@ -16391,6 +16344,18 @@
               }
             ]
           },
+          "bench_line_n": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The rows the line's bench passes send, where they all send one count; null where none ran or they differ.",
+            "title": "Bench Line N"
+          },
           "campaign_id": {
             "title": "Campaign Id",
             "type": "string"
@@ -16550,6 +16515,17 @@
             ],
             "description": "The arm a surface following the run shows (`_observed`); null before any arm exists."
           },
+          "overlap_line": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OverlapReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The newest overlap line that was read (its round's `panel_reading`) — the one set of cells its members' rates may be set side by side on; served whole, `rounds` elided or not."
+          },
           "overlap_line_n": {
             "anyOf": [
               {
@@ -16559,20 +16535,8 @@
                 "type": "null"
               }
             ],
-            "description": "How many cells that line is read on — its round's origin panel, which every member drawn on it holds whole. Null with `overlap_line_round`.",
+            "description": "How many cells that line is read on — its round's origin panel, which every member drawn on it holds whole. Null with `overlap_line`.",
             "title": "Overlap Line N"
-          },
-          "overlap_line_round": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Which of `rounds` carries the newest overlap line that was read — the one set of cells its members' rates may be set side by side on.",
-            "title": "Overlap Line Round"
           },
           "overshot": {
             "anyOf": [
@@ -16718,8 +16682,9 @@
           "pausing_note",
           "skip_refusal",
           "stop",
-          "overlap_line_round",
+          "overlap_line",
           "overlap_line_n",
+          "bench_line_n",
           "composite_fitness_weights",
           "composite_fitness_anchors",
           "lookahead",
@@ -18713,7 +18678,6 @@
           "reproposes_known_failing_config",
           "hallucinated_node",
           "dropped_mandatory_placeholder",
-          "shots_without_demo_pool",
           "shot_not_in_demo_pool",
           "shot_repeated",
           "shots_over_cap",
