@@ -20,20 +20,14 @@ from promptpotter.infrastructure.store.layout import inner_sandboxes_dir
 
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
-        print(
-            "[e2e] usage: PROMPTPOTTER_HOME=<home> walk_world.py <source workspace>",
-            file=sys.stderr,
-        )
+        print("[e2e] usage: PROMPTPOTTER_HOME=<home> walk_world.py <source workspace>", file=sys.stderr)
         return 2
     source = Path(argv[0]).resolve() / PROJECTS_DIR
     home = Path(os.environ["PROMPTPOTTER_HOME"]).resolve()
     # The guard is the PATH: this home is deleted whole.
     tmp = Path(tempfile.gettempdir()).resolve()
     if home == tmp or not home.is_relative_to(tmp):
-        print(
-            f"[e2e] REFUSING to replace {home} — the walk world must live under {tmp}.",
-            file=sys.stderr,
-        )
+        print(f"[e2e] REFUSING to replace {home} — the walk world must live under {tmp}.", file=sys.stderr)
         return 2
     # A world is read only here, and a gate's `walk-world` build prunes every other world under the
     # clone's lock (`scripts/gate.py::_walk_world`): the copy holds that lock too, or inherits its
@@ -43,10 +37,7 @@ def main(argv: list[str]) -> int:
 
     queue_behind_siblings("a walk world's copy")
     if not source.is_dir():
-        print(
-            f"[e2e] no workspace at {source} — run `python scripts/gate.py --only walk-world`",
-            file=sys.stderr,
-        )
+        print(f"[e2e] no workspace at {source} — run `python scripts/gate.py --only walk-world`", file=sys.stderr)
         return 2
     if home.exists():
         rmtree_robust(home)

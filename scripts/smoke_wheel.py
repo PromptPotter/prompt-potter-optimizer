@@ -89,16 +89,10 @@ def main() -> int:
 
     from promptpotter.infrastructure.llm.pricing import cache_path
 
-    assert cache_path().is_relative_to(home_path), (
-        f"rates cache = {cache_path()}, expected under {home_path}"
-    )
+    assert cache_path().is_relative_to(home_path), f"rates cache = {cache_path()}, expected under {home_path}"
 
     from promptpotter.application.maintenance.landing import complete_registries
-    from promptpotter.application.optimizer_manifest import (
-        bench_choice,
-        checkin_manifest,
-        select_optimizer,
-    )
+    from promptpotter.application.optimizer_manifest import bench_choice, checkin_manifest, select_optimizer
 
     complete_registries()
     from promptpotter.application.maintenance.landing_key import landing_key
@@ -148,10 +142,9 @@ def main() -> int:
         from starlette.routing import Mount
 
         # The mount itself, never a name: `main.py`'s mounts carry none.
-        assert any(
-            isinstance(r, Mount) and r.path == "" and isinstance(r.app, StaticFiles)
-            for r in app.routes
-        ), "index.html is present but nothing mounted it at /"
+        assert any(isinstance(r, Mount) and r.path == "" and isinstance(r.app, StaticFiles) for r in app.routes), (
+            "index.html is present but nothing mounted it at /"
+        )
 
     # The uvicorn a deploy runs, never an in-process ASGI client: the lifespan runs too.
     port = _free_port()

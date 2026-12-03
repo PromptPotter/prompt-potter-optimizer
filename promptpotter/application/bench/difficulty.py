@@ -89,13 +89,7 @@ class JudgingRuler(NamedTuple):
 
 
 def judging_ruler(
-    store: RulerStore,
-    scope: RulerScope,
-    reach: RulerReach,
-    judged: Collection[str],
-    *,
-    objective_id: str,
-    n_min: int,
+    store: RulerStore, scope: RulerScope, reach: RulerReach, judged: Collection[str], *, objective_id: str, n_min: int
 ) -> JudgingRuler:
     """The ONE anchoring fit: the tenant ruler within *reach* less every row of *judged*, the
     parent line, so no election reads a δ the individual it judges against moved."""
@@ -104,15 +98,7 @@ def judging_ruler(
     held = [Observation(a, key, y) for a, key, y in rows if a not in excluded]
     key = ("judging_ruler", store.path, scope, reach, excluded, n_min)
     # A version is a prefix of an append-only file, so its fit never moves under the key.
-    ruler = (
-        derived(
-            key,
-            sig=reach.version,
-            compute=lambda: calibrate_delta_ruler(held, n_min),
-        )
-        if held
-        else None
-    )
+    ruler = derived(key, sig=reach.version, compute=lambda: calibrate_delta_ruler(held, n_min)) if held else None
     stamp = RulerStamp(
         id=ruler.anchor_id if ruler is not None else flat_ruler_id(objective_id),
         version=reach.version,
@@ -125,34 +111,21 @@ def judging_ruler(
 
 def restamped(store: RulerStore, stamp: RulerStamp, *, n_min: int) -> JudgingRuler:
     """The scale a banked reading was taken on, re-fit off its stamp."""
-    return judging_ruler(
-        store,
-        stamp.scope,
-        stamp.reach,
-        stamp.excluded,
-        objective_id=stamp.scope.scorer,
-        n_min=n_min,
-    )
+    return judging_ruler(store, stamp.scope, stamp.reach, stamp.excluded, objective_id=stamp.scope.scorer, n_min=n_min)
 
 
 def session_ruler_scope(session: Session) -> RulerScope:
     return RulerScope(scorer=session.scoring.scorer.id, dataset=session.measured_dataset)
 
 
-def ruler_rows(
-    stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted: frozenset[str]
-) -> list[RulerRow]:
+def ruler_rows(stores: Stores, sheets: Iterable[tuple[str, CellSheet]], admitted: frozenset[str]) -> list[RulerRow]:
     """A grade-A row on a search cell, by the archive address that answered it: a bench row and a
     replay of a weaker grade reach no ruler."""
     out: list[RulerRow] = []
     for address, sheet in sheets:
         for cell in sheet.scoreable:
             filed = None if cell.facts.answer is None else stores.archive.answer(cell.facts.answer)
-            if (
-                filed is not None
-                and cell.key in admitted
-                and meets_grade(filed.provenance, _RULER_GRADE)
-            ):
+            if filed is not None and cell.key in admitted and meets_grade(filed.provenance, _RULER_GRADE):
                 out.append((address, cell.key, graded_response(cell)))
     return out
 
@@ -203,11 +176,7 @@ class DifficultyView:
         round bought (`Round.closed_rows`) reaches the next round's draw and θ."""
         session = self.session
         assert session.campaign_id, "an election runs inside a campaign"
-        sheets = [
-            (arm.config_key, rr.closed_rows(key))
-            for key, arm in rr.arms.items()
-            if isinstance(arm, Concluded)
-        ]
+        sheets = [(arm.config_key, rr.closed_rows(key)) for key, arm in rr.arms.items() if isinstance(arm, Concluded)]
         session.store.ruler.fold(
             session_ruler_scope(session),
             ruler_rows(session.store, sheets, session.drawn.admitted_keys),
@@ -218,30 +187,18 @@ class DifficultyView:
     def level_series(self, lines: Sequence[Sequence[Round]]) -> list[LevelSeries]:
         session = self.session
         return level_series_of(
-            session.store.ruler,
-            session_ruler_scope(session),
-            ruler_clock(session),
-            lines,
-            n_min=self.n_min,
+            session.store.ruler, session_ruler_scope(session), ruler_clock(session), lines, n_min=self.n_min
         )
 
 
 def level_series_of(
-    store: RulerStore,
-    scope: RulerScope,
-    reach: RulerReach,
-    lines: Sequence[Sequence[Round]],
-    *,
-    n_min: int,
+    store: RulerStore, scope: RulerScope, reach: RulerReach, lines: Sequence[Sequence[Round]], *, n_min: int
 ) -> list[LevelSeries]:
     """ONE fit less every line's parents, so lines' levels sum; each level caveats on its own cells."""
     judged = frozenset(a for rounds in lines for a in parent_line(rounds))
     scale = judging_ruler(store, scope, reach, judged, objective_id=scope.scorer, n_min=n_min)
     return [
-        LevelSeries(
-            stamp=scale.stamp,
-            levels={rnd: scale.frontier(sheets[i]) for rnd, i in ended.items()},
-        )
+        LevelSeries(stamp=scale.stamp, levels={rnd: scale.frontier(sheets[i]) for rnd, i in ended.items()})
         for ended, sheets in map(_ended_on, lines)
     ]
 
@@ -273,9 +230,7 @@ def ruler_clock(session: Session) -> RulerReach:
             assert_never(scope)
 
 
-def _session_ruler(
-    session: Session, reach: RulerReach, judged: Collection[str], n_min: int
-) -> JudgingRuler:
+def _session_ruler(session: Session, reach: RulerReach, judged: Collection[str], n_min: int) -> JudgingRuler:
     return judging_ruler(
         session.store.ruler,
         session_ruler_scope(session),

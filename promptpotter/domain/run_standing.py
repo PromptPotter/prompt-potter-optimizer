@@ -113,9 +113,7 @@ class LineStep(NamedTuple):
 
 def best_line(rounds: Sequence[Round]) -> list[LineStep]:
     """The declared picks, never a high-water of each round's composite: those sat different rows."""
-    individuals = {
-        head.individual.id: head.individual for rr in rounds if (head := rr.head) is not None
-    }
+    individuals = {head.individual.id: head.individual for rr in rounds if (head := rr.head) is not None}
     return [LineStep(arm=arm, opt_sp=individuals[arm.key]) for arm in pick_line(rounds)]
 
 
@@ -139,9 +137,7 @@ def round_clocks(rounds: Sequence[Round]) -> RoundClocks:
         return next((r.round for r in rounds if holds(r)), None)
 
     return RoundClocks(
-        rounds_to_separable=first(
-            lambda r: r.origin_panel.reading.advance is RoundAdvance.ADVANCED
-        ),
+        rounds_to_separable=first(lambda r: r.origin_panel.reading.advance is RoundAdvance.ADVANCED),
         rounds_to_improved=first(lambda r: r.improved),
     )
 
@@ -161,11 +157,7 @@ def line_reference(rounds: Sequence[Round], *, origin: ArmKey) -> RoundArm:
 
 
 def declared_selection[R: Round](rounds: Sequence[R]) -> R:
-    return next(
-        rr
-        for rr in reversed(rounds)
-        if rr.election is not None and rr.election.selected is not None
-    )
+    return next(rr for rr in reversed(rounds) if rr.election is not None and rr.election.selected is not None)
 
 
 class LineOutlay(FrozenModel):
@@ -204,14 +196,9 @@ class Climb(NamedTuple):
     @property
     def line(self) -> str:
         """The lead line: who, both lifts as named, every rate (an absent one as `—` with its reason)."""
-        previous = (
-            ""
-            if self.vs_previous_pick is None
-            else f", {self.vs_previous_pick} {self.over_previous_pick}"
-        )
+        previous = "" if self.vs_previous_pick is None else f", {self.vs_previous_pick} {self.over_previous_pick}"
         return f"{self.candidate}: {self.lift} {self.over_origin}{previous} · " + " · ".join(
-            f"— {rate.per} ({rate.sub})" if rate.value is None else f"{rate.value} {rate.per}"
-            for rate in self.rates
+            f"— {rate.per} ({rate.sub})" if rate.value is None else f"{rate.value} {rate.per}" for rate in self.rates
         )
 
 
@@ -231,20 +218,14 @@ def _climb(standing: RunStanding) -> Climb | None:
         assert usd is not None, "a lift priced per dollar names what the search incurred"
         searched = f"{usd_text(usd)} of search"
     previous = standing.vs_previous_pick
-    over = (
-        previous.headline if previous is not None and previous.state is ReadingState.READ else None
-    )
+    over = previous.headline if previous is not None and previous.state is ReadingState.READ else None
     return Climb(
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
         over_origin=lift_versus("origin", pair.cell_set),
-        vs_previous_pick=None
-        if over is None
-        else lift_text(over.estimate.value, over.measurand.unit),
+        vs_previous_pick=None if over is None else lift_text(over.estimate.value, over.measurand.unit),
         over_previous_pick=(
-            None
-            if previous is None or over is None
-            else lift_versus("previous pick", previous.cell_set)
+            None if previous is None or over is None else lift_versus("previous pick", previous.cell_set)
         ),
         measurand=headline.measurand.key,
         rates=[
@@ -307,9 +288,7 @@ class RunStanding(FrozenModel):
         "itself where the previous pick is C0. Null while the selection is the origin, or where "
         "that reading pairs no such two."
     )
-    rounds_closed: int = Field(
-        description="Rounds closed AFTER the origin — the unit a rounds cap counts."
-    )
+    rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(
         description="Of those, how many PROMOTED an arm. A bare point estimate (lift > 0, no "
         "interval), so it is the promotion clock and never a result; read `advanced`."
@@ -397,9 +376,7 @@ class RunStanding(FrozenModel):
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
             reelection=next(
-                rr.election.reelection
-                for rr in reversed(rounds)
-                if rr.election and rr.election.selected == chosen
+                rr.election.reelection for rr in reversed(rounds) if rr.election and rr.election.selected == chosen
             ),
             changes=""
             if vs_origin.state is ReadingState.SAME_INDIVIDUAL
@@ -408,9 +385,7 @@ class RunStanding(FrozenModel):
             vs_previous_pick=vs_previous_pick,
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
-            advanced=sum(
-                1 for rr in after_origin if rr.origin_panel.reading.advance is RoundAdvance.ADVANCED
-            ),
+            advanced=sum(1 for rr in after_origin if rr.origin_panel.reading.advance is RoundAdvance.ADVANCED),
             candidates_tested=sum(rr.candidates_scored for rr in after_origin),
             search_usd=outlay.search_usd,
             worked_s=outlay.worked_s,
@@ -431,9 +406,7 @@ def walked_position(rounds: Sequence[Round], key: ArmKey) -> ArmPosition | None:
         (
             arm.position
             for rr in reversed(rounds)
-            if (arm := rr.arms.get(key)) is not None
-            and arm.position is not None
-            and arm.role.is_proposal
+            if (arm := rr.arms.get(key)) is not None and arm.position is not None and arm.role.is_proposal
         ),
         None,
     )

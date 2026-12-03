@@ -49,10 +49,7 @@ def _imports(path: Path, parsed: ast.Module) -> list[tuple[set[str], bool]]:
     importer = _module_name(path.resolve().relative_to(root).as_posix())
     home = importer if path.name == "__init__.py" else importer.rpartition(".")[0]
     modules = package_modules(root)
-    return [
-        ({modules[n] for n in names if n in modules}, typed)
-        for names, typed in _named(parsed, home)
-    ]
+    return [({modules[n] for n in names if n in modules}, typed) for names, typed in _named(parsed, home)]
 
 
 def package_imports(path: Path) -> set[str]:
@@ -84,9 +81,7 @@ def _named(parsed: ast.Module, home: str) -> list[tuple[list[str], bool]]:
             found.append((names, typed))
         for field, value in ast.iter_fields(sub):
             if isinstance(value, list):
-                inner = typed or (
-                    field == "body" and isinstance(sub, ast.If) and _is_type_checking(sub.test)
-                )
+                inner = typed or (field == "body" and isinstance(sub, ast.If) and _is_type_checking(sub.test))
                 todo.extend(
                     (child, inner)
                     for child in value

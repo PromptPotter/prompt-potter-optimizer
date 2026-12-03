@@ -64,18 +64,9 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import parse_cycle_start
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.cycle_reads import feed_versions, open_family_ray
-from promptpotter.application.evidence.comparison import (
-    ComparabilityReason,
-    comparability,
-    replicates,
-)
+from promptpotter.application.evidence.comparison import ComparabilityReason, comparability, replicates
 from promptpotter.application.evidence.grid import levels_by_subject
-from promptpotter.application.evidence.metric_catalogue import (
-    MetricSpec,
-    merge_cells,
-    resolve_metric,
-    scale_refusal,
-)
+from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells, resolve_metric, scale_refusal
 from promptpotter.application.evidence.read import select_evidence
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.hierarchy_listing import candidate_lines, list_hierarchy
@@ -120,17 +111,8 @@ from promptpotter.application.optimizers.race import (
     PairedTCut,
     PoBBCheck,
 )
-from promptpotter.application.optimizers.row_policy import (
-    FieldRead,
-    RowGround,
-    RowKnobs,
-    send_rows,
-)
-from promptpotter.application.pipeline_resolve import (
-    cycle_config,
-    drawn_partition,
-    permitted_narrowing,
-)
+from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, permitted_narrowing
 from promptpotter.application.read_params import (
     CycleDashboardParams,
     DatasetCellsParams,
@@ -139,11 +121,7 @@ from promptpotter.application.read_params import (
     HierarchySubtreeParams,
 )
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
-from promptpotter.application.scoring.paired import (
-    RoundPairs,
-    grade_measurands,
-    origin_floor,
-)
+from promptpotter.application.scoring.paired import RoundPairs, grade_measurands, origin_floor
 from promptpotter.application.scoring.race_protocol import View, WalkView
 from promptpotter.application.scoring.turns import Turn
 from promptpotter.application.served_dashboard import ServedDashboard, served_dashboard
@@ -154,29 +132,13 @@ from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import ARM_END_INFO, ArmPosition, Measured, arm_name
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import (
-    CycleConfig,
-)
+from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_kinds import MINT_FRESH, Door
-from promptpotter.domain.command_payloads import (
-    DeleteCampaignPayload,
-    ForkCyclePayload,
-    ForkStart,
-    StartRunPayload,
-)
+from promptpotter.domain.command_payloads import DeleteCampaignPayload, ForkCyclePayload, ForkStart, StartRunPayload
 from promptpotter.domain.crowning_bar import CrowningBar
 from promptpotter.domain.cycle_index import LineOwners, line_owners
-from promptpotter.domain.cycle_paths import (
-    CycleDir,
-    CycleHop,
-    Subject,
-)
-from promptpotter.domain.cycle_state import (
-    CYCLE_FACTS,
-    RESUMED_FROM_ROUND,
-    WALKED_ANSWERS,
-    CycleState,
-)
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, Subject
+from promptpotter.domain.cycle_state import CYCLE_FACTS, RESUMED_FROM_ROUND, WALKED_ANSWERS, CycleState
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec, ForkTrigger
 from promptpotter.domain.hierarchy import (
@@ -258,18 +220,8 @@ from promptpotter.infrastructure.store.layout import (
     inner_sandboxes_dir,
     sandbox_owner_path,
 )
-from promptpotter.infrastructure.store.measurement_archive import (
-    ArchiveFile,
-    MeasurementArchive,
-    ReplayFeed,
-    standing,
-)
-from promptpotter.infrastructure.store.read_model import (
-    LedgerIndex,
-    Moment,
-    Projection,
-    ledger_line,
-)
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive, ReplayFeed, standing
+from promptpotter.infrastructure.store.read_model import LedgerIndex, Moment, Projection, ledger_line
 from promptpotter.infrastructure.store.session_pointer import read_active_pointer
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.main import potter_error_handler
@@ -298,9 +250,7 @@ _CAMPAIGN = "testds__20260101-000000"
 def test_a_full_chain_answer_never_replays_across_a_later_nodes_change(tmp_path: Path) -> None:
     archive = MeasurementArchive(tmp_path / "cells")
     # Filed LAST on purpose: wrongly served, it is the cell's most recent and no answer hides it.
-    chain: NodeChain = [
-        (n, NodeCall()) for n in ("l1_generate", "l1_critique", "l2_context", "l3_plan")
-    ]
+    chain: NodeChain = [(n, NodeCall()) for n in ("l1_generate", "l1_critique", "l2_context", "l3_plan")]
     for predicted, terminal in (("short_circuit", "l1_critique"), ("full_chain", "l3_plan")):
         filed(
             archive,
@@ -331,16 +281,12 @@ def test_a_grade_c_answer_never_replays(tmp_path: Path) -> None:
         row = archive_row(f"q_{name}", predicted="p", pipeline_data={"terminal_node": terminal})
         filed(archive, [row], filed_under(dataset_hash=dataset_hash), grade=grade)
     reusable = ReplayFeed(archive, LLM_ONLY).advance()
-    assert {b.cell.query for b in reusable.values()} == {
-        "q_clean",
-        "q_aime_14",
-        "q_justlogic_14",
-    }, "a grade-C answer was replayed"
+    assert {b.cell.query for b in reusable.values()} == {"q_clean", "q_aime_14", "q_justlogic_14"}, (
+        "a grade-C answer was replayed"
+    )
 
 
-def test_a_later_rescore_or_remeasure_never_displaces_the_answer_measured_first(
-    tmp_path: Path,
-) -> None:
+def test_a_later_rescore_or_remeasure_never_displaces_the_answer_measured_first(tmp_path: Path) -> None:
     # A diagnostic rescore files grade B, a remeasure grade A: neither is the answer a run paid for.
     archive = MeasurementArchive(tmp_path / "cells")
     feed = ReplayFeed(archive, LLM_ONLY)
@@ -353,9 +299,7 @@ def test_a_later_rescore_or_remeasure_never_displaces_the_answer_measured_first(
         )
 
 
-def test_a_cell_replays_on_its_samples_content_at_the_slot_of_whichever_bank_holds_it(
-    tmp_path: Path,
-) -> None:
+def test_a_cell_replays_on_its_samples_content_at_the_slot_of_whichever_bank_holds_it(tmp_path: Path) -> None:
     archive = MeasurementArchive(tmp_path / "cells")
     row = archive_row("q_aime_14", predicted="p", pipeline_data={"terminal_node": "llm_only"})
     filed(archive, [row])
@@ -440,9 +384,7 @@ def test_a_keyed_lock_file_remade_at_its_path_reads_its_names_anew(tmp_path: Pat
 
 # The `score:F` lens moves the formula alone: the fork's origin replays what its parent paid.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_would(
-    world: World, line: Shared
-) -> None:
+def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_would(world: World, line: Shared) -> None:
     adopted, (hop, banked_by) = world.adopt(line), line.made
     branch = closed_round(adopted.stores, hop, 1, banked_by, moment=None)
     assert branch is not None and branch.election is not None
@@ -451,15 +393,9 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     lens = ConfigOverrides(scoring={"per_cell": "0.5 * fitness + 0.25"})
     start = ForkStart(config_overrides=lens)
     # Round 0 is what the facts read: the fork walks no further.
-    fork = asyncio.run(
-        adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0))
-    )
+    fork = asyncio.run(adopted.fork(hop, 1, candidate_id=str(key), start=start, budget=Budget(rounds=0)))
     read_by = fork.session.scoring.scorer
-    walked = [
-        rec.result
-        for rec in adopted.records(fork.hop)
-        if isinstance(rec, SampleScoredRecord) and rec.round == 0
-    ]
+    walked = [rec.result for rec in adopted.records(fork.hop) if isinstance(rec, SampleScoredRecord) and rec.round == 0]
     assert walked and all(c.facts.cached and c.facts.answer in paid for c in walked), (
         "guard: the fork's origin bought an answer its parent had paid for"
     )
@@ -476,9 +412,7 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     )
     every = frozenset(worth)
     ruled = ruler_rows(adopted.stores, [("x", read_by.graded(walked))], every)
-    assert {k: y for _, k, y in ruled} == pytest.approx(worth), (
-        "the ruler read the banked formula's grades"
-    )
+    assert {k: y for _, k, y in ruled} == pytest.approx(worth), "the ruler read the banked formula's grades"
 
 
 # 2. The archive on disk
@@ -499,16 +433,12 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
         row = MeasuredCell.from_wire({"sample_key": "k1", "predicted": said, **facts})
         refs += [
             ref
-            for _, ref, _ in filed(
-                archive, [row], filed_under(configs, "kept"), created_at=f"2026-05-19T00:{at:02}"
-            )
+            for _, ref, _ in filed(archive, [row], filed_under(configs, "kept"), created_at=f"2026-05-19T00:{at:02}")
         ]
     assert len(set(refs)) == 4
     held = archive.population(entry)
     assert [a.cell.predicted for a in held] == ["first", "second", "ERROR"], "an answer was dropped"
-    assert standing(held)["k1"].cell.predicted == "second", (
-        "an errored answer stood over a graded one"
-    )
+    assert standing(held)["k1"].cell.predicted == "second", "an errored answer stood over a graded one"
     described = {e.config_key for e in archive.list_all(dataset_hash="kept")}
     assert described == {config_key(LLM_ONLY), config_key(other)}
     with pytest.raises(ValueError, match="no archive address"):
@@ -555,9 +485,7 @@ def _a_run_appending(stores: Stores) -> Iterator[None]:
         run.wait()
 
 
-def test_a_reindex_beside_a_run_in_another_process_refuses_until_it_ends(
-    built_stores: Stores,
-) -> None:
+def test_a_reindex_beside_a_run_in_another_process_refuses_until_it_ends(built_stores: Stores) -> None:
     """A row the run lands mid-rewrite lands in no index: its writer is asked, never raced."""
     with _a_run_appending(built_stores), pytest.raises(ConflictError) as refused:
         reindex_measurement_archive(built_stores)
@@ -583,9 +511,7 @@ def test_a_reclaim_deletes_nothing_while_a_run_appends_and_only_what_its_plan_na
     assert (plan.rows_moved, archive.population(whole)) == (2, before), "a dry run deleted"
     done = reclaim_dataset(built_stores, dataset="compacted", apply=True)
     assert (done.files_touched, done.rows_moved) == (plan.files_touched, plan.rows_moved)
-    assert (
-        archive.population(whole) == [] and archive.list_all(dataset_hash=whole.dataset_hash) == []
-    )
+    assert archive.population(whole) == [] and archive.list_all(dataset_hash=whole.dataset_hash) == []
     assert archive.keys(ArchiveFile.CELLS) == [], "a reclaim left the cell file it emptied"
     assert archive_datasets(built_stores).labels == [], "the control offers a dataset it emptied"
 
@@ -602,11 +528,7 @@ def test_a_reader_tailing_a_cell_file_rewritten_under_it_skips_no_answer(
 
     def _bank(sid: int, dataset_hash: str = "reidx", via: MeasurementArchive = archive) -> None:
         cell = MeasuredCell.from_wire(
-            {
-                "sample_key": f"k{sid}",
-                "predicted": "p",
-                "pipeline_data": {"reasoning_trace": "T" * 400},
-            }
+            {"sample_key": f"k{sid}", "predicted": "p", "pipeline_data": {"reasoning_trace": "T" * 400}}
         )
         filed(via, [cell], filed_under(tailed, dataset_hash))
 
@@ -654,21 +576,15 @@ def test_four_writers_on_one_file_at_once_keep_every_row(built_stores: Stores) -
     # `append_jsonl`, taken on a fresh handle per append.
     racing = built_stores.archive.base_dir / "racing.jsonl"
     writers = [
-        threading.Thread(
-            target=lambda w=w: [append_jsonl(racing, {"w": w, "n": n}) for n in range(50)]
-        )
+        threading.Thread(target=lambda w=w: [append_jsonl(racing, {"w": w, "n": n}) for n in range(50)])
         for w in range(4)
     ]
     for writer in writers:
         writer.start()
     for writer in writers:
         writer.join()
-    landed = sorted(
-        (row["w"], row["n"]) for row in map(json.loads, racing.read_bytes().splitlines())
-    )
-    assert landed == [(w, n) for w in range(4) for n in range(50)], (
-        "a concurrent append overwrote another writer's row"
-    )
+    landed = sorted((row["w"], row["n"]) for row in map(json.loads, racing.read_bytes().splitlines()))
+    assert landed == [(w, n) for w in range(4) for n in range(50)], "a concurrent append overwrote another writer's row"
 
 
 class _Compacted(NamedTuple):
@@ -709,9 +625,7 @@ def compacted_rows(built_stores: Stores) -> _Compacted:
     return _Compacted(compacted, compacted_bank, compacted_refs, whole)
 
 
-def test_a_cell_file_rewritten_to_its_size_in_one_tick_moves_its_signature(
-    built_stores: Stores,
-) -> None:
+def test_a_cell_file_rewritten_to_its_size_in_one_tick_moves_its_signature(built_stores: Stores) -> None:
     # A graded population is cached on it: a shared version serves the grades of the rows replaced.
     archive, key = built_stores.archive, "0" * ADDRESS_HEX
     path = archive.cell_path(key)
@@ -724,9 +638,7 @@ def test_a_cell_file_rewritten_to_its_size_in_one_tick_moves_its_signature(
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_compaction_round_trips_every_field_it_moved(
-    built_stores: Stores, compacted_rows: _Compacted
-) -> None:
+def test_compaction_round_trips_every_field_it_moved(built_stores: Stores, compacted_rows: _Compacted) -> None:
     archive, whole = built_stores.archive, compacted_rows.whole
     before = archive.population(whole)
     assert len(before) == 2 and not any(answer.compaction for answer in before)
@@ -742,9 +654,7 @@ def test_compaction_round_trips_every_field_it_moved(
     assert hot.pipeline.result_ranking == (1, 2, 3)
     assert all(answer.compaction for answer in mid)
     moved_back = restore_measurement_archive(built_stores, dataset="compacted", apply=True)
-    assert (moved_back.files_touched, moved_back.notes) == (1, ()), (
-        "a clean restore refuses no file"
-    )
+    assert (moved_back.files_touched, moved_back.notes) == (1, ()), "a clean restore refuses no file"
     assert archive.population(whole) == before, "a restore did not return every moved field"
 
 
@@ -752,9 +662,7 @@ def _remembered_at(stores: Stores, scope: ArmOf, bank: Bank) -> set[str]:
     """Every answer a population read under the arm's *scope* holds."""
     with scoped(memory=scope):
         return {
-            answer.answer
-            for entry in list_populations(stores, bank)
-            for answer in load_population(stores, entry, bank)
+            answer.answer for entry in list_populations(stores, bank) for answer in load_population(stores, entry, bank)
         }
 
 
@@ -781,18 +689,14 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
         key = branch.election.ended_on
         bank = stores.tenant_datasets.labelled(DATASET)
         assert bank is not None
-        before = _remembered_at(
-            stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank
-        )
+        before = _remembered_at(stores, ArmOf(CampaignWalks(stores.campaigns, hop.campaign_id), ruler_version=0), bank)
         # Round 0 each: the facts read the origin's walk off round 1's crown, never a later round's.
         one = Budget(rounds=0)
         unmodified = await world.fork(hop, 1, candidate_id=str(key), start=ForkStart(), budget=one)
         # An edited origin re-measures, so the fork walks answers no cycle before it walked.
         [(node, prompt)] = list(branch.arms[key].individual.prompts.items())[:1]
         field, text = next(iter(prompt.fields.items()))
-        edited = {
-            node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})
-        }
+        edited = {node: prompt.model_copy(update={"fields": {**prompt.fields, field: f"{text} Anew."}})}
         start = ForkStart(origin_prompts=edited)
         steered = await world.fork(hop, 1, candidate_id=str(key), start=start, budget=one)
         paid = {cell.facts.answer for cell in branch.rows(key)}
@@ -804,18 +708,14 @@ def origin_forks(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shar
 # Its foreign answers are the `--controlled` leg's (`offline_run.py::run_controlled`): no arm's
 # memory reads one. Here, the fence is its campaign's walks as memory is read, never as it opened.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_controlled_arm_remembers_only_the_answers_its_campaign_walked(
-    world: World, origin_forks: Shared
-) -> None:
+def test_a_controlled_arm_remembers_only_the_answers_its_campaign_walked(world: World, origin_forks: Shared) -> None:
     stores, forks = world.adopt(origin_forks).stores, origin_forks.made
     bank = stores.tenant_datasets.labelled(DATASET)
     assert bank is not None
     walks = CampaignWalks(stores.campaigns, forks.hop.campaign_id)
     arm = ArmOf(walks, ruler_version=0)
     after = _remembered_at(stores, arm, bank)
-    assert forks.before < after, (
-        "a cycle the campaign forked after the arm's scope opened is not its own"
-    )
+    assert forks.before < after, "a cycle the campaign forked after the arm's scope opened is not its own"
     assert after <= walks.read(WALKED_ANSWERS), "the arm remembers an answer it never walked"
     with scoped(memory=arm):
         assert sample_fold_rows(stores, dataset_hash=bank.dataset_hash) == [], (
@@ -878,10 +778,9 @@ def test_a_relabel_or_a_recut_moves_a_name_and_every_paid_answer_reads_on(
     renamed = built_stores.tenant_datasets.labelled("compacted-renamed")
     assert renamed == compacted_bank
     replays = ReplayFeed(archive, compacted).advance()
-    assert {s.id for s in renamed.samples if s.key in replays} == {
-        0,
-        1,
-    }, "a cell filed under the bank stopped replaying once its name moved"
+    assert {s.id for s in renamed.samples if s.key in replays} == {0, 1}, (
+        "a cell filed under the bank stopped replaying once its name moved"
+    )
 
     # A re-cut drops q1 and moves q2: an old answer opens at its own bank's slot, and a holdout
     # read under the old bank stays spent under the new one.
@@ -890,9 +789,7 @@ def test_a_relabel_or_a_recut_moves_a_name_and_every_paid_answer_reads_on(
     built_stores.tenant_datasets.put_bank(recut)
     built_stores.tenant_datasets.relabel("compacted-renamed", recut.dataset_hash)
     opened = open_cell(built_stores, compacted_refs[q1.query])
-    assert opened.position == compacted_bank.position_of[q1.key], (
-        "an old answer opened at another bank's slot"
-    )
+    assert opened.position == compacted_bank.position_of[q1.key], "an old answer opened at another bank's slot"
     assert bench_reads(built_stores, bank=recut, sample_keys=frozenset({q2.key})) == 0, "guard"
     filed(
         archive,
@@ -931,9 +828,7 @@ async def test_a_deleted_campaigns_cells_stay_the_memory_of_the_next_campaign_on
     )
     assert not stores.campaigns.campaign_root_dir(a.campaign_id).exists(), "guard"
     b = await adopted.minted(rows=32)
-    assert held <= memory(b.campaign_id, bank), (
-        "a deleted campaign took its cells out of the archive's memory"
-    )
+    assert held <= memory(b.campaign_id, bank), "a deleted campaign took its cells out of the archive's memory"
 
 
 # 3. Replayed decisions, and forks
@@ -981,28 +876,19 @@ def _round(cells: dict[ArmKey, CellSheet], **kw: Any) -> Round:
     )
 
 
-def _minted(
-    stores: Stores, offline: Router, tmp_path: Path, name: str = "world"
-) -> tuple[CycleHop, CycleEventLog]:
+def _minted(stores: Stores, offline: Router, tmp_path: Path, name: str = "world") -> tuple[CycleHop, CycleEventLog]:
     """A campaign minted into *stores* by the world's real mint, no round run: its root cycle and
     the ledger a held handle appends to."""
     hop = asyncio.run(World(stores, offline, tmp_path / name).minted())
     return hop, CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(hop)))
 
 
-def _mint_sibling(
-    store: Any, parent: CycleHop, cycle_id: str, spec: ForkSpec, *, cut_round: int
-) -> CycleHop:
+def _mint_sibling(store: Any, parent: CycleHop, cycle_id: str, spec: ForkSpec, *, cut_round: int) -> CycleHop:
     """The mint record alone, cut at the parent's head: what `cut_fork` writes for a sibling."""
     child = parent.model_copy(update={"cycle_id": cycle_id})
     parent_dir = store.cycle_dir(parent)
     mint_fork(
-        store,
-        child,
-        parent_dir,
-        spec,
-        cut=CycleEventLog.open(CycleDir(parent_dir)).next_offset,
-        cut_round=cut_round,
+        store, child, parent_dir, spec, cut=CycleEventLog.open(CycleDir(parent_dir)).next_offset, cut_round=cut_round
     )
     return child
 
@@ -1015,9 +901,7 @@ _STEERED = ForkSpec(
 )
 
 
-def _writes_under(
-    stores: Stores, hop: CycleHop, held: CycleEventLog
-) -> dict[str, Callable[[], object]]:
+def _writes_under(stores: Stores, hop: CycleHop, held: CycleEventLog) -> dict[str, Callable[[], object]]:
     """Every way a write lands under a cycle: a held ledger handle, an index write, a lock."""
     layout = CycleLayout(stores.campaigns.cycle_dir(hop))
     return {
@@ -1035,19 +919,15 @@ def test_a_store_off_a_workspace_shape_is_refused(tmp_path: Path) -> None:
 
 
 def test_a_write_past_its_campaigns_delete_answers_not_found_and_makes_no_campaign_dir(
-    built_stores: Stores,
-    offline: Router,
-    tmp_path: Path,
+    built_stores: Stores, offline: Router, tmp_path: Path
 ) -> None:
     hop, held = _minted(built_stores, offline, tmp_path)
     assert built_stores.campaigns.delete_campaign(hop.campaign_id, keep_results=False)
     writes = _writes_under(built_stores, hop, held) | {
         "a fork mint": lambda: built_stores.campaigns.mint_cycle(
             hop.model_copy(update={"cycle_id": "c_fork"}),
-            CycleMintedRecord(
-                parent=f"../{hop.cycle_id}", forked_at_offset=0, cut_round=0, fork=_STEERED
-            ),
-        ),
+            CycleMintedRecord(parent=f"../{hop.cycle_id}", forked_at_offset=0, cut_round=0, fork=_STEERED),
+        )
     }
     for what, write in writes.items():
         with pytest.raises(NotFoundError):
@@ -1058,9 +938,7 @@ def test_a_write_past_its_campaigns_delete_answers_not_found_and_makes_no_campai
 
 
 def test_a_write_past_its_cycles_cleanup_answers_not_found_and_makes_no_cycle_dir(
-    built_stores: Stores,
-    offline: Router,
-    tmp_path: Path,
+    built_stores: Stores, offline: Router, tmp_path: Path
 ) -> None:
     root, _ = _minted(built_stores, offline, tmp_path)
     stub = _mint_sibling(built_stores.campaigns, root, "cycle_stub", _STEERED, cut_round=0)
@@ -1074,9 +952,7 @@ def test_a_write_past_its_cycles_cleanup_answers_not_found_and_makes_no_cycle_di
         )
 
 
-def test_a_draft_ledger_append_past_its_discard_answers_not_found_and_makes_no_draft_dir(
-    built_stores: Stores,
-) -> None:
+def test_a_draft_ledger_append_past_its_discard_answers_not_found_and_makes_no_draft_dir(built_stores: Stores) -> None:
     drafts, draft_id = built_stores.drafts, "d_0123456789abcdef"
     make_dirs(drafts.draft_dir(draft_id))
     held = CycleEventLog.open(CycleDir(drafts.draft_dir(draft_id)))
@@ -1245,14 +1121,9 @@ def test_a_write_refuses_only_a_campaign_or_cycle_by_its_place_never_a_dir_so_na
     beside = cut.campaigns.cycle_dir(next_door)
     datasets = stores.tenant_datasets
     writes: dict[str, tuple[Callable[[], object], bool]] = {
-        "a dataset named cycles": (
-            lambda: write_text(datasets.dataset_dir("cycles") / ".staged" / "f.md", ""),
-            False,
-        ),
+        "a dataset named cycles": (lambda: write_text(datasets.dataset_dir("cycles") / ".staged" / "f.md", ""), False),
         "a dataset slug projects/a/campaigns/b": (
-            lambda: write_text(
-                datasets.dataset_dir("projects/a/campaigns/b") / ".staged" / "f.md", ""
-            ),
+            lambda: write_text(datasets.dataset_dir("projects/a/campaigns/b") / ".staged" / "f.md", ""),
             False,
         ),
         "a root mint in a tenant named campaigns": (
@@ -1264,24 +1135,18 @@ def test_a_write_refuses_only_a_campaign_or_cycle_by_its_place_never_a_dir_so_na
             True,
         ),
         "an append through '..' into a deleted cycle": (
-            lambda: append_line(
-                beside / ".." / gone_cycle.cycle_id / ".runtime" / "l.jsonl", b"{}"
-            ),
+            lambda: append_line(beside / ".." / gone_cycle.cycle_id / ".runtime" / "l.jsonl", b"{}"),
             True,
         ),
     }
     assert {"a nested data root's first write": fresh} | {
         what: refused(write) for what, (write, _) in writes.items()
-    } == {"a nested data root's first write": False} | {
-        what: refuses for what, (_, refuses) in writes.items()
-    }
+    } == {"a nested data root's first write": False} | {what: refuses for what, (_, refuses) in writes.items()}
     assert not stores.campaigns.campaign_root_dir(gone_campaign.campaign_id).exists()
     assert not cut.campaigns.cycle_dir(gone_cycle).exists(), "a '..' re-made a deleted cycle"
 
 
-def test_a_write_under_a_level_that_stands_but_is_no_directory_raises_an_os_error(
-    tmp_path: Path,
-) -> None:
+def test_a_write_under_a_level_that_stands_but_is_no_directory_raises_an_os_error(tmp_path: Path) -> None:
     (tmp_path / "file").write_text("")
     absent = tmp_path / "absent"
     if sys.platform == "win32":  # a symlink needs a privilege there; a junction does not
@@ -1313,9 +1178,9 @@ _TEN = samples(10, "g")
 
 
 def _row_knobs(**bend: Any) -> RowKnobs:
-    return pobb_knobs(
-        row_choice="informative", refit="per_round", shape="per_candidate", dispatch="batch"
-    ).model_copy(update=bend)
+    return pobb_knobs(row_choice="informative", refit="per_round", shape="per_candidate", dispatch="batch").model_copy(
+        update=bend
+    )
 
 
 def test_each_walk_leads_with_the_row_its_theta_reads_most_and_loses_none() -> None:
@@ -1329,9 +1194,7 @@ def test_each_walk_leads_with_the_row_its_theta_reads_most_and_loses_none() -> N
     warm = _keyed_ruler(_TEN)
     # knobs, the fit, the ruler, the round's θ, c1's calls out → the slot each walk leads with, and
     # the slots a block of one row a walk sends each.
-    table: list[
-        tuple[dict[str, str], FieldRead[ArmKey] | None, DeltaRuler | None, int, int, Any]
-    ] = [
+    table: list[tuple[dict[str, str], FieldRead[ArmKey] | None, DeltaRuler | None, int, int, Any]] = [
         # `per_round` refit reads the parent's θ for every walk, never the field's.
         ({}, fit, warm, 0, 0, ((4, 4), ([4], [4]))),
         # `per_decision` under `per_candidate`: one shared θ set, so both answer the same rows.
@@ -1347,10 +1210,7 @@ def test_each_walk_leads_with_the_row_its_theta_reads_most_and_loses_none() -> N
         ({}, fit, None, 0, 0, ((0, 0), ([0], [0]))),
     ]
     for bend, read, ruler, theta, out, (led, sent) in table:
-        view = View(
-            {key: WalkView([], _TEN, out if key == walks[0] else 0, len(_TEN)) for key in walks},
-            opening=False,
-        )
+        view = View({key: WalkView([], _TEN, out if key == walks[0] else 0, len(_TEN)) for key in walks}, opening=False)
         ground: RowGround[ArmKey] = RowGround(ruler, float(theta), 4, 1, {})
         chosen = send_rows(view, {}, read, _row_knobs(**bend), ground)
         assert tuple(int(chosen.order[key][0].id) for key in walks) == led, (
@@ -1399,13 +1259,9 @@ def test_a_rolling_decision_sends_none_where_the_calls_out_can_settle_the_cut() 
         return {key: len(s) for key, s in send_rows(view, {}, read, knobs, ground).sends.items()}
 
     first = sent({name: out for name, (_, out, _) in table.items()})
-    assert first == {name: calls for name, (_, _, calls) in table.items()}, (
-        f"a rolling decision sent {first}"
-    )
+    assert first == {name: calls for name, (_, _, calls) in table.items()}, f"a rolling decision sent {first}"
     settled = sent({name: out + first[name] for name, (_, out, _) in table.items()})
-    assert settled == dict.fromkeys(table, 0), (
-        f"a decision whose calls out can settle every walk sent {settled}"
-    )
+    assert settled == dict.fromkeys(table, 0), f"a decision whose calls out can settle every walk sent {settled}"
 
 
 def test_the_round_names_the_row_choice_its_race_ran() -> None:
@@ -1439,9 +1295,7 @@ def _cut(
     walked: Mapping[ArmKey, CellSheet], parent: CellSheet, **knobs: Any
 ) -> tuple[dict[ArmKey, Any], EliminationCut | None]:
     """PoBB's check on *walked* beside the parent's prior, and the record a cut of `c1` files."""
-    check = PoBBCheck(
-        pobb_knobs(**knobs), n_min=4, ruler=_keyed_ruler(_TEN), parent=ArmKey("parent")
-    )
+    check = PoBBCheck(pobb_knobs(**knobs), n_min=4, ruler=_keyed_ruler(_TEN), parent=ArmKey("parent"))
     check.register_completed(parent, key=ArmKey("parent"))
     stops = check.check({ArmKey("parent"): parent, **walked}, {key: len(_TEN) for key in walked})
     stop = stops.get(ArmKey("c1"))
@@ -1466,14 +1320,12 @@ def test_a_cut_replays_on_the_cells_it_was_fit_on_and_on_its_rivals_grades() -> 
     assert cut.cells[ArmKey("c1")] == [_TEN[i].key for i in range(8) if i != 2]
     # The round banks the parent re-read on its cells beside the arm, as the loop files it.
     banked = {ArmKey("c1"): walked, ArmKey("parent"): parent}
-    assert (
-        replay_all_mismatches(_round(round=3, cells=banked), [decision(cut, True, node=None)]) == []
-    ), "the cut the live rule made is not the cut its own record replays"
+    assert replay_all_mismatches(_round(round=3, cells=banked), [decision(cut, True, node=None)]) == [], (
+        "the cut the live rule made is not the cut its own record replays"
+    )
     # A rival's re-grade reaches the replay: a parent that now misses every cell cuts nothing.
     regraded = {**banked, ArmKey("parent"): _graded_ten(dict.fromkeys(range(10), 0.0))}
-    [rival_moved] = replay_all_mismatches(
-        _round(round=3, cells=regraded), [decision(cut, True, node=None)]
-    )
+    [rival_moved] = replay_all_mismatches(_round(round=3, cells=regraded), [decision(cut, True, node=None)])
     assert rival_moved.current_outcome is False, "the replay read its rival's grades by value"
 
 
@@ -1491,10 +1343,9 @@ def test_a_per_round_cut_reads_rows_its_rivals_never_answered_and_its_record_rep
             continue
         assert set(cut.cells[ArmKey("c1")]) == {s.key for s in _TEN[:6]}, "the arm's cells moved"
         banked = {ArmKey("parent"): parent, **apart}
-        assert (
-            replay_all_mismatches(_round(round=3, cells=banked), [decision(cut, True, node=None)])
-            == []
-        ), "a per_round cut does not replay on its own record"
+        assert replay_all_mismatches(_round(round=3, cells=banked), [decision(cut, True, node=None)]) == [], (
+            "a per_round cut does not replay on its own record"
+        )
 
 
 def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() -> None:
@@ -1510,20 +1361,13 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         outscored_by=[bar_arm],
     )
     _, cut = _cut(
-        {unwalked: _graded_ten(dict.fromkeys(range(8), 0.0))},
-        _graded_ten(dict.fromkeys(range(10), 1.0)),
-        epsilon=0.30,
+        {unwalked: _graded_ten(dict.fromkeys(range(8), 0.0))}, _graded_ten(dict.fromkeys(range(10), 1.0)), epsilon=0.30
     )
     assert cut is not None, "guard: the check cut the arm"
     for inputs, recorded in (
         (cut, True),
         (paired, True),
-        (
-            MinibatchTested(
-                arm=unwalked, parent_id="p", parent_scores={"g0": 0.0}, sigma=0.0, sigma_prime=1.0
-            ),
-            True,
-        ),
+        (MinibatchTested(arm=unwalked, parent_id="p", parent_scores={"g0": 0.0}, sigma=0.0, sigma_prime=1.0), True),
         (
             RoundWinner(
                 arms=[unwalked],
@@ -1543,19 +1387,14 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         ),
         (PopulationKept(survivors=[unwalked], earlier={}), [unwalked]),
     ):
-        [gone] = replay_all_mismatches(
-            _round(round=3, cells={}),
-            [decision(inputs, recorded, node=None)],
-        )
+        [gone] = replay_all_mismatches(_round(round=3, cells={}), [decision(inputs, recorded, node=None)])
         assert gone.current_outcome in (False, None, [], [RoundEnding.HELD, None]), (
             f"{inputs.kind}: an absent arm's decision replayed"
         )
     # The reference's reading: each survivor on every cell it was read on, earlier rounds' included,
     # so an incumbent's deeper blocks outrank an offspring's one lucky block.
     chars = {"target_prompt_chars": 10}
-    lucky = sheet(
-        measurements([1.0, 1.0, 0.0, 0.0], sample_ids=[10, 11, 12, 13], pipeline_data=chars)
-    )
+    lucky = sheet(measurements([1.0, 1.0, 0.0, 0.0], sample_ids=[10, 11, 12, 13], pipeline_data=chars))
     rows = {unwalked: lucky, bar_arm: sheet(measurements([0.0] * 4, pipeline_data=chars))}
     for earlier, ranked in (
         ({bar_arm: {f"e{i}": 1.0 for i in range(8)}}, [bar_arm, unwalked]),
@@ -1589,9 +1428,7 @@ def _candidates(stores: Stores, hop: CycleHop) -> list[tuple[int, HierarchyCandi
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_rewind_retracts_every_election_close_and_crown_past_it_for_every_reader(
-    world: World, line: Shared
-) -> None:
+def test_a_rewind_retracts_every_election_close_and_crown_past_it_for_every_reader(world: World, line: Shared) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     crowned = stores.campaigns.standing_rounds(hop, moment=None).crowns
     assert len(crowned) > 1 and len(_selected(stores, hop)) == 1, "guard: a crown past the origin"
@@ -1600,12 +1437,8 @@ def test_a_rewind_retracts_every_election_close_and_crown_past_it_for_every_read
     assert list(stood.rounds) == list(stood.elections) == [0] and stood.crowns == {0: crowned[0]}, (
         "an election, close or crown stood past the rewind"
     )
-    assert len(_selected(stores, hop)) == 1, (
-        "the ledger, the subtree and the index disagree on the selection"
-    )
-    assert {rnd for rnd, _ in _candidates(stores, hop)} == {0}, (
-        "a candidate of a retracted round is still served"
-    )
+    assert len(_selected(stores, hop)) == 1, "the ledger, the subtree and the index disagree on the selection"
+    assert {rnd for rnd, _ in _candidates(stores, hop)} == {0}, "a candidate of a retracted round is still served"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -1624,9 +1457,7 @@ def test_a_resume_rewinding_that_halts_on_a_divergence_below_it_displaces_no_rou
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_resume_rewinding_enters_the_round_past_its_cut_on_its_init_and_its_final(
-    world: World, line: Shared
-) -> None:
+def test_a_resume_rewinding_enters_the_round_past_its_cut_on_its_init_and_its_final(world: World, line: Shared) -> None:
     adopted, (hop, _) = world.adopt(line), line.made
     closed = adopted.stores.campaigns.standing_rounds(hop, moment=None).last_closed
     assert closed is not None
@@ -1683,10 +1514,9 @@ def test_a_round_the_archive_lost_or_a_rewind_past_the_ledger_offers_a_resume_th
         for refused in (lost.value, past.value)
         for spelled in re.findall(r"`([^`]+)`", "".join(acts_line(Refusal.of(refused).next_acts)))
     ]
-    assert [(t.command, t.resume_from_round) for t in taken] == [
-        ("resume", last - 1),
-        ("resume", None),
-    ], "a lost round's act resumed past it, or an act was spelled in a flag the terminal lacks"
+    assert [(t.command, t.resume_from_round) for t in taken] == [("resume", last - 1), ("resume", None)], (
+        "a lost round's act resumed past it, or an act was spelled in a flag the terminal lacks"
+    )
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -1708,9 +1538,7 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk(world: World, line: Shar
         role=MeasurementRole.PANEL,
     )
     [rewind] = [
-        rec
-        for rec in adopted.records(hop)
-        if isinstance(rec, RoundEnteredRecord) and rec.rewound and rec.round == 1
+        rec for rec in adopted.records(hop) if isinstance(rec, RoundEnteredRecord) and rec.rewound and rec.round == 1
     ]
     folds.announce(walk)
     folds.basis = FoldBasis.of(scorer, pipeline_schema([]))
@@ -1720,9 +1548,7 @@ def test_a_reentered_rounds_arm_folds_only_its_new_walk(world: World, line: Shar
     with pytest.raises(LookupError):
         folds.take(cell)
     folds.announce(walk)
-    assert folds.fold(1, walk.arm) is None, (
-        "a re-announced arm folded the cells of the pass a rewind retracted"
-    )
+    assert folds.fold(1, walk.arm) is None, "a re-announced arm folded the cells of the pass a rewind retracted"
 
 
 # The data-root spec is what a survivor's migration is written against: it names the row's keys.
@@ -1747,26 +1573,19 @@ def test_every_key_an_archive_cell_holds_is_named_by_its_data_root_spec(line: Sh
 # A ten-minute wait beats 60 times; its line is said at its start and again only as its detail moves.
 def test_a_wait_is_said_once_and_again_only_where_what_it_says_moves() -> None:
     narration = Narration()
-    for row, details, said in (
-        (1, [None] * 60, 1),
-        (2, ["inner round 1"] * 30 + ["inner round 2"] * 30, 2),
-    ):
+    for row, details, said in ((1, [None] * 60, 1), (2, ["inner round 1"] * 30 + ["inner round 2"] * 30, 2)):
         beats = [
             CellBeatRecord(round=1, arm=None, position=row, elapsed_s=10.0 * n, detail=detail)
             for n, detail in enumerate(details, 1)
         ]
         lines = [narration.read(n, beat, {}, 1) for n, beat in enumerate(beats)]
-        assert sum(line is not None for line in lines) == said, (
-            f"row {row}: a beat said its wait again"
-        )
+        assert sum(line is not None for line in lines) == said, f"row {row}: a beat said its wait again"
     call = [LLMCallProgressRecord(call_id="c", node="l1", elapsed_s=10.0 * n) for n in range(1, 61)]
     assert sum(narration.read(n, beat, {}, 1) is not None for n, beat in enumerate(call)) == 1
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_an_uncrowned_rerun_of_a_rewound_round_never_takes_the_stand(
-    world: World, line: Shared
-) -> None:
+def test_an_uncrowned_rerun_of_a_rewound_round_never_takes_the_stand(world: World, line: Shared) -> None:
     adopted, (hop, _) = world.adopt(line), line.made
     crowned = adopted.stores.campaigns.standing_rounds(hop, moment=None).crowns
     rerun = max(crowned) + 1
@@ -1784,9 +1603,7 @@ def test_a_ledger_reminted_onto_its_freed_inode_grown_past_the_old_one_is_read_a
 ) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=1)
-    cut = hop.model_copy(
-        update={"cycle_id": cut_operator_fork(stores, asked, CycleStart()).take(stores)}
-    )
+    cut = hop.model_copy(update={"cycle_id": cut_operator_fork(stores, asked, CycleStart()).take(stores)})
     # A reader indexed the cut's ledger before it was replaced.
     stores.campaigns.standing_rounds(cut, moment=None)
     old, grown = stores.campaigns.layout(cut).ledger, stores.campaigns.layout(hop).ledger
@@ -1799,9 +1616,7 @@ def test_a_ledger_reminted_onto_its_freed_inode_grown_past_the_old_one_is_read_a
 
 
 # Disposable, so a re-run remedies it.
-def test_an_export_this_build_cannot_read_is_refused_as_an_export(
-    world: World, line: Shared
-) -> None:
+def test_an_export_this_build_cannot_read_is_refused_as_an_export(world: World, line: Shared) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     stores.campaigns.layout(hop).export.write_text("{not an export", encoding="utf-8")
     with pytest.raises(FileUnreadableError) as unread_export:
@@ -1838,12 +1653,8 @@ def test_an_unreadable_close_refuses_its_cycle_to_every_reader_and_the_remedy_ke
             read()
         refused = unreadable.value
         assert refused.kind is FileKind.LEDGER, f"the {name} read refused no ledger"
-        assert refused.details["reason"].startswith(f"line {retired[0]}:"), (
-            f"the {name} read refused another line"
-        )
-        assert stranded.campaign_id in refused.details["path"], (
-            f"the {name} read refused another campaign's ledger"
-        )
+        assert refused.details["reason"].startswith(f"line {retired[0]}:"), f"the {name} read refused another line"
+        assert stranded.campaign_id in refused.details["path"], f"the {name} read refused another campaign's ledger"
     asyncio.run(
         CommandDispatcher(stores).dispatch(
             CommandCall(DeleteCampaignPayload(campaign_id=stranded.campaign_id), door=Door.HOST)
@@ -1882,15 +1693,11 @@ def _operator_fork(stores: Stores, hop: CycleHop, steer: ForkStart, **asked: Any
     campaign = stores.campaigns.campaign(hop.campaign_id)
     parsed = parse_cycle_start(steer, stores, CampaignCycle(campaign, hop.cycle_id))
     payload = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, **asked)
-    return hop.model_copy(
-        update={"cycle_id": cut_operator_fork(stores, payload, parsed).take(stores)}
-    )
+    return hop.model_copy(update={"cycle_id": cut_operator_fork(stores, payload, parsed).take(stores)})
 
 
 def _laid(stores: Stores, hop: CycleHop) -> CycleConfig:
-    return cycle_config(
-        stores, CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id)
-    )
+    return cycle_config(stores, CampaignCycle(stores.campaigns.campaign(hop.campaign_id), hop.cycle_id))
 
 
 def _measured_in(world: World, hop: CycleHop, rnd: int) -> tuple[ArmKey, Measured]:
@@ -1904,9 +1711,7 @@ def _measured_in(world: World, hop: CycleHop, rnd: int) -> tuple[ArmKey, Measure
 
 # No supersede, no inbox void, no moved pointer, no stub; nor does a cut past the last close.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_rewind_its_launch_refuses_has_written_nothing_on_its_parent(
-    world: World, line: Shared
-) -> None:
+def test_a_rewind_its_launch_refuses_has_written_nothing_on_its_parent(world: World, line: Shared) -> None:
     ran = world.adopt(line)
     stores, store, (hop, _) = ran.stores, ran.stores.campaigns, line.made
 
@@ -1914,28 +1719,17 @@ def test_a_rewind_its_launch_refuses_has_written_nothing_on_its_parent(
         index = store.load(hop, moment=None)
         assert index is not None
         cycles = sorted(d.name for d in store.campaign_cycle_dirs(hop.campaign_id))
-        return (
-            cycles,
-            read_active_pointer(store.workspace),
-            store.read(hop, CYCLE_FACTS, moment=None).final,
-        )
+        return (cycles, read_active_pointer(store.workspace), store.read(hop, CYCLE_FACTS, moment=None).final)
 
     standing = parent_standing()
     # The backend unreachable, so the launch at round 2 refuses as it opens.
     ran.net.backend.faults["/pipeline"] = [httpx.ConnectError("down")] * 8
     for refused_round in (2, 99):
         asked = ForkCyclePayload(
-            campaign_id=hop.campaign_id,
-            cycle_id=hop.cycle_id,
-            round=refused_round,
-            keep_rounds=True,
+            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=refused_round, keep_rounds=True
         )
         with pytest.raises(PotterError):
-            asyncio.run(
-                CommandDispatcher(stores, inline=Inline()).dispatch(
-                    CommandCall(asked, door=Door.HOST)
-                )
-            )
+            asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
         assert store.last(hop, CycleSupersededRecord) is None, (
             f"a refused rewind at round {refused_round} superseded its parent"
         )
@@ -1961,11 +1755,7 @@ def test_a_fork_that_raises_past_its_cut_before_its_take_leaves_no_stub(
             tearing.setattr(owner, name, torn)
             asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
             with pytest.raises(OSError, match="tore"):
-                asyncio.run(
-                    CommandDispatcher(stores, inline=Inline()).dispatch(
-                        CommandCall(asked, door=Door.HOST)
-                    )
-                )
+                asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
         assert sorted(d.name for d in store.campaign_cycle_dirs(hop.campaign_id)) == cycles, (
             f"a fork whose {name} raised past its cut left its stub cycle"
         )
@@ -1990,9 +1780,7 @@ def test_a_fork_whose_withdraw_fails_names_its_kept_stub_in_the_served_refusal(
     monkeypatch.setattr(CampaignStore, "cleanup_stub_fork_if_empty", held)
     asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2)
     with pytest.raises(ConflictError, match="taken") as refused:
-        asyncio.run(
-            CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST))
-        )
+        asyncio.run(CommandDispatcher(stores, inline=Inline()).dispatch(CommandCall(asked, door=Door.HOST)))
     (stub,) = {d.name for d in store.campaign_cycle_dirs(hop.campaign_id)} - cycles
     request = Request({"type": "http", "method": "GET", "path": "/", "headers": []})
     served = json.loads(bytes(asyncio.run(potter_error_handler(request, refused.value)).body))
@@ -2019,9 +1807,7 @@ def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carries_it
     )
     assert store.last(hop, RunPhaseRecord) is not None, "the parent ran no phase"
     assert store.last(applied, RunPhaseRecord) is None, "a fork read its parent's phase"
-    assert store.holds(hop).holder is not None and store.holds(applied).holder is None, (
-        "a fork read its parent's share"
-    )
+    assert store.holds(hop).holder is not None and store.holds(applied).holder is None, "a fork read its parent's share"
     # OPERATOR_REWIND is the rebase branch, the one that lifts rounds 0..N-1; it stands on the
     # pick the parent's line stood on into the cut.
     crowns = store.standing_rounds(hop, moment=None).crowns
@@ -2070,10 +1856,7 @@ def test_a_panel_fork_off_a_candidate_runs_its_record_and_sends_only_the_operato
     cleared = ForkStart(pipeline_overlay={"llm_only": {"route_order": None}})
     for start, laid in (
         (ForkStart(), ran_on),
-        (
-            cleared,
-            {"llm_only": {k: v for k, v in ran_on["llm_only"].items() if k != "route_order"}},
-        ),
+        (cleared, {"llm_only": {k: v for k, v in ran_on["llm_only"].items() if k != "route_order"}}),
     ):
         fork = _operator_fork(stores, hop, start, candidate_id=str(candidate), start=start)
         panel = _laid(stores, fork)
@@ -2103,9 +1886,7 @@ def test_a_fork_inherits_the_lines_human_act_it_lifts_and_starts_clean_where_it_
     )
     held = {}
     for cut in (1, 2, 3):
-        asked = ForkCyclePayload(
-            campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=cut, keep_rounds=True
-        )
+        asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=cut, keep_rounds=True)
         index = store.load(cut_operator_fork(stores, asked, CycleStart()).child, moment=None)
         assert index is not None
         held[cut] = (index.intervened_at, index.human_intervened)
@@ -2144,35 +1925,21 @@ def test_a_rewind_fork_asked_to_rewind_its_parent_too_refuses() -> None:
     with pytest.raises(PayloadInvalidError):
         OperatorInputError.validating(
             ForkCyclePayload,
-            {
-                "campaign_id": "c",
-                "cycle_id": "cycle_c",
-                "round": 2,
-                "keep_rounds": True,
-                "mode": RunMode(from_round=1),
-            },
+            {"campaign_id": "c", "cycle_id": "cycle_c", "round": 2, "keep_rounds": True, "mode": RunMode(from_round=1)},
         )
 
 
 # It goes ahead on its own authority over the parent (bl1.B5).
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(
-    world: World, line: Shared
-) -> None:
+def test_a_fork_by_another_issuer_withdraws_the_launch_queued_on_its_parent(world: World, line: Shared) -> None:
     stores, (hop, _) = world.adopt(line).stores, line.made
     room = [0]
     queue = JobRegistry(stores.jobs_dir, capacity=lambda _live: room[0])
-    (parents_launch,) = request_jobs(
-        stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=hop
-    )
+    (parents_launch,) = request_jobs(stores=stores, job_registry=queue, holder=CampaignLaunch("ds1"), hop=hop)
     assert parents_launch.queued, "guard: the parent's launch holds a place in line"
     room[0] = 1
-    other = dataclasses.replace(
-        stores, identity=dataclasses.replace(stores.identity, claims={"principal": "sub-1"})
-    )
-    asked = ForkCyclePayload(
-        campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, keep_rounds=True
-    )
+    other = dataclasses.replace(stores, identity=dataclasses.replace(stores.identity, claims={"principal": "sub-1"}))
+    asked = ForkCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=2, keep_rounds=True)
 
     async def forked() -> None:
         dispatched = await CommandDispatcher(other, job_registry=queue, inline=Inline()).dispatch(
@@ -2224,18 +1991,14 @@ def paused_cut(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     async def act(world: World) -> ForkCut:
         # Paused before its first round, so the fewest rows its cut needs.
         paused = (await world.campaign(rounds=2, rows=24, step_rounds=0)).hop
-        asked = ForkCyclePayload(
-            campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True
-        )
+        asked = ForkCyclePayload(campaign_id=paused.campaign_id, cycle_id=paused.cycle_id, round=1, keep_rounds=True)
         return cut_operator_fork(world.stores, asked, CycleStart())
 
     return shared_run(tmp_path_factory, act)
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_forks_own_ledger_displaces_its_parents_prefix_once(
-    world: World, displaced: Shared
-) -> None:
+def test_a_forks_own_ledger_displaces_its_parents_prefix_once(world: World, displaced: Shared) -> None:
     ran = world.adopt(displaced)
     store, (parent, fork, before) = ran.stores.campaigns, displaced.made
     on_parent = store.standing_rounds(parent, moment=None)
@@ -2248,17 +2011,15 @@ def test_a_forks_own_ledger_displaces_its_parents_prefix_once(
     assert {a for a in on_fork.arms if a[0] >= 2} == own and own, (
         "a parent round stood beside the fork's own, or the fork's own stood twice"
     )
-    assert {r: k for r, k in on_fork.crowns.items() if r < 2} == {
-        r: k for r, k in on_parent.crowns.items() if r < 2
-    }, "the fork re-crowned its parent's prefix"
+    assert {r: k for r, k in on_fork.crowns.items() if r < 2} == {r: k for r, k in on_parent.crowns.items() if r < 2}, (
+        "the fork re-crowned its parent's prefix"
+    )
 
 
 # A fork's line is its parent's below the cut: its bars lead with those candidates, and its Spend
 # figure bills the chain its dashboard folds (its own appends alone read $0 as a rebase starts).
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain(
-    displaced: Shared,
-) -> None:
+def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain(displaced: Shared) -> None:
     parent, fork, _ = displaced.made
     with displaced.reading() as stores:
         tree = hierarchy_subtree(stores, Subject(fork.campaign_id).address, None, None, moment=None)
@@ -2271,12 +2032,7 @@ def test_a_forks_served_line_leads_with_its_parents_rounds_and_bills_their_chain
         for c in rnd.children
     ]
     fork_entry = cycles[Subject.of((fork,)).address]
-    own = {
-        c.address
-        for rnd in fork_entry.children
-        if isinstance(rnd, HierarchyRound)
-        for c in rnd.children
-    }
+    own = {c.address for rnd in fork_entry.children if isinstance(rnd, HierarchyRound) for c in rnd.children}
     assert isinstance(dash, ServedDashboard), "guard"
     line = [a.address for a in dash.line]
     assert below and sorted(line[: len(below)]) == sorted(below), (
@@ -2311,16 +2067,12 @@ def test_a_superseded_cycles_line_serves_only_the_arms_its_tree_stands_on(
         return real(*args, **kwargs)
 
     with displaced.reading() as stores:
-        tree = hierarchy_subtree(
-            stores, Subject(parent.campaign_id).address, None, None, moment=None
-        )
+        tree = hierarchy_subtree(stores, Subject(parent.campaign_id).address, None, None, moment=None)
         monkeypatch.setattr(_Build, "campaign", counted)
         dash = served_dashboard(stores, parent)
     assert built == 0, "a dashboard read builds its campaign's tree"
     retired = {
-        e.address
-        for e in entries_under(tree)
-        if isinstance(e, HierarchyCandidate) and e.tag("superseded") is not None
+        e.address for e in entries_under(tree) if isinstance(e, HierarchyCandidate) and e.tag("superseded") is not None
     }
     assert isinstance(dash, ServedDashboard) and retired, "guard: the fork retired no parent arm"
     line = {a.address for a in dash.line}
@@ -2334,9 +2086,7 @@ def test_a_superseded_cycles_line_serves_only_the_arms_its_tree_stands_on(
 def test_a_campaigns_root_label_is_the_label_its_root_cycle_serves(displaced: Shared) -> None:
     parent = displaced.made.parent
     with displaced.reading() as stores:
-        tree = hierarchy_subtree(
-            stores, Subject(parent.campaign_id).address, None, None, moment=None
-        )
+        tree = hierarchy_subtree(stores, Subject(parent.campaign_id).address, None, None, moment=None)
     assert isinstance(tree, HierarchyCampaign)
     cycles = {e.address: e for e in entries_under(tree) if isinstance(e, HierarchyCycle)}
     root = cycles[tree.facts.root]
@@ -2344,16 +2094,12 @@ def test_a_campaigns_root_label_is_the_label_its_root_cycle_serves(displaced: Sh
     dataset = root.tag("dataset")
     assert dataset is not None and root.label == dataset.value, "a root is not named its dataset"
     assert tree.facts.root_label == root.label, "the sidebar names the root apart from its tree"
-    assert all(c.label != root.label for a, c in cycles.items() if a != root.address), (
-        "a fork wears its root's name"
-    )
+    assert all(c.label != root.label for a, c in cycles.items() if a != root.address), "a fork wears its root's name"
 
 
 # A fork replays its prefix: its REPLAYED figure counts the line's arms holding a replayed cell.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_forks_replayed_figure_counts_the_line_arms_carrying_a_replayed_cell(
-    displaced: Shared,
-) -> None:
+def test_a_forks_replayed_figure_counts_the_line_arms_carrying_a_replayed_cell(displaced: Shared) -> None:
     with displaced.reading() as stores:
         dash = served_dashboard(stores, displaced.made.fork)
     assert isinstance(dash, ServedDashboard)
@@ -2366,9 +2112,7 @@ def test_a_forks_replayed_figure_counts_the_line_arms_carrying_a_replayed_cell(
 
 # Pure over the standing line: a cut hangs from the newest crown below it, round 0 its origin's.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_line_stands_on_its_origin_until_an_election_crowns_another(
-    world: World, displaced: Shared
-) -> None:
+def test_a_line_stands_on_its_origin_until_an_election_crowns_another(world: World, displaced: Shared) -> None:
     ran = world.adopt(displaced)
     standing = ran.stores.campaigns.standing_rounds(displaced.made.parent, moment=None)
     crowns = standing.crowns
@@ -2380,9 +2124,7 @@ def test_a_line_stands_on_its_origin_until_an_election_crowns_another(
         )
 
 
-def test_a_fork_of_a_line_that_never_walked_its_origin_is_refused_cutting_nothing(
-    world: World,
-) -> None:
+def test_a_fork_of_a_line_that_never_walked_its_origin_is_refused_cutting_nothing(world: World) -> None:
     hop = asyncio.run(world.minted())
     cycles = world.stores.campaigns.cycle_dir(hop).parent
     with pytest.raises(ConflictError, match="measured no origin") as refused:
@@ -2392,9 +2134,7 @@ def test_a_fork_of_a_line_that_never_walked_its_origin_is_refused_cutting_nothin
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_steps_silence_is_the_familys_wherever_a_window_cuts_the_ray(
-    world: World, displaced: Shared
-) -> None:
+def test_a_steps_silence_is_the_familys_wherever_a_window_cuts_the_ray(world: World, displaced: Shared) -> None:
     ran = world.adopt(displaced)
 
     def gaps(limit: int) -> dict[str, float]:
@@ -2412,9 +2152,7 @@ def test_a_steps_silence_is_the_familys_wherever_a_window_cuts_the_ray(
 
 # A holder declares its own stop.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(
-    world: World, paused_cut: Shared
-) -> None:
+def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(world: World, paused_cut: Shared) -> None:
     stores, cut = world.adopt(paused_cut).stores, paused_cut.made
 
     def ended() -> StopReason | None:
@@ -2441,13 +2179,7 @@ def test_a_supersede_ends_its_parent_only_where_no_producer_holds_it(
 
 def _listed(stores: Stores, campaign_id: str) -> HierarchyCampaign:
     [listed] = list_hierarchy(
-        stores,
-        inside=(),
-        dataset=None,
-        lifecycle="all",
-        campaign_id=campaign_id,
-        attached_only=False,
-        depth=1,
+        stores, inside=(), dataset=None, lifecycle="all", campaign_id=campaign_id, attached_only=False, depth=1
     ).entries
     assert isinstance(listed, HierarchyCampaign), "guard"
     return listed
@@ -2455,9 +2187,7 @@ def _listed(stores: Stores, campaign_id: str) -> HierarchyCampaign:
 
 # The hierarchy reads the line the supersede moved, and the bench chip its line's archive rows.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(
-    world: World, displaced: Shared
-) -> None:
+def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(world: World, displaced: Shared) -> None:
     stores, fork = world.adopt(displaced).stores, displaced.made.fork
     listed = _listed(stores, fork.campaign_id)
     assert listed.facts.live_cycle == Subject.of((fork,)).address, (
@@ -2468,9 +2198,9 @@ def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(
     assert all(c.facts.bench is None for c in listed.children if c is not line_cycle), (
         "the bench graded a cycle that does not hold the line"
     )
-    assert [r for r in listed.figures if r.key == "bench"] == [
-        r for r in line_cycle.figures if r.key == "bench"
-    ], "the campaign's bench is not its line's"
+    assert [r for r in listed.figures if r.key == "bench"] == [r for r in line_cycle.figures if r.key == "bench"], (
+        "the campaign's bench is not its line's"
+    )
     picked = line_cycle.facts.standing.selection
     assert picked is not None, "guard"
     # The fork's pick may be a round of the prefix it reads: it stands on the cycle owning that round.
@@ -2484,9 +2214,9 @@ def test_a_superseded_campaigns_line_bench_and_stand_are_its_forks(
         for e in rnd.children
         if e.facts.stands
     ]
-    assert [(e.facts.reading.arm.round, e.facts.reading.arm.key) for e in line_stood] == [
-        (picked.round, picked.key)
-    ], "the subtree stands a candidate other than the one the line's index selected"
+    assert [(e.facts.reading.arm.round, e.facts.reading.arm.key) for e in line_stood] == [(picked.round, picked.key)], (
+        "the subtree stands a candidate other than the one the line's index selected"
+    )
     assert line_cycle.facts.standing.changes == line_stood[0].facts.reading.changes_description, (
         "the cycle's standing names another pick's change than the candidate it stands"
     )
@@ -2502,11 +2232,7 @@ def test_an_archive_write_moves_the_subtrees_validator_and_the_feeds_store_versi
     validator = HierarchySubtreeParams(address=address).validated(Caller(stores)).version
     feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
     fed = feed_versions(stores, feed_jobs)["store:"]
-    filed(
-        stores.archive,
-        [archive_row("q_regraded", predicted="p")],
-        filed_under(dataset_hash="regradeds"),
-    )
+    filed(stores.archive, [archive_row("q_regraded", predicted="p")], filed_under(dataset_hash="regradeds"))
     assert HierarchySubtreeParams(address=address).validated(Caller(stores)).version != validator, (
         "an archive write left the subtree's validator standing: its BENCH chip goes stale behind a 304"
     )
@@ -2545,10 +2271,7 @@ def test_a_hand_edit_to_an_authored_definition_moves_the_hierarchy_and_the_feed(
     assert campaign is not None
     definition = resolve_dataset(stores, campaign.dataset_name).directory / DEFINITION_FILE
     feed_jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
-    etag, fed = (
-        HierarchyParams().validated(Caller(stores)).version,
-        feed_versions(stores, feed_jobs)["store:"],
-    )
+    etag, fed = (HierarchyParams().validated(Caller(stores)).version, feed_versions(stores, feed_jobs)["store:"])
     with definition.open("a", encoding="utf-8") as hand:
         hand.write("\n# an operator's hand edit\n")
     assert HierarchyParams().validated(Caller(stores)).version != etag, (
@@ -2566,9 +2289,7 @@ def test_a_running_parents_pause_landing_after_its_supersede_keeps_it_superseded
     # The fork files its parent's pause for the loop, then supersedes it: the pause lands last.
     stores, cut = world.adopt(paused_cut).stores, paused_cut.made
     cut.take(stores)
-    stores.campaigns.append(
-        cut.parent, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT)
-    )
+    stores.campaigns.append(cut.parent, RunPhaseRecord.stop(StopReason.PAUSED, cause=PauseCause.INTERRUPT))
     index = stores.campaigns.load(cut.parent, moment=None)
     assert index is not None and index.superseded_by == cut.child.cycle_id, (
         "the parent's own pause erased its supersede: the line still reads as the parent's"
@@ -2578,9 +2299,7 @@ def test_a_running_parents_pause_landing_after_its_supersede_keeps_it_superseded
 # A start on the cycle a supersede retired would run its line twice, paid: no read offers one,
 # and the launch door refuses it, naming the fork the line runs on.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(
-    world: World, displaced: Shared
-) -> None:
+def test_a_superseded_cycle_offers_no_start_and_its_launch_door_refuses_one(world: World, displaced: Shared) -> None:
     stores, parent, fork = world.adopt(displaced).stores, displaced.made.parent, displaced.made.fork
     listed = _listed(stores, fork.campaign_id)
     [retired] = [c for c in listed.children if c.address == Subject.of((parent,)).address]
@@ -2629,15 +2348,11 @@ def family_tree(tmp_path_factory: pytest.TempPathFactory, displaced: Shared) -> 
     shared = shared_run(tmp_path_factory, act, on=displaced)
     with shared.reading() as stores, scoped(memory=OpenAt()):
         hops = shared.made
-        tree = hierarchy_subtree(
-            stores, Subject(hops["trunk"].campaign_id).address, None, None, moment=None
-        )
+        tree = hierarchy_subtree(stores, Subject(hops["trunk"].campaign_id).address, None, None, moment=None)
         return _Family(stores, hops, tree)
 
 
-def _owned(
-    stores: Stores, hop: CycleHop, moment: Moment | None = None
-) -> dict[int, tuple[CycleHop, ArmKey | None]]:
+def _owned(stores: Stores, hop: CycleHop, moment: Moment | None = None) -> dict[int, tuple[CycleHop, ArmKey | None]]:
     """By round, the cycle owning it and what that cycle crowned there, as *hop* stood at *moment*:
     off each cycle's own ledger and mint record, never the subtree."""
     stood = stores.campaigns.standing_rounds(hop, moment=moment)
@@ -2690,9 +2405,7 @@ def test_an_inner_run_hangs_on_the_arm_its_spawn_record_names_or_says_why_none_h
         assert host is not None or why in said, f"{record} hangs unplaced as {said!r}"
 
 
-def test_a_line_owns_each_round_off_the_read_that_ran_it_and_its_election_off_the_one_that_stated_it() -> (
-    None
-):
+def test_a_line_owns_each_round_off_the_read_that_ran_it_and_its_election_off_the_one_that_stated_it() -> None:
     t, k, g = "trunk", "kid", "grand"
 
     def both(owned: dict[int, str]) -> LineOwners[str]:
@@ -2758,9 +2471,7 @@ def test_a_supersede_retires_exactly_what_is_off_its_line_within_its_reach() -> 
         ([], trunk, []),
     ]
     for supersedes, of, line in lines:
-        assert superseded_through(of, supersedes) == line, (
-            "a supersede line misses or misorders a link"
-        )
+        assert superseded_through(of, supersedes) == line, "a supersede line misses or misorders a link"
     rows: list[tuple[int, list[Reach[str]], str | None]] = [
         (2, [], None),
         (2, [Reach("k", 2, 3, False)], "k"),
@@ -2774,17 +2485,11 @@ def test_a_supersede_retires_exactly_what_is_off_its_line_within_its_reach() -> 
         (3, [Reach("k", 2, 4, False), Reach("g", 3, 4, True)], "k"),
     ]
     for rnd, reaches, by in rows:
-        assert retired_by(rnd, reaches) == by, (
-            f"round {rnd} under {reaches} retired by the wrong fork"
-        )
+        assert retired_by(rnd, reaches) == by, f"round {rnd} under {reaches} retired by the wrong fork"
 
 
-def test_a_child_descends_from_its_parents_newest_measurement_never_a_copy_that_measured_none() -> (
-    None
-):
-    def walked(
-        of: str, rnd: int, *, invalid: bool = False, on: bool = True, own: bool = True
-    ) -> Walked[str]:
+def test_a_child_descends_from_its_parents_newest_measurement_never_a_copy_that_measured_none() -> None:
+    def walked(of: str, rnd: int, *, invalid: bool = False, on: bool = True, own: bool = True) -> Walked[str]:
         return Walked(of, of.split("@")[0], rnd, invalid, on, own)
 
     rows: list[tuple[list[Walked[str]], dict[str, str]]] = [
@@ -2798,9 +2503,7 @@ def test_a_child_descends_from_its_parents_newest_measurement_never_a_copy_that_
         ([walked("o@1", 1), walked("o@1'", 1, own=False)], {"o": "o@1"}),
     ]
     for measured, newest in rows:
-        assert measured_before([2], measured) == {2: newest}, (
-            f"{measured} descends from the wrong walk"
-        )
+        assert measured_before([2], measured) == {2: newest}, f"{measured} descends from the wrong walk"
 
 
 class _Fork(NamedTuple):
@@ -2824,9 +2527,7 @@ def _forks(family: _Family) -> dict[str, _Fork]:
 # A lifted round keeps the crown its parent elected, and a parting dims every fork whose start
 # was proposed past it (a rewind's at its cut, a steer's where its arm was), the fork's forks with it.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_campaign_named_alone_answers_its_live_leaf_and_a_named_cycle_its_own(
-    family_tree: _Family,
-) -> None:
+def test_a_campaign_named_alone_answers_its_live_leaf_and_a_named_cycle_its_own(family_tree: _Family) -> None:
     # `dashboard`, `set-limits` and `resume` take `--campaign X` through this one door: a forked
     # campaign named alone is the cycle its line stands on, never a refusal to pick one.
     stores, hops = family_tree.stores, family_tree.hops
@@ -2843,9 +2544,7 @@ class _ReplayedError(Exception):
     pass
 
 
-def test_ab_names_a_campaign_by_its_live_leaf(
-    family_tree: _Family, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_ab_names_a_campaign_by_its_live_leaf(family_tree: _Family, monkeypatch: pytest.MonkeyPatch) -> None:
     # `ab --campaign X` replays the cycle the line stands on, as every verb addressing one does.
     trunk, opened = family_tree.hops["trunk"], []
 
@@ -2867,9 +2566,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
     stores, trunk, grand = family_tree.stores, family_tree.hops["trunk"], family_tree.hops["grand"]
     mask = load_mask_record(stores, trunk.campaign_id, lens=None)
     crowned = {
-        c.cycle_id: {
-            r.round: next((m.key for m in r.candidates if m.is_selected), None) for r in c.rounds
-        }
+        c.cycle_id: {r.round: next((m.key for m in r.candidates if m.is_selected), None) for r in c.rounds}
         for c in mask.cycles
     }
     assert crowned[grand.cycle_id] == {k: c for k, (_, c) in _owned(stores, grand).items()}, (
@@ -2895,10 +2592,7 @@ def test_the_mask_reads_the_lines_the_subtree_reads(family_tree: _Family) -> Non
 
         parted = find_divergences(mask, parts)
         dimmed = {(trunk.cycle_id, k) for k in _owned(stores, trunk) if k > parting} | {
-            (cid, k)
-            for cid, f in forks.items()
-            if started(f) > parting
-            for k in _owned(stores, f.hop)
+            (cid, k) for cid, f in forks.items() if started(f) > parting for k in _owned(stores, f.hop)
         }
         assert sorted(parted.divergent) == sorted(dimmed), (
             f"a parting at {parting} dims a fork started at or before it, or spares one past it"
@@ -2913,9 +2607,7 @@ def _origin_health(
 ) -> tuple[DegradationHealth, OriginReading | None]:
     """A cell that said nothing errored."""
     read = scorer_of().sheet(
-        measurement(
-            i, None, predicted=p, ground_truth=t, error_category=None if p else "SERVER"
-        ).facts
+        measurement(i, None, predicted=p, ground_truth=t, error_category=None if p else "SERVER").facts
         for i, (p, t) in enumerate(zip(said, truths, strict=True))
     )
     return compute_round_health(
@@ -2992,9 +2684,7 @@ async def test_a_strict_gate_halts_an_origin_whose_misses_are_out_of_form(
     assert end.reason is StopReason.ORIGIN_GATE and "out of form" in (end.detail or ""), end
 
 
-async def test_a_strict_gate_halts_an_origin_with_none_right(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_strict_gate_halts_an_origin_with_none_right(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(FakeBackend.SKILL, None, 0)
     # Rows enough that the origin's cells hold six of one label, the fewest the test separates on.
     ran = await world.campaign(origin_gate="strict", rounds=0, rows=60)
@@ -3052,9 +2742,7 @@ def test_a_subtree_read_folds_descent_once_per_read_never_per_candidate(
 
     monkeypatch.setattr(hierarchy_subtree_module, "measured_before", counted)
     with displaced.reading() as stores:
-        tree = hierarchy_subtree(
-            stores, Subject(displaced.made.parent.campaign_id).address, None, None, moment=None
-        )
+        tree = hierarchy_subtree(stores, Subject(displaced.made.parent.campaign_id).address, None, None, moment=None)
     candidates = sum(isinstance(e, HierarchyCandidate) for e in entries_under(tree))
     cycles = sum(isinstance(e, HierarchyCycle) for e in entries_under(tree))
     assert candidates > 2 * cycles, "guard: too few candidates to tell a fold per candidate"
@@ -3090,12 +2778,7 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
     cases: list[tuple[dict[str, object], ComparabilityReason, int, bool]] = [
         # moved on the twin -> the selection's reason, its replicate arms, a dataset factor
         ({"cycle": read.cycle.model_copy(update={"dataset_name": "relabelled"})}, alone, 1, False),
-        (
-            {"cycle": read.cycle.model_copy(update={"dataset_hash": "another-bank"})},
-            "datasets_differ",
-            0,
-            True,
-        ),
+        ({"cycle": read.cycle.model_copy(update={"dataset_hash": "another-bank"})}, "datasets_differ", 0, True),
         ({"models": {"n": "another-model"}}, alone, 0, False),
     ]
     for moved, reason, n_replicates, factor in cases:
@@ -3110,18 +2793,14 @@ def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared)
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_sample_every_measuring_round_measured_is_served_in_every_round(
-    displaced: Shared,
-) -> None:
+def test_a_sample_every_measuring_round_measured_is_served_in_every_round(displaced: Shared) -> None:
     # The picker underlined a sample by comparing its count with the rounds' own, client-side.
     with displaced.reading() as stores:
         dash = served_dashboard(stores, displaced.made.fork)
     assert isinstance(dash, ServedDashboard)
     coverage = dash.sample_coverage
     of = coverage.measuring_rounds
-    assert of > 1 and any(s.rounds == of for s in coverage.samples), (
-        "guard: no sample is in every round"
-    )
+    assert of > 1 and any(s.rounds == of for s in coverage.samples), "guard: no sample is in every round"
     for s in coverage.samples:
         assert s.in_every_round == (s.rounds == of), f"sample {s.sample_id}: {s.rounds}/{of}"
 
@@ -3140,21 +2819,15 @@ def test_a_candidate_that_ended_short_serves_how_it_ended() -> None:
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_campaigns_views_stand_while_another_campaign_of_its_store_appends(
-    world: World, displaced: Shared
-) -> None:
+def test_a_campaigns_views_stand_while_another_campaign_of_its_store_appends(world: World, displaced: Shared) -> None:
     # A view keyed on its whole store re-reads its cycle behind every other run's beat.
     adopted, (_, mounted, _) = world.adopt(displaced), displaced.made
     stores, elsewhere = adopted.stores, asyncio.run(adopted.minted())
     caller, campaign = Caller(stores), stores.campaigns.campaign(mounted.campaign_id)
     views = {
         "evidence": EvidenceParams(subject=[f"campaign:{mounted.campaign_id}"]),
-        "cells": DatasetCellsParams(
-            name=campaign.dataset_name, scope="campaign", campaign_id=mounted.campaign_id
-        ),
-        "dashboard": CycleDashboardParams(
-            campaign_id=mounted.campaign_id, cycle_id=mounted.cycle_id
-        ),
+        "cells": DatasetCellsParams(name=campaign.dataset_name, scope="campaign", campaign_id=mounted.campaign_id),
+        "dashboard": CycleDashboardParams(campaign_id=mounted.campaign_id, cycle_id=mounted.cycle_id),
     }
     held = {name: view.validated(caller).version for name, view in views.items()}
     stores.campaigns.append(elsewhere, PricedKeyRecord(priced_key="elsewhere"))
@@ -3188,9 +2861,7 @@ def test_an_unmoved_store_is_never_walked_for_its_sandboxes(
     assert len(walks) == 1, "a moved store was not walked again for its sandboxes"
 
 
-def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(
-    world: World, tmp_path: Path
-) -> None:
+def test_a_coupon_grant_moves_the_account_a_drafts_start_refusal_reads(world: World, tmp_path: Path) -> None:
     # A draft's Start refusal reads the wallet: an account version it misses serves the old refusal.
     stores = world.stores
     jobs = JobRegistry(tmp_path / "feed" / "jobs", capacity=lambda _live: 1)
@@ -3265,9 +2936,7 @@ def test_a_theta_merge_over_two_cells_scales_refuses_and_says_so() -> None:
 # A fork rewound below its cut re-runs the rounds its parent ran there: the dashboard's line
 # addresses them as the fork's own, as the tree lists them, never on the parent below the cut.
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_fork_rewound_below_its_cut_addresses_the_rounds_it_reran_as_its_own(
-    world: World, displaced: Shared
-) -> None:
+def test_a_fork_rewound_below_its_cut_addresses_the_rounds_it_reran_as_its_own(world: World, displaced: Shared) -> None:
     ran = world.adopt(displaced)
     _, fork, _ = displaced.made
     asyncio.run(ran.resume(fork, from_round=0))

@@ -87,9 +87,7 @@ def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[La
     return layers
 
 
-def _bounded_narrowing(
-    schema: PipelineSchema, tier: FreeTier, laid: Mapping[str, Any]
-) -> dict[str, Any]:
+def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str, Any]) -> dict[str, Any]:
     config = CampaignConfig.model_validate(laid)
     space = schema.narrow(config.optimizer_narrowing)
     narrowing: dict[str, Any] = {}
@@ -151,11 +149,7 @@ def outside_free_tier(
     its *calls* (`ManifestSelection.model_calls`), and its params over the *space* it searches."""
     tier = fence.tier
     task = fence.task
-    out = [
-        f"the node {s}"
-        for s in (pipeline_params.steps or () if task else ())
-        if s not in tier.task_nodes
-    ]
+    out = [f"the node {s}" for s in (pipeline_params.steps or () if task else ()) if s not in tier.task_nodes]
     for node, cfg in pipeline_params.nodes.items() if task else ():
         if not (model := cfg.model):
             continue
@@ -193,15 +187,10 @@ def outside_free_tier(
 def outside_free_tier_refusal(outside: Sequence[str], tier: FreeTier) -> PayloadInvalidError | None:
     """A sentence per pick outside the tier, then the ask; its two doors are its acts, as links."""
     if outside:
-        said = " ".join(
-            f"{w[:1].upper()}{w[1:]} is not part of the free tier yet." for w in outside
-        )
+        said = " ".join(f"{w[:1].upper()}{w[1:]} is not part of the free tier yet." for w in outside)
         return OperatorInputError(
             f"{said} Ask for it in an issue or a LinkedIn message.",
             code="not_on_free_tier",
-            next_acts=(
-                PlainAct(reads=f"{settings.BRAND_DOCS_URL}/issues"),
-                PlainAct(reads=tier.ask.linkedin),
-            ),
+            next_acts=(PlainAct(reads=f"{settings.BRAND_DOCS_URL}/issues"), PlainAct(reads=tier.ask.linkedin)),
         )
     return None

@@ -18,18 +18,11 @@ from typing import Any
 
 from promptpotter.application.account import local_stores
 from promptpotter.application.caller import Caller
-from promptpotter.application.commands import (
-    draft_editing,
-    launching,
-    origin_resolving,
-    workspace_edits,
-)
+from promptpotter.application.commands import draft_editing, launching, origin_resolving, workspace_edits
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import dispatch_start_checkin, fork_preview
 from promptpotter.application.cycle_addressing import SessionCtx, cycle_target
-from promptpotter.application.datasets.authored import (
-    campaign_file_block,
-)
+from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.head_to_head_price import ArmPrice, HeadToHeadPrice
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
@@ -81,12 +74,7 @@ from promptpotter.presentation.cli.main import (
     lookahead_from_args,
 )
 from promptpotter.shared.command_result import CommandResult
-from promptpotter.shared.errors import (
-    ConflictError,
-    DatasetAccessError,
-    OperatorInputError,
-    PotterError,
-)
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, OperatorInputError, PotterError
 
 logger = logging.getLogger("promptpotter.presentation.cli")
 
@@ -110,9 +98,7 @@ async def held_run(launched: Launched, dispatcher: CommandDispatcher) -> HeldLau
         return held
     (launch,) = launched.launches
     job_id = launch.job_id
-    status = await asyncio.to_thread(
-        served_machine_status, dispatcher.stores, dispatcher.job_registry
-    )
+    status = await asyncio.to_thread(served_machine_status, dispatcher.stores, dispatcher.job_registry)
     lines = [] if status.notice is None else [said_text(status.notice)]
     lines.append(
         f"Queued as job {job_id}: it starts in its own process when a slot frees. "
@@ -137,9 +123,7 @@ def ctrl_c_stops_pass(
 
 
 @contextlib.contextmanager
-def _ctrl_c(
-    dispatcher: CommandDispatcher, stops: Sequence[CommandPayload]
-) -> Iterator[Callable[[CyclePayload], None]]:
+def _ctrl_c(dispatcher: CommandDispatcher, stops: Sequence[CommandPayload]) -> Iterator[Callable[[CyclePayload], None]]:
     """Each payload the run is handed, and the first Ctrl+C's *stops* in order, are sent as any
     door's press; a refusal is said with its acts, and the run goes on."""
     loop = asyncio.get_running_loop()
@@ -304,42 +288,28 @@ async def _ingest_checkin(args: argparse.Namespace, dispatcher: CommandDispatche
 
     payload = OperatorInputError.validating(
         IngestUploadPayload,
-        {
-            "blob": await asyncio.to_thread(_bounded_read),
-            "filename": file_path.name,
-            "slug": args.slug,
-        },
+        {"blob": await asyncio.to_thread(_bounded_read), "filename": file_path.name, "slug": args.slug},
     )
     # A refusal is `cli/main.py::main`'s to say, in its own words, as every verb's.
-    draft = (
-        await dispatcher.answer(
-            workspace_edits.ingest_upload, CommandCall(payload, door=Door.TERMINAL)
-        )
-    ).result
+    draft = (await dispatcher.answer(workspace_edits.ingest_upload, CommandCall(payload, door=Door.TERMINAL))).result
     return draft.draft_id
 
 
 async def _hold_checkin(
-    args: argparse.Namespace,
-    dispatcher: CommandDispatcher,
-    draft_id: str,
-    patch: EditDraftPatch | None,
+    args: argparse.Namespace, dispatcher: CommandDispatcher, draft_id: str, patch: EditDraftPatch | None
 ) -> HeldLaunch | CommandResult:
     # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
     if patch is not None:
         await dispatcher.answer(
             draft_editing.edit_draft_campaign,
-            CommandCall(
-                EditDraftCampaignPayload(draft_id=draft_id, patch=patch), door=Door.TERMINAL
-            ),
+            CommandCall(EditDraftCampaignPayload(draft_id=draft_id, patch=patch), door=Door.TERMINAL),
         )
     last_turn: OriginResolution | None = None
     # A `new <file>` sends the one command an empty Send does: the server buys the turn only where
     # one is owed. One turn: a residual gap surfaces below with --set instructions.
     try:
         turn = await dispatcher.answer(
-            origin_resolving.resolve_origin,
-            CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL),
+            origin_resolving.resolve_origin, CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
         )
     except ConflictError as refused:
         if refused.code != origin_resolving.RESOLVER_NOT_OWED:
@@ -352,9 +322,7 @@ async def _hold_checkin(
             dispatcher.stores,
             CommandCall(
                 StartCheckinPayload(
-                    draft_id=draft_id,
-                    budget=budget_from_args(args),
-                    lookahead=lookahead_from_args(args),
+                    draft_id=draft_id, budget=budget_from_args(args), lookahead=lookahead_from_args(args)
                 ),
                 door=Door.TERMINAL,
             ),
@@ -377,9 +345,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
     knobs = _set_knobs(args.sets)
-    task_text = (
-        Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text
-    )
+    task_text = Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text
 
     return OperatorInputError.validating(
         MintCampaignPayload,
@@ -404,14 +370,11 @@ async def _new(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
     is_file = args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)
     if args.draft is None and not is_file:
-        dispatcher = CommandDispatcher(
-            local_stores(args.root, tenant=args.tenant), inline=inline_launch(args)
-        )
+        dispatcher = CommandDispatcher(local_stores(args.root, tenant=args.tenant), inline=inline_launch(args))
         return await mint_and_run(dispatcher, _named_mint(args, dispatcher))
     if args.step_rounds is not None or (args.draft and args.dataset):
         raise OperatorInputError(
-            "a check-in starts from a FILE or a kept --draft, one of them, and takes no "
-            "--step-rounds."
+            "a check-in starts from a FILE or a kept --draft, one of them, and takes no --step-rounds."
         )
     sets = args.sets
     patch = _sets_to_patch(sets) if sets else None
@@ -450,9 +413,7 @@ def _arm_request(raw: str) -> dict[str, Any]:
     optimizer, *knobs = _KNOB_COMMA.split(spec)
     return {
         "arm_key": arm_key,
-        "optimization": path_patch(
-            OptimizationOverrides, _pairs([f"optimizer={optimizer}", *knobs])
-        ),
+        "optimization": path_patch(OptimizationOverrides, _pairs([f"optimizer={optimizer}", *knobs])),
     }
 
 
@@ -479,9 +440,7 @@ def _arm_spec(arm: ArmRequest) -> str:
     head = f"{arm.arm_key}={knobs.pop('optimizer')}"
     nodes = (knobs.pop("nodes", None) or {}).items()
     sets = [f"{field}={_spelled(value)}" for field, value in sorted(knobs.items())]
-    sets += [
-        f"nodes.{n}.config.{k}={_spelled(v)}" for n, o in nodes for k, v in o["config"].items()
-    ]
+    sets += [f"nodes.{n}.config.{k}={_spelled(v)}" for n, o in nodes for k, v in o["config"].items()]
     return ",".join([head, *sets])
 
 
@@ -534,10 +493,7 @@ def _human(price: HeadToHeadPrice) -> str:
         f"held out · a cell {usd_text(cell.usd)} and {timed}, over the archive's {cell.cells} newest "
         f"rows · {price.cells_in_flight} cells in flight"
     )
-    carried = {
-        d: {a.arm_key: a.optimizer for a in price.arms if a.treatment == d}
-        for d in price.optimizers
-    }
+    carried = {d: {a.arm_key: a.optimizer for a in price.arms if a.treatment == d} for d in price.optimizers}
     optimizers = [
         f"  {d[:12]} {next(iter(carried[d].values())):<8} "
         + (
@@ -583,20 +539,13 @@ async def _head_to_head(args: argparse.Namespace) -> CommandResult:
     payload = _head_to_head_payload(args)
     dispatcher = CommandDispatcher(stores)
     with _named_dataset(dispatcher):
-        outcome = await dispatcher.answer(
-            launching.mint_head_to_head, CommandCall(payload, door=Door.TERMINAL)
-        )
+        outcome = await dispatcher.answer(launching.mint_head_to_head, CommandCall(payload, door=Door.TERMINAL))
     answer = outcome.answer
     assert isinstance(answer, LaunchAnswer), "a launch kind answers its LaunchAnswer"
     arms = list(zip(payload.head_to_head.arms, answer.launches, strict=True))
     hops = [launch.hop for _, launch in arms if launch.hop is not None]
-    logger.info(
-        "Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm."
-    )
-    pauses = [
-        PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C")
-        for hop in hops
-    ]
+    logger.info("Each arm writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every arm.")
+    pauses = [PauseCyclePayload(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, reason="Ctrl+C") for hop in hops]
     with ctrl_c_pauses(dispatcher, pauses):
         # A terminal head-to-head is detached.
         await asyncio.gather(*outcome.result.exits)
@@ -699,9 +648,7 @@ def _confirm_steer(ctx: SessionCtx, overlay: dict[str, dict[str, object]]) -> No
     if preview.steer == "clean":
         return
     steered = ", ".join(
-        f"{node}.{param}={value!r}"
-        for node, cfg in sorted(overlay.items())
-        for param, value in sorted(cfg.items())
+        f"{node}.{param}={value!r}" for node, cfg in sorted(overlay.items()) for param, value in sorted(cfg.items())
     )
     print()
     print(f"⚠  Steering {steered} — NOT permitted by")
@@ -713,25 +660,16 @@ def _confirm_steer(ctx: SessionCtx, overlay: dict[str, dict[str, object]]) -> No
         raise SystemExit("Cancelled. The active campaign is unchanged.")
 
 
-async def _pivot_to_fresh(
-    args: argparse.Namespace, ctx: SessionCtx, drift: ConfigDriftError
-) -> CommandResult:
+async def _pivot_to_fresh(args: argparse.Namespace, ctx: SessionCtx, drift: ConfigDriftError) -> CommandResult:
     (act,) = drift.next_acts
-    answer = confirm_tty(
-        f"Start a fresh campaign on `{act.value}` instead?", default_no=True, context=str(drift)
-    )
+    answer = confirm_tty(f"Start a fresh campaign on `{act.value}` instead?", default_no=True, context=str(drift))
     if answer is None:
         raise drift
     if not answer:
         raise SystemExit("Cancelled. Revert the config edits and retry `resume`.")
-    fresh = {
-        act.field: act.value,
-        "budget": budget_from_args(args),
-        "lookahead": lookahead_from_args(args),
-    }
+    fresh = {act.field: act.value, "budget": budget_from_args(args), "lookahead": lookahead_from_args(args)}
     return await mint_and_run(
-        CommandDispatcher(ctx.store, inline=inline_launch(args)),
-        MintCampaignPayload.model_validate(fresh),
+        CommandDispatcher(ctx.store, inline=inline_launch(args)), MintCampaignPayload.model_validate(fresh)
     )
 
 

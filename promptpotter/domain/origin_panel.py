@@ -108,8 +108,7 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
             "origin", "Round 0 measured the origin every later pick is read against."
         ),
         RoundAdvance.ADVANCED: RoundAdvanceInfo(
-            "advanced",
-            "The pick's lift over the origin clears zero on the origin panel.",
+            "advanced", "The pick's lift over the origin clears zero on the origin panel."
         ),
         RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
             "advanced, unpaired",
@@ -117,17 +116,14 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
         ),
         RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
             "not separated",
-            "An arm was promoted, and on the origin panel it has not separated from the origin and "
-            "every earlier pick.",
+            "An arm was promoted, and on the origin panel it has not separated from the origin and every earlier pick.",
         ),
         RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
             "moved, uncrowned",
             "No arm was promoted; the line moved on to the round's leader, which the next round "
             "mutates from, while the pick stays the last one promoted.",
         ),
-        RoundAdvance.HELD: RoundAdvanceInfo(
-            "held", "No arm was promoted, and the line stands on its parent."
-        ),
+        RoundAdvance.HELD: RoundAdvanceInfo("held", "No arm was promoted, and the line stands on its parent."),
         RoundAdvance.UNREAD: RoundAdvanceInfo(
             "unread",
             "An arm was promoted, and the origin-panel reading owed on it was not taken: the round "
@@ -288,9 +284,7 @@ def overlap_line(overlap: OverlapReading) -> list[LineRate]:
     if anchor is None or anchor.a.address.arm is None:
         return []
     head = anchor.headline
-    line = [
-        LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)
-    ]
+    line = [LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)]
     for pick in (*overlap.earlier, overlap.lead):
         if pick.state is ReadingState.READ and (arm := pick.b.address.arm) is not None:
             lift = pick.headline
@@ -302,8 +296,7 @@ def triggered_rates(overlap: OverlapReading) -> list[LineRate]:
     return [
         LineRate(arm=arm, rate=read.headline.rate_b, unit=read.headline.measurand.unit, n=read.b.n)
         for t in overlap.triggered
-        if (read := t.reading).state is ReadingState.READ
-        and (arm := read.b.address.arm) is not None
+        if (read := t.reading).state is ReadingState.READ and (arm := read.b.address.arm) is not None
     ]
 
 

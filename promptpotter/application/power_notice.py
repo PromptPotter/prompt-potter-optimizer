@@ -43,9 +43,6 @@ def _notice(was: PowerLevel, power: Power | None) -> PowerNotice | None:
         return PowerNotice(f"🔌 The box is back on power, battery at {power.percent}%.", ring=False)
     if now == PowerLevel.CRITICAL:
         return PowerNotice(
-            f"🪫 The box's battery is at {power.percent}% and it shuts down soon. Plug it in now.",
-            ring=True,
+            f"🪫 The box's battery is at {power.percent}% and it shuts down soon. Plug it in now.", ring=True
         )
-    return PowerNotice(
-        f"🔋 The box lost power and runs on battery, {power.percent}%. Plug it in.", ring=True
-    )
+    return PowerNotice(f"🔋 The box lost power and runs on battery, {power.percent}%. Plug it in.", ring=True)

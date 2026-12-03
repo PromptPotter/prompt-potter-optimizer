@@ -43,8 +43,7 @@ _SNIFF_CHARS = 64 * 1024
 TabularFormat = Literal["text", "xlsx", "ods", "xls"]
 
 SUPPORTED_FORMATS_HINT = (
-    "Drop a table: CSV or TSV (any separator or encoding), JSON, JSONL, Excel (.xlsx, .xls) "
-    "or OpenDocument (.ods)."
+    "Drop a table: CSV or TSV (any separator or encoding), JSON, JSONL, Excel (.xlsx, .xls) or OpenDocument (.ods)."
 )
 
 
@@ -93,9 +92,7 @@ def _zip_format(blob: bytes) -> TabularFormat:
     try:
         with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             if sum(info.file_size for info in zf.infolist()) > _MAX_INFLATED_BYTES:
-                raise IngestError(
-                    reason="too_large", message="The spreadsheet inflates past the upload cap."
-                )
+                raise IngestError(reason="too_large", message="The spreadsheet inflates past the upload cap.")
             names = set(zf.namelist())
             if "xl/workbook.xml" in names:
                 return "xlsx"
@@ -104,9 +101,7 @@ def _zip_format(blob: bytes) -> TabularFormat:
             ):
                 return "ods"
     except zipfile.BadZipFile:
-        raise IngestError(
-            reason="unreadable", message="The file is a damaged ZIP archive."
-        ) from None
+        raise IngestError(reason="unreadable", message="The file is a damaged ZIP archive.") from None
     raise IngestError(
         reason="unsupported_format",
         message=f"That ZIP archive is not a spreadsheet (a Word file, perhaps?). {SUPPORTED_FORMATS_HINT}",
@@ -262,23 +257,16 @@ def _jsonl_records(text: str) -> list[dict[str, Any]]:
         try:
             obj = json.loads(stripped)
         except json.JSONDecodeError as exc:
-            raise IngestError(
-                reason="bad_json", message=f"Line {ordinal}: JSON parse failed: {exc}"
-            ) from None
+            raise IngestError(reason="bad_json", message=f"Line {ordinal}: JSON parse failed: {exc}") from None
         if not isinstance(obj, dict):
-            raise IngestError(
-                reason="bad_json", message=f"Line {ordinal}: a JSONL row is an object."
-            )
+            raise IngestError(reason="bad_json", message=f"Line {ordinal}: a JSONL row is an object.")
         records.append(obj)
     return records
 
 
 def _check_width(columns: int) -> None:
     if columns > MAX_COLUMNS:
-        raise IngestError(
-            reason="too_large",
-            message=f"Upload exceeds the per-file cap of {MAX_COLUMNS} columns.",
-        )
+        raise IngestError(reason="too_large", message=f"Upload exceeds the per-file cap of {MAX_COLUMNS} columns.")
 
 
 def _unique_headers(raw: Iterable[Any]) -> list[str]:
@@ -315,10 +303,7 @@ def _records_to_table(records: Iterable[dict[Any, Any]]) -> Table:
         if not any(cells.values()):
             continue
         if len(raw_rows) >= MAX_SAMPLES:
-            raise IngestError(
-                reason="too_large",
-                message=f"Upload exceeds the per-file cap of {MAX_SAMPLES} rows.",
-            )
+            raise IngestError(reason="too_large", message=f"Upload exceeds the per-file cap of {MAX_SAMPLES} rows.")
         raw_rows.append(cells)
 
     if not keys:
@@ -327,9 +312,7 @@ def _records_to_table(records: Iterable[dict[Any, Any]]) -> Table:
         raise IngestError(reason="empty", message="Upload parsed but has zero data rows.")
 
     headers = _unique_headers(keys)
-    rows = tuple(
-        {h: row.get(k, "") for h, k in zip(headers, keys, strict=True)} for row in raw_rows
-    )
+    rows = tuple({h: row.get(k, "") for h, k in zip(headers, keys, strict=True)} for row in raw_rows)
     return Table(headers=tuple(headers), rows=rows)
 
 
@@ -414,16 +397,12 @@ def _ods_records(blob: bytes) -> Iterator[dict[str, Any]]:
         try:
             source = zf.open("content.xml")  # inflates no further than its declared size
         except KeyError as exc:
-            raise IngestError(
-                reason="unreadable", message=f"OpenDocument parse failed: {exc}"
-            ) from None
+            raise IngestError(reason="unreadable", message=f"OpenDocument parse failed: {exc}") from None
         with source:
             try:
                 yield from _sheet_records(_ods_rows(source))
             except (ElementTree.ParseError, ValueError) as exc:  # ValueError: a non-integer repeat
-                raise IngestError(
-                    reason="unreadable", message=f"OpenDocument parse failed: {exc}"
-                ) from None
+                raise IngestError(reason="unreadable", message=f"OpenDocument parse failed: {exc}") from None
 
 
 # Streamed: every element is dropped once read, so memory holds one open path and one cell.
@@ -477,8 +456,7 @@ def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) 
             raise IngestError(
                 reason="missing_column",
                 message=(
-                    f"{label} column {col!r} is not one of the uploaded headers "
-                    f"{list(table.headers) or '<none>'}."
+                    f"{label} column {col!r} is not one of the uploaded headers {list(table.headers) or '<none>'}."
                 ),
             )
 
@@ -488,18 +466,11 @@ def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) 
         query = row.get(query_col, "")
         ground_truth = row.get(ground_truth_col, "")
         if not query:
-            raise IngestError(
-                reason="missing_value", message=f"Row {ordinal}: empty {query_col!r} cell."
-            )
+            raise IngestError(reason="missing_value", message=f"Row {ordinal}: empty {query_col!r} cell.")
         if not ground_truth:
-            raise IngestError(
-                reason="missing_value", message=f"Row {ordinal}: empty {ground_truth_col!r} cell."
-            )
+            raise IngestError(reason="missing_value", message=f"Row {ordinal}: empty {ground_truth_col!r} cell.")
         pairs.append((query, ground_truth))
-    return [
-        Sample(id=i, query=query, ground_truth=ground_truth)
-        for i, (query, ground_truth) in enumerate(pairs)
-    ]
+    return [Sample(id=i, query=query, ground_truth=ground_truth) for i, (query, ground_truth) in enumerate(pairs)]
 
 
 def _dedup_terms(values: Iterable[str]) -> tuple[str, ...]:
@@ -522,10 +493,7 @@ def _library_terms(blob: bytes, filename: str) -> tuple[str, ...]:
         table = _parse_table(blob, filename)
         terms = _dedup_terms(row.get(table.headers[0], "") for row in table.rows)
     if not terms:
-        raise IngestError(
-            reason="empty",
-            message="The answer terms have no usable entry (every line was blank).",
-        )
+        raise IngestError(reason="empty", message="The answer terms have no usable entry (every line was blank).")
     return terms
 
 

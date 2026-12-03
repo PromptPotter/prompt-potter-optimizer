@@ -16,11 +16,7 @@ from promptpotter.application.account import (
 from promptpotter.application.commands.dispatcher import Applier, Dispatched, Replaying
 from promptpotter.application.commands.draft_editing import reread_draft_wire
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
-from promptpotter.application.datasets.ingest import (
-    draft_from_dataset,
-    draft_from_origin,
-    ingest_draft,
-)
+from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_effects import DraftOpenedEffect
@@ -89,22 +85,16 @@ async def reopened(replaying: Replaying[Any]) -> DraftCampaignWire:
     return await reread_draft_wire(stores, effect.draft_id)
 
 
-async def ingest_upload(
-    dispatched: Dispatched[IngestUploadPayload],
-) -> Applier[DraftCampaignWire]:
+async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> Applier[DraftCampaignWire]:
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
 
     async def _apply() -> DraftCampaignWire:
-        return await ingest_draft(
-            stores=stores, blob=payload.blob, filename=payload.filename, slug=payload.slug
-        )
+        return await ingest_draft(stores=stores, blob=payload.blob, filename=payload.filename, slug=payload.slug)
 
     return _opening(_apply)
 
 
-async def open_dataset_draft(
-    dispatched: Dispatched[OpenDatasetDraftPayload],
-) -> Applier[DraftCampaignWire]:
+async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> Applier[DraftCampaignWire]:
     stores, name = dispatched.dispatcher.stores, dispatched.payload.dataset_name
 
     async def _apply() -> DraftCampaignWire:
@@ -113,9 +103,7 @@ async def open_dataset_draft(
     return _opening(_apply)
 
 
-async def open_origin_draft(
-    dispatched: Dispatched[OpenOriginDraftPayload],
-) -> Applier[DraftCampaignWire]:
+async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> Applier[DraftCampaignWire]:
     stores, origin_id = dispatched.dispatcher.stores, dispatched.payload.origin_id
 
     async def _apply() -> DraftCampaignWire:
@@ -125,9 +113,7 @@ async def open_origin_draft(
 
 
 # What an account sets on itself: its preferences, its consent and its own provider keys.
-async def set_user_settings(
-    dispatched: Dispatched[SetUserSettingsPayload],
-) -> Applier[account.UserSettings]:
+async def set_user_settings(dispatched: Dispatched[SetUserSettingsPayload]) -> Applier[account.UserSettings]:
     stores = dispatched.dispatcher.stores
     sent = account.UserSettings(demo_mode_enabled=dispatched.payload.demo_mode_enabled)
 
@@ -139,9 +125,7 @@ async def settings_set(replaying: Replaying[SetUserSettingsPayload]) -> account.
     return account.UserSettings(demo_mode_enabled=replaying.payload.demo_mode_enabled)
 
 
-async def accept_terms(
-    dispatched: Dispatched[AcceptTermsPayload],
-) -> Applier[account.TermsConsent]:
+async def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> Applier[account.TermsConsent]:
     stores, version = dispatched.dispatcher.stores, dispatched.payload.version
 
     return Applier.blocking(lambda: account.accept_terms(stores, version))
@@ -178,9 +162,7 @@ async def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> Applier
     return Applier.blocking(lambda: account.mint_token(stores, payload.name, payload.scopes))
 
 
-async def list_api_tokens(
-    dispatched: Dispatched[ListApiTokensPayload],
-) -> Applier[AccountTokens]:
+async def list_api_tokens(dispatched: Dispatched[ListApiTokensPayload]) -> Applier[AccountTokens]:
     stores = dispatched.dispatcher.stores
 
     return Applier.blocking(lambda: account.account_tokens(stores))

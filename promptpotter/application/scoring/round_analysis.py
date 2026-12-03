@@ -10,10 +10,7 @@ from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.origin_panel import OriginPanel, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, UnreadState
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results_health import (
-    UNKNOWN_STEP,
-    compute_round_health,
-)
+from promptpotter.domain.results_health import UNKNOWN_STEP, compute_round_health
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_diagnostics import NearMiss, RoundDiagnostics, SampleDiag
 from promptpotter.domain.scoring import GradedCell, graded_answer
@@ -44,9 +41,7 @@ def ended_on(
     health, start = compute_round_health(
         sheet=sheet,
         prior_healths=[r.health for r in priors if r.round < round],
-        not_attempted=max(0, head.expected_samples - len(sheet))
-        if election.selected is not None
-        else 0,
+        not_attempted=max(0, head.expected_samples - len(sheet)) if election.selected is not None else 0,
         permanent=permanent,
         constant_floor=origin_floor(sheet) if permanent else None,
     )
@@ -59,17 +54,12 @@ def ended_on(
         election=election,
         health=health,
         start=start,
-        origin_panel=OriginPanel(
-            reading=OverlapReading.unpaired(panel, election.ending),
-            raced=tuple(rows.panel),
-        ),
+        origin_panel=OriginPanel(reading=OverlapReading.unpaired(panel, election.ending), raced=tuple(rows.panel)),
     )
 
 
 # Potter's prompt renders it at its own render, off the rows of the arm a round ended on.
-def compute_round_diagnostics(
-    round_result: Round, pipeline_schema: PipelineSchema | None
-) -> RoundDiagnostics:
+def compute_round_diagnostics(round_result: Round, pipeline_schema: PipelineSchema | None) -> RoundDiagnostics:
     results = round_result.results.cells
     rank_buckets, top_k, near_misses, n_valid = _rank_analysis(results)
     errored = sum(1 for r in results if r.facts.errored)
@@ -85,9 +75,7 @@ def compute_round_diagnostics(
     )
 
 
-def _rank_analysis(
-    results: Sequence[GradedCell],
-) -> tuple[dict[str, int], dict[int, float], list[NearMiss], int]:
+def _rank_analysis(results: Sequence[GradedCell]) -> tuple[dict[str, int], dict[int, float], list[NearMiss], int]:
     answered = [r for r in results if not r.facts.errored]
     n_valid = len(answered)
     # A formula reading no ranking leaves absence, never `not_found` and a 0.0 top-k.
@@ -114,25 +102,17 @@ def _rank_analysis(
             buckets["11-20"] += 1
         else:
             buckets["not_found"] += 1
-    top_k = {
-        k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks)
-        for k in _TOP_K_LEVELS
-    }
+    top_k = {k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks) for k in _TOP_K_LEVELS}
     return buckets, top_k, near_misses, n_valid
 
 
-def _sample_diagnostics(
-    results: Sequence[GradedCell],
-    pipeline_schema: PipelineSchema | None,
-) -> list[SampleDiag]:
+def _sample_diagnostics(results: Sequence[GradedCell], pipeline_schema: PipelineSchema | None) -> list[SampleDiag]:
     out: list[SampleDiag] = []
     for r in results:
         facts, fitness = r.facts, r.grade.fitness
         if facts.errored or fitness is None:
             continue
-        sd: dict[str, Any] = (
-            {} if pipeline_schema is None else extract_sample_diagnostics(facts, pipeline_schema)
-        )
+        sd: dict[str, Any] = {} if pipeline_schema is None else extract_sample_diagnostics(facts, pipeline_schema)
         out.append(
             SampleDiag(
                 query=facts.query[:80],
@@ -142,10 +122,7 @@ def _sample_diagnostics(
                 terminal_node=facts.pipeline.terminal_node or UNKNOWN_STEP,
                 gt_in_source=sd.get("gt_in_source"),
                 gt_in_ranked=sd.get("gt_in_ranked"),
-                warnings=[
-                    f"{w.step or 'unknown'}:{w.code or 'unknown'}"
-                    for w in facts.pipeline.diagnostics.warnings
-                ],
+                warnings=[f"{w.step or 'unknown'}:{w.code or 'unknown'}" for w in facts.pipeline.diagnostics.warnings],
                 # CORRECTNESS, never the composite: `panels.py::_r_diagnostics` thresholds it with `is_hit`.
                 fitness=float(fitness),
             )

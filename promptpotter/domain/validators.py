@@ -44,9 +44,7 @@ class StopRule(Protocol):
     def check(self, results: Sequence[GradedCell]) -> StopSignal | None: ...
 
     def earliest_stop(
-        self,
-        results: Sequence[GradedCell],
-        upcoming: Sequence[tuple[Sample, GradedCell | None]],
+        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, GradedCell | None]]
     ) -> int | None:
         """May answer EARLY but never late: the walk launches one cell past it, so a late answer is paid in discarded calls."""
         ...

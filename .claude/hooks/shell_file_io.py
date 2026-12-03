@@ -82,10 +82,7 @@ PS_SPECS = {
         {**LP, "path": "filepath"},
     ),
     "tee-object": Cmdlet(
-        ("filepath",),
-        {"append"},
-        ("literalpath", "variable", "inputobject", "encoding"),
-        {**LP, "path": "filepath"},
+        ("filepath",), {"append"}, ("literalpath", "variable", "inputobject", "encoding"), {**LP, "path": "filepath"}
     ),
     "new-item": Cmdlet(("path",), set(), ("itemtype", "name", "value"), {"type": "itemtype"}),
     "set-location": Cmdlet(("path",), set(), ("literalpath", "stackname"), LP),
@@ -183,8 +180,7 @@ RULES = (
     (
         "py-stdin",
         stdin_script,
-        "feeds {} its script on stdin — write the script to a file and run it, so the hook "
-        "can attribute the script",
+        "feeds {} its script on stdin — write the script to a file and run it, so the hook can attribute the script",
     ),
     ("author", authored, "writes literal text into {} through the shell — use Write or Edit"),
     (
@@ -548,10 +544,7 @@ def ps_pipelines(statements, cwd):
     return out
 
 
-DIALECTS = {
-    "Bash": bash_pipelines,
-    "PowerShell": lambda command, cwd: ps_pipelines(ps_statements(command), cwd),
-}
+DIALECTS = {"Bash": bash_pipelines, "PowerShell": lambda command, cwd: ps_pipelines(ps_statements(command), cwd)}
 
 
 def verdict(tool, command, cwd, root):
@@ -688,8 +681,7 @@ def main():
     found = verdict(tool, command, cwd, root)
     if found:
         print(
-            f"{tool} refused: this command {found[1]}; filtering or capturing a program's output "
-            "stays allowed.",
+            f"{tool} refused: this command {found[1]}; filtering or capturing a program's output stays allowed.",
             file=sys.stderr,
         )
         sys.exit(2)

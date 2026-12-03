@@ -3,14 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from promptpotter.application.views.render.primitives import (
-    CYAN,
-    DIM,
-    GREEN,
-    RESET,
-    YELLOW,
-    fmt_field_accuracy,
-)
+from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, fmt_field_accuracy
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Broken, Concluded, Cut, Refused, arm_elimination, arm_end
 from promptpotter.domain.candidate_diff import loci_text
@@ -29,10 +22,7 @@ _HEADER_BODY_MAX = 120
 
 
 def fmt_individual_header(
-    label: str,
-    total: int,
-    changes_description: str,
-    pipeline_overlay: dict[str, dict[str, Any]] | None,
+    label: str, total: int, changes_description: str, pipeline_overlay: dict[str, dict[str, Any]] | None
 ) -> str:
     body = fmt_pipeline_overlay(pipeline_overlay)
     if not body and changes_description:
@@ -59,18 +49,12 @@ def individual_summary(
     if report.invalid:
         out: list[str] = []
         for vf in report.validation_failures:
-            allowed_str = ", ".join(vf.allowed[:3]) + (
-                f" (+{len(vf.allowed) - 3})" if len(vf.allowed) > 3 else ""
-            )
+            allowed_str = ", ".join(vf.allowed[:3]) + (f" (+{len(vf.allowed) - 3})" if len(vf.allowed) > 3 else "")
             at = "" if vf.axis is None else f"{vf.axis} = "
             out.append(f"{YELLOW}⚠{RESET} {at}{vf.value!r}  ∉ [{allowed_str}]")
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
         out.append(f"  ↳ never measured; refused before a cell ({reasons})")
-        return IndividualSummary(
-            tag=f"{YELLOW}INVALID{RESET}",
-            body_line="",
-            detail_lines=tuple(out),
-        )
+        return IndividualSummary(tag=f"{YELLOW}INVALID{RESET}", body_line="", detail_lines=tuple(out))
     if fold is None:
         return IndividualSummary(
             tag=f"{YELLOW}{arm_end(report)}{RESET}",
@@ -111,8 +95,4 @@ def individual_summary(
     if fold.field_accuracy:
         detail_lines.append(fmt_field_accuracy(fold.field_accuracy))
 
-    return IndividualSummary(
-        tag=tag,
-        body_line=body_line,
-        detail_lines=tuple(detail_lines),
-    )
+    return IndividualSummary(tag=tag, body_line=body_line, detail_lines=tuple(detail_lines))

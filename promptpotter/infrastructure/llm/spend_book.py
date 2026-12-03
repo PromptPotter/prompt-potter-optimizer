@@ -15,13 +15,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.money_fold import Money, still_held
 from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
-from promptpotter.domain.records.money import (
-    Bill,
-    CallPrice,
-    Hold,
-    RootFiling,
-    SentPart,
-)
+from promptpotter.domain.records.money import Bill, CallPrice, Hold, RootFiling, SentPart
 from promptpotter.domain.spend import (
     CYCLE_AXES,
     METER_KINDS,
@@ -139,9 +133,7 @@ def _status_failure(status: int, said: str) -> tuple[ErrorCategory | None, str |
 
 
 def answered(bill: Billed | None) -> SendOutcome:
-    return SendOutcome(
-        sent=True, may_have_billed=True, reported=None if bill is None else ReportedSpend((bill,))
-    )
+    return SendOutcome(sent=True, may_have_billed=True, reported=None if bill is None else ReportedSpend((bill,)))
 
 
 def replied(
@@ -287,11 +279,7 @@ class SpendBook:
     def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
         """The unpriced bills whose bound the share (*host*: the reserve) counts: its job's sends
         of a kind it meters, and an earlier run's on its cycle."""
-        on = (
-            None
-            if self.metered_on is None
-            else money.filings_under(self.charges.held_on(self.metered_on))
-        )
+        on = None if self.metered_on is None else money.filings_under(self.charges.held_on(self.metered_on))
 
         def mine(hold: Hold) -> bool:
             kind = self._filed(money, hold)
@@ -424,9 +412,7 @@ class SpendBook:
                 yield ErrorCategory.TOKEN_CEILING, reserve, n
 
     # These two plan cells alone, on what the cell's connector declares pays it.
-    def fits(
-        self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind | None = None
-    ) -> int:
+    def fits(self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind | None = None) -> int:
         """*kind*'s own holds out are the caller's to count; the share binds only a kind it meters,
         as `refuse_unless_room` refuses. ``None`` counts every side and every hold."""
         return min(
@@ -438,15 +424,7 @@ class SpendBook:
             default=sys.maxsize,
         )
 
-    def hold(
-        self,
-        bound: SendBound,
-        label: CallLabel,
-        *,
-        what: str,
-        paid_by: KeySource,
-        ledger: str | None,
-    ) -> str:
+    def hold(self, bound: SendBound, label: CallLabel, *, what: str, paid_by: KeySource, ledger: str | None) -> str:
         """THE door a call's or a cell's hold opens through: refused where a level has no room for
         it, then one write on the account, under its run's open cell or else its job."""
         parent = draws_on(self, money := self._money())
@@ -510,9 +488,7 @@ class SpendBook:
                 kind = book.nested_kind()
             book = book.enclosing
 
-    def refuse_unless_room(
-        self, asks: Asks, kind: TokenUsageKind, what: str, paid_by: KeySource
-    ) -> None:
+    def refuse_unless_room(self, asks: Asks, kind: TokenUsageKind, what: str, paid_by: KeySource) -> None:
         """*kind* as this book files it: the share refuses only a send it meters."""
         self.refuse_unpriced(asks[0], kind, what, paid_by)
         for category, reserve, n in self._room(asks, None, paid_by):
@@ -520,14 +496,10 @@ class SpendBook:
                 refusal = self._refusal(category, reserve, asks[reserve], what)
                 if reserve and not self.reserve_is_own():
                     # Whether a key of the account's own would pay this send is not the book's to know.
-                    raise HostAllowanceExhaustedError(
-                        f"{refusal}.", reason=LaunchRefusalReason.USED_UP, provider=None
-                    )
+                    raise HostAllowanceExhaustedError(f"{refusal}.", reason=LaunchRefusalReason.USED_UP, provider=None)
                 raise SendRefusedError(refusal, category=category)
 
-    def refuse_unpriced(
-        self, bound: SendBound, kind: TokenUsageKind, what: str, paid_by: KeySource
-    ) -> None:
+    def refuse_unpriced(self, bound: SendBound, kind: TokenUsageKind, what: str, paid_by: KeySource) -> None:
         priced = (self.binds(kind) and self.allotment.usd is not None) or (
             draws_coupon(paid_by) and self.reserve.usd is not None
         )
@@ -580,9 +552,7 @@ class SpendBook:
         door folds it and the coupon holds none of it for a run on the account's own keys."""
         aside = Budget(usd=usd, tokens=tokens)
         self.charges.file(
-            Hold.account(
-                self._aside_id, aside, parent=self.hold_id, key_source=paid_by, resource="bench"
-            )
+            Hold.account(self._aside_id, aside, parent=self.hold_id, key_source=paid_by, resource="bench")
         )
 
     def release_aside(self) -> None:
@@ -772,9 +742,7 @@ class Admission:
         record = token_usage_record(
             node=part.node or self._label.node,
             usage=part.usage,
-            duration_s=(
-                time.monotonic() - self._started if part.duration_s is None else part.duration_s
-            ),
+            duration_s=(time.monotonic() - self._started if part.duration_s is None else part.duration_s),
             money=SentPart(hold_id=bill.hold_id, part=bill.part, kind=bill.price.kind),
             served_by=part.served_by,
             sent_at=self._sent_at,
@@ -793,13 +761,7 @@ class Admission:
         self._settled([self._price(part) for part in parts])
 
     def _unread(self) -> tuple[_Part]:
-        unread = CallPrice(
-            kind=self._label.kind,
-            model=self._model,
-            provider=self._provider,
-            read="unread",
-            usd=None,
-        )
+        unread = CallPrice(kind=self._label.kind, model=self._model, provider=self._provider, read="unread", usd=None)
         return (_Part(Billed(TokenAccount(), None), unread, 0),)
 
     def _settled(self, priced: Sequence[_Part]) -> None:
@@ -809,31 +771,17 @@ class Admission:
             raise RuntimeError(f"{self._label.node}: an admission is closed once")
         self.closed = True
         self.booked_usd = booked_sum(*(one.price.cost_usd for one in priced))
-        bills = self._charges.settle(
-            self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced]
-        )
+        bills = self._charges.settle(self._hold_id, self._paid_by, [(one.price, one.tokens) for one in priced])
         for one, bill in zip(priced, bills, strict=True):
             self._write(one, bill)
 
 
 @contextmanager
 def admitted(
-    label: CallLabel,
-    bound: SendBound,
-    *,
-    model: str | None,
-    provider: str | None,
-    paid_by: KeySource,
+    label: CallLabel, bound: SendBound, *, model: str | None, provider: str | None, paid_by: KeySource
 ) -> Iterator[Admission]:
     label = filed(label)
-    admission = Admission(
-        require_spend_book(label.node),
-        label,
-        bound,
-        model=model,
-        provider=provider,
-        paid_by=paid_by,
-    )
+    admission = Admission(require_spend_book(label.node), label, bound, model=model, provider=provider, paid_by=paid_by)
     try:
         yield admission
     finally:

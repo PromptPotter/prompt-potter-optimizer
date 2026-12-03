@@ -26,9 +26,7 @@ class KindTable[M: BaseModel]:
 
     def register(self, kind: str, model: type[M]) -> None:
         if (held := self._held.setdefault(kind, model)) is not model:
-            raise TypeError(
-                f"{self._what} kind {kind!r} is registered twice: {held.__name__}, {model.__name__}"
-            )
+            raise TypeError(f"{self._what} kind {kind!r} is registered twice: {held.__name__}, {model.__name__}")
 
     def complete(self) -> None:
         """Every package declaring a kind has loaded: a kind still unknown is data no installed code writes."""
@@ -36,18 +34,14 @@ class KindTable[M: BaseModel]:
 
     def registered(self) -> dict[str, type[M]]:
         if not self._complete:
-            raise RegistryIncompleteError(
-                f"the {self._what} kinds were asked before the registries completed"
-            )
+            raise RegistryIncompleteError(f"the {self._what} kinds were asked before the registries completed")
         return dict(sorted(self._held.items()))
 
     def schemas(self) -> dict[str, object]:
         """Every kind's shape, so a reshape of any moves what hashes them (`scripts/build_specs.py::derived_landing_key`);
         built once, since a complete table registers no other."""
         if self._schemas is None:
-            self._schemas = {
-                kind: model.model_json_schema() for kind, model in self.registered().items()
-            }
+            self._schemas = {kind: model.model_json_schema() for kind, model in self.registered().items()}
         return self._schemas
 
     def parse(self, kind: str, raw: object) -> M:

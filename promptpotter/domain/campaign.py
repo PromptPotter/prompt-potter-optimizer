@@ -221,8 +221,7 @@ class VendorModels(StrictModel):
         "names none. Lowercased, routing suffix dropped."
     )
     models: list[str] = Field(
-        description="Full ids, de-duplicated, routing suffix kept: it routes and bills, so it "
-        "names a different run."
+        description="Full ids, de-duplicated, routing suffix kept: it routes and bills, so it names a different run."
     )
 
 
@@ -237,8 +236,7 @@ class CampaignRunsWith(StrictModel):
     )
     optimizer: str = Field(description="The optimizer manifest the root cycle runs")
     budget_rounds: int | None = Field(
-        description="The DECLARED `budget.rounds`, not the armed one: 0 = origin only, null = "
-        "no rounds axis"
+        description="The DECLARED `budget.rounds`, not the armed one: 0 = origin only, null = no rounds axis"
     )
 
 
@@ -282,11 +280,7 @@ def worked_seconds(launches: Sequence[LaunchClockRecord]) -> float | None:
 # has none (the listing serves it as `domain/hierarchy.py::UnstartedCampaign`).
 type LifecycleStatus = Literal["active", "archived", "deleted"]
 LIFECYCLE_STATUS_LABELS: Worded[LifecycleStatus, str] = Worded(
-    {
-        "active": "Active",
-        "archived": "Archived",
-        "deleted": "Deleted",
-    }
+    {"active": "Active", "archived": "Archived", "deleted": "Deleted"}
 )
 type LifecycleFilter = Literal["active", "archived", "deleted", "all"]
 

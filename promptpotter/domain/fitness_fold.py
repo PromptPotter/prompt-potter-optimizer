@@ -63,9 +63,7 @@ _CHANNEL_READERS: dict[str, ChannelReader] = {
 # Channels whose value another owner serves, so no report answers them: the rank the cell's
 # grade binds, the prompt length its `PipelineData` carries.
 _BORROWED_CHANNELS: dict[str, ChannelReader] = {
-    "ground_truth_rank": lambda _facts, grade: (
-        None if grade is None else _number(grade.ground_truth_rank)
-    ),
+    "ground_truth_rank": lambda _facts, grade: None if grade is None else _number(grade.ground_truth_rank),
     # Characters, not tokens: no tokenizer ships.
     "target_prompt_chars": lambda facts, _grade: _number(facts.pipeline.target_prompt_chars),
 }
@@ -111,12 +109,7 @@ def compute_degraded_rate(*, results: Sequence[GradedCell], **_: Any) -> float |
     return sum(1 for r in results if is_degraded(r.facts)) / len(results)
 
 
-def _compute_recall(
-    *,
-    results: Sequence[GradedCell],
-    node: PipelineNode,
-    **_: Any,
-) -> float | None:
+def _compute_recall(*, results: Sequence[GradedCell], node: PipelineNode, **_: Any) -> float | None:
     def _step_ran(facts: MeasuredCell) -> bool:
         pd = facts.pipeline
         return pd.terminal_node == node.name or node.name in pd.step_timings
@@ -132,9 +125,7 @@ def _compute_recall(
     return found / len(scoped)
 
 
-def compute_cache_hit_rate(
-    *, results: Sequence[GradedCell], node: PipelineNode, **_: Any
-) -> float | None:
+def compute_cache_hit_rate(*, results: Sequence[GradedCell], node: PipelineNode, **_: Any) -> float | None:
     cache_hits = non_error = 0
     for r in results:
         if r.facts.errored:
@@ -237,9 +228,7 @@ ROUND_EVALUATORS: tuple[RoundEvaluator, ...] = (
 )
 
 
-def _concrete_round_entries(
-    schema: PipelineSchema,
-) -> list[tuple[str, RoundEvaluator, PipelineNode | None]]:
+def _concrete_round_entries(schema: PipelineSchema) -> list[tuple[str, RoundEvaluator, PipelineNode | None]]:
     out: list[tuple[str, RoundEvaluator, PipelineNode | None]] = []
     for ev in ROUND_EVALUATORS:
         if not ev.requires(schema):
@@ -255,10 +244,7 @@ def _concrete_round_entries(
     return out
 
 
-def materialize_round_values(
-    schema: PipelineSchema,
-    results: Sequence[GradedCell],
-) -> dict[str, float]:
+def materialize_round_values(schema: PipelineSchema, results: Sequence[GradedCell]) -> dict[str, float]:
     values: dict[str, float] = {}
     labelless = all_verifier_graded(r.facts.ground_truth for r in results)
     for display_name, ev, node in _concrete_round_entries(schema):
@@ -290,9 +276,7 @@ def pooled_band(sheets: Iterable[CellSheet], grade: CellGrade) -> Estimate | Non
     level = sum(values) / len(values)
     lo, hi = bounded_mean_interval(values, binary=grade in held[0].two_valued) or (None, None)
     unit = column.unit or held[0].fitness_unit
-    return Estimate(
-        value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level"
-    )
+    return Estimate(value=level, ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level")
 
 
 def level_band(sheet: CellSheet, grade: CellGrade) -> Estimate | None:
@@ -351,24 +335,15 @@ def compute_composite_fitness(
         fitness_terms=sorted(terms & evaluator_values.keys()),
         fitness_band=band,
         # REPLAYED rows are excluded: their counts are the banked call's, a discount this run never bought.
-        tokens=TokenAccount.from_rows(
-            cell.facts.pipeline.step_tokens for cell in sheet if not cell.facts.cached
-        ),
+        tokens=TokenAccount.from_rows(cell.facts.pipeline.step_tokens for cell in sheet if not cell.facts.cached),
     )
 
 
 def arm_folds(
-    arms: Mapping[ArmKey, ArmState],
-    cells: Mapping[ArmKey, CellSheet],
-    scorer: Scorer,
-    schema: PipelineSchema,
+    arms: Mapping[ArmKey, ArmState], cells: Mapping[ArmKey, CellSheet], scorer: Scorer, schema: PipelineSchema
 ) -> dict[ArmKey, ScoreSummary]:
     """THE fold of a round's arms, each over the cells the round files for it."""
-    return {
-        key: compute_composite_fitness(cells[key], scorer, schema)
-        for key, arm in arms.items()
-        if not arm.invalid
-    }
+    return {key: compute_composite_fitness(cells[key], scorer, schema) for key, arm in arms.items() if not arm.invalid}
 
 
 class FoldBasis(FrozenModel):

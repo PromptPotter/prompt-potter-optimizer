@@ -23,20 +23,10 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.preflight import run_preflight_checks
-from promptpotter.application.run_phase_control import (
-    FlightGauge,
-    ProducerHold,
-    RunControl,
-    close_dead_bench,
-)
+from promptpotter.application.run_phase_control import FlightGauge, ProducerHold, RunControl, close_dead_bench
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import (
-    LaunchClock,
-    Session,
-    cycle_projections,
-    retarget_inner_spawn,
-)
+from promptpotter.application.session import LaunchClock, Session, cycle_projections, retarget_inner_spawn
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -67,15 +57,11 @@ def start_launch(session: Session) -> None:
     """The launch's clock and control, fresh, keeping only the cycles it measures FOR."""
     session.span.clock = LaunchClock.now()
     session.span.control = RunControl(
-        commands=session.store.commands,
-        enclosing=session.span.control.enclosing,
-        acting=session.span.control.acting,
+        commands=session.store.commands, enclosing=session.span.control.enclosing, acting=session.span.control.acting
     )
 
 
-async def open_launch(
-    session: Session, *, budget: HeldBudget
-) -> tuple[Concluded, TaskDecomposition]:
+async def open_launch(session: Session, *, budget: HeldBudget) -> tuple[Concluded, TaskDecomposition]:
     """Round 0's head before its walk (`origin.py::launch_origin`), and the framing it is read
     under, on the search split its cycle drew. No ceiling of its own: the held one rides the span
     (`LaunchSpan.run_budget`), so the value that halts is served."""
@@ -105,15 +91,10 @@ async def open_launch(
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)
 
-    if (book := bound_book()) is not None and (
-        cell := await cell_bound(session, session.pipeline_params)
-    ) is not None:
+    if (book := bound_book()) is not None and (cell := await cell_bound(session, session.pipeline_params)) is not None:
         # After the scorer, which the stop this raises is finalized with.
         book.refuse_unpriced(
-            cell,
-            filed(CELL).kind,
-            NEXT_CELL,
-            session.backend_client.cells_paid_by(session.pipeline_params),
+            cell, filed(CELL).kind, NEXT_CELL, session.backend_client.cells_paid_by(session.pipeline_params)
         )
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
@@ -231,9 +212,7 @@ def _init_cycle(session: Session) -> None:
     session.store.campaigns.write_optimized_surface(
         session.hop,
         session.bound_resolution.chain.value_tree(
-            prompt_delivery=session.backend_client.connector.prompt_delivery(
-                session.pipeline_params
-            )
+            prompt_delivery=session.backend_client.connector.prompt_delivery(session.pipeline_params)
         ),
     )
 
@@ -264,15 +243,10 @@ def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
 
 
 async def _enter_init(
-    dataset: list[Sample],
-    session: Session,
-    framing: TaskDecomposition,
-    survey: CampaignSurvey,
+    dataset: list[Sample], session: Session, framing: TaskDecomposition, survey: CampaignSurvey
 ) -> None:
     bound = await cell_bound(session, session.pipeline_params)
-    measured = measured_cell_price(
-        session.store, session.bank.dataset_hash, session.pipeline_params
-    )
+    measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     # An L4 cell's instrument names its inner origin; another's is its bank alone.
     inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
     instrument = None if inner is None else session.instrument_id
@@ -297,11 +271,7 @@ async def _enter_init(
 
 
 async def open_line_cycle(
-    origin: Concluded,
-    framing: TaskDecomposition,
-    *,
-    session: Session,
-    mode: RunMode,
+    origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
 ) -> tuple[Cycle, ForkCut | None]:
     """The cycle holds the session it runs on, and beside it the fork a divergence cut, untaken.
 
@@ -323,10 +293,7 @@ def close_init(cycle: Cycle) -> None:
     """On the scope's ledger, which a fork rescoped: INIT exits on the cycle the loop runs."""
     session = cycle.session
     cycle.sample_index = SampleIndex.ensure_for(
-        session.store,
-        scorer=session.scoring.scorer,
-        bank=session.bank,
-        sample_ids=session.drawn.admitted_ids,
+        session.store, scorer=session.scoring.scorer, bank=session.bank, sample_ids=session.drawn.admitted_ids
     )
     partition = session.drawn
     # A RUNNING cycle's readout reads its formula off this bracket (`scorer_cell_formula`).

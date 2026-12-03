@@ -21,10 +21,7 @@ from promptpotter.application.views.render.ansi import (
     render_spend_breakdown,
     to_text,
 )
-from promptpotter.application.views.render.candidate import (
-    fmt_individual_header,
-    individual_summary,
-)
+from promptpotter.application.views.render.candidate import fmt_individual_header, individual_summary
 from promptpotter.application.views.render.heatmap import render_hard_sample_heatmap
 from promptpotter.application.views.render.phase import (
     acts_line,
@@ -54,49 +51,20 @@ from promptpotter.application.views.render.primitives import (
     said_line,
     said_text,
 )
-from promptpotter.application.views.render.review import (
-    render_cycle_review,
-    render_round_review,
-    schema_repairs,
-)
+from promptpotter.application.views.render.review import render_cycle_review, render_round_review, schema_repairs
 from promptpotter.application.views.render.sample import fmt_query_result
-from promptpotter.domain.arms import (
-    Concluded,
-    Cut,
-    Measured,
-    Measuring,
-    Proposed,
-    arm_elimination,
-)
+from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cell_fold import ScoreSummary
-from promptpotter.domain.cycle_state import (
-    LEDGER_SPEND,
-    RESOLVED_RUN,
-    STANDING_ROSTER,
-    CycleState,
-)
+from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import RoundEnding
-from promptpotter.domain.phase_acts import (
-    InitClosed,
-    ProposeClosed,
-    ProposeOpened,
-)
-from promptpotter.domain.phases import (
-    RUN_PHASE_INFO,
-    CampaignPhase,
-    StopOutcome,
-    stop_reason_outcome,
-)
+from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
+from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.cell_beat import CellBeatRecord
 from promptpotter.domain.records.lineage import CycleFinalRecord
-from promptpotter.domain.records.llm_calls import (
-    LLMCallProgressRecord,
-    LLMCallRecord,
-    LLMCallStartRecord,
-)
+from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import (
     BenchScoredRecord,
     PassGradedRecord,
@@ -105,19 +73,8 @@ from promptpotter.domain.records.passes import (
     SampleStartedRecord,
 )
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
-from promptpotter.domain.records.rounds import (
-    ArmRecord,
-    RoundClosedRecord,
-    RoundProposedRecord,
-    RoundWarningRecord,
-)
-from promptpotter.domain.records.run_phase import (
-    ArmsGate,
-    Ended,
-    Paused,
-    PhaseRecord,
-    RunPhaseRecord,
-)
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundProposedRecord, RoundWarningRecord
+from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -141,9 +98,7 @@ def launch_header(session: Session) -> list[str]:
     connector is never dialled, so no URL is claimed for it."""
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (
-        f" ({', '.join(steps)})" if steps else ""
-    )
+    nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
     campaign = session.campaign_id
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
@@ -342,11 +297,7 @@ class ReadoutProjection(Projection):
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
         # the stop's narration row.
         paused = state if isinstance(state, Paused) else None
-        head, *rest = stop_lines(
-            state.stop_reason,
-            detail=state.detail,
-            cause=None if paused is None else paused.cause,
-        )
+        head, *rest = stop_lines(state.stop_reason, detail=state.detail, cause=None if paused is None else paused.cause)
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
         self._write(f"\n  {ink}■ {head}{RESET}")
         for line in rest:
@@ -370,10 +321,7 @@ class ReadoutProjection(Projection):
         hard = cycle_hard_samples(self._stores, hop, self._rounds(), config)
         measured = hard.ranked_keys
         order, ranked = rank_hard_samples(
-            hard,
-            {key: hard.positions[key] for key in measured},
-            measured=set(measured),
-            order=config.hard_sample_order,
+            hard, {key: hard.positions[key] for key in measured}, measured=set(measured), order=config.hard_sample_order
         )
         queries = {sample.key: sample.query for sample in cycle_bank(self._stores, hop).samples}
         for line in render_hard_sample_heatmap(hard, queries, order, ranked):
@@ -399,9 +347,7 @@ class ReadoutProjection(Projection):
         audits = round_audits(self._campaigns.cycle_dir(hop), [r.round for r in rounds])
         framing = campaign_framing(self._stores, self._res.cycle.config, self._dataset)
         asked = (framing.pipeline_purpose, framing.optimization_goals, framing.key_challenges)
-        review = self._res.optimizer.review(
-            rounds, audits, context_object=[c for c in asked if c.strip()]
-        )
+        review = self._res.optimizer.review(rounds, audits, context_object=[c for c in asked if c.strip()])
         return rounds, audits, review
 
     def _handle_pass_graded(self, record: PassGradedRecord) -> None:
@@ -446,11 +392,7 @@ class ReadoutProjection(Projection):
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
         prefix, tags = f"  [{at:>3}] ", self._display_tags
-        self._write(
-            fmt_query_result(
-                record.position, result.facts, result.grade, prefix=prefix, display_tags=tags
-            )
-        )
+        self._write(fmt_query_result(record.position, result.facts, result.grade, prefix=prefix, display_tags=tags))
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
@@ -468,9 +410,7 @@ class ReadoutProjection(Projection):
             case Cut() | Measured():
                 narration = self._cycle.narration
                 self.on_arm_concluded(
-                    state,
-                    narration.fold(record.round, record.arm),
-                    len(narration.caught(record.round, record.arm)),
+                    state, narration.fold(record.round, record.arm), len(narration.caught(record.round, record.arm))
                 )
 
     def _handle_race_standing(self, record: RaceStandingRecord) -> None:
@@ -535,9 +475,7 @@ class ReadoutProjection(Projection):
                 self._write(f"  {label}/{total}")
                 return
             self._headed.add(idx)
-        self._write(
-            fmt_individual_header(label, total, arm.changes_description, arm.overlay or None)
-        )
+        self._write(fmt_individual_header(label, total, arm.changes_description, arm.overlay or None))
 
     def on_arm_concluded(self, scores: Concluded, fold: ScoreSummary | None, caught: int) -> None:
         """*caught*: of its cells, those its race caught it up on; it was decided in its own walk."""
@@ -574,10 +512,7 @@ class ReadoutProjection(Projection):
         if verdict:
             self._write(
                 render_round_verdict(
-                    round_result,
-                    round_verdict_basis(round_result),
-                    series.levels[rn],
-                    cell_formula=self._cycle.formula,
+                    round_result, round_verdict_basis(round_result), series.levels[rn], cell_formula=self._cycle.formula
                 )
             )
         self._write("")
@@ -612,8 +547,7 @@ class ReadoutProjection(Projection):
                 dict(fold.evaluators),
                 formula_short or formula_full,
                 reference=None
-                if election.selected is None
-                or (pair := round_result.vs_reference(election.selected)) is None
+                if election.selected is None or (pair := round_result.vs_reference(election.selected)) is None
                 else pair.reference_level("objective"),
                 use_short_names=bool(formula_short),
             ):
@@ -627,13 +561,7 @@ class ReadoutProjection(Projection):
             self._write(line)
         rounds, audits, review = self._reviewed()
         if (at := next((i for i, r in enumerate(rounds) if r.round == rn), None)) is not None:
-            for line in render_round_review(
-                [] if review is None else review.checks[at], schema_repairs(audits[at])
-            ):
+            for line in render_round_review([] if review is None else review.checks[at], schema_repairs(audits[at])):
                 self._write(line)
-        self._write(
-            render_advance_status(
-                round_result.origin_panel.reading, standing.rounds_without_advance
-            )
-        )
+        self._write(render_advance_status(round_result.origin_panel.reading, standing.rounds_without_advance))
         self._write(_node_bottom())

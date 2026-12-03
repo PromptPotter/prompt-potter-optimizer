@@ -49,10 +49,7 @@ class Refusal(FrozenModel):
             message=refusal_words(refused),
             details=refused.details,
             # An error below `domain/` carries a kindless act, served as the act it is.
-            next_acts=tuple(
-                a if isinstance(a, NextAct) else NextAct(**a.model_dump())
-                for a in refused.next_acts
-            ),
+            next_acts=tuple(a if isinstance(a, NextAct) else NextAct(**a.model_dump()) for a in refused.next_acts),
             notes=tuple(getattr(refused, "__notes__", ())),
         )
 

@@ -13,12 +13,7 @@ from pydantic import Field, JsonValue
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
 from promptpotter.domain.optimizer_template import TEMPLATE_TOKEN_RE, OptimizerPromptTemplate
-from promptpotter.domain.pipeline_schema import (
-    DEFAULT_PIPELINE,
-    NodeKind,
-    NodeRole,
-    PipelineNode,
-)
+from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, NodeKind, NodeRole, PipelineNode
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 
@@ -232,11 +227,7 @@ class InnerCells:
                         "prompt_info": {
                             "fields": list(OUTER_PROMPT_FIELDS),
                             "template_variables": sorted(
-                                {
-                                    v
-                                    for text in start.values()
-                                    for v in TEMPLATE_TOKEN_RE.findall(text)
-                                }
+                                {v for text in start.values() for v in TEMPLATE_TOKEN_RE.findall(text)}
                             ),
                             "field_wise": True,
                             "start": start,

@@ -120,9 +120,7 @@ def ask(instructions, question, text):
         with urllib.request.urlopen(request, timeout=120) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
-        sys.exit(
-            f"worker call failed: HTTP {error.code} {error.read().decode('utf-8', 'replace')[:400]}"
-        )
+        sys.exit(f"worker call failed: HTTP {error.code} {error.read().decode('utf-8', 'replace')[:400]}")
 
 
 def quoted(answer, files):
@@ -148,11 +146,7 @@ def quoted(answer, files):
         if end < start:
             continue
         out.append(f"--- {item['path']}:{start}-{end}  ({str(item.get('why', ''))[:60]})")
-        out += [
-            f"{n}\t{lines[n - 1][:MAX_LINE_CHARS]}"
-            for n in range(start, end + 1)
-            if lines[n - 1].strip()
-        ]
+        out += [f"{n}\t{lines[n - 1][:MAX_LINE_CHARS]}" for n in range(start, end + 1) if lines[n - 1].strip()]
         budget -= end - start + 1
     return "\n".join(out) if out else "The worker named no range that exists in these files."
 
@@ -170,9 +164,7 @@ def main():
     text = corpus(files)
     if args.dry_run:
         raw = sum(Path(p).stat().st_size for p in args.paths)
-        print(
-            f"would send {len(files)} file(s), ~{len(text) // 4} tokens (~{raw // 4} on disk), to {MODEL}"
-        )
+        print(f"would send {len(files)} file(s), ~{len(text) // 4} tokens (~{raw // 4} on disk), to {MODEL}")
         return
 
     mode = "extract" if args.extract else "digest"
@@ -183,16 +175,10 @@ def main():
     choice = reply["choices"][0]
     answer = (choice["message"].get("content") or "").strip()
     if not answer:
-        sys.exit(
-            f"worker returned no answer (finish_reason={choice.get('finish_reason')}, usage={usage})"
-        )
+        sys.exit(f"worker returned no answer (finish_reason={choice.get('finish_reason')}, usage={usage})")
     shown = quoted(answer, files) if args.extract else answer
     cost = f"${usage['cost']:.4f}" if usage.get("cost") is not None else "cost not reported"
-    cut = (
-        ", CUT OFF at the output cap: narrow the question"
-        if choice.get("finish_reason") == "length"
-        else ""
-    )
+    cut = ", CUT OFF at the output cap: narrow the question" if choice.get("finish_reason") == "length" else ""
     kind = "lines quoted from disk" if args.extract else "the worker's own words, unverified"
     print(shown)
     print(

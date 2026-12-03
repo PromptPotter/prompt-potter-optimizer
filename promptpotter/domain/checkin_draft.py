@@ -80,12 +80,9 @@ class OriginResolution(StrictModel):
     last_resolution: OriginLastResolution | None = Field(
         default=None, description="Null until a resolver turn ran, and again after a later edit."
     )
-    raised: list[RaisedCommand] = Field(
-        default_factory=list, description="Proposals the last turn left unclicked."
-    )
+    raised: list[RaisedCommand] = Field(default_factory=list, description="Proposals the last turn left unclicked.")
     degraded_cause: str | None = Field(
-        default=None,
-        description="Why the last turn came back thin or empty; null where it did not.",
+        default=None, description="Why the last turn came back thin or empty; null where it did not."
     )
 
 
@@ -160,9 +157,7 @@ class DraftFile(FrozenModel):
             committed[node.name] = fields
         return committed
 
-    def patch(
-        self, provenance: dict[str, Provenance] | None = None, **changes: object
-    ) -> DraftFile:
+    def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
         """Every edit clears the last turn's resolution; a turn's own patch sets it."""
         return self.model_copy(
             update={

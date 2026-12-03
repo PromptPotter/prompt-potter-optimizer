@@ -32,10 +32,7 @@ from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
-from promptpotter.infrastructure.store.dataset_access import (
-    DefinitionDocuments,
-    write_own_definition,
-)
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -108,18 +105,11 @@ async def run_campaign(
                 code="resume_declared",
             )
         payload = StartRunPayload(
-            campaign_id=target.campaign_id,
-            cycle_id=target.cycle_id,
-            budget=budget,
-            step_rounds=step_rounds,
-            mode=mode,
+            campaign_id=target.campaign_id, cycle_id=target.cycle_id, budget=budget, step_rounds=step_rounds, mode=mode
         )
     else:  # a mint has no record for *mode* to rewind or diverge from
         payload = MintCampaignPayload(
-            dataset_name=target,
-            budget=budget,
-            step_rounds=step_rounds,
-            campaign_config=campaign_config,
+            dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
         )
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted(program, rows)))
     launched = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
@@ -147,9 +137,7 @@ async def run_head_to_head(
     async def _run(held: HeldLaunch) -> tuple[Session, CycleResult]:
         return await run_held(held, readout_sink=readout_sink)
 
-    payload = MintHeadToHeadPayload(
-        dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config
-    )
+    payload = MintHeadToHeadPayload(dataset_name=dataset_name, head_to_head=request, campaign_config=campaign_config)
     dispatcher = CommandDispatcher(stores, inline=Inline(hosted=Hosted()))
     answer = (await dispatcher.dispatch(CommandCall(payload, door=Door.HOST))).launch
     assert answer.admitted is not None, "a hosted head-to-head answers its admission"

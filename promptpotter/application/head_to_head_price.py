@@ -14,16 +14,8 @@ from promptpotter.application.bench.line import line_launches
 from promptpotter.application.datasets.authored import ConfigLayers, dataset_experiment
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.wiring import session_bank
-from promptpotter.application.pipeline_resolve import (
-    Resolution,
-    campaign_admits,
-    merge_outside_run,
-    served_pipeline,
-)
-from promptpotter.application.preflight import (
-    check_cap_funds_round,
-    check_search_split_holds_round,
-)
+from promptpotter.application.pipeline_resolve import Resolution, campaign_admits, merge_outside_run, served_pipeline
+from promptpotter.application.preflight import check_cap_funds_round, check_search_split_holds_round
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -41,9 +33,7 @@ class OptimizerRoundPrice(FrozenModel):
     """What one round of a treatment's own optimizer calls cost, over its newest campaigns here."""
 
     usd: float = Field(description="Mean optimizer USD incurred per round that called it.")
-    seconds: float = Field(
-        description="Mean optimizer call seconds per such round; calls sent together each count."
-    )
+    seconds: float = Field(description="Mean optimizer call seconds per such round; calls sent together each count.")
     cells: float | None = Field(
         description="Mean cells bought (walked, no replay answering) per such round its line "
         "closed; null where none closed."
@@ -79,13 +69,11 @@ class ArmPrice(StrictModel):
         "round price for every round it opens; null where the arm is unmeasured."
     )
     wall_clock_s: float | None = Field(
-        description="At `cells_in_flight`; null where the arm is unmeasured or no priced cell "
-        "carried a timing."
+        description="At `cells_in_flight`; null where the arm is unmeasured or no priced cell carried a timing."
     )
     serial_s: float | None = Field(description="One cell at a time; null as `wall_clock_s` is.")
     refused: str | None = Field(
-        description="What this arm's mint refuses (`spend_cap_below_round`): its budget closes no "
-        "round."
+        description="What this arm's mint refuses (`spend_cap_below_round`): its budget closes no round."
     )
 
 
@@ -104,8 +92,7 @@ class HeadToHeadPrice(StrictModel):
         "its optimizer in a round, so its arms are unpriced."
     )
     cells_in_flight: int = Field(
-        description="The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is "
-        "read at."
+        description="The connector's ceiling (`Connector.max_cells_in_flight`) `wall_clock_s` is read at."
     )
     arms: list[ArmPrice]
     usd: float | None = Field(description="Null where any arm's is.")
@@ -152,8 +139,7 @@ def optimizer_round_price(stores: Stores, treatment: str) -> OptimizerRoundPrice
         rounds += len(paid)
         campaigns += 1
         seconds += sum(
-            sum(launch.clock.worked_s.get("optimizer", {}).values())
-            for launch in line_launches(stores, campaign)
+            sum(launch.clock.worked_s.get("optimizer", {}).values()) for launch in line_launches(stores, campaign)
         )
     if not rounds:
         return None
@@ -172,19 +158,13 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
     connector = dataset.owner
     panel = dataset_experiment(stores, dataset, connector)
     experiment = None if panel is None else panel.experiment
-    served = await served_pipeline(
-        stores, connector, endpoint=dataset.endpoint, experiment=experiment
-    )
+    served = await served_pipeline(stores, connector, endpoint=dataset.endpoint, experiment=experiment)
     bank, _ = await session_bank(stores, dataset, connector=connector, experiment=experiment)
     layers = ConfigLayers.of(dataset, None)
     # Each arm's as its mint lays it (`mint.py::arm_config`), in *heads*' order.
     merges = [
         merge_outside_run(
-            stores,
-            dataset.pipeline,
-            layers.over(head.head_to_head.declared_optimization(arm)),
-            served,
-            bank=bank,
+            stores, dataset.pipeline, layers.over(head.head_to_head.declared_optimization(arm)), served, bank=bank
         )
         for head in heads
         for arm in head.head_to_head.arms
@@ -199,11 +179,7 @@ async def price_head_to_head(stores: Stores, plan: HeadToHeadPlan) -> HeadToHead
             "there is no measured price to read. Buy one with a campaign's origin round, whose "
             "cells the archive files.",
             code="cell_unpriced",
-            next_acts=(
-                NextAct(
-                    kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=plan.dataset_name
-                ),
-            ),
+            next_acts=(NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=plan.dataset_name),),
         )
     armed = [(m, arm_treatment(stores, m).digest) for m in merges]
     return priced_head_to_head(
@@ -231,11 +207,7 @@ def priced_head_to_head(
 ) -> HeadToHeadPrice:
     """*armed*: each arm resolved as its mint declares it (`mint.py::arm_config`), beside its
     treatment's digest (`arm_treatment`), in *heads*' order."""
-    keyed = [
-        (head.head_to_head.head_to_head_id, arm.arm_key)
-        for head in heads
-        for arm in head.head_to_head.arms
-    ]
+    keyed = [(head.head_to_head.head_to_head_id, arm.arm_key) for head in heads for arm in head.head_to_head.arms]
     arms = [
         _arm_price(
             head_to_head_id,
@@ -326,9 +298,7 @@ def _search_bought(
     """(rounds closed, rounds whose optimizer calls were sent, cells), or None where a round's
     cells were never measured (*per_round* None): `usd` is read as the search-incurred ceiling a
     `compare` arm meters, so the round it runs out in is cut there. A refusal is the point's."""
-    if unread := sorted(
-        axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None
-    ):
+    if unread := sorted(axis for axis in ("tokens", "wall_clock_s") if getattr(budget, axis) is not None):
         raise OperatorInputError(
             f"this budget point binds {', '.join(unread)}, which no cell price reads: bound it "
             "in `usd` or `rounds`, or price it by hand.",
@@ -339,8 +309,7 @@ def _search_bought(
     if budget.usd is None or (round_usd is not None and round_usd <= 0):
         if cap is None:
             raise OperatorInputError(
-                "this budget point bounds no round: name `rounds`, or a `usd` a cell costs "
-                "against.",
+                "this budget point bounds no round: name `rounds`, or a `usd` a cell costs against.",
                 code="budget_unbounded",
             )
         return None if per_round is None else (cap, cap, origin + cap * per_round)

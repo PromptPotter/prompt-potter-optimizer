@@ -45,10 +45,7 @@ class Registry[M: _Named]:
     """Members by their own ``name``, loaded on first read; rules: ``connectors/CLAUDE.md``."""
 
     def __init__(
-        self,
-        group: str,
-        builtins: Callable[[], Iterable[tuple[str, object]]],
-        validate: Callable[[object, str], M],
+        self, group: str, builtins: Callable[[], Iterable[tuple[str, object]]], validate: Callable[[object, str], M]
     ) -> None:
         self.group = group
         self._builtins = builtins
@@ -63,8 +60,7 @@ class Registry[M: _Named]:
         def add(member: M, origin: str, label: str) -> None:
             if member.name in table:
                 raise RuntimeError(
-                    f"{self.group}: {member.name!r} declared twice: "
-                    f"[{origins[member.name]}] and [{origin}]."
+                    f"{self.group}: {member.name!r} declared twice: [{origins[member.name]}] and [{origin}]."
                 )
             table[member.name] = member
             origins[member.name] = label
@@ -91,9 +87,7 @@ class Registry[M: _Named]:
         before they register is a table missing them, and refuses."""
         if above != self._above:
             if "_loaded" in self.__dict__:
-                raise RuntimeError(
-                    f"{self.group}: read before its built-ins from above registered."
-                )
+                raise RuntimeError(f"{self.group}: read before its built-ins from above registered.")
             self._above = above
         _ = self._loaded
 

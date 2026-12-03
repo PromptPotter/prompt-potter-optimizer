@@ -50,9 +50,7 @@ def key_path(data_root: Path) -> Path:
 
 def _desk_key() -> Path:
     if sys.platform == "win32":
-        base = (
-            Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "PromptPotter"
-        )
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "PromptPotter"
     elif sys.platform == "darwin":
         base = Path.home() / "Library" / "Preferences" / "PromptPotter"
     else:
@@ -110,11 +108,7 @@ def _tag(key: bytes, bound: Sequence[str], head: bytes, body: bytes) -> bytes:
 
 def seal(key: bytes, plaintext: str, *, bound: Sequence[str]) -> str:
     """*plaintext* sealed under *key*, opened only by the same *bound* fields."""
-    head = (
-        _FORMAT.to_bytes(1, "big")
-        + _key_id(_valid(key, "sealing"))
-        + secrets.token_bytes(_NONCE_BYTES)
-    )
+    head = _FORMAT.to_bytes(1, "big") + _key_id(_valid(key, "sealing")) + secrets.token_bytes(_NONCE_BYTES)
     body = _stream(key, head[-_NONCE_BYTES:], plaintext.encode())
     return base64.urlsafe_b64encode(head + body + _tag(key, bound, head, body)).decode()
 

@@ -36,8 +36,7 @@ class CycleStart(FrozenModel):
     """One cycle's own delta, laid over its parent's laid starts (`CycleConfig.laid`)."""
 
     origin_prompts: dict[str, NodePrompt] = Field(
-        default_factory=dict,
-        description="C0's prompt loci, per prompt node; empty when the start carries no origin.",
+        default_factory=dict, description="C0's prompt loci, per prompt node; empty when the start carries no origin."
     )
     origin_params: dict[str, dict[str, Any]] | None = Field(
         default=None,
@@ -126,9 +125,7 @@ class CycleMintedRecord(CycleRecord):
     def _fork_is_whole(self) -> CycleMintedRecord:
         parts = (self.parent, self.forked_at_offset, self.cut_round, self.fork)
         if any(p is None for p in parts) and any(p is not None for p in parts):
-            raise ValueError(
-                "a fork carries its parent, forked_at_offset, cut_round and fork together"
-            )
+            raise ValueError("a fork carries its parent, forked_at_offset, cut_round and fork together")
         return self
 
     def parent_cycle_dir(self, cycle_dir: Path) -> Path | None:

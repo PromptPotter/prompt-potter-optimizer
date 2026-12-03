@@ -106,9 +106,7 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
         extras=frozenset({"measurand", "axis_memory"}),
         # The rows a cluster may span and their runs, as many as its `TranscriptKnobs` declare.
         # `mutation_memory` is the one carrier of the tried mechanisms a cluster must not restate.
-        mandatory=frozenset(
-            {"diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}
-        ),
+        mandatory=frozenset({"diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}),
         floor=L1Layout(
             problem_description=[
                 # The rows a cluster must span, or `schemas.py::critique_response_model` drops it.
@@ -121,7 +119,7 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
                 "sample_transcripts",
                 "failing_samples",
                 "l1_failures",
-            ],
+            ]
         ),
     ),
     # `task_context` is off the floor (L2 cannot write the framing); the directives are mandatory so no L4 edit severs the channel.
@@ -160,19 +158,12 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
                 "skill_tiers",
                 "rebase_capability",
                 "terminate_capability",
-            ],
+            ]
         ),
     ),
     "l3_plan": NodeLayoutSpec(
         extras=frozenset({"task_context"}),
-        mandatory=frozenset(
-            {
-                "plan",
-                "diagnostics",
-                "rebase_capability",
-                "terminate_capability",
-            }
-        ),
+        mandatory=frozenset({"plan", "diagnostics", "rebase_capability", "terminate_capability"}),
         floor=L1Layout(
             problem_description=[
                 "measurand",
@@ -188,7 +179,7 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
                 "skill_tiers",
                 "rebase_capability",
                 "terminate_capability",
-            ],
+            ]
         ),
     ),
 }
@@ -196,17 +187,11 @@ NODE_LAYOUTS: dict[str, NodeLayoutSpec] = {
 
 for _node, _spec in NODE_LAYOUTS.items():
     _floor_ph = set(_spec.floor.all_placeholders())
-    assert len(_floor_ph) == len(_spec.floor.all_placeholders()), (
-        f"{_node}: floor names a placeholder in two places"
-    )
+    assert len(_floor_ph) == len(_spec.floor.all_placeholders()), f"{_node}: floor names a placeholder in two places"
     assert not _floor_ph & _spec.extras, f"{_node}: extras re-list a floor placeholder"
     assert set(_spec.regions) <= set(L1_LAYOUT_REGIONS), f"{_node}: an edit region L1Layout lacks"
-    assert _floor_ph >= _spec.mandatory, (
-        f"{_node}: floor must reference every mandatory placeholder"
-    )
-    _early = {
-        n for s in L1_LAYOUT_REGIONS[:-1] for n in _spec.floor.region(s)
-    } - PREFIX_STABLE_PANELS
+    assert _floor_ph >= _spec.mandatory, f"{_node}: floor must reference every mandatory placeholder"
+    _early = {n for s in L1_LAYOUT_REGIONS[:-1] for n in _spec.floor.region(s)} - PREFIX_STABLE_PANELS
     assert not _early, (
         f"{_node}: floor places {sorted(_early)} ahead of {VOLATILE_REGION!r}, voiding the prefix "
         f"cache for every field behind it. Move it there, or — only if its text cannot change "
@@ -259,8 +244,7 @@ def _laid(raw_layout: Mapping[str, list[str]], base: L1Layout) -> L1Layout:
     ``l1_layout_unknown_placeholder`` rolls the edit back."""
     moves = {panel: region for region, panels in raw_layout.items() for panel in panels}
     update = {
-        region: [n for n in base.region(region) if n not in moves]
-        + [n for n, s in moves.items() if s == region]
+        region: [n for n in base.region(region) if n not in moves] + [n for n, s in moves.items() if s == region]
         for region in L1_LAYOUT_REGIONS
     }
     return base.model_copy(update=update, deep=True)
@@ -274,10 +258,7 @@ class LayoutValidationResult(NamedTuple):
 
 
 def validate_l1_layout(
-    layout: L1Layout,
-    *,
-    spec: NodeLayoutSpec,
-    prior_layout: L1Layout | None = None,
+    layout: L1Layout, *, spec: NodeLayoutSpec, prior_layout: L1Layout | None = None
 ) -> LayoutValidationResult:
     outcomes: list[ValidatorOutcome] = []
     is_valid = True
@@ -287,53 +268,38 @@ def validate_l1_layout(
     missing = spec.mandatory - used
     if missing:
         outcomes.append(
-            ValidatorOutcome(
-                validator_id="l1_layout_missing_mandatory",
-                evidence={"missing": sorted(missing)},
-            )
+            ValidatorOutcome(validator_id="l1_layout_missing_mandatory", evidence={"missing": sorted(missing)})
         )
         is_valid = False
 
     unknown = used - spec.possible
     if unknown:
         outcomes.append(
-            ValidatorOutcome(
-                validator_id="l1_layout_unknown_placeholder",
-                evidence={"unknown": sorted(unknown)},
-            )
+            ValidatorOutcome(validator_id="l1_layout_unknown_placeholder", evidence={"unknown": sorted(unknown)})
         )
         is_valid = False
 
     # SOFT: costs money, not correctness, and placement is a real axis, so it reports and never rolls back.
     early = [
-        name
-        for region in L1_LAYOUT_REGIONS[:-1]
-        for name in layout.region(region)
-        if name not in PREFIX_STABLE_PANELS
+        name for region in L1_LAYOUT_REGIONS[:-1] for name in layout.region(region) if name not in PREFIX_STABLE_PANELS
     ]
     if early:
         outcomes.append(
             ValidatorOutcome(
-                validator_id="l1_layout_voids_prefix",
-                evidence={"panels": early, "stable_slot": VOLATILE_REGION},
+                validator_id="l1_layout_voids_prefix", evidence={"panels": early, "stable_slot": VOLATILE_REGION}
             )
         )
 
     # SOFT: L2 spent a fire on nothing.
     if prior_layout is not None and layout == prior_layout:
         outcomes.append(
-            ValidatorOutcome(
-                validator_id="l1_layout_unchanged_from_prior",
-                evidence={"slots": list(L1_LAYOUT_REGIONS)},
-            )
+            ValidatorOutcome(validator_id="l1_layout_unchanged_from_prior", evidence={"slots": list(L1_LAYOUT_REGIONS)})
         )
 
     return LayoutValidationResult(is_valid=is_valid, outcomes=outcomes)
 
 
-def resolve_layout_override(
-    node: str, raw_layout: object
-) -> tuple[L1Layout, list[ValidatorOutcome]]:
+def resolve_layout_override(node: str, raw_layout: object) -> tuple[L1Layout, list[ValidatorOutcome]]:
     """ONE derivation for both boundaries (`validators.py` at proposal, this module at render), so they cannot disagree."""
     spec = NODE_LAYOUTS[node]
     merged, result = edit_layout(raw_layout, spec, base=spec.floor)

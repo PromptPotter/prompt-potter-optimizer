@@ -40,13 +40,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit, SnippetVersion
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.opt_search_point import IndividualLineage, Variation, VariationMode
-from promptpotter.domain.phases import (
-    STOP_REASON_INFO,
-    PauseCause,
-    StopCategory,
-    StopReason,
-    stop_mark,
-)
+from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopCategory, StopReason, stop_mark
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import (
     ModelCapability,
@@ -94,9 +88,7 @@ async def test_a_launch_prices_off_what_upstream_lists_and_leaves_no_refresh_run
     async with opened_round(built_stores, offline, samples(1, "TRUE")):
         pass
     # The loop's own executor pool aside, which the loop joins at its close.
-    outliving = {
-        t for t in set(threading.enumerate()) - before if not t.name.startswith("asyncio_")
-    }
+    outliving = {t for t in set(threading.enumerate()) - before if not t.name.startswith("asyncio_")}
     assert not outliving, f"a thread outlived the launch that started it: {outliving}"
     fetched = RatesFile.model_validate_json(cache_path().read_bytes()).models[name]
     assert fetched.input_cost_per_token == body["input_cost_per_token"] * 2
@@ -216,26 +208,17 @@ def _refused(path: Path) -> NoReturn:
 # 2. A fault in the world's own policy raises out of the call, never reads as a refused one
 
 
-async def test_a_fault_in_the_worlds_policy_raises_past_the_call_it_answers(
-    offline: Router, tmp_path: Path
-) -> None:
+async def test_a_fault_in_the_worlds_policy_raises_past_the_call_it_answers(offline: Router, tmp_path: Path) -> None:
     def stale(_body: dict[str, Any]) -> NoReturn:
         raise KeyError("a key the policy no longer finds")
 
     offline.llm.says = stale
     spec = JudgeSpec(
-        name="answer_grounding",
-        stages=[JudgeStage(role="grade", temperature=0.0, model="gpt-4o", provider="openai")],
+        name="answer_grounding", stages=[JudgeStage(role="grade", temperature=0.0, model="gpt-4o", provider="openai")]
     )
-    cell = MeasuredCell(
-        sample_key="k0", predicted="1891", pipeline=PipelineData(reasoning_trace="read the docs")
-    )
+    cell = MeasuredCell(sample_key="k0", predicted="1891", pipeline=PipelineData(reasoning_trace="read the docs"))
     ledger = tmp_path / "ledger.jsonl"
-    with (
-        scoped(ledger=CycleEventLog(ledger)),
-        scoped(book=spend_book()),
-        pytest.raises(PolicyFault) as raised,
-    ):
+    with scoped(ledger=CycleEventLog(ledger)), scoped(book=spend_book()), pytest.raises(PolicyFault) as raised:
         await ANSWER_GROUNDING.grade(spec, cell)
     assert isinstance(raised.value.__cause__, KeyError), "the policy's own fault, as it raised"
     filed = ledger.read_text(encoding="utf-8") if ledger.exists() else ""
@@ -300,13 +283,9 @@ async def test_an_operators_refused_input_stops_in_the_operators_words(
 ) -> None:
     reason, said = await _refused_in_round_two(world, monkeypatch, "operator")
     info = STOP_REASON_INFO[reason]
-    assert "optimizer" not in said.lower(), (
-        f"the operator's refusal reads as an optimizer's: {said}"
-    )
+    assert "optimizer" not in said.lower(), f"the operator's refusal reads as an optimizer's: {said}"
     assert "the operator wrote" in info.next_step and "optimizer" not in info.next_step
-    assert all(act.field != "budget.usd" for act in info.next_acts), (
-        "a refused input was sent to the cap"
-    )
+    assert all(act.field != "budget.usd" for act in info.next_acts), "a refused input was sent to the cap"
 
 
 async def _stops_on_its_count(world: World, axis: str, budget: Budget, cell_usd: float) -> None:
@@ -315,9 +294,7 @@ async def _stops_on_its_count(world: World, axis: str, budget: Budget, cell_usd:
     ran = await world.campaign(rounds=3, cell_usd=cell_usd, panel_gate="off", budget=budget)
     assert STOP_REASON_INFO[ran.result.end.reason].category is StopCategory.BUDGET, ran.result.end
     spend = next(
-        r.spend
-        for r in reversed(world.records(ran.hop))
-        if isinstance(r, RunPhaseRecord) and r.spend is not None
+        r.spend for r in reversed(world.records(ran.hop)) if isinstance(r, RunPhaseRecord) and r.spend is not None
     )
     said = _served_stop(world, ran.hop)
     named = re.search(r"\$([0-9.]+) billed" if axis == "usd" else r"([0-9,]+) tokens billed", said)
@@ -345,9 +322,7 @@ async def test_a_token_stop_names_its_count_and_a_cap_at_it_sends_nothing(world:
     await _stops_on_its_count(world, "tokens", Budget(tokens=60_000), cell_usd=0.0)
 
 
-async def test_a_raise_in_round_two_files_and_says_round_two(
-    world: World, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_a_raise_in_round_two_files_and_says_round_two(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
     walked = execute_round
 
     async def refusing(cycle: Cycle, round_num: int) -> RoundWalked:
@@ -383,9 +358,7 @@ def panel_line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     return shared_run(tmp_path_factory, act)
 
 
-def _line(
-    stores: Stores, hop: CycleHop, samples: frozenset[int] | None, series: str | None = None
-) -> ServedDashboard:
+def _line(stores: Stores, hop: CycleHop, samples: frozenset[int] | None, series: str | None = None) -> ServedDashboard:
     dash = served_dashboard(stores, hop, samples=samples, series=series)
     assert isinstance(dash, ServedDashboard), dash
     return dash
@@ -397,9 +370,7 @@ def _halves(dash: ServedDashboard) -> tuple[frozenset[int], frozenset[int]]:
     return frozenset(panel[: len(panel) // 2]), frozenset(panel[len(panel) // 2 :])
 
 
-def test_a_dashboard_serves_an_arm_a_rate_only_on_a_set_it_answered_whole(
-    panel_line: Shared,
-) -> None:
+def test_a_dashboard_serves_an_arm_a_rate_only_on_a_set_it_answered_whole(panel_line: Shared) -> None:
     hop = panel_line.made
     with panel_line.reading() as stores:
         dash = _line(stores, hop, None)
@@ -408,9 +379,7 @@ def test_a_dashboard_serves_an_arm_a_rate_only_on_a_set_it_answered_whole(
         assert all(a.overlap is None for a in unmeasured), "an unmeasured set served a rate"
 
 
-def test_a_pinned_poll_that_holds_its_series_folds_no_mask(
-    panel_line: Shared, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_pinned_poll_that_holds_its_series_folds_no_mask(panel_line: Shared, monkeypatch: pytest.MonkeyPatch) -> None:
     hop = panel_line.made
     folds: list[frozenset[int]] = []
 
@@ -460,16 +429,11 @@ def test_an_axis_flags_each_value_against_its_nodes_served_model() -> None:
     )
     model = NodeConfigParam(key="model", value="m", kind="model", options=["m"], pickable="any")
     table: list[tuple[list[str] | None, list[tuple[str, int, int]]]] = [
-        (
-            ["low", "high"],
-            [("low", 0, 0), ("high", 0, 0), ("added", 1, 1), ("medium", 1, 0)],
-        ),
+        (["low", "high"], [("low", 0, 0), ("high", 0, 0), ("added", 1, 1), ("medium", 1, 0)]),
         (None, [("low", 0, 0), ("medium", 0, 0), ("added", 0, 1)]),
     ]
     for ladder, drawn in table:
-        caps = ModelCapability(
-            model="m", provider="", reasoning_efforts=ladder, reasoning_note="", source="t"
-        )
+        caps = ModelCapability(model="m", provider="", reasoning_efforts=ladder, reasoning_note="", source="t")
         rows = with_axes({"n": [model, effort]}, {"": {"m": caps}})["n"]
         assert [(a.value, a.inert, a.user_added) for a in rows[1].axis] == drawn, ladder
 
@@ -525,17 +489,9 @@ async def test_a_campaigns_rows_serve_each_axis_and_its_nodes_lock(world: World)
 def _seeded(stores: Stores) -> LibrarySnippet:
     """A snippet of the account's own pack, as its library serves it."""
     made = Authored(
-        kind="authored",
-        author="t",
-        date=date(2026, 1, 1),
-        experiment="t",
-        version=1,
-        supersedes=None,
-        notes=None,
+        kind="authored", author="t", date=date(2026, 1, 1), experiment="t", version=1, supersedes=None, notes=None
     )
-    seed = Snippet(
-        text="Be brief.", suits=frozenset({PromptPart.PERSONA}), tags=(), provenance=made
-    )
+    seed = Snippet(text="Be brief.", suits=frozenset({PromptPart.PERSONA}), tags=(), provenance=made)
     bank_into_account_pack(stores.block_packs, seed)
     return next(s for s in library(stores.block_packs).snippets if s.text == seed.text)
 
@@ -565,9 +521,7 @@ async def test_a_draft_prompt_edit_banks_the_version_it_supersedes(built_stores:
         EditDraftPatch(snippet_versions=[SnippetVersion(supersedes=parent.id, text="unsent")])
 
 
-async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(
-    world: World, panel_line: Shared
-) -> None:
+async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(world: World, panel_line: Shared) -> None:
     # The fork's start carries its edit's versions as a draft's patch does, under the same check.
     adopted, hop = world.adopt(panel_line), panel_line.made
     parent = _seeded(adopted.stores)
@@ -589,9 +543,7 @@ async def test_a_steer_forks_prompt_edit_banks_the_version_it_supersedes(
 # 8. A process's env is read at its door, into the `Root` it hands down
 
 
-def test_a_roots_pacing_binds_its_own_sends_alone(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_roots_pacing_binds_its_own_sends_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # one key, two clients on one Root: one limiter, the door's cap; another Root paces apart
     monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "a"))
     monkeypatch.setattr(settings, "RATE_LIMITS", {"openai": [5, None]})
@@ -603,9 +555,7 @@ def test_a_roots_pacing_binds_its_own_sends_alone(
     assert apart is not one and apart is not None and apart.rpm is None
 
 
-def test_a_roots_readers_read_its_home_whatever_the_env_says(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_roots_readers_read_its_home_whatever_the_env_says(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     # the env names another home than the Root's: its notice log and its visits stay under it
     root = Root.at(tmp_path / "a")
     monkeypatch.setenv("PROMPTPOTTER_HOME", str(tmp_path / "b"))
@@ -619,9 +569,7 @@ def test_a_roots_readers_read_its_home_whatever_the_env_says(
 # 9. A cycle stream's snapshot carries the served dashboard, and a record frame no body
 
 
-async def test_a_cycle_streams_snapshot_serves_the_dashboard_and_a_record_frame_none(
-    world: World,
-) -> None:
+async def test_a_cycle_streams_snapshot_serves_the_dashboard_and_a_record_frame_none(world: World) -> None:
     # the snapshot parks the tail past its fold, so the record appended after it is the next frame
     hop = await world.minted()
     caller = Caller(world.stores)

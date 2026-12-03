@@ -78,12 +78,7 @@ if sys.platform == "win32":
     _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     _kernel32.CreateJobObjectW.restype = ctypes.c_void_p
     _kernel32.GetCurrentProcess.restype = ctypes.c_void_p
-    _kernel32.SetInformationJobObject.argtypes = (
-        ctypes.c_void_p,
-        ctypes.c_int,
-        ctypes.c_void_p,
-        ctypes.c_ulong,
-    )
+    _kernel32.SetInformationJobObject.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong)
     _kernel32.AssignProcessToJobObject.argtypes = (ctypes.c_void_p, ctypes.c_void_p)
     _kernel32.QueryInformationJobObject.argtypes = (
         ctypes.c_void_p,
@@ -158,11 +153,7 @@ def close_job(job: int | None) -> tuple[int | None, float | None]:
         queried = _kernel32.QueryInformationJobObject(
             job, _EXTENDED_LIMIT_INFORMATION, ctypes.byref(usage), ctypes.sizeof(usage), None
         ) and _kernel32.QueryInformationJobObject(
-            job,
-            _BASIC_ACCOUNTING_INFORMATION,
-            ctypes.byref(accounting),
-            ctypes.sizeof(accounting),
-            None,
+            job, _BASIC_ACCOUNTING_INFORMATION, ctypes.byref(accounting), ctypes.sizeof(accounting), None
         )
         _kernel32.CloseHandle(job)
         if not queried:
@@ -254,10 +245,7 @@ def branch_base() -> tuple[str, str]:
         candidates = [upstream.strip()]
     else:
         _, refs = git(
-            "for-each-ref",
-            "--format=%(refname:short)",
-            "refs/remotes/origin/land",
-            "refs/remotes/origin/release",
+            "for-each-ref", "--format=%(refname:short)", "refs/remotes/origin/land", "refs/remotes/origin/release"
         )
         candidates = [*filter(None, refs.split("\n")), "origin/main"]
     found: list[tuple[int, str, str]] = []
@@ -403,9 +391,7 @@ def free_mb() -> int:
         return sum(map(int, pages.values())) * int(page[1]) >> 20
     else:
         with open("/proc/meminfo", encoding="ascii") as info:
-            return next(
-                int(line.split()[1]) >> 10 for line in info if line.startswith("MemAvailable:")
-            )
+            return next(int(line.split()[1]) >> 10 for line in info if line.startswith("MemAvailable:"))
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths.
@@ -417,9 +403,7 @@ _OFFLINE_RUN_CHILDREN_MAX = 8
 # The widest pool the run takes on this machine; free memory and its tasks only narrow it.
 OFFLINE_RUN_WIDEST = max(2, min(os.cpu_count() or 2, _OFFLINE_RUN_CHILDREN_MAX))
 # Its check's cap at that width (×1.25): a cap fixed at one width fails a wider machine's honest run.
-OFFLINE_RUN_CAP_MB = round(
-    1.25 * (_OFFLINE_RUN_BASE_MB + OFFLINE_RUN_WIDEST * _OFFLINE_RUN_CHILD_MB)
-)
+OFFLINE_RUN_CAP_MB = round(1.25 * (_OFFLINE_RUN_BASE_MB + OFFLINE_RUN_WIDEST * _OFFLINE_RUN_CHILD_MB))
 
 
 @dataclass(frozen=True)

@@ -64,24 +64,10 @@ from promptpotter.domain.records.lineage import (
     SpawnedRecord,
 )
 from promptpotter.domain.records.llm_calls import LLMCallProgressRecord, LLMCallRecord
-from promptpotter.domain.records.money import (
-    Hold,
-    PricedKeyRecord,
-    SentPart,
-    StandingBudgetRecord,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import Hold, PricedKeyRecord, SentPart, StandingBudgetRecord, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.passes import (
-    BenchScoredRecord,
-    PassGradedRecord,
-    SampleScoredRecord,
-)
-from promptpotter.domain.records.provider import (
-    FlightRecord,
-    ProviderEasedRecord,
-    ProviderHoldRecord,
-)
+from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord, SampleScoredRecord
+from promptpotter.domain.records.provider import FlightRecord, ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import (
     ArmRecord,
     RoundClosedRecord,
@@ -90,18 +76,8 @@ from promptpotter.domain.records.rounds import (
     RoundWarningRecord,
     line_standing,
 )
-from promptpotter.domain.records.run_phase import (
-    ArmsGate,
-    Ended,
-    Paused,
-    PhaseRecord,
-    RunPhaseRecord,
-)
-from promptpotter.domain.records.run_wiring import (
-    ResolvedRunRecord,
-    RunWiringRecord,
-    ScoringLockedRecord,
-)
+from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_wiring import ResolvedRunRecord, RunWiringRecord, ScoringLockedRecord
 from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_block
 from promptpotter.domain.ruler import LevelSeries
@@ -109,12 +85,7 @@ from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_l
 from promptpotter.domain.scoring import CellSheet, WalkedCell
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter, spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
-from promptpotter.domain.verification import (
-    BenchPass,
-    BenchPasses,
-    VerificationPass,
-    VerifyReading,
-)
+from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -291,9 +262,7 @@ class StandingRounds(NamedTuple):
         return cls._make((*({} for _ in cls._fields[:-1]), None))
 
     def displaced(self, entered: int | None, rewound: int | None) -> StandingRounds:
-        parts: Iterable[tuple[str, Mapping[Any, Any]]] = zip(
-            self._fields[:-1], self[:-1], strict=True
-        )
+        parts: Iterable[tuple[str, Mapping[Any, Any]]] = zip(self._fields[:-1], self[:-1], strict=True)
         held = (_before(part, rewound if name in _ASKED_PARTS else entered) for name, part in parts)
         return StandingRounds._make((*held, self.entered))
 
@@ -320,9 +289,7 @@ class StandingRounds(NamedTuple):
 
     def within(self, own: set[int], entered: int | None) -> StandingRounds:
         """The rounds in *own* alone: what one ledger of the chain ran or restated."""
-        return StandingRounds._make(
-            (*(_kept(part, own.__contains__) for part in self[:-1]), entered)
-        )
+        return StandingRounds._make((*(_kept(part, own.__contains__) for part in self[:-1]), entered))
 
     @property
     def last_closed(self) -> int | None:
@@ -437,10 +404,7 @@ class _Ray:
             self._inner_total += 1
 
     def value(self) -> tuple[RayTail, RayTail]:
-        return (
-            RayTail(list(self._own), self._own_total),
-            RayTail(list(self._inner), self._inner_total),
-        )
+        return (RayTail(list(self._own), self._own_total), RayTail(list(self._inner), self._inner_total))
 
 
 class LineSaid(NamedTuple):
@@ -520,9 +484,7 @@ class CycleState:
 
     def feed(self, record: CycleRecord) -> None:
         closes, live = self.standing.rounds, self.live
-        restated = isinstance(record, RoundClosedRecord) and Narration.restates(
-            record, closes, live
-        )
+        restated = isinstance(record, RoundClosedRecord) and Narration.restates(record, closes, live)
         said = (
             self.narration.read(self.at_offset, cast("NarratedRecord", record), closes, live)
             if isinstance(record, Narration.records)
@@ -542,9 +504,7 @@ class CycleState:
             self.formula = formula
         # A cycle's last moment is its newest record's, whichever fold takes it.
         facts = self.facts._replace(updated_at=record.timestamp)
-        self.facts = (
-            _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
-        )
+        self.facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
         if isinstance(record, ArmActRecord) and record.act.babysits:
             self._intervene()
         if isinstance(record, _LIMITS):
@@ -678,9 +638,7 @@ class CycleState:
         self._dashboard.enter()
         self._benched = _before(self._benched, rnd)
         held = self.standing
-        self.standing = held.displaced(rnd, rnd if rewound else None)._replace(
-            entered=_earliest(held.entered, rnd)
-        )
+        self.standing = held.displaced(rnd, rnd if rewound else None)._replace(entered=_earliest(held.entered, rnd))
         self._own.add(rnd)
         self._own_entered = _earliest(self._own_entered, rnd)
         if rewound or self._launch_entered is None:
@@ -724,10 +682,7 @@ class CycleState:
     def value(self) -> StandingRounds:
         """A copy of the rounds standing, a closed round's arms frozen at its close."""
         held, frozen = self.standing, self._frozen
-        parts = (
-            {k: v.copy() if isinstance(v, dict | list) else v for k, v in part.items()}
-            for part in held[:-1]
-        )
+        parts = ({k: v.copy() if isinstance(v, dict | list) else v for k, v in part.items()} for part in held[:-1])
         return StandingRounds._make((*parts, held.entered))._replace(
             rounds=dict(sorted(held.rounds.items())),
             arms={at: frozen.get(at) or self._standing_arm(*at) for at in self.narration},
@@ -905,9 +860,7 @@ class _Timeline:
                 held.gates.append((at, isinstance(record.state, ArmsGate)))
             case RoundClosedRecord():
                 held.closes.append((at, record.round))
-            case TokenUsageRecord(money=SentPart(kind=kind)) if (
-                sent := epoch_seconds(record.sent_at)
-            ) is not None:
+            case TokenUsageRecord(money=SentPart(kind=kind)) if (sent := epoch_seconds(record.sent_at)) is not None:
                 held.calls.append((at, kind, record.node, sent))
             case SampleScoredRecord():
                 facts = record.result.facts
@@ -929,9 +882,7 @@ class StandingRoster(NamedTuple):
     experiment: dict[str, Any]
 
 
-def _roster_then(
-    held: StandingRoster | None, own: ResolvedRunRecord | None, span: NamedSpan
-) -> StandingRoster | None:
+def _roster_then(held: StandingRoster | None, own: ResolvedRunRecord | None, span: NamedSpan) -> StandingRoster | None:
     if held is not None or own is None or own.experiment is None:
         return held
     return StandingRoster(span.cycle_id, own.experiment)
@@ -1023,17 +974,13 @@ class LedgerClock:
 
 
 # The cycle's OWN progress, which a producer holding it is graded by.
-CYCLE_LIVENESS = Line(
-    LedgerClock, Liveness, lambda _held, own, _: own, CYCLE, attrgetter("liveness")
-)
+CYCLE_LIVENESS = Line(LedgerClock, Liveness, lambda _held, own, _: own, CYCLE, attrgetter("liveness"))
 
 
 GRADED_PASSES = line_concat(_Verification, CHAIN)
 
 
-def _bench_then(
-    held: BenchPasses | None, own: list[PassGradedRecord], _: NamedSpan
-) -> BenchPasses | None:
+def _bench_then(held: BenchPasses | None, own: list[PassGradedRecord], _: NamedSpan) -> BenchPasses | None:
     for view in own:
         taken = view.verification
         if taken.kind != MeasurementRole.BENCH or not isinstance(taken, BenchPass):
@@ -1067,8 +1014,7 @@ BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReadi
         | {
             (view.reading.arm.round, view.reading.arm.key): view.reading
             for view in own
-            if view.verification.kind == MeasurementRole.BENCH
-            and isinstance(view.reading, BenchReading)
+            if view.verification.kind == MeasurementRole.BENCH and isinstance(view.reading, BenchReading)
         }
     ),
     OWN_RECORD,
@@ -1080,9 +1026,7 @@ def _own[V](_held: V, own: V, _span: NamedSpan) -> V:
 
 
 # A `CycleState` line reads ONE span, the cycle's own ledger, whose state is its chain's.
-STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(
-    CycleState, StandingRounds.none, _own, CYCLE
-)
+STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(CycleState, StandingRounds.none, _own, CYCLE)
 OWN_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("own_rounds"))
 RECORD_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("record_rounds"))
 DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
@@ -1092,9 +1036,7 @@ DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
 RUN_LIMITS: Line[RunLimits | None, RunLimits | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=attrgetter("limits")
 )
-RESUMED_FROM_ROUND: Line[int, int] = Line(
-    CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round")
-)
+RESUMED_FROM_ROUND: Line[int, int] = Line(CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round"))
 
 
 def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> CycleIndex | None:
@@ -1117,23 +1059,17 @@ def _index_of(_held: CycleIndex | None, own: CycleState, span: NamedSpan) -> Cyc
         superseded_by=facts.superseded_by,
         rounds=[
             IndexRound(
-                round=n,
-                fitness=None if (fold := close.fold) is None else fold.fitness,
-                health=RoundHealth.of(close),
+                round=n, fitness=None if (fold := close.fold) is None else fold.fitness, health=RoundHealth.of(close)
             )
             for n, close in standing.rounds.items()
         ],
-        elects_on=standing.elections[max(standing.elections)].elects_on
-        if standing.elections
-        else None,
+        elects_on=standing.elections[max(standing.elections)].elects_on if standing.elections else None,
         standing=standing.standing,
     )
 
 
 # A cycle's own facts: its mint, its standing stop and end, its failure and its final.
-CYCLE_FACTS: Line[CycleFacts, CycleFacts] = Line(
-    CycleState, CycleFacts, _own, CYCLE, read=attrgetter("facts")
-)
+CYCLE_FACTS: Line[CycleFacts, CycleFacts] = Line(CycleState, CycleFacts, _own, CYCLE, read=attrgetter("facts"))
 
 # A cycle's `index.json`: ``None`` before its own mint.
 CYCLE_INDEX: Line[CycleState, CycleIndex | None] = Line(
@@ -1148,9 +1084,7 @@ _CallSpan = tuple[str, str, float, float]
 def _verify_then(held: VerifyLedger, own: list[PassGradedRecord], _: NamedSpan) -> VerifyLedger:
     for view in own:
         # A refused pass sent nothing: it verified no round.
-        if view.verification.kind == MeasurementRole.VERIFY and isinstance(
-            view.reading, VerifyReading
-        ):
+        if view.verification.kind == MeasurementRole.VERIFY and isinstance(view.reading, VerifyReading):
             held.graded[view.verification.arm.key] = view.verification, view.reading
             held.passes.append(view.verification)
     return held
@@ -1193,9 +1127,7 @@ def _gate_spans(gates: list[tuple[float, bool]], *, until: float | None) -> list
     return out
 
 
-def _call_spans(
-    calls: list[tuple[float, str, str, float]], *, opened: float | None
-) -> list[_CallSpan]:
+def _call_spans(calls: list[tuple[float, str, str, float]], *, opened: float | None) -> list[_CallSpan]:
     out: list[_CallSpan] = []
     for at, kind, node, sent in calls:
         # A bill is stamped when it LANDS, so the span ends at its record and starts at its send.
@@ -1215,9 +1147,7 @@ def _merged(spans: list[_Span]) -> list[_Span]:
     return out
 
 
-def _unbracketed_call_seconds(
-    calls: list[_CallSpan], covered: list[_Span]
-) -> dict[str, dict[str, float]]:
+def _unbracketed_call_seconds(calls: list[_CallSpan], covered: list[_Span]) -> dict[str, dict[str, float]]:
     events = sorted(
         [(start, 1, (bucket, node)) for bucket, node, start, _ in calls]
         + [(end, -1, (bucket, node)) for bucket, node, _, end in calls]
@@ -1244,9 +1174,7 @@ def _unbracketed_call_seconds(
     return out
 
 
-def _round_ended_seconds(
-    closes: list[tuple[float, int]], *, opened: float | None
-) -> dict[str, float]:
+def _round_ended_seconds(closes: list[tuple[float, int]], *, opened: float | None) -> dict[str, float]:
     if opened is None:
         return {}
     out: dict[str, float] = {}
@@ -1266,9 +1194,7 @@ def _launched[F: tuple[Any, ...]](
 ) -> list[F]:
     # A resumed ledger holds earlier launches; the endpoints are THIS launch's, so only its facts fold.
     facts = (fact for timeline in held for fact in part(timeline))
-    return sorted(
-        (fact for fact in facts if opened is None or fact[0] >= opened), key=lambda f: f[0]
-    )
+    return sorted((fact for fact in facts if opened is None or fact[0] >= opened), key=lambda f: f[0])
 
 
 WALKED_ANSWERS = line_union(_Answers, CAMPAIGN_WALKS)
@@ -1285,10 +1211,7 @@ class SpentSpan(NamedTuple):
 # Each spend line reads a cycle with its L4 inner cycles (`enclosing`): a send is filed once, and
 # priced by its bill on the account's book (`spans_by_round`, `CampaignStore.spend`).
 LEDGER_SPEND: Line[Money, list[SpentSpan]] = Line(
-    MoneyFold,
-    list,
-    lambda held, own, span: [*held, SpentSpan(filed(own, span), span.enclosed)],
-    enclosing(CHAIN),
+    MoneyFold, list, lambda held, own, span: [*held, SpentSpan(filed(own, span), span.enclosed)], enclosing(CHAIN)
 )
 # Every cycle's spend read whole: what the line has paid.
 LINE_SPEND = replace(LEDGER_SPEND, over=enclosing(SUPERSEDE_LINE))
@@ -1314,9 +1237,7 @@ def spans_spend(spans: list[SpentSpan], book: Money) -> LedgerSpend:
     )
 
 
-def _metered_then(
-    held: dict[CeilingMeter, Budget], own: Money, span: NamedSpan
-) -> dict[CeilingMeter, Budget]:
+def _metered_then(held: dict[CeilingMeter, Budget], own: Money, span: NamedSpan) -> dict[CeilingMeter, Budget]:
     own = filed(own, span)
     return {meter: counted.plus(own.metered[meter]) for meter, counted in held.items()}
 
@@ -1324,10 +1245,7 @@ def _metered_then(
 # What the campaign's replays meter of its ceiling, each cycle's OWN appends once (a fork's prefix
 # is its parent's); its sends' bills meter on the account's book (`Money.filed`).
 CAMPAIGN_REPLAYS_METERED: Line[Money, dict[CeilingMeter, Budget]] = Line(
-    MoneyFold,
-    lambda: dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED),
-    _metered_then,
-    enclosing(CAMPAIGN),
+    MoneyFold, lambda: dict.fromkeys(get_args(CeilingMeter), NOTHING_METERED), _metered_then, enclosing(CAMPAIGN)
 )
 CYCLE_REPLAYS_METERED = replace(CAMPAIGN_REPLAYS_METERED, over=enclosing(CYCLE))
 
@@ -1341,18 +1259,12 @@ LINE_CELLS_BY_ROUND: Line[dict[int, int], dict[int, int]] = Line(
     read=lambda state: dict(state.bought),
 )
 # This launch's clock over the line's ledgers.
-TIMELINES: Line[Timeline, list[Timeline]] = Line(
-    _Timeline, list, lambda held, own, _: [*held, own], SUPERSEDE_LINE
-)
+TIMELINES: Line[Timeline, list[Timeline]] = Line(_Timeline, list, lambda held, own, _: [*held, own], SUPERSEDE_LINE)
 CYCLE_TIMELINES = replace(TIMELINES, over=CYCLE)
 
 
 def wall_clock_of(
-    timelines: list[Timeline],
-    *,
-    started_at: str,
-    finished_at: str,
-    optimizer_phases: frozenset[str],
+    timelines: list[Timeline], *, started_at: str, finished_at: str, optimizer_phases: frozenset[str]
 ) -> WallClock:
     """The endpoints are the RUNNER's: the ledger's first record is already past ``init_services``."""
     opened, closed = epoch_seconds(started_at), epoch_seconds(finished_at)
@@ -1376,9 +1288,7 @@ def wall_clock_of(
         phase_s=phase_s,
         worked_s=worked_s,
         unbracketed_call_s=unbracketed,
-        round_ended_s=_round_ended_seconds(
-            _launched(timelines, lambda t: t.closes, opened), opened=opened
-        ),
+        round_ended_s=_round_ended_seconds(_launched(timelines, lambda t: t.closes, opened), opened=opened),
         gate_s=sum(end - start for start, end in gates),
         unattributed_s=None if elapsed is None else max(0.0, elapsed - held),
         unworked_s=_unworked_seconds(_launched(timelines, lambda t: t.unworked, opened)),

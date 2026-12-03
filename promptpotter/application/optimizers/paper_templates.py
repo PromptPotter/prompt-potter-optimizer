@@ -3,13 +3,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Sequence
 
-from promptpotter.application.optimizer_contract import (
-    Children,
-    Lineage,
-    NodeContext,
-    RewriteKnobs,
-    Target,
-)
+from promptpotter.application.optimizer_contract import Children, Lineage, NodeContext, RewriteKnobs, Target
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint
@@ -48,10 +42,7 @@ def rewritten(ctx: NodeContext, node: PipelineNode, text: str) -> dict[Locus, st
         return {Locus(node.name, rewrites): text}
     slot = node.prompt_info.rewrite_field if node.prompt_info else None
     assert slot is not None, "the preflight refuses a whole-prompt rewrite of a node with no slot"
-    return {
-        **{Locus(node.name, f): "" for f in node.open_prompt_fields},
-        Locus(node.name, slot): text,
-    }
+    return {**{Locus(node.name, f): "" for f in node.open_prompt_fields}, Locus(node.name, slot): text}
 
 
 def marked(text: str) -> str | None:
@@ -67,10 +58,7 @@ def unmarked(node: str, raw: str) -> ValidationFailure:
 
 
 def reply_fields(
-    ctx: NodeContext,
-    node: PipelineNode,
-    raw: str,
-    parse: Callable[[str], str | None] = marked,
+    ctx: NodeContext, node: PipelineNode, raw: str, parse: Callable[[str], str | None] = marked
 ) -> tuple[dict[Locus, str], list[ValidationFailure]]:
     text = parse(raw)
     return ({}, [unmarked(ctx.node, raw)]) if text is None else (rewritten(ctx, node, text), [])
@@ -86,9 +74,7 @@ def child(
     parse: Callable[[str], str | None] = marked,
 ) -> Proposal:
     written, failures = reply_fields(ctx, node, raw, parse)
-    return ctx.read(Children).child(
-        parents, failures=failures, prompt_loci=written, changes_description=changes
-    )
+    return ctx.read(Children).child(parents, failures=failures, prompt_loci=written, changes_description=changes)
 
 
 def rewrite(

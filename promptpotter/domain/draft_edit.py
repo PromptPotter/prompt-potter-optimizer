@@ -16,9 +16,7 @@ from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
 @functools.cache
-def _partial(
-    model: type[BaseModel], *, only: Collection[str] | None = None, **nested: type[BaseModel]
-) -> Any:
+def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: type[BaseModel]) -> Any:
     """*model*'s fields, or *only* the ones named, each optional with no default: a layer names
     only what it sets, a nested instance's keys included, so only the fold is read whole."""
     fields: dict[str, Any] = {}
@@ -27,10 +25,7 @@ def _partial(
             continue
         bounds = [m for m in info.metadata if not isinstance(m, Knob)]
         annotation: Any = nested.get(name) or _partial_of(info.annotation)
-        fields[name] = (
-            Annotated[annotation | None, *bounds, FieldInfo(description=info.description)],
-            None,
-        )
+        fields[name] = (Annotated[annotation | None, *bounds, FieldInfo(description=info.description)], None)
     return create_model(f"_{model.__name__}Fields", __base__=StrictModel, **fields)
 
 
@@ -45,9 +40,7 @@ def _partial_of(annotation: object) -> Any:
         return Annotated[_partial_of(args[0]), *args[1:]]
     if origin in (Union, types.UnionType):
         return Union[tuple(_partial_of(a) for a in args)]  # noqa: UP007
-    return (
-        types.GenericAlias(dict, (args[0], _partial_of(args[1]))) if origin is dict else annotation
-    )
+    return types.GenericAlias(dict, (args[0], _partial_of(args[1]))) if origin is dict else annotation
 
 
 # An edit's `optimization` takes no `budget`: a launch's bound is its payload's own field, the one
@@ -87,11 +80,7 @@ class NodeOutputEdit(StrictModel):
     where the operator named them."""
 
     node: str = Field(min_length=1)
-    output_schema: Annotated[
-        dict[str, Any],
-        AfterValidator(_bounded_schema),
-        AfterValidator(NodeOutputSchema.authored),
-    ]
+    output_schema: Annotated[dict[str, Any], AfterValidator(_bounded_schema), AfterValidator(NodeOutputSchema.authored)]
     answer_fields: list[str] | None = None
 
 
@@ -106,9 +95,7 @@ class AnswerTermsFile(StrictModel):
 
 
 class SnippetVersion(StrictModel):
-    supersedes: str = Field(
-        min_length=1, max_length=64, description="The id of the snippet the text was edited from."
-    )
+    supersedes: str = Field(min_length=1, max_length=64, description="The id of the snippet the text was edited from.")
     text: str = Field(min_length=1, max_length=16384, description="The edited text.")
 
 
@@ -140,9 +127,7 @@ class EditDraftPatch(CarriesSnippetVersions):
     every ingress shares; the rules that apply one are ``draft_patch.py``'s, and stay out of this
     module so a command payload naming the type loads no resolver."""
 
-    slug: str | None = Field(
-        default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$"
-    )
+    slug: str | None = Field(default=None, min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9_-]*$")
     connector: str | None = Field(default=None, min_length=1, max_length=64)
     mode: str | None = Field(
         default=None,
@@ -170,9 +155,7 @@ class EditDraftPatch(CarriesSnippetVersions):
     # length (the shipped longest is 320).
     origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=16384)]]] | None = None
     # The library's three sources; one patch sends at most one (`draft_patch.py`).
-    answer_terms: list[Annotated[str, Field(max_length=1024)]] | None = Field(
-        default=None, min_length=1
-    )
+    answer_terms: list[Annotated[str, Field(max_length=1024)]] | None = Field(default=None, min_length=1)
     answer_terms_column: str | None = Field(
         default=None,
         min_length=1,
@@ -181,8 +164,7 @@ class EditDraftPatch(CarriesSnippetVersions):
     )
     answer_terms_file: AnswerTermsFile | None = Field(
         default=None,
-        description="Parse the answer terms from a file: one entry per line, or the first "
-        "column of a CSV/Excel.",
+        description="Parse the answer terms from a file: one entry per line, or the first column of a CSV/Excel.",
     )
 
     def prompt_texts(self) -> list[str]:

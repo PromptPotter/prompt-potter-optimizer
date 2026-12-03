@@ -8,15 +8,7 @@ from pydantic import Field
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.draft_edit import CarriesSnippetVersions
-from promptpotter.domain.prompt_block import (
-    Authored,
-    BlockPack,
-    Cited,
-    Presumption,
-    PromptPart,
-    Snippet,
-    snippet_id,
-)
+from promptpotter.domain.prompt_block import Authored, BlockPack, Cited, Presumption, PromptPart, Snippet, snippet_id
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_packs import bank_into_account_pack
@@ -48,9 +40,7 @@ class LibraryAuthored(StrictModel):
 
     kind: Literal["authored"]
     author: str
-    version: int = Field(
-        ge=1, description="One past the snippet it supersedes, a cited one counting 0"
-    )
+    version: int = Field(ge=1, description="One past the snippet it supersedes, a cited one counting 0")
     supersedes: str | None = Field(
         description="The `id` of the snippet it was edited from; null for one written from nothing"
     )
@@ -84,12 +74,8 @@ class LibrarySnippet(StrictModel):
 class LibraryResponse(StrictModel):
     """Every snippet the account reads: the install's packs beside its own, for target and optimizer prompts alike."""
 
-    parts: list[PromptPart] = Field(
-        description="The closed set `suits` draws from, in `PROMPT_FIELDS` order"
-    )
-    sources: list[LibrarySource] = Field(
-        description="Every work a cited snippet names, once, in first-named order"
-    )
+    parts: list[PromptPart] = Field(description="The closed set `suits` draws from, in `PROMPT_FIELDS` order")
+    sources: list[LibrarySource] = Field(description="Every work a cited snippet names, once, in first-named order")
     snippets: list[LibrarySnippet] = Field(
         description="The install's packs by name, then the account's, each in its own order"
     )
@@ -132,9 +118,7 @@ def library(shelf: PackShelf) -> LibraryResponse:
                             year=work.year,
                         )
                 case Authored(author=author, version=version, supersedes=supersedes):
-                    provenance = LibraryAuthored(
-                        kind="authored", author=author, version=version, supersedes=supersedes
-                    )
+                    provenance = LibraryAuthored(kind="authored", author=author, version=version, supersedes=supersedes)
             shelved.append((name, s, provenance))
     by_id = {snippet_id(s.text): provenance for _, s, provenance in shelved}
     return LibraryResponse(
@@ -172,8 +156,7 @@ def bank_versions(stores: Stores, edit: CarriesSnippetVersions, *, experiment: s
     for version in edit.snippet_versions or ():
         if snippet_id(version.text) == version.supersedes:
             raise OperatorInputError(
-                "the text is the snippet's own: an unchanged edit is no new version",
-                code="snippet_unchanged",
+                "the text is the snippet's own: an unchanged edit is no new version", code="snippet_unchanged"
             )
         held = {
             snippet_id(s.text): s
@@ -182,9 +165,7 @@ def bank_versions(stores: Stores, edit: CarriesSnippetVersions, *, experiment: s
             for s in pack.snippets
         }
         if (parent := held.get(version.supersedes)) is None:
-            raise NotFoundError(
-                f"no snippet {version.supersedes!r} in this library", code="snippet_not_found"
-            )
+            raise NotFoundError(f"no snippet {version.supersedes!r} in this library", code="snippet_not_found")
         _written_in(stores, experiment)
         bank_into_account_pack(
             shelf,

@@ -15,11 +15,7 @@ from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import (
-    CellSendRefusedError,
-    SendRefusedError,
-    UngeneratedRequestError,
-)
+from promptpotter.shared.errors import CellSendRefusedError, SendRefusedError, UngeneratedRequestError
 
 
 async def ask(stage: JudgeStage, prompt: str, *, judge: str) -> tuple[str, str]:
@@ -83,12 +79,7 @@ def judge_question(result: MeasuredCell) -> str:
 
 
 async def graded(
-    stage: JudgeStage,
-    prompt: str,
-    *,
-    judge: str,
-    parse: Callable[[str], str | None],
-    to_score: Mapping[str, float],
+    stage: JudgeStage, prompt: str, *, judge: str, parse: Callable[[str], str | None], to_score: Mapping[str, float]
 ) -> JudgeVerdict:
     reply, error = await ask(stage, prompt, judge=judge)
     if error:
@@ -96,12 +87,7 @@ async def graded(
     label = parse(reply)
     if label is None:
         return absent(judge, f"grader returned no verdict in {sorted(to_score)}: {reply[:120]!r}")
-    return JudgeVerdict(
-        name=judge,
-        score=to_score[label],
-        label=label,
-        explanation=f"graded {label} by {stage.model}",
-    )
+    return JudgeVerdict(name=judge, score=to_score[label], label=label, explanation=f"graded {label} by {stage.model}")
 
 
 def _request(stage: JudgeStage, prompt: str) -> ChatRequest:

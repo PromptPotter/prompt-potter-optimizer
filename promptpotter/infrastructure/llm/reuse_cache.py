@@ -11,11 +11,7 @@ from typing import Any
 
 from promptpotter.domain.spend import TokenUsageKind
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.telemetry import (
-    call_price,
-    claim_call_price,
-    emit_replay_usage,
-)
+from promptpotter.infrastructure.llm.telemetry import call_price, claim_call_price, emit_replay_usage
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
@@ -92,9 +88,7 @@ class LLMReuseCache:
         try:
             response = self._load(key)
         except (OSError, ValueError) as exc:
-            logger.warning(
-                "LLMReuseCache[%s]: %s unusable, re-sampling — %s", self._namespace, key, exc
-            )
+            logger.warning("LLMReuseCache[%s]: %s unusable, re-sampling — %s", self._namespace, key, exc)
             return None
         if response is not None:
             logger.debug("LLMReuseCache[%s]: hit %s", self._namespace, key)
@@ -121,9 +115,7 @@ class LLMReuseCache:
                 claim_call_price(key)
                 if response.content.strip() or response.parsed is not None:
                     self._save(key, response)
-                return Answered(
-                    response, replayed=False, duration_s=round(time.monotonic() - started, 2)
-                )
+                return Answered(response, replayed=False, duration_s=round(time.monotonic() - started, 2))
         duration_s = round(time.monotonic() - started, 2)
         # A reply that reported no count replays none, as its send filed none.
         if claim_call_price(key) and (usage := banked.usage) is not None:

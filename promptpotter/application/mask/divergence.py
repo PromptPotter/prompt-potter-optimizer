@@ -157,11 +157,7 @@ def _walk(
             divergent.append((cycle.cycle_id, rnd.round))
 
     for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
-        rooted_after = (
-            div_round is not None
-            and child.branch_round is not None
-            and child.branch_round > div_round
-        )
+        rooted_after = div_round is not None and child.branch_round is not None and child.branch_round > div_round
         if rooted_after:
             _mark_subtree_divergent(child, children, divergent)
         else:
@@ -170,9 +166,7 @@ def _walk(
 
 
 def _mark_subtree_divergent(
-    cycle: MaskCycle,
-    children: dict[str, list[MaskCycle]],
-    divergent: list[tuple[str, int]],
+    cycle: MaskCycle, children: dict[str, list[MaskCycle]], divergent: list[tuple[str, int]]
 ) -> None:
     for rnd in cycle.rounds:
         divergent.append((cycle.cycle_id, rnd.round))

@@ -17,14 +17,7 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.draft_edit import CampaignLayer
-from promptpotter.domain.layer_fold import (
-    UNBOUNDED,
-    Folded,
-    Layer,
-    fold_layers,
-    patch_between,
-    untyped_rule,
-)
+from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Layer, fold_layers, patch_between, untyped_rule
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.search_point import TaskDecomposition
@@ -54,12 +47,7 @@ from promptpotter.infrastructure.store.io import parse_yaml
 from promptpotter.infrastructure.store.read_model import read_file
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import (
-    FileKind,
-    FileUnreadableError,
-    OperatorInputError,
-    validation_reason,
-)
+from promptpotter.shared.errors import FileKind, FileUnreadableError, OperatorInputError, validation_reason
 
 
 def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
@@ -72,9 +60,7 @@ def campaign_file_block(path: Path) -> dict[str, Any]:
     parsed = read_file(path, parse_yaml, FileKind.STORED_CONFIG)
     block = (parsed or {}).get("campaign") or {}
     if not isinstance(block, dict):
-        raise FileUnreadableError(
-            FileKind.STORED_CONFIG, path=str(path), reason="`campaign` must be a mapping"
-        )
+        raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="`campaign` must be a mapping")
     return block
 
 
@@ -88,31 +74,19 @@ def validated_campaign_config(block: Mapping[str, Any], *, path: Path) -> Campai
 
 
 def load_dataset_campaign_config(dataset: DatasetDefinition) -> CampaignConfig:
-    return validated_campaign_config(
-        dataset_campaign_block(dataset), path=dataset.directory / DEFINITION_FILE
-    )
+    return validated_campaign_config(dataset_campaign_block(dataset), path=dataset.directory / DEFINITION_FILE)
 
 
 def defaults_config() -> CampaignConfig:
     """`defaults.yaml`'s campaign, whole: the value of every knob no layer above it sets."""
-    return validated_campaign_config(
-        campaign_defaults(), path=install_datasets_root() / DEFAULTS_FILE
-    )
+    return validated_campaign_config(campaign_defaults(), path=install_datasets_root() / DEFAULTS_FILE)
 
 
 # What the target runs on and is graded by: the declaration's environment, every other key its loop.
-_ENVIRONMENT_KEYS = frozenset(
-    {"pipeline_overlay", "exclude_nodes", "task_framing", "scoring", "judges"}
-)
+_ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "scoring", "judges"})
 
 
-def declare_run(
-    config: CampaignConfig,
-    *,
-    dataset_hash: str,
-    connector: str,
-    bench_defaults_pin: str,
-) -> RunSpec:
+def declare_run(config: CampaignConfig, *, dataset_hash: str, connector: str, bench_defaults_pin: str) -> RunSpec:
     """Every door's config becomes ONE spec: the fold patch it lays over today's defaults."""
     defaults = defaults_config()
     named = patch_between(CAMPAIGN_RULE, _unbudgeted(defaults), _unbudgeted(config))
@@ -124,15 +98,10 @@ def declare_run(
         # An axis the defaults bound and the config cleared runs with none: the declaration lifts it.
         budget=Budget(**dict.fromkeys(standing.named - budget.named, UNBOUNDED)).over(
             budget.only(
-                a
-                for a in budget.named
-                if a not in standing.named or getattr(budget, a) != getattr(standing, a)
+                a for a in budget.named if a not in standing.named or getattr(budget, a) != getattr(standing, a)
             )
         ),
-        environment=Environment(
-            connector=connector,
-            target={k: v for k, v in named.items() if k in _ENVIRONMENT_KEYS},
-        ),
+        environment=Environment(connector=connector, target={k: v for k, v in named.items() if k in _ENVIRONMENT_KEYS}),
         bench_defaults_pin=bench_defaults_pin,
     )
 
@@ -149,10 +118,7 @@ def effective_config(declaration: RunSpec) -> CampaignConfig:
         [
             Layer("default", _unbudgeted(defaults)),
             Layer("campaign", sent),
-            Layer(
-                "campaign",
-                {"optimization": {"budget": {a: v for a, v in budget.items() if v != UNBOUNDED}}},
-            ),
+            Layer("campaign", {"optimization": {"budget": {a: v for a, v in budget.items() if v != UNBOUNDED}}}),
         ],
     )
     return CampaignConfig.model_validate(laid.document)
@@ -187,10 +153,7 @@ class ConfigLayers(NamedTuple):
 
     def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
         """*optimization*, as a door sent it, laid into the edit, last."""
-        layers = [
-            Layer("campaign", self.campaign),
-            Layer("campaign", {"optimization": dict(optimization)}),
-        ]
+        layers = [Layer("campaign", self.campaign), Layer("campaign", {"optimization": dict(optimization)})]
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers).document)
 
     def folded(self) -> Folded[ParamLayer]:
@@ -206,15 +169,11 @@ class ConfigLayers(NamedTuple):
         return selected_config(self.folded().document, root)[0]
 
 
-def selected_config(
-    document: Mapping[str, Any], root: Root
-) -> tuple[CampaignConfig, ManifestSelection]:
+def selected_config(document: Mapping[str, Any], root: Root) -> tuple[CampaignConfig, ManifestSelection]:
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
-        raise OperatorInputError(
-            validation_reason(exc, shown=1), code="campaign_config_invalid"
-        ) from exc
+        raise OperatorInputError(validation_reason(exc, shown=1), code="campaign_config_invalid") from exc
     return out, select_optimizer(out.optimization, root)
 
 
@@ -286,9 +245,7 @@ def with_node_templates(pipeline: Mapping[str, Any]) -> dict[str, Any]:
     return {
         **pipeline,
         "nodes": {
-            n: merge_node_blocks({n: dict(templates[n])}, {n: block})[n]
-            if n in templates
-            else block
+            n: merge_node_blocks({n: dict(templates[n])}, {n: block})[n] if n in templates else block
             for n, block in nodes.items()
         },
     }
@@ -377,9 +334,7 @@ def _runnable(definition: DatasetDefinition | None, dataset: ResolvedDataset) ->
     return RunnableDefinition(**vars(definition))
 
 
-def draft_definition(
-    stores: Stores, draft: DraftFile, documents: DefinitionDocuments | None
-) -> RunnableDefinition:
+def draft_definition(stores: Stores, draft: DraftFile, documents: DefinitionDocuments | None) -> RunnableDefinition:
     """What a check-in's Start runs on before anything lands: a reused dataset's definition, its
     answer terms the draft's where the account owns it; an upload's parsed from *documents*, what
     `dataset_access.py::write_own_definition` writes, so it equals its read-back."""
@@ -400,10 +355,7 @@ def draft_definition(
     framing = render_framing_file(documents.description, documents.framing)
     parsed = parse_definition(
         dataset,
-        [
-            *((p, layer) for p, layer in definition_layers(dataset) if p != leaf),
-            (leaf, documents.sections),
-        ],
+        [*((p, layer) for p, layer in definition_layers(dataset) if p != leaf), (leaf, documents.sections)],
         origin=documents.origin,
         framing=dataset_framing(framing.encode("utf-8")),
         # A landing without terms leaves the file an earlier one wrote.
@@ -420,13 +372,10 @@ class PanelRead:
     directory: Path
 
 
-def _declared_panel(
-    stores: Stores, dataset: DatasetDefinition
-) -> tuple[dict[str, Any], Path] | None:
+def _declared_panel(stores: Stores, dataset: DatasetDefinition) -> tuple[dict[str, Any], Path] | None:
     materialized = stores.tenant_datasets.materialized_panel_dir(dataset.name)
     held = read_file(
-        materialized / MATERIALIZED_PANEL_FILE,
-        lambda raw: MATERIALIZED_PANEL.validate_python(parse_yaml(raw)),
+        materialized / MATERIALIZED_PANEL_FILE, lambda raw: MATERIALIZED_PANEL.validate_python(parse_yaml(raw))
     )
     if held is not None:
         return held, materialized
@@ -435,9 +384,7 @@ def _declared_panel(
     return dataset.panel, dataset.panel_dir
 
 
-def dataset_experiment(
-    stores: Stores, dataset: DatasetDefinition, connector: Connector
-) -> PanelRead | None:
+def dataset_experiment(stores: Stores, dataset: DatasetDefinition, connector: Connector) -> PanelRead | None:
     """A panel a source recipe materialized into the tenant tier, else the definition's own. One
     materialized on no machine yet is ``None``, not an error; a malformed one is."""
     if not connector.owns_panel:

@@ -25,19 +25,12 @@ import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding
-from cryptography.hazmat.primitives.asymmetric.rsa import (
-    RSAPublicKey,
-    RSAPublicNumbers,
-)
+from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPublicNumbers
 from pydantic import Field, ValidationError
 
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import (
-    read_bytes_optional,
-    unlink_robust,
-    write_json,
-)
+from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_json
 from promptpotter.shared.errors import FileKind, FileUnreadableError, validation_reason
 from promptpotter.shared.tls import tls_context
 
@@ -272,12 +265,7 @@ async def verify_id_token(
     email_raw = payload.get("email")
     email = str(email_raw) if isinstance(email_raw, str) and email_verified is True else None
 
-    return VerifiedIDToken(
-        issuer=iss,
-        subject=sub,
-        email=email,
-        claims=payload,
-    )
+    return VerifiedIDToken(issuer=iss, subject=sub, email=email, claims=payload)
 
 
 GOOGLE_ISSUER = "https://accounts.google.com"
@@ -342,10 +330,7 @@ class GoogleProviderClient(SignInClient):
             raise IDTokenInvalidError(f"nonce mismatch: got {nonce_claim!r}, expected {nonce!r}")
 
         return ProviderIdentity(
-            issuer=verified.issuer,
-            subject=verified.subject,
-            email=verified.email,
-            provider="google",
+            issuer=verified.issuer, subject=verified.subject, email=verified.email, provider="google"
         )
 
 
@@ -385,15 +370,9 @@ class GitHubProviderClient(SignInClient):
                 headers={"Accept": "application/json"},
             )
             # GitHub refuses with a 200 whose body names the `error`, not with a 4xx.
-            access_token = (
-                token_response.json().get("access_token")
-                if token_response.status_code == 200
-                else None
-            )
+            access_token = token_response.json().get("access_token") if token_response.status_code == 200 else None
             if not isinstance(access_token, str) or not access_token:
-                raise CodeExchangeError.refused(
-                    "github", token_response.status_code, token_response.content
-                )
+                raise CodeExchangeError.refused("github", token_response.status_code, token_response.content)
 
             auth_headers = {
                 "Authorization": f"Bearer {access_token}",
@@ -413,12 +392,7 @@ class GitHubProviderClient(SignInClient):
             if email_response.status_code == 200:
                 email = _select_primary_verified_email(email_response.json())
 
-        return ProviderIdentity(
-            issuer=GITHUB_ISSUER,
-            subject=str(user_id),
-            email=email,
-            provider="github",
-        )
+        return ProviderIdentity(issuer=GITHUB_ISSUER, subject=str(user_id), email=email, provider="github")
 
 
 def _select_primary_verified_email(payload: object) -> str | None:
@@ -433,11 +407,7 @@ def _select_primary_verified_email(payload: object) -> str | None:
         ):
             return str(entry["email"])
     for entry in payload:
-        if (
-            isinstance(entry, dict)
-            and entry.get("verified") is True
-            and isinstance(entry.get("email"), str)
-        ):
+        if isinstance(entry, dict) and entry.get("verified") is True and isinstance(entry.get("email"), str):
             return str(entry["email"])
     return None
 
@@ -465,14 +435,7 @@ class OIDCSessionStore:
         self._ttl_s = ttl_s
 
     def create(
-        self,
-        *,
-        user_id: str,
-        tenant_id: str,
-        issuer: str,
-        subject: str,
-        email: str | None,
-        provider: str,
+        self, *, user_id: str, tenant_id: str, issuer: str, subject: str, email: str | None, provider: str
     ) -> tuple[str, SessionData]:
         # Swept at write: a person who never returns leaves no email or user id on disk past the TTL.
         for held in self._dir.glob("*.json") if self._dir.is_dir() else ():

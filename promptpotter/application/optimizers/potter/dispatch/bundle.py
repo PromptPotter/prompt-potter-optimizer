@@ -13,12 +13,7 @@ from promptpotter.domain.arms import arm_name, is_leader_eligible
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.origin_panel import RoundEnding
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
-from promptpotter.domain.pipeline_schema import (
-    SCHEMA_RENAME_PARAM,
-    NodeSearchNarrowing,
-    PipelineNode,
-    PipelineSchema,
-)
+from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeSearchNarrowing, PipelineNode, PipelineSchema
 from promptpotter.domain.round import Round
 
 if TYPE_CHECKING:
@@ -29,9 +24,7 @@ if TYPE_CHECKING:
 SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
 
-def offers_param(
-    schema: PipelineSchema, node: PipelineNode, param: str, *, schema_field_rename: bool
-) -> bool:
+def offers_param(schema: PipelineSchema, node: PipelineNode, param: str, *, schema_field_rename: bool) -> bool:
     """Whether a proposal may set *param* on *node*: an empty menu offers nothing, a layout lever
     only on a node with a layout, the rename only where it is unlocked; the wire, the catalogue and
     the critique's axes ask it alike."""
@@ -153,9 +146,7 @@ def election_table_rows(rounds: Sequence[Round]) -> list[ElectionRow]:
         unelected = tuple(
             key
             for key in ranked
-            if key not in (picked, moved_to)
-            and key in rr.proposed
-            and is_leader_eligible(rr.proposed[key])
+            if key not in (picked, moved_to) and key in rr.proposed and is_leader_eligible(rr.proposed[key])
         )
         rows.append(ElectionRow(rr, picked, moved_to, unelected[:UNELECTED_SHOWN]))
     return rows[-ELECTION_ROUNDS_SHOWN:]
@@ -263,13 +254,7 @@ Renderer = Callable[["PotterView"], list[Item]]
 _REGISTRY: dict[str, _Injection] = {}
 
 
-def signal(
-    name: str,
-    *,
-    kind: InjectionKind,
-    char_cap: int | None,
-    citable: bool,
-) -> Callable[[Renderer], Renderer]:
+def signal(name: str, *, kind: InjectionKind, char_cap: int | None, citable: bool) -> Callable[[Renderer], Renderer]:
     def deco(fn: Renderer) -> Renderer:
         if name in _REGISTRY:
             raise ValueError(f"duplicate injection signal {name!r}")

@@ -3,13 +3,7 @@ from __future__ import annotations
 import math
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
-from promptpotter.domain.records.money import (
-    CallPrice,
-    PricedKeyRecord,
-    PriceRead,
-    SentPart,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import CallPrice, PricedKeyRecord, PriceRead, SentPart, TokenUsageRecord
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
@@ -86,13 +80,7 @@ def call_price(
 
     def priced(read: PriceRead, usd: float | None, priced_by: str | None = None) -> CallPrice:
         return CallPrice(
-            kind=filed_kind(kind),
-            model=model,
-            provider=provider,
-            read=read,
-            usd=usd,
-            priced_by=priced_by,
-            said=said,
+            kind=filed_kind(kind), model=model, provider=provider, read=read, usd=usd, priced_by=priced_by, said=said
         )
 
     if _measured(cost_usd):
@@ -104,40 +92,20 @@ def call_price(
 
 
 def rate_priced_usd(
-    usage: TokenAccount,
-    *,
-    model: str | None,
-    provider: str | None,
-    served_by: str | None,
-    cost_usd: float | None,
+    usage: TokenAccount, *, model: str | None, provider: str | None, served_by: str | None, cost_usd: float | None
 ) -> float | None:
     """What a backend's step stamps on its row: the price `call_price` reads the step at, where
     our rate prices it."""
     return call_price(
-        "backend",
-        usage,
-        model=model,
-        provider=provider,
-        served_by=served_by,
-        cost_usd=cost_usd,
-        recorded=None,
+        "backend", usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=None
     ).rate_priced_usd
 
 
 def emit_replay_usage(
-    *,
-    node: str,
-    usage: TokenAccount,
-    duration_s: float,
-    price: CallPrice,
-    served_by: str | None,
+    *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None
 ) -> None:
     """A muted ledger files nothing."""
-    append_record(
-        token_usage_record(
-            node=node, usage=usage, duration_s=duration_s, money=price, served_by=served_by
-        )
-    )
+    append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=price, served_by=served_by))
 
 
 def token_usage_record(

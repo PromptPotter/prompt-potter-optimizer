@@ -122,9 +122,7 @@ class OptimizerState(FrozenModel):
     def holding(self, *parts: StatePart) -> OptimizerState:
         slices = {p.kind: p for p in parts if isinstance(p, StateSlice)}
         outputs = {p.kind: p for p in parts if isinstance(p, RoundOutput)}
-        return self.model_copy(
-            update={"slices": {**self.slices, **slices}, "outputs": {**self.outputs, **outputs}}
-        )
+        return self.model_copy(update={"slices": {**self.slices, **slices}, "outputs": {**self.outputs, **outputs}})
 
     def feedback(self) -> CritiqueReadout | None:
         """``None`` too where the manifest distils no critique: L4 and the bench ask every optimizer."""

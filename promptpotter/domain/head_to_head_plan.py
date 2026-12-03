@@ -4,11 +4,7 @@ from typing import Annotated
 
 from pydantic import Field, field_validator
 
-from promptpotter.domain.command_payloads import (
-    ArmRequest,
-    HeadToHeadRequest,
-    MintHeadToHeadPayload,
-)
+from promptpotter.domain.command_payloads import ArmRequest, HeadToHeadRequest, MintHeadToHeadPayload
 from promptpotter.domain.draft_edit import OptimizationOverrides
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import RequestBody
@@ -45,9 +41,7 @@ class HeadToHeadPlan(RequestBody):
 
     @field_validator("arms")
     @classmethod
-    def _arms_as_asked(
-        cls, arms: dict[str, OptimizationOverrides]
-    ) -> dict[str, OptimizationOverrides]:
+    def _arms_as_asked(cls, arms: dict[str, OptimizationOverrides]) -> dict[str, OptimizationOverrides]:
         for key, knobs in arms.items():
             ArmRequest(arm_key=key, optimization=knobs)
         return arms

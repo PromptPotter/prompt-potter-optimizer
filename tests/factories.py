@@ -31,28 +31,14 @@ from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import Hosted, run_spec
 from promptpotter.application.initialization.open_cycle import enter_cycle, open_launch
-from promptpotter.application.initialization.stages import (
-    HeldLaunch,
-    Inline,
-    LaunchRequest,
-    MintAsk,
-    admit,
-)
+from promptpotter.application.initialization.stages import HeldLaunch, Inline, LaunchRequest, MintAsk, admit
 from promptpotter.application.inner import spawn
 from promptpotter.application.inner.tasks import cell_optimizer
 from promptpotter.application.jobs.launcher.admission import spawned_of
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import (
-    bench_choice,
-    select_optimizer,
-)
+from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
-from promptpotter.application.optimizers.potter.records import (
-    L1Readout,
-    L2Memory,
-    L3Memory,
-    Ladder,
-)
+from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.runner.entry import launch_scope, open_line
 from promptpotter.application.runner.loop import enter_round
@@ -60,10 +46,7 @@ from promptpotter.application.runner.round import round_context, run_init
 from promptpotter.application.scoring.formula.compiler import compile_scorer
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, mean_lift
 from promptpotter.application.session import InnerSpawnContext, Launch
-from promptpotter.config.paths import (
-    install_datasets_root,
-    research_datasets_root,
-)
+from promptpotter.config.paths import install_datasets_root, research_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
@@ -103,12 +86,7 @@ from promptpotter.domain.cell_fold import ScoreSummary
 from promptpotter.domain.connector import PROBE_WORKLOAD, InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
-from promptpotter.domain.failures import (
-    NurseOwner,
-    RuntimeFailure,
-    ValidationFailure,
-    ValidationReason,
-)
+from promptpotter.domain.failures import NurseOwner, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
@@ -129,25 +107,12 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
-from promptpotter.domain.pipeline_schema import (
-    NodePromptInfo,
-    PipelineNode,
-    PipelineSchema,
-    config_key,
-)
+from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema, config_key
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.fold_basis import FoldBasisRecord
 from promptpotter.domain.records.lineage import CycleMintedRecord
-from promptpotter.domain.records.money import (
-    Bill,
-    CallPrice,
-    ChargeLine,
-    Hold,
-    PriceRead,
-    SentPart,
-    TokenUsageRecord,
-)
+from promptpotter.domain.records.money import Bill, CallPrice, ChargeLine, Hold, PriceRead, SentPart, TokenUsageRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import Draw, SampleScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord
@@ -167,13 +132,7 @@ from promptpotter.domain.ruler import (
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import RoundClocks
-from promptpotter.domain.scoring import (
-    CellSheet,
-    GradedCell,
-    MeasuredCell,
-    Scorer,
-    WalkedCell,
-)
+from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, Scorer, WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter, KeySource, TokenUsageKind
 from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup
 from promptpotter.domain.stop import CycleResult, RunEnd
@@ -185,11 +144,7 @@ from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.producer_lock import hold_cycle
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import (
-    DEFINITION_FILE,
-    FAMILY_FILE,
-    resolve_dataset,
-)
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE, FAMILY_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import append_jsonl, read_yaml, write_json, write_yaml
 from promptpotter.infrastructure.store.layout import inner_sandbox_dir, sandbox_owner_path
 from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
@@ -257,34 +212,23 @@ def prompted(node: str = "solve", **fields: str) -> OptSearchPoint:
 
 
 def pipeline_schema(nodes: Sequence[PipelineNode], **fields: Any) -> PipelineSchema:
-    return PipelineSchema(
-        declared_nodes=list(nodes), pipelines={"default": [n.name for n in nodes]}, **fields
-    )
+    return PipelineSchema(declared_nodes=list(nodes), pipelines={"default": [n.name for n in nodes]}, **fields)
 
 
 def measurement(
-    sample_id: int,
-    fitness: float | None = 1.0,
-    *,
-    objective: float | None = None,
-    **wire: Any,
+    sample_id: int, fitness: float | None = 1.0, *, objective: float | None = None, **wire: Any
 ) -> GradedCell:
     """``wire`` bends any key of the cell's record; an ungraded cell is ``fitness=None``. Its
     ``sample_key`` is the slot spelled as a string unless *wire* names one."""
     grade = (
         {}
         if fitness is None
-        else {
-            "fitness": fitness,
-            "objective": round(fitness * 0.6, 6) if objective is None else objective,
-        }
+        else {"fitness": fitness, "objective": round(fitness * 0.6, 6) if objective is None else objective}
     )
     return GradedCell.from_wire({"sample_key": str(sample_id), **grade, **wire})
 
 
-def measurements(
-    grades: Sequence[float], sample_ids: Sequence[int] | None = None, **wire: Any
-) -> list[GradedCell]:
+def measurements(grades: Sequence[float], sample_ids: Sequence[int] | None = None, **wire: Any) -> list[GradedCell]:
     ids = range(len(grades)) if sample_ids is None else sample_ids
     return [measurement(sid, g, **wire) for sid, g in zip(ids, grades, strict=True)]
 
@@ -297,11 +241,7 @@ def sheet(cells: Iterable[GradedCell], scorer_id: str = "test") -> CellSheet:
 
 
 def score_summary(
-    *,
-    fitness: float = 0.5,
-    composite_fitness: float | None = None,
-    total: int = 4,
-    walked: int | None = None,
+    *, fitness: float = 0.5, composite_fitness: float | None = None, total: int = 4, walked: int | None = None
 ) -> ScoreSummary:
     return ScoreSummary(
         total=total,
@@ -316,9 +256,7 @@ def score_summary(
         walked=total if walked is None else walked,
         cached=0,
         evaluators={},
-        fitness_band=Estimate(
-            value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level"
-        ),
+        fitness_band=Estimate(value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level"),
         tokens=None,
     )
 
@@ -338,9 +276,7 @@ def arm_state(
     """A concluded arm whose individual is named by *name*; ``position=None`` is a reference arm, a
     round-0 position the origin. *filed* is the entry its cells are filed under, else *name* ids it."""
     failures = (
-        [ValidationFailure(axis="prompt_fields", value="", allowed=[], reason=invalid_reason)]
-        if invalid_reason
-        else []
+        [ValidationFailure(axis="prompt_fields", value="", allowed=[], reason=invalid_reason)] if invalid_reason else []
     )
     role = (
         MeasurementRole.PARENT
@@ -433,9 +369,7 @@ def spend_book(
     return book
 
 
-def _admitted_job(
-    account: Stores, reserve: Budget, spawner: SpendBook | None, kind: TokenUsageKind
-) -> str:
+def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, kind: TokenUsageKind) -> str:
     registry = JobRegistry.attach(account.jobs_dir)
     job = registry.create(
         user_id=str(account.identity.user_id),
@@ -448,9 +382,7 @@ def _admitted_job(
         account.charges.file(job_hold(job, reserve, None))
     else:
         assert spawner.ledger is not None, "a spawner's run bills its ledger"
-        spawned = spawned_of(
-            account, Spawner(spawner, kind, None, spawner.ledger.path), spawner.charges.money()
-        )
+        spawned = spawned_of(account, Spawner(spawner, kind, None, spawner.ledger.path), spawner.charges.money())
         account.charges.file(job_hold(job, Budget(), spawned))
     registry.move(job, LaunchMove.ADMIT)
     return job
@@ -485,9 +417,7 @@ def fake_connector(name: str = "fake", **declared: Any) -> Connector:
 
 
 def backend_client(jobs_dir: Path, **declared: Any) -> BackendClient[Connector]:
-    return BackendClient(
-        fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir
-    )
+    return BackendClient(fake_connector(**declared), endpoint=None, workload=PROBE_WORKLOAD, jobs_dir=jobs_dir)
 
 
 def fact_root() -> Root:
@@ -513,9 +443,7 @@ def scorer_of(
     verifier_graded: bool = False,
     two_valued_terms: frozenset[str] = frozenset(),
 ) -> Scorer:
-    return compile_scorer(
-        per_sample, per_cell, verifier_graded=verifier_graded, two_valued_terms=two_valued_terms
-    )
+    return compile_scorer(per_sample, per_cell, verifier_graded=verifier_graded, two_valued_terms=two_valued_terms)
 
 
 LLM_ONLY: NodeChain = [("llm_only", NodeCall(model="X"))]
@@ -536,9 +464,7 @@ def filed_under(
 def archive_row(query: str, *, truth: str = "g", **wire: Any) -> MeasuredCell:
     """An answer to *query*, keyed on its content as a bank keys it; *wire* bends any fact."""
     key = sample_key(query=query, ground_truth=truth, question=None, source_pin=None)
-    return MeasuredCell.from_wire(
-        {"sample_key": key, "query": query, "ground_truth": truth, **wire}
-    )
+    return MeasuredCell.from_wire({"sample_key": key, "query": query, "ground_truth": truth, **wire})
 
 
 LABEL_MATCH = Grading(scoring="label_match(predicted, ground_truth)", judges={})
@@ -590,17 +516,9 @@ def priced(
     )
 
 
-def bill_of(
-    hold_id: str, cost_usd: float | None = None, *, part: int = 0, tokens: int = 1, **price: Any
-) -> Bill:
+def bill_of(hold_id: str, cost_usd: float | None = None, *, part: int = 0, tokens: int = 1, **price: Any) -> Bill:
     """*hold_id*'s call's *part*, billed as `priced` prices it, on the host's key."""
-    return Bill(
-        hold_id=hold_id,
-        part=part,
-        key_source="host",
-        price=priced(cost_usd, **price),
-        tokens=tokens,
-    )
+    return Bill(hold_id=hold_id, part=part, key_source="host", price=priced(cost_usd, **price), tokens=tokens)
 
 
 def sent_call(
@@ -616,11 +534,7 @@ def sent_call(
     """One call sent onto *ledger* (under *parent*'s hold), its hold and its bill laid on the
     account's *book* as a settle files them, priced as `priced` prices *fields*' price terms; the
     rest of *fields* bend its ledger line, which is returned for its caller to append."""
-    terms = {
-        term: fields.pop(term)
-        for term in ("model", "provider", "rate_priced_usd")
-        if term in fields
-    }
+    terms = {term: fields.pop(term) for term in ("model", "provider", "rate_priced_usd") if term in fields}
     record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
     hold_id = uuid.uuid4().hex
     call = Hold(
@@ -642,9 +556,7 @@ def sent_call(
     return TokenUsageRecord(money=SentPart(hold_id=hold_id, part=0, kind=kind), **record)
 
 
-def replayed_call(
-    usd: float | None, *, kind: TokenUsageKind = "optimizer", **fields: Any
-) -> TokenUsageRecord:
+def replayed_call(usd: float | None, *, kind: TokenUsageKind = "optimizer", **fields: Any) -> TokenUsageRecord:
     """A replay priced *usd* off its row, which no wallet paid; *fields* bend its ledger line."""
     record: dict[str, Any] = {"node": "l1_generate", "input_tokens": 1, "output_tokens": 0} | fields
     return TokenUsageRecord(money=priced(usd, kind=kind), **record)
@@ -731,8 +643,7 @@ def l4_panel(stores: Stores, world: Router, scratch: Path) -> None:
         held = read_yaml(research / layer)
         if layer != FAMILY_FILE:
             held["panel"]["tasks"] = [
-                {"kind": "seat", "id": name, "inner_dataset": dataset}
-                for name, dataset in seats.items()
+                {"kind": "seat", "id": name, "inner_dataset": dataset} for name, dataset in seats.items()
             ]
         write_yaml(outer / layer.replace("e2e/", "mixed/"), held)
     world.answering(scratch, templates)
@@ -768,9 +679,7 @@ async def opened_round(
         # The template's node overlay is written for the optimizer it selects, and only that one.
         held.pop("nodes", None)
     raw |= {
-        "optimization": held
-        | {"budget": {"usd": 1000.0}, "origin_gate": "off"}
-        | (optimization or {}),
+        "optimization": held | {"budget": {"usd": 1000.0}, "origin_gate": "off"} | (optimization or {}),
         "dataset_split": split or {"bench": 0, "demo": 0},
         "task_framing": "off",
     } | (layer or {})
@@ -788,10 +697,7 @@ async def opened_round(
         job_registry=JobRegistry.attach(stores.jobs_dir),
     )
     (held,) = await admitted.held()
-    async with (
-        held.closing,
-        launched(held, round_num=round_num) as ctx,
-    ):
+    async with held.closing, launched(held, round_num=round_num) as ctx:
         yield ctx
 
 
@@ -835,9 +741,7 @@ def set_cycle(
 
 def defaulted_config(layer: Mapping[str, Any] | None = None) -> CampaignConfig:
     """A config as every door builds one: *layer* laid over `defaults.yaml`."""
-    return CampaignConfig.model_validate(
-        ConfigLayers.over_defaults(dict(layer or {})).folded().document
-    )
+    return CampaignConfig.model_validate(ConfigLayers.over_defaults(dict(layer or {})).folded().document)
 
 
 def run_wiring(measurement_node: str = "l1_score") -> RunWiringRecord:
@@ -901,9 +805,7 @@ def arm_walk(
 ) -> list[SampleScoredRecord]:
     """*individual* announced as an arm of round *rnd*, then each filed cell scored at its slot on
     its *walk*, drawn as *draw*, under the default scorer's basis."""
-    announced = Proposed(
-        role=role, position=ArmPosition(round=rnd, idx=0, total=1), individual=prompted()
-    )
+    announced = Proposed(role=role, position=ArmPosition(round=rnd, idx=0, total=1), individual=prompted())
     ledger.append(ArmRecord(round=rnd, arm=ArmKey(individual), state=announced))
     ledger.append(FoldBasisRecord(basis=FoldBasis.of(scorer_of(), pipeline_schema([]))))
     rows = [
@@ -928,39 +830,24 @@ SANDBOX_CAMPAIGN = "testds__20260101-000000"
 
 def inner_sandbox(stores: Stores, owner_campaign_id: str, owner_cycle_id: str) -> Path:
     sandbox = inner_sandbox_dir(
-        stores.shared_root,
-        str(stores.tenant_id),
-        CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id),
+        stores.shared_root, str(stores.tenant_id), CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id)
     )
     write_json(
         sandbox_owner_path(sandbox),
-        {
-            "tenant_id": str(stores.tenant_id),
-            "campaign_id": owner_campaign_id,
-            "cycle_id": owner_cycle_id,
-        },
+        {"tenant_id": str(stores.tenant_id), "campaign_id": owner_campaign_id, "cycle_id": owner_cycle_id},
     )
     inner = sandbox_store(stores, CycleHop(campaign_id=owner_campaign_id, cycle_id=owner_cycle_id))
-    inner.campaigns.mint_cycle(
-        CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
-    )
+    inner.campaigns.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
     return sandbox
 
 
 async def inner_seat(
-    stores: Stores,
-    world: Router,
-    optimizer: str,
-    overrides: dict[str, dict[str, Any]],
-    *,
-    round_num: int = 1,
+    stores: Stores, world: Router, optimizer: str, overrides: dict[str, dict[str, Any]], *, round_num: int = 1
 ) -> RoundContext:
     """An L4 cell's inner campaign as the spawn opens it (`spawn.py::_open_seat`): *optimizer*'s
     seat on `LAUNCHED_DATASET`, *overrides* its arm, under an outer cycle's sandbox."""
     launched_bank(stores, world, samples(40, "TRUE"))
-    laid = defaulted_config(
-        {"optimization": {"optimizer": optimizer, "degradation_threshold": 0.0}}
-    )
+    laid = defaulted_config({"optimization": {"optimizer": optimizer, "degradation_threshold": 0.0}})
     seats = inner_cells(optimizer, dataset=LAUNCHED_DATASET, campaign=laid)
     (cell_seat,) = seats.cells
     owner = CycleHop(campaign_id="outer", cycle_id="cycle-0")
@@ -982,14 +869,10 @@ async def inner_seat(
         # The outer run's book, on the account its spawn's runs are admitted on.
         outer = spend_book(1000.0)
         with scoped(book=outer), scoped(round=0):
-            cell = spawn._resolve_inner_cell(
-                workload, asked, {"optimizer_prompt_overrides": overrides}
-            )
+            cell = spawn._resolve_inner_cell(workload, asked, {"optimizer_prompt_overrides": overrides})
             async with (
                 spawn._open_seat(
-                    cell,
-                    spawn.claim_sandbox(spawning),
-                    Spawner(outer, "backend", 0, stores.campaigns.ledger(owner)),
+                    cell, spawn.claim_sandbox(spawning), Spawner(outer, "backend", 0, stores.campaigns.ledger(owner))
                 ) as held,
                 held.closing,
                 launched(held, round_num=round_num) as ctx,
@@ -997,21 +880,14 @@ async def inner_seat(
                 return ctx
 
 
-def inner_cells(
-    *optimizers: str,
-    dataset: str | None = None,
-    campaign: CampaignConfig | None = None,
-) -> InnerCells:
+def inner_cells(*optimizers: str, dataset: str | None = None, campaign: CampaignConfig | None = None) -> InnerCells:
     """One seat per named manifest, on a dataset of its own, so each cell runs its own optimizer;
     a lone seat runs on *dataset* where one is named, each cell's dataset laid as *campaign*."""
     assert dataset is None or len(optimizers) == 1, "two seats never share a dataset"
     on = {name: dataset or f"{name}ds" for name in optimizers}
     laid = campaign or defaulted_config({})
     by_dataset = {
-        on[name]: InnerCell(
-            laid,
-            cell_optimizer(select_optimizer(bench_choice(name), fact_root()), laid.scoring),
-        )
+        on[name]: InnerCell(laid, cell_optimizer(select_optimizer(bench_choice(name), fact_root()), laid.scoring))
         for name in optimizers
     }
     cells = tuple(Seat(kind="seat", id=name, inner_dataset=on[name]) for name in optimizers)
@@ -1029,15 +905,10 @@ def pobb_knobs(**bend: Any) -> PoBBKnobs:
 
 
 def election_knobs() -> ElectionKnobs:
-    return cast(
-        "ElectionKnobs",
-        select_optimizer(bench_choice("potter"), fact_root()).knobs("paired_election"),
-    )
+    return cast("ElectionKnobs", select_optimizer(bench_choice("potter"), fact_root()).knobs("paired_election"))
 
 
-def degradation_health(
-    *, samples: int = 24, degraded_rate: float = 0.0, no_result: int = 0
-) -> DegradationHealth:
+def degradation_health(*, samples: int = 24, degraded_rate: float = 0.0, no_result: int = 0) -> DegradationHealth:
     return DegradationHealth(
         grade="healthy" if degraded_rate == 0.0 and not no_result else "degraded",
         samples=samples,
@@ -1128,46 +999,27 @@ def round_result(
     panel = candidates_scored + no_op + dup
     reasons = [
         r
-        for r, n in (
-            (ValidationReason.NO_OP_VARIANT, no_op),
-            (ValidationReason.DUPLICATE_VARIANT, dup),
-        )
+        for r, n in ((ValidationReason.NO_OP_VARIANT, no_op), (ValidationReason.DUPLICATE_VARIANT, dup))
         for _ in range(n)
     ]
     scored = [
-        arm_state(
-            f"c{i}",
-            position=ArmPosition(round=rnd, idx=i, total=panel),
-            total=2 if i < cut else len(_TRUTH),
-        )
+        arm_state(f"c{i}", position=ArmPosition(round=rnd, idx=i, total=panel), total=2 if i < cut else len(_TRUTH))
         for i in range(candidates_scored)
     ]
     rejected = [
         arm_state(
-            f"x{i}",
-            position=ArmPosition(round=rnd, idx=candidates_scored + i, total=panel),
-            invalid_reason=reason,
+            f"x{i}", position=ArmPosition(round=rnd, idx=candidates_scored + i, total=panel), invalid_reason=reason
         )
         for i, reason in enumerate(reasons)
     ]
-    keyed = {
-        ArmKey(a.individual.id): a
-        for a in ([*scored, *rejected, arm_state("parent")] if arms is None else arms)
-    }
+    keyed = {ArmKey(a.individual.id): a for a in ([*scored, *rejected, arm_state("parent")] if arms is None else arms)}
     if selected is None and improved:
-        measured = (
-            k for k, a in keyed.items() if isinstance(a, Measured) and a.position is not None
-        )
+        measured = (k for k, a in keyed.items() if isinstance(a, Measured) and a.position is not None)
         selected = next(measured, None)
-    vote = election(
-        selected,
-        **{"electable": candidates_scored, "parent_round": max(rnd - 1, 0)} | (voted or {}),
-    )
+    vote = election(selected, **{"electable": candidates_scored, "parent_round": max(rnd - 1, 0)} | (voted or {}))
     if not rnd and vote.ending is RoundEnding.CROWNED:
         # Round 0 adopts its origin, which no arm was elected against.
-        vote = vote.model_copy(
-            update={"ending": RoundEnding.ADOPTED, "parent": None, "electable": 0}
-        )
+        vote = vote.model_copy(update={"ending": RoundEnding.ADOPTED, "parent": None, "electable": 0})
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
     base: dict[str, Any] = {
         "round": rnd,
@@ -1182,20 +1034,14 @@ def round_result(
         # Every origin-panel row it is handed was pooled beside the draw, as an election pools them.
         "origin_panel": OriginPanel(
             reading=OverlapReading.unpaired(
-                ReadingState.NOT_HELD if rnd else ReadingState.SAME_INDIVIDUAL,
-                vote.ending,
+                ReadingState.NOT_HELD if rnd else ReadingState.SAME_INDIVIDUAL, vote.ending
             ),
             raced=tuple(panel_rows),
         ),
         "sheets": RoundRows(
             cells={
                 ArmKey(arm.individual.id): sheet(
-                    measurement(
-                        sid,
-                        None,
-                        predicted="Uncertain" if i < collapsed or i < cut else t,
-                        ground_truth=t,
-                    )
+                    measurement(sid, None, predicted="Uncertain" if i < collapsed or i < cut else t, ground_truth=t)
                     for sid, t in enumerate(_TRUTH[:2] if i < cut else _TRUTH)
                 )
                 for i, arm in enumerate(scored)
@@ -1204,9 +1050,7 @@ def round_result(
             else dict(cells),
             panel=panel_rows,
         ),
-        "health": degradation_health(
-            samples=samples, degraded_rate=degraded_rate, no_result=no_result
-        ),
+        "health": degradation_health(samples=samples, degraded_rate=degraded_rate, no_result=no_result),
         "start": None,
         "optimizer_state": optimizer_state(parse_failure=parse_failure),
         "caught": {},
@@ -1230,17 +1074,11 @@ def member_rows(
     key_of = {s.id: s.key for s in bank}
     return MemberRows(
         address=MemberAddress(
-            path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
-            individual_id=individual,
-            arm=None,
-            pass_role=None,
+            path=(CycleHop(campaign_id="camp", cycle_id="cyc"),), individual_id=individual, arm=None, pass_role=None
         )
         if address is None
         else address,
-        sheet=sheet(
-            (row.filed(replace(row.facts, sample_key=key_of[int(row.key)])) for row in rows),
-            scorer_id,
-        ),
+        sheet=sheet((row.filed(replace(row.facts, sample_key=key_of[int(row.key)])) for row in rows), scorer_id),
         bought=0,
         cut=False,
         scope=scope,
@@ -1262,11 +1100,7 @@ def delta_ruler(
     keyed = {str(sid): d for sid, d in delta.items()}
     return DeltaRuler(
         delta=keyed,
-        delta_se=(
-            {str(sid): s for sid, s in se.items()}
-            if isinstance(se, Mapping)
-            else dict.fromkeys(keyed, se)
-        ),
+        delta_se=({str(sid): s for sid, s in se.items()} if isinstance(se, Mapping) else dict.fromkeys(keyed, se)),
         mu_delta=mu,
         sigma_delta=sigma,
         sigma_theta=sigma_theta,
@@ -1295,8 +1129,7 @@ def bench_pass(
         "reads_before": 0,
     } | bend
     under = filed_under(
-        [("", NodeCall.model_validate({"individual": filed_as or f"bench_{individual}"}))],
-        prompt_fields_id=individual,
+        [("", NodeCall.model_validate({"individual": filed_as or f"bench_{individual}"}))], prompt_fields_id=individual
     )
     return BenchPass(
         cells=filed(stores.archive, [row.facts for row in rows], under, role=MeasurementRole.BENCH),
@@ -1317,11 +1150,7 @@ def bench_passes(origin: BenchPass, *held: BenchPass, tolerance: int = 0) -> Ben
 
 
 def bench_line(
-    selection: ArmName,
-    *,
-    selecting: bool = False,
-    ending: StopReason | None = StopReason.ROUNDS_BUDGET,
-    **line: Any,
+    selection: ArmName, *, selecting: bool = False, ending: StopReason | None = StopReason.ROUNDS_BUDGET, **line: Any
 ) -> BenchLine:
     """A line that closed one round on *selection*; *line* bends any other field."""
     fields: dict[str, Any] = {
@@ -1397,10 +1226,7 @@ def level_series(
     return LevelSeries(
         stamp=stamp,
         levels={0: read(origin, origin_se)}
-        | {
-            rnd: read(theta, se)
-            for rnd, (theta, se) in enumerate(zip(levels, per_round, strict=True), start=1)
-        },
+        | {rnd: read(theta, se) for rnd, (theta, se) in enumerate(zip(levels, per_round, strict=True), start=1)},
     )
 
 
@@ -1481,9 +1307,7 @@ def cycle_result(
             origin=None
             if origin is None
             else OwnLevel(
-                fitness=Estimate(
-                    value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"
-                ),
+                fitness=Estimate(value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"),
                 composite=None,
                 n=1,
             ),
@@ -1497,9 +1321,7 @@ def cycle_result(
         n_rounds_after_origin=len(rounds),
         clocks=RoundClocks(rounds_to_separable=None, rounds_to_improved=None),
         bench=bench,
-        level_series=level_series(
-            origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat
-        ),
+        level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
         spend=SpendRollup(
             total_used_usd=cost if billed is None else billed,
             total_incurred_usd=cost,
@@ -1509,13 +1331,7 @@ def cycle_result(
 
 
 def mint_fork(
-    campaigns: CampaignStore,
-    child: CycleHop,
-    parent_dir: Path,
-    spec: ForkSpec,
-    *,
-    cut: int,
-    cut_round: int,
+    campaigns: CampaignStore, child: CycleHop, parent_dir: Path, spec: ForkSpec, *, cut: int, cut_round: int
 ) -> None:
     """A fork's one mint record, as `bench/fork.py::cut_fork` lays it, with no seed."""
     campaigns.mint_cycle(

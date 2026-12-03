@@ -12,11 +12,7 @@ from pathlib import Path
 
 from promptpotter.config.paths import PRODUCERS_DIR
 from promptpotter.domain.cycle_paths import validate_path_component
-from promptpotter.infrastructure.store.io import (
-    HeldLock,
-    probe_lock,
-    take_lock,
-)
+from promptpotter.infrastructure.store.io import HeldLock, probe_lock, take_lock
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.shared.errors import ConflictError
 
@@ -63,8 +59,7 @@ def held(path: Path) -> bool:
 def hold_cycle(cycle_dir: Path) -> None:
     if not take(CycleLayout(cycle_dir).producer_lock):
         raise ConflictError(
-            f"cycle {cycle_dir.name} has a run in flight. Pause it or let it end, then ask again.",
-            code="producer_live",
+            f"cycle {cycle_dir.name} has a run in flight. Pause it or let it end, then ask again.", code="producer_live"
         )
 
 
@@ -82,8 +77,7 @@ def hold_pass(cycle_dir: Path) -> None:
     if not take(CycleLayout(cycle_dir).pass_lock):
         release_cycle(cycle_dir)
         raise ConflictError(
-            f"cycle {cycle_dir.name} has a scoring pass in flight. Pause it or let it end.",
-            code="producer_live",
+            f"cycle {cycle_dir.name} has a scoring pass in flight. Pause it or let it end.", code="producer_live"
         )
 
 

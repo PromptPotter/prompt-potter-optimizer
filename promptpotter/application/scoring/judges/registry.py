@@ -52,9 +52,7 @@ JUDGES = Registry(ENTRY_POINT_GROUP, lambda: ((__name__, j) for j in _BUILTIN), 
 def judge_instrument(specs: Mapping[str, JudgeSpec]) -> str | None:
     if not specs:
         return None
-    return stable_hash(
-        [[term, JUDGES.get(spec.name).fingerprint(spec)] for term, spec in sorted(specs.items())]
-    )
+    return stable_hash([[term, JUDGES.get(spec.name).fingerprint(spec)] for term, spec in sorted(specs.items())])
 
 
 def two_valued_terms(specs: Mapping[str, JudgeSpec]) -> frozenset[str]:
@@ -63,28 +61,15 @@ def two_valued_terms(specs: Mapping[str, JudgeSpec]) -> frozenset[str]:
     return frozenset(term for term, s in scores.items() if s and s <= {0.0, 1.0})
 
 
-async def _compute(
-    *,
-    result: MeasuredCell,
-    judge: Judge,
-    spec: JudgeSpec,
-    **_: Any,
-) -> JudgedTerm:
+async def _compute(*, result: MeasuredCell, judge: Judge, spec: JudgeSpec, **_: Any) -> JudgedTerm:
     # Its replies cache in the bound account's `judge_reuse` (`call.py::ask`).
     verdict = await judge.grade(spec, result)
     return JudgedTerm(
-        verdict.score,
-        JudgeReading(
-            label=verdict.label or None, why=(verdict.error or verdict.explanation) or None
-        ),
+        verdict.score, JudgeReading(label=verdict.label or None, why=(verdict.error or verdict.explanation) or None)
     )
 
 
-def build_evaluators(
-    specs: Mapping[str, JudgeSpec],
-    *,
-    beside: Sequence[NameOwner],
-) -> tuple[SampleEvaluator, ...]:
+def build_evaluators(specs: Mapping[str, JudgeSpec], *, beside: Sequence[NameOwner]) -> tuple[SampleEvaluator, ...]:
     """``beside``: the names the campaign binds beyond the package's, refused as terms."""
     out: list[SampleEvaluator] = []
     for term, spec in specs.items():

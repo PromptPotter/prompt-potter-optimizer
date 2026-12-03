@@ -52,19 +52,12 @@ class RulerStore:
                 last[(row[0], row[1])] = row
         return list(last.values())
 
-    def fold(
-        self, scope: RulerScope, rows: Iterable[RulerRow], *, campaign: str, own: RulerOwn | None
-    ) -> None:
+    def fold(self, scope: RulerScope, rows: Iterable[RulerRow], *, campaign: str, own: RulerOwn | None) -> None:
         """Only what moves the ruler the folding run reads: a re-closed round or a re-measured
         parent ticks no version."""
         reach = RulerReach(version=self.version(), own=own)
         now = {(a, key): y for a, key, y in self.rows(scope, reach)}
-        held = list(
-            {(a, key): (a, key, y) for a, key, y in rows if now.get((a, key)) != y}.values()
-        )
+        held = list({(a, key): (a, key, y) for a, key, y in rows if now.get((a, key)) != y}.values())
         if not held:
             return
-        append_jsonl(
-            self.path,
-            RulerFold(scope=scope, rows=held, campaign=campaign).model_dump(mode="json"),
-        )
+        append_jsonl(self.path, RulerFold(scope=scope, rows=held, campaign=campaign).model_dump(mode="json"))

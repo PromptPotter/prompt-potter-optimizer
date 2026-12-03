@@ -44,17 +44,11 @@ class NoopSession:
     __slots__ = ()
 
     async def open(
-        self,
-        _http: httpx.AsyncClient,
-        _base_url: str,
-        _samples: Sequence[Sample],
-        _library: Sequence[str],
+        self, _http: httpx.AsyncClient, _base_url: str, _samples: Sequence[Sample], _library: Sequence[str]
     ) -> None:
         return None
 
-    async def recover(
-        self, _http: httpx.AsyncClient, _base_url: str, _reply: httpx.Response
-    ) -> bool:
+    async def recover(self, _http: httpx.AsyncClient, _base_url: str, _reply: httpx.Response) -> bool:
         return False
 
     def resend_refused(self, _reply: httpx.Response) -> str | None:
@@ -114,9 +108,7 @@ def _none_two_valued(_experiment: BaseModel | None) -> frozenset[str]:
 def cell_envelope_of(seconds: float) -> CellEnvelopeSeconds:
     """One envelope for every cell of a backend whose cells do not vary in length."""
 
-    def envelope(
-        _workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams
-    ) -> float:
+    def envelope(_workload: InProcessWorkload, _sample: Sample, _pipeline_params: PipelineParams) -> float:
         return seconds
 
     return envelope

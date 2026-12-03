@@ -116,11 +116,7 @@ def every_campaign_now() -> bool:
 
 
 def walked_answers(stores: Stores, cells: Iterable[WalkedCell]) -> list[MeasuredCell]:
-    return [
-        stored.cell
-        for _, answer, _ in cells
-        if (stored := stores.archive.answer(answer)) is not None
-    ]
+    return [stored.cell for _, answer, _ in cells if (stored := stores.archive.answer(answer)) is not None]
 
 
 def _configurations_on(stores: Stores, bank: Bank, keys: frozenset[str]) -> list[ArchiveEntry]:
@@ -137,10 +133,7 @@ def bench_reads(stores: Stores, *, bank: Bank, sample_keys: frozenset[str]) -> i
     """Never memory-scoped, under either purpose: a holdout was spent by every read, on every bank."""
     graded: set[str] = set()
     for entry in _configurations_on(stores, bank, sample_keys):
-        if any(
-            answer.role == MeasurementRole.BENCH
-            for answer in stores.archive.measured(entry, sample_keys)
-        ):
+        if any(answer.role == MeasurementRole.BENCH for answer in stores.archive.measured(entry, sample_keys)):
             graded.add(entry.config_key)
     return len(graded)
 
@@ -216,6 +209,5 @@ def write_sample_fold(stores: Stores, *, dataset_hash: str, rows: Iterable[Sampl
     if not every_campaign_now():
         return
     write_jsonl(
-        stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash),
-        (row.model_dump(mode="json") for row in rows),
+        stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), (row.model_dump(mode="json") for row in rows)
     )

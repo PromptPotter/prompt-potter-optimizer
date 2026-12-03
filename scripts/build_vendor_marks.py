@@ -77,9 +77,7 @@ def main() -> int:
             paths, source = [], "no mark in either source — wears its initial"
         key = vendor if re.fullmatch(r"[a-z][a-z0-9]*", vendor) else _ts(vendor)
         geometry = f", paths: [{', '.join(_ts(p) for p in paths)}]" if paths else ""
-        rows.append(
-            f"  // {source}\n  {key}: {{ label: {_ts(label)}, tint: {_ts(tint)}{geometry} }},"
-        )
+        rows.append(f"  // {source}\n  {key}: {{ label: {_ts(label)}, tint: {_ts(tint)}{geometry} }},")
         drawn += bool(paths)
 
     body = "\n".join(rows)

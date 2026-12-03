@@ -23,11 +23,7 @@ def _ran_llm_path(measurement: MeasuredCell, schema: PipelineSchema | None) -> b
 
 
 def grade_answer(
-    kind: MeasurementRole,
-    measurement: MeasuredCell,
-    schema: PipelineSchema | None,
-    *,
-    human_intervened: bool,
+    kind: MeasurementRole, measurement: MeasuredCell, schema: PipelineSchema | None, *, human_intervened: bool
 ) -> str:
     if human_intervened:
         return "C"

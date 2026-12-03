@@ -42,9 +42,7 @@ def _scalar(name: str, value: object) -> str:
 
 
 def _leaf(value: object) -> bool:
-    return not isinstance(value, BaseModel | list | tuple | dict) or isinstance(
-        value, Said | Estimate
-    )
+    return not isinstance(value, BaseModel | list | tuple | dict) or isinstance(value, Said | Estimate)
 
 
 def _title(model: BaseModel) -> str:
@@ -76,9 +74,7 @@ def _field_lines(name: str, value: object, depth: int) -> list[str]:
         return [f"{pad}{name}:", *_model_lines(value, depth + 1)]
     keyed = isinstance(value, dict)
     items: list[tuple[object, object]] = (
-        list(value.items())
-        if isinstance(value, dict)
-        else list(enumerate(cast(list[object], value)))
+        list(value.items()) if isinstance(value, dict) else list(enumerate(cast(list[object], value)))
     )
     if not items:
         return [f"{pad}{name}: none"]

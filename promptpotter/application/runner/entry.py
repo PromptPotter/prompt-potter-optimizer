@@ -35,10 +35,7 @@ from promptpotter.application.initialization.open_cycle import (
 from promptpotter.application.initialization.scoring_scope import session_scope
 from promptpotter.application.initialization.stages import HeldLaunch, LaunchRequest
 from promptpotter.application.jobs.capacity import resolve_run_capacity
-from promptpotter.application.jobs.launcher.admission import (
-    declare_round_allowance,
-    refuse_campaign,
-)
+from promptpotter.application.jobs.launcher.admission import declare_round_allowance, refuse_campaign
 from promptpotter.application.jobs.launcher.held import JobSpec, stores_of
 from promptpotter.application.jobs.launcher.opening import ForkCut, Opening, release_run
 from promptpotter.application.jobs.registry import JobRegistry
@@ -54,23 +51,12 @@ from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_result import CycleFinal
-from promptpotter.domain.cycle_state import (
-    CYCLE_TIMELINES,
-    LEDGER_SPEND,
-    RESUMED_FROM_ROUND,
-    wall_clock_of,
-)
+from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import LaunchMove
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
-from promptpotter.domain.phases import (
-    SELF_PAUSE_CAUSE,
-    STOP_REASON_INFO,
-    StopOutcome,
-    StopReason,
-    stop_reason_outcome,
-)
+from promptpotter.domain.phases import SELF_PAUSE_CAUSE, STOP_REASON_INFO, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.records.lineage import CycleFinalRecord, CycleStart
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_mode import RunMode
@@ -121,13 +107,7 @@ def declare_run_stop(session: Session, end: RunEnd) -> None:
     session.store.campaigns.declare_stop(session.hop, stop, error=end.error)
 
 
-def close_cycle(
-    cycle: Cycle | None,
-    session: Session,
-    end: RunEnd,
-    *,
-    rebasing: bool,
-) -> CycleResult:
+def close_cycle(cycle: Cycle | None, session: Session, end: RunEnd, *, rebasing: bool) -> CycleResult:
     """THE close of a cycle, where every end of it converges: what it banks, then its stop, then
     the drain. *cycle* is ``None`` where its loop never opened; *rebasing*: the line continues onto
     a fork, whose close banks the launch's clock."""
@@ -146,9 +126,7 @@ def close_cycle(
             spans = line_spans(session.store, scorer, session.hop)
             spent = sum(len(span.own) for span in spans)
             round_budget = line_round_budget(spans, session.span.run_budget().rounds)
-            curve = read_curve(
-                session.store, cycle.bench_passes, scorer, spans, budget=round_budget
-            )
+            curve = read_curve(session.store, cycle.bench_passes, scorer, spans, budget=round_budget)
         clock = session.span.launch_clock()
         final = CycleFinal(
             result_fitness=None if picked is None or picked.fold is None else picked.fold.fitness,
@@ -183,9 +161,7 @@ def close_cycle(
         )
         if not rebasing:
             # Before either declaration: a reader seeing the run stopped finds its clock banked.
-            bank_campaign_result(
-                session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases
-            )
+            bank_campaign_result(session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases)
             # The line's end releases its job's hold: a reader seeing the stop finds it closed.
             if (held := session.span.held) is not None:
                 release_run(session.store, held.job_id)
@@ -214,9 +190,7 @@ def launch_scope(session: Session) -> Iterator[None]:
         yield
 
 
-async def open_line(
-    origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode
-) -> Cycle:
+async def open_line(origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode) -> Cycle:
     """The line's cycle, INIT closed: a fork run init took is a cycle of its own."""
     cycle, cut = await open_line_cycle(origin, framing, session=session, mode=mode)
     if cut is not None:
@@ -242,9 +216,7 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
             owed = owed or exc
 
 
-def _cut_rebase_fork(
-    session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]
-) -> ForkCut:
+def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> ForkCut:
     """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The
     fork's cap is what its line has left; its working state is what the optimizer *learned* on
     the line up to the fire that asked for the fork, since the cut rewinds the line, never that.
@@ -254,9 +226,7 @@ def _cut_rebase_fork(
     store = session.store.campaigns
     cut = rebase_req.fork_from_round
     overrides = (
-        fork_remainder(session.store, parent)
-        .past_cut(cut)
-        .under(rebase_req.config_overrides or ConfigOverrides())
+        fork_remainder(session.store, parent).past_cut(cut).under(rebase_req.config_overrides or ConfigOverrides())
     )
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None and hung.election is not None else None
@@ -271,20 +241,12 @@ def _cut_rebase_fork(
         start=CycleStart(config_overrides=overrides),
     )
     branch = hung or store.standing_rounds(fork.child, moment=None).rounds[cut - 1]
-    store.append(
-        fork.child,
-        branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})),
-    )
+    store.append(fork.child, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))
     return fork
 
 
 async def _run_line(
-    origin: Concluded,
-    framing: TaskDecomposition,
-    *,
-    session: Session,
-    mode: RunMode,
-    step_rounds: int | None,
+    origin: Concluded, framing: TaskDecomposition, *, session: Session, mode: RunMode, step_rounds: int | None
 ) -> tuple[Session, CycleResult]:
     """Each cycle of the line to its close, onto the fork a rebase cut until one ends it. Answers
     the session the line ENDED on: run init may have forked it."""
@@ -336,17 +298,12 @@ async def _run_line(
                 forked, owed = await completing(
                     asyncio.to_thread(_cut_rebase_fork, session, end.fork, cycle.slices.held())
                 )
-                onto, end = (
-                    forked,
-                    replace(end, detail=rebased_detail(session.store, forked), owed=owed),
-                )
+                onto, end = (forked, replace(end, detail=rebased_detail(session.store, forked), owed=owed))
         except RUN_ENDS as exc:
             # A pause leaves the pass owed, which the resume takes again; anything else that ends it
             # is the stop the cycle closes on, never an escape past `close_cycle`.
             end = run_end(exc)
-        cycle_result = close_cycle(
-            cycle, session, end, rebasing=onto is not None and end.owed is None
-        )
+        cycle_result = close_cycle(cycle, session, end, rebasing=onto is not None and end.owed is None)
         if book is not None:
             # Past the stop record, which names what is left of it: no later run's book holds it.
             book.release_aside()
@@ -358,12 +315,7 @@ async def _run_line(
         session = await onto_fork(session, onto)
 
 
-async def run_optimization(
-    session: Session,
-    *,
-    mode: RunMode,
-    budget: HeldBudget,
-) -> tuple[Session, CycleResult]:
+async def run_optimization(session: Session, *, mode: RunMode, budget: HeldBudget) -> tuple[Session, CycleResult]:
     """*session*'s cycle MUST be entered (`enter_cycle`): its ledger is the run scope's, bound
     here before origin.
 
@@ -389,9 +341,7 @@ async def run_optimization(
         session.span.release()
 
 
-async def run_watched(
-    held: HeldLaunch, *, readout_sink: Callable[[str], None] | None
-) -> tuple[Session, CycleResult]:
+async def run_watched(held: HeldLaunch, *, readout_sink: Callable[[str], None] | None) -> tuple[Session, CycleResult]:
     """A run a person watches (`Inline`): the readout pointer names its cycle first."""
     session = held.opened()
     readout = CycleLayout(session.store.campaigns.cycle_dir(session.hop).absolute()).readout
@@ -401,17 +351,11 @@ async def run_watched(
     return await run_held(held, readout_sink=readout_sink)
 
 
-async def run_held(
-    held: HeldLaunch, *, readout_sink: Callable[[str], None] | None
-) -> tuple[Session, CycleResult]:
+async def run_held(held: HeldLaunch, *, readout_sink: Callable[[str], None] | None) -> tuple[Session, CycleResult]:
     """A launch held here runs inside its opening's exit (*held*'s stack)."""
     async with held.closing:
         return await _run_opened(
-            held.opening,
-            held.opened(),
-            mode=held.request.mode,
-            budget=held.opening.granted,
-            readout_sink=readout_sink,
+            held.opening, held.opened(), mode=held.request.mode, budget=held.opening.granted, readout_sink=readout_sink
         )
 
 

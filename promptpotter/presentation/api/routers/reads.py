@@ -57,20 +57,12 @@ def client_has_etag(if_none_match: str | None, etag: str) -> bool:
 
 def _model_json(model: BaseModel, *, headers: dict[str, str] | None = None) -> Response:
     """Serialized ONCE: returned as a model, FastAPI dumps, validates and encodes it again."""
-    return Response(
-        content=model.model_dump_json(by_alias=True),
-        media_type="application/json",
-        headers=headers,
-    )
+    return Response(content=model.model_dump_json(by_alias=True), media_type="application/json", headers=headers)
 
 
 def _conditional(request: Request, validated: Validated) -> Response:
     """A 304 before the row's build runs."""
-    etag = _weak(
-        hashlib.sha256(
-            "\x1f".join(map(repr, (SERVING_PROCESS, *validated.version))).encode()
-        ).hexdigest()
-    )
+    etag = _weak(hashlib.sha256("\x1f".join(map(repr, (SERVING_PROCESS, *validated.version))).encode()).hexdigest())
     if client_has_etag(request.headers.get("if-none-match"), etag):
         return Response(status_code=304, headers={"ETag": etag})
     return _model_json(validated.build(), headers={"ETag": etag})
@@ -103,9 +95,7 @@ def _framed(request: Request, caller: Caller, read: ReadParams) -> Response:
     """The row's own HTTP framing, run on the reads' workers as `answered` runs a sync answer."""
     if read.frame is not None:
         # LF is the contract (the default is CRLF); X-Accel-Buffering is the header sse-starlette omits.
-        frames = stamped_frames(
-            cast(AsyncIterator[StrictModel], read.answer(caller)), SERVED_CONTRACT
-        )
+        frames = stamped_frames(cast(AsyncIterator[StrictModel], read.answer(caller)), SERVED_CONTRACT)
         return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
     if read.validates():
         return _conditional(request, read.validated(caller))
@@ -132,16 +122,10 @@ def _framed_route(params: type[ReadParams]) -> dict[str, Any] | None:
 
 
 def _endpoint(params: type[ReadParams], framed: bool) -> Callable[..., Any]:
-    async def answer(
-        request: Request, response: Response, caller: Caller, read: ReadParams
-    ) -> object:
+    async def answer(request: Request, response: Response, caller: Caller, read: ReadParams) -> object:
         # Taken before the body, so the body stands on at least these.
         named = request.headers.get(FEED_SUBJECT_HEADER)
-        stood = (
-            None
-            if named is None
-            else await off_loop(feed_versions_said, caller.stores, caller.jobs, named)
-        )
+        stood = None if named is None else await off_loop(feed_versions_said, caller.stores, caller.jobs, named)
         if framed:
             answered: object = await off_loop(_framed, request, caller, read)
         else:

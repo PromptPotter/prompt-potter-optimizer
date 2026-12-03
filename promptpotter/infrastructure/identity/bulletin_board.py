@@ -27,9 +27,7 @@ def post(path: Path, *, text: str, pops_up: bool) -> Bulletin:
     bulletin = Bulletin(id=secrets.token_hex(6), posted_at=utcnow_iso(), text=text, pops_up=pops_up)
     with write_lock(path):
         board = read_board(path)
-        _write(
-            path, BulletinBoard(bulletins=(*board.bulletins, bulletin), dismissed=board.dismissed)
-        )
+        _write(path, BulletinBoard(bulletins=(*board.bulletins, bulletin), dismissed=board.dismissed))
     return bulletin
 
 

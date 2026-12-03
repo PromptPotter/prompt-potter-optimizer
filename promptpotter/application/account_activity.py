@@ -74,9 +74,7 @@ class ActivityResponse(StrictModel):
         "against. Null where no bucket was billed anything, so there is no bar to scale."
     )
     peak_tokens: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's tokens.")
-    peak_requests: int | None = Field(
-        description="`peak_spend_usd`'s twin over a bucket's requests."
-    )
+    peak_requests: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's requests.")
 
 
 def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
@@ -94,9 +92,7 @@ def _peak[N: (int, float)](totals: list[N]) -> N | None:
     return top if top > 0 else None
 
 
-def account_activity(
-    stores: Stores, *, window: ActivityWindow, group_by: ActivityGroupBy
-) -> ActivityResponse:
+def account_activity(stores: Stores, *, window: ActivityWindow, group_by: ActivityGroupBy) -> ActivityResponse:
     span_s = ACTIVITY_WINDOW_INFO[window].seconds
     until = time.time()
     since = until - span_s
@@ -128,14 +124,11 @@ def account_activity(
     return ActivityResponse(
         window=window,
         buckets=[
-            ActivityBucket(
-                series_spend=spend[i], series_tokens=tokens[i], series_requests=requests[i]
-            )
+            ActivityBucket(series_spend=spend[i], series_tokens=tokens[i], series_requests=requests[i])
             for i in range(_N_BUCKETS)
         ],
         series_labels=list(labels),
-        bill=bill_text(sum(spent), floor=bill_is_floor(sum(unpriced)))
-        + ("" if priced is None else f" + {priced}"),
+        bill=bill_text(sum(spent), floor=bill_is_floor(sum(unpriced))) + ("" if priced is None else f" + {priced}"),
         total_tokens=sum(used),
         total_requests=sum(asked),
         peak_spend_usd=_peak(spent),

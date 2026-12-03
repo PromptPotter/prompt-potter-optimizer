@@ -32,13 +32,9 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, BlockPool, DemoPool
 
 
-def _schema_description_block(
-    node: PipelineNode, keys: list[str], current: dict[str, Any]
-) -> list[str]:
+def _schema_description_block(node: PipelineNode, keys: list[str], current: dict[str, Any]) -> list[str]:
     """Read off the point being improved, never the declaration, which shows the prose earlier winners replaced."""
-    schema = current.get(OUTPUT_SCHEMA_KEY) or (
-        node.output_schema.json_schema if node.output_schema else None
-    )
+    schema = current.get(OUTPUT_SCHEMA_KEY) or (node.output_schema.json_schema if node.output_schema else None)
     lines = [
         f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — sent with the node's prompt, at most "
         f"{SCHEMA_DESCRIPTION_MAX_CHARS} characters each; rewrite any your edit contradicts:"
@@ -82,9 +78,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
         descs = node.param_descriptions
         # What the wire withholds, listed, would advertise a mutation L1 cannot make.
         offered = {
-            p
-            for p in params
-            if offers_param(schema, node, p, schema_field_rename=b.generate.schema_field_rename)
+            p for p in params if offers_param(schema, node, p, schema_field_rename=b.generate.schema_field_rename)
         }
         described = [k for k in node.description_keys if k in offered]
         bits: list[str] = []
@@ -150,10 +144,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     k = min(b.generate.pool_window, len(others))
     start = (b.round_num - 1) * k % len(others) if others else 0
     window = (others[start:] + others[:start])[:k]
-    shown = "; ".join(
-        f"{node}: {', '.join(sample_tag(s.id) for s in rows) or 'none'}"
-        for node, rows in held.items()
-    )
+    shown = "; ".join(f"{node}: {', '.join(sample_tag(s.id) for s in rows) or 'none'}" for node, rows in held.items())
     header = (
         "DEMO POOL — rows held out as shots, never scored. `shots` REPLACES a node's shots with "
         f"the ids you list, in order, at most {b.generate.k_max}; omit a node to keep its shots. "
@@ -166,7 +157,7 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
                 UntrustedText(
                     f"{sample_tag(s.id)} {' '.join(s.query.split())[:DEMO_QUERY_STEM]} -> "
                     f"{str(s.ground_truth)[:ANSWER_LABEL_STEM]}"
-                ),
+                )
             )
             for s in (*current, *window)
         ),
@@ -191,11 +182,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
         lines = [f"{entry.id} θ {theta}{main}{own}"]
         lines.extend(
             f"  [{locus.name}] "
-            + (
-                " ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM]
-                if locus in loci
-                else "(unset)"
-            )
+            + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")
             for locus in b.recombination.loci
         )
         items.append(Item(TrustedText("\n".join(lines))))

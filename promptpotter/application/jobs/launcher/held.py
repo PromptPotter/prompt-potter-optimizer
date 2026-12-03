@@ -70,9 +70,7 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
     with open_append(log_path) as log:
         child = start(RUN_PROCESS, spec.model_dump_json().encode(), log)
     if not await _adoption(loop, child, spec.job_id):
-        raise RuntimeError(
-            f"job {spec.job_id}'s process exited before taking the job over (log {log_path})"
-        )
+        raise RuntimeError(f"job {spec.job_id}'s process exited before taking the job over (log {log_path})")
     opening.hand_off()
 
     exited = asyncio.Event()
@@ -93,9 +91,7 @@ async def spawn_job(opening: Opening, spec: JobSpec) -> asyncio.Task[None]:
     return exited_task
 
 
-def _adoption(
-    loop: asyncio.AbstractEventLoop, child: subprocess.Popen[bytes], job_id: str
-) -> asyncio.Future[bool]:
+def _adoption(loop: asyncio.AbstractEventLoop, child: subprocess.Popen[bytes], job_id: str) -> asyncio.Future[bool]:
     """`spawning.py::adopted`, read on a daemon thread for the reason `_await_exit` is."""
     said: asyncio.Future[bool] = loop.create_future()
 

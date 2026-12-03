@@ -57,10 +57,7 @@ def _iter_mismatches(ctx: ReplayContext) -> Iterator[ReplayMismatch]:
             )
 
 
-def replay_all_mismatches(
-    round_data: Round,
-    decisions: list[DecisionRecord],
-) -> list[ReplayMismatch]:
+def replay_all_mismatches(round_data: Round, decisions: list[DecisionRecord]) -> list[ReplayMismatch]:
     return list(_iter_mismatches(ReplayContext(round_data, decisions)))
 
 
@@ -93,11 +90,7 @@ def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
     ]
 
 
-def replay_verdict(
-    session: Session,
-    optimizer: ManifestSelection,
-    sink: list[ReplayMismatch],
-) -> Verdict:
+def replay_verdict(session: Session, optimizer: ManifestSelection, sink: list[ReplayMismatch]) -> Verdict:
     """THE validity check, a resume's and ``ab``'s alike: a round stands while the optimizer that
     produced it is the one loaded and every decision it recorded re-derives off its rows, each
     re-graded under the current scorer."""
@@ -112,10 +105,7 @@ def replay_verdict(
         if not found:
             return VerdictOutcome(diverged=False)
         sink.extend(found)
-        alternative = next(
-            (m.stands_on for m in found if m.stands_on is not None and m.stands_on in rd.proposed),
-            None,
-        )
+        alternative = next((m.stands_on for m in found if m.stands_on is not None and m.stands_on in rd.proposed), None)
         return VerdictOutcome(diverged=True, alternative_candidate_id=alternative)
 
     return verdict
@@ -132,10 +122,7 @@ def line_divergence(
     line = MaskCycle(
         cycle_id=cid,
         rounds=[
-            MaskRound(
-                cycle_id=cid, round=t.round, round_data=t, decisions=decisions.get(t.round, [])
-            )
-            for t in rounds
+            MaskRound(cycle_id=cid, round=t.round, round_data=t, decisions=decisions.get(t.round, [])) for t in rounds
         ],
     )
     found: list[ReplayMismatch] = []
@@ -147,10 +134,7 @@ def line_divergence(
 
 
 def _stale_generation(
-    standing: StandingRounds,
-    prior: list[Round],
-    resumed_from_round: int,
-    selected: ManifestSelection,
+    standing: StandingRounds, prior: list[Round], resumed_from_round: int, selected: ManifestSelection
 ) -> ReplayMismatch | None:
     """No recorded digest is a divergence, not a shrug; nor is a walk banked by another optimizer
     or another prompt of its nodes, which its replay would carry in unseen."""
@@ -181,9 +165,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> ForkCut |
     # Decided on the round this run enters, before its rewind is written: a halt displaces nothing.
     rewind, accept = mode.from_round, mode.on_divergence == OnDivergence.ACCEPT
     resumed_from_round = (
-        campaign_store.read(hop, RESUMED_FROM_ROUND)
-        if rewind is None
-        else campaign_store.rewind_enters(hop, rewind)
+        campaign_store.read(hop, RESUMED_FROM_ROUND) if rewind is None else campaign_store.rewind_enters(hop, rewind)
     )
     scorer = session.scoring.scorer
     prior = closed_rounds(session.store, hop, scorer, before_round=resumed_from_round, moment=None)

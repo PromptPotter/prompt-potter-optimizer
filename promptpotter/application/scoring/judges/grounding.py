@@ -4,12 +4,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from promptpotter.application.scoring.judges.call import (
-    absent,
-    graded,
-    judge_answer,
-    judge_question,
-)
+from promptpotter.application.scoring.judges.call import absent, graded, judge_answer, judge_question
 from promptpotter.domain.judges import Judge, JudgeSpec, JudgeVerdict
 from promptpotter.domain.scoring import MeasuredCell
 
@@ -93,9 +88,7 @@ Just return the letter "A", "B", or "C", with no text around it.
 """.strip()
 
 
-def _letter_judge(
-    name: str, description: str, rubric: str, labels: tuple[str, ...], *, reads_answer: bool
-) -> Judge:
+def _letter_judge(name: str, description: str, rubric: str, labels: tuple[str, ...], *, reads_answer: bool) -> Judge:
     letters = dict(zip("ABC", labels, strict=True))
     to_score = dict(zip(labels, (1.0, 0.5, 0.0), strict=True))
 

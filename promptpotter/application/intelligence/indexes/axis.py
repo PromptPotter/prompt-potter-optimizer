@@ -5,11 +5,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from itertools import combinations, pairwise
 
-from promptpotter.application.intelligence.indexes.sample import (
-    FailureModeCount,
-    SampleIndex,
-    SampleRecord,
-)
+from promptpotter.application.intelligence.indexes.sample import FailureModeCount, SampleIndex, SampleRecord
 from promptpotter.domain.arms import is_leader_eligible
 from promptpotter.domain.paired_reading import MeasurandUnit, level_text
 from promptpotter.domain.pipeline_params import PARAM_FORBIDDEN_KEYS
@@ -19,24 +15,19 @@ from promptpotter.domain.round import Round
 NOISE_THRESHOLD: float = 0.02
 
 
-_PEAKED = (
-    ", PEAKED — do not mutate unless the critique names this axis or exploration_budget=wide rebut"
-)
+_PEAKED = ", PEAKED — do not mutate unless the critique names this axis or exploration_budget=wide rebut"
 
 
 def _fmt_axis_rankings(rankings: list[AxisImpact], peaked: frozenset[str]) -> str:
     """Peakedness is tagged INLINE: on its own line L1 reads "highest effect ⇒ mutate" past it."""
     return "; ".join(
-        f"{a.axis} (effect={a.effect_size:.3f}, {a.classification}"
-        f"{_PEAKED if a.axis in peaked else ''})"
+        f"{a.axis} (effect={a.effect_size:.3f}, {a.classification}{_PEAKED if a.axis in peaked else ''})"
         for a in rankings
     )
 
 
 def _fmt_clusters(clusters: list[FailureModeCount]) -> str:
-    return "; ".join(
-        f"{c.failure_mode} ({c.fraction:.0%}, {c.sample_count} samples)" for c in clusters
-    )
+    return "; ".join(f"{c.failure_mode} ({c.fraction:.0%}, {c.sample_count} samples)" for c in clusters)
 
 
 def _fmt_persistent_failures(persistent: list[SampleRecord]) -> str:
@@ -69,29 +60,22 @@ class AxisIndex:
     """Ranks the loci of the cycle's own measured arms; its failure readings remember as its
     sample index does."""
 
-    def __init__(
-        self, sample_index: SampleIndex, schema: PipelineSchema, fitness_unit: MeasurandUnit
-    ) -> None:
+    def __init__(self, sample_index: SampleIndex, schema: PipelineSchema, fitness_unit: MeasurandUnit) -> None:
         self.sample_index = sample_index
         self._schema = schema
         self._fitness_unit = fitness_unit
-        self._axis_values: dict[str, dict[str, list[float]]] = defaultdict(
-            lambda: defaultdict(list),
-        )
+        self._axis_values: dict[str, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
         self._axis_kinds: dict[str, LocusKind] = {}
 
     def peaked_axes(self) -> frozenset[str]:
-        return frozenset(
-            axis for axis in self._axis_values if self._axis_value_trend(axis) == "peaked"
-        )
+        return frozenset(axis for axis in self._axis_values if self._axis_value_trend(axis) == "peaked")
 
     def axis_rankings(self, only: LocusKind | None) -> list[AxisImpact]:
         """``None`` ranks every kind."""
         impacts = [
             self._compute_axis_impact(axis, vals)
             for axis, vals in self._axis_values.items()
-            if axis.partition(".")[2] not in PARAM_FORBIDDEN_KEYS
-            and only in (None, self._axis_kinds[axis])
+            if axis.partition(".")[2] not in PARAM_FORBIDDEN_KEYS and only in (None, self._axis_kinds[axis])
         ]
         return sorted(impacts, key=lambda a: -a.effect_size)
 
@@ -140,13 +124,10 @@ class AxisIndex:
                 for r in (rankings5[0].top_values[:2] if rankings5 else [])
             ),
             "exhausted_axes": "; ".join(
-                f"{a.axis} ({len(self._axis_values[a.axis])} values tested, "
-                f"effect={a.effect_size:.3f})"
+                f"{a.axis} ({len(self._axis_values[a.axis])} values tested, effect={a.effect_size:.3f})"
                 for a in self._exhausted_axes(only)[:5]
             ),
-            "persistent_failures": _fmt_persistent_failures(
-                self.sample_index.persistent_failures(min_streak=3)
-            ),
+            "persistent_failures": _fmt_persistent_failures(self.sample_index.persistent_failures(min_streak=3)),
             # One cluster partitions nothing: on a single-node pipeline it is the node, at 100%.
             "failure_clusters": _fmt_clusters(clusters) if len(clusters) > 1 else "",
         }
@@ -177,10 +158,6 @@ class AxisIndex:
         effect = sum(deltas) / len(deltas)
         consistency = sum(1 for d in deltas if d > NOISE_THRESHOLD) / len(deltas)
         cls = (
-            "consistently_impactful"
-            if consistency >= 0.7
-            else "sometimes_impactful"
-            if consistency >= 0.3
-            else "dead"
+            "consistently_impactful" if consistency >= 0.7 else "sometimes_impactful" if consistency >= 0.3 else "dead"
         )
         return AxisImpact(axis, round(effect, 4), cls, records[:5])

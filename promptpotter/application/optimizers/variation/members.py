@@ -108,10 +108,7 @@ class Mating(optimizer_contract.Proposer):
                 *proposals.proposals,
                 *(
                     children.child(
-                        cross,
-                        changes_description=(
-                            f"crossover of {cross.main.id[:6]}, donor {cross.donor.id[:6]}"
-                        ),
+                        cross, changes_description=(f"crossover of {cross.main.id[:6]}, donor {cross.donor.id[:6]}")
                     )
                     for cross in pairs
                 ),
@@ -199,9 +196,7 @@ class Survival(optimizer_contract.Survivor):
         size = selected.knobs_of(self.name, SurvivalKnobs).size
         return [stat_fact("population", "Population", f"{kept} kept (μ {size})", kept)]
 
-    def survive(
-        self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]
-    ) -> Sequence[OptSearchPoint]:
+    def survive(self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]) -> Sequence[OptSearchPoint]:
         return ranked[: ctx.knobs(SurvivalKnobs).size]
 
 

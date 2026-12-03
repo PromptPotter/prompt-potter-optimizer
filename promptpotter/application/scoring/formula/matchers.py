@@ -110,9 +110,7 @@ def _label_match(predicted: str, ground_truth: str) -> float:
 
 _ARTICLES_RE = re.compile(r"\b(a|an|the)\b")
 # Group 1 is a point or a dash between digits, or a sign or point opening a number: kept.
-_PUNCTUATION_RE = re.compile(
-    rf"((?<=\d)[.\-](?=\d)|(?<![\w.])[.\-](?=\.?\d))|[{re.escape(string.punctuation)}]"
-)
+_PUNCTUATION_RE = re.compile(rf"((?<=\d)[.\-](?=\d)|(?<![\w.])[.\-](?=\.?\d))|[{re.escape(string.punctuation)}]")
 
 
 def _squad_normalize(text: str) -> str:
@@ -251,9 +249,7 @@ def _blocksworld_plan_match(predicted: str, ground_truth: str) -> float:
             return 0.0
         verb, top, preposition, under = m.groups()
         if verb == "pick up":
-            ok = (
-                preposition is None and holding is None and below.get(top) == "table" and clear(top)
-            )
+            ok = preposition is None and holding is None and below.get(top) == "table" and clear(top)
         elif verb == "unstack":
             ok = preposition == "from on top of" and holding is None and below.get(top) == under
             ok = ok and clear(top)
@@ -312,10 +308,7 @@ def _field_hits(predicted: str, ground_truth: str) -> dict[str, bool]:
         said = {}
     if not isinstance(said, dict):
         said = {}
-    return {
-        name: name in said and _field_value(said[name]) in values
-        for name, values in accepted.items()
-    }
+    return {name: name in said and _field_value(said[name]) in values for name, values in accepted.items()}
 
 
 def _fields_match(predicted: str, ground_truth: str) -> float:
@@ -445,8 +438,7 @@ MATCHERS: dict[str, Matcher] = {
         _list_answer,
         "Scoring looks for the held-out item in an ORDERED LIST, earlier scoring higher; bullets "
         "and '1.' are stripped, and prose around the list makes its own line an item.",
-        "Emit only the list: one item per line, nothing before or after it, no commentary on the "
-        "same line.",
+        "Emit only the list: one item per line, nothing before or after it, no commentary on the same line.",
         frozenset(),
         _line_rank,
         False,
@@ -515,9 +507,7 @@ def matcher_of(per_sample: str | None) -> str | None:
     called = {
         node.func.id
         for node in ast.walk(ast.parse(per_sample, mode="eval"))
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in MATCHERS
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in MATCHERS
     }
     return called.pop() if len(called) == 1 else None
 

@@ -49,9 +49,7 @@ def _beta_cdf(x: float, a: float, b: float, *, rest: float | None = None) -> flo
         return 0.0
     if rest <= 0.0:
         return 1.0
-    front = math.exp(
-        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(rest)
-    )
+    front = math.exp(math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(rest))
     # The fraction converges fast on one side of the mean only; the other side is the mirror.
     if x < (a + 1.0) / (a + b + 2.0):
         return front * _beta_fraction(a, b, x) / a
@@ -111,15 +109,10 @@ def _normal_posterior(scores: list[float]) -> tuple[float, float]:
     return (mean, 0.5) if n == 1 else (mean, floored_se(scores))
 
 
-def paired_diff_posterior(
-    candidate_scores: list[float],
-    prior_scores: list[float],
-) -> tuple[float, float, int]:
+def paired_diff_posterior(candidate_scores: list[float], prior_scores: list[float]) -> tuple[float, float, int]:
     n = len(candidate_scores)
     if len(prior_scores) != n:
-        raise ValueError(
-            f"paired_diff_posterior: prior has {len(prior_scores)} scores; candidate has {n}"
-        )
+        raise ValueError(f"paired_diff_posterior: prior has {len(prior_scores)} scores; candidate has {n}")
     diffs = [c - p for c, p in zip(candidate_scores, prior_scores, strict=True)]
     mean_d, se_d = _normal_posterior(diffs)
     return (mean_d, se_d, n)
@@ -162,9 +155,7 @@ def _side_band(values: Sequence[float], *, binary: bool, alpha: float) -> tuple[
     return sum(values) / n - half, sum(values) / n + half
 
 
-def bounded_mean_interval(
-    values: Sequence[float], *, binary: bool, alpha: float = 0.05
-) -> tuple[float, float] | None:
+def bounded_mean_interval(values: Sequence[float], *, binary: bool, alpha: float = 0.05) -> tuple[float, float] | None:
     """The means a test at *alpha* accepts: Clopper-Pearson where the measurand is DECLARED binary,
     else a t whose variance is the most the support allows at that mean, ``(μ-a)(b-μ)``, so a
     constant arm keeps a band its own spread would close. ``None`` where it brackets nothing."""
@@ -176,9 +167,7 @@ def bounded_mean_interval(
 
 
 @lru_cache(maxsize=4096)
-def _band(
-    n: int, mean: float, a: float, b: float, k: int | None, alpha: float
-) -> tuple[float, float]:
+def _band(n: int, mean: float, a: float, b: float, k: int | None, alpha: float) -> tuple[float, float]:
     """A function of the count, the mean, the support and a binary arm's hits alone, so the
     arms and rounds that share them bisect once: *k* ``None`` is a graded arm's band."""
     if k is not None:
@@ -269,13 +258,7 @@ def anytime_level_lower(total: float, n: int, alpha: float) -> float | None:
         upper = 1.0 - _beta_cdf(level, a, b)
         if upper <= 0.0:
             return -math.inf
-        return (
-            log_beta
-            + math.log(upper)
-            - math.log1p(-level)
-            - total * math.log(level)
-            - rest * math.log1p(-level)
-        )
+        return log_beta + math.log(upper) - math.log1p(-level) - total * math.log(level) - rest * math.log1p(-level)
 
     bar, hi = -math.log(alpha), total / n
     if hi <= 0.0 or log_e(hi) >= bar:
@@ -382,9 +365,7 @@ def friedman(blocks: Sequence[Sequence[float]]) -> FriedmanReading | None:
     )
 
 
-def two_way_effect_sds(
-    cells_by_arm: Mapping[str, Mapping[str, float]],
-) -> tuple[float, float, float] | None:
+def two_way_effect_sds(cells_by_arm: Mapping[str, Mapping[str, float]]) -> tuple[float, float, float] | None:
     """``(cell_sd, arm_sd, residual_sd)`` over the cells EVERY arm measured."""
     arms = sorted(cells_by_arm)
     if len(arms) < 2:
@@ -396,9 +377,7 @@ def two_way_effect_sds(
     grand = sum(cells_by_arm[a][c] for a in arms for c in shared) / (len(arms) * len(shared))
     arm_mean = {a: sum(cells_by_arm[a][c] for c in shared) / len(shared) for a in arms}
     cell_mean = {c: sum(cells_by_arm[a][c] for a in arms) / len(arms) for c in shared}
-    ss = sum(
-        (cells_by_arm[a][c] - arm_mean[a] - cell_mean[c] + grand) ** 2 for a in arms for c in shared
-    )
+    ss = sum((cells_by_arm[a][c] - arm_mean[a] - cell_mean[c] + grand) ** 2 for a in arms for c in shared)
     residual = math.sqrt(ss / ((len(arms) - 1) * (len(shared) - 1)))
     return (_sd(list(cell_mean.values())), _sd(list(arm_mean.values())), residual)
 
@@ -456,12 +435,7 @@ def _pearson(xs: Sequence[float], ys: Sequence[float]) -> float | None:
 
 
 def greedy_column_subset(
-    matrix: Sequence[Sequence[float]],
-    k: int,
-    *,
-    rank_weight: float,
-    separation_weight: float,
-    redundancy_weight: float,
+    matrix: Sequence[Sequence[float]], k: int, *, rank_weight: float, separation_weight: float, redundancy_weight: float
 ) -> list[int]:
     """Greedy by LEVI's marginal score (arXiv 2605.09764 §3.3) over candidates × examples."""
     n_rows, n_cols = len(matrix), len(matrix[0]) if matrix else 0
@@ -480,9 +454,7 @@ def greedy_column_subset(
             proxy = [(sums[i] + columns[j][i]) / len(taken) for i in range(n_rows)]
             separation = sum(spreads[c] for c in taken) / len(taken) / widest if widest else 0.0
             redundancy = (
-                sum(abs(_pearson(columns[j], columns[c]) or 0.0) for c in chosen) / len(chosen)
-                if chosen
-                else 0.0
+                sum(abs(_pearson(columns[j], columns[c]) or 0.0) for c in chosen) / len(chosen) if chosen else 0.0
             )
             score = (
                 rank_weight * _rank_agreement(full, proxy)

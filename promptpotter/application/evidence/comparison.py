@@ -7,26 +7,10 @@ from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.application.evidence.metric_catalogue import (
-    CUSTOM_METRIC_KEY,
-    MetricSpec,
-    catalogue_for,
-)
+from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.application.scoring.paired import (
-    MemberRows,
-    RoundPairs,
-    as_family,
-    flipped_keys,
-    grade_measurands,
-)
-from promptpotter.domain.paired_reading import (
-    CellSetName,
-    Measurand,
-    MeasurandKind,
-    PairedReading,
-    ReadingState,
-)
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
+from promptpotter.domain.paired_reading import CellSetName, Measurand, MeasurandKind, PairedReading, ReadingState
 from promptpotter.domain.scoring import Scorer
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import (
@@ -48,12 +32,7 @@ class SubjectMember(NamedTuple):
 
 
 def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    pairs = RoundPairs(
-        path=a.rows.address.path,
-        instrument_id=a.rows.instrument_id,
-        dataset_hash=None,
-        measurands=(),
-    )
+    pairs = RoundPairs(path=a.rows.address.path, instrument_id=a.rows.instrument_id, dataset_hash=None, measurands=())
     return pairs.read(
         a.rows,
         b.rows,
@@ -87,15 +66,14 @@ class PairwiseComparison(StrictModel):
     subject_b: str
     reading: PairedReading = Field(
         description="`subject_b` over `subject_a` under the selected metric, on the cells both "
-        "scored under it. Its headline's `family` is Holm across this table's pairs.",
+        "scored under it. Its headline's `family` is Holm across this table's pairs."
     )
     hit: PairedReading = Field(
         description="The same pair on the hit grade, whatever metric the read selected, on the "
-        "cells both graded: its headline's `flips` are what a level nets against each other.",
+        "cells both graded: its headline's `flips` are what a level nets against each other."
     )
     gained: list[str] = Field(
-        description="The cells `hit` counts as gained — `subject_a` missed, `subject_b` hit — "
-        "as `Sample.key`s.",
+        description="The cells `hit` counts as gained — `subject_a` missed, `subject_b` hit — as `Sample.key`s."
     )
     lost: list[str] = Field(description="The cells `hit` counts as lost, as `Sample.key`s.")
 
@@ -196,13 +174,9 @@ class EnvironmentReading(StrictModel):
     cell: str
     held_out: bool
     n_subjects: int
-    spread: float | None = Field(
-        description="Best subject minus worst at this cell; null below two."
-    )
+    spread: float | None = Field(description="Best subject minus worst at this cell; null below two.")
     signal_sd: float | None
-    snr: float | None = Field(
-        description="`signal_sd` over the roster's residual SD; null where no residual was read."
-    )
+    snr: float | None = Field(description="`signal_sd` over the roster's residual SD; null where no residual was read.")
     best_subject: str | None = Field(
         description="The subject the metric's direction favours here; null where it has none."
     )
@@ -260,15 +234,11 @@ def metric_reading(
 
 
 def _pairwise(
-    rows: list[SubjectReading],
-    members: Mapping[str, SubjectMember],
-    measurand: Measurand,
-    scorer: Scorer,
+    rows: list[SubjectReading], members: Mapping[str, SubjectMember], measurand: Measurand, scorer: Scorer
 ) -> list[PairwiseComparison]:
     pairs = [(a.key, b.key) for i, a in enumerate(rows) for b in rows[i + 1 :]]
     readings = as_family(
-        [pair_subjects(members[a], members[b], measurand) for a, b in pairs],
-        f"pairwise:{measurand.key}",
+        [pair_subjects(members[a], members[b], measurand) for a, b in pairs], f"pairwise:{measurand.key}"
     )
     (hit,) = (m for m in grade_measurands(scorer) if m.key == "hit")
     out: list[PairwiseComparison] = []
@@ -297,9 +267,7 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
     if not rows:
         return []
     majority_bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
-    majority_name = next(
-        r.cycle.dataset_name for r in rows if r.cycle.dataset_hash == majority_bank
-    )
+    majority_name = next(r.cycle.dataset_name for r in rows if r.cycle.dataset_hash == majority_bank)
     stamped = [r.ability for r in rows if r.ability is not None]
     majority_id = Counter(a.ruler.id for a in stamped).most_common(1)[0][0] if stamped else None
     majority = next((a for a in stamped if a.ruler.id == majority_id), None)
@@ -377,8 +345,7 @@ _SELECTION_VERDICT: dict[ComparabilityReason, tuple[bool | None, str]] = {
     ),
     "one_ruler": (
         True,
-        "Comparability YES — these subjects' levels were read on one δ ruler, so their values are "
-        "directly comparable.",
+        "Comparability YES — these subjects' levels were read on one δ ruler, so their values are directly comparable.",
     ),
 }
 assert set(_SELECTION_VERDICT) == set(get_args(ComparabilityReason))
@@ -399,11 +366,7 @@ def comparability(rows: list[SubjectReading]) -> Comparability:
         verdict=verdict,
         reason=reason,
         note=note,
-        roster_note=(
-            next(iter(notes))
-            if len(notes) == 1 and all(v.comparable is False for v in verdicts)
-            else None
-        ),
+        roster_note=(next(iter(notes)) if len(notes) == 1 and all(v.comparable is False for v in verdicts) else None),
     )
 
 
@@ -425,9 +388,7 @@ def variance(by_subject: dict[str, dict[str, float]]) -> EvidenceVariance | None
     )
 
 
-def power(
-    decomposition: EvidenceVariance | None, rows: list[SubjectReading]
-) -> EvidencePower | None:
+def power(decomposition: EvidenceVariance | None, rows: list[SubjectReading]) -> EvidencePower | None:
     """Pairing removes the cell effect and leaves the residual on both arms: SE = residual * sqrt(2 / cells)."""
     levels = [r.estimate.value for r in rows if r.estimate is not None]
     if decomposition is None or len(levels) < 2 or decomposition.n_cells < 1:
@@ -495,11 +456,7 @@ def environments(
                     n_subjects=len(levels),
                     spread=None if signal is None else max(levels.values()) - min(levels.values()),
                     signal_sd=signal,
-                    snr=(
-                        None
-                        if signal is None or residual is None or residual <= 0.0
-                        else signal / residual
-                    ),
+                    snr=(None if signal is None or residual is None or residual <= 0.0 else signal / residual),
                     best_subject=best,
                 )
             )

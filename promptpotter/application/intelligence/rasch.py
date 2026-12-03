@@ -10,13 +10,7 @@ from numpy.typing import NDArray
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import (
-    CalibrationModel,
-    DeltaRuler,
-    Ruler,
-    anchor_id_of,
-    ruler_entry,
-)
+from promptpotter.domain.ruler import CalibrationModel, DeltaRuler, Ruler, anchor_id_of, ruler_entry
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_hit
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import logistic
@@ -137,30 +131,21 @@ def _map_fit(
         a = np.exp(log_a)
 
         p = logistic(a[cols] * (theta[rows] - delta[cols]))
-        grad_t = (
-            np.bincount(rows, weights=a[cols] * (responses - p), minlength=n_c)
-            - inv_var_theta * theta
-        )
-        info_t = (
-            np.bincount(rows, weights=a[cols] ** 2 * p * (1 - p), minlength=n_c) + inv_var_theta
-        )
+        grad_t = np.bincount(rows, weights=a[cols] * (responses - p), minlength=n_c) - inv_var_theta * theta
+        info_t = np.bincount(rows, weights=a[cols] ** 2 * p * (1 - p), minlength=n_c) + inv_var_theta
         theta = theta + _newton_step(grad_t, info_t)
 
         p = logistic(a[cols] * (theta[rows] - delta[cols]))
-        grad_d = -np.bincount(
-            cols, weights=a[cols] * (responses - p), minlength=n_s
-        ) - inv_var_delta * (delta - mu_delta)
-        info_d = (
-            np.bincount(cols, weights=a[cols] ** 2 * p * (1 - p), minlength=n_s) + inv_var_delta
+        grad_d = -np.bincount(cols, weights=a[cols] * (responses - p), minlength=n_s) - inv_var_delta * (
+            delta - mu_delta
         )
+        info_d = np.bincount(cols, weights=a[cols] ** 2 * p * (1 - p), minlength=n_s) + inv_var_delta
         delta = delta + _newton_step(grad_d, info_d)
 
         if free_a:
             eta = a[cols] * (theta[rows] - delta[cols])
             p = logistic(eta)
-            grad_la = (
-                np.bincount(cols, weights=(responses - p) * eta, minlength=n_s) - inv_var_a * log_a
-            )
+            grad_la = np.bincount(cols, weights=(responses - p) * eta, minlength=n_s) - inv_var_a * log_a
             info_la = np.bincount(cols, weights=p * (1 - p) * eta * eta, minlength=n_s) + inv_var_a
             log_a = np.clip(log_a + _newton_step(grad_la, info_la), -_LOG_A_CLIP, _LOG_A_CLIP)
 
@@ -208,13 +193,13 @@ def _fit_models(observations: list[Observation], *, free_a: bool) -> RaschPoster
     for _ in range(_EB_MAX_ITER):
         f = _map_fit(*design, np.zeros(n_c), np.full(n_s, sigmas[2]), sigmas, free_a=False)
         new_mu_delta = float(f.delta.mean())
-        new_var_theta = (
-            float(np.sum(f.theta * f.theta + f.se_theta * f.se_theta)) + _EB_NU0 * _EB_S0_SQ
-        ) / (n_c + _EB_NU0)
+        new_var_theta = (float(np.sum(f.theta * f.theta + f.se_theta * f.se_theta)) + _EB_NU0 * _EB_S0_SQ) / (
+            n_c + _EB_NU0
+        )
         d_centered = f.delta - new_mu_delta
-        new_var_delta = (
-            float(np.sum(d_centered * d_centered + f.se_delta * f.se_delta)) + _EB_NU0 * _EB_S0_SQ
-        ) / (n_s + _EB_NU0)
+        new_var_delta = (float(np.sum(d_centered * d_centered + f.se_delta * f.se_delta)) + _EB_NU0 * _EB_S0_SQ) / (
+            n_s + _EB_NU0
+        )
         new = (float(np.sqrt(new_var_theta)), float(np.sqrt(new_var_delta)), new_mu_delta)
         change = max(abs(n - o) for n, o in zip(new, sigmas, strict=True))
         sigmas = new
@@ -245,9 +230,7 @@ def fit_rasch_2pl(observations: list[Observation]) -> RaschPosterior:
     return _fit_models(observations, free_a=True)
 
 
-def fit_theta(
-    responses: Mapping[str, float], delta: Ruler | None, *, binary: bool
-) -> tuple[float, float] | None:
+def fit_theta(responses: Mapping[str, float], delta: Ruler | None, *, binary: bool) -> tuple[float, float] | None:
     """``delta=None`` is the cold ruler (θ = logit-fitness); a cell off a live ruler enters no fit, never at δ=0.
     The prior is N(0, 1.5²). *binary* is the scorer's declaration that the responses are 0/1 (`CellSheet.two_valued`)."""
     graded = _cell_parameters(responses.keys(), delta)
@@ -287,9 +270,7 @@ def _cell_parameters(keys: Collection[str], delta: Ruler | None) -> dict[str, tu
     return {key: ruler_entry(delta[key]) for key in keys if key in delta}
 
 
-def expected_score_gain(
-    theta: float, move: float, keys: Collection[str], delta: Ruler | None
-) -> float:
+def expected_score_gain(theta: float, move: float, keys: Collection[str], delta: Ruler | None) -> float:
     """Expected extra score over *keys* were θ to rise by *move*; a cell off the ruler adds none."""
     params = _cell_parameters(keys, delta)
     if not params:
@@ -308,16 +289,11 @@ def expected_information(theta: float, keys: Collection[str], delta: Ruler | Non
     return float(np.sum(a * a * p * (1.0 - p)))
 
 
-def most_informative(
-    rows: Sequence[Sample], thetas: Collection[float], ruler: DeltaRuler | None
-) -> list[Sample]:
+def most_informative(rows: Sequence[Sample], thetas: Collection[float], ruler: DeltaRuler | None) -> list[Sample]:
     """*rows* by the information an answer at each of *thetas* carries, summed, most first; a tie
     keeps *rows*' order, so a cold ruler, which tells every row alike, keeps it whole."""
     entries = None if ruler is None else ruler.entries()
-    info = {
-        key: sum(expected_information(theta, (key,), entries) for theta in thetas)
-        for key in {s.key for s in rows}
-    }
+    info = {key: sum(expected_information(theta, (key,), entries) for theta in thetas) for key in {s.key for s in rows}}
     return sorted(rows, key=lambda s: -info[s.key])
 
 
@@ -337,12 +313,7 @@ def _logp(y: float, theta: float, delta: float, a: float) -> float:
 
 def _loglik(observations: list[Observation], post: RaschPosterior) -> float:
     return sum(
-        _logp(
-            o.response,
-            post.theta[o.candidate_id],
-            post.delta[o.key],
-            post.discrimination.get(o.key, 1.0),
-        )
+        _logp(o.response, post.theta[o.candidate_id], post.delta[o.key], post.discrimination.get(o.key, 1.0))
         for o in observations
     )
 
@@ -368,16 +339,12 @@ def _cv_loglik(observations: list[Observation]) -> tuple[float, float] | None:
             if o.candidate_id not in f1.theta or o.key not in f1.delta:
                 continue
             ll_1 += _logp(o.response, f1.theta[o.candidate_id], f1.delta[o.key], 1.0)
-            ll_2 += _logp(
-                o.response, f2.theta[o.candidate_id], f2.delta[o.key], f2.discrimination[o.key]
-            )
+            ll_2 += _logp(o.response, f2.theta[o.candidate_id], f2.delta[o.key], f2.discrimination[o.key])
             n_eval += 1
     return None if n_eval == 0 else (ll_1, ll_2)
 
 
-def graduate_ruler_model(
-    observations: list[Observation],
-) -> tuple[CalibrationModel, RaschPosterior]:
+def graduate_ruler_model(observations: list[Observation]) -> tuple[CalibrationModel, RaschPosterior]:
     base = fit_rasch(observations)
     if len(base.delta) < 2:
         return "1PL", base
@@ -401,27 +368,17 @@ def observations_from_results(sheets_by_id: Mapping[str, CellSheet]) -> list[Obs
 
 
 def build_observations(rounds: Sequence[Round]) -> list[Observation]:
-    return [
-        o
-        for rr in rounds
-        for o in observations_from_results({key: rr.rows(key) for key in rr.proposed})
-    ]
+    return [o for rr in rounds for o in observations_from_results({key: rr.rows(key) for key in rr.proposed})]
 
 
-def theta_cells[V](
-    own: Mapping[str, V], parent: Collection[str], ruler: DeltaRuler | None
-) -> dict[str, V]:
+def theta_cells[V](own: Mapping[str, V], parent: Collection[str], ruler: DeltaRuler | None) -> dict[str, V]:
     """The cells an arm's θ is read on, which every coverage floor counts: warm, those the ruler carries; cold, those the parent answered too."""
     carried: Collection[str] = parent if ruler is None else ruler.delta
     return {key: value for key, value in own.items() if key in carried}
 
 
 def build_round_order(
-    parent_grades: Mapping[str, float],
-    ruler: DeltaRuler | None,
-    panel: Mapping[int, Sample],
-    *,
-    n_min: int,
+    parent_grades: Mapping[str, float], ruler: DeltaRuler | None, panel: Mapping[int, Sample], *, n_min: int
 ) -> list[int]:
     """Grades and δ read by ``Sample.key``, ties break by slot; the benchmarks interleave, each in its
     own order, so any prefix a stop rule cuts at has read every benchmark as evenly as it can."""
@@ -458,8 +415,7 @@ def build_round_order(
     order: list[int] = []
     for pos in range(1, len(cells) + 1):
         miss, unknown, hit = (
-            next((sid for sid in stratum if pos > lead or sid in readable), None)
-            for stratum in strata
+            next((sid for sid in stratum if pos > lead or sid in readable), None) for stratum in strata
         )
         if pos % 4 == 0 and hit is not None and (miss is not None or unknown is not None):
             pick = hit

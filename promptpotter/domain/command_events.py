@@ -18,12 +18,7 @@ from pydantic import (
     model_validator,
 )
 
-from promptpotter.domain.command_effects import (
-    DraftOpenedEffect,
-    LaunchedEffect,
-    NoEffect,
-    StandingEffect,
-)
+from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
 from promptpotter.domain.cycle_paths import Subject
@@ -129,9 +124,7 @@ class QueuedLaunch(LaunchedAs):
 QUEUED_LAUNCH = TypeAdapter(QueuedLaunch)
 
 
-CommandEffect = Annotated[
-    NoEffect | StandingEffect | DraftOpenedEffect | LaunchedEffect, Field(discriminator="kind")
-]
+CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | LaunchedEffect, Field(discriminator="kind")]
 
 
 class KeptRefusal(FrozenModel):
@@ -146,9 +139,7 @@ class KeptRefusal(FrozenModel):
         return cls(http_status=refused.http_status, refusal=Refusal.of(refused))
 
     def raised(self) -> PotterError:
-        error = PotterError(
-            self.refusal.message, code=self.refusal.code, details=self.refusal.details
-        )
+        error = PotterError(self.refusal.message, code=self.refusal.code, details=self.refusal.details)
         error.http_status = self.http_status
         return error
 
@@ -185,9 +176,7 @@ class CommandLanded(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
-CommandLogRow = Annotated[
-    CommandRecord | CommandAckRecord | CommandLanded, Field(discriminator="record_type")
-]
+CommandLogRow = Annotated[CommandRecord | CommandAckRecord | CommandLanded, Field(discriminator="record_type")]
 COMMAND_LOG_ADAPTER: TypeAdapter[CommandLogRow] = TypeAdapter(CommandLogRow)
 
 

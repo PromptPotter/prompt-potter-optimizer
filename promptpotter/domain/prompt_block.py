@@ -98,17 +98,11 @@ PROMPT_FIELD_INFO: Worded[str, PromptFieldInfo] = Worded(
         PromptPart.PERSONA: PromptFieldInfo("Persona", "Who the model should act as", 2),
         PromptPart.TASK_INTENT: PromptFieldInfo("Task intent", "The goal, in one line", 2),
         PromptPart.PROBLEM_DESCRIPTION: PromptFieldInfo("Problem", "What each input is", 2),
-        PromptPart.INSTRUCTION: PromptFieldInfo(
-            "Instructions", "The directive the model follows", 3
-        ),
-        PromptPart.THINKING_STYLE: PromptFieldInfo(
-            "Thinking style", "How to reason before answering", 2
-        ),
+        PromptPart.INSTRUCTION: PromptFieldInfo("Instructions", "The directive the model follows", 3),
+        PromptPart.THINKING_STYLE: PromptFieldInfo("Thinking style", "How to reason before answering", 2),
         PromptPart.ANSWER_FORMAT: PromptFieldInfo("Answer format", "Exact shape of the output", 2),
         # Not decomposition fields, but they ride the same dict.
-        SHOTS_KEY: PromptFieldInfo(
-            "Worked examples", "Rows of your data shown with their answers", None
-        ),
+        SHOTS_KEY: PromptFieldInfo("Worked examples", "Rows of your data shown with their answers", None),
         "plan": PromptFieldInfo("Plan", None, None),
     }
 )

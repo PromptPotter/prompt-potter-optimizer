@@ -6,13 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    PositiveFloat,
-    SecretStr,
-    field_validator,
-)
+from pydantic import BaseModel, ConfigDict, PositiveFloat, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from promptpotter.config.paths import env_file_path, source_checkout_root
@@ -55,9 +49,7 @@ def _git_head(checkout: Path) -> str:
     if not dot_git.exists():
         return UNVERSIONED
     git_dir = (
-        checkout / dot_git.read_text(encoding="utf-8").removeprefix("gitdir:").strip()
-        if dot_git.is_file()
-        else dot_git
+        checkout / dot_git.read_text(encoding="utf-8").removeprefix("gitdir:").strip() if dot_git.is_file() else dot_git
     )
     head = (git_dir / "HEAD").read_text(encoding="utf-8").strip()
     if not head.startswith("ref: "):
@@ -132,9 +124,7 @@ class Settings(EnvBlock):
     def _exact_origins(cls, value: str) -> str:
         loose = [o for o in map(str.strip, value.split(",")) if o and not _ORIGIN.fullmatch(o)]
         if loose:
-            raise ValueError(
-                f"ALLOWED_ORIGINS takes scheme://host[:port] origins only, not {loose}"
-            )
+            raise ValueError(f"ALLOWED_ORIGINS takes scheme://host[:port] origins only, not {loose}")
         return value
 
     @property

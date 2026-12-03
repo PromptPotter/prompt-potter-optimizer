@@ -14,11 +14,7 @@ from promptpotter.domain.pipeline_schema import token_bound_of_bytes
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.llm.pricing import (
-    PriceListUnreachableError,
-    RateCeiling,
-    rate_ceiling,
-)
+from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, RateCeiling, rate_ceiling
 from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
 from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
@@ -56,11 +52,7 @@ def strip_titles(schema: object) -> object:
     if not isinstance(schema, dict):
         return schema
     return {
-        k: v
-        if k in _DATA
-        else {name: strip_titles(s) for name, s in v.items()}
-        if k in _NAMED
-        else strip_titles(v)
+        k: v if k in _DATA else {name: strip_titles(s) for name, s in v.items()} if k in _NAMED else strip_titles(v)
         for k, v in schema.items()
         if k != "title"
     }
@@ -111,9 +103,7 @@ class ChatRequest:
     @functools.cached_property
     def wire_schema(self) -> dict[str, Any] | None:
         """The schema SENT under the model's name, titles stripped: `hash_call` keys on it."""
-        schema = self.response_schema or (
-            self.response_model.model_json_schema() if self.response_model else None
-        )
+        schema = self.response_schema or (self.response_model.model_json_schema() if self.response_model else None)
         return None if schema is None else cast("dict[str, Any]", strip_titles(schema))
 
     def asked(self) -> frozenset[str]:
@@ -249,9 +239,7 @@ def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | N
     return SendBound(input_tokens=input_tokens, output_tokens=output, usd=usd)
 
 
-async def hold_ceiling(
-    model: str, provider: str, *, hosts: tuple[str, ...] | None = None
-) -> RateCeiling | None:
+async def hold_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
     try:
         return await rate_ceiling(model, provider, hosts=hosts)
     except PriceListUnreachableError:

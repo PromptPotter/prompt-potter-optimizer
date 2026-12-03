@@ -10,14 +10,7 @@ from promptpotter.domain.campaign import LIFECYCLE_STATUS_LABELS, LifecycleStatu
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.dashboard_rows import RoundHealth
 from promptpotter.domain.fork import ForkSpec
-from promptpotter.domain.phases import (
-    RUN_PHASE_INFO,
-    RunPhase,
-    RunState,
-    StopReason,
-    run_phase_label,
-    stop_mark,
-)
+from promptpotter.domain.phases import RUN_PHASE_INFO, RunPhase, RunState, StopReason, run_phase_label, stop_mark
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.run_standing import RunStanding, closed_after_origin
 from promptpotter.domain.said import Tone
@@ -106,9 +99,7 @@ class RunStatus(FrozenModel):
 
     run_phase: RunPhase
     stop_reason: StopReason | None = Field(description="Null while the run has not stopped.")
-    glyph: str = Field(
-        description="A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived."
-    )
+    glyph: str = Field(description="A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived.")
     tone: Tone
     label: str
 
@@ -124,6 +115,4 @@ class RunStatus(FrozenModel):
             glyph, tone, label = "▫", "quiet", LIFECYCLE_STATUS_LABELS["archived"]
         elif stop_reason is not None:
             glyph, tone = stop_mark(stop_reason)
-        return cls(
-            run_phase=run_phase, stop_reason=stop_reason, glyph=glyph, tone=tone, label=label
-        )
+        return cls(run_phase=run_phase, stop_reason=stop_reason, glyph=glyph, tone=tone, label=label)

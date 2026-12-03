@@ -63,14 +63,7 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
         if (key := (stores.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
             continue
         reads.seen.add(key)
-        out.append(
-            FamilyCycle(
-                store=stores,
-                path=(*path[:-1], hop),
-                manifest=index,
-                inner=False,
-            )
-        )
+        out.append(FamilyCycle(store=stores, path=(*path[:-1], hop), manifest=index, inner=False))
 
     sandbox = inner_sandbox_store(stores, leaf)
     if sandbox is not None:
@@ -81,14 +74,7 @@ def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[Family
             if (key := (sandbox.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
                 continue
             reads.seen.add(key)
-            out.append(
-                FamilyCycle(
-                    store=sandbox,
-                    path=(*path, hop),
-                    manifest=index,
-                    inner=True,
-                )
-            )
+            out.append(FamilyCycle(store=sandbox, path=(*path, hop), manifest=index, inner=True))
     return out
 
 
@@ -96,10 +82,7 @@ def iter_family_cycles(stores: Stores, path: CyclePath) -> list[FamilyCycle]:
     reads = _Reads()
     root_store, _ = resolve_cycle_path(stores, path)
     root = FamilyCycle(
-        store=root_store,
-        path=path,
-        manifest=root_store.campaigns.load(path[-1], moment=None),
-        inner=False,
+        store=root_store, path=path, manifest=root_store.campaigns.load(path[-1], moment=None), inner=False
     )
     out = [root]
     frontier = [root]
@@ -149,9 +132,7 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
     verify = (
         {}
         if moment is not None
-        else {
-            key: read for key, (_, read) in stores.campaigns.read(hop, VERIFY_LEDGER).graded.items()
-        }
+        else {key: read for key, (_, read) in stores.campaigns.read(hop, VERIFY_LEDGER).graded.items()}
     )
     bench = stores.campaigns.read(hop, BENCH_READINGS, moment=moment)
 
@@ -179,12 +160,8 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
                 rnd,
                 key,
                 held.state,
-                reading.on_line(line).model_copy(
-                    update={"verify": verify.get(key), "bench": bench.get((rnd, key))}
-                ),
+                reading.on_line(line).model_copy(update={"verify": verify.get(key), "bench": bench.get((rnd, key))}),
             )
         )
     numbers = sorted({rnd for rnd, _ in standing.arms} | set(standing.rounds))
-    return CycleRoundsRead(
-        arms, {rnd: election_of(rnd) for rnd in numbers}, rereads, standing.entered
-    )
+    return CycleRoundsRead(arms, {rnd: election_of(rnd) for rnd in numbers}, rereads, standing.entered)

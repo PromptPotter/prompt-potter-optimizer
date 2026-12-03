@@ -10,10 +10,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from promptpotter.domain.arm_reading import DisplayMetric
 from promptpotter.domain.bench import BenchTrigger, DatasetSplit
-from promptpotter.domain.campaign import (
-    DeterminismClamp,
-    StoppingRule,
-)
+from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.fork import ConfigOverrides
 from promptpotter.domain.judges import JudgeSpec
@@ -31,11 +28,7 @@ from promptpotter.domain.layer_fold import (
 from promptpotter.domain.origin_panel import NotSeparatedStall
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, laid_calls, lay_nodes
-from promptpotter.domain.pipeline_schema import (
-    ManifestNodeOverlay,
-    NodeSearchNarrowing,
-    ParamLayer,
-)
+from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeSearchNarrowing, ParamLayer
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -97,12 +90,10 @@ class LivesConfig(StrictModel):
     each round that does not. ``budget.rounds`` and spend stay the ceilings."""
 
     start: Annotated[int, Knob(Estimand.STOPPING, Estimand.SPEND)] = Field(
-        ge=1,
-        description="Lives a run starts with (a fully-stalling run does exactly this many rounds).",
+        ge=1, description="Lives a run starts with (a fully-stalling run does exactly this many rounds)."
     )
     cap: Annotated[int, Knob(Estimand.STOPPING, Estimand.SPEND)] = Field(
-        ge=1,
-        description="Bank ceiling — lives never exceed this no matter how long the improving streak runs.",
+        ge=1, description="Bank ceiling — lives never exceed this no matter how long the improving streak runs."
     )
 
     @property
@@ -130,9 +121,7 @@ class OptimizerChoice(StrictModel):
             "selects it install-wide."
         ),
     )
-    nodes: Annotated[
-        dict[str, ManifestNodeOverlay], Knob(Estimand.SEARCH), ScopedBy("optimizer")
-    ] = Field(
+    nodes: Annotated[dict[str, ManifestNodeOverlay], Knob(Estimand.SEARCH), ScopedBy("optimizer")] = Field(
         default_factory=dict,
         description=(
             "This campaign's overlay on the selected manifest, keyed by node name — "
@@ -145,7 +134,7 @@ class OptimizerChoice(StrictModel):
         description=(
             "The provider and model every llm node of the optimizer calls, laid under each "
             "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
-        ),
+        )
     )
     arm_gate: ArmGateMode
 
@@ -164,7 +153,7 @@ class OptimizationConfig(OptimizerChoice):
             "the round's parent — prompt fields, a pipeline overlay — and is measured and "
             "elected like any other. The hold has no deadline; a pause ends it resumably, "
             "and a resume holds again unless an answer was already banked."
-        ),
+        )
     )
 
     budget: Annotated[Budget, Knob(Estimand.SPEND)] = Field(
@@ -179,7 +168,7 @@ class OptimizationConfig(OptimizerChoice):
             "``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by default: a token is worth a different amount "
             "on every route, so set it only where a backend bills but reports no cost "
             "(``unpriced_tokens`` on the dashboard is the tell)."
-        ),
+        )
     )
     lives: LivesConfig | None = Field(
         None,
@@ -210,7 +199,7 @@ class OptimizationConfig(OptimizerChoice):
             "``counts`` as a stall (under ``lives``, a life spent), ``resets`` it as an advance "
             "does (a life banked), or ``skips`` it. A crown is each selector's own; the bench "
             "re-judges none."
-        ),
+        )
     )
     degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(ge=0.0, le=1.0)
     degradation_fatal_fastpath: Annotated[bool, Knob(Estimand.STOPPING)] = Field(
@@ -220,14 +209,12 @@ class OptimizationConfig(OptimizerChoice):
             "its budget. Active while the degradation check runs "
             "(`degradation_threshold` > 0); the rate-based check stays governed by "
             "that threshold. The bench's, run on every optimizer's arms."
-        ),
+        )
     )
-    elimination_n_min: Annotated[
-        int, Knob(Estimand.STOPPING, Estimand.ABILITY, Estimand.DIFFICULTY)
-    ] = Field(
+    elimination_n_min: Annotated[int, Knob(Estimand.STOPPING, Estimand.ABILITY, Estimand.DIFFICULTY)] = Field(
         description="Minimum distinct samples before θ is read as ability: the δ ruler stays "
         "flat below it, and no eliminator cuts an arm (nor a selector crowns one) on fewer — "
-        "the floor on n for a posterior to be meaningful.",
+        "the floor on n for a posterior to be meaningful."
     )
 
     panel_gate: Annotated[GateMode, Knob(Estimand.GATE)] = Field(
@@ -243,7 +230,7 @@ class OptimizationConfig(OptimizerChoice):
             "candidates replay, the missing cells are re-measured, and the round decides "
             "on a complete panel. A PoBB elimination is NOT a hole (a rule stopped that "
             "arm on evidence) and neither is a classifier-deprecated sample."
-        ),
+        )
     )
 
     origin_gate: Annotated[GateMode, Knob(Estimand.GATE)] = Field(
@@ -253,7 +240,7 @@ class OptimizationConfig(OptimizerChoice):
             "bringing up a new connector. ``strict`` (default) halts on ``critical`` or "
             "``degraded``; ``off`` disarms the gate. Resuming re-measures the cells the origin lost and "
             "grades it again; an origin still unhealthy when resumed proceeds into the search."
-        ),
+        )
     )
 
     determinism: Annotated[DeterminismClamp | None, Knob(Estimand.SEARCH)] = Field(
@@ -269,9 +256,7 @@ class OptimizationConfig(OptimizerChoice):
 
     @property
     def stopping(self) -> StoppingRule:
-        return StoppingRule(
-            lives=None if self.lives is None else self.lives.model_dump(mode="json")
-        )
+        return StoppingRule(lives=None if self.lives is None else self.lives.model_dump(mode="json"))
 
 
 class CampaignConfig(StrictModel):
@@ -311,10 +296,10 @@ class CampaignConfig(StrictModel):
         "(default) runs under the front matter of the dataset's `task.md`, which the first mint "
         "decomposes from its body when none is committed yet. `off` runs "
         "UNFRAMED on purpose — the ablation arm — even where framing exists, and the campaign "
-        "manifest keeps the delta, so the result never reads as a framed one.",
+        "manifest keeps the delta, so the result never reads as a framed one."
     )
-    pipeline_overlay: Annotated[dict[str, Annotated[NodeCall, Lay.CALL]], Knob(Estimand.SEARCH)] = (
-        Field(default_factory=dict)
+    pipeline_overlay: Annotated[dict[str, Annotated[NodeCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
+        default_factory=dict
     )
     optimizer_narrowing: Annotated[dict[str, NodeSearchNarrowing], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict,
@@ -332,10 +317,7 @@ class CampaignConfig(StrictModel):
         "a node = nothing sanctioned there, the restrictive default.",
     )
     scoring: Annotated[
-        _Formula | dict[str, _Formula],
-        Knob(Estimand.GATE),
-        LaidAs(ScoringBlock),
-        ScalarAs("per_sample"),
+        _Formula | dict[str, _Formula], Knob(Estimand.GATE), LaidAs(ScoringBlock), ScalarAs("per_sample")
     ]
     judges: Annotated[dict[str, JudgeSpec], Knob(Estimand.GATE)] = Field(
         default_factory=dict,
@@ -362,7 +344,7 @@ class CampaignConfig(StrictModel):
         "per session. `ability` shows θ where the selector stamps one, and fitness where it "
         "stamps none; under a per-round resubset fitness is subset-relative, so `ability` leads. "
         "Rides the `composite_fitness_formula` serve path to "
-        "`dashboard.json::display_metric`; never on `OptSearchPoint`.",
+        "`dashboard.json::display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table "
@@ -373,19 +355,19 @@ class CampaignConfig(StrictModel):
         "hardest first, and is what a scope with no stamped ability (dataset scope) is served "
         "whatever this says. DISPLAY config: it picks the order the human "
         "READS and never what the engine scores, which is `build_round_order` and reaches no "
-        "knob. Client-overridable per session, like `display_metric`.",
+        "knob. Client-overridable per session, like `display_metric`."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
         "reads, the held-out bench set the headline is scored on, and a demo pool. The zero "
-        "split holds out only the rows the bank declares `held_out`.",
+        "split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search "
         "pool reads in: each row ranks by this and its content (`Sample.key`), never its slot, "
         "so a reordered bank holds out the same rows and reads them in the same order; it keys "
         "every draw the optimizer makes (`Cycle.rng`). An L4 seat seeds its solver node from "
-        "it too.",
+        "it too."
     )
     bench_trigger: Annotated[BenchTrigger, Knob(Estimand.SPEND)] = Field(
         description="When the line's bench passes are sent — each a cell per bench row, the "
@@ -396,7 +378,7 @@ class CampaignConfig(StrictModel):
         "aside under the ceiling, and the selection's once the run ends. `every_adoption`: as "
         "`at_end`, and the end grades every selection the line adopted, one pass each, so the "
         "line's held-out curve reads. No round is graded "
-        "on the bench, so no selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its comparison is the bench score.",
+        "on the bench, so no selection reads the test set. An arm of a head-to-head is minted `at_end` where this says `manual`: its comparison is the bench score."
     )
 
     optimization: OptimizationConfig
@@ -404,9 +386,7 @@ class CampaignConfig(StrictModel):
     @model_validator(mode="after")
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:
         if dropped := set(self.exclude_nodes) & {*self.optimizer_narrowing, *self.pipeline_overlay}:
-            raise ValueError(
-                f"exclude_nodes drops {sorted(dropped)}, which a narrowing or overlay sets"
-            )
+            raise ValueError(f"exclude_nodes drops {sorted(dropped)}, which a narrowing or overlay sets")
         return self
 
     @model_validator(mode="after")
@@ -442,9 +422,7 @@ def refuse_code_defaults(root: type[BaseModel]) -> None:
         raise RuntimeError(f"{defaulted} default in code: `defaults.yaml` is a knob's one default.")
 
 
-def _nested_models(
-    annotation: object, seen: dict[type[BaseModel], None]
-) -> dict[type[BaseModel], None]:
+def _nested_models(annotation: object, seen: dict[type[BaseModel], None]) -> dict[type[BaseModel], None]:
     annotation = getattr(annotation, "__value__", annotation)
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
         if annotation not in seen:
@@ -491,14 +469,8 @@ class LaidSpan(FrozenModel):
         layers: list[Layer[str]] = []
         if (start := self.start) is not None:
             # A typed narrowing's unset part narrows nothing here: laid null, it would clear the fold's.
-            narrowing = {
-                n: v.model_dump(mode="json", exclude_none=True)
-                for n, v in start.optimizer_narrowing.items()
-            }
-            layers += [
-                start_layer(start.config_overrides),
-                Layer("start", {"optimizer_narrowing": narrowing}),
-            ]
+            narrowing = {n: v.model_dump(mode="json", exclude_none=True) for n, v in start.optimizer_narrowing.items()}
+            layers += [start_layer(start.config_overrides), Layer("start", {"optimizer_narrowing": narrowing})]
         if (lock := self.scoring_lock) is not None:
             layers.append(Layer("scoring_lock", functools.partial(_locked, lock)))
         return layers
@@ -523,9 +495,7 @@ class CycleConfig(FrozenModel):
     @classmethod
     def laid(cls, declared: CampaignConfig, spans: Sequence[LaidSpan]) -> CycleConfig:
         under: Folded[str] = Folded(declared.model_dump(mode="json", exclude_unset=True))
-        folded = fold_layers(
-            CAMPAIGN_RULE, [layer for span in spans for layer in span.layers()], under=under
-        )
+        folded = fold_layers(CAMPAIGN_RULE, [layer for span in spans for layer in span.layers()], under=under)
         return cls(
             config=CampaignConfig.model_validate(folded.document),
             spans=tuple(spans),
@@ -536,8 +506,7 @@ class CycleConfig(FrozenModel):
     def steers_outside(self, permitted: Mapping[str, NodeSearchNarrowing]) -> bool:
         """The babysit act (decisions.md § 0005): a start of the line steers outside what the nodes *permitted*."""
         return any(
-            span.start is not None
-            and steers_disallowed_model(permitted, laid_calls(span.start.pipeline_overlay))
+            span.start is not None and steers_disallowed_model(permitted, laid_calls(span.start.pipeline_overlay))
             for span in self.spans
         )
 
@@ -560,10 +529,5 @@ class CycleConfig(FrozenModel):
     def origin(self) -> CycleStart | None:
         """The last start that stated C0's prompts: a child that states none runs its parent's."""
         return next(
-            (
-                span.start
-                for span in reversed(self.spans)
-                if span.start is not None and span.start.origin_prompts
-            ),
-            None,
+            (span.start for span in reversed(self.spans) if span.start is not None and span.start.origin_prompts), None
         )

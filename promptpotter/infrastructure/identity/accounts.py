@@ -26,13 +26,7 @@ from promptpotter.infrastructure.identity.oidc import (
     SignInClient,
     load_provider_config,
 )
-from promptpotter.infrastructure.identity.tokens import (
-    TOKEN_CHARS,
-    TOKEN_PREFIX,
-    ApiToken,
-    account_tokens,
-    token_of,
-)
+from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, ApiToken, account_tokens, token_of
 from promptpotter.infrastructure.store.io import held_lock, move_tree
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.user_store import User, UserStore, read_accounts
@@ -76,13 +70,9 @@ def claim_default(*, projects_root: Path, user_id: str, email: str | None) -> st
         users = UserStore(default_dir)
         if users.load() is not None:
             users.update(
-                lambda held: held.model_copy(
-                    update={"user_id": user_id, "tenant_id": user_id, "email": email}
-                )
+                lambda held: held.model_copy(update={"user_id": user_id, "tenant_id": user_id, "email": email})
             )
-        bulletin_board.rekey(
-            IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id
-        )
+        bulletin_board.rekey(IdentityPaths(projects_root).bulletins, old_id=TERMINAL_IDENTITY_ID, new_id=user_id)
         try:
             move_tree(default_dir, user_dir)
         except PermissionError as refused:
@@ -156,9 +146,7 @@ def _session_capabilities(access_state: AccessState) -> frozenset[str]:
     return OWNER_COMMAND_CAPABILITIES
 
 
-def _delegated_identity(
-    presented: IdentityContext, grant: PrincipalGrant, paths: IdentityPaths
-) -> IdentityContext:
+def _delegated_identity(presented: IdentityContext, grant: PrincipalGrant, paths: IdentityPaths) -> IdentityContext:
     delegator = None if grant.is_denied else _user(paths, grant.delegated_by)
     if delegator is None:
         # A sub-principal's entitlement IS its grant, never the blocklist: revoked reads blocked,
@@ -171,11 +159,7 @@ def _delegated_identity(
         user_id=UserId(grant.delegated_by),
         tenant_id=TenantId(grant.delegated_by),
         access_state=access_state,
-        claims={
-            **presented.claims,
-            "principal": presented.user_id,
-            "delegated_by": grant.delegated_by,
-        },
+        claims={**presented.claims, "principal": presented.user_id, "delegated_by": grant.delegated_by},
         capabilities=resolve_effective_capabilities(grant, _session_capabilities(access_state)),
     )
 
@@ -214,17 +198,14 @@ def identity_of_session(data: SessionData, bundle: IdentityBundle) -> IdentityCo
 
 
 _LIVE_TOKEN = NextAct(
-    field="Authorization",
-    value="Bearer and a live token of your account, minted in its API keys tab",
+    field="Authorization", value="Bearer and a live token of your account, minted in its API keys tab"
 )
 
 
 def _token_identity(carrier: Carrier, bundle: IdentityBundle) -> IdentityContext:
     if not carrier.key.startswith(TOKEN_PREFIX) or len(carrier.key) != TOKEN_CHARS:
         raise UnauthorizedError(
-            "That bearer is no PromptPotter token.",
-            code="token_malformed",
-            next_acts=(_LIVE_TOKEN,),
+            "That bearer is no PromptPotter token.", code="token_malformed", next_acts=(_LIVE_TOKEN,)
         )
     return _token_account(token_of(bundle.paths.tokens, carrier.key), bundle.paths)
 
@@ -249,14 +230,10 @@ def _token_account(token: ApiToken | None, paths: IdentityPaths) -> IdentityCont
     bucket never rides a bearer."""
     named = None if token is None else _named(paths, token.user_id)
     if token is None or named is None:
-        raise UnauthorizedError(
-            "That token names no account here.", code="token_unknown", next_acts=(_LIVE_TOKEN,)
-        )
+        raise UnauthorizedError("That token names no account here.", code="token_unknown", next_acts=(_LIVE_TOKEN,))
     if token.revoked_at is not None:
         raise UnauthorizedError(
-            f"That token was revoked at {token.revoked_at}.",
-            code="token_revoked",
-            next_acts=(_LIVE_TOKEN,),
+            f"That token was revoked at {token.revoked_at}.", code="token_revoked", next_acts=(_LIVE_TOKEN,)
         )
     account = account_identity(named, paths)
     if account.host:
@@ -288,20 +265,14 @@ def identity_of_asker(asker: Asker, door: Door, paths: IdentityPaths) -> Identit
     if asker.carried_by is None:
         if door is Door.API and not auth_is_open():
             raise UnauthorizedError(
-                "This launch was asked with no sign-in, which this server now requires.",
-                code="sign_in_required",
+                "This launch was asked with no sign-in, which this server now requires.", code="sign_in_required"
             )
         return default_identity(asker.principal)
     if asker.token_id is not None:
-        token = next(
-            (t for t in account_tokens(paths.tokens, asker.principal) if t.id == asker.token_id),
-            None,
-        )
+        token = next((t for t in account_tokens(paths.tokens, asker.principal) if t.id == asker.token_id), None)
         return replace(_token_account(token, paths), carried_by=asker.carried_by)
     if (named := _named(paths, asker.principal)) is None:
-        raise UnauthorizedError(
-            f"The account {asker.principal!r} that asked is gone.", code="account_gone"
-        )
+        raise UnauthorizedError(f"The account {asker.principal!r} that asked is gone.", code="account_gone")
     return replace(account_identity(named, paths), carried_by=asker.carried_by)
 
 

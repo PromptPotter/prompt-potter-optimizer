@@ -160,18 +160,13 @@ class _Duties:
         return max(1.0, min(self._due) - time.monotonic())
 
 
-def _process_update(
-    root: Root, update: dict[str, Any], chat_id: str, passphrase: str | None
-) -> None:
+def _process_update(root: Root, update: dict[str, Any], chat_id: str, passphrase: str | None) -> None:
     message = update.get("message") or update.get("edited_message")
     if not isinstance(message, dict):
         return
     chat = message.get("chat")
     if not isinstance(chat, dict) or str(chat.get("id")) != chat_id:
-        logger.info(
-            "Ignoring message from unauthorized chat %s",
-            chat.get("id") if isinstance(chat, dict) else "?",
-        )
+        logger.info("Ignoring message from unauthorized chat %s", chat.get("id") if isinstance(chat, dict) else "?")
         return
     text = message.get("text")
     if not isinstance(text, str):
@@ -200,9 +195,7 @@ def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> Non
     # The first answer since start holds the channel again, whatever an earlier poll was refused.
     answered = False
     logger.info("Admin bot started (outbound long-poll; no inbound port).")
-    with httpx.Client(
-        base_url=base_url, timeout=_POLL_TIMEOUT_S + 10, verify=tls_context()
-    ) as client:
+    with httpx.Client(base_url=base_url, timeout=_POLL_TIMEOUT_S + 10, verify=tls_context()) as client:
         while True:
             wait_s = duties.run_due()
             if not polling:
@@ -227,11 +220,7 @@ def run_bot(root: Root, token: str, chat_id: str, passphrase: str | None) -> Non
                     notices.tell_poll(root, token, None)
             except httpx.HTTPError as blip:
                 # The long-poll blocks only on SUCCESS: without the sleep an erroring one spins.
-                logger.warning(
-                    "getUpdates failed (%s); retrying in %ss",
-                    type(blip).__name__,
-                    _RETRY_BACKOFF_S,
-                )
+                logger.warning("getUpdates failed (%s); retrying in %ss", type(blip).__name__, _RETRY_BACKOFF_S)
                 time.sleep(_RETRY_BACKOFF_S)
                 continue
             for update in updates:
@@ -253,8 +242,7 @@ def main() -> int:
     passphrase = settings.ADMIN_BOT_PASSPHRASE.get_secret_value().strip() or None
     if not token or not chat_id:
         logger.error(
-            "ADMIN_BOT_TELEGRAM_TOKEN and ADMIN_BOT_CHAT_ID must be set "
-            "(see deploy-linux/README.md § Admin bot)."
+            "ADMIN_BOT_TELEGRAM_TOKEN and ADMIN_BOT_CHAT_ID must be set (see deploy-linux/README.md § Admin bot)."
         )
         return 1
     try:

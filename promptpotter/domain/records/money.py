@@ -167,13 +167,7 @@ class Hold(CycleRecord):
 
     @classmethod
     def _drawing_none(
-        cls,
-        hold_id: str,
-        on: HeldOn,
-        bound: Budget,
-        ledger: str | None,
-        job: str | None,
-        asked: Budget,
+        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str | None, job: str | None, asked: Budget
     ) -> Hold:
         return cls(
             hold_id=hold_id,
@@ -373,19 +367,13 @@ class StandingBudgetRecord(CycleRecord):
         return {k: v for k, v in data.items() if k not in _PATCHED or k in self.model_fields_set}
 
     @classmethod
-    def __get_pydantic_json_schema__(
-        cls, core: CoreSchema, handler: GetJsonSchemaHandler
-    ) -> JsonSchemaValue:
+    def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         """The wire omits what the input omits, so both directions are the fields' one schema."""
         return handler({key: value for key, value in core.items() if key != "serialization"})
 
     def over(self, patch: StandingBudgetRecord) -> StandingBudgetRecord:
         """*patch* laid on this fold: its named fields win, its budget's named axes over this one's."""
-        named = {
-            field: getattr(layer, field)
-            for layer in (self, patch)
-            for field in _PATCHED & layer.model_fields_set
-        }
+        named = {field: getattr(layer, field) for layer in (self, patch) for field in _PATCHED & layer.model_fields_set}
         return StandingBudgetRecord(budget=self.budget.over(patch.budget), **named)
 
 

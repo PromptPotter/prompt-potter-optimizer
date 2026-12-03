@@ -40,14 +40,9 @@ def main() -> int:
     parser.add_argument(
         "--no-webapp",
         action="store_true",
-        help="ship without the dashboard (headless install); otherwise a missing "
-        "webapp/out is an error",
+        help="ship without the dashboard (headless install); otherwise a missing webapp/out is an error",
     )
-    parser.add_argument(
-        "--stage-only",
-        action="store_true",
-        help="stage the asset trees but do not invoke `uv build`",
-    )
+    parser.add_argument("--stage-only", action="store_true", help="stage the asset trees but do not invoke `uv build`")
     args = parser.parse_args()
 
     if args.no_webapp:
@@ -135,22 +130,15 @@ def _wheel_problem(wheel: Path, *, expect_webapp: bool) -> tuple[str | None, int
     if expect_webapp:
         required["assets/webapp"] = "promptpotter/assets/webapp/index.html"
 
-    missing = [
-        label for label, probe in required.items() if not any(n.startswith(probe) for n in names)
-    ]
+    missing = [label for label, probe in required.items() if not any(n.startswith(probe) for n in names)]
     if missing:
         return (
-            f"{wheel.name} is missing {', '.join(missing)}: a package-data glob in "
-            "pyproject.toml matches nothing.",
+            f"{wheel.name} is missing {', '.join(missing)}: a package-data glob in pyproject.toml matches nothing.",
             0,
         )
 
     # `.py` is exempt only outside `assets/`: a package-data glob ships whatever sits under it.
-    payload = [
-        n
-        for n in names
-        if n.startswith("promptpotter/") and (not n.endswith(".py") or "/assets/" in n)
-    ]
+    payload = [n for n in names if n.startswith("promptpotter/") and (not n.endswith(".py") or "/assets/" in n)]
     findings: list[str] = []
     with zipfile.ZipFile(wheel) as z:
         for name in payload:

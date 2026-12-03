@@ -14,17 +14,10 @@ from promptpotter.application.datasets.authored import (
     runnable_definition,
 )
 from promptpotter.application.datasets.loaders import held_bank
-from promptpotter.application.intelligence.hard_sample_sorter import (
-    build_hard_samples,
-    rank_hard_samples,
-)
+from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import experiment_outside_run, graded_scorer
-from promptpotter.application.scoring.closed_rounds import (
-    LineCells,
-    closed_rounds,
-    cycle_bank,
-)
+from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer, Grading
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
@@ -62,15 +55,8 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.archive_queries import (
-    OpenAt,
-    list_populations,
-    load_population,
-)
-from promptpotter.infrastructure.store.dataset_access import (
-    definition_version,
-    resolve_dataset,
-)
+from promptpotter.infrastructure.store.archive_queries import OpenAt, list_populations, load_population
+from promptpotter.infrastructure.store.dataset_access import definition_version, resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
@@ -132,22 +118,12 @@ def _span(
     )
 
 
-def _assemble(
-    described: ArchiveEntry,
-    filed: FiledAnswer,
-    cell: GradedCell,
-    sid: int,
-) -> Cell:
+def _assemble(described: ArchiveEntry, filed: FiledAnswer, cell: GradedCell, sid: int) -> Cell:
     """Spans are READ-TIME assembly: outputs attribute through the outputs filed with the answer."""
     facts = cell.facts
     pd = facts.pipeline
     recorded = pd.wire()
-    variables = {
-        "id": sid,
-        "query": facts.query,
-        "ground_truth": facts.ground_truth or None,
-        "question": pd.question,
-    }
+    variables = {"id": sid, "query": facts.query, "ground_truth": facts.ground_truth or None, "question": pd.question}
     spans = [
         _span(node, call, pd, recorded, variables, list(filed.output_keys.get(node, ())))
         for node, call in described.node_configs
@@ -190,9 +166,7 @@ def open_cell(stores: Stores, answer: str) -> Cell:
     position = bank.position_of[filed.cell.sample_key]
     filed = stores.archive.whole(filed)
     # `Scorer.grade` reads no scale, so no connector's observation shape reaches it.
-    scorer = graded_scorer(
-        filed.grading, verifier_graded=bank.verifier_graded, two_valued_observations=frozenset()
-    )
+    scorer = graded_scorer(filed.grading, verifier_graded=bank.verifier_graded, two_valued_observations=frozenset())
     return _assemble(described, filed, scorer.grade(filed.cell), position)
 
 
@@ -201,9 +175,7 @@ def campaign_scope_cycle(stores: Stores, campaign_id: str) -> CycleHop:
     return stores.campaigns.live_cycle(stores.campaigns.campaign(campaign_id).root_hop)
 
 
-def _scope_cycle(
-    stores: Stores, scope: HeatmapScope, campaign_id: str | None, cycle_id: str | None
-) -> CycleHop | None:
+def _scope_cycle(stores: Stores, scope: HeatmapScope, campaign_id: str | None, cycle_id: str | None) -> CycleHop | None:
     if scope == "dataset":
         return None
     if scope == "campaign":
@@ -229,18 +201,13 @@ def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
 
 
 def _artifact_scope_store(
-    stores: Stores,
-    campaign_id: str | None,
-    cycle_id: str | None,
-    descend: CyclePath,
+    stores: Stores, campaign_id: str | None, cycle_id: str | None, descend: CyclePath
 ) -> tuple[Stores, str | None, str | None]:
     if not descend:
         return stores, campaign_id, cycle_id
     if not campaign_id or not cycle_id:
         raise BadRequestError("descend requires campaign_id and cycle_id (the root hop)")
-    leaf_store, leaf = resolve_cycle_path(
-        stores, (CycleHop(campaign_id=campaign_id, cycle_id=cycle_id), *descend)
-    )
+    leaf_store, leaf = resolve_cycle_path(stores, (CycleHop(campaign_id=campaign_id, cycle_id=cycle_id), *descend))
     return leaf_store, leaf.campaign_id, leaf.cycle_id
 
 
@@ -278,9 +245,7 @@ def cells_scope(
     descend: CyclePath,
     at: int | None,
 ) -> CellsScope:
-    art_store, art_campaign, art_cycle = _artifact_scope_store(
-        stores, campaign_id, cycle_id, descend
-    )
+    art_store, art_campaign, art_cycle = _artifact_scope_store(stores, campaign_id, cycle_id, descend)
     if at is not None and scope != "cycle":
         raise BadRequestError("at replays one cycle's ledger: it needs scope=cycle and its ids")
     hop = _scope_cycle(art_store, scope, art_campaign, art_cycle)
@@ -299,9 +264,7 @@ def _drawn_rows(cells: CellsScope, drawn: PartitionRecord, slots: list[int]) -> 
     return rows
 
 
-def cycle_hard_samples(
-    stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig
-) -> HardSamples:
+def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig) -> HardSamples:
     """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's
     level series was read on, re-fit. It resolves nothing: the caller hands the closed rounds and
     config it already holds."""
@@ -311,15 +274,7 @@ def cycle_hard_samples(
     bank = cycle_bank(stores, hop) if rounds else Bank.of(())
     series = stores.campaigns.standing_rounds(hop, moment=None).level_series
     stamp = None if series is None else series.stamp
-    judging = (
-        None
-        if stamp is None or stamp.cold
-        else restamped(
-            stores.ruler,
-            stamp,
-            n_min=knobs.elimination_n_min,
-        )
-    )
+    judging = None if stamp is None or stamp.cold else restamped(stores.ruler, stamp, n_min=knobs.elimination_n_min)
     cells = NO_CELLS
     for rr in rounds:
         cells = cells.merged(rr.results)
@@ -345,31 +300,14 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scorer: Scorer, n_min: 
             if key in bank.position_of
         ]
         # No election reads this scale, so it judges no one.
-        judging = judging_ruler(
-            stores.ruler,
-            scope,
-            reach,
-            (),
-            objective_id=scorer.id,
-            n_min=n_min,
-        )
-        return build_hard_samples(
-            observations,
-            judging.ruler,
-            frontier=None,
-            slots=bank.position_of,
-            cycle_id=None,
-        )
+        judging = judging_ruler(stores.ruler, scope, reach, (), objective_id=scorer.id, n_min=n_min)
+        return build_hard_samples(observations, judging.ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
     key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, n_min)
     return derived(key, sig=reach.version, compute=build)
 
 
-def _trim_unmeasured(
-    order: list[int],
-    measured: set[int],
-    cap: int | None,
-) -> list[int]:
+def _trim_unmeasured(order: list[int], measured: set[int], cap: int | None) -> list[int]:
     if cap is None:
         return list(order)
     kept_unmeasured = 0
@@ -396,9 +334,7 @@ class _LeaderboardPage:
     scorer: Scorer
 
 
-def _selected(
-    view: HardSamples, members: Collection[int], max_unmeasured: int | None, limit: int
-) -> list[int]:
+def _selected(view: HardSamples, members: Collection[int], max_unmeasured: int | None, limit: int) -> list[int]:
     in_view = [view.positions[k] for k in view.ranked_keys if view.positions[k] in members]
     selection = in_view + sorted(set(members).difference(in_view))
     return _trim_unmeasured(selection, set(in_view), max_unmeasured)[:limit]
@@ -422,20 +358,13 @@ class LogUnder(NamedTuple):
         scorer = graded_scorer(
             Grading(scoring=config.scoring, judges=config.judges),
             verifier_graded=bank.verifier_graded,
-            two_valued_observations=read.owner.two_valued_observations(
-                experiment_outside_run(stores, read)
-            ),
+            two_valued_observations=read.owner.two_valued_observations(experiment_outside_run(stores, read)),
         )
         return cls(bank, scorer, config)
 
 
 def _leaderboard_page(
-    cells: CellsScope,
-    under: LogUnder,
-    *,
-    limit: int,
-    max_unmeasured: int | None,
-    order: HardSampleOrder | None,
+    cells: CellsScope, under: LogUnder, *, limit: int, max_unmeasured: int | None, order: HardSampleOrder | None
 ) -> _LeaderboardPage:
     """*Measured* is a GRADED cell in this scope, never a δ entry, which forks inherit."""
     art_store, hop = cells.art_store, cells.hop
@@ -475,11 +404,7 @@ def _leaderboard_page(
 
 
 def _cycle_cells(
-    stores: Stores,
-    hop: CycleHop,
-    scorer: Scorer,
-    wanted: Mapping[str, int],
-    at: int | None,
+    stores: Stores, hop: CycleHop, scorer: Scorer, wanted: Mapping[str, int], at: int | None
 ) -> ScopeCells:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is
     served once. The headline is the latest election's `ended_on`, a dataset scope's every column."""
@@ -505,25 +430,16 @@ def _cycle_cells(
             candidates[individual_id] = column.model_copy(update={"live": column.live or live})
             continue
         candidates[individual_id] = CellCandidate(
-            key=key,
-            label=str(label),
-            candidate_id=individual_id,
-            round=round_no,
-            cycle_id=hop.cycle_id,
-            live=live,
+            key=key, label=str(label), candidate_id=individual_id, round=round_no, cycle_id=hop.cycle_id, live=live
         )
         sheet = line.sheet(individual_id)
         cells.extend(
-            (_row_cell(cell, key=key, position=wanted[cell.key]), cell)
-            for cell in sheet
-            if cell.key in wanted
+            (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
         )
     return list(candidates.values()), cells, headline
 
 
-def _dataset_cells(
-    stores: Stores, scorer: Scorer, bank: Bank, wanted: Mapping[str, int]
-) -> ScopeCells:
+def _dataset_cells(stores: Stores, scorer: Scorer, bank: Bank, wanted: Mapping[str, int]) -> ScopeCells:
     """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``."""
     archive = stores.archive
     sigs = archive.cell_signatures()
@@ -545,17 +461,9 @@ def _dataset_cells(
             )
             if not sheet:
                 continue
-            candidates.append(
-                CellCandidate(
-                    key=key,
-                    label=f"{entry.name} {key[:8]}",
-                    created_at=entry.created_at,
-                )
-            )
+            candidates.append(CellCandidate(key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at))
             cells.extend(
-                (_row_cell(cell, key=key, position=wanted[cell.key]), cell)
-                for cell in sheet
-                if cell.key in wanted
+                (_row_cell(cell, key=key, position=wanted[cell.key]), cell) for cell in sheet if cell.key in wanted
             )
     return candidates, cells, None
 
@@ -611,9 +519,7 @@ def measurement_log(
     def _item(sid: int) -> DatasetItem:
         rows = by_sample.get(sid, [])
         level, n = _level(rows, page.scorer)
-        headline = [
-            c.fitness for c, _ in rows if c.fitness is not None and spread_of in (None, c.candidate)
-        ]
+        headline = [c.fitness for c, _ in rows if c.fitness is not None and spread_of in (None, c.candidate)]
         sample = shown[sid]
         on_ruler = page.view.difficulty(sample.key)
         return DatasetItem(

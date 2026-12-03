@@ -50,8 +50,7 @@ class NodeBlock(FrozenModel):
     output: NodeOutput
     timestamp: str
     config: dict[str, Any] = Field(
-        description="The config the call ASKED for — the only place a model's routing suffix "
-        "survives."
+        description="The config the call ASKED for — the only place a model's routing suffix survives."
     )
     model: str | None = Field(
         description="The provider's echo of the model that answered, which a gateway returns "
@@ -80,9 +79,7 @@ class RoundAudit(StrictModel):
     """One round's audit twin: each optimizer node's call in firing order, and the warnings the round raised."""
 
     round: int
-    started_at: str | None = Field(
-        description="Null where the calls landed before the round's entry."
-    )
+    started_at: str | None = Field(description="Null where the calls landed before the round's entry.")
     finished_at: str | None = Field(description="Null until the round closes.")
     nodes: dict[str, NodeBlock]
     warnings: list[RoundWarningRecord] = Field(
@@ -102,16 +99,12 @@ def build_node_block(record: LLMCallRecord) -> NodeBlock:
             messages=[] if rendered else payload.get("messages") or [],
         ),
         output=NodeOutput(
-            response=payload.get("response"),
-            reasoning=payload.get("reasoning") or None,
-            error=payload.get("error"),
+            response=payload.get("response"), reasoning=payload.get("reasoning") or None, error=payload.get("error")
         ),
         timestamp=record.timestamp,
         config=config,
         model=payload.get("model"),
-        asked_model=asked
-        if isinstance(asked := config.get("model"), str)
-        else payload.get("model") or "",
+        asked_model=asked if isinstance(asked := config.get("model"), str) else payload.get("model") or "",
         usage=usage,
         tokens_total=None if usage is None else usage.total,
         # A replay's counts are the banked call's: a share of them is a discount this run never got.

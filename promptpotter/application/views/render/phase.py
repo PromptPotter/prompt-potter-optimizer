@@ -29,13 +29,7 @@ from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.origin_panel import ROUND_ADVANCE_INFO, OverlapReading, StallEffect
 from promptpotter.domain.paired_reading import CoverageState, Estimate, ReadPair, level_text
-from promptpotter.domain.phases import (
-    STOP_REASON_INFO,
-    PauseCause,
-    StopOutcome,
-    StopReason,
-    stop_said,
-)
+from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.results_health import health_reading, origin_said
@@ -79,9 +73,7 @@ def stop_next_lines(stop_reason: StopReason) -> list[str]:
     return [*([f"next: {info.next_step}"] if info.next_step else []), *acts_line(info.next_acts)]
 
 
-def stop_lines(
-    stop_reason: StopReason, *, detail: str, cause: PauseCause | None = None
-) -> list[str]:
+def stop_lines(stop_reason: StopReason, *, detail: str, cause: PauseCause | None = None) -> list[str]:
     """A stop at every surface that names one: its outcome, ``stop_said``, then ``stop_next_lines``."""
     said = stop_said(stop_reason, cause=cause, detail=detail)
     outcome = STOP_REASON_INFO[stop_reason].outcome
@@ -120,11 +112,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     election = round_result.election
     if election is not None and isinstance(pair := election.deciding_pair, ReadPair):
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
-        verdict = (
-            "clears 0"
-            if pair.headline.separated
-            else f"{YELLOW}spans 0 — not separated from the parent{RESET}"
-        )
+        verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the parent{RESET}"
         lines.append(
             f"decided on {fmt_coverage(pair.coverage)}"
             + (", stopped before covering its parent's cells" if stop else "")
@@ -137,10 +125,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     return lines
 
 
-def render_round_stats(
-    round_result: RoundClosedRecord,
-    unit: MeasuredUnit = "sample",
-) -> str:
+def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit = "sample") -> str:
     lines: list[str] = []
     fold = round_result.fold
     fitness = fold_fitness_text(fold)
@@ -186,9 +171,7 @@ def render_round_stats(
     if fold is not None and fold.degraded and fold.walked:
         lines.append(_node_line(f"Degradation: {fold.degraded / fold.walked:.0%}"))
     if fold is not None and (recall := fold.recall_at):
-        lines.append(
-            _node_line("Recall: " + " ".join(f"top-{k}={share:.0%}" for k, share in recall.items()))
-        )
+        lines.append(_node_line("Recall: " + " ".join(f"top-{k}={share:.0%}" for k, share in recall.items())))
     if fold is not None and (fields := fold.field_accuracy):
         lines.append(_node_line(fmt_field_accuracy(fields)))
     return "\n".join(lines)
@@ -207,9 +190,7 @@ def render_round_block(served: ServedRound) -> list[str]:
     and its promotion's hold."""
     facts = served.optimizer_facts
     lines = [f"{f.label}: {f.text}" for f in facts if f.kind == "stat"]
-    lines += [
-        f"{f.label}: {line}" for f in facts if f.kind == "note" for line in f.text.splitlines()
-    ]
+    lines += [f"{f.label}: {line}" for f in facts if f.kind == "note" for line in f.text.splitlines()]
     if (held := served.hold_up) is not None:
         lines.append(held_up_line(held))
     return [_node_line(line) for line in lines]
@@ -269,14 +250,10 @@ def render_completion(
         fields.append(f"Cycle ID     {result.final.cycle_id}")
 
     wrapped = [
-        line
-        for field in fields
-        for line in textwrap.wrap(field, width=BOX_WIDTH - 4, subsequent_indent=" " * 13)
+        line for field in fields for line in textwrap.wrap(field, width=BOX_WIDTH - 4, subsequent_indent=" " * 13)
     ]
     out = ["", _dbox_block(title, *wrapped)]
-    if overlay_block := render_pipeline_overlay(
-        result.final.result_pipeline_params, pipeline_schema
-    ):
+    if overlay_block := render_pipeline_overlay(result.final.result_pipeline_params, pipeline_schema):
         out.append("")
         out.append(overlay_block)
     if campaign_dir is not None:
@@ -284,8 +261,7 @@ def render_completion(
             "",
             f"Directory: {campaign_dir}",
             "  campaign.json          — manifest",
-            f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds"
-            " + readout.log",
+            f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
         ]
     return "\n".join(out)
 
@@ -305,9 +281,7 @@ def render_cycle_final(final: CycleFinal, clocks: RoundClocks) -> list[str]:
 
     phases = sorted(clock.phase_s.items(), key=lambda kv: -kv[1])
     # `None` (no fresh cell measured) and 0.0 are opposite readings.
-    unworked = (
-        "no fresh cell measured" if clock.unworked_s is None else duration_words(clock.unworked_s)
-    )
+    unworked = "no fresh cell measured" if clock.unworked_s is None else duration_words(clock.unworked_s)
     lines = [
         f"rounds_to_separable {rounds(clocks.rounds_to_separable)} · rounds_to_improved (a new "
         f"best selected, no interval) {rounds(clocks.rounds_to_improved)}",

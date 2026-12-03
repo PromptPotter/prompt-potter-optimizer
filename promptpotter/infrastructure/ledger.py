@@ -43,9 +43,7 @@ class CycleEventLog:
         index = LedgerIndex.of(self.path)
         # The offset is the record's LINE, as the index counts it, another writer's lines included.
         landed = self._log.append(*records).each()
-        return [
-            index.land(raw, at, record) for (raw, at), record in zip(landed, records, strict=True)
-        ][-1]
+        return [index.land(raw, at, record) for (raw, at), record in zip(landed, records, strict=True)][-1]
 
     @property
     def next_offset(self) -> int:

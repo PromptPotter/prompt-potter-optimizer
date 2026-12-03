@@ -94,9 +94,7 @@ def account_dirs(projects_root: Path) -> list[WorkspaceDir]:
     """A CROSS-tenant read, so it takes the projects root: a tenant-scoped `Stores` cannot name another tenant's dir."""
     if not projects_root.is_dir():
         return []
-    return sorted(
-        WorkspaceDir(child) for child in projects_root.iterdir() if (child / USER_FILE).is_file()
-    )
+    return sorted(WorkspaceDir(child) for child in projects_root.iterdir() if (child / USER_FILE).is_file())
 
 
 def count_accounts(projects_root: Path) -> int:

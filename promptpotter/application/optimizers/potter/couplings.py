@@ -50,10 +50,7 @@ POBB = (
         severity="refused",
         predicate=lambda _c, k, _d, s: (
             k.row_choice == "informative"
-            and not (
-                isinstance(election := s.knobs(s.selector.name), ElectionKnobs)
-                and election.vote == "overlap"
-            )
+            and not (isinstance(election := s.knobs(s.selector.name), ElectionKnobs) and election.vote == "overlap")
         ),
     ),
     Coupling(
@@ -61,8 +58,7 @@ POBB = (
         knobs=("refit", "row_choice"),
         relation="refit is the θ row_choice=informative chooses rows on.",
         consequence=(
-            "refit is set off the manifest's value, but row_choice=random chooses no row, so the "
-            "setting is inert."
+            "refit is set off the manifest's value, but row_choice=random chooses no row, so the setting is inert."
         ),
         severity="inert",
         predicate=lambda _c, k, d, _s: k.row_choice == "random" and k.refit != d.refit,
@@ -77,12 +73,8 @@ _READ_ON = {"l1_patience": "fires_l2", "l2_patience": "fires_l3", "l3_patience":
 assert set(_READ_ON) == set(EscalationKnobs.model_fields) - {"escalation_ladder"}, "a rung unread"
 
 
-def _unread(
-    knob: str, rung: str
-) -> Callable[[object, EscalationKnobs, EscalationKnobs, object], bool]:
-    return lambda _c, k, d, _s: (
-        not getattr(k.escalation_ladder, rung) and getattr(k, knob) != getattr(d, knob)
-    )
+def _unread(knob: str, rung: str) -> Callable[[object, EscalationKnobs, EscalationKnobs, object], bool]:
+    return lambda _c, k, d, _s: not getattr(k.escalation_ladder, rung) and getattr(k, knob) != getattr(d, knob)
 
 
 LADDER = tuple(

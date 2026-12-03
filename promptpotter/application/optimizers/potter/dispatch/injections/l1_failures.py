@@ -23,9 +23,7 @@ from promptpotter.domain.pipeline_schema import ParamKind
 from promptpotter.domain.validators import ValidatorOutcome
 
 # Closed vocabularies, safe in an UNFENCED panel; any other LLM-authored value reports its size.
-_PLAIN_EVIDENCE_VALUES = NODE_LAYOUTS["l1_generate"].possible | frozenset(
-    OptimizerPromptTemplate.RENDER_ORDER
-)
+_PLAIN_EVIDENCE_VALUES = NODE_LAYOUTS["l1_generate"].possible | frozenset(OptimizerPromptTemplate.RENDER_ORDER)
 # A key of these kinds is a lever L1 turns by picking a value; a free-text key is a prompt edit.
 _PLAIN_PARAM_KINDS: frozenset[ParamKind] = frozenset({"model", "enum", "number", "bool"})
 
@@ -125,9 +123,7 @@ def _guard_evidence(evidence: dict[str, Any]) -> str:
     for key, value in evidence.items():
         items = list(value) if isinstance(value, list | tuple) else [value]
         if all(
-            isinstance(v, bool | int | float)
-            or (isinstance(v, str) and v in _PLAIN_EVIDENCE_VALUES)
-            for v in items
+            isinstance(v, bool | int | float) or (isinstance(v, str) and v in _PLAIN_EVIDENCE_VALUES) for v in items
         ):
             parts.append(f"{key}: {', '.join(str(v) for v in items)}")
         else:
@@ -162,10 +158,7 @@ def _r_guard_breaches(b: PotterView) -> list[Item]:
 
 def _format_runtime_failure_lines(rf: RuntimeFailure, keys: set[str]) -> list[str]:
     rate_pct = round(float(rf.degraded_rate) * 100)
-    head = (
-        f"    [owner={rf.owner.value}] {rf.dominant_warning} — {rate_pct}% degraded on "
-        f"{rf.total_scored}"
-    )
+    head = f"    [owner={rf.owner.value}] {rf.dominant_warning} — {rate_pct}% degraded on {rf.total_scored}"
     # The provider is the operator's lever, never L1's: shown only where the operator owns the fix.
     shown = keys | {"provider"} if rf.owner is NurseOwner.OPERATOR else keys
     observed = rf.observed.node(rf.node).laid_keys() if rf.node else {}
@@ -173,19 +166,12 @@ def _format_runtime_failure_lines(rf: RuntimeFailure, keys: set[str]) -> list[st
     return [head, f"      cfg: {', '.join(cfg_parts)}"] if cfg_parts else [head]
 
 
-def _format_runtime_failure_group(
-    rfs: list[RuntimeFailure], writable: dict[str, set[str]]
-) -> list[str]:
+def _format_runtime_failure_group(rfs: list[RuntimeFailure], writable: dict[str, set[str]]) -> list[str]:
     """N failures on one backend across a varying param axis are ONE discovery, collapsed to one line."""
     clusters: dict[tuple[str | None, str, str, str], list[RuntimeFailure]] = defaultdict(list)
     for rf in rfs:
         call = rf.observed.node(rf.node) if rf.node else NodeCall()
-        key = (
-            rf.node,
-            rf.dominant_warning,
-            call.provider or "",
-            call.model or "",
-        )
+        key = (rf.node, rf.dominant_warning, call.provider or "", call.model or "")
         clusters[key].append(rf)
 
     out: list[str] = []

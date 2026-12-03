@@ -6,11 +6,7 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, Typ
 
 from pydantic import ConfigDict, Field, model_validator
 
-from promptpotter.domain.failures import (
-    RuntimeFailure,
-    ValidationFailure,
-    fatal_validation_failures,
-)
+from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -51,8 +47,7 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "invalid": ArmEndInfo(
             "invalid",
             "danger",
-            "Refused before its first cell: its own validation failed fatally, so nothing was"
-            " measured.",
+            "Refused before its first cell: its own validation failed fatally, so nothing was measured.",
         ),
         "skipped": ArmEndInfo("skipped", "quiet", "An operator cut it short."),
         "broken": ArmEndInfo(
@@ -70,8 +65,7 @@ ARM_END_INFO: Worded[ArmEnd, ArmEndInfo] = Worded(
         "eliminated": ArmEndInfo(
             "eliminated",
             "quiet",
-            "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the"
-            " idea.",
+            "The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.",
         ),
         "locked_in": ArmEndInfo(
             "locked in", "quiet", "The optimizer's eliminator stopped it far enough ahead to call."
@@ -96,9 +90,7 @@ class ArmPosition(FrozenModel):
         return candidate_label(self.round, self.idx)
 
 
-def arm_key(
-    individual: OptSearchPoint, failures: Iterable[ValidationFailure], round_num: int, idx: int
-) -> ArmKey:
+def arm_key(individual: OptSearchPoint, failures: Iterable[ValidationFailure], round_num: int, idx: int) -> ArmKey:
     """A refused proposal is keyed by its POSITION: its content is often its parent's or a sibling's."""
     if fatal_validation_failures(failures):
         return ArmKey(stable_hash([round_num, idx, individual.id]))
@@ -261,9 +253,7 @@ class Cut(_Walked):
     @model_validator(mode="after")
     def _invalid_carries_no_reason(self) -> Self:
         if (self.reason is None) != self.invalid:
-            raise ValueError(
-                "a cut names a reason exactly where its own validation did not refuse it"
-            )
+            raise ValueError("a cut names a reason exactly where its own validation did not refuse it")
         return self
 
     @property
@@ -280,12 +270,12 @@ class Measured(_Walked):
 Concluded = Cut | Measured
 ArmState = Annotated[Proposed | Measuring | Cut | Measured, Field(discriminator="state")]
 
-assert {r.model_fields["kind"].default for r in get_args(get_args(CutReason)[0])} | {
-    "invalid"
-} == set(get_args(CutKind)), "CutKind is the cut reasons' discriminators and `invalid`"
-assert {a.model_fields["state"].default for a in get_args(get_args(ArmState)[0])} == set(
-    get_args(ArmStateKind)
-), "ArmStateKind is the arm states' discriminators"
+assert {r.model_fields["kind"].default for r in get_args(get_args(CutReason)[0])} | {"invalid"} == set(
+    get_args(CutKind)
+), "CutKind is the cut reasons' discriminators and `invalid`"
+assert {a.model_fields["state"].default for a in get_args(get_args(ArmState)[0])} == set(get_args(ArmStateKind)), (
+    "ArmStateKind is the arm states' discriminators"
+)
 
 
 def arm_end(arm: ArmState) -> ArmEnd | None:
@@ -340,9 +330,7 @@ class PointContext:
     demo: Sequence[Sample]
 
     def job(self, individual: OptSearchPoint) -> JobSearchPoint:
-        return individual.to_job_search_point(
-            schema=self.schema, framing=self.framing, demo=self.demo
-        )
+        return individual.to_job_search_point(schema=self.schema, framing=self.framing, demo=self.demo)
 
     def measured(self, arm: Concluded) -> JobSearchPoint:
         sp = self.job(arm.individual)

@@ -45,11 +45,7 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
                 "round(s) counterfactual. Fork at each departure to carry the rest forward:"
             ]
             for d in report.divergences:
-                alt = (
-                    f" → would stand on {d.alternative_candidate_id}"
-                    if d.alternative_candidate_id
-                    else ""
-                )
+                alt = f" → would stand on {d.alternative_candidate_id}" if d.alternative_candidate_id else ""
                 lines.append(f"  {d.cycle_id}::r{d.round}{alt}")
             lines.append(
                 f"  ({len(report.mismatches)} decision(s) re-derived differently up to those points; "
@@ -57,8 +53,7 @@ async def cmd_ab(args: argparse.Namespace) -> CommandResult:
                 "have happened.)"
             )
             lines += [
-                f"    round {d.round_num} [{d.kind}]: recorded={d.recorded_outcome!r} "
-                f"→ current={d.current_outcome!r}"
+                f"    round {d.round_num} [{d.kind}]: recorded={d.recorded_outcome!r} → current={d.current_outcome!r}"
                 for d in report.mismatches
             ]
             human = "\n".join(lines)
@@ -78,9 +73,7 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> graded", graded)
-    return CommandResult(
-        data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said_text(score.said)}"
-    )
+    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said_text(score.said)}")
 
 
 async def cmd_verify(args: argparse.Namespace) -> CommandResult:
@@ -92,11 +85,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
             "`candidate:<campaign>/<cycle>/r<round>/<candidate_id>[;in=<c::y~…>]`."
         )
     stores = local_stores(args.root, tenant=args.tenant)
-    fields = {
-        **given_fields(args, VerifyCandidatePayload),
-        **spec.command_fields,
-        "candidate_id": spec.candidate_id,
-    }
+    fields = {**given_fields(args, VerifyCandidatePayload), **spec.command_fields, "candidate_id": spec.candidate_id}
     payload = OperatorInputError.validating(VerifyCandidatePayload, fields)
     call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(stores)

@@ -11,24 +11,12 @@ from typing import Any, Unpack
 
 from pydantic import BaseModel
 
-from promptpotter.domain.campaign import (
-    Campaign,
-    CampaignCycle,
-    CampaignEdit,
-    Group,
-    LifecycleFilter,
-)
+from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, Group, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
-from promptpotter.domain.cycle_paths import (
-    CycleDir,
-    CycleHop,
-    CyclePath,
-    Subject,
-    WorkspaceDir,
-)
+from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir
 from promptpotter.domain.cycle_state import (
     ARM_ACTS,
     CAMPAIGN_REPLAYS_METERED,
@@ -55,20 +43,11 @@ from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.error import ErrorRecord
-from promptpotter.domain.records.lineage import (
-    ArmAct,
-    ArmActRecord,
-    CycleMintedRecord,
-    CycleSupersededRecord,
-)
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleSupersededRecord
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord, claim_id
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
-from promptpotter.domain.records.run_wiring import (
-    PipelineRead,
-    ResolvedRunRecord,
-    ScoringLockedRecord,
-)
+from promptpotter.domain.records.run_wiring import PipelineRead, ResolvedRunRecord, ScoringLockedRecord
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CeilingMeter
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure import producer_lock
@@ -114,19 +93,9 @@ from promptpotter.infrastructure.store.read_model import (
     successor_of,
     supersede_line,
 )
-from promptpotter.infrastructure.store.session_pointer import (
-    clear_active_pointer,
-    read_active_pointer,
-    swap_pointer,
-)
+from promptpotter.infrastructure.store.session_pointer import clear_active_pointer, read_active_pointer, swap_pointer
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.errors import (
-    BadRequestError,
-    ConflictError,
-    FileKind,
-    FileUnreadableError,
-    NotFoundError,
-)
+from promptpotter.shared.errors import BadRequestError, ConflictError, FileKind, FileUnreadableError, NotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -208,9 +177,7 @@ class CampaignStore:
         detail = "run boundary" if sparing is None else "the launch"
         self._commands.void(self.subject(hop), f"{detail} of {hop.cycle_id}", sparing=sparing)
 
-    def declare_stop(
-        self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None
-    ) -> None:
+    def declare_stop(self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None) -> None:
         """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
         # Error first, so no reader finds the ending without it.
         self.append(hop, *([] if error is None else [error]), stop)
@@ -290,11 +257,7 @@ class CampaignStore:
 
     def read[V, L](self, hop: CycleHop, line: Line[V, L], *, moment: Moment | None = None) -> L:
         """THE keyed read of a line at *hop*: the ledgers answering are the line's own scope's."""
-        at = (
-            self.campaign_root_dir(hop.campaign_id)
-            if line.over.of_campaign
-            else self.cycle_dir(hop)
-        )
+        at = self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
         return read_line(at, line, moment=moment)
 
     def append(self, hop: CycleHop, *records: CycleRecord) -> int | None:
@@ -306,10 +269,7 @@ class CampaignStore:
         return append_record(
             *records,
             on=cycle_dir,
-            projecting=(
-                CycleIndexProjection(self, hop),
-                *((DashboardCheckout(cycle_dir),) if phase else ()),
-            ),
+            projecting=(CycleIndexProjection(self, hop), *((DashboardCheckout(cycle_dir),) if phase else ())),
         )
 
     def _read_declared[M: (Campaign, Group)](self, path: Path, model: type[M]) -> M | None:
@@ -343,20 +303,13 @@ class CampaignStore:
         root = campaigns_root_dir_for(self._base_dir)
         if not root.exists():
             return []
-        return sorted(
-            p
-            for p in root.iterdir()
-            if self._reached(p.name) and CampaignLayout(p).manifest.is_file()
-        )
+        return sorted(p for p in root.iterdir() if self._reached(p.name) and CampaignLayout(p).manifest.is_file())
 
     def campaign_cycle_dirs(self, campaign_id: str) -> list[Path]:
         return campaign_cycle_dirs(self.campaign_root_dir(campaign_id))
 
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
-        return [
-            CycleHop(campaign_id=campaign_id, cycle_id=d.name)
-            for d in self.campaign_cycle_dirs(campaign_id)
-        ]
+        return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Budget:
         """Each bill filed under the campaign, a deleted cycle's too (`Money.filed`); each cycle's
@@ -379,9 +332,7 @@ class CampaignStore:
         held = self._charges.held_on(root)
         return money_on(self._charges.path).filings_under(held).metered[meter]
 
-    def spend(
-        self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None
-    ) -> LedgerSpend:
+    def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
         after the ledger: a send's bill is booked before its line lands."""
         spans = self.read(hop, line, moment=moment)
@@ -395,8 +346,7 @@ class CampaignStore:
         path = self._manifest_path(campaign.campaign_id)
         if path.exists():
             raise ConflictError(
-                f"campaign {campaign.campaign_id} exists; a mint never re-roots it",
-                code="campaign_exists",
+                f"campaign {campaign.campaign_id} exists; a mint never re-roots it", code="campaign_exists"
             )
         make_dirs(path.parent)
         write_json(path, campaign.model_dump(mode="json"))
@@ -414,8 +364,7 @@ class CampaignStore:
         lock = take_lock(path.with_name(write_lock_name(path.name)), wait_s=0)
         if lock is None:
             raise ConflictError(
-                f"another act is minting arms of head-to-head {group_id}; nothing was minted, so "
-                "retry once it ends",
+                f"another act is minting arms of head-to-head {group_id}; nothing was minted, so retry once it ends",
                 code="head_to_head_busy",
             )
         try:
@@ -431,9 +380,7 @@ class CampaignStore:
         loses neither."""
         path = self._manifest_path(campaign_id)
         with write_lock(path):
-            write_json(
-                path, self.campaign(campaign_id).model_copy(update=changes).model_dump(mode="json")
-            )
+            write_json(path, self.campaign(campaign_id).model_copy(update=changes).model_dump(mode="json"))
 
     def list_campaign_ids(self) -> list[str]:
         return sorted(p.name for p in self.iter_campaign_dirs())
@@ -445,10 +392,7 @@ class CampaignStore:
         return sorted({dataset_of_campaign_id(cid) for cid in held})
 
     def list_campaigns(
-        self,
-        dataset_name: str | None = None,
-        *,
-        lifecycle: LifecycleFilter = "active",
+        self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active"
     ) -> list[Campaign]:
         out: list[Campaign] = []
         for cid in self.list_campaign_ids():
@@ -518,18 +462,10 @@ class CampaignStore:
             self,
             self.campaign_cycle_hops(campaign_id),
             subject=Subject(campaign_id),
-            replays_metered=read_line(
-                self.campaign_root_dir(campaign_id), CAMPAIGN_REPLAYS_METERED
-            ),
+            replays_metered=read_line(self.campaign_root_dir(campaign_id), CAMPAIGN_REPLAYS_METERED),
         )
 
-    def delete_campaign(
-        self,
-        campaign_id: str,
-        *,
-        keep_results: bool,
-        inner_sandbox_root: Path | None = None,
-    ) -> bool:
+    def delete_campaign(self, campaign_id: str, *, keep_results: bool, inner_sandbox_root: Path | None = None) -> bool:
         """Its spend banked, its pointer and sandboxes gone, then its tree; a keepsake's tree stays
         for its owner to strip (`data_root.py::strip_to_keepsake`)."""
         campaign_dir = self.campaign_root_dir(campaign_id)
@@ -608,8 +544,7 @@ class CampaignStore:
         if last is None or after_round > last:
             held = "none" if last is None else f"0..{last}"
             raise BadRequestError(
-                f"round {after_round} is not one the ledger completed: its completed rounds are "
-                f"{held}",
+                f"round {after_round} is not one the ledger completed: its completed rounds are {held}",
                 next_acts=(NextAct(kind=CommandKind.START_RUN),),
             )
         return after_round + 1
@@ -624,9 +559,7 @@ class CampaignStore:
 
     def read_export(self, hop: CycleHop) -> PromptExport | None:
         """An export this build does not read is refused as one, by its path."""
-        return read_file(
-            self.layout(hop).export, lambda raw: parse_prompt_export(raw.decode()), FileKind.EXPORT
-        )
+        return read_file(self.layout(hop).export, lambda raw: parse_prompt_export(raw.decode()), FileKind.EXPORT)
 
     def line(self, hop: CycleHop, *, moment: Moment | None = None) -> list[CycleHop]:
         """The supersede chain from *hop*; *moment* walks it as it stood then."""
@@ -636,9 +569,7 @@ class CampaignStore:
     def line_to(self, hop: CycleHop) -> list[CycleHop]:
         """The supersede chain ending at *hop*, oldest first: `line` walked back."""
         out = [hop]
-        while (index := self.load(out[0], moment=None)) is not None and (
-            parent := index.parent_cycle_id
-        ) is not None:
+        while (index := self.load(out[0], moment=None)) is not None and (parent := index.parent_cycle_id) is not None:
             up = CycleHop(campaign_id=hop.campaign_id, cycle_id=parent)
             if successor_of(self.cycle_dir(up)) != out[0].cycle_id:
                 break
@@ -683,9 +614,7 @@ class CampaignStore:
         return [
             fork
             for fork, index in self.campaign_cycles(hop.campaign_id)
-            if index.parent_cycle_id == root_id
-            and fork != active
-            and self._stub_deletion_blocked(fork) is None
+            if index.parent_cycle_id == root_id and fork != active and self._stub_deletion_blocked(fork) is None
         ]
 
     def try_delete_stub_cycle(self, hop: CycleHop) -> tuple[bool, str]:
@@ -709,11 +638,7 @@ class CampaignStore:
         workspace = self.workspace
         index = self.load(hop, moment=None)
         parent_cycle_id = None if index is None else index.parent_cycle_id
-        parent = (
-            None
-            if parent_cycle_id is None
-            else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_cycle_id)
-        )
+        parent = None if parent_cycle_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_cycle_id)
         was_active = swap_pointer(workspace, hop, parent)
         try:
             deleted, reason = self.try_delete_stub_cycle(hop)
@@ -724,9 +649,7 @@ class CampaignStore:
             return False, str(exc)
         if not deleted and was_active:
             swap_pointer(workspace, parent, hop)
-            logger.info(
-                "Stub cleanup skipped for %s (%s); active pointer restored", hop.cycle_id, reason
-            )
+            logger.info("Stub cleanup skipped for %s (%s); active pointer restored", hop.cycle_id, reason)
         elif deleted:
             logger.info("Stub fork cleaned up: %s (parent=%s)", hop.cycle_id, parent_cycle_id)
         return deleted, reason
@@ -788,9 +711,7 @@ class CampaignStore:
 
     def armed_budget(self, at: CampaignCycle) -> Budget:
         """The axes an operator named: the campaign's money and its cycle's own."""
-        return self.read_campaign_ceiling(at.campaign).over(
-            self.read_standing_budget(at.hop).budget
-        )
+        return self.read_campaign_ceiling(at.campaign).over(self.read_standing_budget(at.hop).budget)
 
     def run_limits(self, at: CampaignCycle, *, offset: int | None = None) -> RunLimits | None:
         """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first
@@ -799,9 +720,7 @@ class CampaignStore:
         folded = self.read(at.hop, RUN_LIMITS, moment=moment)
         if folded is None:
             return None
-        return folded.model_copy(
-            update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))}
-        )
+        return folded.model_copy(update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))})
 
     def write_resolved_run(
         self,
@@ -823,9 +742,7 @@ class CampaignStore:
             moved_panel=doc if held is not None and doc not in (None, held) else None,
         )
         last = self.read(hop, RESOLVED_RUN)
-        if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(
-            exclude={"timestamp"}
-        ):
+        if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
             self.append(hop, record)
 
     def write_optimized_surface(self, hop: CycleHop, leaves: Sequence[ValueLeaf]) -> None:
@@ -841,8 +758,6 @@ class CampaignStore:
             group = by_delivery[delivery]
             caveat = " · may-not-arrive" if group[0].may_not_arrive else ""
             lines += ["", f"{delivery} — {group[0].visibility}{caveat}"]
-            lines += [
-                f"  {leaf.path} ({leaf.kind}){'' if leaf.mutable else ' PINNED'}" for leaf in group
-            ]
+            lines += [f"  {leaf.path} ({leaf.kind}){'' if leaf.mutable else ' PINNED'}" for leaf in group]
         lines.append("")
         write_text(self.layout(hop).optimized_surface, "\n".join(lines))
