@@ -1,7 +1,5 @@
 """The data root reaches its owner alone, whichever process makes it and under whatever umask."""
 
-from __future__ import annotations
-
 import os
 import stat
 import sys

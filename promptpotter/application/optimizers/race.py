@@ -2,8 +2,6 @@
 round of it raced the same way (`Test.decide`); a test differs only in its statistic, where it
 files its replayable record, its priors (`p_best`) and its lock-in (`paired_t`)."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from types import MappingProxyType

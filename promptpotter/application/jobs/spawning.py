@@ -1,8 +1,6 @@
 """A run's own process: started with its spec on stdin, and taken as started only once it says it
 holds its job, so a spawner gone before then leaves a job the sweep releases, never one held twice."""
 
-from __future__ import annotations
-
 import os
 import subprocess
 import sys

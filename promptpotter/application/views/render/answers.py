@@ -2,8 +2,6 @@
 row's params, its answer and its caller, and each keyword-only parameter is a flag of its verb.
 The host's install spend is said here too, the admin bot's own read."""
 
-from __future__ import annotations
-
 import shlex
 from pathlib import Path
 from typing import Any

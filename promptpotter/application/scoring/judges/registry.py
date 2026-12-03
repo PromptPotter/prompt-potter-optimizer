@@ -1,7 +1,5 @@
 """Never the package ``__init__``, which a config imports: a built-in pulls in the LLM clients."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 from functools import partial
 from typing import Any

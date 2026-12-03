@@ -1,8 +1,6 @@
 """What an L4 cell runs, in the outer's terms: each cell's optimizer as its chain, its levers and its
 measurement plan, never the application's selection of it."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property

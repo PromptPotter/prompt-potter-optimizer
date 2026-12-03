@@ -1,8 +1,6 @@
 """A planned head-to-head priced at $0: the archive's measured cell price and each arm's treatment's measured rounds,
 read through the config each arm's mint declares (`mint.py::arm_config`), so the price and the mint cannot part."""
 
-from __future__ import annotations
-
 import math
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Literal

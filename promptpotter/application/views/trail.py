@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.application.account import AccountTrail, Trail
 
 

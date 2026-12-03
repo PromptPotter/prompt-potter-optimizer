@@ -1,10 +1,9 @@
 """A table row names its code as ``module:attr`` so the table imports none of it; this imports it."""
 
-from __future__ import annotations
-
 import importlib
 import pkgutil
 import types
+from annotationlib import Format, get_annotations
 from functools import reduce
 
 
@@ -32,5 +31,4 @@ def returned(answer: object) -> object:
     imported for type-checking only."""
     if not isinstance(answer, types.FunctionType):
         raise TypeError(f"a row's callable is a function, not {answer!r}")
-    returns = answer.__annotations__.get("return")
-    return eval(returns, answer.__globals__) if isinstance(returns, str) else returns
+    return get_annotations(answer, format=Format.FORWARDREF).get("return")

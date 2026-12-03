@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import inspect
 import re
 from typing import Annotated, Any, get_origin

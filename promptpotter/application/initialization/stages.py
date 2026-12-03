@@ -1,8 +1,6 @@
 """A launch, one object through its stages: requested (`LaunchRequest`), admitted (its ``openings``),
 held (`HeldLaunch`), answered as one `Launched`: held here, detached to its own process, or queued."""
 
-from __future__ import annotations
-
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager

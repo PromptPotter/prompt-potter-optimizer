@@ -3,8 +3,6 @@ eliminator's `Decider.decide` hands its view to, off its knobs (`RowKnobs`) and 
 last fit (`FieldRead`), never a race's own copy (`candidate-elimination.md` § Who answers a
 block's calls)."""
 
-from __future__ import annotations
-
 import math
 import sys
 from collections.abc import Hashable, Mapping, Sequence

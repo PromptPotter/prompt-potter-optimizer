@@ -2,8 +2,6 @@
 lock is held; a cycle names its holder by the last `Hold` on its ledger, and its run's own hold is
 the cycle lock, the one hold a process outside the registry can take."""
 
-from __future__ import annotations
-
 from pathlib import Path
 from typing import NamedTuple
 

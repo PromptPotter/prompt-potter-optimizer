@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import dataclasses
 import enum
 import hashlib
@@ -10,6 +8,7 @@ import sys
 import textwrap
 import types
 import typing
+from annotationlib import Format, get_annotations
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -180,7 +179,7 @@ def _omitted_unset(model: type[BaseModel]) -> frozenset[str]:
 
 
 def _computed_return_type(model: type[BaseModel], name: str) -> typing.Any:
-    """``ComputedFieldInfo.return_type`` is undefined under ``from __future__ import annotations``."""
+    """``ComputedFieldInfo.return_type`` is undefined where the decorator ran before the type it names."""
     prop = getattr(model, name)
     fget = getattr(prop, "fget", None) or prop
     return typing.get_type_hints(fget).get("return", typing.Any)
@@ -315,12 +314,6 @@ class _Declared(typing.NamedTuple):
     row_type: typing.Any
 
 
-def _declared_type(module: str, name: str, annotation: object) -> typing.Any:
-    """The one annotation, evaluated alone: a module's TYPE_CHECKING-only names stay unread."""
-    holder = type(name, (), {"__annotations__": {name: annotation}, "__module__": module})
-    return typing.get_type_hints(holder)[name]
-
-
 def _key_members(key_type: object) -> set[object]:
     """Every member a key type admits, through aliases, unions and literals of enum members."""
     if isinstance(key_type, type) and issubclass(key_type, enum.Enum):
@@ -343,7 +336,8 @@ def _word_tables() -> list[_Declared]:
     for module, loaded in list(sys.modules.items()):
         if not module.startswith("promptpotter."):
             continue
-        for name, annotation in vars(loaded).get("__annotations__", {}).items():
+        # FORWARDREF: a module's TYPE_CHECKING-only names stay unread.
+        for name, annotation in get_annotations(loaded, format=Format.FORWARDREF).items():
             if isinstance(value := vars(loaded).get(name), Worded):
                 owners.setdefault(id(value), []).append((module, name, annotation))
     declared: list[_Declared] = []
@@ -353,7 +347,7 @@ def _word_tables() -> list[_Declared]:
             where = [f"{module}::{name}" for module, name, _ in found] or "no annotated binding"
             raise SystemExit(f"word table keyed {list(table)[:3]} is declared by {where}")
         ((module, name, annotation),) = found
-        key_type, row_type = typing.get_args(_declared_type(module, name, annotation))
+        key_type, row_type = typing.get_args(annotation)
         declared.append(_Declared(module, name, table, key_type, row_type))
     if len({d.name for d in declared}) != len(declared):
         raise SystemExit("two word tables share an exported name")
@@ -519,10 +513,7 @@ def _emit_record(record: type) -> str:
     hints = typing.get_type_hints(record, include_extras=not is_dataclass)
     if is_dataclass:
         hints = {f.name: hints[f.name] for f in dataclasses.fields(record)}
-    # `__optional_keys__` misses a `NotRequired` spelled under `from __future__ import annotations`.
-    optional = set(vars(record).get("__optional_keys__", ())) | {
-        name for name, hint in hints.items() if typing.get_origin(hint) is typing.NotRequired
-    }
+    optional = set(vars(record).get("__optional_keys__", ()))
     body_lines = [
         f"  {name}{'?' if name in optional else ''}: {_emit_type(hint)};"
         for name, hint in sorted(hints.items(), key=lambda item: item[0] in optional)

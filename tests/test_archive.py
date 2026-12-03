@@ -6,8 +6,6 @@ Owns `infrastructure/store/measurement_archive.py` and `archive_queries.py`,
 replay served to the wrong content, a paid row dropped, a fork that inherits the wrong origin.
 """
 
-from __future__ import annotations
-
 import asyncio
 import contextlib
 import dataclasses

@@ -5,8 +5,6 @@ matches nothing QUIETLY and the wheel serves an API with no dashboard. A missing
 hard error: build the webapp first, or say ``--no-webapp``.
 """
 
-from __future__ import annotations
-
 import argparse
 import re
 import shutil

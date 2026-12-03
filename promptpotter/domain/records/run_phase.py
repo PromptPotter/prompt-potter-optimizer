@@ -1,7 +1,5 @@
 """A phase's bracket and the runner's own declaration of the phase it is in."""
 
-from __future__ import annotations
-
 from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field

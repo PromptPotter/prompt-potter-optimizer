@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from asyncio import CancelledError
 from collections.abc import AsyncIterator, Awaitable, Iterator
 from contextlib import asynccontextmanager, contextmanager

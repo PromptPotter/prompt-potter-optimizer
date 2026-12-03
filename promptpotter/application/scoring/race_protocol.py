@@ -2,8 +2,6 @@
 `Decider.decide`, on a view of every live walk, answered by the stops it cuts and the calls it
 sends. The phase keeps one queue of the calls sent; the trigger names when it asks."""
 
-from __future__ import annotations
-
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol

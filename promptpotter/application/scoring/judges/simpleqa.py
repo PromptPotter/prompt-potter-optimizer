@@ -1,7 +1,5 @@
 """Upstream's rubrics: OpenAI SimpleQA (arXiv:2411.04368, MIT) and SealQA's variant (2506.01062)."""
 
-from __future__ import annotations
-
 import re
 
 from promptpotter.application.scoring.judges.call import absent, graded, judge_answer, judge_question

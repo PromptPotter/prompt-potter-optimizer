@@ -1,7 +1,5 @@
 """LEVI (arXiv 2605.09764): its node members."""
 
-from __future__ import annotations
-
 import math
 import random
 from collections.abc import Mapping, Sequence

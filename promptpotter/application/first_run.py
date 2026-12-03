@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pydantic import SecretStr
 
 from promptpotter.config.settings import ENV_FILE, settings

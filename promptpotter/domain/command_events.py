@@ -2,8 +2,6 @@
 ledger's, which keeps what happened. A command is its filing and the status events after it; its
 status is their fold by `COMMAND_TRANSITIONS`."""
 
-from __future__ import annotations
-
 from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
 

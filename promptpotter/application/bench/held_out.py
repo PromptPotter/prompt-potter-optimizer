@@ -1,8 +1,6 @@
 """The held-out passes that read a line: verify and round 0's noise floor, each a `line.py::one_pass`
 filed on its cycle's ledger; the line bench's verb is `commands/measuring.py`."""
 
-from __future__ import annotations
-
 import random
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING

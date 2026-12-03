@@ -6,8 +6,6 @@ partition and what reaches a scored prompt. Two things that differ answer as one
 scored on text it was never meant to carry.
 """
 
-from __future__ import annotations
-
 import ast
 import asyncio
 import contextlib

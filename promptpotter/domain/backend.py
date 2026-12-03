@@ -25,7 +25,7 @@ class ServedBackpressure(FrozenModel):
     resumes_in_s: float | None = Field(description="Seconds until the cooldown ends; 0 once it has.")
 
     @classmethod
-    def at(cls, held: BackpressureReading, now: float) -> "ServedBackpressure":
+    def at(cls, held: BackpressureReading, now: float) -> ServedBackpressure:
         return cls(
             at_once=held.at_once,
             detail=held.detail,

@@ -7,8 +7,6 @@ one execution is read at every retry budget (``retry_levels``), never summed acr
 its provider or database (``_failure``), never the prompt; the database rides ``DBLLMBENCH_DB_*``.
 """
 
-from __future__ import annotations
-
 import contextlib
 import json
 from collections.abc import Mapping
@@ -422,7 +420,7 @@ async def _in_process_run(
             try:
                 written = json.loads((work / "out.json").read_text(encoding="utf-8"))
                 return code, log, list(written["questions"][0]["dbs"][db]["results"])
-            except (OSError, ValueError, KeyError, IndexError, TypeError):
+            except OSError, ValueError, KeyError, IndexError, TypeError:
                 return code, log, []
 
         (code, log, records), usage = await container_send(

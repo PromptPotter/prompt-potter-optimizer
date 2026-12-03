@@ -6,8 +6,6 @@ reads what a run left through the doors that serve it; it never seats a cycle by
 The `world` fixture (`conftest.py`) builds one per fact and releases it at teardown; a run several
 facts read is run once (`shared_run`) and each fact reads its own copy (`World.adopt`)."""
 
-from __future__ import annotations
-
 import asyncio
 import contextvars
 import os

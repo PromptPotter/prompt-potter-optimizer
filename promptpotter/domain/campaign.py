@@ -1,7 +1,5 @@
 """Two ``new`` calls on an unchanged declaration share the root cycle id and origin score, then diverge."""
 
-from __future__ import annotations
-
 import random
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never

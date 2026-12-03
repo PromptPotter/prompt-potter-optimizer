@@ -1,7 +1,5 @@
 """The maintenance verbs' reports: reset, landing and the measurement archive's compaction."""
 
-from __future__ import annotations
-
 from collections import Counter
 
 from promptpotter.application.maintenance.archive_maintenance import ArchiveInventory, ArchiveReport

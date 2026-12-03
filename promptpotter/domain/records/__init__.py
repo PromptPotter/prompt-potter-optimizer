@@ -1,7 +1,5 @@
 """The ledger record base: a module here declares its arms, and `record_kinds` walks them in."""
 
-from __future__ import annotations
-
 from typing import TYPE_CHECKING, Any, ClassVar
 
 from pydantic import Field

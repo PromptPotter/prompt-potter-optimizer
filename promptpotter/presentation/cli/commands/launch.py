@@ -1,8 +1,6 @@
 """The launch verbs: their flags parsed into one payload, dispatched through the application's one
 launch door (`launching.py::dispatch_launch`), and a run held here watched under its Ctrl+C."""
 
-from __future__ import annotations
-
 import argparse
 import asyncio
 import contextlib
@@ -172,7 +170,7 @@ def _confirmed(prompt: str, *, context: str = "") -> bool | None:
         print(f"\n{context}\n")
     try:
         return input(f"{prompt} [y/N]: ").strip().lower() in {"y", "yes"}
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         print()
         return False
 

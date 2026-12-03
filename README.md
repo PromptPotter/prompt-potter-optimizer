@@ -80,7 +80,7 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 | 🤖 **Your AI runs it** | Claude Code launches and supervises the run; the browser app stays live. | `/potter-run` |
 | 👥 **Your team runs it** | Self-hosted, multi-user. We never see your data. | [`deploy-linux/`](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/deploy-linux/README.md) |
 
-**From Python** you need Python 3.13+ and an [OpenRouter key](https://openrouter.ai/keys) in `OPENROUTER_API_KEY` for the optimizer's own calls ([other providers](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md)).
+**From Python** you need Python 3.14+ and an [OpenRouter key](https://openrouter.ai/keys) in `OPENROUTER_API_KEY` for the optimizer's own calls ([other providers](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md)).
 
 **Against your own pipeline**, from the terminal. Start the backend from the diagram above before `new`; without one, use the browser.
 

@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 
 from promptpotter.application.bench import held_out as held_out_pass

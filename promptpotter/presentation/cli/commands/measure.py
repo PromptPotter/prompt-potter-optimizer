@@ -1,7 +1,5 @@
 """A replay, never a second run: candidate generation is non-deterministic, so two runs are no A/B."""
 
-from __future__ import annotations
-
 import argparse
 import logging
 

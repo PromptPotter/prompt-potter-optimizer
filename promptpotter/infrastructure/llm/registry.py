@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import hashlib
 
 from promptpotter.config.settings import settings

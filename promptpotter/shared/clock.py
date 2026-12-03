@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import asyncio
 import time
 from datetime import UTC, datetime
@@ -40,7 +38,7 @@ def epoch_seconds(value: object) -> float | None:
     try:
         return datetime.fromisoformat(value).timestamp()
     # On Windows an out-of-range datetime raises ``OSError``/``OverflowError``, not ``ValueError``.
-    except (ValueError, OSError, OverflowError):
+    except ValueError, OSError, OverflowError:
         return None
 
 

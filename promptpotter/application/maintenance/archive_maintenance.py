@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pathlib
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
@@ -154,7 +152,7 @@ _UNDATED_BAND = "undated"
 def _age_band(created_at: str, *, now: datetime) -> str:
     try:
         age_days = (now - datetime.fromisoformat(created_at)).total_seconds() / 86400.0
-    except (TypeError, ValueError):
+    except TypeError, ValueError:
         return _UNDATED_BAND
     return next(band for band, upper in _AGE_BANDS if age_days < upper)
 

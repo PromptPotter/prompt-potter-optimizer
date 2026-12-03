@@ -1,7 +1,5 @@
 """``httpx`` is imported where a failure is READ, never with this module: callers load it unsent."""
 
-from __future__ import annotations
-
 import ssl
 
 from promptpotter.infrastructure.llm.spend_book import SendOutcome, replied

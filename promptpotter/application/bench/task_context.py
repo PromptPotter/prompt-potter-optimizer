@@ -1,7 +1,5 @@
 """Read resolves tenant-then-install; a decomposition always lands in tenant."""
 
-from __future__ import annotations
-
 from collections.abc import Iterable
 from typing import Any, ClassVar
 

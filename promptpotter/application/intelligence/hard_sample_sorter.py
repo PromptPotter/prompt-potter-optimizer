@@ -1,7 +1,5 @@
 """It fits nothing: a δ here is the ruler's, a θ the frontier's, read on it."""
 
-from __future__ import annotations
-
 from collections.abc import Collection, Mapping, Sequence
 
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value

@@ -1,8 +1,6 @@
 """Each terminal read's wire inputs: the fields its `read_params.py::ReadParams` model extends and its verb derives its
 flags from (`cli/main.py::READ_VERBS`), here so the lazy `--help` imports no application model."""
 
-from __future__ import annotations
-
 from typing import ClassVar
 
 from pydantic import Field

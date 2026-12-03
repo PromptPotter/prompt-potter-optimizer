@@ -1,7 +1,5 @@
 """The ONE header seam: what a page may load, what a browser may keep, and which contract is served."""
 
-from __future__ import annotations
-
 import time
 
 from starlette.datastructures import MutableHeaders

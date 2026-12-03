@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from pydantic import Field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered

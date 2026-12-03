@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import sys
 
 from promptpotter.application.first_run import keep_api_key
@@ -21,7 +19,7 @@ def ensure_api_key() -> None:
     )
     try:
         key = input("Paste your OpenRouter API key (or press Enter to skip): ").strip()
-    except (EOFError, KeyboardInterrupt):
+    except EOFError, KeyboardInterrupt:
         print("", file=sys.stderr)
         return
     if not key:

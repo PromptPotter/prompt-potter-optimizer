@@ -1,8 +1,6 @@
 """THE money fold: holds, bills and releases, read off an account's charge book or a
 ledger's own lines, which every spend book and spend read folds."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Collection, Iterable
 from functools import reduce
 from pathlib import PurePosixPath

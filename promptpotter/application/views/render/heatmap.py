@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 
 from promptpotter.domain.cell_rows import HardSampleOrder, HardSamples

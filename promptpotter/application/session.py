@@ -3,8 +3,6 @@ read and bank) and the ``LaunchSpan`` its process moves; a ``Session``, that lau
 cycle, always, scoring under what its own resolution derives. A fork is a new ``Session`` on the
 same launch span. Init writes both frozen; the runner writes only their span."""
 
-from __future__ import annotations
-
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace

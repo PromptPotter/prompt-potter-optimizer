@@ -404,7 +404,7 @@ class NodePromptInfo(FrozenModel):
         return fields
 
     @model_validator(mode="after")
-    def _slot_is_a_field(self) -> "NodePromptInfo":
+    def _slot_is_a_field(self) -> NodePromptInfo:
         if self.rewrite_field is not None and self.rewrite_field not in self.fields:
             raise ValueError(f"rewrite_field {self.rewrite_field!r} is none of {self.fields}")
         if undeclared := sorted(set(self.start) - set(self.fields)):
@@ -748,7 +748,7 @@ def _row_text(row: NodeConfigParam | None) -> str:
     return "" if row is None or row.value is None else str(row.value)
 
 
-def _axis(row: NodeConfigParam, caps: "ModelCapability | None") -> list[AxisValue]:
+def _axis(row: NodeConfigParam, caps: ModelCapability | None) -> list[AxisValue]:
     answered = row.role == "effort" and caps is not None and caps.reasoning_efforts is not None
     ladder = list(caps.reasoning_efforts or []) if answered and caps else row.options
     text = _row_text(row)
@@ -758,7 +758,7 @@ def _axis(row: NodeConfigParam, caps: "ModelCapability | None") -> list[AxisValu
     return [AxisValue(value=v, inert=answered and v not in ladder, user_added=v not in offered) for v in listed]
 
 
-def _with_axis(params: list[NodeConfigParam], menu: "CapabilityMenu") -> list[NodeConfigParam]:
+def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu) -> list[NodeConfigParam]:
     """Each axis row's values, flagged against the model and provider its node's rows carry."""
     model = next((p for p in params if p.kind == "model"), None)
     provider = next((p for p in params if p.role == "provider"), None)
@@ -874,7 +874,7 @@ class PipelineGraph(StrictModel):
 
     @classmethod
     def of(
-        cls, schema: "PipelineSchema", rows: dict[str, list[NodeConfigParam]], menu: "CapabilityMenu", **fields: Any
+        cls, schema: PipelineSchema, rows: dict[str, list[NodeConfigParam]], menu: CapabilityMenu, **fields: Any
     ) -> Self:
         """*schema*'s graph, each axis row flagged against the model its node's rows carry."""
         return cls(view=schema.view, node_config_schema={n: _with_axis(p, menu) for n, p in rows.items()}, **fields)
@@ -1001,7 +1001,7 @@ class PipelineSchema(FrozenModel):
     default_routes: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def _names_the_chain_a_round_runs(self) -> "PipelineSchema":
+    def _names_the_chain_a_round_runs(self) -> PipelineSchema:
         if DEFAULT_PIPELINE not in self.pipelines:
             raise ValueError(f"pipelines declares {sorted(self.pipelines)} and no `default`, the chain a round runs")
         if reserved := sorted(RESERVED_NODE_NAMES & {n.name for n in self.declared_nodes}):
@@ -1011,7 +1011,7 @@ class PipelineSchema(FrozenModel):
     # Derived on read, never cached: `model_copy` (`narrow`, `running_only`) skip init hooks.
 
     @property
-    def _node_map(self) -> dict[str, "PipelineNode"]:
+    def _node_map(self) -> dict[str, PipelineNode]:
         # Over DECLARED nodes: an off-chain node resolving to None merges its nested params shallow.
         return {n.name: n for n in self.declared_nodes}
 
@@ -1060,12 +1060,12 @@ class PipelineSchema(FrozenModel):
             for m in n.observation_mappings
         )
 
-    def model_options(self, node: "PipelineNode") -> list[str]:
+    def model_options(self, node: PipelineNode) -> list[str]:
         """Empty is a real answer: no value space, so a caller emits nothing, never a free string."""
         declared = node.param_allowed_values.get("model")
         return list(declared) if declared else list(self.available_models)
 
-    def param_options(self, node: "PipelineNode", param: str, *, model: str | None = None) -> list[str] | None:
+    def param_options(self, node: PipelineNode, param: str, *, model: str | None = None) -> list[str] | None:
         """``None`` is no declared space, ``[]`` declared with nothing legal left: never collapse them."""
         if param == "model":
             return self.model_options(node)
@@ -1088,17 +1088,17 @@ class PipelineSchema(FrozenModel):
             return [rung for rung in offered if rung in set(declared)]
         return list(offered)
 
-    def effort_floor(self, node: "PipelineNode", *, model: str | None) -> str | None:
+    def effort_floor(self, node: PipelineNode, *, model: str | None) -> str | None:
         """``None`` on an unknown model with no declared ladder: the field is then omitted."""
         offered = self.param_options(node, "reasoning_effort", model=model) or ()
         return next((rung for rung in _EFFORT_LADDER_ORDER if rung in offered), None)
 
-    def pinned(self, node: "PipelineNode", param: str) -> bool:
+    def pinned(self, node: PipelineNode, param: str) -> bool:
         """``None`` (free-valued) and ``[]`` (nothing legal) are NOT pinned."""
         options = self.param_options(node, param)
         return options is not None and len(options) == 1
 
-    def param_indistinct(self, node: "PipelineNode", param: str) -> list[str]:
+    def param_indistinct(self, node: PipelineNode, param: str) -> list[str]:
         """Reported only: these values stay legal and offered."""
         answered = self._answering(node, param, None)
         if answered is None or not answered.indistinct_efforts:
@@ -1106,7 +1106,7 @@ class PipelineSchema(FrozenModel):
         offered = set(self.param_options(node, param) or ())
         return [v for v in answered.indistinct_efforts if v in offered]
 
-    def _refused(self, node: "PipelineNode", param: str, model: str | None) -> list[str] | None:
+    def _refused(self, node: PipelineNode, param: str, model: str | None) -> list[str] | None:
         """``None`` = not refused, or unknown: a catalogue that said nothing strikes no axis."""
         caps = self._capability(node, model)
         if caps is None or caps.unsupported_params is None:
@@ -1116,13 +1116,13 @@ class PipelineSchema(FrozenModel):
         current = node.current_config.laid_keys().get(param)
         return [str(current)] if isinstance(current, str | int | float | bool) else []
 
-    def _capability(self, node: "PipelineNode", model: str | None) -> "ModelCapability | None":
+    def _capability(self, node: PipelineNode, model: str | None) -> ModelCapability | None:
         picked = model if model is not None else node.current_config.model
         if not picked:
             return None
         return self.model_capabilities.get(node.provider, {}).get(picked)
 
-    def _answering(self, node: "PipelineNode", param: str, model: str | None) -> "ModelCapability | None":
+    def _answering(self, node: PipelineNode, param: str, model: str | None) -> ModelCapability | None:
         if param not in CAPABILITY_ANSWERED_PARAMS:
             return None
         return self._capability(node, model)
@@ -1143,7 +1143,7 @@ class PipelineSchema(FrozenModel):
         steer_bound: bool,
         laid: Folded[ParamLayer],
         model_menu: list[str] | None = None,
-        declared: "PipelineSchema | None" = None,
+        declared: PipelineSchema | None = None,
     ) -> dict[str, list[NodeConfigParam]]:
         """COMPLETE by contract — filter downstream. *laid* is the param fold a node runs (empty on
         a declared read: each node its own config); *declared* is the schema BEFORE narrowing;
@@ -1238,7 +1238,7 @@ class PipelineSchema(FrozenModel):
     def get_node(self, name: str) -> PipelineNode | None:
         return self._node_map.get(name)
 
-    def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> "PipelineSchema":
+    def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
         """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""
         if not narrowing:
             return self

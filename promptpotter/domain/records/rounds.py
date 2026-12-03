@@ -1,7 +1,5 @@
 """A round's records: entered, proposed, each arm's transition, its close, and a self-heal it ran past."""
 
-from __future__ import annotations
-
 from collections.abc import Mapping
 from typing import Any, Literal, Self
 

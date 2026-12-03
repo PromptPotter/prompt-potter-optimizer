@@ -1,7 +1,5 @@
 """**A ray reads each cycle's own `CycleState`**, which a fork starts from its parent's at the cut."""
 
-from __future__ import annotations
-
 import base64
 import hashlib
 import json

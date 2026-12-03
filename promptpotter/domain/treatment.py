@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 

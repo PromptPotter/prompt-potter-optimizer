@@ -1,7 +1,5 @@
 """The device class a visit is logged under, read off its request headers."""
 
-from __future__ import annotations
-
 import enum
 import re
 

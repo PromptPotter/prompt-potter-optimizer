@@ -1,8 +1,6 @@
 """The folds of a cycle's ledger lines and the lines over them: pure, read through
 `read_model.py::read_line`, which resolves each line's scope by its name."""
 
-from __future__ import annotations
-
 import copy
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping

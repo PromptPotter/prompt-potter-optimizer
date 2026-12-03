@@ -1,7 +1,5 @@
 """The export tiers: one serializer each, over facts the backend already serves, for every surface."""
 
-from __future__ import annotations
-
 import io
 import json
 import re

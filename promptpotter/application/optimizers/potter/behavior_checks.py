@@ -1,7 +1,5 @@
 """Dataset-INDEPENDENT checks, so the metric anchors optimizer-prompt iteration across datasets."""
 
-from __future__ import annotations
-
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field

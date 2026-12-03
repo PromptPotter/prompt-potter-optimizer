@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import os
 import sys
 import tomllib
@@ -25,7 +23,7 @@ def source_checkout_root() -> Path | None:
     try:
         with pyproject.open("rb") as fh:
             name = tomllib.load(fh).get("project", {}).get("name")
-    except (OSError, tomllib.TOMLDecodeError):
+    except OSError, tomllib.TOMLDecodeError:
         return None
     return candidate if name == _PROJECT_NAME else None
 

@@ -1,8 +1,6 @@
 """The payload model of each `command_kinds.py::CommandKind`: the accepted-key set a door
 sends, each declaring the kind it carries (`PAYLOAD_MODELS`)."""
 
-from __future__ import annotations
-
 import hashlib
 import json
 import re

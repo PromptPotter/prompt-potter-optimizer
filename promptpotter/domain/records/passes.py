@@ -1,8 +1,6 @@
 """A pass's records, one family: a cell opened, a cell scored, a pass graded, a race's standing
 over its cells and the bench a line declared. A pass's kind is its `pass_kinds.py::PASSES` row."""
 
-from __future__ import annotations
-
 from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, Field, model_validator

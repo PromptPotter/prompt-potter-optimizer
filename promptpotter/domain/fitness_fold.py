@@ -1,7 +1,5 @@
 """A round's cells folded to its `ScoreSummary`, for every reader: nothing here decides a round."""
 
-from __future__ import annotations
-
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal

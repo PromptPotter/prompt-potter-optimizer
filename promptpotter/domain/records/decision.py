@@ -1,7 +1,5 @@
 """A decision the loop took, banked with what its replay reads: one kind per package taking it."""
 
-from __future__ import annotations
-
 import abc
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 

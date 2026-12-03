@@ -1,7 +1,5 @@
 """What the host posts to every account, and each account's dismissals: one survivor file."""
 
-from __future__ import annotations
-
 from pydantic import Field
 
 from promptpotter.domain.strict_model import FrozenModel
